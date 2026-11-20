@@ -1,0 +1,111 @@
+import { Theme } from '../common/Theme';
+
+const TEXT_STACK_GAP: number = 4;
+const TITLE_ROW_GAP: number = 6;
+
+/** 歌曲行/歌单行共用的列表行骨架：统一行高、标题层级、按压反馈和长按行为。 */
+@Component
+export struct MediaRow {
+  @Prop title: string = '';
+  @Prop subtitle: string = '';
+  @Prop highlight: boolean = false;
+  /** 标题最大行数：歌曲行默认 2 行，集合行传 1 保持单行省略。 */
+  @Prop maxTitleLines: number = 2;
+  /** 无障碍自定义操作，由调用方注入；默认不添加。 */
+  customActions: AccessibilityCustomAction[] = [];
+
+  onTap: () => void = () => {
+  };
+  onLongPress: () => void = () => {
+  };
+
+  @BuilderParam leading: () => void = this.Empty;
+  @BuilderParam titleLeading: () => void = this.Empty;
+  @BuilderParam subtitleLeading: () => void = this.Empty;
+  @BuilderParam trailing: () => void = this.Empty;
+
+  @State private pressed: boolean = false;
+  @State private longPressed: boolean = false;
+  /** 与标题/副标题文字列同步的实际高度，用于右侧操作区等高。 */
+  @State private trailingHeight: number = Theme.HIT_SIZE;
+
+  @Builder
+  Empty() {
+  }
+
+  build() {
+    Row() {
+      this.leading()
+
+      Column({ space: TEXT_STACK_GAP }) {
+        Row({ space: TITLE_ROW_GAP }) {
+          this.titleLeading()
+          Text(this.title)
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontWeight(this.highlight ? FontWeight.Medium : FontWeight.Regular)
+            .fontColor(this.highlight ? Theme.ACCENT : Theme.TEXT_1)
+            .maxLines(this.maxTitleLines)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+        }
+        .width('100%')
+
+        if (this.subtitle.length > 0) {
+          Row({ space: TITLE_ROW_GAP }) {
+            this.subtitleLeading()
+            Text(this.subtitle)
+              .layoutWeight(1)
+              .fontSize(Theme.F_SECONDARY)
+              .fontColor(this.highlight ? Theme.ACCENT : Theme.TEXT_3)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      .onAreaChange((oldValue: Area, newValue: Area) => {
+        const measured: number = Number(newValue.height);
+        if (!Number.isNaN(measured) && Math.abs(measured - this.trailingHeight) > 0.5) {
+          this.trailingHeight = measured;
+        }
+      })
+
+      Row() {
+        this.trailing()
+      }
+      .height(this.trailingHeight)
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .constraintSize({ minHeight: Theme.ROW_TWO_LINE })
+    .alignItems(VerticalAlign.Center)
+    .borderRadius(Theme.R_ROW)
+    .scale({ x: this.pressed ? Theme.PRESS_ROW : 1, y: this.pressed ? Theme.PRESS_ROW : 1 })
+    .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.longPressed = false;
+        this.pressed = true;
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.pressed = false;
+      }
+    })
+    .onClick(() => {
+      if (this.longPressed) {
+        this.longPressed = false;
+        return;
+      }
+      this.onTap();
+    })
+    .gesture(LongPressGesture({ repeat: false, duration: Theme.LONG_PRESS_MS })
+      .onAction(() => {
+        this.longPressed = true;
+        this.pressed = false;
+        this.onLongPress();
+      }))
+    .accessibilityCustomActions(this.customActions.length > 0 ? this.customActions : undefined)
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "development": {
+    "addedSysCaps": [
+      "SystemCapability.Multimedia.Media",
+      "SystemCapability.Multimedia.Audio.Core"
+    ]
+  },
+  "production": {
+    "addedSysCaps": [],
+    "removedSysCaps": []
+  }
+}

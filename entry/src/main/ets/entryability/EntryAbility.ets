@@ -1,0 +1,365 @@
+import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want, wantConstant } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { display, window } from '@kit.ArkUI';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
+import { rpc } from '@kit.IPCKit';
+import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
+import { applySystemBars } from '../common/WindowChrome';
+import { I18n } from '../common/I18n';
+import { i18n } from '@kit.LocalizationKit';
+import {
+  ContinuationSnapshot, CONTINUE_SCHEMA_VERSION, CONTINUE_SNAPSHOT_KEY
+} from '../model/ContinuationSnapshot';
+
+const DOMAIN = 0x0000;
+
+/** call 事件需要返回一个 Parcelable，卡片侧不关心具体内容。 */
+class CardReply implements rpc.Parcelable {
+  ok: boolean = true;
+
+  marshalling(sequence: rpc.MessageSequence): boolean {
+    try {
+      sequence.writeBoolean(this.ok);
+    } catch (err) {
+      return false;
+    }
+    return true;
+  }
+
+  unmarshalling(sequence: rpc.MessageSequence): boolean {
+    try {
+      this.ok = sequence.readBoolean();
+    } catch (err) {
+      return false;
+    }
+    return true;
+  }
+}
+
+export default class EntryAbility extends UIAbility {
+  private lastLanguage: string = '';
+  private mainWindow: window.Window | undefined = undefined;
+  /** 页面已加载标记：onWindowStageCreate/onWindowStageRestore 二选一触发，避免重复 loadContent。 */
+  private contentLoaded: boolean = false;
+  /** 折叠状态监听：展开时自动旋转，折叠/半折叠时回到竖屏。 */
+  private foldStatusListener: ((status: display.FoldStatus) => void) | undefined = undefined;
+
+  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onCreate');
+    I18n.init(this.context);
+    AppStorage.setOrCreate('languageVersion', 0);
+    AppStorage.setOrCreate('blockedVersion', 0);
+    AppStorage.setOrCreate('libraryVersion', 0);
+    this.lastLanguage = i18n.System.getSystemLanguage();
+    this.applyForcedDarkMode();
+    this.registerCardCommands();
+    this.handleImportWant(want);
+    this.handleContinueWant(want, launchParam);
+    // 正常启动仍由 Index 在 @State 代理上 init；
+    // 卡片冷启动由 runCardCommand 先 init，Index 出现后再 attachUI 重新绑定回调。
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onNewWant');
+    this.handleImportWant(want);
+    this.handleContinueWant(want, launchParam);
+  }
+
+  /**
+   * 源端跨设备迁移：把当前歌曲、进度与播放状态写入 Want 参数。
+   * 迁移前先暂停本机播放，避免目标设备接续后双端同时出声。
+   */
+  onContinue(wantParam: Record<string, Object>): AbilityConstant.OnContinueResult {
+    try {
+      const vm: PlayerViewModel = PlayerViewModel.getInstance();
+      const snapshot: ContinuationSnapshot | undefined = vm.createContinuationSnapshot();
+      if (snapshot === undefined) {
+        hilog.info(DOMAIN, 'NightSea', 'continue rejected: no current song');
+        return AbilityConstant.OnContinueResult.REJECT;
+      }
+      wantParam[CONTINUE_SNAPSHOT_KEY] = JSON.stringify(snapshot);
+      // 源端保持存活但暂停：迁移失败时用户可回来继续，也避免双端同时播放
+      wantParam[wantConstant.Params.SUPPORT_CONTINUE_SOURCE_EXIT_KEY] = false;
+      vm.pauseForContinuation();
+      hilog.info(DOMAIN, 'NightSea', 'continue agreed: song=%{public}s position=%{public}d',
+        snapshot.songId, snapshot.positionMs);
+      return AbilityConstant.OnContinueResult.AGREE;
+    } catch (err) {
+      hilog.warn(DOMAIN, 'NightSea', 'continue failed: %{public}s', (err as BusinessError).message);
+      return AbilityConstant.OnContinueResult.REJECT;
+    }
+  }
+
+  /** 目标端恢复接续数据；只处理跨设备迁移启动，普通启动/分享/打开文件不受影响。 */
+  private handleContinueWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    if (launchParam.launchReason !== AbilityConstant.LaunchReason.CONTINUATION) {
+      return;
+    }
+    const params: Record<string, Object> | undefined = want.parameters;
+    if (params === undefined) {
+      hilog.warn(DOMAIN, 'NightSea', 'continue want has no parameters');
+      return;
+    }
+    const raw: Object | undefined = params[CONTINUE_SNAPSHOT_KEY];
+    if (typeof raw !== 'string' || raw.length === 0) {
+      hilog.warn(DOMAIN, 'NightSea', 'continue snapshot missing');
+      return;
+    }
+    try {
+      const snapshot: ContinuationSnapshot = JSON.parse(raw) as ContinuationSnapshot;
+      if (snapshot.schemaVersion !== CONTINUE_SCHEMA_VERSION ||
+        typeof snapshot.songId !== 'string' || typeof snapshot.sourcePath !== 'string' ||
+        typeof snapshot.title !== 'string' || typeof snapshot.artist !== 'string' ||
+        typeof snapshot.durationMs !== 'number' || typeof snapshot.positionMs !== 'number' ||
+        typeof snapshot.playing !== 'boolean') {
+        hilog.warn(DOMAIN, 'NightSea', 'continue snapshot invalid, schema=%{public}s',
+          `${snapshot.schemaVersion}`);
+        return;
+      }
+      // 兼容旧快照：缺少 size 时按 0 处理，仅使用 id/路径/标题匹配
+      if (typeof snapshot.size !== 'number') {
+        snapshot.size = 0;
+      }
+      // 兼容旧快照：缺少 contentHash 时按空串处理
+      if (typeof snapshot.contentHash !== 'string') {
+        snapshot.contentHash = '';
+      }
+      const vm: PlayerViewModel = PlayerViewModel.getInstance();
+      vm.init(this.context);
+      vm.applyContinuation(snapshot);
+      hilog.info(DOMAIN, 'NightSea', 'continue snapshot applied: song=%{public}s position=%{public}d',
+        snapshot.songId, snapshot.positionMs);
+    } catch (err) {
+      hilog.warn(DOMAIN, 'NightSea', 'continue snapshot parse failed: %{public}s',
+        (err as BusinessError).message);
+    }
+  }
+
+  /** 文件管理器「打开方式」/ 系统分享进入时，解析音频 URI 并交给 ViewModel 导入。 */
+  private handleImportWant(want: Want): void {
+    const uris: string[] = this.collectImportUris(want);
+    const action: string = want.action !== undefined ? want.action : '';
+    const type: string = want.type !== undefined ? want.type : '';
+    hilog.info(DOMAIN, 'NightSea', 'import want action=%{public}s type=%{public}s count=%{public}d',
+      action, type, uris.length);
+    if (uris.length === 0) {
+      return;
+    }
+    try {
+      const vm: PlayerViewModel = PlayerViewModel.getInstance();
+      vm.init(this.context);
+      vm.enqueueExternalImport(uris);
+      hilog.info(DOMAIN, 'NightSea', 'external audio import queued: %{public}d', uris.length);
+    } catch (err) {
+      hilog.warn(DOMAIN, 'NightSea', 'external audio import failed: %{public}s',
+        (err as BusinessError).message);
+    }
+  }
+
+  /** Want 可能通过 uri 或 ability.params.stream（字符串/字符串数组）传文件。 */
+  private collectImportUris(want: Want): string[] {
+    const uris: string[] = [];
+    if (want.uri !== undefined && want.uri.length > 0) {
+      uris.push(want.uri);
+    }
+    const params: Record<string, Object> | undefined = want.parameters;
+    if (params !== undefined) {
+      const stream: Object | undefined = params[wantConstant.Params.PARAMS_STREAM];
+      if (Array.isArray(stream)) {
+        const list: string[] = stream as string[];
+        for (let i = 0; i < list.length; i++) {
+          if (typeof list[i] === 'string' && list[i].length > 0) {
+            uris.push(list[i]);
+          }
+        }
+      } else if (typeof stream === 'string' && stream.length > 0) {
+        uris.push(stream);
+      }
+    }
+    return uris;
+  }
+
+  onConfigurationUpdate(config: Configuration): void {
+    // 应用固定深色：系统切换浅色时不跟随，只保持 UI 的深色令牌。
+    AppStorage.setOrCreate('appColorMode', ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+    const language: string = config.language !== undefined
+      ? config.language : i18n.System.getSystemLanguage();
+    if (language.length > 0 && language !== this.lastLanguage) {
+      this.lastLanguage = language;
+      AppStorage.setOrCreate('languageVersion', Date.now());
+      PlayerViewModel.getInstance().onLocaleChanged();
+    }
+  }
+
+  /** 屏蔽浅色模式：应用级颜色模式固定为深色，系统设置不再影响应用外观。 */
+  private applyForcedDarkMode(): void {
+    try {
+      this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+      AppStorage.setOrCreate('appColorMode', ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+    } catch (err) {
+      hilog.warn(DOMAIN, 'NightSea', 'force dark mode failed: %{public}s',
+        (err as BusinessError).message);
+    }
+  }
+
+  /** 桌面卡片的上一首/播放暂停/下一首/收藏通过 call 事件在后台调用。 */
+  private registerCardCommands(): void {
+    try {
+      this.callee.on('cardPrevious', (data: rpc.MessageSequence) => {
+        this.runCardCommand('previous');
+        return new CardReply();
+      });
+      this.callee.on('cardToggle', (data: rpc.MessageSequence) => {
+        this.runCardCommand('toggle');
+        return new CardReply();
+      });
+      this.callee.on('cardNext', (data: rpc.MessageSequence) => {
+        this.runCardCommand('next');
+        return new CardReply();
+      });
+      this.callee.on('cardFavorite', (data: rpc.MessageSequence) => {
+        this.runCardCommand('favorite');
+        return new CardReply();
+      });
+    } catch (err) {
+      hilog.error(DOMAIN, 'NightSea', 'register card commands failed: %{public}s',
+        (err as BusinessError).message);
+    }
+  }
+
+  private runCardCommand(command: string): void {
+    try {
+      const vm: PlayerViewModel = PlayerViewModel.getInstance();
+      // App 未运行时 Index 不会创建，先完成无界面初始化，卡片命令才能立即生效
+      vm.init(this.context);
+      vm.handleCardCommand(command);
+      hilog.info(DOMAIN, 'NightSea', 'card command applied: %{public}s', command);
+    } catch (err) {
+      hilog.error(DOMAIN, 'NightSea', 'card command %{public}s failed: %{public}s', command,
+        (err as BusinessError).message);
+    }
+  }
+
+  onDestroy(): void {
+    hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onDestroy');
+    // 释放 AVPlayer / avSession / 长时任务 / 未完成 http 请求
+    PlayerViewModel.getInstance().release();
+  }
+
+  onWindowStageCreate(windowStage: window.WindowStage): void {
+    this.setupWindowStage(windowStage);
+  }
+
+  /** 跨设备迁移启动时替代 onWindowStageCreate 回调，必须同样加载页面，否则目标端白屏。 */
+  onWindowStageRestore(windowStage: window.WindowStage): void {
+    hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onWindowStageRestore');
+    this.setupWindowStage(windowStage);
+  }
+
+  private setupWindowStage(windowStage: window.WindowStage): void {
+    if (this.contentLoaded) {
+      return;
+    }
+    this.contentLoaded = true;
+    hilog.info(DOMAIN, 'NightSea', '%{public}s', 'setup window stage');
+
+    windowStage.loadContent('pages/Index', (err) => {
+      if (err.code) {
+        hilog.error(DOMAIN, 'NightSea', 'Failed to load content: %{public}s', JSON.stringify(err));
+        return;
+      }
+      hilog.info(DOMAIN, 'NightSea', 'Succeeded in loading content');
+    });
+
+    // 全屏沉浸：内容延伸到状态栏与导航条
+    windowStage.getMainWindow().then((mainWindow: window.Window) => {
+      this.mainWindow = mainWindow;
+      // 平板始终允许旋转；折叠设备仅在展开时允许旋转，折叠/半折叠保持竖屏。
+      this.initFoldOrientationWatcher();
+      this.applyPreferredOrientation(this.isFoldExpanded());
+      mainWindow.setWindowLayoutFullScreen(true).catch((err: BusinessError) => {
+        hilog.warn(DOMAIN, 'NightSea', 'fullscreen failed: %{public}s', err.message);
+      });
+      applySystemBars(mainWindow, true);
+    }).catch((err: BusinessError) => {
+      hilog.warn(DOMAIN, 'NightSea', 'getMainWindow failed: %{public}s', err.message);
+    });
+  }
+
+  /** 可折叠设备（含 widefold/foldable）；异常时按普通手机处理。 */
+  private isFoldableDevice(): boolean {
+    try {
+      return display.isFoldable();
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /** 当前是否处于完全展开状态。 */
+  private isFoldExpanded(): boolean {
+    try {
+      return display.isFoldable() &&
+        display.getFoldStatus() === display.FoldStatus.FOLD_STATUS_EXPANDED;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /**
+   * 平板始终自动旋转；可折叠设备仅在展开时自动旋转；
+   * 普通手机、折叠外屏与半折叠状态保持竖屏。
+   */
+  private applyPreferredOrientation(expanded: boolean): void {
+    const win: window.Window | undefined = this.mainWindow;
+    if (win === undefined) {
+      return;
+    }
+    const auto: boolean = deviceInfo.deviceType === 'tablet' || (this.isFoldableDevice() && expanded);
+    win.setPreferredOrientation(auto ? window.Orientation.AUTO_ROTATION : window.Orientation.PORTRAIT)
+      .catch((err: BusinessError) => {
+        hilog.warn(DOMAIN, 'NightSea', 'set orientation failed: %{public}s', err.message);
+      });
+    hilog.info(DOMAIN, 'NightSea', 'orientation auto=%{public}s', auto ? 'true' : 'false');
+  }
+
+  /** 监听折叠状态变化，实时切换可旋转方向。 */
+  private initFoldOrientationWatcher(): void {
+    if (!this.isFoldableDevice() || this.foldStatusListener !== undefined) {
+      return;
+    }
+    const listener: (status: display.FoldStatus) => void = (status: display.FoldStatus): void => {
+      this.applyPreferredOrientation(status === display.FoldStatus.FOLD_STATUS_EXPANDED);
+    };
+    this.foldStatusListener = listener;
+    try {
+      display.on('foldStatusChange', listener);
+    } catch (err) {
+      hilog.warn(DOMAIN, 'NightSea', 'register fold listener failed: %{public}s',
+        (err as BusinessError).message);
+    }
+  }
+
+  onWindowStageDestroy(): void {
+    hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onWindowStageDestroy');
+    const listener: ((status: display.FoldStatus) => void) | undefined = this.foldStatusListener;
+    if (listener !== undefined) {
+      try {
+        display.off('foldStatusChange', listener);
+      } catch (err) {
+      }
+      this.foldStatusListener = undefined;
+    }
+    this.mainWindow = undefined;
+    this.contentLoaded = false;
+  }
+
+  onForeground(): void {
+    // 从后台回来时重新对齐播控中心与实况窗状态
+    PlayerViewModel.getInstance().onForeground();
+  }
+
+  onBackground(): void {
+    // 保存进度，交给长时任务继续播放
+    PlayerViewModel.getInstance().onBackground();
+  }
+}

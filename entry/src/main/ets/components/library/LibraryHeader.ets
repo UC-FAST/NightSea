@@ -1,0 +1,258 @@
+import { I18n } from '../../common/I18n';
+import { Theme } from '../../common/Theme';
+import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
+import { HeaderActionButton } from '../HeaderActionButton';
+import { TapButton } from '../TapButton';
+import { LibraryView } from '../../pages/index/LibraryTypes';
+import {
+  HEADER_CONTROL_SIZE, HEADER_DONE_HORIZONTAL_GAP, HEADER_DONE_TRAILING_GAP, HEADER_DONE_VERTICAL_PADDING,
+  MANAGE_TITLE_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING, SEARCH_CARET_WIDTH,
+  SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
+} from '../../pages/index/LibraryConstants';
+
+@Component
+export struct LibraryHeader {
+  @ObjectLink vm: PlayerViewModel;
+  @Link searchText: string;
+  @Prop languageVersion: number = 0;
+  @Prop title: string = '';
+  @Prop showSearchBar: boolean = false;
+  @Prop showSongPicker: boolean = false;
+  @Prop manageMode: boolean = false;
+  @Prop viewMode: number = 0;
+  @Prop listRowsLayout: boolean = true;
+  @Prop allSelected: boolean = false;
+  @Prop detailView: boolean = false;
+  @Prop playlistDetail: boolean = false;
+  @Prop groupDetail: boolean = false;
+  @Prop canRenamePlaylist: boolean = false;
+  @Prop importing: boolean = false;
+  onCloseSongPicker: () => void = () => {};
+  onExitManage: () => void = () => {};
+  onConfirmSongPicker: () => void = () => {};
+  onToggleSelectAll: () => void = () => {};
+  onOpenSongPicker: () => void = () => {};
+  onOpenRenameSheet: () => void = () => {};
+  onToggleSearch: () => void = () => {};
+  onCloseSearch: () => void = () => {};
+  onOpenImport: () => void = () => {};
+  onToggleListLayout: () => void = () => {};
+  onOpenSettings: () => void = () => {};
+  onCloseDetailView: () => void = () => {};
+
+  build() {
+    Column() {
+      Row({ space: Theme.HEADER_GAP }) {
+        if (this.showSearchBar) {
+          Row({ space: SEARCH_ROW_GAP }) {
+            Search({ value: this.searchText, placeholder: $r('app.string.search_placeholder') })
+              .id('headerSearchInput')
+              .layoutWeight(1)
+              .height(HEADER_CONTROL_SIZE)
+              .backgroundColor(Theme.WHITE_06)
+              .borderRadius(Theme.R_FULL)
+              .border({ width: 1, color: Theme.STROKE })
+              .fontColor(Theme.TEXT_1)
+              .textFont({ size: Theme.F_SECONDARY })
+              .placeholderColor(Theme.TEXT_3)
+              .placeholderFont({ size: Theme.F_SECONDARY })
+              .caretStyle({ width: SEARCH_CARET_WIDTH, color: Theme.ACCENT })
+              .enterKeyType(EnterKeyType.Search)
+              .searchIcon({ size: SEARCH_ICON_SIZE, color: Theme.TEXT_3 })
+              .cancelButton({
+                style: CancelButtonStyle.INPUT,
+                icon: { size: SEARCH_CLEAR_ICON_SIZE, color: Theme.TEXT_2 }
+              })
+              .onChange((value: string) => {
+                this.searchText = value;
+              })
+
+            Text($r('app.string.cancel'))
+              .fontSize(Theme.F_SECONDARY)
+              .fontColor(Theme.TEXT_2)
+              .padding({ left: SEARCH_CANCEL_LEADING_PADDING, right: SEARCH_CANCEL_TRAILING_PADDING })
+              .onClick(() => {
+                this.onCloseSearch();
+              })
+          }
+          .layoutWeight(1)
+          .height(HEADER_CONTROL_SIZE)
+          .transition(TransitionEffect.OPACITY
+            .combine(TransitionEffect.translate({ y: -SEARCH_TRANSLATE_OFFSET }))
+            .animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
+        } else {
+          if (this.showSongPicker) {
+            TapButton({
+              iconName: 'close',
+              hitSize: Theme.HIT_SIZE,
+              visualSize: 36,
+              bg: Theme.WHITE_08,
+              iconSize: Theme.ACTION_ICON,
+              color: Theme.TEXT_1,
+              accessibilityLabel: I18n.t('exit_edit'),
+              onTap: () => {
+                this.onCloseSongPicker();
+              }
+            })
+          } else if (this.detailView && !this.manageMode) {
+            HeaderActionButton({
+              iconName: 'back',
+              onTap: () => {
+                this.onCloseDetailView();
+              }
+            })
+          }
+
+          if (this.manageMode) {
+            TapButton({
+              iconName: 'close',
+              hitSize: Theme.HIT_SIZE,
+              visualSize: 36,
+              bg: Theme.WHITE_08,
+              iconSize: Theme.ACTION_ICON,
+              color: Theme.TEXT_1,
+              accessibilityLabel: I18n.t('exit_manage'),
+              onTap: () => {
+                this.onExitManage();
+              }
+            })
+          }
+
+          Text(this.title)
+            .fontSize(this.manageMode ? MANAGE_TITLE_SIZE : Theme.F_PAGE_TITLE)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Theme.TEXT_1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+
+          if (this.showSongPicker) {
+            Text($r('app.string.done'))
+              .fontSize(Theme.F_SECONDARY)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Theme.ACCENT)
+              .padding({
+                left: HEADER_DONE_HORIZONTAL_GAP,
+                right: HEADER_DONE_TRAILING_GAP,
+                top: HEADER_DONE_VERTICAL_PADDING,
+                bottom: HEADER_DONE_VERTICAL_PADDING
+              })
+              .onClick(() => {
+                this.onConfirmSongPicker();
+              })
+          } else if (this.manageMode) {
+            TapButton({
+              iconName: 'select-all',
+              hitSize: Theme.HIT_SIZE,
+              visualSize: 36,
+              bg: Theme.WHITE_08,
+              iconSize: 22,
+              color: this.allSelected ? Theme.ACCENT : Theme.TEXT_2,
+              accessibilityLabel: this.allSelected ? I18n.t('deselect_all') : I18n.t('select_all'),
+              onTap: () => {
+                this.onToggleSelectAll();
+              }
+            })
+          } else {
+            if (this.playlistDetail) {
+              HeaderActionButton({
+                iconName: 'search',
+                onTap: () => {
+                  this.onToggleSearch();
+                }
+              })
+              HeaderActionButton({
+                iconName: 'plus',
+                onTap: () => {
+                  this.onOpenSongPicker();
+                }
+              })
+            } else if (this.groupDetail) {
+              // 歌手/专辑/文件夹二级页只保留返回、标题与右侧操作入口
+            } else if (this.viewMode === LibraryView.PLAYLISTS) {
+              HeaderActionButton({
+                iconName: 'search',
+                onTap: () => {
+                  this.onToggleSearch();
+                }
+              })
+
+              if (this.importing) {
+                Stack() {
+                  LoadingProgress()
+                    .width(HEADER_CONTROL_SIZE)
+                    .height(HEADER_CONTROL_SIZE)
+                    .color(Theme.ACCENT)
+                }
+                .width(HEADER_CONTROL_SIZE)
+                .height(HEADER_CONTROL_SIZE)
+              } else {
+                HeaderActionButton({
+                  iconName: 'plus',
+                  onTap: () => {
+                    this.onOpenImport();
+                  }
+                })
+              }
+            } else {
+              HeaderActionButton({
+                iconName: 'search',
+                onTap: () => {
+                  this.onToggleSearch();
+                }
+              })
+
+              if (this.importing) {
+                Stack() {
+                  LoadingProgress()
+                    .width(HEADER_CONTROL_SIZE)
+                    .height(HEADER_CONTROL_SIZE)
+                    .color(Theme.ACCENT)
+                }
+                .width(HEADER_CONTROL_SIZE)
+                .height(HEADER_CONTROL_SIZE)
+              } else {
+                HeaderActionButton({
+                  iconName: 'plus',
+                  onTap: () => {
+                    this.onOpenImport();
+                  }
+                })
+              }
+            }
+
+            HeaderActionButton({
+              iconName: this.listRowsLayout ? 'grid' : 'list',
+              onTap: () => {
+                this.onToggleListLayout();
+              }
+            })
+
+            if (this.detailView) {
+              if (this.playlistDetail && this.canRenamePlaylist) {
+                HeaderActionButton({
+                  iconName: 'edit',
+                  onTap: () => {
+                    this.onOpenRenameSheet();
+                  }
+                })
+              }
+            } else {
+              HeaderActionButton({
+                iconName: 'settings',
+                onTap: () => {
+                  this.onOpenSettings();
+                }
+              })
+            }
+          }
+        }
+      }
+      .width('100%')
+      .height(HEADER_CONTROL_SIZE)
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+  }
+}

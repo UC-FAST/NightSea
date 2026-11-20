@@ -1,0 +1,172 @@
+import { Theme } from './Theme';
+
+/** 右向三角形视觉重心偏左，按图标尺寸的 4% 向右补偿。 */
+const PLAY_OPTICAL_SHIFT: number = 0.04;
+const BOLD_STROKE_THRESHOLD: number = 2.1;
+const MEDIUM_STROKE_THRESHOLD: number = 1.7;
+const REGULAR_STROKE_THRESHOLD: number = 1.4;
+
+/**
+ * 统一 24 网格图标。
+ *
+ * 图标全部使用系统 SymbolGlyph 资源，由系统按字体权重渲染；
+ * strokeWidth 仅作为视觉粗细档位映射到 SymbolGlyph 的 fontWeight。
+ */
+@Component
+export struct Icon {
+  @Prop name: string = '';
+  @Prop iconSize: number = 24;
+  @Prop color: string = Theme.TEXT_1;
+  @Prop strokeWidth: number = 1.8;
+
+  private symbol(): Resource {
+    if (this.name === 'play') {
+      return $r('sys.symbol.play_fill');
+    }
+    if (this.name === 'pause') {
+      return $r('sys.symbol.pause_fill');
+    }
+    if (this.name === 'prev') {
+      return $r('sys.symbol.backward_end_fill');
+    }
+    if (this.name === 'next') {
+      return $r('sys.symbol.forward_end_fill');
+    }
+    if (this.name === 'back') {
+      return $r('sys.symbol.chevron_left');
+    }
+    if (this.name === 'more') {
+      return $r('sys.symbol.more');
+    }
+    if (this.name === 'plus') {
+      return $r('sys.symbol.plus');
+    }
+    if (this.name === 'settings') {
+      return $r('sys.symbol.gearshape');
+    }
+    if (this.name === 'list') {
+      return $r('sys.symbol.list_bullet');
+    }
+    if (this.name === 'grid') {
+      return $r('sys.symbol.square_grid_2x2');
+    }
+    if (this.name === 'mode-sequence') {
+      return $r('sys.symbol.repeat_slash');
+    }
+    if (this.name === 'mode-single') {
+      return $r('sys.symbol.repeat_1');
+    }
+    if (this.name === 'mode-list') {
+      return $r('sys.symbol.repeat');
+    }
+    if (this.name === 'mode-shuffle') {
+      return $r('sys.symbol.shuffle');
+    }
+    if (this.name === 'refresh') {
+      return $r('sys.symbol.arrow_clockwise');
+    }
+    if (this.name === 'check') {
+      return $r('sys.symbol.checkmark');
+    }
+    if (this.name === 'chevron-right') {
+      return $r('sys.symbol.chevron_right');
+    }
+    if (this.name === 'chevron-down') {
+      return $r('sys.symbol.chevron_down');
+    }
+    if (this.name === 'chevron-up') {
+      return $r('sys.symbol.chevron_up');
+    }
+    if (this.name === 'arrow-up') {
+      return $r('sys.symbol.arrow_up');
+    }
+    if (this.name === 'arrow-down') {
+      return $r('sys.symbol.arrow_down');
+    }
+    if (this.name === 'folder') {
+      return $r('sys.symbol.folder');
+    }
+    if (this.name === 'close') {
+      return $r('sys.symbol.xmark');
+    }
+    if (this.name === 'music') {
+      return $r('sys.symbol.music');
+    }
+    if (this.name === 'sort') {
+      return $r('sys.symbol.sort');
+    }
+    if (this.name === 'select-all') {
+      return $r('sys.symbol.checkmark_square_on_square');
+    }
+    if (this.name === 'checklist') {
+      return $r('sys.symbol.list_checkmark');
+    }
+    if (this.name === 'trash') {
+      return $r('sys.symbol.trash');
+    }
+    if (this.name === 'save') {
+      return $r('sys.symbol.save');
+    }
+    if (this.name === 'search') {
+      return $r('sys.symbol.magnifyingglass');
+    }
+    if (this.name === 'playlist') {
+      return $r('sys.symbol.music_note_list');
+    }
+    if (this.name === 'remove') {
+      return $r('sys.symbol.minus_circle');
+    }
+    if (this.name === 'locate') {
+      return $r('sys.symbol.scope');
+    }
+    if (this.name === 'heart') {
+      return $r('sys.symbol.heart');
+    }
+    if (this.name === 'heart-fill') {
+      return $r('sys.symbol.heart_fill');
+    }
+    if (this.name === 'block') {
+      return $r('sys.symbol.nosign');
+    }
+    if (this.name === 'edit') {
+      return $r('sys.symbol.pencil_line');
+    }
+    if (this.name === 'info') {
+      return $r('sys.symbol.info_circle');
+    }
+    if (this.name === 'lyrics') {
+      return $r('sys.symbol.lyrics_square');
+    }
+    if (this.name === 'cast') {
+      return $r('sys.symbol.airplayaudio');
+    }
+    if (this.name === 'share') {
+      return $r('sys.symbol.share');
+    }
+    return $r('sys.symbol.music');
+  }
+
+  private weight(): FontWeight {
+    if (this.strokeWidth >= BOLD_STROKE_THRESHOLD) {
+      return FontWeight.Bold;
+    }
+    if (this.strokeWidth >= MEDIUM_STROKE_THRESHOLD) {
+      return FontWeight.Medium;
+    }
+    if (this.strokeWidth >= REGULAR_STROKE_THRESHOLD) {
+      return FontWeight.Regular;
+    }
+    return FontWeight.Lighter;
+  }
+
+  build() {
+    SymbolGlyph(this.symbol())
+      .fontSize(`${this.iconSize}vp`)
+      .fontWeight(this.weight())
+      .fontColor([this.color])
+      .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+      .width(this.iconSize)
+      .height(this.iconSize)
+      .translate({ x: this.name === 'play' ? this.iconSize * PLAY_OPTICAL_SHIFT : 0 })
+  }
+}

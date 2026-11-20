@@ -1,0 +1,81 @@
+import { Theme } from '../common/Theme';
+import { Icon } from '../common/Icons';
+import { Immersive } from '../common/Immersive';
+
+const GLASS_BACKDROP_BLUR: number = 14;
+
+/**
+ * 圆形图标按钮：热区（hitSize）与视觉圆底（visualSize）分离。
+ *
+ * 使用 Button 承载系统沉浸材质（Button 是官方支持 systemMaterial 的组件），
+ * 材质不可用时自动退回原来的半透明白底；热区通过 responseRegion 保持不小于 44vp。
+ */
+@Component
+export struct TapButton {
+  @Prop iconName: string = '';
+  @Prop hitSize: number = 44;
+  /** 0 表示与 hitSize 相同；小于 hitSize 时圆底保持视觉尺寸、热区不缩小。 */
+  @Prop visualSize: number = 0;
+  @Prop bg: string = Theme.WHITE_045;
+  @Prop iconSize: number = 22;
+  @Prop color: string = Theme.TEXT_1;
+  @Prop strokeWidth: number = 1.5;
+  @Prop useMaterial: boolean = true;
+  /** 材质生效时仍绘制 bg 底色；用于悬浮在内容之上的按钮。 */
+  @Prop keepBg: boolean = false;
+  /** 自绘底色下是否叠加背景模糊；不透明底色应关闭，避免圆角外出现模糊光晕。 */
+  @Prop blurBackdrop: boolean = true;
+  /** 无障碍朗读文本，例如「打开设置」。 */
+  @Prop accessibilityLabel: string = '';
+  onTap: () => void = () => {
+  };
+
+  private diameter(): number {
+    return this.visualSize > 0 ? this.visualSize : this.hitSize;
+  }
+
+  private useSystemMaterial(): boolean {
+    return this.useMaterial && this.bg !== Theme.TRANSPARENT && Immersive.isAvailable();
+  }
+
+  build() {
+    Stack() {
+      Button() {
+        Row() {
+          Icon({
+            name: this.iconName,
+            iconSize: this.iconSize,
+            color: this.color,
+            strokeWidth: this.strokeWidth
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+      }
+      .type(ButtonType.Normal)
+      .width(this.diameter())
+      .height(this.diameter())
+      .padding(0)
+      .borderRadius(this.diameter() / 2)
+      .backgroundColor(this.useSystemMaterial() && !this.keepBg ? Color.Transparent : this.bg)
+      .systemMaterial(this.useSystemMaterial() ? Immersive.chrome() : undefined)
+      // 自绘玻璃时补一层背板模糊；不透明底色关闭，避免圆角外出现模糊光晕
+      .backdropBlur(this.useSystemMaterial() || !this.blurBackdrop ? 0 : GLASS_BACKDROP_BLUR)
+      .accessibilityText(this.accessibilityLabel.length > 0 ? this.accessibilityLabel : this.iconName)
+      .responseRegion({
+        x: -(this.hitSize - this.diameter()) / 2,
+        y: -(this.hitSize - this.diameter()) / 2,
+        width: this.hitSize,
+        height: this.hitSize
+      })
+      .onClick(() => {
+        this.onTap();
+      })
+    }
+    .width(this.hitSize)
+    .height(this.hitSize)
+    .alignContent(Alignment.Center)
+  }
+}

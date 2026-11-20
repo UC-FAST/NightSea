@@ -1,0 +1,520 @@
+import { common } from '@kit.AbilityKit';
+import { formBindingData, formProvider } from '@kit.FormKit';
+import { fileIo } from '@kit.CoreFileKit';
+import { image } from '@kit.ImageKit';
+import { effectKit } from '@kit.ArkGraphics2D';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Song } from '../model/Song';
+import { Logger } from '../common/Logger';
+import { DefaultCoverService } from './DefaultCoverService';
+
+/** 桌面卡片展示所需的当前播放快照，主应用与卡片进程通过沙箱文件共享。 */
+class CardSnapshot {
+  title: string = '';
+  artist: string = '';
+  isPlaying: boolean = false;
+  isFavorite: boolean = false;
+  hasSong: boolean = false;
+  coverPath: string = '';
+  coverKey: string = '';
+  backdropKey: string = '';
+}
+
+/** 传给卡片页面的绑定数据，formImages 的 key 与卡片里 memory:// 的路径对应。 */
+class CardBinding {
+  title: string = '';
+  artist: string = '';
+  isPlaying: boolean = false;
+  isFavorite: boolean = false;
+  hasSong: boolean = false;
+  hasCover: boolean = false;
+  hasBackdrop: boolean = false;
+  coverKey: string = '';
+  backdropKey: string = '';
+  formImages: Record<string, number> = {};
+}
+
+const IDS_FILE: string = 'form-card-ids.json';
+const SNAPSHOT_FILE: string = 'form-card-state.json';
+const BACKDROP_PREFIX: string = 'form-card-backdrop-';
+/** 无封面歌曲使用固定的默认封面背景；更换默认图时递增版本。 */
+const DEFAULT_BACKDROP_KEY: string = 'default_v3';
+const DEFAULT_COVER_KEY: string = 'default_cover_v2';
+
+
+/**
+ * 服务卡片数据同步：
+ * - 卡片进程在 onAddForm 时登记 formId，主应用据此调用 formProvider.updateForm；
+ * - 播放状态变化时写快照、生成毛玻璃封面并推送到所有已添加的卡片。
+ */
+const HASH_MULTIPLIER: number = 31;
+const HASH_MODULUS: number = 1000000007;
+
+export class FormCardService {
+  /** 同步序号：后发起的更新优先，避免旧封面/旧状态后写完覆盖新状态。 */
+  private static syncVersion: number = 0;
+  /** 最近一次成功生成的毛玻璃背景 key，避免同一歌曲在播放/暂停时重复模糊。 */
+  private static lastBackdropKey: string = '';
+  private static lastBackdropReady: boolean = false;
+  /** 默认封面 PNG 尚未就绪时只挂一次生成回调，避免每次状态同步都重复排队。 */
+  private static defaultCoverPending: boolean = false;
+
+  static addFormId(context: common.Context, formId: string): void {
+    const ids: string[] = FormCardService.readFormIds(context);
+    if (ids.indexOf(formId) >= 0) {
+      return;
+    }
+    ids.push(formId);
+    FormCardService.writeText(context, IDS_FILE, JSON.stringify(ids));
+  }
+
+  static removeFormId(context: common.Context, formId: string): void {
+    const ids: string[] = FormCardService.readFormIds(context);
+    const remain: string[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] !== formId) {
+        remain.push(ids[i]);
+      }
+    }
+    FormCardService.writeText(context, IDS_FILE, JSON.stringify(remain));
+  }
+
+  static readFormIds(context: common.Context): string[] {
+    const raw: string = FormCardService.readText(context, IDS_FILE);
+    if (raw.length === 0) {
+      return [];
+    }
+    try {
+      const parsed: string[] = JSON.parse(raw) as string[];
+      const result: string[] = [];
+      for (let i = 0; i < parsed.length; i++) {
+        if (typeof parsed[i] === 'string' && parsed[i].length > 0) {
+          result.push(parsed[i]);
+        }
+      }
+      return result;
+    } catch (err) {
+      return [];
+    }
+  }
+
+  /** 播放歌曲、播放状态或收藏状态变化时调用。 */
+  static sync(context: common.Context | undefined, song: Song | undefined, isPlaying: boolean,
+    isFavorite: boolean): void {
+    if (context === undefined) {
+      return;
+    }
+    const snapshot: CardSnapshot = FormCardService.buildSnapshot(context, song, isPlaying, isFavorite);
+    FormCardService.writeText(context, SNAPSHOT_FILE, JSON.stringify(snapshot));
+    if (snapshot.coverPath.length === 0) {
+      FormCardService.prepareDefaultCover(context);
+    }
+    const ids: string[] = FormCardService.readFormIds(context);
+    if (ids.length === 0) {
+      return;
+    }
+    const version: number = ++FormCardService.syncVersion;
+    const backdropKey: string = snapshot.backdropKey;
+    const needBackdrop: boolean = backdropKey.length > 0 &&
+      (backdropKey !== FormCardService.lastBackdropKey || !FormCardService.lastBackdropReady);
+    if (!needBackdrop) {
+      FormCardService.push(context, ids, snapshot, FormCardService.lastBackdropReady)
+        .catch((err: BusinessError) => {
+          Logger.warn('Form', `update failed: ${err.message}`);
+        });
+      return;
+    }
+    FormCardService.refreshBackdrop(context, snapshot.coverPath, backdropKey)
+      .then((hasBackdrop: boolean) => {
+        if (version === FormCardService.syncVersion) {
+          FormCardService.lastBackdropKey = backdropKey;
+          FormCardService.lastBackdropReady = hasBackdrop;
+        }
+        if (version !== FormCardService.syncVersion) {
+          return;
+        }
+        FormCardService.push(context, ids, snapshot, hasBackdrop).then(() => {
+          if (!hasBackdrop || version !== FormCardService.syncVersion || backdropKey.length === 0) {
+            return;
+          }
+          FormCardService.cleanupBackdrops(context,
+            FormCardService.backdropPath(context, backdropKey));
+        }).catch((err: BusinessError) => {
+          Logger.warn('Form', `update failed: ${err.message}`);
+        });
+      });
+  }
+
+  /** 卡片进程创建卡片时调用，直接返回当前快照、封面与毛玻璃背景。 */
+  static createBinding(context: common.Context): formBindingData.FormBindingData {
+    const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
+    FormCardService.applyDefaultCover(context, snapshot);
+    const binding: CardBinding = FormCardService.buildBinding(snapshot);
+    if (binding.coverKey.length === 0 && snapshot.coverPath.length > 0) {
+      binding.coverKey = 'cover';
+      binding.backdropKey = 'backdrop';
+    }
+    const cover: fileIo.File | undefined = binding.coverKey.length > 0
+      ? FormCardService.openCover(snapshot.coverPath) : undefined;
+    if (cover !== undefined) {
+      binding.formImages[binding.coverKey] = cover.fd;
+      binding.hasCover = true;
+    }
+    const backdrop: fileIo.File | undefined = binding.backdropKey.length > 0
+      ? FormCardService.openCover(FormCardService.backdropPath(context, binding.backdropKey))
+      : undefined;
+    if (backdrop !== undefined) {
+      binding.formImages[binding.backdropKey] = backdrop.fd;
+      binding.hasBackdrop = true;
+    }
+    return formBindingData.createFormBindingData(binding);
+  }
+
+  private static readSnapshot(context: common.Context): CardSnapshot {
+    const raw: string = FormCardService.readText(context, SNAPSHOT_FILE);
+    if (raw.length === 0) {
+      return new CardSnapshot();
+    }
+    try {
+      const parsed: CardSnapshot = JSON.parse(raw) as CardSnapshot;
+      const snapshot: CardSnapshot = new CardSnapshot();
+      if (typeof parsed.title === 'string') {
+        snapshot.title = parsed.title;
+      }
+      if (typeof parsed.artist === 'string') {
+        snapshot.artist = parsed.artist;
+      }
+      if (typeof parsed.coverPath === 'string') {
+        snapshot.coverPath = parsed.coverPath;
+      }
+      if (typeof parsed.coverKey === 'string') {
+        snapshot.coverKey = parsed.coverKey;
+      }
+      if (typeof parsed.backdropKey === 'string') {
+        snapshot.backdropKey = parsed.backdropKey;
+      }
+      snapshot.hasSong = parsed.hasSong === true;
+      snapshot.isPlaying = parsed.isPlaying === true;
+      snapshot.isFavorite = parsed.isFavorite === true;
+      return snapshot;
+    } catch (err) {
+      return new CardSnapshot();
+    }
+  }
+
+  private static buildSnapshot(context: common.Context, song: Song | undefined, isPlaying: boolean,
+    isFavorite: boolean): CardSnapshot {
+    const snapshot: CardSnapshot = new CardSnapshot();
+    if (song !== undefined) {
+      snapshot.title = song.title;
+      snapshot.artist = song.artist;
+      snapshot.coverPath = song.coverPath;
+      snapshot.hasSong = true;
+      if (song.coverPath.length > 0) {
+        const seed: string = `${song.id}|${song.coverPath}`;
+        snapshot.coverKey = `cover_${FormCardService.hash(seed)}`;
+        snapshot.backdropKey = `backdrop_${FormCardService.hash(seed)}_v2`;
+      } else {
+        snapshot.backdropKey = DEFAULT_BACKDROP_KEY;
+      }
+    }
+    snapshot.isPlaying = isPlaying;
+    snapshot.isFavorite = isFavorite;
+    FormCardService.applyDefaultCover(context, snapshot);
+    return snapshot;
+  }
+
+  /** 默认封面由主应用运行时生成；文件就绪后卡片直接读取，不再回退到图片资源。 */
+  private static applyDefaultCover(context: common.Context, snapshot: CardSnapshot): void {
+    if (snapshot.coverPath.length > 0 && FormCardService.imageFileExists(snapshot.coverPath)) {
+      return;
+    }
+    // 旧快照可能指向已删除的默认图或失效封面，先清空再回退到当前生成图。
+    snapshot.coverPath = '';
+    snapshot.coverKey = '';
+    const path: string = DefaultCoverService.defaultPngPath(context);
+    if (!FormCardService.imageFileExists(path)) {
+      return;
+    }
+    snapshot.coverPath = path;
+    snapshot.coverKey = DEFAULT_COVER_KEY;
+    if (snapshot.hasSong) {
+      snapshot.backdropKey = DEFAULT_BACKDROP_KEY;
+    }
+  }
+
+  /** 默认 PNG 尚未生成时挂一次回调；就绪后基于最新快照补推封面与背景。 */
+  private static prepareDefaultCover(context: common.Context): void {
+    if (FormCardService.defaultCoverPending) {
+      return;
+    }
+    FormCardService.defaultCoverPending = true;
+    DefaultCoverService.getInstance().ensurePngFile(context)
+      .then((path: string) => {
+        FormCardService.defaultCoverPending = false;
+        if (path.length === 0) {
+          return;
+        }
+        FormCardService.refreshDefaultCover(context)
+          .catch((err: BusinessError) => {
+            Logger.warn('Form', `default cover refresh failed: ${err.message}`);
+          });
+      })
+      .catch((err: BusinessError) => {
+        FormCardService.defaultCoverPending = false;
+        Logger.warn('Form', `default cover failed: ${err.message}`);
+      });
+  }
+
+  /**
+   * 生成完成后重新读取最新快照再推送，避免用旧的播放状态覆盖用户刚做的操作。
+   */
+  private static async refreshDefaultCover(context: common.Context): Promise<void> {
+    const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
+    if (snapshot.coverPath.length > 0 && FormCardService.imageFileExists(snapshot.coverPath)) {
+      return;
+    }
+    FormCardService.applyDefaultCover(context, snapshot);
+    if (snapshot.coverPath.length === 0) {
+      return;
+    }
+    FormCardService.writeText(context, SNAPSHOT_FILE, JSON.stringify(snapshot));
+    const ids: string[] = FormCardService.readFormIds(context);
+    if (ids.length === 0) {
+      return;
+    }
+    const version: number = ++FormCardService.syncVersion;
+    const backdropKey: string = snapshot.backdropKey;
+    const hasBackdrop: boolean =
+      await FormCardService.refreshBackdrop(context, snapshot.coverPath, backdropKey);
+    if (version !== FormCardService.syncVersion) {
+      return;
+    }
+    FormCardService.lastBackdropKey = backdropKey;
+    FormCardService.lastBackdropReady = hasBackdrop;
+    await FormCardService.push(context, ids, snapshot, hasBackdrop);
+    if (hasBackdrop && version === FormCardService.syncVersion && backdropKey.length > 0) {
+      FormCardService.cleanupBackdrops(context,
+        FormCardService.backdropPath(context, backdropKey));
+    }
+  }
+
+  private static buildBinding(snapshot: CardSnapshot): CardBinding {
+    const binding: CardBinding = new CardBinding();
+    binding.title = snapshot.title;
+    binding.artist = snapshot.artist;
+    binding.isPlaying = snapshot.isPlaying;
+    binding.isFavorite = snapshot.isFavorite;
+    binding.hasSong = snapshot.hasSong;
+    binding.coverKey = snapshot.coverKey;
+    binding.backdropKey = snapshot.backdropKey;
+    return binding;
+  }
+
+  private static async push(context: common.Context, ids: string[], snapshot: CardSnapshot,
+    hasBackdrop: boolean): Promise<void> {
+    let cover: fileIo.File | undefined = undefined;
+    let backdrop: fileIo.File | undefined = undefined;
+    try {
+      const binding: CardBinding = FormCardService.buildBinding(snapshot);
+      if (binding.coverKey.length > 0) {
+        cover = FormCardService.openCover(snapshot.coverPath);
+        if (cover !== undefined) {
+          binding.formImages[binding.coverKey] = cover.fd;
+          binding.hasCover = true;
+        }
+      }
+      if (hasBackdrop && binding.backdropKey.length > 0) {
+        backdrop = FormCardService.openCover(FormCardService.backdropPath(context, binding.backdropKey));
+        if (backdrop !== undefined) {
+          binding.formImages[binding.backdropKey] = backdrop.fd;
+          binding.hasBackdrop = true;
+        }
+      }
+      const data: formBindingData.FormBindingData = formBindingData.createFormBindingData(binding);
+      for (let i = 0; i < ids.length; i++) {
+        try {
+          await formProvider.updateForm(ids[i], data);
+        } catch (err) {
+          // 单张卡片失败不影响其他卡片
+          const error = err as BusinessError;
+          Logger.warn('Form', `update ${ids[i]} failed: ${error.message}`);
+        }
+      }
+    } catch (err) {
+      const error = err as BusinessError;
+      Logger.warn('Form', `push failed: ${error.message}`);
+    } finally {
+      FormCardService.closeFile(cover);
+      FormCardService.closeFile(backdrop);
+    }
+  }
+
+  /** 用专辑封面或代码生成的默认封面生成高斯模糊背景。 */
+  private static async refreshBackdrop(context: common.Context, coverPath: string,
+    key: string): Promise<boolean> {
+    if (key.length === 0 || coverPath.length === 0) {
+      return false;
+    }
+    let source: image.ImageSource | undefined = undefined;
+    let pixelMap: image.PixelMap | undefined = undefined;
+    let blurred: image.PixelMap | undefined = undefined;
+    let packer: image.ImagePacker | undefined = undefined;
+    try {
+      source = image.createImageSource(coverPath);
+      const options: image.DecodingOptions = { desiredSize: { width: 256, height: 256 } };
+      pixelMap = await source.createPixelMap(options);
+      const filter: effectKit.Filter = effectKit.createEffect(pixelMap);
+      filter.blur(40);
+      blurred = await filter.getEffectPixelMap();
+      packer = image.createImagePacker();
+      const buffer: ArrayBuffer = await packer.packToData(blurred, { format: 'image/jpeg', quality: 92 });
+      const path: string = FormCardService.backdropPath(context, key);
+      const file = fileIo.openSync(path,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(file.fd, buffer);
+      } finally {
+        fileIo.closeSync(file);
+      }
+      return true;
+    } catch (err) {
+      Logger.warn('Form', `backdrop failed: ${(err as BusinessError).message}`);
+      return false;
+    } finally {
+      if (packer !== undefined) {
+        try {
+          await packer.release();
+        } catch (err) {
+          // 忽略释放失败
+        }
+      }
+      if (blurred !== undefined) {
+        try {
+          await blurred.release();
+        } catch (err) {
+          // 忽略释放失败
+        }
+      }
+      if (pixelMap !== undefined) {
+        try {
+          await pixelMap.release();
+        } catch (err) {
+          // 忽略释放失败
+        }
+      }
+      if (source !== undefined) {
+        try {
+          await source.release();
+        } catch (err) {
+          // 忽略释放失败
+        }
+      }
+    }
+  }
+
+  /** 简单字符串散列：用于让每次歌曲切换使用不同的图片 key，避免卡片复用旧缓存。 */
+  private static hash(seed: string): number {
+    let value: number = 0;
+    for (let i = 0; i < seed.length; i++) {
+      value = (value * HASH_MULTIPLIER + seed.charCodeAt(i)) % HASH_MODULUS;
+    }
+    return value;
+  }
+
+  private static backdropPath(context: common.Context, key: string): string {
+    return `${context.filesDir}/${BACKDROP_PREFIX}${key}.jpg`;
+  }
+
+  /** 只保留当前歌曲的毛玻璃底图，删除历史文件。 */
+  private static cleanupBackdrops(context: common.Context, keepPath: string): void {
+    try {
+      const names: string[] = fileIo.listFileSync(context.filesDir);
+      for (let i = 0; i < names.length; i++) {
+        if (!names[i].startsWith(BACKDROP_PREFIX)) {
+          continue;
+        }
+        const full: string = `${context.filesDir}/${names[i]}`;
+        if (full === keepPath) {
+          continue;
+        }
+        try {
+          fileIo.unlinkSync(full);
+        } catch (err) {
+          // 文件被占用时下次再清理
+        }
+      }
+    } catch (err) {
+      // 目录不可读时忽略
+    }
+  }
+
+  private static closeFile(file: fileIo.File | undefined): void {
+    if (file === undefined) {
+      return;
+    }
+    try {
+      fileIo.closeSync(file);
+    } catch (err) {
+      // 已关闭时忽略
+    }
+  }
+
+  private static imageFileExists(path: string): boolean {
+    if (path.length === 0) {
+      return false;
+    }
+    try {
+      return fileIo.accessSync(path);
+    } catch (err) {
+      return false;
+    }
+  }
+
+  private static openCover(path: string): fileIo.File | undefined {
+    if (path.length === 0) {
+      return undefined;
+    }
+    try {
+      return fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
+    } catch (err) {
+      Logger.warn('Form', `open image failed: ${(err as BusinessError).message}`);
+      return undefined;
+    }
+  }
+
+  private static readText(context: common.Context, name: string): string {
+    try {
+      const path: string = `${context.filesDir}/${name}`;
+      return fileIo.readTextSync(path);
+    } catch (err) {
+      return '';
+    }
+  }
+
+  private static writeText(context: common.Context, name: string, content: string): void {
+    const path: string = `${context.filesDir}/${name}`;
+    const temp: string = `${path}.tmp`;
+    try {
+      const file = fileIo.openSync(temp,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      let written: number = 0;
+      try {
+        written = fileIo.writeSync(file.fd, content);
+      } finally {
+        fileIo.closeSync(file);
+      }
+      if (written <= 0) {
+        throw new Error('empty write');
+      }
+      fileIo.renameSync(temp, path);
+    } catch (err) {
+      try {
+        fileIo.unlinkSync(temp);
+      } catch (removeErr) {
+        // 临时文件不存在时忽略
+      }
+      Logger.warn('Form', `write ${name} failed: ${(err as BusinessError).message}`);
+    }
+  }
+}

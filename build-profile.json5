@@ -1,0 +1,69 @@
+{
+  "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "C:/Users/ywt-y/.ohos/config/default_NightSea_YfnjGNcmdCSxEdPWQR1E_JJ0tFa4HRI7lL4l-orclhI=.cer",
+          "keyAlias": "debugKey",
+          "keyPassword": "0000001B10630FA63BF4482B186A79A57E320322FCFE5DD7F6BBEC81464E7FB421A82C91A1A3BEC2F9C995",
+          "profile": "C:/Users/ywt-y/.ohos/config/default_NightSea_YfnjGNcmdCSxEdPWQR1E_JJ0tFa4HRI7lL4l-orclhI=.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "C:/Users/ywt-y/.ohos/config/default_NightSea_YfnjGNcmdCSxEdPWQR1E_JJ0tFa4HRI7lL4l-orclhI=.p12",
+          "storePassword": "0000001B47620C48D654ACA9333DB436BFDBAAEC055016A023CB5E6AAE80A4D01A88F5F2F34448C4559F25"
+        }
+      },
+      {
+        "name": "release",
+        "type": "HarmonyOS",
+        "material": {
+          "storeFile": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea_20261108.p12",
+          "storePassword": "000000190810DEA29AFBBE9C3A92B6B6249DD5E8B802B6897211353B7C0799C92FF20380362A15F0F7",
+          "keyAlias": "NightSea_20261108",
+          "keyPassword": "0000001983082A9D55835775F5C0CE8418EEAF38F6F91A30371B76AC05839725F74CA2C291B2ABA59E",
+          "signAlg": "SHA256withECDSA",
+          "profile": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea_20261108Release.p7b",
+          "certpath": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea_20261108.cer"
+        }
+      }
+    ],
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        "targetSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug",
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}

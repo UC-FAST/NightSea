@@ -1,0 +1,117 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { formatBytes, formatDuration, Song, SongSortMode, sortModeFromNumber } from '../main/ets/model/Song';
+import { modeFromNumber, nextPlayMode, PlayModeType } from '../main/ets/model/PlayMode';
+import { filterSongs, flattenSongGroups } from '../main/ets/pages/index/LibraryData';
+import { SongGroup } from '../main/ets/pages/index/LibraryTypes';
+import { normalizePathKey } from '../main/ets/common/PathKey';
+
+export default function libraryModelTest() {
+  describe('formatDuration', () => {
+    it('formats_zero', 0, () => {
+      expect(formatDuration(0)).assertEqual('0:00');
+    });
+
+    it('pads_seconds', 0, () => {
+      expect(formatDuration(61000)).assertEqual('1:01');
+      expect(formatDuration(3599000)).assertEqual('59:59');
+    });
+
+    it('clamps_negative', 0, () => {
+      expect(formatDuration(-1000)).assertEqual('0:00');
+    });
+  });
+
+  describe('formatBytes', () => {
+    it('formats_kb_and_mb', 0, () => {
+      expect(formatBytes(0)).assertEqual('0 KB');
+      expect(formatBytes(1024)).assertEqual('1.0 KB');
+      expect(formatBytes(1024 * 1024)).assertEqual('1.0 MB');
+    });
+  });
+
+  describe('sortModeFromNumber', () => {
+    it('maps_persisted_values', 0, () => {
+      expect(sortModeFromNumber(1)).assertEqual(SongSortMode.TITLE);
+      expect(sortModeFromNumber(5)).assertEqual(SongSortMode.ADDED_AT);
+      expect(sortModeFromNumber(6)).assertEqual(SongSortMode.RECENT);
+      expect(sortModeFromNumber(7)).assertEqual(SongSortMode.PLAY_COUNT);
+    });
+
+    it('falls_back_to_added_at', 0, () => {
+      expect(sortModeFromNumber(0)).assertEqual(SongSortMode.ADDED_AT);
+      expect(sortModeFromNumber(99)).assertEqual(SongSortMode.ADDED_AT);
+    });
+  });
+
+  describe('playMode', () => {
+    it('cycles_through_all_modes', 0, () => {
+      expect(nextPlayMode(PlayModeType.SEQUENCE)).assertEqual(PlayModeType.SINGLE);
+      expect(nextPlayMode(PlayModeType.SINGLE)).assertEqual(PlayModeType.LIST);
+      expect(nextPlayMode(PlayModeType.LIST)).assertEqual(PlayModeType.SHUFFLE);
+      expect(nextPlayMode(PlayModeType.SHUFFLE)).assertEqual(PlayModeType.SEQUENCE);
+    });
+
+    it('maps_persisted_numbers', 0, () => {
+      expect(modeFromNumber(0)).assertEqual(PlayModeType.SEQUENCE);
+      expect(modeFromNumber(1)).assertEqual(PlayModeType.SINGLE);
+      expect(modeFromNumber(2)).assertEqual(PlayModeType.LIST);
+      expect(modeFromNumber(3)).assertEqual(PlayModeType.SHUFFLE);
+      expect(modeFromNumber(42)).assertEqual(PlayModeType.LIST);
+    });
+  });
+
+  describe('filterSongs', () => {
+    it('removes_blocked_ids', 0, () => {
+      const songs: Song[] = [buildSong('a', 'Alpha'), buildSong('b', 'Beta')];
+      const visible: Song[] = filterSongs(songs, '', ['b']);
+      expect(visible.length).assertEqual(1);
+      expect(visible[0].id).assertEqual('a');
+    });
+
+    it('keeps_everything_without_blocklist', 0, () => {
+      const songs: Song[] = [buildSong('a', 'Alpha'), buildSong('b', 'Beta')];
+      expect(filterSongs(songs, '', []).length).assertEqual(2);
+    });
+  });
+
+  describe('flattenSongGroups', () => {
+    it('concatenates_group_songs_in_order', 0, () => {
+      const first = new SongGroup();
+      first.songs = [buildSong('a', 'A'), buildSong('b', 'B')];
+      const second = new SongGroup();
+      second.songs = [buildSong('c', 'C')];
+      const flat: Song[] = flattenSongGroups([first, second]);
+      expect(flat.length).assertEqual(3);
+      expect(flat[0].id).assertEqual('a');
+      expect(flat[2].id).assertEqual('c');
+    });
+  });
+
+  describe('normalizePathKey', () => {
+    it('collapses_duplicate_slashes', 0, () => {
+      expect(normalizePathKey('/storage//music///a.mp3')).assertEqual('/storage/music/a.mp3');
+    });
+
+    it('drops_query_and_fragment', 0, () => {
+      expect(normalizePathKey('/storage/music/a.mp3?x=1')).assertEqual('/storage/music/a.mp3');
+      expect(normalizePathKey('/storage/music/a.mp3#part')).assertEqual('/storage/music/a.mp3');
+    });
+
+    it('drops_trailing_slash', 0, () => {
+      expect(normalizePathKey('/storage/music/')).assertEqual('/storage/music');
+      expect(normalizePathKey('/')).assertEqual('/');
+    });
+
+    it('keeps_plain_path_untouched', 0, () => {
+      expect(normalizePathKey('/storage/music/a.mp3')).assertEqual('/storage/music/a.mp3');
+    });
+  });
+}
+
+function buildSong(id: string, title: string): Song {
+  const song = new Song();
+  song.id = id;
+  song.title = title;
+  song.filePath = `/storage/music/${id}.mp3`;
+  return song;
+}

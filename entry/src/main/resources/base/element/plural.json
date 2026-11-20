@@ -1,0 +1,175 @@
+{
+    "plural":  [
+                   {
+                       "name":  "song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d 首歌曲"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "song_count_short",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d 首"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "artist_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d 位歌手"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "album_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d 张专辑"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "playlist_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d 个歌单"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "folder_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d 个文件夹"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "play_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d 次"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "selected_song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "已选 %d 首歌曲"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "queue_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "共 %d 首"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "search_result_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "找到 %d 首歌曲"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "missing_song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "已移除 %d 首文件缺失的歌曲"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "imported_song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "已导入 %d 首歌曲"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "added_song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "已添加 %d 首歌曲"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "favorited_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "已收藏 %d 首"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "blocked_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "已屏蔽 %d 首，可在设置中恢复"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "block_selected_message",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "确定屏蔽选中的 %d 首歌曲？可在设置 → 屏蔽 → 屏蔽名单中恢复。"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "delete_song_message_many",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                          "value":  "删除后将从音乐库移除选中的 %d 首歌曲的本地文件，且不可恢复。"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "delete_playlists_message_many",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "确定删除选中的 %d 个歌单？歌曲文件不会被删除。"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "new_playlist_selection",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "将选中的 %d 首歌曲加入新歌单"
+                                     }
+                                 ]
+                   }
+               ]
+}

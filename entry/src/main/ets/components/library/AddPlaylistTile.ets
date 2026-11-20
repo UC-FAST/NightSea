@@ -1,0 +1,100 @@
+import { LengthMetrics } from '@kit.ArkUI';
+import { Theme } from '../../common/Theme';
+import { I18n } from '../../common/I18n';
+import { Icon } from '../../common/Icons';
+import { MediaRow } from '../MediaRow';
+
+const COVER_TRAILING_GAP: number = 12;
+const ARROW_ICON_SIZE: number = 16;
+const PLUS_ICON_SIZE: number = 20;
+const GRID_TITLE_GAP: number = 8;
+
+/** 歌单列表/网格末尾的「新建歌单」入口。 */
+@Component
+export struct AddPlaylistTile {
+  @Prop grid: boolean = false;
+  @Prop coverSize: number = 150;
+  onTap: () => void = () => {
+  };
+
+  @Builder
+  PlusCover(dimension: number, radius: number, iconSize: number) {
+    Stack() {
+      Icon({
+        name: 'plus',
+        iconSize: iconSize,
+        color: Theme.ACCENT,
+        strokeWidth: 1.8
+      })
+    }
+    .width(dimension)
+    .height(dimension)
+    .borderRadius(radius)
+    .backgroundColor(Theme.WHITE_08)
+    .border({
+      width: 1.5,
+      color: Theme.TEXT_3,
+      style: BorderStyle.Dashed,
+      dashWidth: LengthMetrics.vp(6),
+      dashGap: LengthMetrics.vp(8)
+    })
+    .accessibilityLevel('no')
+  }
+
+  @Builder
+  ListLeading() {
+    Row() {
+      this.PlusCover(Theme.ROW_COVER, Theme.ROW_COVER / 2, PLUS_ICON_SIZE)
+    }
+    .margin({ right: COVER_TRAILING_GAP })
+  }
+
+  @Builder
+  ListTrailing() {
+    Row() {
+      Icon({
+        name: 'chevron-right',
+        iconSize: ARROW_ICON_SIZE,
+        color: Theme.TEXT_3,
+        strokeWidth: 1.8
+      })
+        .accessibilityLevel('no')
+    }
+    .padding({ right: Theme.PAGE_PADDING })
+  }
+
+  build() {
+    if (this.grid) {
+      Column() {
+        this.PlusCover(this.coverSize, Theme.R_CARD, PLUS_ICON_SIZE)
+        Text(I18n.t('new_playlist'))
+          .width('100%')
+          .fontSize(Theme.F_LIST_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Theme.TEXT_1)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .margin({ top: GRID_TITLE_GAP })
+      }
+      .width(this.coverSize)
+      .alignItems(HorizontalAlign.Start)
+      .onClick(() => {
+        this.onTap();
+      })
+    } else {
+      MediaRow({
+        title: I18n.t('new_playlist'),
+        maxTitleLines: 1,
+        onTap: () => {
+          this.onTap();
+        },
+        leading: (): void => {
+          this.ListLeading()
+        },
+        trailing: (): void => {
+          this.ListTrailing()
+        }
+      })
+    }
+  }
+}

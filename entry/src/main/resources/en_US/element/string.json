@@ -1,0 +1,1244 @@
+{
+    "string":  [
+                   {
+                       "name":  "module_desc",
+                       "value":  "Night Sea — Local Music Player"
+                   },
+                   {
+                       "name":  "EntryAbility_desc",
+                       "value":  "Night Sea — Local Music Player"
+                   },
+                   {
+                       "name":  "EntryAbility_label",
+                       "value":  "Night Sea"
+                   },
+                   {
+                       "name":  "reason_background",
+                       "value":  "Keep music playing when you leave the app"
+                   },
+                   {
+                       "name":  "reason_internet",
+                       "value":  "Search for lyrics and cover art by song title and artist"
+                   },
+                    {
+                        "name":  "reason_file_access",
+                         "value":  "Remember your selected music folder for manual song syncing"
+                    },
+                   {
+                       "name":  "widget_display_name",
+                       "value":  "Now Playing"
+                   },
+                   {
+                       "name":  "widget_desc",
+                       "value":  "See the currently playing song on your home screen"
+                   },
+                   {
+                       "name":  "widget_control_display_name",
+                       "value":  "Now Playing"
+                   },
+                   {
+                       "name":  "widget_control_desc",
+                       "value":  "See the currently playing song on your home screen"
+                   },
+                   {
+                       "name":  "widget_compact_display_name",
+                       "value":  "Compact Player"
+                   },
+                   {
+                       "name":  "widget_compact_desc",
+                       "value":  "Cover and playback controls in one row"
+                   },
+                   {
+                       "name":  "EntryFormAbility_label",
+                       "value":  "Now Playing Card"
+                   },
+                   {
+                       "name":  "EntryFormAbility_desc",
+                       "value":  "Show the currently playing song on your home screen"
+                   },
+                   {
+                       "name":  "app_name_short",
+                       "value":  "Night Sea"
+                   },
+                   {
+                       "name":  "unknown",
+                       "value":  "Unknown"
+                   },
+                   {
+                       "name":  "unknown_artist",
+                       "value":  "Unknown artist"
+                   },
+                   {
+                       "name":  "unknown_album",
+                       "value":  "Unknown album"
+                   },
+                   {
+                       "name":  "unknown_song",
+                       "value":  "Unknown song"
+                   },
+                   {
+                       "name":  "untitled_playlist",
+                       "value":  "Untitled playlist"
+                   },
+                   {
+                       "name":  "favorites",
+                       "value":  "Favorites"
+                   },
+                   {
+                       "name":  "list_separator",
+                       "value":  ", "
+                   },
+                   {
+                       "name":  "clause_separator",
+                       "value":  ", "
+                   },
+                   {
+                       "name":  "multiple_artists",
+                       "value":  "Multiple artists"
+                   },
+                   {
+                       "name":  "folder_music",
+                       "value":  "Music"
+                   },
+                   {
+                       "name":  "current_song_not_in_list",
+                       "value":  "The current song isn\u0027t in this list"
+                   },
+                   {
+                       "name":  "no_songs_imported",
+                       "value":  "Import your local music first"
+                   },
+                   {
+                       "name":  "tab_songs",
+                       "value":  "Songs"
+                   },
+                   {
+                       "name":  "tab_artists",
+                       "value":  "Artists"
+                   },
+                   {
+                       "name":  "tab_albums",
+                       "value":  "Albums"
+                   },
+                   {
+                       "name":  "tab_playlists",
+                       "value":  "Playlists"
+                   },
+                   {
+                       "name":  "tab_folders",
+                       "value":  "Folders"
+                   },
+                   {
+                       "name":  "home_title",
+                       "value":  "My Music"
+                   },
+                   {
+                       "name":  "playlist",
+                       "value":  "Playlist"
+                   },
+                   {
+                       "name":  "edit_playlist",
+                       "value":  "Edit playlist"
+                   },
+                   {
+                       "name":  "settings",
+                       "value":  "Settings"
+                   },
+                   {
+                       "name":  "song_title",
+                       "value":  "Song title"
+                   },
+                   {
+                       "name":  "artist",
+                       "value":  "Artist"
+                   },
+                   {
+                       "name":  "album",
+                       "value":  "Album"
+                   },
+                   {
+                       "name":  "date_added",
+                       "value":  "Date added"
+                   },
+                   {
+                       "name":  "recently_played",
+                       "value":  "Recently played"
+                   },
+                   {
+                       "name":  "play_count_label",
+                       "value":  "Play count"
+                   },
+                   {
+                       "name":  "sort",
+                       "value":  "Sort"
+                   },
+                   {
+                       "name":  "view_list",
+                       "value":  "Switch to list view"
+                   },
+                   {
+                       "name":  "view_grid",
+                       "value":  "Switch to grid view"
+                   },
+                   {
+                       "name":  "sort_by",
+                       "value":  "Sort by"
+                   },
+                   {
+                       "name":  "sort_close_a11y",
+                       "value":  "Close sort"
+                   },
+                   {
+                       "name":  "sort_ascending",
+                       "value":  "Ascending"
+                   },
+                   {
+                       "name":  "sort_descending",
+                       "value":  "Descending"
+                   },
+                   {
+                       "name":  "search_placeholder",
+                       "value":  "Search songs, artists"
+                   },
+                   {
+                       "name":  "cancel",
+                       "value":  "Cancel"
+                   },
+                   {
+                       "name":  "clear_search",
+                       "value":  "Clear search"
+                   },
+                   {
+                       "name":  "clear_search_a11y",
+                       "value":  "Clear search"
+                   },
+                   {
+                       "name":  "no_songs_title",
+                       "value":  "No songs yet"
+                   },
+                   {
+                       "name":  "import_music",
+                       "value":  "Import music"
+                   },
+                   {
+                       "name":  "import_notification_title",
+                       "value":  "Importing music"
+                   },
+                   {
+                       "name":  "import_notification_progress",
+                       "value":  "Processed %d/%d"
+                   },
+                   {
+                       "name":  "import_notification_done",
+                       "value":  "Import complete, %d added"
+                   },
+                   {
+                       "name":  "import_notification_failed",
+                       "value":  "Import incomplete"
+                   },
+                   {
+                       "name":  "notification_permission_title",
+                       "value":  "Enable notifications"
+                   },
+                   {
+                       "name":  "notification_permission_message",
+                       "value":  "Enable notifications to see import progress in the notification panel."
+                   },
+                   {
+                       "name":  "notification_permission_later",
+                       "value":  "Not now"
+                   },
+                   {
+                       "name":  "notification_permission_enable",
+                       "value":  "Enable"
+                   },
+                   {
+                       "name":  "sync_notification_title",
+                       "value":  "Syncing folders"
+                   },
+                   {
+                       "name":  "sync_notification_progress",
+                       "value":  "Syncing %d/%d"
+                   },
+                   {
+                       "name":  "sync_notification_detail",
+                       "value":  "Syncing %d/%d · Processed %d/%d"
+                   },
+                   {
+                       "name":  "sync_notification_done",
+                       "value":  "Sync complete, %d added"
+                   },
+                   {
+                       "name":  "sync_notification_failed",
+                       "value":  "Sync incomplete"
+                   },
+                   {
+                       "name":  "no_matching_songs",
+                       "value":  "No matching songs"
+                   },
+                   {
+                       "name":  "all_songs_blocked",
+                       "value":  "All songs are blocked"
+                   },
+                   {
+                       "name":  "no_matching_song_title",
+                       "value":  "No matching songs"
+                   },
+                   {
+                       "name":  "no_matching_playlists",
+                       "value":  "No matching playlists"
+                   },
+                   {
+                       "name":  "playlist_empty_title",
+                       "value":  "This playlist is empty"
+                   },
+                   {
+                       "name":  "add_songs",
+                       "value":  "Add songs"
+                   },
+                   {
+                       "name":  "no_playlists_title",
+                       "value":  "No playlists yet"
+                   },
+                   {
+                       "name":  "new_playlist",
+                       "value":  "New playlist"
+                   },
+                   {
+                       "name":  "queue_empty",
+                       "value":  "Play queue is empty"
+                   },
+                   {
+                       "name":  "no_lyrics",
+                       "value":  "No lyrics"
+                   },
+                   {
+                       "name":  "lyrics_search_failed",
+                       "value":  "Search failed. Check your connection and try again."
+                   },
+                   {
+                       "name":  "lyrics_search_retry",
+                       "value":  "Search again"
+                   },
+                   {
+                       "name":  "play_all",
+                       "value":  "Play all"
+                   },
+                   {
+                       "name":  "play_all_count",
+                       "value":  "Play all %d"
+                   },
+                   {
+                       "name":  "manage",
+                       "value":  "Select"
+                   },
+                   {
+                       "name":  "done",
+                       "value":  "Done"
+                   },
+                   {
+                       "name":  "save",
+                       "value":  "Save"
+                   },
+                   {
+                       "name":  "save_as",
+                       "value":  "Save as"
+                   },
+                   {
+                       "name":  "save_as_done",
+                       "value":  "Audio and lyrics saved"
+                   },
+                   {
+                       "name":  "save_as_audio_only",
+                       "value":  "Audio saved, no lyrics found"
+                   },
+                   {
+                       "name":  "save_as_failed",
+                       "value":  "Save failed"
+                   },
+                   {
+                       "name":  "save_as_unsupported",
+                       "value":  "Folder selection is not supported on this device"
+                   },
+                   {
+                       "name":  "create",
+                       "value":  "Create"
+                   },
+                   {
+                       "name":  "clear",
+                       "value":  "Clear"
+                   },
+                   {
+                       "name":  "delete",
+                       "value":  "Delete"
+                   },
+                   {
+                       "name":  "block",
+                       "value":  "Block"
+                   },
+                   {
+                       "name":  "favorite",
+                       "value":  "Favorite"
+                   },
+                   {
+                       "name":  "add_to_playlist",
+                       "value":  "Add to playlist"
+                   },
+                   {
+                       "name":  "save_to_playlist",
+                       "value":  "Save to playlist"
+                   },
+                   {
+                       "name":  "remove_from_playlist",
+                       "value":  "Remove"
+                   },
+                   {
+                       "name":  "play_next",
+                       "value":  "Play next"
+                   },
+                   {
+                       "name":  "add_to_queue",
+                       "value":  "Add to queue"
+                   },
+                   {
+                       "name":  "choose_local_lyrics",
+                       "value":  "Choose local lyrics"
+                   },
+                   {
+                       "name":  "lyrics_menu",
+                       "value":  "Lyrics"
+                   },
+                   {
+                       "name":  "lyrics_applied_online",
+                       "value":  "Online lyrics applied"
+                   },
+                   {
+                       "name":  "lyrics_cleared",
+                       "value":  "Lyrics cleared"
+                   },
+                   {
+                       "name":  "song_info",
+                       "value":  "Song info"
+                   },
+                   {
+                       "name":  "delete_song",
+                       "value":  "Delete song"
+                   },
+                   {
+                       "name":  "select_all",
+                       "value":  "Select all"
+                   },
+                   {
+                       "name":  "deselect_all",
+                       "value":  "Deselect all"
+                   },
+                   {
+                       "name":  "exit_edit",
+                       "value":  "Exit editing"
+                   },
+                   {
+                       "name":  "exit_manage",
+                       "value":  "Exit managing"
+                   },
+                   {
+                       "name":  "back",
+                       "value":  "Back"
+                   },
+                   {
+                       "name":  "add",
+                       "value":  "Add"
+                   },
+                   {
+                       "name":  "rename",
+                       "value":  "Rename"
+                   },
+                   {
+                       "name":  "restore_playback",
+                       "value":  "Restore playback"
+                   },
+                   {
+                       "name":  "clear_cache",
+                       "value":  "Clear cache"
+                   },
+                   {
+                       "name":  "restore_all",
+                       "value":  "Restore all"
+                   },
+                   {
+                       "name":  "import_files",
+                       "value":  "Import files"
+                   },
+                   {
+                       "name":  "import_folder",
+                       "value":  "Import folder"
+                   },
+                   {
+                       "name":  "rename_playlist",
+                       "value":  "Rename playlist"
+                   },
+                   {
+                       "name":  "playlist_name",
+                       "value":  "Playlist name"
+                   },
+                   {
+                       "name":  "close_queue",
+                       "value":  "Close play queue"
+                   },
+                   {
+                       "name":  "clear_queue",
+                       "value":  "Clear play queue"
+                   },
+                   {
+                       "name":  "remove_from_queue",
+                       "value":  "Remove from queue"
+                   },
+                   {
+                       "name":  "collapse_lyrics",
+                       "value":  "Collapse lyrics"
+                   },
+                   {
+                       "name":  "collapse_player",
+                       "value":  "Collapse player"
+                   },
+                   {
+                       "name":  "locate_current",
+                       "value":  "Locate current song"
+                   },
+                   {
+                       "name":  "selected_items",
+                       "value":  "%d selected"
+                   },
+                   {
+                       "name":  "playlist_name_exists",
+                       "value":  "Playlist name is empty or already exists"
+                   },
+                   {
+                       "name":  "renamed_playlist",
+                       "value":  "Renamed to “%s”"
+                   },
+                   {
+                       "name":  "created_playlist",
+                       "value":  "Created playlist “%s”"
+                   },
+                   {
+                       "name":  "songs_already_in_playlist",
+                       "value":  "Selected songs are already in this playlist"
+                   },
+                   {
+                       "name":  "playlist_has_no_songs",
+                       "value":  "This playlist has no songs"
+                   },
+                   {
+                       "name":  "favorites_cannot_delete",
+                       "value":  "“Favorites” can\u0027t be deleted"
+                   },
+                   {
+                       "name":  "pending_remove",
+                       "value":  "%d to remove"
+                   },
+                   {
+                       "name":  "applied_added",
+                       "value":  "%d added"
+                   },
+                   {
+                       "name":  "applied_removed",
+                       "value":  "%d removed"
+                   },
+                   {
+                       "name":  "applied_changes",
+                       "value":  "Applied: %s"
+                   },
+                   {
+                       "name":  "play_queue_title",
+                       "value":  "Play queue"
+                   },
+                   {
+                       "name":  "cleared_queue",
+                       "value":  "Play queue cleared"
+                   },
+                   {
+                       "name":  "set_play_next",
+                       "value":  "Set to play next"
+                   },
+                   {
+                       "name":  "added_to_queue",
+                       "value":  "Added to queue"
+                   },
+                   {
+                       "name":  "block_song_title",
+                       "value":  "Block song"
+                   },
+                   {
+                       "name":  "block_song_message",
+                       "value":  "Block “%s”? You can restore it in Settings → Blocked → Blocked songs."
+                   },
+                   {
+                       "name":  "blocked_song",
+                       "value":  "Song blocked"
+                   },
+                   {
+                       "name":  "already_blocked",
+                       "value":  "This song is already blocked"
+                   },
+                   {
+                       "name":  "all_favorited",
+                       "value":  "Selected songs are already in favorites"
+                   },
+                   {
+                       "name":  "all_blocked",
+                       "value":  "Selected songs are already blocked"
+                   },
+                   {
+                       "name":  "clear_cache_message",
+                       "value":  "This will delete %s of cache (all lyrics and online covers). Embedded covers in local files are unaffected. Continue?"
+                   },
+                   {
+                       "name":  "cleared_cache",
+                       "value":  "Cleared %s"
+                   },
+                   {
+                       "name":  "delete_song_title",
+                       "value":  "Delete song"
+                   },
+                    {
+                        "name":  "delete_song_message_one",
+                        "value":  "This removes the local file from your library. This can't be undone."
+                    },
+                   {
+                       "name":  "delete_playlists_title",
+                       "value":  "Delete playlists"
+                   },
+                   {
+                       "name":  "delete_playlist_message_one",
+                       "value":  "Delete the selected playlist? Song files won\u0027t be deleted."
+                   },
+                   {
+                       "name":  "info_title",
+                       "value":  "Song Info"
+                   },
+                   {
+                       "name":  "info_file_name",
+                       "value":  "File name"
+                   },
+                   {
+                       "name":  "info_file_format",
+                       "value":  "File format"
+                   },
+                   {
+                       "name":  "info_duration",
+                       "value":  "Duration"
+                   },
+                   {
+                       "name":  "info_sample_rate",
+                       "value":  "Sample rate"
+                   },
+                   {
+                       "name":  "info_file_size",
+                       "value":  "File size"
+                   },
+                   {
+                       "name":  "info_bitrate",
+                       "value":  "Average bitrate"
+                   },
+                    {
+                        "name":  "info_play_count",
+                        "value":  "Play count"
+                    },
+                    {
+                        "name":  "info_volume_gain",
+                        "value":  "Volume gain"
+                    },
+                    {
+                        "name":  "gain_not_calibrated",
+                        "value":  "Not calibrated"
+                    },
+                    {
+                        "name":  "gain_source_replaygain",
+                        "value":  "ReplayGain"
+                    },
+                    {
+                        "name":  "gain_source_r128",
+                        "value":  "R128"
+                    },
+                    {
+                        "name":  "gain_source_measured",
+                        "value":  "Measured"
+                    },
+                    {
+                        "name":  "gain_source_calibrated",
+                        "value":  "Calibrated"
+                    },
+                    {
+                        "name":  "gain_disabled_suffix",
+                        "value":  " (off)"
+                    },
+                    {
+                        "name":  "info_lyrics_source",
+                        "value":  "Lyrics source"
+                    },
+                   {
+                       "name":  "info_cover_source",
+                       "value":  "Cover source"
+                   },
+                   {
+                       "name":  "info_file_path",
+                       "value":  "File path"
+                   },
+                   {
+                       "name":  "debug_info_title",
+                       "value":  "Debug info"
+                   },
+                   {
+                       "name":  "debug_info_song_id",
+                       "value":  "Song ID"
+                   },
+                   {
+                       "name":  "debug_info_content_hash",
+                       "value":  "Content fingerprint"
+                   },
+                   {
+                       "name":  "debug_info_migration",
+                       "value":  "Migration info"
+                   },
+                   {
+                       "name":  "content_hash_not_computed",
+                       "value":  "Not computed"
+                   },
+                   {
+                       "name":  "debug_id_format_line",
+                       "value":  "ID format: %s"
+                   },
+                   {
+                       "name":  "debug_id_format_uuid",
+                       "value":  "UUID"
+                   },
+                   {
+                       "name":  "debug_id_format_legacy",
+                       "value":  "Non-UUID (legacy)"
+                   },
+                   {
+                       "name":  "debug_id_format_empty",
+                       "value":  "Empty"
+                   },
+                   {
+                       "name":  "debug_song_scheme_line",
+                       "value":  "Song migration: %s"
+                   },
+                   {
+                       "name":  "debug_playlist_scheme_line",
+                       "value":  "Playlist migration: %s"
+                   },
+                   {
+                       "name":  "debug_scheme_done",
+                       "value":  "Completed (v%d)"
+                   },
+                   {
+                       "name":  "debug_scheme_pending",
+                       "value":  "Not migrated (v%d)"
+                   },
+                   {
+                       "name":  "debug_previous_id_line",
+                       "value":  "Previous ID: %s"
+                   },
+                   {
+                       "name":  "debug_previous_id_cleaned_line",
+                       "value":  "Previous ID: cleaned up"
+                   },
+                   {
+                       "name":  "debug_previous_id_missing_line",
+                       "value":  "Previous ID: not found"
+                   },
+                   {
+                       "name":  "debug_previous_id_unreadable_line",
+                       "value":  "Previous ID: unreadable"
+                   },
+                   {
+                       "name":  "debug_previous_id_not_migrated_line",
+                       "value":  "Previous ID: not applicable"
+                   },
+                   {
+                       "name":  "debug_migration_map_count",
+                       "value":  "Migration map: %d entries"
+                   },
+                   {
+                       "name":  "debug_migration_map_cleaned",
+                       "value":  "Migration map: cleaned up"
+                   },
+                   {
+                       "name":  "debug_migration_map_unreadable",
+                       "value":  "Migration map: unreadable"
+                   },
+                   {
+                       "name":  "debug_backup_present",
+                       "value":  "Migration backup: present"
+                   },
+                   {
+                       "name":  "debug_backup_absent",
+                       "value":  "Migration backup: absent"
+                   },
+                   {
+                       "name":  "debug_backup_path_line",
+                       "value":  "Backup path: %s"
+                   },
+                   {
+                       "name":  "source_local_lyrics",
+                       "value":  "Local lyrics"
+                   },
+                   {
+                       "name":  "source_online_lyrics",
+                       "value":  "Online lyrics"
+                   },
+                   {
+                       "name":  "source_cached_unknown",
+                       "value":  "Cached (source unknown)"
+                   },
+                   {
+                       "name":  "source_not_loaded",
+                       "value":  "Not loaded"
+                   },
+                   {
+                       "name":  "source_netease",
+                       "value":  "NetEase Cloud Music"
+                   },
+                   {
+                       "name":  "source_qq",
+                       "value":  "QQ Music"
+                   },
+                   {
+                       "name":  "source_lrclib",
+                       "value":  "LRCLIB"
+                   },
+                   {
+                       "name":  "source_itunes",
+                       "value":  "iTunes"
+                   },
+                    {
+                        "name":  "source_no_cover",
+                        "value":  "No cover"
+                    },
+                    {
+                        "name":  "cover_refresh_success",
+                        "value":  "Cover updated"
+                    },
+                    {
+                        "name":  "cover_refresh_failed",
+                        "value":  "No cover found"
+                    },
+                    {
+                        "name":  "source_embedded_cover",
+                       "value":  "Embedded cover"
+                   },
+                   {
+                       "name":  "source_online_cover",
+                       "value":  "Online cover"
+                   },
+                   {
+                       "name":  "format_sample_rate",
+                       "value":  "%s kHz (%d Hz)"
+                   },
+                   {
+                       "name":  "format_file_format",
+                       "value":  "%s (%s)"
+                   },
+                   {
+                       "name":  "format_bitrate",
+                       "value":  "%d kbps"
+                   },
+                   {
+                       "name":  "mode_sequence",
+                       "value":  "Play in order"
+                   },
+                   {
+                       "name":  "mode_single",
+                       "value":  "Repeat one"
+                   },
+                   {
+                       "name":  "mode_shuffle",
+                       "value":  "Shuffle"
+                   },
+                   {
+                       "name":  "mode_list",
+                       "value":  "Repeat all"
+                   },
+                    {
+                        "name":  "import_no_new",
+                        "value":  "No new songs (duplicates skipped)"
+                    },
+                    {
+                        "name":  "import_no_new_empty",
+                        "value":  "No songs to import"
+                    },
+                    {
+                        "name":  "import_duplicate_played",
+                       "value":  "Already in your library. Playing now."
+                   },
+                   {
+                       "name":  "cast",
+                       "value":  "Cast"
+                   },
+                    {
+                        "name":  "cast_failed",
+                        "value":  "Cast failed. Check the device connection."
+                    },
+                    {
+                        "name":  "continue_song_missing",
+                        "value":  "This song isn't available on this device: %s"
+                    },
+                    {
+                        "name":  "share_song",
+                        "value":  "Share"
+                    },
+                    {
+                        "name":  "share_failed",
+                        "value":  "Share failed. Try again."
+                    },
+                    {
+                        "name":  "share_unsupported",
+                        "value":  "Sharing isn't supported on this device"
+                    },
+                   {
+                       "name":  "folder_unsupported",
+                       "value":  "Folder selection isn\u0027t supported on this device. Use Import files instead."
+                   },
+                   {
+                       "name":  "folder_select_failed",
+                       "value":  "Failed to select folder. Try again."
+                   },
+                   {
+                       "name":  "choose_folder_first",
+                       "value":  "Select a music folder first"
+                   },
+                   {
+                       "name":  "folder_unreadable",
+                       "value":  "Unable to read folder"
+                   },
+                   {
+                       "name":  "scan_failed",
+                       "value":  "Scan failed: %s"
+                   },
+                   {
+                       "name":  "sync_failed",
+                       "value":  "Couldn\u0027t sync the music folder. Check folder permissions."
+                   },
+                   {
+                       "name":  "sync_summary",
+                       "value":  "Library synced: %s"
+                   },
+                   {
+                       "name":  "sync_added",
+                       "value":  "%d added"
+                   },
+                   {
+                       "name":  "sync_removed",
+                       "value":  "%d removed"
+                   },
+                    {
+                        "name":  "sync_skipped",
+                        "value":  "%d already present"
+                    },
+                     {
+                         "name":  "sync_updated",
+                         "value":  "%d updated"
+                     },
+                     {
+                         "name":  "sync_blocked",
+                         "value":  "%d blocked"
+                     },
+                     {
+                         "name":  "sync_reason_suffix",
+                         "value":  " (%s)"
+                     },
+                     {
+                         "name":  "sync_no_new_failed",
+                         "value":  "Some files failed to import"
+                     },
+                     {
+                         "name":  "sync_no_new_blocked",
+                         "value":  "Matched songs are blocked"
+                     },
+                     {
+                         "name":  "sync_no_new_updated",
+                         "value":  "Only existing songs were updated"
+                     },
+                     {
+                         "name":  "sync_no_new_removed",
+                         "value":  "Only missing songs were removed"
+                     },
+                     {
+                         "name":  "sync_no_new_existing",
+                         "value":  "All songs are already in the library"
+                     },
+                     {
+                         "name":  "folder_sync_kept",
+                        "value":  "The scan returned no files, so existing songs were kept"
+                    },
+                    {
+                        "name":  "folder_sync_partial_kept",
+                        "value":  "The scan looked incomplete, so existing songs were kept"
+                    },
+                    {
+                        "name":  "music_folder",
+                        "value":  "Music folder"
+                    },
+                    {
+                        "name":  "folder_not_selected",
+                        "value":  "Not selected"
+                    },
+                    {
+                        "name":  "sync_now",
+                        "value":  "Sync now"
+                    },
+                    {
+                        "name":  "syncing",
+                        "value":  "Syncing…"
+                    },
+                    {
+                        "name":  "playlist_name_required",
+                        "value":  "Enter a playlist name"
+                    },
+                    {
+                        "name":  "queue_song_already_present",
+                        "value":  "Already in the queue"
+                    },
+                   {
+                       "name":  "sync_failed_count",
+                       "value":  "%d failed"
+                   },
+                   {
+                       "name":  "sync_lyrics",
+                       "value":  "%d lyrics"
+                   },
+                   {
+                       "name":  "music_folders",
+                       "value":  "Music folders"
+                   },
+                   {
+                       "name":  "sync_folders",
+                       "value":  "Sync folders"
+                   },
+                   {
+                       "name":  "add_music_folder",
+                       "value":  "Add folder"
+                   },
+                   {
+                       "name":  "no_music_folders",
+                       "value":  "No folders to sync yet"
+                   },
+                   {
+                       "name":  "sync_all_folders",
+                       "value":  "Sync all"
+                   },
+                   {
+                       "name":  "syncing_progress",
+                       "value":  "Syncing %d/%d…"
+                   },
+                   {
+                       "name":  "sync_song_progress",
+                       "value":  "Synced %d/%d"
+                   },
+                   {
+                       "name":  "sync_this_folder",
+                       "value":  "Sync this folder"
+                   },
+                   {
+                       "name":  "folder_already_added",
+                       "value":  "This folder is already in the sync list"
+                   },
+                   {
+                       "name":  "folder_overlap",
+                       "value":  "This folder overlaps an existing folder"
+                   },
+                   {
+                       "name":  "remove_music_folder",
+                       "value":  "Remove music folder"
+                   },
+                   {
+                       "name":  "remove_folder_message",
+                       "value":  "Remove \"%s\" from the sync list?"
+                   },
+                   {
+                       "name":  "remove_folder_message_with_songs",
+                       "value":  "\"%s\" contains %d songs. Choose how to remove it."
+                   },
+                   {
+                       "name":  "remove_from_sync_only",
+                       "value":  "Remove from sync only"
+                   },
+                   {
+                       "name":  "remove_folder_and_songs",
+                       "value":  "Also remove %d songs"
+                   },
+                   {
+                       "name":  "remove",
+                       "value":  "Remove"
+                   },
+                   {
+                       "name":  "folder_removed",
+                       "value":  "Removed \"%s\""
+                   },
+                   {
+                       "name":  "sync_failed_folders",
+                       "value":  "%d folders failed to sync"
+                   },
+                   {
+                       "name":  "sync_kept_folders",
+                       "value":  "%d folders looked incomplete; existing songs were kept"
+                   },
+                   {
+                       "name":  "sync_no_changes",
+                       "value":  "No changes to sync"
+                   },
+                   {
+                       "name":  "lyrics_file_filter",
+                       "value":  "Lyrics files (.lrc)"
+                   },
+                   {
+                       "name":  "choose_lrc",
+                       "value":  "Select an .lrc lyrics file"
+                   },
+                   {
+                       "name":  "lyrics_read_failed",
+                       "value":  "Couldn\u0027t read the lyrics file"
+                   },
+                   {
+                       "name":  "lyrics_applied",
+                       "value":  "Local lyrics applied"
+                   },
+                   {
+                       "name":  "lyrics_select_failed",
+                       "value":  "Failed to select lyrics. Try again."
+                   },
+                   {
+                       "name":  "song_title_copied",
+                       "value":  "Song title copied"
+                   },
+                   {
+                       "name":  "song_title_copy_failed",
+                       "value":  "Failed to copy song title. Try again."
+                   },
+                   {
+                       "name":  "playback_failed_skip",
+                       "value":  "Playback failed; skipped"
+                   },
+                   {
+                       "name":  "open_audio_failed",
+                       "value":  "Couldn\u0027t open the audio file"
+                   },
+                   {
+                       "name":  "playback_failed",
+                       "value":  "Playback failed"
+                   },
+                   {
+                       "name":  "playback_error",
+                       "value":  "Playback error. Try again."
+                   },
+                    {
+                        "name":  "playback_section",
+                        "value":  "Playback"
+                    },
+                    {
+                        "name":  "volume_balance",
+                        "value":  "Automatic gain control"
+                    },
+                    {
+                        "name":  "blocked_section",
+                        "value":  "Blocked"
+                    },
+                   {
+                       "name":  "blocked_songs",
+                       "value":  "Blocked songs"
+                   },
+                   {
+                       "name":  "none_blocked",
+                       "value":  "None blocked"
+                   },
+                   {
+                       "name":  "storage",
+                       "value":  "Storage"
+                   },
+                   {
+                       "name":  "close_blocked_list",
+                       "value":  "Close blocked songs"
+                   },
+                   {
+                       "name":  "blocked_empty",
+                       "value":  "No blocked songs"
+                   },
+                   {
+                       "name":  "widget_no_playing",
+                       "value":  "Nothing playing"
+                   },
+                   {
+                       "name":  "widget_no_song",
+                       "value":  "No song"
+                   },
+                   {
+                       "name":  "cycle_play_mode",
+                       "value":  "Change play mode"
+                   },
+                   {
+                       "name":  "previous_track",
+                       "value":  "Previous"
+                   },
+                   {
+                       "name":  "next_track",
+                       "value":  "Next"
+                   },
+                   {
+                       "name":  "play",
+                       "value":  "Play"
+                   },
+                   {
+                       "name":  "pause",
+                       "value":  "Pause"
+                   },
+                   {
+                       "name":  "playback_progress",
+                       "value":  "Playback progress"
+                   },
+                   {
+                       "name":  "search_a11y",
+                       "value":  "Search"
+                   },
+                   {
+                       "name":  "more_actions_a11y",
+                       "value":  "More actions"
+                   },
+                   {
+                       "name":  "unfavorite_a11y",
+                       "value":  "Remove from favorites"
+                   },
+                   {
+                       "name":  "select_item_a11y",
+                       "value":  "Select %s"
+                   },
+                   {
+                       "name":  "selected_a11y",
+                       "value":  "Selected"
+                   },
+                   {
+                       "name":  "not_selected_a11y",
+                       "value":  "Not selected"
+                   },
+                   {
+                       "name":  "disabled_a11y",
+                       "value":  "Unavailable"
+                   },
+                   {
+                       "name":  "open_player_a11y",
+                       "value":  "Open player"
+                   },
+                   {
+                       "name":  "playback_progress_a11y",
+                       "value":  "Playback progress %s of %s"
+                   },
+                   {
+                       "name":  "collapse",
+                       "value":  "Collapse"
+                   },
+                   {
+                       "name":  "close",
+                       "value":  "Close"
+                   }
+                ]
+}

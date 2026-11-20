@@ -1,0 +1,90 @@
+import { Theme } from '../common/Theme';
+import { I18n } from '../common/I18n';
+import { TapButton } from './TapButton';
+
+const SHEET_HEADER_ACTION_GAP: number = 8;
+const SHEET_HEADER_TITLE_GAP: number = 2;
+const SHEET_HEADER_BOTTOM_GAP: number = 8;
+
+/** 半模态标题栏：标题、副标题、可选返回/关闭与尾部操作。 */
+@Component
+export struct SheetHeader {
+  @Prop title: ResourceStr = '';
+  @Prop subtitle: string = '';
+  @Prop showBack: boolean = false;
+  @Prop showClose: boolean = true;
+  /** 标题过长时是否跑马灯展示（歌曲操作页等动态标题使用）。 */
+  @Prop titleMarquee: boolean = false;
+  @Prop bottomGap: number = SHEET_HEADER_BOTTOM_GAP;
+  onBack: () => void = () => {
+  };
+  onClose: () => void = () => {
+  };
+  onTitleLongPress: () => void = () => {
+  };
+  @BuilderParam trailing: () => void = this.Empty;
+
+  @Builder
+  Empty() {
+  }
+
+  build() {
+    Row({ space: SHEET_HEADER_ACTION_GAP }) {
+      if (this.showBack) {
+        TapButton({
+          iconName: 'back',
+          hitSize: Theme.HIT_SIZE,
+          bg: Theme.WHITE_08,
+          iconSize: 18,
+          color: Theme.TEXT_2,
+          accessibilityLabel: I18n.t('back'),
+          onTap: () => {
+            this.onBack();
+          }
+        })
+      }
+
+      Column({ space: SHEET_HEADER_TITLE_GAP }) {
+        Text(this.title)
+          .width('100%')
+          .fontSize(Theme.F_SHEET_TITLE)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Theme.TEXT_1)
+          .maxLines(1)
+          .textOverflow({ overflow: this.titleMarquee ? TextOverflow.MARQUEE : TextOverflow.Ellipsis })
+          .marqueeOptions({ start: this.titleMarquee, fadeout: true })
+          .gesture(LongPressGesture({ repeat: false, duration: Theme.LONG_PRESS_MS })
+            .onAction(() => {
+              this.onTitleLongPress();
+            }))
+        if (this.subtitle.length > 0) {
+          Text(this.subtitle)
+            .fontSize(Theme.F_AUX)
+            .fontColor(Theme.TEXT_3)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      this.trailing()
+
+      if (this.showClose) {
+        TapButton({
+          iconName: 'close',
+          hitSize: Theme.HIT_SIZE,
+          bg: Theme.WHITE_08,
+          iconSize: 18,
+          color: Theme.TEXT_2,
+          accessibilityLabel: I18n.t('close'),
+          onTap: () => {
+            this.onClose();
+          }
+        })
+      }
+    }
+    .width('100%')
+    .margin({ bottom: this.bottomGap })
+  }
+}

@@ -1,0 +1,384 @@
+import { Theme } from '../common/Theme';
+import { LyricsLine } from '../model/Lyrics';
+import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
+import { Icon } from '../common/Icons';
+import { CoverArt } from '../components/CoverArt';
+import { PageEdgeFade, EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
+import { displayWidthPx, displayHeightPx } from '../common/DisplaySize';
+import { LAYOUT_EPSILON } from '../common/LayoutConstants';
+import { I18n } from '../common/I18n';
+import { LengthMetrics, mediaquery } from '@kit.ArkUI';
+
+const LYRIC_FOCUS_LIFT: number = 96;
+const LYRIC_FOCUS_LIFT_WIDE: number = 48;
+const LYRIC_BLANK_RATIO_WIDE: number = 0.3;
+const LYRIC_BLANK_MIN: number = 72;
+const LYRIC_BLANK_MAX: number = 240;
+const LYRIC_INITIAL_SCROLL_DELAY_MS: number = 60;
+const LYRIC_LAYOUT_DELAY_MS: number = 30;
+const LYRIC_SCROLL_SETTLE_MS: number = 350;
+const LYRIC_FOLLOW_RESUME_MS: number = 3000;
+const LYRIC_SKELETON_GAP: number = 12;
+const LYRIC_SKELETON_HEIGHT: number = 12;
+const LYRIC_SKELETON_RADIUS: number = 6;
+const LYRIC_SKELETON_WIDTH_LONG: string = '62%';
+const LYRIC_SKELETON_WIDTH_MEDIUM: string = '80%';
+const LYRIC_SKELETON_WIDTH_SHORT: string = '48%';
+const LYRIC_EMPTY_GAP: number = 14;
+const LYRIC_EMPTY_ICON_SIZE: number = 34;
+const LYRIC_REFRESH_ICON_SIZE: number = 20;
+const LYRIC_REFRESH_TEXT_GAP: number = 6;
+const LYRIC_REFRESH_PADDING_X: number = 18;
+const LYRIC_REFRESH_PADDING_Y: number = 11;
+const LYRIC_GRADIENT_ANGLE: number = 160;
+const LYRIC_PRESS_SCALE: number = 0.96;
+const LYRIC_HEADER_COVER_SIZE: number = 48;
+const LYRIC_HEADER_COVER_GAP: number = 12;
+const LYRIC_TITLE_GAP: number = 3;
+const LYRIC_TEXT_SHADOW_RADIUS: number = 8;
+const LYRIC_BOTTOM_PADDING: number = 18;
+const LYRIC_MAX_TEXT_WIDTH: number = 620;
+
+/**
+ * 歌词页：与播放页共用同一套背景和上下渐隐；歌词在渐隐下层，顶部歌曲信息与空状态在渐隐上层。
+ * 同步策略：timeUpdate -> 二分查找 -> 索引变化才滚动；
+ * 手动滑动暂停跟随，松手 3 秒后回到当前行。
+ */
+@Component
+export struct LyricsPage {
+  @ObjectLink vm: PlayerViewModel;
+  @Prop @Watch('onLyricIndexChange') currentLyricIndex: number = -1;
+  @Prop @Watch('onSongChanged') songId: string = '';
+  @Prop safeTop: number = 44;
+  /** 宽屏：右侧让出播放控件竖栏。 */
+  @Prop @Watch('onWideChange') wide: boolean = false;
+  /** 横屏单页分栏：作为右栏只显示歌词，隐藏顶部歌曲信息。 */
+  @Prop @Watch('onWideChange') embedded: boolean = false;
+  /** 由 Index 根据歌词页顶部歌曲信息计算的统一渐隐高度。 */
+  @Prop edgeFadeHeight: number = 0;
+  onHeaderInfoBottom: (bottom: number) => void = () => {
+  };
+  @StorageProp('languageVersion') private languageVersion: number = 0;
+  @State private blankHeight: number = 240;
+  @State private textSidePadding: number = Theme.LYRIC_SIDE_PADDING;
+  @State private refreshPressed: boolean = false;
+  /** 顶部歌曲信息（封面 + 歌名/歌手）的底部，用于延长顶部渐隐。 */
+  @State private headerInfoBottomVp: number = 0;
+  private scroller: Scroller = new Scroller();
+  private userScrolling: boolean = false;
+  private autoScrolling: boolean = false;
+  private followTimer: number = -1;
+  private sizeListener: mediaquery.MediaQueryListener | undefined = undefined;
+
+  aboutToAppear(): void {
+    this.updateMetrics();
+    try {
+      const listener: mediaquery.MediaQueryListener =
+        this.getUIContext().getMediaQuery().matchMediaSync('(orientation: portrait)');
+      this.sizeListener = listener;
+      listener.on('change', () => {
+        this.updateMetrics();
+      });
+    } catch (err) {
+    }
+    setTimeout(() => {
+      this.scrollToCurrent();
+    }, LYRIC_INITIAL_SCROLL_DELAY_MS);
+  }
+
+  aboutToDisappear(): void {
+    this.cancelFollowTimer();
+    if (this.sizeListener !== undefined) {
+      try {
+        this.sizeListener.off('change');
+      } catch (err) {
+      }
+      this.sizeListener = undefined;
+    }
+  }
+
+  onWideChange(): void {
+    this.updateMetrics();
+  }
+
+  /** 顶部/底部共用的渐隐高度；优先使用 Index 下发的统一值。 */
+  private topFadeHeight(): number {
+    if (this.edgeFadeHeight > 0) {
+      return this.edgeFadeHeight;
+    }
+    const base: number = this.safeTop + EDGE_FADE_TOP_BASE;
+    const target: number = this.headerInfoBottomVp > 0
+      ? this.headerInfoBottomVp + EDGE_FADE_INFO_TAIL
+      : base;
+    return Math.max(base, target);
+  }
+
+  private updateMetrics(): void {
+    const width: number = this.getUIContext().px2vp(displayWidthPx());
+    const height: number = this.getUIContext().px2vp(displayHeightPx());
+    this.blankHeight = this.wide
+      ? Math.min(LYRIC_BLANK_MAX, Math.max(LYRIC_BLANK_MIN, height * LYRIC_BLANK_RATIO_WIDE))
+      : height * Theme.LYRIC_BLANK_RATIO;
+    const contentWidth: number = this.embedded
+      ? width * Theme.DOCK_WIDTH_RATIO
+      : (this.wide ? width * (1 - Theme.DOCK_WIDTH_RATIO) : width);
+    this.textSidePadding = Math.max(Theme.LYRIC_SIDE_PADDING, (contentWidth - LYRIC_MAX_TEXT_WIDTH) / 2);
+  }
+
+  onLyricIndexChange(): void {
+    if (this.userScrolling) {
+      return;
+    }
+    this.scrollToCurrent();
+  }
+
+  onSongChanged(): void {
+    this.userScrolling = false;
+    this.cancelFollowTimer();
+    this.scroller.scrollToIndex(0, false);
+  }
+
+  private scrollToCurrent(): void {
+    const index: number = this.vm.currentLyricIndex;
+    if (index < 0 || index >= this.vm.lyricsLines.length) {
+      return;
+    }
+    this.autoScrolling = true;
+    // 等一帧，确保新歌词已经完成布局再滚动
+    setTimeout(() => {
+      this.scroller.scrollToIndex(index + 1, true, ScrollAlign.CENTER, {
+        extraOffset: LengthMetrics.vp(this.wide ? LYRIC_FOCUS_LIFT_WIDE : LYRIC_FOCUS_LIFT)
+      });
+      setTimeout(() => {
+        this.autoScrolling = false;
+      }, LYRIC_SCROLL_SETTLE_MS);
+    }, LYRIC_LAYOUT_DELAY_MS);
+  }
+
+  private cancelFollowTimer(): void {
+    if (this.followTimer >= 0) {
+      clearTimeout(this.followTimer);
+      this.followTimer = -1;
+    }
+  }
+
+  private startFollowTimer(): void {
+    this.cancelFollowTimer();
+    this.followTimer = setTimeout(() => {
+      this.userScrolling = false;
+      this.scrollToCurrent();
+    }, LYRIC_FOLLOW_RESUME_MS);
+  }
+
+  private lineSize(index: number): number {
+    if (index === this.currentLyricIndex) {
+      return Theme.F_LYRIC_CURRENT;
+    }
+    return Theme.F_LYRIC;
+  }
+
+  private lineColor(index: number): string {
+    if (index === this.currentLyricIndex) {
+      return Theme.TEXT_1;
+    }
+    return Theme.TEXT_3;
+  }
+
+  private onLineTap(line: LyricsLine): void {
+    this.userScrolling = false;
+    this.cancelFollowTimer();
+    this.vm.seekTo(line.startTime);
+    this.scrollToCurrent();
+  }
+
+  build() {
+    Stack() {
+      List({ scroller: this.scroller }) {
+        ListItem() {
+          Row().height(this.blankHeight)
+        }
+
+        ForEach(this.vm.lyricsLines, (line: LyricsLine, index: number) => {
+          ListItem() {
+            Text(line.text)
+              .width('100%')
+              .fontSize(this.lineSize(index))
+              .fontWeight(index === this.currentLyricIndex ? FontWeight.Bold : FontWeight.Regular)
+              .fontColor(this.lineColor(index))
+              .textAlign(TextAlign.Center)
+              .padding({
+                left: this.textSidePadding,
+                right: this.textSidePadding,
+                top: Theme.LYRIC_LINE_GAP,
+                bottom: Theme.LYRIC_LINE_GAP
+              })
+              .onClick(() => {
+                this.onLineTap(line);
+              })
+          }
+        }, (line: LyricsLine, index: number) =>
+          `${this.songId}_${index}_${line.startTime}_${line.text.length}`)
+
+        ListItem() {
+          Row().height(this.blankHeight)
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .position({ x: 0, y: 0 })
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      .onScrollStart(() => {
+        if (!this.autoScrolling) {
+          this.userScrolling = true;
+          this.cancelFollowTimer();
+        }
+      })
+      .onScrollStop(() => {
+        if (!this.autoScrolling) {
+          this.startFollowTimer();
+        }
+      })
+
+      // 歌词在渐隐下层；顶部信息、加载/空状态在渐隐上层
+      PageEdgeFade({
+        topHeight: this.topFadeHeight(),
+        bottomHeight: this.topFadeHeight()
+      })
+
+      if (this.vm.lyricsLoading && this.vm.lyricsLines.length === 0) {
+        Column({ space: LYRIC_SKELETON_GAP }) {
+          Row().width(LYRIC_SKELETON_WIDTH_LONG)
+            .height(LYRIC_SKELETON_HEIGHT)
+            .borderRadius(LYRIC_SKELETON_RADIUS)
+            .backgroundColor(Theme.WHITE_08)
+          Row().width(LYRIC_SKELETON_WIDTH_MEDIUM)
+            .height(LYRIC_SKELETON_HEIGHT)
+            .borderRadius(LYRIC_SKELETON_RADIUS)
+            .backgroundColor(Theme.WHITE_08)
+          Row().width(LYRIC_SKELETON_WIDTH_SHORT)
+            .height(LYRIC_SKELETON_HEIGHT)
+            .borderRadius(LYRIC_SKELETON_RADIUS)
+            .backgroundColor(Theme.WHITE_08)
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Center)
+      }
+
+      if (!this.vm.lyricsLoading && this.vm.lyricsLines.length === 0) {
+        Column({ space: LYRIC_EMPTY_GAP }) {
+          Icon({ name: 'music', iconSize: LYRIC_EMPTY_ICON_SIZE, color: Theme.TEXT_3, strokeWidth: 1.6 })
+          Text($r('app.string.no_lyrics'))
+            .fontSize(Theme.F_LYRIC)
+            .fontColor(Theme.TEXT_2)
+          if (this.vm.lyricsFailed) {
+            Text($r('app.string.lyrics_search_failed'))
+              .fontSize(Theme.F_AUX)
+              .fontColor(Theme.TEXT_3)
+          }
+          Row() {
+            Icon({ name: 'refresh', iconSize: LYRIC_REFRESH_ICON_SIZE, color: Theme.TEXT_1 })
+            Text($r('app.string.lyrics_search_retry'))
+              .fontSize(Theme.F_SECONDARY)
+              .fontColor(Theme.TEXT_1)
+              .margin({ left: LYRIC_REFRESH_TEXT_GAP })
+          }
+          .padding({
+            left: LYRIC_REFRESH_PADDING_X,
+            right: LYRIC_REFRESH_PADDING_X,
+            top: LYRIC_REFRESH_PADDING_Y,
+            bottom: LYRIC_REFRESH_PADDING_Y
+          })
+          .borderRadius(Theme.R_FULL)
+          .linearGradient({
+            angle: LYRIC_GRADIENT_ANGLE,
+            colors: [[Theme.GLASS_L2, 0.0], [Theme.GLASS_L1, 1.0]]
+          })
+          .border({ width: 1, color: Theme.STROKE })
+          .scale({ x: this.refreshPressed ? LYRIC_PRESS_SCALE : 1, y: this.refreshPressed ? LYRIC_PRESS_SCALE : 1 })
+          .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
+          .onTouch((event: TouchEvent) => {
+            if (event.type === TouchType.Down) {
+              this.refreshPressed = true;
+            } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+              this.refreshPressed = false;
+            }
+          })
+          .onClick(() => {
+            this.vm.refreshLyrics();
+          })
+        }
+        .padding({ left: this.textSidePadding, right: this.textSidePadding })
+      }
+
+      // 顶部歌曲信息：封面与歌名/歌手两列排布（悬浮在歌词之上）；横屏右栏只显示歌词
+      if (!this.embedded) {
+        Column() {
+          Row().height(Theme.LYRIC_HEADER_SPACE)
+
+          Row({ space: LYRIC_HEADER_COVER_GAP }) {
+            Row()
+              .width(LYRIC_HEADER_COVER_SIZE)
+              .height(LYRIC_HEADER_COVER_SIZE)
+
+            Column({ space: LYRIC_TITLE_GAP }) {
+              Text(I18n.displaySongTitle(this.vm.currentSong()?.title ?? ''))
+                .width('100%')
+                .fontSize(Theme.F_SONG)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(Theme.TEXT_1)
+                .textAlign(TextAlign.Start)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.MARQUEE })
+                .marqueeOptions({ start: true, fadeout: true })
+                .textShadow({ radius: LYRIC_TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: 1 })
+              Text(I18n.displayArtist(this.vm.currentSong()?.artist ?? ''))
+                .width('100%')
+                .fontSize(Theme.F_SECONDARY)
+                .fontColor(Theme.TEXT_2)
+                .textAlign(TextAlign.Start)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .textShadow({ radius: LYRIC_TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: 1 })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+          }
+          .width('100%')
+          .onAreaChange((oldArea: Area, newArea: Area) => {
+            const bottom: number = Number(newArea.globalPosition.y) + Number(newArea.height);
+            if (Math.abs(bottom - this.headerInfoBottomVp) > LAYOUT_EPSILON) {
+              this.headerInfoBottomVp = bottom;
+              this.onHeaderInfoBottom(bottom);
+            }
+          })
+        }
+        .width('100%')
+        .padding({
+          left: Theme.PAGE_PADDING,
+          right: Theme.PAGE_PADDING,
+          top: this.safeTop,
+          bottom: LYRIC_BOTTOM_PADDING
+        })
+        .position({ x: 0, y: 0 })
+        .hitTestBehavior(HitTestMode.None)
+
+        CoverArt({
+          path: this.vm.currentSong()?.coverPath ?? '',
+          dimension: LYRIC_HEADER_COVER_SIZE,
+          radius: Theme.R_THUMB,
+          version: this.vm.coverVersion
+        })
+          .position({ x: Theme.PAGE_PADDING, y: this.safeTop + Theme.LYRIC_HEADER_SPACE })
+          // 歌词页顶部小封面由外层共享封面统一绘制，避免与播放页封面交接时闪一下
+          .visibility(Visibility.Hidden)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .padding({
+      right: this.wide && !this.embedded
+        ? this.getUIContext().px2vp(displayWidthPx()) * Theme.DOCK_WIDTH_RATIO : 0
+    })
+  }
+}

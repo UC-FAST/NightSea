@@ -1,0 +1,139 @@
+import { Theme } from '../common/Theme';
+import { I18n } from '../common/I18n';
+import { Icon } from '../common/Icons';
+import { CoverArt } from './CoverArt';
+import { MediaRow } from './MediaRow';
+
+const ACTION_ICON_SIZE: number = 22;
+const COVER_TRAILING_GAP: number = 12;
+const SELECT_LEADING_GAP: number = 8;
+const MORE_ACTION_GAP: number = 12;
+/** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
+const MORE_ACTION_RIGHT_INSET: number = 4;
+
+@Component
+export struct SongRow {
+  @Prop title: string = '';
+  @Prop artist: string = '';
+  @Prop album: string = '';
+  @Prop coverPath: string = '';
+  @Prop coverVersion: number = 0;
+  @Prop isCurrent: boolean = false;
+  @Prop selectable: boolean = false;
+  @Prop selected: boolean = false;
+  @Prop isFavorite: boolean = false;
+  @Prop showActions: boolean = false;
+
+  onTap: () => void = () => {
+  };
+  onLongPress: () => void = () => {
+  };
+  onFavorite: () => void = () => {
+  };
+  onMore: () => void = () => {
+  };
+
+  private highlightCurrent(): boolean {
+    return this.isCurrent && !this.selectable;
+  }
+
+  private subtitle(): string {
+    const name: string = I18n.displayArtist(this.artist);
+    return this.album.length > 0 ? `${name} - ${I18n.displayAlbum(this.album)}` : name;
+  }
+
+  @Builder
+  Leading() {
+    CoverArt({
+      path: this.coverPath,
+      dimension: Theme.ROW_COVER,
+      radius: Theme.ROW_COVER / 2,
+      version: this.coverVersion
+    })
+      .margin({ right: COVER_TRAILING_GAP })
+      .hitTestBehavior(HitTestMode.None)
+      .accessibilityLevel('no')
+  }
+
+  @Builder
+  Trailing() {
+    if (this.selectable) {
+      Stack() {
+        Checkbox({ name: 'song-select' })
+          .select(this.selected)
+          .selectedColor(Theme.ACCENT)
+          .unselectedColor(Theme.TEXT_3)
+          .shape(CheckBoxShape.CIRCLE)
+          .width(Theme.CHECK_SIZE)
+          .height(Theme.CHECK_SIZE)
+          .hitTestBehavior(HitTestMode.None)
+          .accessibilityText(I18n.t('select_item_a11y', this.title))
+          .accessibilityStateDescription(this.selected
+            ? I18n.t('selected_a11y')
+            : I18n.t('not_selected_a11y'))
+      }
+      .width(Theme.HIT_SIZE_LARGE)
+      .height(Theme.HIT_SIZE_LARGE)
+      .alignContent(Alignment.Center)
+      .margin({ left: SELECT_LEADING_GAP })
+    } else if (this.showActions) {
+      Row() {
+        Icon({
+          name: this.isFavorite ? 'heart-fill' : 'heart',
+          iconSize: ACTION_ICON_SIZE,
+          color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
+          strokeWidth: 1.5
+        })
+      }
+      .width(Theme.HIT_SIZE)
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .accessibilityText(this.isFavorite ? I18n.t('unfavorite_a11y') : I18n.t('favorite'))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .onClick(() => {
+        this.onFavorite();
+      })
+
+      Row() {
+        Icon({ name: 'more', iconSize: ACTION_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
+      }
+      .width(Theme.HIT_SIZE)
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .margin({ left: MORE_ACTION_GAP, right: MORE_ACTION_RIGHT_INSET })
+      .accessibilityText(I18n.t('more_actions_a11y'))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .onClick(() => {
+        this.onMore();
+      })
+    }
+  }
+
+  build() {
+    MediaRow({
+      title: I18n.displaySongTitle(this.title),
+      subtitle: this.subtitle(),
+      highlight: this.highlightCurrent(),
+      customActions: [
+        {
+          name: I18n.t('more_actions_a11y'),
+          onAction: () => {
+            this.onLongPress();
+          }
+        }
+      ],
+      onTap: () => {
+        this.onTap();
+      },
+      onLongPress: () => {
+        this.onLongPress();
+      },
+      leading: (): void => {
+        this.Leading()
+      },
+      trailing: (): void => {
+        this.Trailing()
+      }
+    })
+  }
+}

@@ -1,0 +1,251 @@
+{
+    "plural":  [
+                   {
+                       "name":  "song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d song"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d songs"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "song_count_short",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d song"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d songs"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "artist_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d artist"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d artists"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "album_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d album"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d albums"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "playlist_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d playlist"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d playlists"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "folder_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d folder"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d folders"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "play_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d time"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d times"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "selected_song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d song selected"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d songs selected"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "queue_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d song in queue"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d songs in queue"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "search_result_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d song found"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d songs found"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "missing_song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "Removed %d song with missing files"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "Removed %d songs with missing files"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "imported_song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "Imported %d song"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "Imported %d songs"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "added_song_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "Added %d song"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "Added %d songs"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "favorited_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "Added %d song to favorites"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "Added %d songs to favorites"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "blocked_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "Blocked %d song. You can restore it in Settings."
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "Blocked %d songs. You can restore them in Settings."
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "block_selected_message",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "Block the %d selected song? You can restore it in Settings → Blocked → Blocked songs."
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "Block the %d selected songs? You can restore them in Settings → Blocked → Blocked songs."
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "delete_song_message_many",
+                       "value":  [
+                                      {
+                                          "quantity":  "one",
+                                          "value":  "This removes the local file of the selected song from your library. This can't be undone."
+                                      },
+                                      {
+                                          "quantity":  "other",
+                                          "value":  "This removes the local files of the %d selected songs from your library. This can't be undone."
+                                      }
+                                 ]
+                   },
+                   {
+                       "name":  "delete_playlists_message_many",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "Delete the %d selected playlist? Song files won\u0027t be deleted."
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "Delete the %d selected playlists? Song files won\u0027t be deleted."
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "new_playlist_selection",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "Add the %d selected song to a new playlist"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "Add the %d selected songs to a new playlist"
+                                     }
+                                 ]
+                   }
+               ]
+}

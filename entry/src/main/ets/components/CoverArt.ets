@@ -1,0 +1,304 @@
+import { image } from '@kit.ImageKit';
+import { Theme } from '../common/Theme';
+import { CacheService } from '../service/CacheService';
+import { CoverLoader } from '../common/CoverLoader';
+
+const DECODE_SIZE_MULTIPLIER: number = 2;
+const FADE_SETTLE_DELAY_MS: number = 20;
+
+/** 封面：有图显示图，无图显示渐变占位，绝不留空白。 */
+@Component
+export struct CoverArt {
+  @Prop @Watch('onPathChanged') path: string = '';
+  @Prop @Watch('onVersionChanged') version: number = 0;
+  @Prop clearOnPathChange: boolean = false;
+  @Prop fadeOnPathChange: boolean = false;
+  @Prop dimension: number = 200;
+  /** 解码目标尺寸（vp）；共享封面动画中用固定的大尺寸解码，避免放大后模糊。 */
+  @Prop decodeDimension: number = 0;
+  @Prop radius: number = Theme.R_COVER;
+  @Prop showBorder: boolean = true;
+  @Prop contentScale: number = 1;
+  @State private pixelMap: image.PixelMap | undefined = undefined;
+  @State private defaultArtwork: image.PixelMap | undefined = undefined;
+  @State private hasCover: boolean = false;
+  @State private coverScale: number = 1;
+  @State private nextPixelMap: image.PixelMap | undefined = undefined;
+  @State private nextHasCover: boolean = false;
+  @State private nextOpacity: number = 0;
+  @State private fading: boolean = false;
+  private coverLoader: CoverLoader = new CoverLoader();
+  private fadeToken: number = 0;
+  private currentPath: string = '';
+
+  aboutToAppear(): void {
+    this.loadDefaultArtwork();
+    this.applyCachedCover();
+    this.load();
+  }
+
+  aboutToDisappear(): void {
+    this.fadeToken++;
+  }
+
+  onPathChanged(): void {
+    if (!this.fadeOnPathChange) {
+      if (this.clearOnPathChange) {
+        this.hasCover = false;
+        this.pixelMap = undefined;
+        this.coverLoader.reset();
+      }
+      this.applyCachedCover();
+      if (this.path.length === 0) {
+        this.loadDefaultArtwork();
+        this.revealPlaceholder();
+      }
+      this.load();
+      return;
+    }
+    if (this.path.length === 0) {
+      this.loadDefaultArtwork();
+    }
+    this.crossfadeToPath();
+  }
+
+  onVersionChanged(): void {
+    if (this.fadeOnPathChange) {
+      return;
+    }
+    this.load();
+  }
+
+  private targetSize(): number {
+    const decodeSize: number = this.decodeDimension > 0 ? this.decodeDimension : this.dimension;
+    return Math.ceil(decodeSize * DECODE_SIZE_MULTIPLIER);
+  }
+
+  private async load(): Promise<void> {
+    const path: string = this.path;
+    const token: number = this.coverLoader.begin();
+    if (path.length === 0) {
+      if (this.hasCover) {
+        this.hasCover = false;
+        this.pixelMap = undefined;
+        this.coverLoader.reset();
+      }
+      this.currentPath = '';
+      return;
+    }
+    // 路径未变化时不重建，避免其它歌曲封面下载完成时列表整体闪烁
+    if (this.coverLoader.isLoaded(path) && this.hasCover) {
+      this.currentPath = path;
+      return;
+    }
+    // 列表缩略图按 2 倍尺寸解码，避免把整张原图留在内存
+    const pixelMap: image.PixelMap | undefined =
+      await CacheService.getInstance().loadCover(path, this.targetSize());
+    if (!this.coverLoader.isCurrent(token) || this.path !== path) {
+      return;
+    }
+    if (pixelMap === undefined) {
+      if (!this.coverLoader.isLoaded(path)) {
+        this.hasCover = false;
+        this.pixelMap = undefined;
+        this.coverLoader.reset();
+      }
+      this.currentPath = path;
+      return;
+    }
+    const hadCover: boolean = this.hasCover;
+    this.pixelMap = pixelMap;
+    this.hasCover = true;
+    this.coverLoader.markLoaded(path);
+    this.currentPath = path;
+    if (!hadCover && !this.fadeOnPathChange) {
+      // 首次出现时 1.04 -> 1 收进来，和背景淡入保持同一节奏
+      this.coverScale = Theme.REVEAL_SCALE;
+      this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
+        this.coverScale = 1;
+      });
+    }
+  }
+
+  /** 布局切换会重建 CoverArt：先用同一路径已有的内存封面，避免首帧闪默认图。 */
+  private applyCachedCover(): void {
+    if (this.path.length === 0 || this.fadeOnPathChange) {
+      return;
+    }
+    const cached: image.PixelMap | undefined =
+      CacheService.getInstance().getCachedCover(this.path, this.targetSize());
+    if (cached === undefined) {
+      return;
+    }
+    this.pixelMap = cached;
+    this.hasCover = true;
+    this.coverScale = 1;
+  }
+
+  /** 默认封面由代码生成；生成中先显示纯黑，生成后替换占位层。 */
+  private async loadDefaultArtwork(): Promise<void> {
+    if (this.defaultArtwork !== undefined) {
+      return;
+    }
+    const pixelMap: image.PixelMap | undefined =
+      await CacheService.getInstance().loadDefaultArtwork();
+    if (pixelMap !== undefined && this.defaultArtwork === undefined) {
+      this.defaultArtwork = pixelMap;
+    }
+  }
+
+  /** 无封面时显示默认占位图，挂载时同样做 1.04 -> 1 的收束动效。 */
+  private revealPlaceholder(): void {
+    if (this.path.length > 0) {
+      return;
+    }
+    this.coverScale = Theme.REVEAL_SCALE;
+    this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
+      this.coverScale = 1;
+    });
+  }
+
+  private async crossfadeToPath(): Promise<void> {
+    const targetPath: string = this.path;
+    if (targetPath === this.currentPath) {
+      return;
+    }
+    const token: number = ++this.fadeToken;
+    this.fading = false;
+    this.nextOpacity = 0;
+    this.nextPixelMap = undefined;
+    this.nextHasCover = false;
+    if (targetPath.length === 0) {
+      this.currentPath = '';
+      this.startFade(token);
+      return;
+    }
+    const pixelMap: image.PixelMap | undefined =
+      await CacheService.getInstance().loadCover(targetPath, this.targetSize());
+    if (token !== this.fadeToken || this.path !== targetPath) {
+      return;
+    }
+    if (pixelMap !== undefined) {
+      this.nextPixelMap = pixelMap;
+      this.nextHasCover = true;
+    }
+    this.startFade(token);
+  }
+
+  private startFade(token: number): void {
+    if (token !== this.fadeToken || this.fading) {
+      return;
+    }
+    this.fading = true;
+    this.nextOpacity = 0;
+    this.getUIContext().animateTo({ duration: Theme.D_COVER_FADE, curve: Theme.EASE }, () => {
+      this.nextOpacity = 1;
+    });
+    setTimeout(() => {
+      if (token !== this.fadeToken) {
+        return;
+      }
+      this.pixelMap = this.nextPixelMap;
+      this.hasCover = this.nextHasCover;
+      // 保留顶层新封面直到下一次切歌：先让底层完成新图渲染，
+      // 避免在动画结束瞬间同时撤掉顶层导致闪一帧占位。
+      this.fading = false;
+      this.coverLoader.markLoaded(this.path);
+      this.currentPath = this.path;
+      if (!this.nextHasCover) {
+        this.nextPixelMap = undefined;
+        this.nextOpacity = 0;
+      }
+    }, Theme.D_COVER_FADE + FADE_SETTLE_DELAY_MS);
+  }
+
+  @Builder
+  PlaceholderCover() {
+    if (this.defaultArtwork !== undefined) {
+      Image(this.defaultArtwork)
+        .width('100%')
+        .height('100%')
+        .objectFit(ImageFit.Cover)
+        .backgroundColor(Color.Black)
+        .draggable(false)
+        .hitTestBehavior(HitTestMode.None)
+    } else {
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor(Color.Black)
+        .hitTestBehavior(HitTestMode.None)
+    }
+  }
+
+  @Builder
+  BaseCoverLayer() {
+    Stack() {
+      if (this.hasCover && this.pixelMap !== undefined) {
+        Image(this.pixelMap)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .scale({ x: this.contentScale, y: this.contentScale })
+          .draggable(false)
+          .hitTestBehavior(HitTestMode.None)
+      } else {
+        this.PlaceholderCover()
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .borderRadius(this.radius)
+    .clip(true)
+  }
+
+  @Builder
+  NextCoverLayer() {
+    Stack() {
+      if (this.nextHasCover && this.nextPixelMap !== undefined) {
+        Image(this.nextPixelMap)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .scale({ x: this.contentScale, y: this.contentScale })
+          .draggable(false)
+          .hitTestBehavior(HitTestMode.None)
+      } else {
+        this.PlaceholderCover()
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .borderRadius(this.radius)
+    .clip(true)
+    .opacity(this.nextOpacity)
+  }
+
+  build() {
+    Stack() {
+      this.BaseCoverLayer()
+      // 仅在过渡中或持有真实新封面时挂载，避免透明状态下多一层默认封面。
+      if (this.fading || (this.nextOpacity > 0 && this.nextHasCover)) {
+        this.NextCoverLayer()
+      }
+
+      // 描边单独覆盖，圆角与图片裁切保持一致
+      if (this.showBorder) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .borderRadius(this.radius)
+          .border({ width: 1, color: Theme.STROKE })
+          .hitTestBehavior(HitTestMode.None)
+      }
+    }
+    .width(this.dimension)
+    .height(this.dimension)
+    .scale({ x: this.coverScale, y: this.coverScale })
+    // 封面只负责显示；点击/长按交给父级歌曲行/卡片处理。
+    .hitTestBehavior(HitTestMode.None)
+    .onAppear(() => {
+      this.revealPlaceholder();
+    })
+  }
+}
