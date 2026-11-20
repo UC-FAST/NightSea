@@ -232,32 +232,6 @@
                 "type": "audio/opus",
                 "linkFeature": "FileOpen",
                 "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "general.audio",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "content",
-                "type": "general.audio",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "utd": "general.audio",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/*",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "type": "audio/*"
               }
             ]
           }

@@ -176,7 +176,14 @@ export default class EntryAbility extends UIAbility {
         uris.push(stream);
       }
     }
-    return uris;
+    // uri 与 PARAMS_STREAM 可能重复携带同一文件，去重后再导入。
+    const unique: string[] = [];
+    for (let i = 0; i < uris.length; i++) {
+      if (unique.indexOf(uris[i]) < 0) {
+        unique.push(uris[i]);
+      }
+    }
+    return unique;
   }
 
   onConfigurationUpdate(config: Configuration): void {
@@ -354,8 +361,11 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
-    // 从后台回来时重新对齐播控中心与实况窗状态
-    PlayerViewModel.getInstance().onForeground();
+    // 从后台回来时先修复可能卡住的导入状态，再补齐播控中心与实况窗状态。
+    const vm: PlayerViewModel = PlayerViewModel.getInstance();
+    vm.recoverStaleImportState();
+    vm.drainExternalImports();
+    vm.onForeground();
   }
 
   onBackground(): void {

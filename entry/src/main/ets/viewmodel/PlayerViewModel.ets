@@ -47,6 +47,22 @@ const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 const CONTINUE_MATCH_DURATION_TOLERANCE_MS: number = 2000;
 /** 文件夹同步进度的最小 UI 刷新间隔，避免大量跳过项导致频繁重绘。 */
 const FOLDER_SYNC_PROGRESS_INTERVAL_MS: number = 100;
+/** 导入前置步骤（后台任务/通知）的最长等待，超时后继续导入。 */
+const IMPORT_SETUP_TIMEOUT_MS: number = 2000;
+/** 单文件复制与解析的最长等待。 */
+const IMPORT_FILE_TIMEOUT_MS: number = 120000;
+/** 导入无进度心跳的最长时间，超过后强制复位门闩。 */
+const IMPORT_STALL_TIMEOUT_MS: number = 60000;
+/** 单批导入的硬超时，避免长时间占用导入门闩。 */
+const IMPORT_HARD_TIMEOUT_MS: number = 180000;
+/** 导入看门狗检查间隔。 */
+const IMPORT_WATCHDOG_INTERVAL_MS: number = 10000;
+/** 外部分享导入最大重试次数（约 3 分钟），避免门闩异常时无限排队。 */
+const EXTERNAL_IMPORT_MAX_RETRIES: number = 600;
+/** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）。 */
+const FOLDER_SYNC_STALL_TIMEOUT_MS: number = 300000;
+/** 文件选择器用户取消时返回的错误码，不提示失败。 */
+const FS_ERROR_USER_CANCEL: number = 13900042;
 
 /** 单个音乐文件夹的同步统计，供设置页汇总提示。 */
 class FolderSyncResult {
@@ -310,6 +326,16 @@ export class PlayerViewModel {
   private pendingExternalUris: string[] = [];
   private externalImportRunning: boolean = false;
   private externalImportRetryTimer: number = -1;
+  private externalImportRetries: number = 0;
+  /** 导入会话号：看门狗复位后旧会话的后续步骤不得再写曲库。 */
+  private importSession: number = 0;
+  private importStartedAt: number = 0;
+  /** 最近一次导入进度心跳，用于判断是否卡死。 */
+  private importProgressAt: number = 0;
+  private importWatchdogTimer: number = -1;
+  private folderAddingStartedAt: number = 0;
+  private folderSyncStartedAt: number = 0;
+  private folderSyncProgressAt: number = 0;
   /** 冷启动时 UI 尚未挂载，导入提示暂存。 */
   private pendingExternalToast: string = '';
   /** 目标端接续快照：ViewModel 尚未初始化时暂存，初始化后统一恢复。 */
@@ -2318,31 +2344,50 @@ export class PlayerViewModel {
 
   async importSongs(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.context;
-    if (context === undefined || this.isImporting) {
+    if (context === undefined) {
+      this.showToast(I18n.t('import_failed'), TOAST_DEFAULT_MS);
+      return;
+    }
+    if (this.isImporting) {
+      this.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       return;
     }
     try {
-      const audioPicker = new picker.AudioViewPicker(context);
-      const options = new picker.AudioSelectOptions();
+      // 文档选择器可导入任意目录中的音频，不再局限于媒体库音频。
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 50;
-      const uris: string[] = await audioPicker.select(options);
+      options.fileSuffixFilters = ['音频文件|.mp3,.flac,.wav,.m4a,.aac,.ogg,.opus'];
+      const uris: string[] = await documentPicker.select(options);
       if (uris.length === 0) {
         return;
       }
       await this.importUris(uris, false);
     }
     catch (err) {
-      Logger.warn('ViewModel', `import canceled/failed: ${(err as BusinessError).message}`);
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('Import', `picker canceled/failed: code=${error.code}, message=${error.message}`);
+      if (error.code !== FS_ERROR_USER_CANCEL) {
+        this.showToast(I18n.t('picker_open_failed'), TOAST_DEFAULT_MS);
+      }
     }
   }
 
   /** 文件管理器/系统分享入口：暂存 URI，串行导入后立即播放第一首。 */
   enqueueExternalImport(uris: string[]): void {
     for (let i = 0; i < uris.length; i++) {
-      if (uris[i].length > 0) {
-        this.pendingExternalUris.push(uris[i]);
+      const uri: string = uris[i];
+      if (uri.length > 0 && this.pendingExternalUris.indexOf(uri) < 0) {
+        this.pendingExternalUris.push(uri);
       }
     }
+    this.externalImportRetries = 0;
+    this.consumeExternalImports();
+  }
+
+  /** UI/Ability 回到前台时主动排空外部分享队列。 */
+  drainExternalImports(): void {
+    this.externalImportRetries = 0;
     this.consumeExternalImports();
   }
 
@@ -2351,17 +2396,43 @@ export class PlayerViewModel {
       return;
     }
     if (this.isImporting) {
-      if (this.externalImportRetryTimer < 0) {
-        this.externalImportRetryTimer = setTimeout(() => {
-          this.externalImportRetryTimer = -1;
-          this.consumeExternalImports();
-        }, 300);
+      const now: number = Date.now();
+      const stalled: boolean = this.importProgressAt > 0 && now - this.importProgressAt > IMPORT_STALL_TIMEOUT_MS;
+      const hardTimeout: boolean = this.importStartedAt > 0 && now - this.importStartedAt > IMPORT_HARD_TIMEOUT_MS;
+      if (stalled || hardTimeout) {
+        // 前一次导入已无进度：复位门闩后立即继续处理分享文件。
+        this.forceResetImportState();
+      } else {
+        if (this.externalImportRetries >= EXTERNAL_IMPORT_MAX_RETRIES) {
+          Logger.warn('Import', 'external import gave up: import busy');
+          this.pendingExternalUris = [];
+          this.externalImportRetries = 0;
+          this.notifyImport(I18n.t('import_failed'));
+          return;
+        }
+        this.externalImportRetries++;
+        if (this.externalImportRetryTimer < 0) {
+          this.externalImportRetryTimer = setTimeout(() => {
+            this.externalImportRetryTimer = -1;
+            this.consumeExternalImports();
+          }, 300);
+        }
+        return;
       }
-      return;
     }
+    this.externalImportRetries = 0;
     this.externalImportRunning = true;
     const batch: string[] = this.pendingExternalUris.splice(0);
-    this.importUris(batch, true).finally(() => {
+    this.importUris(batch, true).then((started: boolean) => {
+      if (!started && batch.length > 0) {
+        this.pendingExternalUris = batch.concat(this.pendingExternalUris);
+      }
+    }).catch((err: BusinessError) => {
+      Logger.warn('Import', `external import failed: ${err.message}`);
+      if (batch.length > 0) {
+        this.pendingExternalUris = batch.concat(this.pendingExternalUris);
+      }
+    }).finally(() => {
       this.externalImportRunning = false;
       if (this.pendingExternalUris.length > 0) {
         this.consumeExternalImports();
@@ -2369,20 +2440,34 @@ export class PlayerViewModel {
     });
   }
 
-  /** 通用 URI 导入：选择器、文件管理器、系统分享共用。 */
-  private async importUris(uris: string[], playFirst: boolean): Promise<void> {
+  /** 通用 URI 导入：选择器、文件管理器、系统分享共用；返回是否真正启动。 */
+  private async importUris(uris: string[], playFirst: boolean): Promise<boolean> {
     if (this.isImporting) {
-      return;
+      return false;
     }
+    const session: number = ++this.importSession;
     this.isImporting = true;
-    const startedAt: number = Date.now();
+    this.importStartedAt = Date.now();
+    this.importProgressAt = this.importStartedAt;
+    this.startImportWatchdog(session);
+    const startedAt: number = this.importStartedAt;
     let addedCount: number = 0;
     let importNoNewReason: string = '';
     let importSucceeded: boolean = false;
     try {
-      await backgroundTaskCoordinator.setImportActive(true);
-      await this.ensureNotificationPermission();
-      await importNotificationService.start(uris.length);
+      // 前置步骤只是尽力而为：失败或超时都不能阻塞导入、也不能把门闩卡住。
+      try {
+        await this.withTimeout(backgroundTaskCoordinator.setImportActive(true),
+          IMPORT_SETUP_TIMEOUT_MS, 'background task setup');
+      } catch (err) {
+        Logger.warn('Import', `background task setup skipped: ${(err as Error).message}`);
+      }
+      void this.ensureNotificationPermission();
+      void importNotificationService.start(uris.length);
+      this.touchImportProgress();
+      if (!this.isImportSessionActive(session)) {
+        return false;
+      }
       const existingByKey: Map<string, Song> = new Map<string, Song>();
       const existingByHash: Map<string, Song> = new Map<string, Song>();
       const bySize: Map<number, Song[]> = new Map<number, Song[]>();
@@ -2403,6 +2488,11 @@ export class PlayerViewModel {
       let blockedDuplicate: boolean = false;
       let failedCount: number = 0;
       for (let i = 0; i < uris.length; i++) {
+        if (!this.isImportSessionActive(session)) {
+          Logger.warn('Import', `session ${session} aborted before file ${i}`);
+          return false;
+        }
+        this.touchImportProgress();
         importNotificationService.update(i, uris.length);
         const uri: string = uris[i];
         if (uri.length === 0) {
@@ -2421,7 +2511,16 @@ export class PlayerViewModel {
           }
         }
         // 路径未命中时按内容指纹判重：同内容不同路径不再复制第二份。
-        const fingerprint: AudioFingerprint = await MusicFolderService.fingerprint(uri);
+        let fingerprint: AudioFingerprint = new AudioFingerprint();
+        try {
+          fingerprint = await this.withTimeout(MusicFolderService.fingerprint(uri),
+            IMPORT_FILE_TIMEOUT_MS, `fingerprint ${i}`);
+        } catch (err) {
+          Logger.warn('Import', `fingerprint ${i} failed: ${(err as Error).message}`);
+        }
+        if (!this.isImportSessionActive(session)) {
+          return false;
+        }
         if (fingerprint.key.length > 0) {
           if (bySize.has(fingerprint.size) &&
             await this.ensureContentHashes(fingerprint.size, bySize, existingByHash)) {
@@ -2438,7 +2537,17 @@ export class PlayerViewModel {
           }
         }
         const songId: string = CacheService.newSongId();
-        const song: Song | undefined = await this.cache.importAudio(uri, songId);
+        let song: Song | undefined = undefined;
+        try {
+          song = await this.withTimeout(this.cache.importAudio(uri, songId),
+            IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
+        } catch (err) {
+          Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
+          song = undefined;
+        }
+        if (!this.isImportSessionActive(session)) {
+          return false;
+        }
         if (song !== undefined) {
           song.contentHash = fingerprint.key;
           if (sourceKey.length > 0) {
@@ -2453,8 +2562,12 @@ export class PlayerViewModel {
         else {
           failedCount++;
         }
+        Logger.info('Import', `file ${i + 1}/${uris.length} done, added=${added.length}, failed=${failedCount}`);
       }
 
+      if (!this.isImportSessionActive(session)) {
+        return false;
+      }
       if (added.length === 0) {
         importNoNewReason = this.importNoNewReasonText(blockedDuplicate,
           existingFallback !== undefined, failedCount);
@@ -2514,21 +2627,143 @@ export class PlayerViewModel {
           }
         }
       }
-      Logger.info('Import', `batch done: added=${added.length}, elapsed=${Date.now() - startedAt}ms`);
+      Logger.info('Import', `batch done: session=${session}, added=${added.length}, ` +
+        `elapsed=${Date.now() - startedAt}ms`);
       addedCount = added.length;
       importSucceeded = true;
     }
     finally {
-      if (importSucceeded) {
-        await importNotificationService.finish(addedCount, importNoNewReason);
-      } else {
-        await importNotificationService.fail();
+      if (session === this.importSession) {
+        // 先复位门闩，再处理通知/后台任务，清理异常也不影响后续导入。
+        this.isImporting = false;
+        this.importStartedAt = 0;
+        this.importProgressAt = 0;
+        this.stopImportWatchdog();
+        if (importSucceeded) {
+          void importNotificationService.finish(addedCount, importNoNewReason);
+        } else {
+          void importNotificationService.fail();
+        }
+        void backgroundTaskCoordinator.setImportActive(false);
+        if (importSucceeded) {
+          try {
+            this.applyBlockedStatesToNewSongs();
+          } catch (err) {
+            Logger.warn('Import', `apply blocked states failed: ${(err as BusinessError).message}`);
+          }
+        }
       }
-      await backgroundTaskCoordinator.setImportActive(false);
-      this.isImporting = false;
-      if (importSucceeded) {
-        this.applyBlockedStatesToNewSongs();
+    }
+    return true;
+  }
+
+  /** 单个异步步骤的最长等待，超时后继续后续流程。 */
+  private withTimeout<T>(task: Promise<T>, ms: number, label: string): Promise<T> {
+    return new Promise<T>((resolve: (value: T) => void, reject: (reason: Error) => void) => {
+      let settled: boolean = false;
+      const timer: number = setTimeout(() => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        Logger.warn('Import', `${label} timeout after ${ms}ms`);
+        reject(new Error(`${label} timeout`));
+      }, ms);
+      task.then((value: T) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      }).catch((err: BusinessError) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error(err.message));
+      });
+    });
+  }
+
+  private touchImportProgress(): void {
+    this.importProgressAt = Date.now();
+  }
+
+  private isImportSessionActive(session: number): boolean {
+    return this.isImporting && session === this.importSession;
+  }
+
+  /** 插入阶段等待期（未开始写曲库）允许看门狗强制复位。 */
+  private startImportWatchdog(session: number): void {
+    this.stopImportWatchdog();
+    this.importWatchdogTimer = setTimeout(() => {
+      this.importWatchdogTimer = -1;
+      if (!this.isImporting || session !== this.importSession) {
+        return;
       }
+      const now: number = Date.now();
+      const stalled: boolean = this.importProgressAt > 0 && now - this.importProgressAt > IMPORT_STALL_TIMEOUT_MS;
+      const hardTimeout: boolean = this.importStartedAt > 0 && now - this.importStartedAt > IMPORT_HARD_TIMEOUT_MS;
+      if (stalled || hardTimeout) {
+        Logger.warn('Import', `watchdog reset: stalled=${stalled}, hard=${hardTimeout}`);
+        this.forceResetImportState();
+        this.notifyImport(I18n.t('import_timeout'));
+        return;
+      }
+      this.startImportWatchdog(session);
+    }, IMPORT_WATCHDOG_INTERVAL_MS);
+  }
+
+  private stopImportWatchdog(): void {
+    if (this.importWatchdogTimer >= 0) {
+      clearTimeout(this.importWatchdogTimer);
+      this.importWatchdogTimer = -1;
+    }
+  }
+
+  /** 强制复位导入门闩：旧会话号失效，后续步骤不会再写曲库。 */
+  private forceResetImportState(): void {
+    this.importSession++;
+    this.isImporting = false;
+    this.importStartedAt = 0;
+    this.importProgressAt = 0;
+    this.stopImportWatchdog();
+    this.externalImportRunning = false;
+    if (this.externalImportRetryTimer >= 0) {
+      clearTimeout(this.externalImportRetryTimer);
+      this.externalImportRetryTimer = -1;
+    }
+    this.externalImportRetries = 0;
+    void importNotificationService.fail();
+    void backgroundTaskCoordinator.setImportActive(false);
+  }
+
+  /** UI/Ability 回前台时修复陈旧导入状态，避免门闩永久占用。 */
+  recoverStaleImportState(): void {
+    const now: number = Date.now();
+    if (this.isImporting) {
+      const stalled: boolean = this.importProgressAt > 0 && now - this.importProgressAt > IMPORT_STALL_TIMEOUT_MS;
+      const hardTimeout: boolean = this.importStartedAt > 0 && now - this.importStartedAt > IMPORT_HARD_TIMEOUT_MS;
+      if (stalled || hardTimeout) {
+        Logger.warn('Import', `recover stale import: stalled=${stalled}, hard=${hardTimeout}`);
+        this.forceResetImportState();
+      }
+    }
+    if (this.folderAdding && this.folderAddingStartedAt > 0 &&
+      now - this.folderAddingStartedAt > IMPORT_HARD_TIMEOUT_MS) {
+      Logger.warn('Import', 'recover stale folder picker state');
+      this.folderAdding = false;
+      this.folderAddingStartedAt = 0;
+    }
+    if (this.folderSyncing &&
+      ((this.folderSyncProgressAt > 0 && now - this.folderSyncProgressAt > FOLDER_SYNC_STALL_TIMEOUT_MS) ||
+        (this.folderSyncStartedAt > 0 && now - this.folderSyncStartedAt > FOLDER_SYNC_STALL_TIMEOUT_MS))) {
+      Logger.warn('Import', 'recover stale folder sync state');
+      this.resetFolderSyncState();
+      void importNotificationService.failFolderSync();
+      void backgroundTaskCoordinator.setSyncActive(false);
     }
   }
 
@@ -2574,7 +2809,13 @@ export class PlayerViewModel {
     if (source.length === 0) {
       return false;
     }
-    const fingerprint: AudioFingerprint = await MusicFolderService.fingerprint(source);
+    let fingerprint: AudioFingerprint = new AudioFingerprint();
+    try {
+      fingerprint = await this.withTimeout(MusicFolderService.fingerprint(source),
+        IMPORT_FILE_TIMEOUT_MS, 'fingerprint existing');
+    } catch (err) {
+      Logger.warn('Import', `existing fingerprint failed: ${(err as Error).message}`);
+    }
     if (fingerprint.key.length === 0) {
       return false;
     }
@@ -2741,7 +2982,12 @@ export class PlayerViewModel {
   /** 添加音乐文件夹并立即同步，授权会持久化。 */
   async addMusicFolder(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.context;
-    if (context === undefined || this.folderAdding || this.folderSyncing || this.isImporting) {
+    if (context === undefined) {
+      this.showToast(I18n.t('folder_select_failed'), TOAST_DEFAULT_MS);
+      return;
+    }
+    if (this.folderAdding || this.folderSyncing || this.isImporting) {
+      this.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       return;
     }
     if (!MusicFolderService.canPickFolder()) {
@@ -2749,12 +2995,13 @@ export class PlayerViewModel {
       return;
     }
     this.folderAdding = true;
+    this.folderAddingStartedAt = Date.now();
     try {
       const uri: string = await MusicFolderService.pickFolder(context);
       if (uri.length === 0) {
         return;
       }
-      Logger.info('ViewModel', `picked folder: ${uri}`);
+      Logger.info('Import', `picked folder: ${uri}`);
       if (this.hasMusicFolderUri(this.folderUris, uri)) {
         this.showToast(I18n.t('folder_already_added'), TOAST_DEFAULT_MS);
         return;
@@ -2763,20 +3010,27 @@ export class PlayerViewModel {
         this.showToast(I18n.t('folder_overlap'), TOAST_DEFAULT_MS);
         return;
       }
-      const persisted: boolean = await MusicFolderService.persistPermission(uri);
+      let persisted: boolean = false;
+      try {
+        persisted = await this.withTimeout(MusicFolderService.persistPermission(uri),
+          IMPORT_SETUP_TIMEOUT_MS, 'persist folder permission');
+      } catch (err) {
+        Logger.warn('Import', `persist permission failed: ${(err as Error).message}`);
+      }
       if (!persisted) {
-        Logger.warn('ViewModel', 'folder permission not persisted, rescan requires picking again');
+        Logger.warn('Import', 'folder permission not persisted, rescan requires picking again');
       }
       this.folderUris = this.folderUris.concat([uri]);
       this.saveMusicFolderList(this.folderUris);
       await this.syncMusicFolder(uri, true);
     }
     catch (err) {
-      Logger.warn('ViewModel', `add folder failed: ${(err as BusinessError).message}`);
+      Logger.warn('Import', `add folder failed: ${(err as BusinessError).message}`);
       this.showToast(I18n.t('folder_select_failed'), TOAST_DEFAULT_MS);
     }
     finally {
       this.folderAdding = false;
+      this.folderAddingStartedAt = 0;
     }
   }
 
@@ -2830,6 +3084,9 @@ export class PlayerViewModel {
   /** 单文件夹同步：加锁、更新进度并在结束后提示结果。 */
   async syncMusicFolder(uri: string, showToast: boolean): Promise<void> {
     if (this.folderSyncing || this.isImporting) {
+      if (showToast) {
+        this.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+      }
       return;
     }
     if (uri.length === 0) {
@@ -2839,30 +3096,42 @@ export class PlayerViewModel {
       return;
     }
     this.folderSyncing = true;
+    this.folderSyncStartedAt = Date.now();
+    this.folderSyncProgressAt = this.folderSyncStartedAt;
     this.folderSyncUri = uri;
     this.folderSyncIndex = 1;
     this.folderSyncTotal = 1;
     this.resetFolderSyncProgress();
-    await this.ensureNotificationPermission();
-    await importNotificationService.startFolderSync(1);
-    await backgroundTaskCoordinator.setSyncActive(true);
     let result: FolderSyncResult = new FolderSyncResult();
     let syncSucceeded: boolean = false;
     try {
+      // 通知权限只影响进度展示，不阻塞同步。
+      void this.ensureNotificationPermission();
+      void importNotificationService.startFolderSync(1);
+      try {
+        await this.withTimeout(backgroundTaskCoordinator.setSyncActive(true),
+          IMPORT_SETUP_TIMEOUT_MS, 'sync background task setup');
+      } catch (err) {
+        Logger.warn('Import', `sync background task skipped: ${(err as Error).message}`);
+      }
       result = await this.syncOneMusicFolder(uri);
       syncSucceeded = result.ok;
     }
     finally {
-      if (syncSucceeded) {
-        await importNotificationService.finishFolderSync(result.added, result.blocked,
-          this.folderSyncNoNewReason(result));
-      } else {
-        await importNotificationService.failFolderSync();
-      }
-      await backgroundTaskCoordinator.setSyncActive(false);
       this.resetFolderSyncState();
       if (syncSucceeded) {
-        this.applyBlockedStatesToNewSongs();
+        void importNotificationService.finishFolderSync(result.added, result.blocked,
+          this.folderSyncNoNewReason(result));
+      } else {
+        void importNotificationService.failFolderSync();
+      }
+      void backgroundTaskCoordinator.setSyncActive(false);
+      if (syncSucceeded) {
+        try {
+          this.applyBlockedStatesToNewSongs();
+        } catch (err) {
+          Logger.warn('Import', `apply blocked states failed: ${(err as BusinessError).message}`);
+        }
       }
     }
     if (!showToast) {
@@ -2886,6 +3155,9 @@ export class PlayerViewModel {
   /** 同步全部文件夹：第一轮只处理新增/更新/移动，第二轮统一删除确认缺失的歌曲。 */
   async syncAllMusicFolders(showToast: boolean): Promise<void> {
     if (this.folderSyncing || this.isImporting) {
+      if (showToast) {
+        this.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+      }
       return;
     }
     const uris: string[] = this.folderUris.slice();
@@ -2896,15 +3168,23 @@ export class PlayerViewModel {
       return;
     }
     this.folderSyncing = true;
-    await this.ensureNotificationPermission();
-    await importNotificationService.startFolderSync(uris.length);
-    await backgroundTaskCoordinator.setSyncActive(true);
+    this.folderSyncStartedAt = Date.now();
+    this.folderSyncProgressAt = this.folderSyncStartedAt;
     const total: FolderSyncResult = new FolderSyncResult();
     const snapshots: FolderSyncSnapshot[] = [];
     let failedFolders: number = 0;
     let keptFolders: number = 0;
     let allFailed: boolean = true;
     try {
+      // 通知权限只影响进度展示，不阻塞同步。
+      void this.ensureNotificationPermission();
+      void importNotificationService.startFolderSync(uris.length);
+      try {
+        await this.withTimeout(backgroundTaskCoordinator.setSyncActive(true),
+          IMPORT_SETUP_TIMEOUT_MS, 'sync background task setup');
+      } catch (err) {
+        Logger.warn('Import', `sync background task skipped: ${(err as Error).message}`);
+      }
       // 先激活全部授权：跨文件夹移动判断才能区分"文件已不存在"和"权限不足"。
       for (let i = 0; i < uris.length; i++) {
         await MusicFolderService.activatePermission(uris[i]);
@@ -2952,16 +3232,20 @@ export class PlayerViewModel {
       }
     }
     finally {
+      this.resetFolderSyncState();
       if (allFailed) {
-        await importNotificationService.failFolderSync();
+        void importNotificationService.failFolderSync();
       } else {
-        await importNotificationService.finishFolderSync(total.added, total.blocked,
+        void importNotificationService.finishFolderSync(total.added, total.blocked,
           this.folderSyncNoNewReason(total));
       }
-      await backgroundTaskCoordinator.setSyncActive(false);
-      this.resetFolderSyncState();
+      void backgroundTaskCoordinator.setSyncActive(false);
       if (!allFailed) {
-        this.applyBlockedStatesToNewSongs();
+        try {
+          this.applyBlockedStatesToNewSongs();
+        } catch (err) {
+          Logger.warn('Import', `apply blocked states failed: ${(err as BusinessError).message}`);
+        }
       }
     }
     if (!showToast) {
@@ -2979,6 +3263,8 @@ export class PlayerViewModel {
     this.folderSyncUri = '';
     this.folderSyncIndex = 0;
     this.folderSyncTotal = 0;
+    this.folderSyncStartedAt = 0;
+    this.folderSyncProgressAt = 0;
     this.resetFolderSyncProgress();
   }
 
@@ -2989,6 +3275,7 @@ export class PlayerViewModel {
       return;
     }
     this.lastFolderSyncProgressAt = now;
+    this.folderSyncProgressAt = now;
     this.folderSyncProcessed = processed;
     this.folderSyncScanned = total;
     importNotificationService.updateFolderSync(

@@ -357,8 +357,8 @@
                        "value":  "保存失败"
                    },
                    {
-                       "name":  "save_as_unsupported",
-                       "value":  "当前设备不支持选择保存文件夹"
+                        "name":  "save_as_unsupported",
+                        "value":  "当前设备不支持保存文件"
                    },
                    {
                        "name":  "create",
@@ -471,6 +471,22 @@
                    {
                        "name":  "import_folder",
                        "value":  "选择文件夹导入"
+                   },
+                   {
+                       "name":  "import_in_progress",
+                       "value":  "正在导入，请稍候"
+                   },
+                   {
+                       "name":  "import_failed",
+                       "value":  "导入失败，请重试"
+                   },
+                   {
+                       "name":  "import_timeout",
+                       "value":  "导入超时，请重试"
+                   },
+                   {
+                       "name":  "picker_open_failed",
+                       "value":  "无法打开文件选择器，请重试"
                    },
                    {
                        "name":  "rename_playlist",

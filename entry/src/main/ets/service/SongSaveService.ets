@@ -3,9 +3,9 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { Song } from '../model/Song';
 import { I18n } from '../common/I18n';
+import { Logger } from '../common/Logger';
 
 const SAVE_NAME_MAX_LENGTH: number = 80;
-const SAVE_NAME_MAX_TRIES: number = 20;
 const INVALID_NAME_CHARS: string = '\\/:*?"<>|';
 const LRC_EXTENSION: string = '.lrc';
 
@@ -17,45 +17,57 @@ export enum SongSaveStatus {
 }
 
 /**
- * 歌曲文件另存为：选择本地文件夹后，把沙箱音频与同名 .lrc 歌词一起写入。
- * 文件名统一为「歌名 - 歌手」，重名时追加 (2)(3)…，避免覆盖已有文件。
+ * 歌曲文件另存为：通过系统保存面板，把沙箱音频与同名 .lrc 歌词一起保存到用户选择的位置。
+ * 文件名统一为「歌名 - 歌手」，重名时由系统保存面板提示覆盖或重命名。
  */
 export class SongSaveService {
-  /** 当前设备是否支持选择文件夹。 */
+  /** 当前设备是否支持系统保存面板。 */
   static isSupported(): boolean {
     try {
-      return canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection');
+      return canIUse('SystemCapability.FileManagement.UserFileService');
     } catch (err) {
       return false;
     }
   }
 
   /**
-   * 选择目标文件夹并保存歌曲文件与歌词。
-   * @throws { Error } 目标文件夹不可写、音频复制或歌词写入失败时抛出。
+   * 拉起系统保存面板，保存歌曲文件与歌词。
+   * @throws { Error } 音频复制或目标文件打开失败时抛出。
    */
   static async saveAs(context: common.UIAbilityContext, song: Song, lyrics: string): Promise<SongSaveStatus> {
-    const options = new picker.DocumentSelectOptions();
-    options.selectMode = picker.DocumentSelectMode.FOLDER;
+    const base: string = SongSaveService.safeFileName(
+      `${I18n.displaySongTitle(song.title)} - ${I18n.displayArtist(song.artist)}`, song.id);
+    const audioName: string = `${base}${SongSaveService.extensionOf(song.filePath)}`;
+    const hasLyrics: boolean = lyrics.length > 0;
+    const names: string[] = [audioName];
+    if (hasLyrics) {
+      names.push(`${base}${LRC_EXTENSION}`);
+    }
+    const options = new picker.DocumentSaveOptions();
+    options.newFileNames = names;
     const viewPicker = new picker.DocumentViewPicker(context);
-    const uris: string[] = await viewPicker.select(options);
+    const uris: string[] = await viewPicker.save(options);
     if (uris.length === 0) {
       return SongSaveStatus.CANCELED;
     }
-    const folder: string = SongSaveService.trimTrailingSlash(uris[0]);
-    if (folder.length === 0) {
-      throw new Error('empty folder uri');
+    Logger.info('Save', `save picker returned ${uris.length} uri(s)`);
+    try {
+      await SongSaveService.copyAudio(song.filePath, uris[0]);
+    } catch (err) {
+      SongSaveService.removeQuietly(uris);
+      throw new Error((err as BusinessError).message);
     }
-    const base: string = SongSaveService.safeFileName(
-      `${I18n.displaySongTitle(song.title)} - ${I18n.displayArtist(song.artist)}`, song.id);
-    const extension: string = SongSaveService.extensionOf(song.filePath);
-    const name: string = SongSaveService.uniqueName(folder, base, extension);
-    await SongSaveService.copyAudio(song.filePath, SongSaveService.joinUri(folder, name));
-    if (lyrics.length === 0) {
+    if (!hasLyrics) {
       return SongSaveStatus.SAVED_AUDIO_ONLY;
     }
-    SongSaveService.writeLyrics(
-      SongSaveService.joinUri(folder, `${SongSaveService.stripExtension(name)}${LRC_EXTENSION}`), lyrics);
+    if (uris.length < 2) {
+      Logger.warn('Save', `save picker returned ${uris.length} uri(s), lyrics skipped`);
+      return SongSaveStatus.SAVED_AUDIO_ONLY;
+    }
+    if (!SongSaveService.writeLyrics(uris[1], lyrics)) {
+      SongSaveService.removeQuietly([uris[1]]);
+      return SongSaveStatus.SAVED_AUDIO_ONLY;
+    }
     return SongSaveStatus.SAVED;
   }
 
@@ -76,18 +88,29 @@ export class SongSaveService {
     }
   }
 
-  /** 以 UTF-8 写入歌词文本。 */
-  private static writeLyrics(destUri: string, lyrics: string): void {
+  /** 以 UTF-8 写入歌词文本；失败时记录日志并返回 false。 */
+  private static writeLyrics(destUri: string, lyrics: string): boolean {
+    let file: fileIo.File | undefined = undefined;
     try {
-      const file: fileIo.File = fileIo.openSync(destUri,
+      file = fileIo.openSync(destUri,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      try {
-        fileIo.writeSync(file.fd, lyrics);
-      } finally {
-        SongSaveService.closeQuietly(file);
-      }
+      fileIo.writeSync(file.fd, lyrics);
+      return true;
     } catch (err) {
-      throw new Error(`write lyrics failed: ${(err as BusinessError).message}`);
+      Logger.warn('Save', `write lyrics failed: ${(err as BusinessError).message}`);
+      return false;
+    } finally {
+      SongSaveService.closeQuietly(file);
+    }
+  }
+
+  /** 保存失败时尽力删除系统预创建的空文件。 */
+  private static removeQuietly(uris: string[]): void {
+    for (let i = 0; i < uris.length; i++) {
+      try {
+        fileIo.unlinkSync(uris[i]);
+      } catch (err) {
+      }
     }
   }
 
@@ -101,51 +124,10 @@ export class SongSaveService {
     }
   }
 
-  /** 从基名开始探测同名文件，存在时依次追加 (2)(3)…，达到上限后退回基名覆盖。 */
-  private static uniqueName(folder: string, base: string, extension: string): string {
-    for (let i = 1; i <= SAVE_NAME_MAX_TRIES; i++) {
-      const name: string = i === 1 ? `${base}${extension}` : `${base} (${i})${extension}`;
-      if (!SongSaveService.exists(SongSaveService.joinUri(folder, name))) {
-        return name;
-      }
-    }
-    return `${base}${extension}`;
-  }
-
-  /** 通过只读打开判断目标是否已存在；无法读取时按不存在处理。 */
-  private static exists(uri: string): boolean {
-    let file: fileIo.File | undefined = undefined;
-    try {
-      file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
-      return true;
-    } catch (err) {
-      return false;
-    } finally {
-      SongSaveService.closeQuietly(file);
-    }
-  }
-
-  private static joinUri(base: string, name: string): string {
-    return base.endsWith('/') ? `${base}${name}` : `${base}/${name}`;
-  }
-
-  private static trimTrailingSlash(uri: string): string {
-    let result: string = uri;
-    while (result.length > 1 && result.endsWith('/')) {
-      result = result.substring(0, result.length - 1);
-    }
-    return result;
-  }
-
   private static extensionOf(path: string): string {
     const slash: number = path.lastIndexOf('/');
     const dot: number = path.lastIndexOf('.');
     return dot > slash ? path.substring(dot) : '';
-  }
-
-  private static stripExtension(name: string): string {
-    const dot: number = name.lastIndexOf('.');
-    return dot > 0 ? name.substring(0, dot) : name;
   }
 
   private static safeFileName(name: string, songId: string): string {

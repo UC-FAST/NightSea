@@ -26,7 +26,6 @@ export struct LibraryHeader {
   @Prop playlistDetail: boolean = false;
   @Prop groupDetail: boolean = false;
   @Prop canRenamePlaylist: boolean = false;
-  @Prop importing: boolean = false;
   onCloseSongPicker: () => void = () => {};
   onExitManage: () => void = () => {};
   onConfirmSongPicker: () => void = () => {};
@@ -39,6 +38,11 @@ export struct LibraryHeader {
   onToggleListLayout: () => void = () => {};
   onOpenSettings: () => void = () => {};
   onCloseDetailView: () => void = () => {};
+
+  /** 直接从 @ObjectLink vm 计算，避免父组件未重渲染时仍显示加号。 */
+  private importingState(): boolean {
+    return this.vm.isImporting || this.vm.folderSyncing;
+  }
 
   build() {
     Column() {
@@ -177,7 +181,7 @@ export struct LibraryHeader {
                 }
               })
 
-              if (this.importing) {
+              if (this.importingState()) {
                 Stack() {
                   LoadingProgress()
                     .width(HEADER_CONTROL_SIZE)
@@ -202,7 +206,7 @@ export struct LibraryHeader {
                 }
               })
 
-              if (this.importing) {
+              if (this.importingState()) {
                 Stack() {
                   LoadingProgress()
                     .width(HEADER_CONTROL_SIZE)

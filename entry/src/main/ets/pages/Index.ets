@@ -256,6 +256,17 @@ struct Index {
     this.onPlayerOpenRequest();
   }
 
+  onPageShow(): void {
+    // 从系统选择器/设置页返回时修复可能卡住的导入状态，并继续处理分享队列。
+    this.vm.recoverStaleImportState();
+    this.vm.drainExternalImports();
+  }
+
+  /** 导入/同步进行中：导入入口保持菜单并提示，不静默无响应。 */
+  private isImportBusy(): boolean {
+    return this.vm.isImporting || this.vm.folderSyncing;
+  }
+
   /** 目标设备接续后自动进入播放页；冷启动时值先于组件创建写入，@Watch 不会触发，这里补一次。 */
   private onPlayerOpenRequest(): void {
     if (this.playerOpenVersion <= 0 || this.playerOpenVersion === this.handledPlayerOpenVersion) {
@@ -2708,10 +2719,18 @@ struct Index {
           this.activeSheet = SheetKind.NONE;
         },
         onImportFiles: () => {
+          if (this.isImportBusy()) {
+            this.toast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+            return;
+          }
           this.activeSheet = SheetKind.NONE;
           this.vm.importSongs();
         },
         onImportFolder: () => {
+          if (this.isImportBusy()) {
+            this.toast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+            return;
+          }
           if (!this.vm.canPickMusicFolder()) {
             this.toast(I18n.t('folder_unsupported'), TOAST_DEFAULT_MS);
             return;
@@ -2992,7 +3011,6 @@ struct Index {
       playlistDetail: this.isPlaylistDetail(),
       groupDetail: this.isGroupDetail(),
       canRenamePlaylist: this.canRenamePlaylist(),
-      importing: this.vm.isImporting || this.vm.folderSyncing,
       onCloseSongPicker: () => {
         this.closeSongPicker();
       },

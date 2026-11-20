@@ -357,8 +357,8 @@
                        "value":  "Save failed"
                    },
                    {
-                       "name":  "save_as_unsupported",
-                       "value":  "Folder selection is not supported on this device"
+                        "name":  "save_as_unsupported",
+                        "value":  "Saving files is not supported on this device"
                    },
                    {
                        "name":  "create",
@@ -471,6 +471,22 @@
                    {
                        "name":  "import_folder",
                        "value":  "Import folder"
+                   },
+                   {
+                       "name":  "import_in_progress",
+                       "value":  "Import in progress. Please wait."
+                   },
+                   {
+                       "name":  "import_failed",
+                       "value":  "Import failed. Try again."
+                   },
+                   {
+                       "name":  "import_timeout",
+                       "value":  "Import timed out. Try again."
+                   },
+                   {
+                       "name":  "picker_open_failed",
+                       "value":  "Couldn't open the file picker. Try again."
                    },
                    {
                        "name":  "rename_playlist",
