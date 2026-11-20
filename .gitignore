@@ -9,4 +9,5 @@
 /.clang-format
 /.clang-tidy
 **/.test
-/.appanalyzer/cer
+/.appanalyzer
+/cer
