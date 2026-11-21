@@ -1,7 +1,7 @@
 ﻿{
   "dbSchema": [
     {
-      "version": 0,
+      "version": 7,
       "bundleName": "com.mkdir800.nightsea",
       "dbName": "nightsea",
       "tables": [
@@ -33,6 +33,154 @@
             },
             {
               "columnName": "createdAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "updatedAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            }
+          ]
+        },
+        {
+          "tableName": "songmeta",
+          "deviceSyncFields": [
+            "songKey",
+            "title",
+            "artist",
+            "album",
+            "durationSec",
+            "sizeBytes",
+            "playCount",
+            "contentHash",
+            "folder",
+            "updatedAt",
+            "cover"
+          ],
+          "cloudType": [
+            "Cloud DB"
+          ],
+          "fields": [
+            {
+              "columnName": "songKey",
+              "type": "Text",
+              "primaryKey": true,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "title",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "artist",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "album",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "durationSec",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "sizeBytes",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "playCount",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "contentHash",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "folder",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "updatedAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "cover",
+              "type": "Asset",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            }
+          ]
+        },
+        {
+          "tableName": "songfiles",
+          "deviceSyncFields": [
+            "songKey",
+            "cloudPath",
+            "fileName",
+            "sizeBytes",
+            "updatedAt"
+          ],
+          "cloudType": [
+            "Cloud DB"
+          ],
+          "fields": [
+            {
+              "columnName": "songKey",
+              "type": "Text",
+              "primaryKey": true,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "cloudPath",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "fileName",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "sizeBytes",
               "type": "Integer",
               "primaryKey": false,
               "notNull": false,

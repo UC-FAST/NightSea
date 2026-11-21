@@ -24,6 +24,10 @@
                         "name":  "reason_file_access",
                          "value":  "记住用户选择的音乐文件夹，便于手动同步歌曲"
                     },
+                    {
+                        "name":  "reason_distributed_sync",
+                        "value":  "用于同一账号设备间的歌曲元数据与音频文件同步"
+                    },
                    {
                        "name":  "widget_display_name",
                        "value":  "正在播放"
@@ -1340,9 +1344,41 @@
                        "name":  "cloud_sync_disabled",
                        "value":  "云同步未开启，请在系统云空间中开启本应用的数据同步"
                    },
-                   {
-                       "name":  "cloud_sync_summary",
-                       "value":  "共 %s 项，成功 %s"
-                   }
+                    {
+                        "name":  "cloud_sync_summary",
+                        "value":  "共 %s 项，成功 %s"
+                    },
+                    {
+                        "name":  "audio_sync_title",
+                        "value":  "音频文件同步"
+                    },
+                    {
+                        "name":  "audio_sync_desc",
+                        "value":  "默认关闭；开启后上传并跨设备还原歌曲文件"
+                    },
+                    {
+                        "name":  "audio_sync_confirm",
+                        "value":  "将把曲库音频上传到云空间，占用与曲库相近的云端空间，并可能在本地保留副本。确定开启？"
+                    },
+                    {
+                        "name":  "audio_sync_progress",
+                        "value":  "正在准备音频 %s/%s"
+                    },
+                    {
+                        "name":  "audio_sync_started",
+                        "value":  "已开启音频同步"
+                    },
+                    {
+                        "name":  "audio_sync_failed",
+                        "value":  "无法开启音频同步"
+                    },
+                    {
+                        "name":  "audio_sync_disabled",
+                        "value":  "已关闭音频同步"
+                    },
+                    {
+                        "name":  "audio_sync_enable",
+                        "value":  "开启"
+                    }
                 ]
 }

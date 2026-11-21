@@ -162,6 +162,7 @@ export struct SettingsPage {
     this.accountBusy = false;
     if (result.ok) {
       this.account = result.profile;
+      this.vm.onAccountLoggedIn();
       showAppToast(this.getUIContext(), I18n.t('account_login_success'), TOAST_DEFAULT_MS);
       return;
     }
@@ -172,6 +173,56 @@ export struct SettingsPage {
       ? I18n.t('account_login_failed_code', result.errorCode)
       : I18n.t('account_login_failed');
     showAppToast(this.getUIContext(), message, TOAST_ERROR_MS);
+  }
+
+  private audioSyncSubtitle(): string {
+    if (this.vm.audioFileSyncBusy) {
+      return I18n.t('audio_sync_progress', `${this.vm.audioFileSyncProcessed}`,
+        `${this.vm.audioFileSyncTotal}`);
+    }
+    return I18n.t('audio_sync_desc');
+  }
+
+  private onAudioSyncToggle(isOn: boolean): void {
+    if (this.vm.audioFileSyncBusy) {
+      return;
+    }
+    if (!isOn) {
+      this.applyAudioSync(false).catch(() => {
+      });
+      return;
+    }
+    this.getUIContext().showAlertDialog({
+      title: I18n.t('audio_sync_title'),
+      message: I18n.t('audio_sync_confirm'),
+      autoCancel: true,
+      primaryButton: {
+        value: I18n.t('cancel'),
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: I18n.t('audio_sync_enable'),
+        fontColor: Theme.ACCENT,
+        action: () => {
+          this.applyAudioSync(true).catch(() => {
+          });
+        }
+      }
+    });
+  }
+
+  private async applyAudioSync(enabled: boolean): Promise<void> {
+    if (this.vm.audioFileSyncBusy) {
+      return;
+    }
+    const ok: boolean = await this.vm.setAudioFileSyncEnabled(enabled);
+    if (!ok) {
+      showAppToast(this.getUIContext(), I18n.t('audio_sync_failed'), TOAST_ERROR_MS);
+      return;
+    }
+    showAppToast(this.getUIContext(),
+      I18n.t(enabled ? 'audio_sync_started' : 'audio_sync_disabled'), TOAST_DEFAULT_MS);
   }
 
   private confirmLogout(): void {
@@ -509,6 +560,44 @@ export struct SettingsPage {
                 this.syncManually().catch(() => {
                 });
               })
+            }
+            .width('100%')
+            .height(Theme.ROW_TWO_LINE)
+            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+          }
+
+          GlassCard() {
+            Row() {
+              this.SettingGlyph('music')
+              Column({ space: 2 }) {
+                Text($r('app.string.audio_sync_title'))
+                  .fontSize(Theme.F_LIST_TITLE)
+                  .fontColor(Theme.TEXT_1)
+                  .width('100%')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(this.audioSyncSubtitle())
+                  .fontSize(Theme.F_AUX)
+                  .fontColor(Theme.TEXT_3)
+                  .width('100%')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+
+              if (this.vm.audioFileSyncBusy) {
+                LoadingProgress()
+                  .width(20)
+                  .height(20)
+                  .color(Theme.ACCENT)
+              } else {
+                Toggle({ type: ToggleType.Switch, isOn: this.vm.audioFileSyncEnabled })
+                  .selectedColor(Theme.ACCENT)
+                  .onChange((isOn: boolean) => {
+                    this.onAudioSyncToggle(isOn);
+                  })
+              }
             }
             .width('100%')
             .height(Theme.ROW_TWO_LINE)

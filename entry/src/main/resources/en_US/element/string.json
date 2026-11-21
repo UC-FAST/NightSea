@@ -24,6 +24,10 @@
                         "name":  "reason_file_access",
                          "value":  "Remember your selected music folder for manual song syncing"
                     },
+                    {
+                        "name":  "reason_distributed_sync",
+                        "value":  "Sync song metadata and audio files across devices signed in to the same account"
+                    },
                    {
                        "name":  "widget_display_name",
                        "value":  "Now Playing"
@@ -1340,9 +1344,41 @@
                        "name":  "cloud_sync_disabled",
                        "value":  "Cloud sync is off. Enable app data sync in Cloud Space settings."
                    },
-                   {
-                       "name":  "cloud_sync_summary",
-                       "value":  "%s items, %s synced"
-                   }
+                    {
+                        "name":  "cloud_sync_summary",
+                        "value":  "%s items, %s synced"
+                    },
+                    {
+                        "name":  "audio_sync_title",
+                        "value":  "Audio file sync"
+                    },
+                    {
+                        "name":  "audio_sync_desc",
+                        "value":  "Off by default. Upload and restore song files across devices."
+                    },
+                    {
+                        "name":  "audio_sync_confirm",
+                        "value":  "This uploads your library audio to Cloud Space, using space similar to your library size and keeping local copies. Continue?"
+                    },
+                    {
+                        "name":  "audio_sync_progress",
+                        "value":  "Preparing audio %s/%s"
+                    },
+                    {
+                        "name":  "audio_sync_started",
+                        "value":  "Audio sync enabled"
+                    },
+                    {
+                        "name":  "audio_sync_failed",
+                        "value":  "Could not enable audio sync"
+                    },
+                    {
+                        "name":  "audio_sync_disabled",
+                        "value":  "Audio sync disabled"
+                    },
+                    {
+                        "name":  "audio_sync_enable",
+                        "value":  "Enable"
+                    }
                 ]
 }

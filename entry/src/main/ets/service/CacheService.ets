@@ -1,9 +1,3 @@
-import {
-  UNKNOWN_ARTIST,
-  UNKNOWN_SONG,
-  ROOT_FOLDER_NAME,
-  MS_PER_SECOND
-} from '../common/Constants';
 import { common } from '@kit.AbilityKit';
 import { preferences, relationalStore } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
@@ -15,11 +9,30 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
 import { nightSeaDatabase } from './NightSeaDatabase';
+import { SongKey } from '../common/SongKey';
 import { Song } from '../model/Song';
+import { SongFileRow } from '../model/SongFileRow';
 import { Playlist } from '../model/Playlist';
 import { PlayStat } from '../model/PlayStat';
 import { BlockedState } from '../model/BlockedState';
 import { LyricsSourcePreference } from '../model/LyricsSourcePreference';
+import {
+  UNKNOWN_ARTIST,
+  UNKNOWN_SONG,
+  ROOT_FOLDER_NAME,
+  MS_PER_SECOND
+} from '../common/Constants';
+
+/** 待上传的本地音频副本。 */
+export class CloudAudioFile {
+  localPath: string = '';
+  fileName: string = '';
+  sizeBytes: number = 0;
+  updatedAt: number = 0;
+}
+
+/** 云封面原始大小上限；超过后生成缩略图。 */
+const CLOUD_COVER_LIMIT_BYTES: number = 2 * 1024 * 1024;
 
 /** 歌词来源：local = 本地同名 .lrc；api = 在线歌词源。 */
 export class LyricsSource {
@@ -79,6 +92,13 @@ export class CacheService {
   private musicDir: string = '';
   private coverDir: string = '';
   private lyricsDir: string = '';
+  /** 云同步封面副本目录（分布式文件目录）与 Asset 缓存。 */
+  private cloudCoversDir: string = '';
+  private cloudCoverCache: Map<string, relationalStore.Asset> = new Map<string, relationalStore.Asset>();
+  /** 云同步音频上传缓存目录。 */
+  private cloudAudioDir: string = '';
+  /** 从云端还原到本地的歌曲目录。 */
+  private cloudLibraryDir: string = '';
   private coverCache: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
   /** 同一 path@size 的进行中解码任务；并发调用共享同一个 Promise。 */
   private coverLoads: Map<string, Promise<image.PixelMap | undefined>> =
@@ -99,6 +119,25 @@ export class CacheService {
   private playStatsLoadFailed: boolean = false;
   /** 核心数据已迁移到 RDB 并可用；false 时回退到 Preferences。 */
   private rdbReady: boolean = false;
+  private songsChangedListener: (() => void) | undefined = undefined;
+
+  /** 注册歌曲库保存回调（用于触发云端元数据上传）。 */
+  setSongsChangedListener(listener: (() => void) | undefined): void {
+    this.songsChangedListener = listener;
+  }
+
+  private notifySongsChanged(): void {
+    const listener: (() => void) | undefined = this.songsChangedListener;
+    if (listener === undefined) {
+      return;
+    }
+    try {
+      listener();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cache', `songs changed listener failed: ${err.code} ${err.message}`);
+    }
+  }
 
   didSongsLoadFail(): boolean {
     return this.songsLoadFailed;
@@ -128,10 +167,16 @@ export class CacheService {
     this.musicDir = `${context.distributedFilesDir}/music`;
     this.coverDir = `${context.filesDir}/covers`;
     this.lyricsDir = `${context.filesDir}/lyrics`;
+    this.cloudCoversDir = `${context.distributedFilesDir}/cloud_covers`;
+    this.cloudAudioDir = `${context.cacheDir}/cloud_audio`;
+    this.cloudLibraryDir = `${context.filesDir}/cloud_library`;
     this.initRdbAndMigrate(context);
     this.ensureDir(this.musicDir);
     this.ensureDir(this.coverDir);
     this.ensureDir(this.lyricsDir);
+    this.ensureDir(this.cloudCoversDir);
+    this.ensureDir(this.cloudAudioDir);
+    this.ensureDir(this.cloudLibraryDir);
     this.loadLyricsMisses();
     this.loadLyricsIds();
     this.loadCoverMisses();
@@ -476,6 +521,7 @@ export class CacheService {
       return;
     }
     this.prefsPut('songs', JSON.stringify(songs));
+    this.notifySongsChanged();
   }
 
   // ---------------- RDB 核心数据读写 ----------------
@@ -591,6 +637,8 @@ export class CacheService {
         store.batchInsertSync('songs', rows);
       }
       store.commit();
+      Logger.info('Cache', `RDB saveSongs: ${songs.length}`);
+      this.notifySongsChanged();
     } catch (error) {
       this.safeRollback(store);
       const err = error as BusinessError;
@@ -1129,6 +1177,8 @@ export class CacheService {
     this.removeFile(song.filePath);
     this.removeCoverIfUnused(song.coverPath, song.id, songsInUse);
     this.removeFile(`${this.lyricsDir}/${song.id}.lrc`);
+    this.removeFile(`${this.cloudCoversDir}/${song.id}.png`);
+    this.removeFile(`${this.cloudCoversDir}/${song.id}_thumb.jpg`);
     this.removeLyricsIndex(song.id);
     this.clearLyricsMissed(song.id);
     this.clearCoverMissed(song.id);
@@ -1848,9 +1898,244 @@ export class CacheService {
     return '';
   }
 
+  /**
+   * 准备云端封面 Asset：≤2MiB 使用原图，超过则生成缩略图。
+   * 文件复制到分布式目录，云端同步才能上传附件。
+   */
+  async prepareCloudCoverAsset(context: common.UIAbilityContext, song: Song): Promise<relationalStore.Asset | undefined> {
+    const source: string = this.resolveCoverPath(song);
+    if (source.length === 0) {
+      return undefined;
+    }
+    if (this.cloudCoversDir.length === 0) {
+      this.cloudCoversDir = `${context.distributedFilesDir}/cloud_covers`;
+      this.ensureDir(this.cloudCoversDir);
+    }
+    try {
+      const sourceStat: fileIo.Stat = fileIo.statSync(source);
+      const sourceMtime: number = Math.floor(sourceStat.mtime * MS_PER_SECOND);
+      const useOriginal: boolean = sourceStat.size <= CLOUD_COVER_LIMIT_BYTES;
+      const target: string = useOriginal
+        ? `${this.cloudCoversDir}/${song.id}.png`
+        : `${this.cloudCoversDir}/${song.id}_thumb.jpg`;
+      const cacheKey: string =
+        `${song.id}|${source}|${sourceStat.size}|${sourceMtime}|${useOriginal ? 'raw' : 'thumb'}`;
+      const cached: relationalStore.Asset | undefined = this.cloudCoverCache.get(cacheKey);
+      if (cached !== undefined) {
+        return cached;
+      }
+      if (useOriginal) {
+        this.copyCloudCoverIfNeeded(source, target, sourceStat.size, sourceMtime);
+      } else {
+        await this.createCloudCoverThumbnail(source, target);
+      }
+      const targetStat: fileIo.Stat = fileIo.statSync(target);
+      const timestamp: string = `${Math.floor(targetStat.mtime * MS_PER_SECOND)}`;
+      const asset: relationalStore.Asset = {
+        name: useOriginal ? `${song.id}.png` : `${song.id}_thumb.jpg`,
+        uri: fileUri.getUriFromPath(target),
+        path: target,
+        createTime: timestamp,
+        modifyTime: timestamp,
+        size: `${targetStat.size}`,
+        status: relationalStore.AssetStatus.ASSET_NORMAL
+      };
+      this.cloudCoverCache.set(cacheKey, asset);
+      return asset;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cover', `prepare cloud cover failed: ${err.code} ${err.message}`);
+      return undefined;
+    }
+  }
+
+  private copyCloudCoverIfNeeded(source: string, target: string, sourceSize: number, sourceMtime: number): void {
+    try {
+      if (this.fileExists(target)) {
+        const targetStat: fileIo.Stat = fileIo.statSync(target);
+        if (targetStat.size === sourceSize && Math.floor(targetStat.mtime * MS_PER_SECOND) === sourceMtime) {
+          return;
+        }
+      }
+      fileIo.copyFileSync(source, target);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cover', `copy cloud cover failed: ${err.code} ${err.message}`);
+      throw new Error(err.message);
+    }
+  }
+
+  private async createCloudCoverThumbnail(source: string, target: string): Promise<void> {
+    await this.encodeCoverThumbnail(source, target, 1024, 80);
+    const stat: fileIo.Stat = fileIo.statSync(target);
+    if (stat.size > CLOUD_COVER_LIMIT_BYTES) {
+      await this.encodeCoverThumbnail(source, target, 512, 60);
+    }
+  }
+
+  private async encodeCoverThumbnail(source: string, target: string, maxSide: number, quality: number): Promise<void> {
+    let imageSource: image.ImageSource | undefined = undefined;
+    let pixelMap: image.PixelMap | undefined = undefined;
+    let packer: image.ImagePacker | undefined = undefined;
+    let file: fileIo.File | undefined = undefined;
+    try {
+      imageSource = image.createImageSource(source);
+      const info: image.ImageInfo = await imageSource.getImageInfo();
+      const longest: number = Math.max(info.size.width, info.size.height);
+      const scale: number = longest > maxSide ? maxSide / longest : 1;
+      const desiredSize: image.Size = {
+        width: Math.max(1, Math.round(info.size.width * scale)),
+        height: Math.max(1, Math.round(info.size.height * scale))
+      };
+      pixelMap = await imageSource.createPixelMap({ desiredSize: desiredSize });
+      packer = image.createImagePacker();
+      file = fileIo.openSync(target,
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
+      const options: image.PackingOption = { format: 'image/jpeg', quality: quality };
+      await packer.packToFile(pixelMap, file.fd, options);
+    } finally {
+      if (file !== undefined) {
+        fileIo.closeSync(file);
+      }
+      if (pixelMap !== undefined) {
+        pixelMap.release();
+      }
+      if (imageSource !== undefined) {
+        imageSource.release();
+      }
+      if (packer !== undefined) {
+        packer.release();
+      }
+    }
+  }
+
   /** 记录封面来源；在线封面标记来源站点，本地封面标记 embedded。 */
   setCoverSource(id: string, sourceType: string, sourceDetail: string): void {
     this.updateCoverSource(id, sourceType, sourceDetail);
+  }
+
+  /** 删除歌曲后清理其云音频上传副本；云端行由 CloudSyncService 独立处理。 */
+  removeCloudAudioCopy(song: Song): void {
+    const key: string = SongKey.of(song);
+    if (key.length === 0) {
+      return;
+    }
+    this.removeFile(`${this.cloudAudioDir}/${CacheService.hash(key)}.${this.extensionOf(song.filePath)}`);
+  }
+
+  // ---------------- 云音频文件 ----------------
+
+  /** 把歌曲音频复制到应用云文件目录，由系统云空间自动同步；失败返回 undefined。 */
+  async prepareCloudAudioFile(context: common.UIAbilityContext,
+    song: Song): Promise<CloudAudioFile | undefined> {
+    const source: string = song.filePath;
+    if (source.length === 0 || !this.fileExists(source)) {
+      return undefined;
+    }
+    Logger.info('CloudAudio', `cloudFileDir=${context.cloudFileDir}`);
+    const cloudDir: string = context.cloudFileDir.length > 0
+      ? `${context.cloudFileDir}/audio` : `${context.filesDir}/cloud_audio`;
+    this.cloudAudioDir = cloudDir;
+    this.ensureDir(this.cloudAudioDir);
+    try {
+      const sourceStat: fileIo.Stat = fileIo.statSync(source);
+      const sourceMtime: number = Math.floor(sourceStat.mtime * MS_PER_SECOND);
+      const extension: string = this.extensionOf(source);
+      const songKey: string = SongKey.of(song);
+      if (songKey.length === 0) {
+        return undefined;
+      }
+      const fileName: string = `${CacheService.hash(songKey)}.${extension}`;
+      const target: string = `${this.cloudAudioDir}/${fileName}`;
+      let copyNeeded: boolean = true;
+      if (this.fileExists(target)) {
+        const targetStat: fileIo.Stat = fileIo.statSync(target);
+        copyNeeded = targetStat.size !== sourceStat.size ||
+          Math.floor(targetStat.mtime * MS_PER_SECOND) !== sourceMtime;
+      }
+      if (copyNeeded) {
+        this.removeFile(target);
+        await fileIo.copyFile(source, target);
+      }
+      const result: CloudAudioFile = new CloudAudioFile();
+      result.localPath = target;
+      result.fileName = fileName;
+      result.sizeBytes = sourceStat.size;
+      result.updatedAt = Math.max(song.modifiedAt, song.addedAt);
+      return result;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudAudio', `prepare audio failed: ${err.code} ${err.message}`);
+      return undefined;
+    }
+  }
+
+  /** 从应用云文件目录读取音频并复制到本地曲库；文件尚未下发时返回空串。 */
+  async restoreCloudAudio(context: common.UIAbilityContext, songId: string,
+    row: SongFileRow): Promise<string> {
+    if (row.cloudPath.length === 0 || songId.length === 0 || context.cloudFileDir.length === 0) {
+      return '';
+    }
+    if (this.cloudLibraryDir.length === 0) {
+      this.cloudLibraryDir = `${context.filesDir}/cloud_library`;
+      this.ensureDir(this.cloudLibraryDir);
+    }
+    const extension: string = this.extensionOf(row.fileName);
+    const target: string = `${this.cloudLibraryDir}/${songId}.${extension}`;
+    if (this.fileExists(target)) {
+      const existing: fileIo.Stat = fileIo.statSync(target);
+      if (row.sizeBytes <= 0 || existing.size === row.sizeBytes) {
+        return target;
+      }
+      this.removeFile(target);
+    }
+    const source: string = `${context.cloudFileDir}/${row.cloudPath}`;
+    if (!this.fileExists(source)) {
+      Logger.info('CloudAudio', `cloud file not ready: ${source}`);
+      return '';
+    }
+    try {
+      await fileIo.copyFile(source, target);
+      const copied: fileIo.Stat = fileIo.statSync(target);
+      if (row.sizeBytes > 0 && copied.size !== row.sizeBytes) {
+        Logger.info('CloudAudio',
+          `cloud file size mismatch: ${source} source=${copied.size} expected=${row.sizeBytes}`);
+        this.removeFile(target);
+        return '';
+      }
+      return target;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudAudio', `copy cloud file failed: ${err.code} ${err.message}`);
+      return '';
+    }
+  }
+
+  /** 把云端封面复制到普通封面目录，供还原歌曲直接使用；失败返回空串。 */
+  async restoreCloudCover(context: common.UIAbilityContext, songId: string,
+    asset: relationalStore.Asset | undefined): Promise<string> {
+    if (asset === undefined || songId.length === 0) {
+      return '';
+    }
+    if (asset.status !== relationalStore.AssetStatus.ASSET_NORMAL) {
+      return '';
+    }
+    const source: string = asset.path.length > 0 ? asset.path : asset.uri;
+    if (source.length === 0 || !this.fileExists(source)) {
+      return '';
+    }
+    try {
+      const target: string = `${this.coverDir}/cloud_${songId}.jpg`;
+      if (this.fileExists(target)) {
+        return target;
+      }
+      await fileIo.copyFile(source, target);
+      return target;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cover', `restore cloud cover failed: ${err.code} ${err.message}`);
+      return '';
+    }
   }
 
   /** 删除封面文件并清理内存缓存；只允许删除 coverDir 下的文件。 */
