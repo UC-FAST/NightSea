@@ -1,0 +1,53 @@
+﻿{
+  "dbSchema": [
+    {
+      "version": 0,
+      "bundleName": "com.mkdir800.nightsea",
+      "dbName": "nightsea",
+      "tables": [
+        {
+          "tableName": "playlists",
+          "deviceSyncFields": [
+            "id",
+            "name",
+            "createdAt",
+            "updatedAt"
+          ],
+          "cloudType": [
+            "Cloud DB"
+          ],
+          "fields": [
+            {
+              "columnName": "id",
+              "type": "Text",
+              "primaryKey": true,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "name",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "createdAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "updatedAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

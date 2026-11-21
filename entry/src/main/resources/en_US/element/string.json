@@ -1255,6 +1255,94 @@
                    {
                        "name":  "close",
                        "value":  "Close"
+                   },
+                   {
+                       "name":  "account_section",
+                       "value":  "Account"
+                   },
+                   {
+                       "name":  "account_login",
+                       "value":  "Sign in with HUAWEI ID"
+                   },
+                   {
+                       "name":  "account_login_hint",
+                       "value":  "Sign in with your HUAWEI ID to keep your profile"
+                   },
+                   {
+                       "name":  "account_logged_in_hint",
+                       "value":  "Signed in to HUAWEI ID · Tap to manage"
+                   },
+                   {
+                       "name":  "account_default_name",
+                       "value":  "HUAWEI ID user"
+                   },
+                   {
+                       "name":  "account_logout",
+                       "value":  "Sign out"
+                   },
+                   {
+                       "name":  "account_logout_message",
+                       "value":  "This clears the HUAWEI ID sign-in state stored on this device. Sign out?"
+                   },
+                   {
+                       "name":  "account_login_success",
+                       "value":  "Signed in to HUAWEI ID"
+                   },
+                   {
+                       "name":  "account_login_failed",
+                       "value":  "Sign-in failed. Try again later."
+                   },
+                   {
+                       "name":  "account_login_failed_code",
+                       "value":  "Sign-in failed (code %s)"
+                   },
+                   {
+                       "name":  "account_logged_out",
+                       "value":  "Signed out"
+                   },
+                   {
+                       "name":  "cloud_sync_section",
+                       "value":  "Sync"
+                   },
+                   {
+                       "name":  "cloud_sync_manual",
+                       "value":  "Manual sync"
+                   },
+                   {
+                       "name":  "cloud_sync_now",
+                       "value":  "Sync now"
+                   },
+                   {
+                       "name":  "cloud_sync_syncing",
+                       "value":  "Syncing…"
+                   },
+                   {
+                       "name":  "cloud_sync_last_time",
+                       "value":  "Last sync: %s"
+                   },
+                   {
+                       "name":  "cloud_sync_never",
+                       "value":  "Never synced"
+                   },
+                   {
+                       "name":  "cloud_sync_no_data",
+                       "value":  "No data to sync yet"
+                   },
+                   {
+                       "name":  "cloud_sync_complete",
+                       "value":  "Sync complete"
+                   },
+                   {
+                       "name":  "cloud_sync_failed",
+                       "value":  "Sync failed: %s"
+                   },
+                   {
+                       "name":  "cloud_sync_disabled",
+                       "value":  "Cloud sync is off. Enable app data sync in Cloud Space settings."
+                   },
+                   {
+                       "name":  "cloud_sync_summary",
+                       "value":  "%s items, %s synced"
                    }
                 ]
 }

@@ -27,6 +27,8 @@ import { ShareService } from '../service/ShareService';
 import { SongSaveService, SongSaveStatus } from '../service/SongSaveService';
 import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS, TOAST_SHORT_MS } from '../common/Timing';
 import { I18n } from '../common/I18n';
+import { AccountService } from '../service/AccountService';
+import { cloudSyncService } from '../service/CloudSyncService';
 
 const LYRICS_BATCH_WAIT_MS: number = 1500;
 const LYRICS_BATCH_INTERVAL_MS: number = 300;
@@ -364,6 +366,7 @@ export class PlayerViewModel {
     backgroundTaskCoordinator.init(context);
     try {
       this.cache.init(context);
+      AccountService.init(context);
       ShareService.cleanup(context);
       this.songs = this.cache.loadSongs();
       const songsOk: boolean = !this.cache.didSongsLoadFail();
@@ -384,6 +387,12 @@ export class PlayerViewModel {
       }
       this.migratePlaylistIdsIfNeeded(playlistsOk);
       this.rebuildSongIndex();
+      cloudSyncService.setSyncListener(() => {
+        this.reloadPlaylistsFromCloud().catch(() => {
+        });
+      });
+      this.pullPlaylistsFromCloud().catch(() => {
+      });
       this.loadPlayStats();
       this.sortMode = sortModeFromNumber(this.cache.getNumber('sortMode', SongSortMode.ADDED_AT));
       this.sortAscending = this.cache.getBoolean('sortAsc', false);
@@ -1904,22 +1913,11 @@ export class PlayerViewModel {
   }
 
   private readBlockedIds(): string[] {
-    const raw: string = this.cache.getString('blockedIds', '');
-    if (raw.length === 0) {
-      return [];
-    }
-    try {
-      const parsed: string[] = JSON.parse(raw) as string[];
-      return Array.isArray(parsed) ? parsed : [];
-    }
-    catch (err) {
-      Logger.warn('Blocklist', `parse failed: ${(err as Error).message}`);
-      return [];
-    }
+    return this.cache.loadBlockedIds();
   }
 
   private saveBlockedIds(): void {
-    this.cache.putString('blockedIds', JSON.stringify(this.blockedIds));
+    this.cache.saveBlockedIds(this.blockedIds);
   }
 
   private rebuildShuffleOrder(): void {
@@ -3802,6 +3800,8 @@ export class PlayerViewModel {
     playlist.name = trimmed;
     this.playlists = this.playlists.concat([playlist]);
     this.cache.savePlaylists(this.playlists);
+    this.pushPlaylistToCloud(playlist).catch(() => {
+    });
     return playlist;
   }
 
@@ -3834,6 +3834,8 @@ export class PlayerViewModel {
     target.updatedAt = Date.now();
     this.playlists = this.playlists.slice();
     this.cache.savePlaylists(this.playlists);
+    this.pushPlaylistToCloud(target).catch(() => {
+    });
     return true;
   }
 
@@ -3851,6 +3853,8 @@ export class PlayerViewModel {
     if (next.length !== this.playlists.length) {
       this.playlists = next;
       this.cache.savePlaylists(this.playlists);
+      this.removePlaylistFromCloud(id).catch(() => {
+      });
     }
   }
 
@@ -3862,7 +3866,131 @@ export class PlayerViewModel {
     }
     return undefined;
   }
-  /** 确保「我的收藏」存在且固定置顶；persist=false 时仅调整内存，不覆盖偏好。 */
+
+  private cloudAccountLoggedIn(): boolean {
+    return AccountService.load().isLoggedIn();
+  }
+
+  private async pushPlaylistToCloud(playlist: Playlist): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || playlist.id === FAVORITE_PLAYLIST_ID || !this.cloudAccountLoggedIn()) {
+      return;
+    }
+    await cloudSyncService.upsertPlaylists(context, [playlist]);
+  }
+
+  private async removePlaylistFromCloud(id: string): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || id === FAVORITE_PLAYLIST_ID || !this.cloudAccountLoggedIn()) {
+      return;
+    }
+    await cloudSyncService.deletePlaylistRow(context, id);
+  }
+
+  /** 启动时拉取云端歌单；首次升级先把本地歌单迁移到云端。 */
+  async pullPlaylistsFromCloud(): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || !this.cloudAccountLoggedIn()) {
+      return;
+    }
+    const firstSync: boolean = !this.cache.getBoolean('playlistCloudMigratedV2', false);
+    if (firstSync) {
+      const locals: Playlist[] = this.userPlaylists();
+      if (locals.length > 0) {
+        const pushed: boolean = await cloudSyncService.upsertPlaylists(context, locals);
+        if (!pushed) {
+          return;
+        }
+      }
+    }
+    const previousSyncAt: number = cloudSyncService.lastSyncAt;
+    const rows: Playlist[] | undefined = await cloudSyncService.syncAndQueryPlaylists(context);
+    if (rows === undefined) {
+      return;
+    }
+    if (firstSync) {
+      this.cache.putBoolean('playlistCloudMigratedV2', true);
+    }
+    this.mergeCloudPlaylists(rows, previousSyncAt);
+  }
+
+  /** 手动同步成功后只读取本地同步表并合并，避免再次触发同步。 */
+  async reloadPlaylistsFromCloud(): Promise<void> {
+    if (!this.cloudAccountLoggedIn()) {
+      return;
+    }
+    const rows: Playlist[] = await cloudSyncService.queryPlaylists();
+    this.mergeCloudPlaylists(rows, cloudSyncService.lastSyncAt);
+  }
+
+  private userPlaylists(): Playlist[] {
+    const result: Playlist[] = [];
+    for (let i = 0; i < this.playlists.length; i++) {
+      if (this.playlists[i].id !== FAVORITE_PLAYLIST_ID) {
+        result.push(this.playlists[i]);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * 合并云端歌单：同 id 取 updatedAt 较新者；云端新增则补齐；
+   * 本地独有且早于上次同步成功的视为他端删除；收藏固定歌单不参与。
+   */
+  private mergeCloudPlaylists(rows: Playlist[], previousSyncAt: number): void {
+    const cloudById: Map<string, Playlist> = new Map<string, Playlist>();
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].id !== FAVORITE_PLAYLIST_ID) {
+        cloudById.set(rows[i].id, rows[i]);
+      }
+    }
+    const merged: Playlist[] = [];
+    let favorite: Playlist | undefined = undefined;
+    for (let i = 0; i < this.playlists.length; i++) {
+      if (this.playlists[i].id === FAVORITE_PLAYLIST_ID) {
+        favorite = this.playlists[i];
+        break;
+      }
+    }
+    if (favorite !== undefined) {
+      merged.push(favorite);
+    }
+    for (let i = 0; i < this.playlists.length; i++) {
+      const local: Playlist = this.playlists[i];
+      if (local.id === FAVORITE_PLAYLIST_ID) {
+        continue;
+      }
+      const cloud: Playlist | undefined = cloudById.get(local.id);
+      if (cloud !== undefined) {
+        if (cloud.updatedAt > local.updatedAt) {
+          local.name = cloud.name;
+          local.updatedAt = cloud.updatedAt;
+          if (local.createdAt <= 0) {
+            local.createdAt = cloud.createdAt;
+          }
+        }
+        merged.push(local);
+        cloudById.delete(local.id);
+      } else if (previousSyncAt <= 0 || local.updatedAt >= previousSyncAt) {
+        merged.push(local);
+      }
+    }
+    for (let i = 0; i < rows.length; i++) {
+      const row: Playlist = rows[i];
+      if (row.id !== FAVORITE_PLAYLIST_ID && cloudById.has(row.id)) {
+        const created: Playlist = new Playlist();
+        created.id = row.id;
+        created.name = row.name;
+        created.createdAt = row.createdAt;
+        created.updatedAt = row.updatedAt;
+        merged.push(created);
+        cloudById.delete(row.id);
+      }
+    }
+    this.playlists = merged;
+    this.cache.savePlaylists(this.playlists);
+  }
+
   private ensureFavoritesPlaylist(persist: boolean): void {
     let favorite: Playlist | undefined = undefined;
     const others: Playlist[] = [];

@@ -5,7 +5,7 @@ import {
   MS_PER_SECOND
 } from '../common/Constants';
 import { common } from '@kit.AbilityKit';
-import { preferences } from '@kit.ArkData';
+import { preferences, relationalStore } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { LoudnessTagInfo, LoudnessTagService } from './LoudnessTagService';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
@@ -14,6 +14,7 @@ import { media } from '@kit.MediaKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
+import { nightSeaDatabase } from './NightSeaDatabase';
 import { Song } from '../model/Song';
 import { Playlist } from '../model/Playlist';
 import { PlayStat } from '../model/PlayStat';
@@ -96,6 +97,8 @@ export class CacheService {
   private songsLoadFailed: boolean = false;
   private playlistsLoadFailed: boolean = false;
   private playStatsLoadFailed: boolean = false;
+  /** 核心数据已迁移到 RDB 并可用；false 时回退到 Preferences。 */
+  private rdbReady: boolean = false;
 
   didSongsLoadFail(): boolean {
     return this.songsLoadFailed;
@@ -125,6 +128,7 @@ export class CacheService {
     this.musicDir = `${context.distributedFilesDir}/music`;
     this.coverDir = `${context.filesDir}/covers`;
     this.lyricsDir = `${context.filesDir}/lyrics`;
+    this.initRdbAndMigrate(context);
     this.ensureDir(this.musicDir);
     this.ensureDir(this.coverDir);
     this.ensureDir(this.lyricsDir);
@@ -143,6 +147,186 @@ export class CacheService {
           Logger.warn('Cache', `default cover generation failed: ${err.message}`);
         });
     }, 0);
+  }
+
+  private initRdbAndMigrate(context: common.UIAbilityContext): void {
+    const opened: boolean = nightSeaDatabase.init(context);
+    if (!opened || this.prefs === undefined) {
+      this.rdbReady = false;
+      return;
+    }
+    const migrated: number = this.prefsGet('libraryRdbMigrated', 0) as number;
+    if (migrated === 1) {
+      this.rdbReady = true;
+      return;
+    }
+    this.rdbReady = this.migrateLegacyData();
+  }
+
+  /**
+   * 一次性把核心数据从 Preferences 迁移到 nightsea.db。
+   * 任一步失败都回滚并保留旧键，本次启动继续使用 Preferences。
+   */
+  private migrateLegacyData(): boolean {
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    const prefs: preferences.Preferences | undefined = this.prefs;
+    if (store === undefined || prefs === undefined) {
+      return false;
+    }
+    const songs: Song[] = this.loadSongsFromPrefs();
+    const playlists: Playlist[] = this.loadPlaylistsFromPrefs();
+    const stats: PlayStat[] = this.loadPlayStatsFromPrefs();
+    const states: BlockedState[] = this.loadBlockedStatesFromPrefs();
+    if (this.songsLoadFailed || this.playlistsLoadFailed || this.playStatsLoadFailed) {
+      Logger.warn('Cache', 'RDB migration aborted: legacy data parse failed');
+      return false;
+    }
+    const blockedIds: string[] = [];
+    const idsRaw: string = this.prefsGet('blockedIds', '') as string;
+    if (idsRaw.length > 0) {
+      try {
+        const parsed: Object = JSON.parse(idsRaw);
+        if (!Array.isArray(parsed)) {
+          Logger.warn('Cache', 'RDB migration aborted: blockedIds invalid');
+          return false;
+        }
+        const list: string[] = parsed as string[];
+        for (let i = 0; i < list.length; i++) {
+          if (typeof list[i] === 'string' && list[i].length > 0) {
+            blockedIds.push(list[i]);
+          }
+        }
+      } catch (err) {
+        Logger.warn('Cache', 'RDB migration aborted: blockedIds parse failed');
+        return false;
+      }
+    }
+    try {
+      store.beginTransaction();
+      store.executeSync('DELETE FROM songs');
+      store.executeSync('DELETE FROM library_playlists');
+      store.executeSync('DELETE FROM play_stats');
+      store.executeSync('DELETE FROM blocked_states');
+      store.executeSync('DELETE FROM blocked_ids');
+      if (songs.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const song of songs) {
+          const values: relationalStore.ValuesBucket = {
+            'id': song.id,
+            'title': song.title,
+            'artist': song.artist,
+            'album': song.album,
+            'durationMs': song.durationMs,
+            'filePath': song.filePath,
+            'coverPath': song.coverPath,
+            'addedAt': song.addedAt,
+            'sourceFolder': song.sourceFolder,
+            'sourcePath': song.sourcePath,
+            'folder': song.folder,
+            'size': song.size,
+            'modifiedAt': song.modifiedAt,
+            'contentHash': song.contentHash,
+            'loudnessGainDb': song.loudnessGainDb,
+            'loudnessReady': song.loudnessReady ? 1 : 0,
+            'loudnessSource': song.loudnessSource
+          };
+          rows.push(values);
+        }
+        const inserted: number = store.batchInsertSync('songs', rows);
+        if (inserted !== songs.length) {
+          throw new Error(`songs insert mismatch ${inserted}/${songs.length}`);
+        }
+      }
+      if (playlists.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const playlist of playlists) {
+          const values: relationalStore.ValuesBucket = {
+            'id': playlist.id,
+            'name': playlist.name,
+            'songIdsJson': JSON.stringify(playlist.songIds),
+            'createdAt': playlist.createdAt,
+            'updatedAt': playlist.updatedAt
+          };
+          rows.push(values);
+        }
+        const inserted: number = store.batchInsertSync('library_playlists', rows);
+        if (inserted !== playlists.length) {
+          throw new Error(`playlists insert mismatch ${inserted}/${playlists.length}`);
+        }
+      }
+      if (stats.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const stat of stats) {
+          const values: relationalStore.ValuesBucket = {
+            'id': stat.id,
+            'lastPlayedAt': stat.lastPlayedAt,
+            'count': stat.count
+          };
+          rows.push(values);
+        }
+        const inserted: number = store.batchInsertSync('play_stats', rows);
+        if (inserted !== stats.length) {
+          throw new Error(`playStats insert mismatch ${inserted}/${stats.length}`);
+        }
+      }
+      if (states.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const state of states) {
+          const values: relationalStore.ValuesBucket = {
+            'songKey': state.songKey,
+            'title': state.title,
+            'artist': state.artist,
+            'album': state.album,
+            'durationMs': state.durationMs,
+            'blocked': state.blocked ? 1 : 0,
+            'updatedAt': state.updatedAt
+          };
+          rows.push(values);
+        }
+        const inserted: number = store.batchInsertSync('blocked_states', rows);
+        if (inserted !== states.length) {
+          throw new Error(`blockedStates insert mismatch ${inserted}/${states.length}`);
+        }
+      }
+      if (blockedIds.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const id of blockedIds) {
+          const values: relationalStore.ValuesBucket = { 'songKey': id };
+          rows.push(values);
+        }
+        const inserted: number = store.batchInsertSync('blocked_ids', rows);
+        if (inserted !== blockedIds.length) {
+          throw new Error(`blockedIds insert mismatch ${inserted}/${blockedIds.length}`);
+        }
+      }
+      store.commit();
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('Cache', 'RDB migration rollback failed');
+      }
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB migration failed: ${err.code} ${err.message}`);
+      return false;
+    }
+    try {
+      prefs.putSync('libraryRdbMigrated', 1);
+      prefs.flushSync();
+      prefs.deleteSync('songs');
+      prefs.deleteSync('playlists');
+      prefs.deleteSync('playStats');
+      prefs.deleteSync('blockedStates');
+      prefs.deleteSync('blockedIds');
+      prefs.flushSync();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cache', `cleanup legacy prefs failed: ${err.code} ${err.message}`);
+    }
+    Logger.info('Cache',
+      `RDB migration done songs=${songs.length} playlists=${playlists.length} ` +
+        `stats=${stats.length} blocked=${states.length} ids=${blockedIds.length}`);
+    return true;
   }
 
   /** 损坏数据只备份一次，避免后续启动把原始内容覆盖掉。 */
@@ -209,7 +393,7 @@ export class CacheService {
 
   // ---------------- 播放列表 ----------------
 
-  loadSongs(): Song[] {
+  loadSongsFromPrefs(): Song[] {
     this.songsLoadFailed = false;
     if (this.prefs === undefined) {
       this.songsLoadFailed = true;
@@ -287,11 +471,497 @@ export class CacheService {
     }
   }
 
-  saveSongs(songs: Song[]): void {
+  saveSongsToPrefs(songs: Song[]): void {
     if (this.prefs === undefined) {
       return;
     }
     this.prefsPut('songs', JSON.stringify(songs));
+  }
+
+  // ---------------- RDB 核心数据读写 ----------------
+
+  loadSongs(): Song[] {
+    if (!this.rdbReady) {
+      return this.loadSongsFromPrefs();
+    }
+    this.songsLoadFailed = false;
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      this.songsLoadFailed = true;
+      return [];
+    }
+    const result: Song[] = [];
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT id,title,artist,album,durationMs,filePath,coverPath,addedAt,sourceFolder,' +
+          'sourcePath,folder,size,modifiedAt,contentHash,loudnessGainDb,loudnessReady,loudnessSource ' +
+          'FROM songs ORDER BY rowid');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const titleIndex: number = resultSet.getColumnIndex('title');
+      const artistIndex: number = resultSet.getColumnIndex('artist');
+      const albumIndex: number = resultSet.getColumnIndex('album');
+      const durationIndex: number = resultSet.getColumnIndex('durationMs');
+      const fileIndex: number = resultSet.getColumnIndex('filePath');
+      const coverIndex: number = resultSet.getColumnIndex('coverPath');
+      const addedIndex: number = resultSet.getColumnIndex('addedAt');
+      const sourceFolderIndex: number = resultSet.getColumnIndex('sourceFolder');
+      const sourcePathIndex: number = resultSet.getColumnIndex('sourcePath');
+      const folderIndex: number = resultSet.getColumnIndex('folder');
+      const sizeIndex: number = resultSet.getColumnIndex('size');
+      const modifiedIndex: number = resultSet.getColumnIndex('modifiedAt');
+      const hashIndex: number = resultSet.getColumnIndex('contentHash');
+      const gainIndex: number = resultSet.getColumnIndex('loudnessGainDb');
+      const readyIndex: number = resultSet.getColumnIndex('loudnessReady');
+      const sourceIndex: number = resultSet.getColumnIndex('loudnessSource');
+      while (resultSet.goToNextRow()) {
+        const id: string = resultSet.getString(idIndex);
+        const filePath: string = resultSet.getString(fileIndex);
+        if (id.length === 0 || filePath.length === 0) {
+          continue;
+        }
+        const song: Song = new Song();
+        song.id = id;
+        song.filePath = filePath;
+        song.title = resultSet.getString(titleIndex);
+        song.artist = resultSet.getString(artistIndex);
+        song.album = resultSet.getString(albumIndex);
+        song.durationMs = resultSet.getLong(durationIndex);
+        song.coverPath = resultSet.getString(coverIndex);
+        song.addedAt = resultSet.getLong(addedIndex);
+        song.sourceFolder = resultSet.getString(sourceFolderIndex);
+        song.sourcePath = resultSet.getString(sourcePathIndex);
+        song.folder = resultSet.getString(folderIndex);
+        song.size = resultSet.getLong(sizeIndex);
+        song.modifiedAt = resultSet.getLong(modifiedIndex);
+        song.contentHash = resultSet.getString(hashIndex);
+        song.loudnessGainDb = resultSet.getDouble(gainIndex);
+        song.loudnessReady = resultSet.getLong(readyIndex) === 1;
+        song.loudnessSource = resultSet.getString(sourceIndex);
+        result.push(song);
+      }
+      return result;
+    } catch (error) {
+      const err = error as BusinessError;
+      this.songsLoadFailed = true;
+      Logger.warn('Cache', `RDB loadSongs failed: ${err.code} ${err.message}`);
+      return [];
+    } finally {
+      this.closeResultSet(resultSet);
+    }
+  }
+
+  saveSongs(songs: Song[]): void {
+    if (!this.rdbReady) {
+      this.saveSongsToPrefs(songs);
+      return;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      this.saveSongsToPrefs(songs);
+      return;
+    }
+    try {
+      store.beginTransaction();
+      store.executeSync('DELETE FROM songs');
+      if (songs.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const song of songs) {
+          const values: relationalStore.ValuesBucket = {
+            'id': song.id,
+            'title': song.title,
+            'artist': song.artist,
+            'album': song.album,
+            'durationMs': song.durationMs,
+            'filePath': song.filePath,
+            'coverPath': song.coverPath,
+            'addedAt': song.addedAt,
+            'sourceFolder': song.sourceFolder,
+            'sourcePath': song.sourcePath,
+            'folder': song.folder,
+            'size': song.size,
+            'modifiedAt': song.modifiedAt,
+            'contentHash': song.contentHash,
+            'loudnessGainDb': song.loudnessGainDb,
+            'loudnessReady': song.loudnessReady ? 1 : 0,
+            'loudnessSource': song.loudnessSource
+          };
+          rows.push(values);
+        }
+        store.batchInsertSync('songs', rows);
+      }
+      store.commit();
+    } catch (error) {
+      this.safeRollback(store);
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB saveSongs failed: ${err.code} ${err.message}`);
+      this.saveSongsToPrefs(songs);
+    }
+  }
+
+  loadPlaylists(): Playlist[] {
+    if (!this.rdbReady) {
+      return this.loadPlaylistsFromPrefs();
+    }
+    this.playlistsLoadFailed = false;
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      this.playlistsLoadFailed = true;
+      return [];
+    }
+    const result: Playlist[] = [];
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT id,name,songIdsJson,createdAt,updatedAt FROM library_playlists ORDER BY rowid');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const nameIndex: number = resultSet.getColumnIndex('name');
+      const songIdsIndex: number = resultSet.getColumnIndex('songIdsJson');
+      const createdIndex: number = resultSet.getColumnIndex('createdAt');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const id: string = resultSet.getString(idIndex);
+        if (id.length === 0) {
+          continue;
+        }
+        const playlist: Playlist = new Playlist();
+        playlist.id = id;
+        playlist.name = resultSet.getString(nameIndex);
+        playlist.songIds = this.parseSongIds(resultSet.getString(songIdsIndex));
+        playlist.createdAt = resultSet.getLong(createdIndex);
+        playlist.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(playlist);
+      }
+      return result;
+    } catch (error) {
+      const err = error as BusinessError;
+      this.playlistsLoadFailed = true;
+      Logger.warn('Cache', `RDB loadPlaylists failed: ${err.code} ${err.message}`);
+      return [];
+    } finally {
+      this.closeResultSet(resultSet);
+    }
+  }
+
+  savePlaylists(playlists: Playlist[]): void {
+    if (!this.rdbReady) {
+      this.savePlaylistsToPrefs(playlists);
+      return;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      this.savePlaylistsToPrefs(playlists);
+      return;
+    }
+    try {
+      store.beginTransaction();
+      store.executeSync('DELETE FROM library_playlists');
+      if (playlists.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const playlist of playlists) {
+          const values: relationalStore.ValuesBucket = {
+            'id': playlist.id,
+            'name': playlist.name,
+            'songIdsJson': JSON.stringify(playlist.songIds),
+            'createdAt': playlist.createdAt,
+            'updatedAt': playlist.updatedAt
+          };
+          rows.push(values);
+        }
+        store.batchInsertSync('library_playlists', rows);
+      }
+      store.commit();
+    } catch (error) {
+      this.safeRollback(store);
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB savePlaylists failed: ${err.code} ${err.message}`);
+      this.savePlaylistsToPrefs(playlists);
+    }
+  }
+
+  loadPlayStats(): PlayStat[] {
+    if (!this.rdbReady) {
+      return this.loadPlayStatsFromPrefs();
+    }
+    this.playStatsLoadFailed = false;
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      this.playStatsLoadFailed = true;
+      return [];
+    }
+    const result: PlayStat[] = [];
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('SELECT id,lastPlayedAt,count FROM play_stats ORDER BY rowid');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const lastIndex: number = resultSet.getColumnIndex('lastPlayedAt');
+      const countIndex: number = resultSet.getColumnIndex('count');
+      while (resultSet.goToNextRow()) {
+        const id: string = resultSet.getString(idIndex);
+        if (id.length === 0) {
+          continue;
+        }
+        const stat: PlayStat = new PlayStat();
+        stat.id = id;
+        stat.lastPlayedAt = resultSet.getLong(lastIndex);
+        stat.count = resultSet.getLong(countIndex);
+        result.push(stat);
+      }
+      return result;
+    } catch (error) {
+      const err = error as BusinessError;
+      this.playStatsLoadFailed = true;
+      Logger.warn('Cache', `RDB loadPlayStats failed: ${err.code} ${err.message}`);
+      return [];
+    } finally {
+      this.closeResultSet(resultSet);
+    }
+  }
+
+  savePlayStats(stats: PlayStat[]): void {
+    if (!this.rdbReady) {
+      this.savePlayStatsToPrefs(stats);
+      return;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      this.savePlayStatsToPrefs(stats);
+      return;
+    }
+    try {
+      store.beginTransaction();
+      store.executeSync('DELETE FROM play_stats');
+      if (stats.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const stat of stats) {
+          const values: relationalStore.ValuesBucket = {
+            'id': stat.id,
+            'lastPlayedAt': stat.lastPlayedAt,
+            'count': stat.count
+          };
+          rows.push(values);
+        }
+        store.batchInsertSync('play_stats', rows);
+      }
+      store.commit();
+    } catch (error) {
+      this.safeRollback(store);
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB savePlayStats failed: ${err.code} ${err.message}`);
+      this.savePlayStatsToPrefs(stats);
+    }
+  }
+
+  loadBlockedStates(): BlockedState[] {
+    if (!this.rdbReady) {
+      return this.loadBlockedStatesFromPrefs();
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      return [];
+    }
+    const result: BlockedState[] = [];
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT songKey,title,artist,album,durationMs,blocked,updatedAt ' +
+          'FROM blocked_states ORDER BY rowid');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const titleIndex: number = resultSet.getColumnIndex('title');
+      const artistIndex: number = resultSet.getColumnIndex('artist');
+      const albumIndex: number = resultSet.getColumnIndex('album');
+      const durationIndex: number = resultSet.getColumnIndex('durationMs');
+      const blockedIndex: number = resultSet.getColumnIndex('blocked');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const key: string = resultSet.getString(keyIndex);
+        if (key.length === 0) {
+          continue;
+        }
+        const state: BlockedState = new BlockedState();
+        state.songKey = key;
+        state.title = resultSet.getString(titleIndex);
+        state.artist = resultSet.getString(artistIndex);
+        state.album = resultSet.getString(albumIndex);
+        state.durationMs = resultSet.getLong(durationIndex);
+        state.blocked = resultSet.getLong(blockedIndex) === 1;
+        state.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(state);
+      }
+      return result;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB loadBlockedStates failed: ${err.code} ${err.message}`);
+      return [];
+    } finally {
+      this.closeResultSet(resultSet);
+    }
+  }
+
+  saveBlockedStates(states: BlockedState[]): void {
+    if (!this.rdbReady) {
+      this.saveBlockedStatesToPrefs(states);
+      return;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      this.saveBlockedStatesToPrefs(states);
+      return;
+    }
+    try {
+      store.beginTransaction();
+      store.executeSync('DELETE FROM blocked_states');
+      if (states.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const state of states) {
+          const values: relationalStore.ValuesBucket = {
+            'songKey': state.songKey,
+            'title': state.title,
+            'artist': state.artist,
+            'album': state.album,
+            'durationMs': state.durationMs,
+            'blocked': state.blocked ? 1 : 0,
+            'updatedAt': state.updatedAt
+          };
+          rows.push(values);
+        }
+        store.batchInsertSync('blocked_states', rows);
+      }
+      store.commit();
+    } catch (error) {
+      this.safeRollback(store);
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB saveBlockedStates failed: ${err.code} ${err.message}`);
+      this.saveBlockedStatesToPrefs(states);
+    }
+  }
+
+  loadBlockedIds(): string[] {
+    if (!this.rdbReady) {
+      return this.loadBlockedIdsFromPrefs();
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      return [];
+    }
+    const result: string[] = [];
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('SELECT songKey FROM blocked_ids ORDER BY rowid');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      while (resultSet.goToNextRow()) {
+        const key: string = resultSet.getString(keyIndex);
+        if (key.length > 0) {
+          result.push(key);
+        }
+      }
+      return result;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB loadBlockedIds failed: ${err.code} ${err.message}`);
+      return [];
+    } finally {
+      this.closeResultSet(resultSet);
+    }
+  }
+
+  saveBlockedIds(ids: string[]): void {
+    if (!this.rdbReady) {
+      this.saveBlockedIdsToPrefs(ids);
+      return;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      this.saveBlockedIdsToPrefs(ids);
+      return;
+    }
+    try {
+      store.beginTransaction();
+      store.executeSync('DELETE FROM blocked_ids');
+      if (ids.length > 0) {
+        const rows: relationalStore.ValuesBucket[] = [];
+        for (const id of ids) {
+          const values: relationalStore.ValuesBucket = { 'songKey': id };
+          rows.push(values);
+        }
+        store.batchInsertSync('blocked_ids', rows);
+      }
+      store.commit();
+    } catch (error) {
+      this.safeRollback(store);
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB saveBlockedIds failed: ${err.code} ${err.message}`);
+      this.saveBlockedIdsToPrefs(ids);
+    }
+  }
+
+  private loadBlockedIdsFromPrefs(): string[] {
+    const raw: string = this.prefsGet('blockedIds', '') as string;
+    if (raw.length === 0) {
+      return [];
+    }
+    try {
+      const parsed: Object = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      const list: string[] = parsed as string[];
+      const result: string[] = [];
+      for (let i = 0; i < list.length; i++) {
+        if (typeof list[i] === 'string' && list[i].length > 0) {
+          result.push(list[i]);
+        }
+      }
+      return result;
+    } catch (error) {
+      return [];
+    }
+  }
+
+  private saveBlockedIdsToPrefs(ids: string[]): void {
+    this.prefsPut('blockedIds', JSON.stringify(ids));
+  }
+
+  private parseSongIds(raw: string): string[] {
+    if (raw.length === 0) {
+      return [];
+    }
+    try {
+      const parsed: Object = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      const list: string[] = parsed as string[];
+      const result: string[] = [];
+      for (let i = 0; i < list.length; i++) {
+        if (typeof list[i] === 'string' && list[i].length > 0) {
+          result.push(list[i]);
+        }
+      }
+      return result;
+    } catch (error) {
+      return [];
+    }
+  }
+
+  private closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
+    if (resultSet === undefined) {
+      return;
+    }
+    try {
+      resultSet.close();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cache', `close result set failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  private safeRollback(store: relationalStore.RdbStore): void {
+    try {
+      store.rollBack();
+    } catch (error) {
+      Logger.warn('Cache', 'RDB rollback failed');
+    }
   }
 
   /** 沙箱文件是否仍存在，用于启动时检测被外部删除的音频。 */
@@ -301,7 +971,7 @@ export class CacheService {
 
   // ---------------- 播放统计 ----------------
 
-  loadPlayStats(): PlayStat[] {
+  loadPlayStatsFromPrefs(): PlayStat[] {
     this.playStatsLoadFailed = false;
     if (this.prefs === undefined) {
       this.playStatsLoadFailed = true;
@@ -338,7 +1008,7 @@ export class CacheService {
     }
   }
 
-  savePlayStats(stats: PlayStat[]): void {
+  savePlayStatsToPrefs(stats: PlayStat[]): void {
     if (this.prefs === undefined) {
       return;
     }
@@ -347,7 +1017,7 @@ export class CacheService {
 
   // ---------------- 屏蔽名单 ----------------
 
-  loadBlockedStates(): BlockedState[] {
+  loadBlockedStatesFromPrefs(): BlockedState[] {
     if (this.prefs === undefined) {
       return [];
     }
@@ -385,7 +1055,7 @@ export class CacheService {
     }
   }
 
-  saveBlockedStates(states: BlockedState[]): void {
+  saveBlockedStatesToPrefs(states: BlockedState[]): void {
     if (this.prefs === undefined) {
       return;
     }
@@ -394,7 +1064,7 @@ export class CacheService {
 
   // ---------------- 自建歌单 ----------------
 
-  loadPlaylists(): Playlist[] {
+  loadPlaylistsFromPrefs(): Playlist[] {
     this.playlistsLoadFailed = false;
     if (this.prefs === undefined) {
       this.playlistsLoadFailed = true;
@@ -447,7 +1117,7 @@ export class CacheService {
     }
   }
 
-  savePlaylists(playlists: Playlist[]): void {
+  savePlaylistsToPrefs(playlists: Playlist[]): void {
     if (this.prefs === undefined) {
       return;
     }

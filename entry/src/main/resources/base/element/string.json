@@ -1255,6 +1255,94 @@
                    {
                        "name":  "close",
                        "value":  "关闭"
+                   },
+                   {
+                       "name":  "account_section",
+                       "value":  "账号"
+                   },
+                   {
+                       "name":  "account_login",
+                       "value":  "登录华为账号"
+                   },
+                   {
+                       "name":  "account_login_hint",
+                       "value":  "使用华为账号登录，保存你的个人资料"
+                   },
+                   {
+                       "name":  "account_logged_in_hint",
+                       "value":  "已登录华为账号 · 点击管理"
+                   },
+                   {
+                       "name":  "account_default_name",
+                       "value":  "华为账号用户"
+                   },
+                   {
+                       "name":  "account_logout",
+                       "value":  "退出登录"
+                   },
+                   {
+                       "name":  "account_logout_message",
+                       "value":  "将清除本机保存的华为账号登录状态，确定退出？"
+                   },
+                   {
+                       "name":  "account_login_success",
+                       "value":  "已登录华为账号"
+                   },
+                   {
+                       "name":  "account_login_failed",
+                       "value":  "登录失败，请稍后重试"
+                   },
+                   {
+                       "name":  "account_login_failed_code",
+                       "value":  "登录失败（错误码 %s）"
+                   },
+                   {
+                       "name":  "account_logged_out",
+                       "value":  "已退出登录"
+                   },
+                   {
+                       "name":  "cloud_sync_section",
+                       "value":  "同步"
+                   },
+                   {
+                       "name":  "cloud_sync_manual",
+                       "value":  "手动同步"
+                   },
+                   {
+                       "name":  "cloud_sync_now",
+                       "value":  "立即同步"
+                   },
+                   {
+                       "name":  "cloud_sync_syncing",
+                       "value":  "同步中…"
+                   },
+                   {
+                       "name":  "cloud_sync_last_time",
+                       "value":  "上次同步：%s"
+                   },
+                   {
+                       "name":  "cloud_sync_never",
+                       "value":  "从未同步"
+                   },
+                   {
+                       "name":  "cloud_sync_no_data",
+                       "value":  "暂无可同步的数据"
+                   },
+                   {
+                       "name":  "cloud_sync_complete",
+                       "value":  "同步完成"
+                   },
+                   {
+                       "name":  "cloud_sync_failed",
+                       "value":  "同步失败：%s"
+                   },
+                   {
+                       "name":  "cloud_sync_disabled",
+                       "value":  "云同步未开启，请在系统云空间中开启本应用的数据同步"
+                   },
+                   {
+                       "name":  "cloud_sync_summary",
+                       "value":  "共 %s 项，成功 %s"
                    }
                 ]
 }

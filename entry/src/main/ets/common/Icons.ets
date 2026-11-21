@@ -143,6 +143,9 @@ export struct Icon {
     if (this.name === 'share') {
       return $r('sys.symbol.share');
     }
+    if (this.name === 'person') {
+      return $r('sys.symbol.person');
+    }
     return $r('sys.symbol.music');
   }
 

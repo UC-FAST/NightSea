@@ -1,3 +1,4 @@
+import { common } from '@kit.AbilityKit';
 import { Theme } from '../common/Theme';
 import { Immersive } from '../common/Immersive';
 import { VisualLevel } from '../common/VisualLevel';
@@ -10,9 +11,13 @@ import { HeaderActionButton } from '../components/HeaderActionButton';
 import { SheetHeader } from '../components/SheetHeader';
 import { SongActionRow } from '../components/SongActionRow';
 import { showAppToast } from '../common/Toast';
-import { TOAST_DEFAULT_MS } from '../common/Timing';
+import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../common/Timing';
 import { I18n } from '../common/I18n';
+import { AccountProfile } from '../model/AccountProfile';
+import { AccountLoginResult, AccountService } from '../service/AccountService';
 import { MusicFolderService } from '../service/MusicFolderService';
+import { cloudSyncService } from '../service/CloudSyncService';
+import { CloudSyncPhase, CloudSyncSnapshot, CloudSyncTableResult } from '../model/CloudSyncState';
 import { displayWidthPx, displayHeightPx } from '../common/DisplaySize';
 
 const BLOCK_SHEET_HEIGHT: number = 460;
@@ -38,6 +43,9 @@ const SETTINGS_ROW_VERTICAL_PADDING: number = 6;
 const SETTINGS_SHEET_HEADER_GAP: number = 12;
 const SETTINGS_SECTION_STACK_GAP: number = 10;
 const SETTINGS_BLOCK_LIST_GAP: number = 4;
+const ACCOUNT_AVATAR_SIZE: number = 40;
+const ACCOUNT_AVATAR_ICON_SIZE: number = 22;
+const ACCOUNT_TEXT_GAP: number = 12;
 
 @Component
 struct FolderSongCount {
@@ -79,8 +87,16 @@ export struct SettingsPage {
   @State private cacheSize: number = 0;
   @State private showBlockSheet: boolean = false;
   @State private showFolderSheet: boolean = false;
+  @State private account: AccountProfile = new AccountProfile();
+  @State private accountBusy: boolean = false;
+  @State private syncBusy: boolean = false;
+  @State private lastSyncAt: number = 0;
   aboutToAppear(): void {
     this.cacheSize = this.vm.getCacheSize();
+    AccountService.init(this.hostContext());
+    this.account = AccountService.load();
+    cloudSyncService.loadCachedState(this.hostContext());
+    this.lastSyncAt = cloudSyncService.lastSyncAt;
     if (this.initialFolderSheet) {
       this.showFolderSheet = true;
     }
@@ -110,6 +126,144 @@ export struct SettingsPage {
     }
     const width: number = this.getUIContext().px2vp(displayWidthPx());
     return Math.min(Theme.SHEET_MAX_WIDTH, Math.max(0, width - Theme.SHEET_SIDE_GAP * 2));
+  }
+
+  private hostContext(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  private accountTitle(): string {
+    if (this.account.isLoggedIn()) {
+      return this.account.nickname.length > 0
+        ? this.account.nickname
+        : I18n.t('account_default_name');
+    }
+    return I18n.t('account_login');
+  }
+
+  private onAccountTap(): void {
+    if (this.accountBusy) {
+      return;
+    }
+    if (this.account.isLoggedIn()) {
+      this.confirmLogout();
+      return;
+    }
+    this.loginAccount().catch(() => {
+    });
+  }
+
+  private async loginAccount(): Promise<void> {
+    if (this.accountBusy) {
+      return;
+    }
+    this.accountBusy = true;
+    const result: AccountLoginResult = await AccountService.login(this.hostContext());
+    this.accountBusy = false;
+    if (result.ok) {
+      this.account = result.profile;
+      showAppToast(this.getUIContext(), I18n.t('account_login_success'), TOAST_DEFAULT_MS);
+      return;
+    }
+    if (result.canceled) {
+      return;
+    }
+    const message: string = result.errorCode > 0
+      ? I18n.t('account_login_failed_code', result.errorCode)
+      : I18n.t('account_login_failed');
+    showAppToast(this.getUIContext(), message, TOAST_ERROR_MS);
+  }
+
+  private confirmLogout(): void {
+    this.getUIContext().showAlertDialog({
+      title: I18n.t('account_logout'),
+      message: I18n.t('account_logout_message'),
+      autoCancel: true,
+      primaryButton: {
+        value: I18n.t('cancel'),
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: I18n.t('account_logout'),
+        fontColor: Theme.DANGER,
+        action: () => {
+          this.logoutAccount().catch(() => {
+          });
+        }
+      }
+    });
+  }
+
+  private async logoutAccount(): Promise<void> {
+    if (this.accountBusy) {
+      return;
+    }
+    this.accountBusy = true;
+    await AccountService.logout(this.hostContext());
+    this.accountBusy = false;
+    this.account = new AccountProfile();
+    showAppToast(this.getUIContext(), I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
+  }
+
+  private formatSyncTime(timestamp: number): string {
+    if (timestamp <= 0) {
+      return I18n.t('cloud_sync_never');
+    }
+    const date: Date = new Date(timestamp);
+    const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+      `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  private buildSyncSuccessMessage(snapshot: CloudSyncSnapshot): string {
+    let message: string = I18n.t('cloud_sync_complete');
+    const results: CloudSyncTableResult[] = snapshot.tableResults;
+    if (results.length === 0) {
+      return `${message}\n${I18n.t('cloud_sync_summary', snapshot.total, snapshot.successful)}`;
+    }
+    const maxRows: number = 3;
+    const rowCount: number = Math.min(results.length, maxRows);
+    for (let i = 0; i < rowCount; i++) {
+      const result: CloudSyncTableResult = results[i];
+      message += `\n${result.table} ${result.successful}/${result.total}`;
+    }
+    if (results.length > maxRows) {
+      message += `\n${I18n.t('cloud_sync_summary', snapshot.total, snapshot.successful)}`;
+    }
+    return message;
+  }
+
+  private async syncManually(): Promise<void> {
+    if (this.syncBusy || !this.account.isLoggedIn()) {
+      return;
+    }
+    this.syncBusy = true;
+    try {
+      const ready: boolean = await cloudSyncService.init(this.hostContext());
+      if (!ready || !cloudSyncService.hasTables()) {
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
+        return;
+      }
+      await cloudSyncService.syncNow(this.hostContext());
+      const snapshot: CloudSyncSnapshot = cloudSyncService.getSnapshot();
+      if (snapshot.phase === CloudSyncPhase.SUCCESS) {
+        await this.vm.reloadPlaylistsFromCloud();
+        this.lastSyncAt = snapshot.lastSyncAt > 0 ? snapshot.lastSyncAt : cloudSyncService.lastSyncAt;
+        showAppToast(this.getUIContext(), this.buildSyncSuccessMessage(snapshot), TOAST_LONG_MS);
+      } else if (snapshot.phase === CloudSyncPhase.NO_TABLES) {
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
+      } else if (snapshot.phase === CloudSyncPhase.SYNCING) {
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_syncing'), TOAST_DEFAULT_MS);
+      } else if (snapshot.code === 3) {
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
+      } else {
+        const detail: string = snapshot.message.length > 0 ? snapshot.message : `${snapshot.phase}`;
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_failed', detail), TOAST_ERROR_MS);
+      }
+    } finally {
+      this.syncBusy = false;
+    }
   }
 
   private folderSummary(): string {
@@ -270,6 +424,98 @@ export struct SettingsPage {
       Column() {
         Row().height(SETTINGS_SECTION_GAP)
 
+        Text($r('app.string.account_section'))
+          .fontSize(Theme.F_GROUP_TITLE)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Theme.TEXT_3)
+          .width('100%')
+          .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
+
+        GlassCard() {
+          Row({ space: ACCOUNT_TEXT_GAP }) {
+            this.AccountAvatar()
+            Column() {
+              Text(this.accountTitle())
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(Theme.TEXT_1)
+                .width('100%')
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+
+            if (this.accountBusy) {
+              LoadingProgress()
+                .width(20)
+                .height(20)
+                .color(Theme.ACCENT)
+            }
+          }
+          .width('100%')
+          .height(Theme.ROW_SINGLE)
+          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+          .onClick(() => {
+            this.onAccountTap();
+          })
+        }
+
+        if (this.account.isLoggedIn()) {
+          Text($r('app.string.cloud_sync_section'))
+            .fontSize(Theme.F_GROUP_TITLE)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Theme.TEXT_3)
+            .width('100%')
+            .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
+
+          GlassCard() {
+            Row() {
+              this.SettingGlyph('refresh')
+              Column({ space: 2 }) {
+                Text($r('app.string.cloud_sync_manual'))
+                  .fontSize(Theme.F_LIST_TITLE)
+                  .fontColor(Theme.TEXT_1)
+                  .width('100%')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(I18n.t('cloud_sync_last_time', this.formatSyncTime(this.lastSyncAt)))
+                  .fontSize(Theme.F_AUX)
+                  .fontColor(Theme.TEXT_3)
+                  .width('100%')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+
+              Button({ type: ButtonType.Capsule, stateEffect: true }) {
+                Row({ space: 6 }) {
+                  if (this.syncBusy) {
+                    LoadingProgress()
+                      .width(16)
+                      .height(16)
+                      .color(Theme.ON_ACCENT)
+                  }
+                  Text(this.syncBusy ? I18n.t('cloud_sync_syncing') : I18n.t('cloud_sync_now'))
+                    .fontSize(Theme.F_SECONDARY)
+                    .fontColor(Theme.ON_ACCENT)
+                }
+              }
+              .height(36)
+              .padding({ left: 16, right: 16 })
+              .backgroundColor(Theme.ACCENT)
+              .enabled(!this.syncBusy)
+              .onClick(() => {
+                this.syncManually().catch(() => {
+                });
+              })
+            }
+            .width('100%')
+            .height(Theme.ROW_TWO_LINE)
+            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+          }
+        }
+
         Text($r('app.string.playback_section'))
           .fontSize(Theme.F_GROUP_TITLE)
           .fontWeight(FontWeight.Bold)
@@ -424,6 +670,24 @@ export struct SettingsPage {
   SettingGlyph(name: string) {
     Icon({ name: name, iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
       .margin({ right: SETTINGS_ACTION_GAP })
+  }
+
+  @Builder
+  AccountAvatar() {
+    if (this.account.avatarUri.length > 0) {
+      Image(this.account.avatarUri)
+        .width(ACCOUNT_AVATAR_SIZE)
+        .height(ACCOUNT_AVATAR_SIZE)
+        .borderRadius(ACCOUNT_AVATAR_SIZE / 2)
+        .objectFit(ImageFit.Cover)
+        .alt($r('app.media.startIcon'))
+    } else {
+      Stack() {
+        Icon({ name: 'person', iconSize: ACCOUNT_AVATAR_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
+      }
+      .width(ACCOUNT_AVATAR_SIZE)
+      .height(ACCOUNT_AVATAR_SIZE)
+    }
   }
 
   @Builder
