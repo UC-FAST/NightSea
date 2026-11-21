@@ -7,16 +7,20 @@ const DB_NAME: string = 'nightsea.db';
 const DB_SECURITY_LEVEL: relationalStore.SecurityLevel = relationalStore.SecurityLevel.S3;
 const SONG_META_COLUMNS: string[] = [
   'songKey', 'title', 'artist', 'album', 'durationSec', 'sizeBytes',
-  'playCount', 'contentHash', 'folder', 'updatedAt', 'cover'
+  'playCount', 'contentHash', 'folder', 'updatedAt'
 ];
 const SONG_META_CREATE_SQL: string =
   'CREATE TABLE IF NOT EXISTS songmeta (' +
     'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, durationSec INTEGER, ' +
     'sizeBytes INTEGER, playCount INTEGER, contentHash TEXT, folder TEXT, ' +
-    'updatedAt INTEGER, cover ASSET)';
+    'updatedAt INTEGER)';
 const SONG_FILE_COLUMNS: string[] = ['songKey', 'cloudPath', 'fileName', 'sizeBytes', 'updatedAt'];
 const SONG_FILE_CREATE_SQL: string =
   'CREATE TABLE IF NOT EXISTS songfiles (' +
+    'songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
+const SONG_COVER_COLUMNS: string[] = ['songKey', 'cloudPath', 'fileName', 'sizeBytes', 'updatedAt'];
+const SONG_COVER_CREATE_SQL: string =
+  'CREATE TABLE IF NOT EXISTS songcovers (' +
     'songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
 
 const CREATE_TABLES: string[] = [
@@ -24,7 +28,8 @@ const CREATE_TABLES: string[] = [
     'id TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, durationMs INTEGER, ' +
     'filePath TEXT, coverPath TEXT, addedAt INTEGER, sourceFolder TEXT, sourcePath TEXT, ' +
     'folder TEXT, size INTEGER, modifiedAt INTEGER, contentHash TEXT, ' +
-    'loudnessGainDb REAL, loudnessReady INTEGER, loudnessSource TEXT)',
+      'loudnessGainDb REAL, loudnessReady INTEGER, loudnessSource TEXT, ' +
+      'cloudOnly INTEGER, cloudPath TEXT)',
   'CREATE TABLE IF NOT EXISTS library_playlists (' +
     'id TEXT PRIMARY KEY, name TEXT, songIdsJson TEXT, createdAt INTEGER, updatedAt INTEGER)',
   'CREATE TABLE IF NOT EXISTS play_stats (' +
@@ -34,7 +39,8 @@ const CREATE_TABLES: string[] = [
     'durationMs INTEGER, blocked INTEGER, updatedAt INTEGER)',
   'CREATE TABLE IF NOT EXISTS blocked_ids (songKey TEXT PRIMARY KEY)',
   SONG_META_CREATE_SQL,
-  SONG_FILE_CREATE_SQL
+  SONG_FILE_CREATE_SQL,
+  SONG_COVER_CREATE_SQL
 ];
 
 /**
@@ -85,12 +91,17 @@ export class NightSeaDatabase {
         Logger.warn('NightSeaDb', `create table failed: ${err.code} ${err.message}`);
       }
     }
-    // 旧版本 songmeta 没有 cover 列，补充 Asset 列；列已存在时忽略错误。
     try {
-      store.executeSync('ALTER TABLE songmeta ADD COLUMN cover ASSET');
+      store.executeSync('ALTER TABLE songs ADD COLUMN cloudOnly INTEGER');
     } catch (error) {
       const err = error as BusinessError;
-      Logger.info('NightSeaDb', `songmeta cover column ready: ${err.code}`);
+      Logger.info('NightSeaDb', `songs cloudOnly column ready: ${err.code}`);
+    }
+    try {
+      store.executeSync('ALTER TABLE songs ADD COLUMN cloudPath TEXT');
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.info('NightSeaDb', `songs cloudPath column ready: ${err.code}`);
     }
     // 文件大小改为字节；旧库补列并回填后删除 sizeMB。
     try {
@@ -243,7 +254,7 @@ export class NightSeaDatabase {
     try {
       resultSet = store.querySqlSync(
         'SELECT songKey,title,artist,album,durationSec,sizeBytes,playCount,contentHash,folder,' +
-          'updatedAt,cover FROM songmeta');
+          'updatedAt FROM songmeta');
       const keyIndex: number = resultSet.getColumnIndex('songKey');
       const titleIndex: number = resultSet.getColumnIndex('title');
       const artistIndex: number = resultSet.getColumnIndex('artist');
@@ -254,7 +265,6 @@ export class NightSeaDatabase {
       const hashIndex: number = resultSet.getColumnIndex('contentHash');
       const folderIndex: number = resultSet.getColumnIndex('folder');
       const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
-      const coverIndex: number = resultSet.getColumnIndex('cover');
       while (resultSet.goToNextRow()) {
         const values: relationalStore.ValuesBucket = {
           'songKey': resultSet.getString(keyIndex),
@@ -266,8 +276,7 @@ export class NightSeaDatabase {
           'playCount': resultSet.getLong(countIndex),
           'contentHash': resultSet.getString(hashIndex),
           'folder': resultSet.getString(folderIndex),
-          'updatedAt': resultSet.getLong(updatedIndex),
-          'cover': resultSet.isColumnNull(coverIndex) ? null : resultSet.getAsset(coverIndex)
+          'updatedAt': resultSet.getLong(updatedIndex)
         };
         rows.push(values);
       }

@@ -3249,6 +3249,8 @@ struct Index {
       selectable: this.manageMode,
       isFavorite: this.vm.isFavorite(song.id),
       showActions: true,
+      cloudOnly: song.cloudOnly,
+      downloading: this.vm.cloudDownloadingSongId === song.id,
       selected: this.isSelected(song.id),
       onFavorite: () => {
         this.vm.toggleFavorite(song.id);
@@ -3285,6 +3287,8 @@ struct Index {
       selected: this.isSelected(song.id),
       isFavorite: this.vm.isFavorite(song.id),
       showActions: !this.manageMode,
+      cloudOnly: song.cloudOnly,
+      downloading: this.vm.cloudDownloadingSongId === song.id,
       onFavorite: () => {
         this.vm.toggleFavorite(song.id);
       },

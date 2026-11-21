@@ -17,7 +17,7 @@ import { SongKey } from '../common/SongKey';
 import { modeFromNumber, nextPlayMode, PlayModeType, playModeKey } from '../model/PlayMode';
 import { estimateTimeline, findLineIndex, LyricsLine, parseLrc } from '../model/Lyrics';
 import { AudioCallbacks, AudioService } from '../service/AudioService';
-import { CacheService, CloudAudioFile, LyricsSource } from '../service/CacheService';
+import { CacheService, CloudAudioFile, CloudCoverFile, LyricsSource } from '../service/CacheService';
 import { backgroundTaskCoordinator } from '../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../service/ImportNotificationService';
 import { AudioFingerprint, FolderScanResult, MusicFolderService, ScannedAudio } from '../service/MusicFolderService';
@@ -33,12 +33,16 @@ import { cloudSyncService } from '../service/CloudSyncService';
 import { cloudFileSyncService } from '../service/CloudFileSyncService';
 import { SongMetaRow } from '../model/SongMetaRow';
 import { SongFileRow } from '../model/SongFileRow';
+import { CoverFileRow } from '../model/CoverFileRow';
 
 const LYRICS_BATCH_WAIT_MS: number = 1500;
 const LYRICS_BATCH_INTERVAL_MS: number = 300;
 const COVER_RATE_LIMIT_PAUSE_MS: number = 5000;
 const COVER_REQUEST_INTERVAL_MS: number = 250;
 const COVER_BATCH_PAUSE_MS: number = 1500;
+const CLOUD_COVER_RETRY_INTERVAL_MS: number = 3000;
+const CLOUD_COVER_RETRY_MAX: number = 20;
+const IMPORT_COVER_META_WAIT_MS: number = 20000;
 const PREVIOUS_RESTART_THRESHOLD_MS: number = 3000;
 const PLAY_PROGRESS_SAVE_INTERVAL_MS: number = 5000;
 const PLAY_TICK_MAX_DELTA_MS: number = 1500;
@@ -298,77 +302,62 @@ export class PlayerViewModel {
   private cache: CacheService = CacheService.getInstance();
   private lyricsService: LyricsService = LyricsService.getInstance();
   private lyricsToken: number = 0;
-  /** 当前真正处于 loading 的 token；只有它匹配时才允许清 loading。 */
   private lyricsLoadingToken: number = -1;
   private lastSaveTime: number = 0;
   private seekTimer: number = -1;
   private shuffleOrder: number[] = [];
   private shuffleCursor: number = -1;
-  /** 队列随机：洗牌后的歌曲 id 顺序，保证一轮内不重复。 */
   private queueShuffleOrder: string[] = [];
   private queueShuffleVersion: number = -1;
   private coverFetching: string[] = [];
   private embeddedChecked: string[] = [];
   private coverBatchRunning: boolean = false;
-  /** 封面缓存代次：清缓存/退出后让在途下载结果失效。 */
   private coverGeneration: number = 0;
-  /** 歌词批量补齐进行中：避免连续下拉叠加任务。 */
   private lyricsBatchRunning: boolean = false;
-  /** 批量补齐封面期间新导入的歌曲，等当前批次结束后继续处理。 */
   private pendingCoverSongs: Song[] = [];
-  /** 文件夹选择器打开中，避免重复拉起。 */
   private folderAdding: boolean = false;
   private songIndex: Map<string, number> = new Map<string, number>();
   private blockedSet: Set<string> = new Set<string>();
-  /** 本机播放统计，键为 songKey（contentHash 或 meta 键），随 Preferences 持久化。 */
   private playStats: Map<string, PlayStat> = new Map<string, PlayStat>();
-  /** 屏蔽名单状态，键为 songKey；blocked=false 表示取消屏蔽墓碑。 */
   private blockedStates: Map<string, BlockedState> = new Map<string, BlockedState>();
-  /** 按元数据键索引的最近屏蔽状态，用于 contentHash 不一致时回退匹配。 */
   private blockedMetaStates: Map<string, BlockedState> = new Map<string, BlockedState>();
   private saveSongsTimer: number = -1;
   private consecutivePlayFailures: number = 0;
-  /** 当前这首实际累计播放的毫秒数，达到 75% 才计一次播放。 */
   private listenedMs: number = 0;
   private playCounted: boolean = false;
   private lastTickMs: number = -1;
   private initializing: boolean = false;
   private releasePromise: Promise<void> | undefined = undefined;
-  /** 冷启动时桌面卡片命令可能先于 Index 初始化到达，暂存后统一执行。 */
   private pendingCardCommands: string[] = [];
-  /** 外部分享/文件管理器导入排队，避免并发写曲库。 */
   private pendingExternalUris: string[] = [];
   private externalImportRunning: boolean = false;
   private externalImportRetryTimer: number = -1;
   private externalImportRetries: number = 0;
-  /** 导入会话号：看门狗复位后旧会话的后续步骤不得再写曲库。 */
   private importSession: number = 0;
   private importStartedAt: number = 0;
-  /** 最近一次导入进度心跳，用于判断是否卡死。 */
   private importProgressAt: number = 0;
   private importWatchdogTimer: number = -1;
   private folderAddingStartedAt: number = 0;
   private folderSyncStartedAt: number = 0;
   private folderSyncProgressAt: number = 0;
-  /** 冷启动时 UI 尚未挂载，导入提示暂存。 */
   private pendingExternalToast: string = '';
-  /** 目标端接续快照：ViewModel 尚未初始化时暂存，初始化后统一恢复。 */
   private pendingContinuation: ContinuationSnapshot | undefined = undefined;
-  /** 接续歌曲缺失提示：冷启动时 UI 未就绪，等 attachUI 后再展示。 */
   private pendingContinueToast: string = '';
-  /** 防止封面准备期间的新一轮变更用旧数据覆盖新队列。 */
   private songMetaPushToken: number = 0;
-  /** 音频文件同步状态与进度，供设置页展示。 */
   audioFileSyncEnabled: boolean = false;
   audioFileSyncBusy: boolean = false;
   audioFileSyncProcessed: number = 0;
   audioFileSyncTotal: number = 0;
   private songFilePushToken: number = 0;
-  /** 正在从云端还原曲库，期间抑制 songsChanged 回传。 */
   private restoringCloudLibrary: boolean = false;
-  /** 音频 Asset 尚未下载完成时，稍后重试还原。 */
-  private cloudRestoreRetryTimer: number = -1;
-  private cloudRestoreRetryCount: number = 0;
+  private cloudDownloadingIds: Set<string> = new Set<string>();
+  /** 当前正在下载的云端歌曲；封面上显示不确定环形动画。 */
+  cloudDownloadingSongId: string = '';
+  private cloudPlayRequestId: number = 0;
+  private cloudCoverRetryTimer: number = -1;
+  private cloudCoverRetryCount: number = 0;
+  private cloudCoverFetching: boolean = false;
+  private cloudCoverUpdating: boolean = false;
 
   init(context: common.UIAbilityContext): void {
     if (this.releasePromise !== undefined) {
@@ -431,21 +420,22 @@ export class PlayerViewModel {
         }
       }
       this.cache.setSongsChangedListener(() => {
-        if (this.restoringCloudLibrary) {
+        if (this.restoringCloudLibrary || this.cloudCoverUpdating) {
           return;
         }
         this.pushSongMeta();
+        this.pushSongCovers();
         if (this.audioFileSyncEnabled) {
           this.pushSongFiles();
         }
       });
       this.pullPlaylistsFromCloud().catch(() => {
       });
+      this.pushSongCovers();
       this.loadPlayStats();
       this.sortMode = sortModeFromNumber(this.cache.getNumber('sortMode', SongSortMode.ADDED_AT));
       this.sortAscending = this.cache.getBoolean('sortAsc', false);
       this.volumeBalance = this.cache.getBoolean('volumeBalance', false);
-      // 一次性迁移：已有安装首次升级后也默认“添加时间最新在前”，之后尊重用户手动切换。
       if (!this.cache.getBoolean('sortNewestFirstMigrated', false)) {
         this.sortAscending = false;
         this.cache.putBoolean('sortAsc', false);
@@ -474,11 +464,12 @@ export class PlayerViewModel {
         this.durationMs = this.songs[this.currentIndex].durationMs;
         const saved: number = this.cache.getNumber('lastPosition', 0);
         const restored: number = Math.max(0, Math.min(saved, this.durationMs));
-        // 上次在末尾自然播完：从头开始，避免一播放就触发 completed
         this.positionMs =
           this.durationMs > 0 && restored >= this.durationMs - PROGRESS_RESTORE_GUARD_MS ? 0 : restored;
         this.loadLyricsFromCache(this.songs[this.currentIndex]);
-        this.ensureCover(this.songs[this.currentIndex], true);
+        if (!this.songs[this.currentIndex].cloudOnly) {
+          this.ensureCover(this.songs[this.currentIndex], true);
+        }
       }
       this.audio.init(context, this.buildCallbacks());
       if (this.currentIndex >= 0) {
@@ -567,7 +558,10 @@ export class PlayerViewModel {
     let removed: number = 0;
     for (let i = 0; i < this.songs.length; i++) {
       const song: Song = this.songs[i];
-      if (song.filePath.length > 0 && this.cache.hasFile(song.filePath)) {
+      if (song.cloudOnly) {
+        alive.push(song);
+      }
+      else if (song.filePath.length > 0 && this.cache.hasFile(song.filePath)) {
         alive.push(song);
       }
       else {
@@ -581,13 +575,15 @@ export class PlayerViewModel {
     this.songs = alive;
     this.bumpLibraryVersion();
     this.cache.saveSongs(this.songs);
-    if (this.audioFileSyncEnabled) {
-      const context: common.UIAbilityContext | undefined = this.context;
-      if (context !== undefined) {
-        const removedKeys: string[] = [];
-        for (let i = 0; i < removedSongs.length; i++) {
-          removedKeys.push(SongKey.of(removedSongs[i]));
-        }
+    const context: common.UIAbilityContext | undefined = this.context;
+    const removedKeys: string[] = [];
+    for (let i = 0; i < removedSongs.length; i++) {
+      removedKeys.push(SongKey.of(removedSongs[i]));
+    }
+    if (context !== undefined) {
+      cloudSyncService.deleteCoverFiles(context, removedKeys).catch(() => {
+      });
+      if (this.audioFileSyncEnabled) {
         cloudSyncService.deleteSongFiles(context, removedKeys).catch(() => {
         });
       }
@@ -924,6 +920,10 @@ export class PlayerViewModel {
     if (index < 0) {
       return;
     }
+    if (song.cloudOnly) {
+      Logger.info('Continue', `skip cloud-only song until user taps it: ${song.id}`);
+      return;
+    }
     let position: number = Math.max(0, snapshot.positionMs);
     if (song.durationMs > 0) {
       position = Math.min(position, song.durationMs);
@@ -1082,6 +1082,12 @@ export class PlayerViewModel {
     }
     if (!this.audio.hasPlayer()) {
       const song: Song = this.songs[this.currentIndex];
+      if (song.cloudOnly) {
+        const requestId: number = ++this.cloudPlayRequestId;
+        this.downloadCloudOnlySong(song, requestId).catch(() => {
+        });
+        return;
+      }
       this.resetPlayTracking(song.id);
       this.audio.load(song, true, this.positionMs);
       this.audio.setFavoriteState(this.isFavorite(song.id));
@@ -1099,7 +1105,12 @@ export class PlayerViewModel {
     }
     if (!this.audio.hasPlayer()) {
       const song: Song = this.songs[this.currentIndex];
-      // 首次播放该歌曲：缓存缺失时才请求歌词（懒加载）
+      if (song.cloudOnly) {
+        const requestId: number = ++this.cloudPlayRequestId;
+        this.downloadCloudOnlySong(song, requestId).catch(() => {
+        });
+        return;
+      }
       this.loadLyrics(song, false);
       this.resetPlayTracking(song.id);
       this.audio.load(song, true, this.positionMs);
@@ -1161,6 +1172,14 @@ export class PlayerViewModel {
     if (index < 0 || index >= this.songs.length) {
       return;
     }
+    const target: Song = this.songs[index];
+    if (target.cloudOnly) {
+      const requestId: number = ++this.cloudPlayRequestId;
+      this.downloadCloudOnlySong(target, requestId).catch(() => {
+      });
+      return;
+    }
+    this.cloudPlayRequestId++;
     this.queueRemovedAt = -1;
     this.currentIndex = index;
     if (this.playMode === PlayModeType.SHUFFLE) {
@@ -1257,18 +1276,14 @@ export class PlayerViewModel {
     }
     this.previousTrack();
   }
-  /** 从 index 起按 step 方向找到第一首未被屏蔽的歌；全部被屏蔽时返回 -1。 */
   private nextPlayableIndex(index: number, step: number): number {
     if (this.songs.length === 0) {
       return -1;
     }
-    if (this.blockedIds.length === 0) {
-      return index >= 0 && index < this.songs.length ? index : 0;
-    }
-    let cursor: number = index;
+    let cursor: number = index >= 0 && index < this.songs.length ? index : 0;
     for (let i = 0; i < this.songs.length; i++) {
       const song: Song | undefined = this.songs[cursor];
-      if (song !== undefined && !this.isBlocked(song.id)) {
+      if (song !== undefined && !this.isBlocked(song.id) && !song.cloudOnly) {
         return cursor;
       }
       cursor += step;
@@ -1476,9 +1491,8 @@ export class PlayerViewModel {
       }
     }
     if (step < 0 && pos === 0 && this.playMode === PlayModeType.SEQUENCE) {
-      // 顺序播放：队列第一首再按上一首停留在第一首
       const first: number = this.indexOfId(ids[0]);
-      if (first >= 0) {
+      if (first >= 0 && !this.songs[first].cloudOnly) {
         this.playIndex(first);
       }
       return;
@@ -1490,7 +1504,7 @@ export class PlayerViewModel {
       }
       nextPos = nextPos % ids.length;
       const target: number = this.indexOfId(ids[nextPos]);
-      if (target >= 0) {
+      if (target >= 0 && !this.songs[target].cloudOnly) {
         this.playIndex(target);
         return;
       }
@@ -1520,14 +1534,13 @@ export class PlayerViewModel {
     for (let i = 0; i < size; i++) {
       cursor = (cursor + step + size) % size;
       const target: number = this.indexOfId(order[cursor]);
-      if (target >= 0 && !this.isBlocked(order[cursor])) {
+      if (target >= 0 && !this.isBlocked(order[cursor]) && !this.songs[target].cloudOnly) {
         this.playIndex(target);
         return;
       }
     }
   }
 
-  /** 队列变更（queueVersion 自增）后重建洗牌序列。 */
   private rebuildQueueShuffleOrder(ids: string[]): void {
     const order: string[] = ids.slice();
     for (let i = order.length - 1; i > 0; i--) {
@@ -2008,7 +2021,7 @@ export class PlayerViewModel {
       for (let i = 0; i < this.shuffleOrder.length; i++) {
         start = (start + step + this.shuffleOrder.length) % this.shuffleOrder.length;
         const candidate: Song | undefined = this.songs[this.shuffleOrder[start]];
-        if (candidate !== undefined && !this.isBlocked(candidate.id)) {
+        if (candidate !== undefined && !this.isBlocked(candidate.id) && !candidate.cloudOnly) {
           this.shuffleCursor = start;
           this.playIndex(this.shuffleOrder[start]);
           return;
@@ -2024,18 +2037,16 @@ export class PlayerViewModel {
       }
     }
     const size: number = this.shuffleOrder.length;
-    // 跳过被屏蔽的歌曲，全部被屏蔽时退回原顺序
     let cursor: number = this.shuffleCursor;
     for (let i = 0; i < size; i++) {
       cursor = (cursor + step + size) % size;
       const candidate: Song | undefined = this.songs[this.shuffleOrder[cursor]];
-      if (candidate !== undefined && !this.isBlocked(candidate.id)) {
+      if (candidate !== undefined && !this.isBlocked(candidate.id) && !candidate.cloudOnly) {
         this.shuffleCursor = cursor;
         this.playIndex(this.shuffleOrder[cursor]);
         return;
       }
     }
-    // 全部歌曲被屏蔽：不播放被屏蔽歌曲，保持当前状态。
   }
 
   folders(): string[] {
@@ -2116,16 +2127,13 @@ export class PlayerViewModel {
     return this.cache.getLyricsCacheSize() + this.cache.getCoverCacheSize();
   }
 
-  // ---------------- 封面 ----------------
 
   /**
-  * 手动补齐缺失封面（列表页下拉刷新）。
-  * 立即返回待处理数量，实际拉取在后台分批继续，调用方无需等待。
   */
   refreshMissingCovers(): number {
     const missing: Song[] = [];
     for (let i = 0; i < this.songs.length; i++) {
-      if (this.cache.resolveCoverPath(this.songs[i]).length === 0) {
+      if (!this.songs[i].cloudOnly && this.cache.resolveCoverPath(this.songs[i]).length === 0) {
         missing.push(this.songs[i]);
       }
     }
@@ -2261,8 +2269,23 @@ export class PlayerViewModel {
       const pending: Song[] = this.pendingCoverSongs;
       this.pendingCoverSongs = [];
       if (!stoppedByRateLimit && pending.length > 0 && this.initialized && generation === this.coverGeneration) {
-        this.fetchMissingCovers(pending);
+        await this.fetchMissingCovers(pending);
       }
+    }
+  }
+
+  private async uploadSongCoversAfterCoverFetch(songs: Song[]): Promise<void> {
+    const startedAt: number = Date.now();
+    try {
+      await this.withTimeout(this.fetchMissingCovers(songs),
+        IMPORT_COVER_META_WAIT_MS, 'import cover fetch');
+      while (this.coverBatchRunning && Date.now() - startedAt < IMPORT_COVER_META_WAIT_MS) {
+        await delay(200);
+      }
+    } catch (err) {
+      Logger.warn('Cover', `import cover wait ended: ${(err as Error).message}`);
+    } finally {
+      this.pushSongCovers();
     }
   }
 
@@ -2331,7 +2354,6 @@ export class PlayerViewModel {
     return folder;
   }
 
-  /** 「Music」这类通用目录/专辑名不能当封面检索词，否则会配到无关封面。 */
   private isGenericCollection(name: string): boolean {
     const key: string = name.trim().toLowerCase();
     return key === 'music' || key === ROOT_FOLDER_NAME || key === 'download' || key === 'downloads' ||
@@ -2412,7 +2434,6 @@ export class PlayerViewModel {
       return;
     }
     try {
-      // 文档选择器可导入任意目录中的音频，不再局限于媒体库音频。
       const documentPicker = new picker.DocumentViewPicker(context);
       const options = new picker.DocumentSelectOptions();
       options.maxSelectNumber = 50;
@@ -2636,7 +2657,6 @@ export class PlayerViewModel {
         const currentId: string = this.currentIndex >= 0 && this.currentIndex < this.songs.length
           ? this.songs[this.currentIndex].id : '';
         this.songs = this.songs.concat(added);
-        // 先按当前排序规则重排，再通知 UI，避免 Index 读到插入顺序。
         this.applySort(false);
         this.bumpLibraryVersion();
         this.cache.saveSongs(this.songs);
@@ -2659,10 +2679,10 @@ export class PlayerViewModel {
           }
         }
         this.notifyImport(I18n.plural('imported_song_count', added.length));
-        this.fetchMissingCovers(added);
+        this.uploadSongCoversAfterCoverFetch(added).catch(() => {
+        });
       }
       else {
-        // 只补齐了存量指纹时也要落盘，避免下次重复计算。
         if (hashesDirty) {
           this.cache.saveSongs(this.songs);
         }
@@ -3731,7 +3751,6 @@ export class PlayerViewModel {
           this.folderSyncAddedCount = 0;
         }
         this.songs = nextSongs;
-        // 先排序再通知，保证 Index 同步数据源时读到的是最终顺序。
         this.applySort(false);
         this.bumpLibraryVersion();
         this.cache.saveSongs(this.songs);
@@ -3779,11 +3798,11 @@ export class PlayerViewModel {
           }
         }
         if (added.length > 0) {
-          this.fetchMissingCovers(added);
+          this.uploadSongCoversAfterCoverFetch(added).catch(() => {
+          });
         }
       }
       else if (hashesDirty) {
-        // 仅补算了存量指纹：直接落盘，不触发列表重建。
         this.cache.saveSongs(this.songs);
       }
 
@@ -3948,9 +3967,44 @@ export class PlayerViewModel {
     await cloudSyncService.deletePlaylistRow(context, id);
   }
 
-  /** 账号登录成功后全量上传本机歌曲元数据；冷启动不再触发全量。 */
+  /** 遍历本机歌曲，把封面复制到云文件目录并写入 songcovers 行。 */
+  private pushSongCovers(): void {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || !this.cloudAccountLoggedIn() || this.cache.didSongsLoadFail()) {
+      return;
+    }
+    this.pushSongCoversAsync(context).catch(() => {
+    });
+  }
+
+  private async pushSongCoversAsync(context: common.UIAbilityContext): Promise<void> {
+    const rows: CoverFileRow[] = [];
+    for (const song of this.songs) {
+      if (song.cloudOnly || song.coverPath.length === 0) {
+        continue;
+      }
+      const file: CloudCoverFile | undefined = await this.cache.prepareCloudCoverFile(context, song);
+      if (file === undefined) {
+        continue;
+      }
+      const row: CoverFileRow = new CoverFileRow();
+      row.songKey = SongKey.of(song);
+      row.fileName = file.fileName;
+      row.sizeBytes = file.sizeBytes;
+      row.updatedAt = file.updatedAt;
+      row.cloudPath = `covers/${file.fileName}`;
+      rows.push(row);
+    }
+    cloudSyncService.queueCoverFileUpload(context, rows);
+    if (rows.length > 0) {
+      cloudFileSyncService.start().catch(() => {
+      });
+    }
+  }
+
   onAccountLoggedIn(): void {
     this.pushSongMeta(true);
+    this.pushSongCovers();
     if (this.audioFileSyncEnabled) {
       this.pushSongFiles();
     }
@@ -3992,7 +4046,6 @@ export class PlayerViewModel {
       row.folder = song.folder;
       row.updatedAt = Math.max(song.addedAt, song.modifiedAt,
         stat !== undefined ? stat.lastPlayedAt : 0);
-      row.cover = await this.cache.prepareCloudCoverAsset(context, song);
       rows.push(row);
     }
     if (token !== this.songMetaPushToken) {
@@ -4050,16 +4103,13 @@ export class PlayerViewModel {
       if (rows === undefined) {
         return;
       }
-      if (rows.length > 0) {
-        cloudFileSyncService.start().catch(() => {
-        });
-      }
       cloudSyncService.queueSongFileUpload(context, rows);
+      cloudFileSyncService.start().catch(() => {
+      });
     }).catch(() => {
     });
   }
 
-  /** 一次性重写云端音频行，修复旧版本字段不完整等问题。 */
   private async rewriteSongFilesOnce(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.context;
     if (context === undefined || !this.audioFileSyncEnabled || !this.cloudAccountLoggedIn()) {
@@ -4112,7 +4162,164 @@ export class PlayerViewModel {
     return rows;
   }
 
-  /** 同步完成后把云端音频还原为本地歌曲；Asset 未下载完成时跳过，下次再试。 */
+  private hasPendingCloudCovers(): boolean {
+    for (const song of this.songs) {
+      if (song.cloudOnly && song.coverPath.length === 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private async restoreCloudCoversOnce(): Promise<boolean> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined) {
+      return false;
+    }
+    if (this.cloudCoverFetching) {
+      return true;
+    }
+    const pending: Song[] = [];
+    for (const song of this.songs) {
+      if (song.cloudOnly && song.coverPath.length === 0) {
+        pending.push(song);
+      }
+    }
+    if (pending.length === 0) {
+      this.cloudCoverRetryCount = 0;
+      return false;
+    }
+    this.cloudCoverFetching = true;
+    try {
+      const covers: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
+      const coverByKey: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
+      for (const cover of covers) {
+        coverByKey.set(cover.songKey, cover);
+      }
+      let changed: boolean = false;
+      let remaining: boolean = false;
+      for (const song of pending) {
+        const cover: CoverFileRow | undefined = coverByKey.get(SongKey.of(song));
+        if (cover === undefined) {
+          remaining = true;
+          continue;
+        }
+        const path: string = await this.cache.restoreCloudCoverFile(context, song.id, cover);
+        if (path.length === 0) {
+          remaining = true;
+          continue;
+        }
+        song.coverPath = path;
+        changed = true;
+      }
+      if (remaining && this.cloudCoverRetryCount === 0) {
+        cloudFileSyncService.start().catch(() => {
+        });
+      }
+      if (changed) {
+        this.cloudCoverUpdating = true;
+        try {
+          this.cache.saveSongs(this.songs);
+        } finally {
+          this.cloudCoverUpdating = false;
+        }
+        this.coverVersion++;
+        Logger.info('CloudSync', 'restored cloud-only covers from songcovers');
+      }
+      return remaining || this.hasPendingCloudCovers();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `restore cloud covers failed: ${err.code} ${err.message}`);
+      return true;
+    } finally {
+      this.cloudCoverFetching = false;
+    }
+  }
+
+  private scheduleCloudCoverRetry(pending: boolean): void {
+    if (!pending) {
+      this.cloudCoverRetryCount = 0;
+      return;
+    }
+    if (this.cloudCoverRetryTimer !== -1 || this.cloudCoverRetryCount >= CLOUD_COVER_RETRY_MAX) {
+      return;
+    }
+    this.cloudCoverRetryCount++;
+    this.cloudCoverRetryTimer = setTimeout(() => {
+      this.cloudCoverRetryTimer = -1;
+      this.restoreCloudCoversOnce().then((more: boolean) => {
+        this.scheduleCloudCoverRetry(more);
+      }).catch(() => {
+      });
+    }, CLOUD_COVER_RETRY_INTERVAL_MS);
+  }
+
+  private async downloadCloudOnlySong(song: Song, requestId: number): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || song.cloudPath.length === 0) {
+      this.showToast(I18n.t('cloud_song_download_failed'), TOAST_ERROR_MS);
+      return;
+    }
+    if (this.cloudDownloadingIds.has(song.id)) {
+      return;
+    }
+    this.cloudDownloadingIds.add(song.id);
+    this.startCloudDownloadProgress(song.id);
+    this.showToast(I18n.t('cloud_song_downloading'), TOAST_DEFAULT_MS);
+    try {
+      cloudFileSyncService.start().catch(() => {
+      });
+      const row: SongFileRow = new SongFileRow();
+      row.songKey = SongKey.of(song);
+      row.cloudPath = song.cloudPath;
+      row.fileName = song.cloudPath.substring(song.cloudPath.lastIndexOf('/') + 1);
+      row.sizeBytes = song.size;
+      row.updatedAt = song.modifiedAt;
+      let audioPath: string = '';
+      for (let attempt = 0; attempt < 60; attempt++) {
+        audioPath = await this.cache.restoreCloudAudio(context, song.id, row);
+        if (audioPath.length > 0) {
+          break;
+        }
+        if (attempt % 10 === 9) {
+          cloudFileSyncService.start().catch(() => {
+          });
+        }
+        await delay(1000);
+      }
+      if (audioPath.length === 0) {
+        Logger.warn('CloudAudio', `download cloud song timed out: ${song.cloudPath}`);
+        this.showToast(I18n.t('cloud_song_download_failed'), TOAST_ERROR_MS);
+        return;
+      }
+      song.filePath = audioPath;
+      song.cloudOnly = false;
+      this.cache.saveSongs(this.songs);
+      this.rebuildSongIndex();
+      this.bumpLibraryVersion();
+      if (requestId !== this.cloudPlayRequestId) {
+        return;
+      }
+      const index: number = this.indexOfId(song.id);
+      if (index >= 0) {
+        this.playIndex(index);
+      }
+    } finally {
+      this.cloudDownloadingIds.delete(song.id);
+      this.stopCloudDownloadProgress(song.id);
+    }
+  }
+
+  private startCloudDownloadProgress(songId: string): void {
+    this.cloudDownloadingSongId = songId;
+  }
+
+  private stopCloudDownloadProgress(songId: string): void {
+    if (this.cloudDownloadingSongId === songId) {
+      this.cloudDownloadingSongId = '';
+    }
+  }
+
   async reloadCloudLibrary(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.context;
     if (context === undefined || !this.audioFileSyncEnabled || !this.cloudAccountLoggedIn() ||
@@ -4120,19 +4327,21 @@ export class PlayerViewModel {
       return;
     }
     this.restoringCloudLibrary = true;
-    let pendingAssets: number = 0;
+    this.cloudCoverRetryCount = 0;
     try {
       const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
       const files: SongFileRow[] = await cloudSyncService.querySongFiles();
+      const covers: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
       Logger.info('CloudSync',
-        `reload cloud library enabled=${this.audioFileSyncEnabled} metas=${metas.length} files=${files.length}`);
-      if (files.length > 0 && this.cloudRestoreRetryCount === 0) {
-        cloudFileSyncService.start().catch(() => {
-        });
-      }
+        `reload cloud library enabled=${this.audioFileSyncEnabled} metas=${metas.length} ` +
+          `files=${files.length} covers=${covers.length}`);
       const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
       for (const meta of metas) {
         metaByKey.set(meta.songKey, meta);
+      }
+      const coverByKey: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
+      for (const cover of covers) {
+        coverByKey.set(cover.songKey, cover);
       }
       const existingKeys: Set<string> = new Set<string>();
       for (const song of this.songs) {
@@ -4148,12 +4357,9 @@ export class PlayerViewModel {
           continue;
         }
         const songId: string = CacheService.newSongId();
-        const audioPath: string = await this.cache.restoreCloudAudio(context, songId, row);
-        if (audioPath.length === 0) {
-          pendingAssets++;
-          continue;
-        }
-        const coverPath: string = await this.cache.restoreCloudCover(context, songId, meta.cover);
+        const coverRow: CoverFileRow | undefined = coverByKey.get(row.songKey);
+        const coverPath: string = coverRow === undefined ? ''
+          : await this.cache.restoreCloudCoverFile(context, songId, coverRow);
         const cloudUpdatedAt: number = meta.updatedAt > 0 ? meta.updatedAt
           : (row.updatedAt > 0 ? row.updatedAt : Date.now());
         const song: Song = new Song();
@@ -4162,13 +4368,15 @@ export class PlayerViewModel {
         song.artist = meta.artist;
         song.album = meta.album;
         song.durationMs = meta.durationSec * 1000;
-        song.filePath = audioPath;
+        song.filePath = `cloud://${row.cloudPath}`;
         song.coverPath = coverPath;
         song.addedAt = cloudUpdatedAt;
         song.folder = meta.folder.length > 0 ? meta.folder : ROOT_FOLDER_NAME;
         song.size = row.sizeBytes;
         song.modifiedAt = cloudUpdatedAt;
         song.contentHash = row.songKey.startsWith('v1:') ? row.songKey : meta.contentHash;
+        song.cloudOnly = true;
+        song.cloudPath = row.cloudPath;
         existingKeys.add(row.songKey);
         added.push(song);
       }
@@ -4176,46 +4384,19 @@ export class PlayerViewModel {
         return;
       }
       this.songs = this.songs.concat(added);
-      this.cache.saveSongs(this.songs);
-      this.rebuildSongIndex();
-      this.bumpLibraryVersion();
       this.applySort(false);
-      Logger.info('CloudSync', `restored ${added.length} song(s) from cloud`);
+      this.cache.saveSongs(this.songs);
+      this.bumpLibraryVersion();
+      Logger.info('CloudSync', `added ${added.length} cloud-only song(s)`);
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `restore cloud library failed: ${err.code} ${err.message}`);
     } finally {
       this.restoringCloudLibrary = false;
-      this.scheduleCloudRestoreRetry(pendingAssets);
+      this.scheduleCloudCoverRetry(this.hasPendingCloudCovers());
     }
   }
 
-  private scheduleCloudRestoreRetry(pendingAssets: number): void {
-    const context: common.UIAbilityContext | undefined = this.context;
-    if (pendingAssets === 0) {
-      this.cloudRestoreRetryCount = 0;
-      return;
-    }
-    if (!this.audioFileSyncEnabled || context === undefined ||
-      this.cloudRestoreRetryTimer !== -1 || this.cloudRestoreRetryCount >= 120) {
-      return;
-    }
-    this.cloudRestoreRetryCount++;
-    if (this.cloudRestoreRetryCount % 12 === 1) {
-      cloudFileSyncService.start().catch(() => {
-      });
-    }
-    this.cloudRestoreRetryTimer = setTimeout(() => {
-      this.cloudRestoreRetryTimer = -1;
-      // 再拉取一次，促使尚未落地的 Asset 继续下载；完成后监听器会再次调用还原。
-      cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST).catch(() => {
-        this.reloadCloudLibrary().catch(() => {
-        });
-      });
-    }, 5000);
-  }
-
-  /** 启动时拉取云端歌单；首次升级先把本地歌单迁移到云端。 */
   async pullPlaylistsFromCloud(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.context;
     if (context === undefined || !this.cloudAccountLoggedIn()) {
@@ -4755,13 +4936,14 @@ export class PlayerViewModel {
 
     this.cache.saveSongs(this.songs);
     this.removeIdsFromPlaylists(ids);
-    if (this.audioFileSyncEnabled) {
-      const context: common.UIAbilityContext | undefined = this.context;
-      const removedKeys: string[] = [];
-      for (let i = 0; i < removed.length; i++) {
-        removedKeys.push(SongKey.of(removed[i]));
-      }
-      if (context !== undefined) {
+    const context: common.UIAbilityContext | undefined = this.context;
+    const removedKeys: string[] = [];
+    for (let i = 0; i < removed.length; i++) {
+      removedKeys.push(SongKey.of(removed[i]));
+    }
+    if (context !== undefined) {
+      await cloudSyncService.deleteCoverFiles(context, removedKeys);
+      if (this.audioFileSyncEnabled) {
         await cloudSyncService.deleteSongFiles(context, removedKeys);
       }
     }

@@ -12,6 +12,7 @@ import { nightSeaDatabase } from './NightSeaDatabase';
 import { SongKey } from '../common/SongKey';
 import { Song } from '../model/Song';
 import { SongFileRow } from '../model/SongFileRow';
+import { CoverFileRow } from '../model/CoverFileRow';
 import { Playlist } from '../model/Playlist';
 import { PlayStat } from '../model/PlayStat';
 import { BlockedState } from '../model/BlockedState';
@@ -25,6 +26,14 @@ import {
 
 /** 待上传的本地音频副本。 */
 export class CloudAudioFile {
+  localPath: string = '';
+  fileName: string = '';
+  sizeBytes: number = 0;
+  updatedAt: number = 0;
+}
+
+/** 待上传的本地封面副本。 */
+export class CloudCoverFile {
   localPath: string = '';
   fileName: string = '';
   sizeBytes: number = 0;
@@ -94,7 +103,6 @@ export class CacheService {
   private lyricsDir: string = '';
   /** 云同步封面副本目录（分布式文件目录）与 Asset 缓存。 */
   private cloudCoversDir: string = '';
-  private cloudCoverCache: Map<string, relationalStore.Asset> = new Map<string, relationalStore.Asset>();
   /** 云同步音频上传缓存目录。 */
   private cloudAudioDir: string = '';
   /** 从云端还原到本地的歌曲目录。 */
@@ -273,7 +281,9 @@ export class CacheService {
             'contentHash': song.contentHash,
             'loudnessGainDb': song.loudnessGainDb,
             'loudnessReady': song.loudnessReady ? 1 : 0,
-            'loudnessSource': song.loudnessSource
+            'loudnessSource': song.loudnessSource,
+            'cloudOnly': song.cloudOnly ? 1 : 0,
+            'cloudPath': song.cloudPath
           };
           rows.push(values);
         }
@@ -498,6 +508,12 @@ export class CacheService {
         if (typeof item.loudnessSource !== 'string') {
           item.loudnessSource = '';
         }
+        if (typeof item.cloudOnly !== 'boolean') {
+          item.cloudOnly = false;
+        }
+        if (typeof item.cloudPath !== 'string') {
+          item.cloudPath = '';
+        }
         item.durationMs = typeof item.durationMs === 'number' && !Number.isNaN(item.durationMs)
           ? item.durationMs : 0;
         item.addedAt = typeof item.addedAt === 'number' && !Number.isNaN(item.addedAt)
@@ -541,7 +557,8 @@ export class CacheService {
     try {
       resultSet = store.querySqlSync(
         'SELECT id,title,artist,album,durationMs,filePath,coverPath,addedAt,sourceFolder,' +
-          'sourcePath,folder,size,modifiedAt,contentHash,loudnessGainDb,loudnessReady,loudnessSource ' +
+          'sourcePath,folder,size,modifiedAt,contentHash,loudnessGainDb,loudnessReady,loudnessSource,' +
+          'cloudOnly,cloudPath ' +
           'FROM songs ORDER BY rowid');
       const idIndex: number = resultSet.getColumnIndex('id');
       const titleIndex: number = resultSet.getColumnIndex('title');
@@ -560,6 +577,8 @@ export class CacheService {
       const gainIndex: number = resultSet.getColumnIndex('loudnessGainDb');
       const readyIndex: number = resultSet.getColumnIndex('loudnessReady');
       const sourceIndex: number = resultSet.getColumnIndex('loudnessSource');
+      const cloudOnlyIndex: number = resultSet.getColumnIndex('cloudOnly');
+      const cloudPathIndex: number = resultSet.getColumnIndex('cloudPath');
       while (resultSet.goToNextRow()) {
         const id: string = resultSet.getString(idIndex);
         const filePath: string = resultSet.getString(fileIndex);
@@ -584,6 +603,8 @@ export class CacheService {
         song.loudnessGainDb = resultSet.getDouble(gainIndex);
         song.loudnessReady = resultSet.getLong(readyIndex) === 1;
         song.loudnessSource = resultSet.getString(sourceIndex);
+        song.cloudOnly = resultSet.getLong(cloudOnlyIndex) === 1;
+        song.cloudPath = resultSet.getString(cloudPathIndex);
         result.push(song);
       }
       return result;
@@ -630,7 +651,9 @@ export class CacheService {
             'contentHash': song.contentHash,
             'loudnessGainDb': song.loudnessGainDb,
             'loudnessReady': song.loudnessReady ? 1 : 0,
-            'loudnessSource': song.loudnessSource
+            'loudnessSource': song.loudnessSource,
+            'cloudOnly': song.cloudOnly ? 1 : 0,
+            'cloudPath': song.cloudPath
           };
           rows.push(values);
         }
@@ -1899,53 +1922,87 @@ export class CacheService {
   }
 
   /**
-   * 准备云端封面 Asset：≤2MiB 使用原图，超过则生成缩略图。
-   * 文件复制到分布式目录，云端同步才能上传附件。
+   * 准备云端封面文件：≤2MiB 使用原图，超过则生成缩略图。
+   * 文件复制到应用云文件目录，由系统云空间同步。
    */
-  async prepareCloudCoverAsset(context: common.UIAbilityContext, song: Song): Promise<relationalStore.Asset | undefined> {
+  async prepareCloudCoverFile(context: common.UIAbilityContext,
+    song: Song): Promise<CloudCoverFile | undefined> {
     const source: string = this.resolveCoverPath(song);
-    if (source.length === 0) {
+    if (source.length === 0 || context.cloudFileDir.length === 0) {
       return undefined;
     }
-    if (this.cloudCoversDir.length === 0) {
-      this.cloudCoversDir = `${context.distributedFilesDir}/cloud_covers`;
-      this.ensureDir(this.cloudCoversDir);
+    const songKey: string = SongKey.of(song);
+    if (songKey.length === 0) {
+      return undefined;
     }
     try {
       const sourceStat: fileIo.Stat = fileIo.statSync(source);
       const sourceMtime: number = Math.floor(sourceStat.mtime * MS_PER_SECOND);
       const useOriginal: boolean = sourceStat.size <= CLOUD_COVER_LIMIT_BYTES;
-      const target: string = useOriginal
-        ? `${this.cloudCoversDir}/${song.id}.png`
-        : `${this.cloudCoversDir}/${song.id}_thumb.jpg`;
-      const cacheKey: string =
-        `${song.id}|${source}|${sourceStat.size}|${sourceMtime}|${useOriginal ? 'raw' : 'thumb'}`;
-      const cached: relationalStore.Asset | undefined = this.cloudCoverCache.get(cacheKey);
-      if (cached !== undefined) {
-        return cached;
+      const extension: string = useOriginal ? this.coverExtensionOf(source) : 'jpg';
+      const dir: string = `${context.cloudFileDir}/covers`;
+      this.ensureDir(dir);
+      const fileName: string = `${CacheService.hash(songKey)}.${extension}`;
+      const target: string = `${dir}/${fileName}`;
+      let copyNeeded: boolean = true;
+      if (this.fileExists(target)) {
+        const targetStat: fileIo.Stat = fileIo.statSync(target);
+        copyNeeded = useOriginal
+          ? targetStat.size !== sourceStat.size
+          : false;
       }
-      if (useOriginal) {
-        this.copyCloudCoverIfNeeded(source, target, sourceStat.size, sourceMtime);
-      } else {
-        await this.createCloudCoverThumbnail(source, target);
+      if (copyNeeded) {
+        if (useOriginal) {
+          this.copyCloudCoverIfNeeded(source, target, sourceStat.size, sourceMtime);
+        } else {
+          await this.createCloudCoverThumbnail(source, target);
+        }
       }
       const targetStat: fileIo.Stat = fileIo.statSync(target);
-      const timestamp: string = `${Math.floor(targetStat.mtime * MS_PER_SECOND)}`;
-      const asset: relationalStore.Asset = {
-        name: useOriginal ? `${song.id}.png` : `${song.id}_thumb.jpg`,
-        uri: fileUri.getUriFromPath(target),
-        path: target,
-        createTime: timestamp,
-        modifyTime: timestamp,
-        size: `${targetStat.size}`,
-        status: relationalStore.AssetStatus.ASSET_NORMAL
-      };
-      this.cloudCoverCache.set(cacheKey, asset);
-      return asset;
+      const result: CloudCoverFile = new CloudCoverFile();
+      result.localPath = target;
+      result.fileName = fileName;
+      result.sizeBytes = targetStat.size;
+      result.updatedAt = Math.max(song.modifiedAt, song.addedAt);
+      return result;
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('Cover', `prepare cloud cover failed: ${err.code} ${err.message}`);
       return undefined;
+    }
+  }
+
+  /** 从应用云文件目录恢复封面到本地封面缓存。 */
+  async restoreCloudCoverFile(context: common.UIAbilityContext, songId: string,
+    row: CoverFileRow): Promise<string> {
+    if (row.cloudPath.length === 0 || songId.length === 0 || context.cloudFileDir.length === 0) {
+      return '';
+    }
+    const source: string = `${context.cloudFileDir}/${row.cloudPath}`;
+    if (!this.fileExists(source)) {
+      Logger.info('Cover', `cloud cover file not ready: ${source}`);
+      return '';
+    }
+    try {
+      const target: string = `${this.coverDir}/cloud_${songId}.jpg`;
+      if (this.fileExists(target)) {
+        const existing: fileIo.Stat = fileIo.statSync(target);
+        if (row.sizeBytes <= 0 || existing.size === row.sizeBytes) {
+          return target;
+        }
+        this.removeFile(target);
+      }
+      await fileIo.copyFile(source, target);
+      const copied: fileIo.Stat = fileIo.statSync(target);
+      if (row.sizeBytes > 0 && copied.size !== row.sizeBytes) {
+        this.removeFile(target);
+        return '';
+      }
+      return target;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cover', `restore cloud cover failed: ${err.code} ${err.message}`);
+      return '';
     }
   }
 
@@ -2112,33 +2169,6 @@ export class CacheService {
   }
 
   /** 把云端封面复制到普通封面目录，供还原歌曲直接使用；失败返回空串。 */
-  async restoreCloudCover(context: common.UIAbilityContext, songId: string,
-    asset: relationalStore.Asset | undefined): Promise<string> {
-    if (asset === undefined || songId.length === 0) {
-      return '';
-    }
-    if (asset.status !== relationalStore.AssetStatus.ASSET_NORMAL) {
-      return '';
-    }
-    const source: string = asset.path.length > 0 ? asset.path : asset.uri;
-    if (source.length === 0 || !this.fileExists(source)) {
-      return '';
-    }
-    try {
-      const target: string = `${this.coverDir}/cloud_${songId}.jpg`;
-      if (this.fileExists(target)) {
-        return target;
-      }
-      await fileIo.copyFile(source, target);
-      return target;
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Cover', `restore cloud cover failed: ${err.code} ${err.message}`);
-      return '';
-    }
-  }
-
-  /** 删除封面文件并清理内存缓存；只允许删除 coverDir 下的文件。 */
   removeCoverFile(path: string): void {
     if (path.length === 0 || !path.startsWith(`${this.coverDir}/`)) {
       return;
@@ -2689,6 +2719,19 @@ export class CacheService {
     } catch (err) {
       return false;
     }
+  }
+
+  private coverExtensionOf(uri: string): string {
+    const clean: string = uri.split('?')[0];
+    const dot: number = clean.lastIndexOf('.');
+    if (dot < 0) {
+      return 'jpg';
+    }
+    const ext: string = clean.substring(dot + 1).toLowerCase();
+    if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'webp') {
+      return ext;
+    }
+    return 'jpg';
   }
 
   private extensionOf(uri: string): string {

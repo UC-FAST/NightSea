@@ -10,6 +10,8 @@ const SELECT_LEADING_GAP: number = 8;
 const MORE_ACTION_GAP: number = 12;
 /** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
 const MORE_ACTION_RIGHT_INSET: number = 4;
+const CLOUD_BADGE_SIZE: number = 18;
+const CLOUD_BADGE_ICON_SIZE: number = 11;
 
 @Component
 export struct SongRow {
@@ -23,6 +25,10 @@ export struct SongRow {
   @Prop selected: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = false;
+  @Prop cloudOnly: boolean = false;
+  @Prop @Watch('onDownloadingChanged') downloading: boolean = false;
+  @State private downloadRingAngle: number = 0;
+  private downloadRingTimer: number = -1;
 
   onTap: () => void = () => {
   };
@@ -32,6 +38,40 @@ export struct SongRow {
   };
   onMore: () => void = () => {
   };
+
+  aboutToAppear(): void {
+    this.onDownloadingChanged();
+  }
+
+  aboutToDisappear(): void {
+    this.stopDownloadRing();
+  }
+
+  onDownloadingChanged(): void {
+    if (this.downloading) {
+      this.startDownloadRing();
+    } else {
+      this.stopDownloadRing();
+    }
+  }
+
+  private startDownloadRing(): void {
+    if (this.downloadRingTimer !== -1) {
+      return;
+    }
+    this.downloadRingAngle = 0;
+    this.downloadRingTimer = setInterval(() => {
+      this.downloadRingAngle = (this.downloadRingAngle + 6) % 360;
+    }, 16);
+  }
+
+  private stopDownloadRing(): void {
+    if (this.downloadRingTimer !== -1) {
+      clearInterval(this.downloadRingTimer);
+      this.downloadRingTimer = -1;
+    }
+    this.downloadRingAngle = 0;
+  }
 
   private highlightCurrent(): boolean {
     return this.isCurrent && !this.selectable;
@@ -44,15 +84,44 @@ export struct SongRow {
 
   @Builder
   Leading() {
-    CoverArt({
-      path: this.coverPath,
-      dimension: Theme.ROW_COVER,
-      radius: Theme.ROW_COVER / 2,
-      version: this.coverVersion
-    })
-      .margin({ right: COVER_TRAILING_GAP })
-      .hitTestBehavior(HitTestMode.None)
-      .accessibilityLevel('no')
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      CoverArt({
+        path: this.coverPath,
+        dimension: Theme.ROW_COVER,
+        radius: Theme.ROW_COVER / 2,
+        version: this.coverVersion
+      })
+        .hitTestBehavior(HitTestMode.None)
+        .accessibilityLevel('no')
+
+      if (this.downloading) {
+        Progress({ value: 25, total: 100, type: ProgressType.Ring })
+          .width(Theme.ROW_COVER)
+          .height(Theme.ROW_COVER)
+          .color(Theme.ACCENT)
+          .backgroundColor(Theme.TRACK_UNPLAYED)
+          .style({ strokeWidth: 2, enableSmoothEffect: true })
+          .rotate({ angle: this.downloadRingAngle })
+          .hitTestBehavior(HitTestMode.None)
+          .accessibilityLevel('no')
+      }
+
+      if (this.cloudOnly) {
+        Row() {
+          Icon({ name: 'cloud', iconSize: CLOUD_BADGE_ICON_SIZE, color: Theme.ON_ACCENT, strokeWidth: 2 })
+        }
+        .width(CLOUD_BADGE_SIZE)
+        .height(CLOUD_BADGE_SIZE)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(CLOUD_BADGE_SIZE / 2)
+        .backgroundColor(Theme.ACCENT)
+        .hitTestBehavior(HitTestMode.None)
+        .accessibilityText(I18n.t('cloud_only_a11y'))
+      }
+    }
+    .width(Theme.ROW_COVER)
+    .height(Theme.ROW_COVER)
+    .margin({ right: COVER_TRAILING_GAP })
   }
 
   @Builder

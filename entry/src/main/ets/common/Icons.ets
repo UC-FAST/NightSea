@@ -77,6 +77,9 @@ export struct Icon {
     if (this.name === 'chevron-up') {
       return $r('sys.symbol.chevron_up');
     }
+    if (this.name === 'cloud') {
+      return $r('sys.symbol.icloud');
+    }
     if (this.name === 'arrow-up') {
       return $r('sys.symbol.arrow_up');
     }

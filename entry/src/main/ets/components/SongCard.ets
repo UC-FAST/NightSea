@@ -14,6 +14,8 @@ const OVERLAY_MARGIN: number = 8;
 const TITLE_GAP: number = 8;
 const SUBTITLE_GAP: number = 2;
 const FAVORITE_ACTION_GAP: number = 4;
+const CLOUD_BADGE_SIZE: number = 22;
+const CLOUD_BADGE_ICON_SIZE: number = 13;
 
 @Component
 export struct SongCard {
@@ -28,6 +30,10 @@ export struct SongCard {
   @Prop selected: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = false;
+  @Prop cloudOnly: boolean = false;
+  @Prop @Watch('onDownloadingChanged') downloading: boolean = false;
+  @State private downloadRingAngle: number = 0;
+  private downloadRingTimer: number = -1;
 
   onTap: () => void = () => {
   };
@@ -40,6 +46,40 @@ export struct SongCard {
 
   @State private pressed: boolean = false;
   @State private longPressed: boolean = false;
+
+  aboutToAppear(): void {
+    this.onDownloadingChanged();
+  }
+
+  aboutToDisappear(): void {
+    this.stopDownloadRing();
+  }
+
+  onDownloadingChanged(): void {
+    if (this.downloading) {
+      this.startDownloadRing();
+    } else {
+      this.stopDownloadRing();
+    }
+  }
+
+  private startDownloadRing(): void {
+    if (this.downloadRingTimer !== -1) {
+      return;
+    }
+    this.downloadRingAngle = 0;
+    this.downloadRingTimer = setInterval(() => {
+      this.downloadRingAngle = (this.downloadRingAngle + 6) % 360;
+    }, 16);
+  }
+
+  private stopDownloadRing(): void {
+    if (this.downloadRingTimer !== -1) {
+      clearInterval(this.downloadRingTimer);
+      this.downloadRingTimer = -1;
+    }
+    this.downloadRingAngle = 0;
+  }
 
   private highlightCurrent(): boolean {
     return this.isCurrent && !this.selectable;
@@ -84,6 +124,24 @@ export struct SongCard {
   }
 
   @Builder
+  CloudBadge() {
+    Row() {
+      Icon({ name: 'cloud', iconSize: CLOUD_BADGE_ICON_SIZE, color: Theme.ON_ACCENT, strokeWidth: 2 })
+    }
+    .width(CLOUD_BADGE_SIZE)
+    .height(CLOUD_BADGE_SIZE)
+    .justifyContent(FlexAlign.Center)
+    .borderRadius(CLOUD_BADGE_SIZE / 2)
+    .backgroundColor(Theme.ACCENT)
+    .position({
+      x: this.coverSize - CLOUD_BADGE_SIZE - OVERLAY_MARGIN,
+      y: this.coverSize - CLOUD_BADGE_SIZE - OVERLAY_MARGIN
+    })
+    .hitTestBehavior(HitTestMode.None)
+    .accessibilityText(I18n.t('cloud_only_a11y'))
+  }
+
+  @Builder
   FavoriteButton() {
     Row() {
       Icon({
@@ -116,6 +174,26 @@ export struct SongCard {
           .hitTestBehavior(HitTestMode.None)
           .accessibilityLevel('no')
 
+        if (this.downloading) {
+          Column()
+            .width(this.coverSize)
+            .height(this.coverSize)
+            .borderRadius(Theme.R_CARD)
+            .backgroundColor(Theme.MASK_52)
+            .hitTestBehavior(HitTestMode.None)
+            .accessibilityLevel('no')
+
+          Progress({ value: 25, total: 100, type: ProgressType.Ring })
+            .width(this.coverSize)
+            .height(this.coverSize)
+            .color(Theme.ACCENT)
+            .backgroundColor(Theme.TRACK_UNPLAYED)
+            .style({ strokeWidth: 2, enableSmoothEffect: true })
+            .rotate({ angle: this.downloadRingAngle })
+            .hitTestBehavior(HitTestMode.None)
+            .accessibilityLevel('no')
+        }
+
         if (this.selectable) {
           SelectOverlay({ selected: this.selected, coverSize: this.coverSize })
         } else if (this.showActions) {
@@ -124,6 +202,10 @@ export struct SongCard {
 
         if (this.highlightCurrent()) {
           this.CurrentBadge()
+        }
+
+        if (this.cloudOnly) {
+          this.CloudBadge()
         }
       }
       .width(this.coverSize)

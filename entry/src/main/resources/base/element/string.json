@@ -241,6 +241,22 @@
                        "value":  "导入未完成"
                    },
                    {
+                       "name":  "cloud_only_label",
+                       "value":  "云端"
+                   },
+                   {
+                       "name":  "cloud_only_a11y",
+                       "value":  "云端歌曲，点击下载"
+                   },
+                   {
+                       "name":  "cloud_song_downloading",
+                       "value":  "正在下载云端歌曲…"
+                   },
+                   {
+                       "name":  "cloud_song_download_failed",
+                       "value":  "云端歌曲下载失败，请稍后重试"
+                   },
+                   {
                        "name":  "notification_permission_title",
                        "value":  "开启通知"
                    },

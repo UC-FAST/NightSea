@@ -30,6 +30,10 @@ export class Song {
   loudnessReady: boolean = false;
   /** 增益来源：replaygain-track / replaygain-album / r128-track / r128-album / measured。 */
   loudnessSource: string = '';
+  /** 仅存在于云端、尚未下载音频；列表显示云端标记，用户点击后才下载。 */
+  cloudOnly: boolean = false;
+  /** 云端音频相对路径（例如 audio/xxx.mp3），cloudOnly 为 true 时用于按需下载。 */
+  cloudPath: string = '';
 }
 
 /** 歌曲排序方式；数值沿用现有持久化配置。 */

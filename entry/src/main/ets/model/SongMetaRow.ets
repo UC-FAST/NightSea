@@ -2,8 +2,6 @@
  * 上传到云端的歌曲元数据行。
  * songKey 优先使用 contentHash，缺失时使用 SongKey.meta(...)，用于跨设备去重。
  */
-import { relationalStore } from '@kit.ArkData';
-
 export class SongMetaRow {
   songKey: string = '';
   title: string = '';
@@ -16,5 +14,4 @@ export class SongMetaRow {
   contentHash: string = '';
   folder: string = '';
   updatedAt: number = 0;
-  cover?: relationalStore.Asset;
 }

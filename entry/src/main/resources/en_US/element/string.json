@@ -241,6 +241,22 @@
                        "value":  "Import incomplete"
                    },
                    {
+                       "name":  "cloud_only_label",
+                       "value":  "Cloud"
+                   },
+                   {
+                       "name":  "cloud_only_a11y",
+                       "value":  "Cloud song, tap to download"
+                   },
+                   {
+                       "name":  "cloud_song_downloading",
+                       "value":  "Downloading cloud song…"
+                   },
+                   {
+                       "name":  "cloud_song_download_failed",
+                       "value":  "Failed to download cloud song. Try again later."
+                   },
+                   {
                        "name":  "notification_permission_title",
                        "value":  "Enable notifications"
                    },
