@@ -12,6 +12,8 @@ const MORE_ACTION_GAP: number = 12;
 const MORE_ACTION_RIGHT_INSET: number = 4;
 const CLOUD_BADGE_SIZE: number = 18;
 const CLOUD_BADGE_ICON_SIZE: number = 11;
+const CURRENT_BADGE_SIZE: number = 18;
+const CURRENT_BADGE_ICON_SIZE: number = 11;
 
 @Component
 export struct SongRow {
@@ -21,14 +23,13 @@ export struct SongRow {
   @Prop coverPath: string = '';
   @Prop coverVersion: number = 0;
   @Prop isCurrent: boolean = false;
+  @Prop highlighted: boolean = false;
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = false;
   @Prop cloudOnly: boolean = false;
-  @Prop @Watch('onDownloadingChanged') downloading: boolean = false;
-  @State private downloadRingAngle: number = 0;
-  private downloadRingTimer: number = -1;
+  @Prop downloading: boolean = false;
 
   onTap: () => void = () => {
   };
@@ -39,47 +40,26 @@ export struct SongRow {
   onMore: () => void = () => {
   };
 
-  aboutToAppear(): void {
-    this.onDownloadingChanged();
-  }
-
-  aboutToDisappear(): void {
-    this.stopDownloadRing();
-  }
-
-  onDownloadingChanged(): void {
-    if (this.downloading) {
-      this.startDownloadRing();
-    } else {
-      this.stopDownloadRing();
-    }
-  }
-
-  private startDownloadRing(): void {
-    if (this.downloadRingTimer !== -1) {
-      return;
-    }
-    this.downloadRingAngle = 0;
-    this.downloadRingTimer = setInterval(() => {
-      this.downloadRingAngle = (this.downloadRingAngle + 6) % 360;
-    }, 16);
-  }
-
-  private stopDownloadRing(): void {
-    if (this.downloadRingTimer !== -1) {
-      clearInterval(this.downloadRingTimer);
-      this.downloadRingTimer = -1;
-    }
-    this.downloadRingAngle = 0;
-  }
-
   private highlightCurrent(): boolean {
-    return this.isCurrent && !this.selectable;
+    return (this.isCurrent && !this.selectable) || this.highlighted;
   }
 
   private subtitle(): string {
     const name: string = I18n.displayArtist(this.artist);
     return this.album.length > 0 ? `${name} - ${I18n.displayAlbum(this.album)}` : name;
+  }
+
+  @Builder
+  CurrentBadge() {
+    Row() {
+      Icon({ name: 'play', iconSize: CURRENT_BADGE_ICON_SIZE, color: Theme.ACCENT, strokeWidth: 2 })
+    }
+    .width(CURRENT_BADGE_SIZE)
+    .height(CURRENT_BADGE_SIZE)
+    .justifyContent(FlexAlign.Center)
+    .position({ x: 0, y: Theme.ROW_COVER - CURRENT_BADGE_SIZE })
+    .hitTestBehavior(HitTestMode.None)
+    .accessibilityLevel('no')
   }
 
   @Builder
@@ -94,16 +74,29 @@ export struct SongRow {
         .hitTestBehavior(HitTestMode.None)
         .accessibilityLevel('no')
 
+      if (this.isCurrent && !this.selectable) {
+        this.CurrentBadge()
+      }
+
       if (this.downloading) {
-        Progress({ value: 25, total: 100, type: ProgressType.Ring })
+        Column()
           .width(Theme.ROW_COVER)
           .height(Theme.ROW_COVER)
-          .color(Theme.ACCENT)
-          .backgroundColor(Theme.TRACK_UNPLAYED)
-          .style({ strokeWidth: 2, enableSmoothEffect: true })
-          .rotate({ angle: this.downloadRingAngle })
+          .borderRadius(Theme.ROW_COVER / 2)
+          .backgroundColor(Theme.MASK_52)
           .hitTestBehavior(HitTestMode.None)
           .accessibilityLevel('no')
+
+        Stack({ alignContent: Alignment.Center }) {
+          LoadingProgress()
+            .width(28)
+            .height(28)
+            .color(Theme.ACCENT)
+        }
+        .width(Theme.ROW_COVER)
+        .height(Theme.ROW_COVER)
+        .hitTestBehavior(HitTestMode.None)
+        .accessibilityLevel('no')
       }
 
       if (this.cloudOnly) {

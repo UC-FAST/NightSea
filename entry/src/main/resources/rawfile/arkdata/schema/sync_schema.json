@@ -1,7 +1,7 @@
 {
   "dbSchema": [
     {
-      "version": 8,
+      "version": 15,
       "bundleName": "com.mkdir800.nightsea",
       "dbName": "nightsea",
       "tables": [
@@ -192,7 +192,6 @@
           "deviceSyncFields": [
             "songKey",
             "cloudPath",
-            "fileName",
             "sizeBytes",
             "updatedAt"
           ],
@@ -215,14 +214,124 @@
               "autoIncrement": false
             },
             {
-              "columnName": "fileName",
+              "columnName": "sizeBytes",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "updatedAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            }
+          ]
+        },
+        {
+          "tableName": "playlistmembers",
+          "deviceSyncFields": [
+            "id",
+            "playlistId",
+            "songKey",
+            "member",
+            "updatedAt"
+          ],
+          "cloudType": [
+            "Cloud DB"
+          ],
+          "fields": [
+            {
+              "columnName": "id",
+              "type": "Text",
+              "primaryKey": true,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "playlistId",
               "type": "Text",
               "primaryKey": false,
               "notNull": false,
               "autoIncrement": false
             },
             {
-              "columnName": "sizeBytes",
+              "columnName": "songKey",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "member",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+
+            {
+              "columnName": "updatedAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            }
+          ]
+        },
+        {
+          "tableName": "blockedstates",
+          "deviceSyncFields": [
+            "songKey",
+            "title",
+            "artist",
+            "album",
+            "durationSec",
+            "blocked",
+            "updatedAt"
+          ],
+          "cloudType": [
+            "Cloud DB"
+          ],
+          "fields": [
+            {
+              "columnName": "songKey",
+              "type": "Text",
+              "primaryKey": true,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "title",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "artist",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "album",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "durationSec",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "blocked",
               "type": "Integer",
               "primaryKey": false,
               "notNull": false,

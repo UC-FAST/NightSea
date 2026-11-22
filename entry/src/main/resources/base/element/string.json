@@ -636,9 +636,17 @@
                        "name":  "delete_song_title",
                        "value":  "删除歌曲"
                    },
+                   {
+                       "name":  "delete_local_only",
+                       "value":  "仅删除本地"
+                   },
+                   {
+                       "name":  "delete_local_only_unavailable",
+                       "value":  "所选歌曲包含未同步到云端的本地歌曲，无法仅删除本地。"
+                   },
                     {
                         "name":  "delete_song_message_one",
-                        "value":  "删除后将从音乐库移除该歌曲的本地文件，且不可恢复。"
+                        "value":  "仅删除本地下拉文件时歌曲仍保留在云端；删除云端后不可恢复。"
                     },
                    {
                        "name":  "delete_playlists_title",
@@ -869,7 +877,39 @@
                        "value":  "在线封面"
                    },
                    {
-                       "name":  "format_sample_rate",
+                       "name":  "source_cloud_sync",
+                       "value":  "云同步"
+                   },
+                   {
+                       "name":  "source_filter",
+                        "value":  "来源"
+                    },
+                    {
+                        "name":  "source_all",
+                        "value":  "全部"
+                    },
+                    {
+                        "name":  "source_local",
+                        "value":  "本地"
+                    },
+                    {
+                        "name":  "source_cloud",
+                        "value":  "云端"
+                    },
+                    {
+                        "name":  "source_filter_empty",
+                        "value":  "当前来源暂无歌曲"
+                    },
+                    {
+                        "name":  "source_show_all",
+                        "value":  "查看全部"
+                    },
+                    {
+                        "name":  "source_filter_changed",
+                        "value":  "来源：%s"
+                    },
+                    {
+                        "name":  "format_sample_rate",
                        "value":  "%s kHz（%d Hz）"
                    },
                    {

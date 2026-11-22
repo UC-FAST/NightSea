@@ -26,6 +26,49 @@ export enum LibraryView {
   ALBUMS = 4
 }
 
+/** 曲库来源筛选：按设备上是否已有音频文件区分。 */
+export enum SongSourceFilter {
+  ALL = 0,
+  LOCAL = 1,
+  CLOUD = 2
+}
+
+export class SourceFilterOption {
+  value: number;
+  labelKey: string;
+
+  constructor(value: number, labelKey: string) {
+    this.value = value;
+    this.labelKey = labelKey;
+  }
+}
+
+export const SOURCE_FILTER_OPTIONS: SourceFilterOption[] = [
+  new SourceFilterOption(SongSourceFilter.ALL, 'source_all'),
+  new SourceFilterOption(SongSourceFilter.LOCAL, 'source_local'),
+  new SourceFilterOption(SongSourceFilter.CLOUD, 'source_cloud')
+];
+
+export function sourceFilterIconName(value: number): string {
+  if (value === SongSourceFilter.LOCAL) {
+    return 'sdcard';
+  }
+  if (value === SongSourceFilter.CLOUD) {
+    return 'cloud';
+  }
+  return 'stack';
+}
+
+export function sourceFilterLabelKey(value: number): string {
+  if (value === SongSourceFilter.LOCAL) {
+    return 'source_local';
+  }
+  if (value === SongSourceFilter.CLOUD) {
+    return 'source_cloud';
+  }
+  return 'source_all';
+}
+
 /** 标签文案 key，下标必须与 LibraryView 枚举值一致。 */
 export const VIEW_TABS: string[] = [
   'tab_songs', 'tab_playlists', 'tab_folders', 'tab_artists', 'tab_albums'

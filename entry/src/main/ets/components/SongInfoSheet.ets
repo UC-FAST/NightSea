@@ -40,6 +40,7 @@ export struct SongInfoSheet {
   @Prop initialDurationMs: number = 0;
   @Prop initialFileSize: number = 0;
   @Prop playCount: number = 0;
+  @Prop cloudOnly: boolean = false;
   @Prop @Watch('onSourceVersionChanged') sourceVersion: number = 0;
   @Prop @Watch('onCoverVersionChanged') coverVersion: number = 0;
   /** 曲库版本：同步/导入/删除后重新校验并加载面板数据。 */
@@ -368,6 +369,10 @@ export struct SongInfoSheet {
       this.coverSourceLabel = name.length > 0 ? name : I18n.t('source_online_cover');
       return;
     }
+    if (source.type === 'cloud') {
+      this.coverSourceLabel = I18n.t('source_cloud_sync');
+      return;
+    }
     this.coverSourceLabel = I18n.t('source_cached_unknown');
   }
 
@@ -380,7 +385,9 @@ export struct SongInfoSheet {
       return I18n.t('gain_not_calibrated');
     }
     const sign: string = this.loudnessGainDb > 0 ? '+' : '';
-    let text: string = `${sign}${this.loudnessGainDb.toFixed(1)} dB · ${this.gainSourceText()}`;
+    const value: string = `${sign}${this.loudnessGainDb.toFixed(1)} dB`;
+    const source: string = this.gainSourceText();
+    let text: string = I18n.isEnglish() ? `${value} (${source})` : `${value}（${source}）`;
     if (!this.volumeBalance) {
       text += I18n.t('gain_disabled_suffix');
     }
@@ -621,11 +628,13 @@ export struct SongInfoSheet {
       this.InfoRow(I18n.t('info_file_size'), formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize))
       this.InfoRow(I18n.t('info_bitrate'), this.bitrateText())
       this.InfoRow(I18n.t('info_play_count'), I18n.plural('play_count', this.playCount))
-      this.InfoRow(I18n.t('info_volume_gain'), this.gainText())
-      if (this.lyricsPath.length > 0) {
-        this.InfoPathRow(I18n.t('info_lyrics_source'), this.lyricsPathText())
-      } else {
-        this.InfoRow(I18n.t('info_lyrics_source'), this.lyricsSourceLabel)
+      if (!this.cloudOnly) {
+        this.InfoRow(I18n.t('info_volume_gain'), this.gainText())
+        if (this.lyricsPath.length > 0) {
+          this.InfoPathRow(I18n.t('info_lyrics_source'), this.lyricsPathText())
+        } else {
+          this.InfoRow(I18n.t('info_lyrics_source'), this.lyricsSourceLabel)
+        }
       }
       this.CoverSourceRow(I18n.t('info_cover_source'), this.coverSourceLabel)
       this.InfoRow(I18n.t('info_file_path'), this.sourcePathText())

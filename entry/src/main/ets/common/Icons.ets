@@ -1,7 +1,5 @@
 import { Theme } from './Theme';
 
-/** 右向三角形视觉重心偏左，按图标尺寸的 4% 向右补偿。 */
-const PLAY_OPTICAL_SHIFT: number = 0.04;
 const BOLD_STROKE_THRESHOLD: number = 2.1;
 const MEDIUM_STROKE_THRESHOLD: number = 1.7;
 const REGULAR_STROKE_THRESHOLD: number = 1.4;
@@ -21,10 +19,10 @@ export struct Icon {
 
   private symbol(): Resource {
     if (this.name === 'play') {
-      return $r('sys.symbol.play_fill');
+      return $r('sys.symbol.play_round_triangle_fill');
     }
     if (this.name === 'pause') {
-      return $r('sys.symbol.pause_fill');
+      return $r('sys.symbol.pause_round_triangle_fill_1');
     }
     if (this.name === 'prev') {
       return $r('sys.symbol.backward_end_fill');
@@ -49,6 +47,12 @@ export struct Icon {
     }
     if (this.name === 'grid') {
       return $r('sys.symbol.square_grid_2x2');
+    }
+    if (this.name === 'stack') {
+      return $r('sys.symbol.square_stack_3d');
+    }
+    if (this.name === 'sdcard') {
+      return $r('sys.symbol.externaldrive');
     }
     if (this.name === 'mode-sequence') {
       return $r('sys.symbol.repeat_slash');
@@ -94,6 +98,9 @@ export struct Icon {
     }
     if (this.name === 'music') {
       return $r('sys.symbol.music');
+    }
+    if (this.name === 'average_pace') {
+      return $r('sys.symbol.average_pace');
     }
     if (this.name === 'sort') {
       return $r('sys.symbol.sort');
@@ -147,7 +154,7 @@ export struct Icon {
       return $r('sys.symbol.share');
     }
     if (this.name === 'person') {
-      return $r('sys.symbol.person');
+      return $r('sys.symbol.person_crop_circle_dashed');
     }
     return $r('sys.symbol.music');
   }
@@ -173,6 +180,5 @@ export struct Icon {
       .renderingStrategy(SymbolRenderingStrategy.SINGLE)
       .width(this.iconSize)
       .height(this.iconSize)
-      .translate({ x: this.name === 'play' ? this.iconSize * PLAY_OPTICAL_SHIFT : 0 })
   }
 }

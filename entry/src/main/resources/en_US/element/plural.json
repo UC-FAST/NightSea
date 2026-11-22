@@ -217,7 +217,7 @@
                                       },
                                       {
                                           "quantity":  "other",
-                                          "value":  "This removes the local files of the %d selected songs from your library. This can't be undone."
+                                           "value":  "Local-only deletion keeps the %d selected songs in the cloud; deleting from the cloud cannot be undone."
                                       }
                                  ]
                    },

@@ -18,10 +18,23 @@ const SONG_FILE_COLUMNS: string[] = ['songKey', 'cloudPath', 'fileName', 'sizeBy
 const SONG_FILE_CREATE_SQL: string =
   'CREATE TABLE IF NOT EXISTS songfiles (' +
     'songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
-const SONG_COVER_COLUMNS: string[] = ['songKey', 'cloudPath', 'fileName', 'sizeBytes', 'updatedAt'];
 const SONG_COVER_CREATE_SQL: string =
   'CREATE TABLE IF NOT EXISTS songcovers (' +
-    'songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
+    'songKey TEXT PRIMARY KEY, cloudPath TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
+const PLAYLIST_MEMBER_CREATE_SQL: string =
+  'CREATE TABLE IF NOT EXISTS playlistmembers (' +
+    'id TEXT PRIMARY KEY, playlistId TEXT, songKey TEXT, member INTEGER, ' +
+    'updatedAt INTEGER)';
+const BLOCKED_STATE_COLUMNS: string[] =
+  ['songKey', 'title', 'artist', 'album', 'durationSec', 'blocked', 'updatedAt'];
+const BLOCKED_STATE_CREATE_SQL: string =
+  'CREATE TABLE IF NOT EXISTS blockedstates (' +
+    'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
+    'durationSec INTEGER, blocked INTEGER, updatedAt INTEGER)';
+const BLOCKED_LOCAL_CREATE_SQL: string =
+  'CREATE TABLE IF NOT EXISTS blocked_states (' +
+    'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
+    'durationSec INTEGER, blocked INTEGER, updatedAt INTEGER)';
 
 const CREATE_TABLES: string[] = [
   'CREATE TABLE IF NOT EXISTS songs (' +
@@ -34,13 +47,13 @@ const CREATE_TABLES: string[] = [
     'id TEXT PRIMARY KEY, name TEXT, songIdsJson TEXT, createdAt INTEGER, updatedAt INTEGER)',
   'CREATE TABLE IF NOT EXISTS play_stats (' +
     'id TEXT PRIMARY KEY, lastPlayedAt INTEGER, count INTEGER)',
-  'CREATE TABLE IF NOT EXISTS blocked_states (' +
-    'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
-    'durationMs INTEGER, blocked INTEGER, updatedAt INTEGER)',
+  BLOCKED_LOCAL_CREATE_SQL,
   'CREATE TABLE IF NOT EXISTS blocked_ids (songKey TEXT PRIMARY KEY)',
   SONG_META_CREATE_SQL,
   SONG_FILE_CREATE_SQL,
-  SONG_COVER_CREATE_SQL
+  SONG_COVER_CREATE_SQL,
+  PLAYLIST_MEMBER_CREATE_SQL,
+  BLOCKED_STATE_CREATE_SQL
 ];
 
 /**
@@ -128,6 +141,223 @@ export class NightSeaDatabase {
     // ALTER 追加的列顺序与云同步 schema 不一致时会导致注册失败，重建为标准顺序。
     this.rebuildSongMetaIfNeeded(store);
     this.rebuildSongFilesIfNeeded(store);
+    this.rebuildBlockedStatesIfNeeded(store);
+    this.rebuildSongCoversIfNeeded(store);
+    this.rebuildPlaylistMembersIfNeeded(store);
+  }
+
+  /** 旧成员表带 position；开发环境直接重建为无位置字段。 */
+  private rebuildPlaylistMembersIfNeeded(store: relationalStore.RdbStore): void {
+    const expected: string[] = ['id', 'playlistId', 'songKey', 'member', 'updatedAt'];
+    const names: string[] = [];
+    let columnsSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      columnsSet = store.querySqlSync('PRAGMA table_info(playlistmembers)');
+      const nameIndex: number = columnsSet.getColumnIndex('name');
+      while (columnsSet.goToNextRow()) {
+        names.push(columnsSet.getString(nameIndex));
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `read playlistmembers columns failed: ${err.code} ${err.message}`);
+      return;
+    } finally {
+      if (columnsSet !== undefined) {
+        try {
+          columnsSet.close();
+        } catch (error) {
+          Logger.warn('NightSeaDb', 'close playlistmembers columns failed');
+        }
+      }
+    }
+    if (names.length === 0) {
+      return;
+    }
+    let same: boolean = names.length === expected.length;
+    if (same) {
+      for (let i = 0; i < names.length; i++) {
+        if (names[i] !== expected[i]) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (same) {
+      return;
+    }
+    try {
+      store.executeSync('DROP TABLE playlistmembers');
+      store.executeSync(PLAYLIST_MEMBER_CREATE_SQL);
+      Logger.info('NightSeaDb', 'playlistmembers table rebuilt');
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `rebuild playlistmembers failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  /** 旧双表封面结构升级为每歌独立封面；开发环境直接重建。 */
+  private rebuildSongCoversIfNeeded(store: relationalStore.RdbStore): void {
+    const expected: string[] = ['songKey', 'cloudPath', 'sizeBytes', 'updatedAt'];
+    const names: string[] = [];
+    let columnsSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      columnsSet = store.querySqlSync('PRAGMA table_info(songcovers)');
+      const nameIndex: number = columnsSet.getColumnIndex('name');
+      while (columnsSet.goToNextRow()) {
+        names.push(columnsSet.getString(nameIndex));
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `read songcovers columns failed: ${err.code} ${err.message}`);
+      return;
+    } finally {
+      if (columnsSet !== undefined) {
+        try {
+          columnsSet.close();
+        } catch (error) {
+          Logger.warn('NightSeaDb', 'close songcovers columns failed');
+        }
+      }
+    }
+    try {
+      store.executeSync('DROP TABLE IF EXISTS covers');
+    } catch (error) {
+      Logger.warn('NightSeaDb', 'drop legacy covers table failed');
+    }
+    if (names.length === expected.length) {
+      let same: boolean = true;
+      for (let i = 0; i < names.length; i++) {
+        if (names[i] !== expected[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) {
+        return;
+      }
+    }
+    try {
+      store.executeSync('DROP TABLE IF EXISTS songcovers');
+      store.executeSync(SONG_COVER_CREATE_SQL);
+      Logger.info('NightSeaDb', 'songcovers table rebuilt');
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `rebuild songcovers failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  /** 屏蔽状态表统一使用 durationSec；旧 durationMs 数据按秒换算迁移。 */
+  private rebuildBlockedStatesIfNeeded(store: relationalStore.RdbStore): void {
+    this.rebuildBlockedTableIfNeeded(store, 'blocked_states', BLOCKED_LOCAL_CREATE_SQL);
+    this.rebuildBlockedTableIfNeeded(store, 'blockedstates', BLOCKED_STATE_CREATE_SQL);
+  }
+
+  private rebuildBlockedTableIfNeeded(store: relationalStore.RdbStore, tableName: string,
+    createSql: string): void {
+    const names: string[] = [];
+    let columnsSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      columnsSet = store.querySqlSync(`PRAGMA table_info(${tableName})`);
+      const nameIndex: number = columnsSet.getColumnIndex('name');
+      while (columnsSet.goToNextRow()) {
+        names.push(columnsSet.getString(nameIndex));
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `read ${tableName} columns failed: ${err.code} ${err.message}`);
+      return;
+    } finally {
+      if (columnsSet !== undefined) {
+        try {
+          columnsSet.close();
+        } catch (error) {
+          Logger.warn('NightSeaDb', `close ${tableName} columns failed`);
+        }
+      }
+    }
+    if (names.length === 0) {
+      return;
+    }
+    if (names.length === BLOCKED_STATE_COLUMNS.length) {
+      let same: boolean = true;
+      for (let i = 0; i < names.length; i++) {
+        if (names[i] !== BLOCKED_STATE_COLUMNS[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) {
+        return;
+      }
+    }
+    let durationColumn: string = '';
+    if (names.indexOf('durationSec') >= 0) {
+      durationColumn = 'durationSec';
+    } else if (names.indexOf('durationMs') >= 0) {
+      durationColumn = 'durationMs';
+    }
+    if (durationColumn.length === 0) {
+      return;
+    }
+    const rows: relationalStore.ValuesBucket[] = [];
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        `SELECT songKey,title,artist,album,${durationColumn},blocked,updatedAt FROM ${tableName}`);
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const titleIndex: number = resultSet.getColumnIndex('title');
+      const artistIndex: number = resultSet.getColumnIndex('artist');
+      const albumIndex: number = resultSet.getColumnIndex('album');
+      const durationIndex: number = resultSet.getColumnIndex(durationColumn);
+      const blockedIndex: number = resultSet.getColumnIndex('blocked');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        let durationSec: number = resultSet.getLong(durationIndex);
+        if (durationColumn === 'durationMs') {
+          durationSec = Math.round(durationSec / 1000);
+        }
+        const values: relationalStore.ValuesBucket = {
+          'songKey': resultSet.getString(keyIndex),
+          'title': resultSet.getString(titleIndex),
+          'artist': resultSet.getString(artistIndex),
+          'album': resultSet.getString(albumIndex),
+          'durationSec': durationSec,
+          'blocked': resultSet.getLong(blockedIndex),
+          'updatedAt': resultSet.getLong(updatedIndex)
+        };
+        rows.push(values);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `read ${tableName} for rebuild failed: ${err.code} ${err.message}`);
+      return;
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('NightSeaDb', `close ${tableName} rebuild failed`);
+        }
+      }
+    }
+    try {
+      store.beginTransaction();
+      store.executeSync(`DROP TABLE ${tableName}`);
+      store.executeSync(createSql);
+      if (rows.length > 0) {
+        store.batchInsertSync(tableName, rows);
+      }
+      store.commit();
+      Logger.info('NightSeaDb', `${tableName} rebuilt rows=${rows.length}`);
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('NightSeaDb', `${tableName} rebuild rollback failed`);
+      }
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `${tableName} rebuild failed: ${err.code} ${err.message}`);
+    }
   }
 
   private rebuildSongFilesIfNeeded(store: relationalStore.RdbStore): void {

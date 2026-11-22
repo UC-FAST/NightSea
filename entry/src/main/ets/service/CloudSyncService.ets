@@ -1,14 +1,17 @@
 import { common } from '@kit.AbilityKit';
 import { preferences, relationalStore } from '@kit.ArkData';
+import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { delay } from '../common/Delay';
 import { nightSeaDatabase } from './NightSeaDatabase';
 import { CloudSyncPhase, CloudSyncSnapshot, CloudSyncTableResult } from '../model/CloudSyncState';
 import { Playlist } from '../model/Playlist';
+import { PlaylistMemberRow } from '../model/PlaylistMemberRow';
 import { SongMetaRow } from '../model/SongMetaRow';
 import { SongFileRow } from '../model/SongFileRow';
 import { CoverFileRow } from '../model/CoverFileRow';
+import { BlockedState } from '../model/BlockedState';
 
 const SYNC_PREFS_NAME: string = 'cloud_sync';
 const KEY_LAST_SYNC_AT: string = 'lastSyncAt';
@@ -20,6 +23,8 @@ const TABLE_PLAYLISTS: string = 'playlists';
 const TABLE_SONG_META: string = 'songmeta';
 const TABLE_SONG_FILES: string = 'songfiles';
 const TABLE_SONG_COVERS: string = 'songcovers';
+const TABLE_PLAYLIST_MEMBERS: string = 'playlistmembers';
+const TABLE_BLOCKED_STATES: string = 'blockedstates';
 const CREATE_PLAYLISTS_SQL: string =
   'CREATE TABLE IF NOT EXISTS playlists (' +
     'id TEXT PRIMARY KEY, name TEXT, createdAt INTEGER, updatedAt INTEGER)';
@@ -33,7 +38,15 @@ const CREATE_SONG_FILES_SQL: string =
     'songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
 const CREATE_SONG_COVERS_SQL: string =
   'CREATE TABLE IF NOT EXISTS songcovers (' +
-    'songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
+    'songKey TEXT PRIMARY KEY, cloudPath TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
+const CREATE_PLAYLIST_MEMBERS_SQL: string =
+  'CREATE TABLE IF NOT EXISTS playlistmembers (' +
+    'id TEXT PRIMARY KEY, playlistId TEXT, songKey TEXT, member INTEGER, ' +
+    'updatedAt INTEGER)';
+const CREATE_BLOCKED_STATES_SQL: string =
+  'CREATE TABLE IF NOT EXISTS blockedstates (' +
+    'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
+    'durationSec INTEGER, blocked INTEGER, updatedAt INTEGER)';
 const SYNC_DEBOUNCE_MS: number = 300;
 /** 姝屾洸鍏冩暟鎹叏閲忎笂浼犻槻鎶栵紝鍚堝苟鎾斁璁℃暟绛夐珮棰戝彉鍖栥€?*/
 const SONG_META_DEBOUNCE_MS: number = 5000;
@@ -102,6 +115,9 @@ export class CloudSyncService {
   private context: common.UIAbilityContext | undefined = undefined;
   private playlistSetupDone: boolean = false;
   private songFileSetupDone: boolean = false;
+  private blockedSetupDone: boolean = false;
+  private coverSetupDone: boolean = false;
+  private playlistMemberSetupDone: boolean = false;
   private pendingSync: boolean = false;
   private syncTimer: number = 0;
   private songMetaTimer: number = 0;
@@ -112,6 +128,8 @@ export class CloudSyncService {
   private songFileTimer: number = 0;
   private pendingCoverFiles: CoverFileRow[] | undefined = undefined;
   private coverFileTimer: number = 0;
+  private pendingPlaylistMembers: PlaylistMemberRow[] | undefined = undefined;
+  private playlistMemberTimer: number = 0;
   /** 鐢ㄦ埛鏄惁鎵嬪姩寮€鍚煶棰戞枃浠跺悓姝ャ€?*/
   audioFileSyncEnabled: boolean = false;
   private syncFinished: Promise<void> | undefined = undefined;
@@ -240,7 +258,9 @@ export class CloudSyncService {
       await store.executeSql(CREATE_SONG_META_SQL);
       await store.executeSql(CREATE_SONG_FILES_SQL);
       await store.executeSql(CREATE_SONG_COVERS_SQL);
-      Logger.info('CloudSync', 'playlists/songmeta/songfiles/songcovers tables ready');
+      await store.executeSql(CREATE_PLAYLIST_MEMBERS_SQL);
+      await store.executeSql(CREATE_BLOCKED_STATES_SQL);
+      Logger.info('CloudSync', 'playlists/songmeta/songfiles/songcovers/playlistmembers/blockedstates tables ready');
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `create sync tables failed: ${err.code} ${err.message}`);
@@ -258,13 +278,16 @@ export class CloudSyncService {
       }
     }
     try {
-      const cloudTables: string[] = [TABLE_PLAYLISTS, TABLE_SONG_META, TABLE_SONG_COVERS];
+      const cloudTables: string[] = [TABLE_PLAYLISTS, TABLE_SONG_META];
       await store.setDistributedTables(cloudTables, relationalStore.DistributedType.DISTRIBUTED_CLOUD,
         CLOUD_SYNC_CONFIG);
       this.tables = cloudTables;
       this.subscribeCloudChanges();
       this.phase = CloudSyncPhase.IDLE;
-      Logger.info('CloudSync', 'playlists/songmeta/songcovers cloud tables registered');
+      Logger.info('CloudSync', 'playlists/songmeta cloud tables registered');
+      await this.ensureBlockedStateTable(context);
+      await this.ensureCoverTable(context);
+      await this.ensurePlaylistMemberTable(context);
       if (this.readAudioFileSyncEnabled(prefs)) {
         this.audioFileSyncEnabled = true;
         await this.ensureSongFileTable(context);
@@ -315,6 +338,93 @@ export class CloudSyncService {
     } catch (error) {
       return false;
     }
+  }
+
+  /** 注册歌单成员表；失败只影响成员同步。 */
+  private async ensurePlaylistMemberTable(context: common.UIAbilityContext): Promise<boolean> {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (store === undefined) {
+      return false;
+    }
+    if (this.playlistMemberSetupDone && this.tables.indexOf(TABLE_PLAYLIST_MEMBERS) >= 0) {
+      return true;
+    }
+    try {
+      await store.setDistributedTables([TABLE_PLAYLIST_MEMBERS],
+        relationalStore.DistributedType.DISTRIBUTED_CLOUD, CLOUD_SYNC_CONFIG);
+      if (this.tables.indexOf(TABLE_PLAYLIST_MEMBERS) < 0) {
+        this.tables.push(TABLE_PLAYLIST_MEMBERS);
+      }
+      this.playlistMemberSetupDone = true;
+      Logger.info('CloudSync', 'playlistmembers cloud table registered');
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `register playlistmembers table failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  hasPlaylistMemberTable(): boolean {
+    return this.tables.indexOf(TABLE_PLAYLIST_MEMBERS) >= 0;
+  }
+
+  /** 注册封面表；失败只影响封面同步，不回滚其他表。 */
+  private async ensureCoverTable(context: common.UIAbilityContext): Promise<boolean> {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (store === undefined) {
+      return false;
+    }
+    if (this.coverSetupDone && this.hasCoverTable()) {
+      return true;
+    }
+    try {
+      await store.setDistributedTables([TABLE_SONG_COVERS],
+        relationalStore.DistributedType.DISTRIBUTED_CLOUD, CLOUD_SYNC_CONFIG);
+      if (this.tables.indexOf(TABLE_SONG_COVERS) < 0) {
+        this.tables.push(TABLE_SONG_COVERS);
+      }
+      this.coverSetupDone = true;
+      Logger.info('CloudSync', 'songcovers cloud table registered');
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `register songcovers table failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  hasCoverTable(): boolean {
+    return this.tables.indexOf(TABLE_SONG_COVERS) >= 0;
+  }
+
+  /** 注册屏蔽名单表；失败只影响屏蔽同步，不回滚其他表。 */
+  private async ensureBlockedStateTable(context: common.UIAbilityContext): Promise<boolean> {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (store === undefined) {
+      return false;
+    }
+    if (this.blockedSetupDone && this.tables.indexOf(TABLE_BLOCKED_STATES) >= 0) {
+      return true;
+    }
+    try {
+      await store.setDistributedTables([TABLE_BLOCKED_STATES],
+        relationalStore.DistributedType.DISTRIBUTED_CLOUD, CLOUD_SYNC_CONFIG);
+      if (this.tables.indexOf(TABLE_BLOCKED_STATES) < 0) {
+        this.tables.push(TABLE_BLOCKED_STATES);
+      }
+      this.blockedSetupDone = true;
+      Logger.info('CloudSync', 'blockedstates cloud table registered');
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `register blockedstates table failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  hasBlockedStateTable(): boolean {
+    return this.tables.indexOf(TABLE_BLOCKED_STATES) >= 0;
   }
 
   /** 娉ㄥ唽闊抽琛紱autoSync=false锛屽彧鏈夋湰搴旂敤鏄惧紡璋冪敤鏃舵墠鍚屾銆?*/
@@ -574,6 +684,198 @@ export class CloudSyncService {
   }
 
   /** 5 绉掗槻鎶栨敹闆嗘瓕鏇插厓鏁版嵁锛沠ullUpload 涓?true 鏃跺己鍒惰鐩栦笂浼犲叏閮ㄦ湰鍦拌銆?*/
+  async queryPlaylistMemberships(): Promise<PlaylistMemberRow[]> {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    const result: PlaylistMemberRow[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT id,playlistId,songKey,member,updatedAt FROM playlistmembers');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const playlistIndex: number = resultSet.getColumnIndex('playlistId');
+      const songKeyIndex: number = resultSet.getColumnIndex('songKey');
+      const memberIndex: number = resultSet.getColumnIndex('member');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const row: PlaylistMemberRow = new PlaylistMemberRow();
+        row.id = resultSet.getString(idIndex);
+        if (row.id.length === 0) {
+          continue;
+        }
+        row.playlistId = resultSet.getString(playlistIndex);
+        row.songKey = resultSet.getString(songKeyIndex);
+        row.member = resultSet.getLong(memberIndex);
+        row.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(row);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query playlistmembers failed: ${err.code} ${err.message}`);
+    } finally {
+      this.closeResultSet(resultSet);
+    }
+    return result;
+  }
+
+  queuePlaylistMemberUpload(context: common.UIAbilityContext, rows: PlaylistMemberRow[]): void {
+    if (rows.length === 0) {
+      return;
+    }
+    this.context = context;
+    const merged: Map<string, PlaylistMemberRow> = new Map<string, PlaylistMemberRow>();
+    if (this.pendingPlaylistMembers !== undefined) {
+      for (const row of this.pendingPlaylistMembers) {
+        merged.set(row.id, row);
+      }
+    }
+    for (const row of rows) {
+      merged.set(row.id, row);
+    }
+    const pending: PlaylistMemberRow[] = [];
+    merged.forEach((row: PlaylistMemberRow) => {
+      pending.push(row);
+    });
+    this.pendingPlaylistMembers = pending;
+    if (this.playlistMemberTimer !== 0) {
+      clearTimeout(this.playlistMemberTimer);
+    }
+    this.playlistMemberTimer = setTimeout(() => {
+      this.playlistMemberTimer = 0;
+      const batch: PlaylistMemberRow[] | undefined = this.pendingPlaylistMembers;
+      this.pendingPlaylistMembers = undefined;
+      if (batch === undefined) {
+        return;
+      }
+      this.applyPlaylistMembers(context, batch).then((changed: boolean) => {
+        if (changed) {
+          this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
+          });
+        }
+      }).catch(() => {
+      });
+    }, SYNC_DEBOUNCE_MS);
+  }
+
+  async uploadPlaylistMembersNow(context: common.UIAbilityContext,
+    rows: PlaylistMemberRow[]): Promise<boolean> {
+    return await this.applyPlaylistMembers(context, rows);
+  }
+
+  private async applyPlaylistMembers(context: common.UIAbilityContext,
+    rows: PlaylistMemberRow[]): Promise<boolean> {
+    const ok: boolean = await this.init(context);
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (!ok || store === undefined) {
+      return false;
+    }
+    if (!this.hasPlaylistMemberTable() && !(await this.ensurePlaylistMemberTable(context))) {
+      return false;
+    }
+    const existing: Map<string, string> = new Map<string, string>();
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('SELECT id,member,updatedAt FROM playlistmembers');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const memberIndex: number = resultSet.getColumnIndex('member');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const id: string = resultSet.getString(idIndex);
+        if (id.length === 0) {
+          continue;
+        }
+        existing.set(id, this.playlistMemberSignature(resultSet.getLong(memberIndex),
+          resultSet.getLong(updatedIndex)));
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `read playlistmembers failed: ${err.code} ${err.message}`);
+      return false;
+    } finally {
+      this.closeResultSet(resultSet);
+    }
+    const toInsert: PlaylistMemberRow[] = [];
+    const toUpdate: PlaylistMemberRow[] = [];
+    for (const row of rows) {
+      if (row.id.length === 0) {
+        continue;
+      }
+      const old: string | undefined = existing.get(row.id);
+      if (old === undefined) {
+        toInsert.push(row);
+      } else if (old !== this.playlistMemberSignature(row.member, row.updatedAt)) {
+        toUpdate.push(row);
+      }
+    }
+    if (toInsert.length === 0 && toUpdate.length === 0) {
+      return false;
+    }
+    try {
+      store.beginTransaction();
+      if (toInsert.length > 0) {
+        const values: relationalStore.ValuesBucket[] = [];
+        for (const row of toInsert) {
+          values.push(this.playlistMemberValues(row));
+        }
+        store.batchInsertSync(TABLE_PLAYLIST_MEMBERS, values);
+      }
+      for (const row of toUpdate) {
+        store.insertSync(TABLE_PLAYLIST_MEMBERS, this.playlistMemberValues(row),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      store.commit();
+      Logger.info('CloudSync',
+        `playlistmembers uploaded inserted=${toInsert.length} updated=${toUpdate.length}`);
+      return true;
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('CloudSync', 'playlistmembers rollback failed');
+      }
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `apply playlistmembers failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  private playlistMemberValues(row: PlaylistMemberRow): relationalStore.ValuesBucket {
+    return {
+      'id': row.id,
+      'playlistId': row.playlistId,
+      'songKey': row.songKey,
+      'member': row.member,
+      'updatedAt': row.updatedAt
+    };
+  }
+
+  private playlistMemberSignature(member: number, updatedAt: number): string {
+    return [member, updatedAt].join('|');
+  }
+
+  async deletePlaylistMembers(context: common.UIAbilityContext, playlistId: string): Promise<void> {
+    if (playlistId.length === 0) {
+      return;
+    }
+    const ok: boolean = await this.init(context);
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (!ok || store === undefined || !this.hasPlaylistMemberTable()) {
+      return;
+    }
+    try {
+      const predicates: relationalStore.RdbPredicates =
+        new relationalStore.RdbPredicates(TABLE_PLAYLIST_MEMBERS);
+      predicates.equalTo('playlistId', playlistId);
+      await store.delete(predicates);
+      this.scheduleSync(context);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `delete playlistmembers failed: ${err.code} ${err.message}`);
+    }
+  }
+
   queueSongMetaUpload(context: common.UIAbilityContext, rows: SongMetaRow[],
     fullUpload: boolean = false): void {
     this.context = context;
@@ -739,8 +1041,9 @@ export class CloudSyncService {
   }
 
   /** 鐢ㄦ埛鍒犻櫎姝屾洸鏃剁Щ闄ゅ搴斾簯绔煶棰戣锛岄伩鍏嶄笅娆″悓姝ユ妸瀹冮噸鏂拌繕鍘熴€?*/
-  async deleteSongFiles(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    if (!this.audioFileSyncEnabled || songKeys.length === 0) {
+  async deleteSongFiles(context: common.UIAbilityContext, songKeys: string[],
+    force: boolean = false): Promise<void> {
+    if ((!this.audioFileSyncEnabled && !force) || songKeys.length === 0) {
       return;
     }
     const ok: boolean = await this.init(context);
@@ -758,6 +1061,28 @@ export class CloudSyncService {
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `delete songfiles rows failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  async deleteSongMetaRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
+    if (songKeys.length === 0) {
+      return;
+    }
+    const ok: boolean = await this.init(context);
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (!ok || store === undefined) {
+      return;
+    }
+    try {
+      const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_META);
+      predicates.in('songKey', songKeys);
+      await store.delete(predicates);
+      Logger.info('CloudSync', `songmeta rows deleted: ${songKeys.length}`);
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `delete songmeta rows failed: ${err.code} ${err.message}`);
     }
   }
 
@@ -920,13 +1245,36 @@ export class CloudSyncService {
     }
     const ok: boolean = await this.init(context);
     const store: relationalStore.RdbStore | undefined = this.store;
-    if (!ok || store === undefined) {
+    if (!ok || store === undefined || !this.hasCoverTable()) {
       return;
     }
     try {
+      const cloudPaths: string[] = [];
+      let resultSet: relationalStore.ResultSet | undefined = undefined;
+      try {
+        resultSet = store.querySqlSync('SELECT songKey,cloudPath FROM songcovers');
+        const keyIndex: number = resultSet.getColumnIndex('songKey');
+        const pathIndex: number = resultSet.getColumnIndex('cloudPath');
+        while (resultSet.goToNextRow()) {
+          if (songKeys.indexOf(resultSet.getString(keyIndex)) >= 0) {
+            cloudPaths.push(resultSet.getString(pathIndex));
+          }
+        }
+      } finally {
+        this.closeResultSet(resultSet);
+      }
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_COVERS);
       predicates.in('songKey', songKeys);
       await store.delete(predicates);
+      for (const cloudPath of cloudPaths) {
+        if (cloudPath.length > 0 && context.cloudFileDir.length > 0) {
+          try {
+            await fileIo.unlink(`${context.cloudFileDir}/${cloudPath}`);
+          } catch (error) {
+            Logger.warn('CloudSync', `delete cover file failed: ${cloudPath}`);
+          }
+        }
+      }
       this.scheduleSync(context);
     } catch (error) {
       const err = error as BusinessError;
@@ -950,7 +1298,7 @@ export class CloudSyncService {
       if (pending === undefined) {
         return;
       }
-      this.applyCoverFiles(context, pending).then((changed: boolean) => {
+      this.applyCoverUploads(context, pending).then((changed: boolean) => {
         if (changed) {
           this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
           });
@@ -960,79 +1308,70 @@ export class CloudSyncService {
     }, SONG_META_DEBOUNCE_MS);
   }
 
-  private async applyCoverFiles(context: common.UIAbilityContext, rows: CoverFileRow[]): Promise<boolean> {
+  private async applyCoverUploads(context: common.UIAbilityContext, rows: CoverFileRow[]): Promise<boolean> {
     const ok: boolean = await this.init(context);
     const store: relationalStore.RdbStore | undefined = this.store;
     if (!ok || store === undefined) {
       return false;
     }
-    const desired: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
-    for (const row of rows) {
-      if (row.songKey.length > 0 && row.cloudPath.length > 0) {
-        desired.set(row.songKey, row);
-      }
-    }
-    if (desired.size === 0) {
+    if (!this.hasCoverTable() && !(await this.ensureCoverTable(context))) {
       return false;
     }
     const existing: Map<string, string> = new Map<string, string>();
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
-      resultSet = store.querySqlSync('SELECT songKey,fileName,sizeBytes,cloudPath FROM songcovers');
+      resultSet = store.querySqlSync('SELECT songKey,cloudPath,sizeBytes,updatedAt FROM songcovers');
       const keyIndex: number = resultSet.getColumnIndex('songKey');
-      const nameIndex: number = resultSet.getColumnIndex('fileName');
+      const pathIndex: number = resultSet.getColumnIndex('cloudPath');
       const sizeIndex: number = resultSet.getColumnIndex('sizeBytes');
-      const cloudIndex: number = resultSet.getColumnIndex('cloudPath');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
       while (resultSet.goToNextRow()) {
         const key: string = resultSet.getString(keyIndex);
         if (key.length === 0) {
           continue;
         }
-        existing.set(key, this.coverFileSignature(resultSet.getString(nameIndex),
-          resultSet.getLong(sizeIndex), resultSet.getString(cloudIndex)));
+        existing.set(key, this.coverFileSignature(resultSet.getString(pathIndex),
+          resultSet.getLong(sizeIndex), resultSet.getLong(updatedIndex)));
       }
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `read songcovers failed: ${err.code} ${err.message}`);
       return false;
     } finally {
-      if (resultSet !== undefined) {
-        try {
-          resultSet.close();
-        } catch (error) {
-          Logger.warn('CloudSync', 'close songcovers result set failed');
-        }
+      this.closeResultSet(resultSet);
+    }
+    const newRows: CoverFileRow[] = [];
+    const updatedRows: CoverFileRow[] = [];
+    for (const row of rows) {
+      if (row.songKey.length === 0 || row.cloudPath.length === 0) {
+        continue;
+      }
+      const old: string | undefined = existing.get(row.songKey);
+      if (old === undefined) {
+        newRows.push(row);
+      } else if (old !== this.coverFileSignature(row.cloudPath, row.sizeBytes, row.updatedAt)) {
+        updatedRows.push(row);
       }
     }
-    const toInsert: CoverFileRow[] = [];
-    const toUpdate: CoverFileRow[] = [];
-    desired.forEach((row: CoverFileRow, key: string) => {
-      const old: string | undefined = existing.get(key);
-      if (old === undefined) {
-        toInsert.push(row);
-      } else if (old !== this.coverFileSignature(row.fileName, row.sizeBytes, row.cloudPath)) {
-        toUpdate.push(row);
-      }
-    });
-    if (toInsert.length === 0 && toUpdate.length === 0) {
+    if (newRows.length === 0 && updatedRows.length === 0) {
       return false;
     }
     try {
       store.beginTransaction();
-      if (toInsert.length > 0) {
-        const valuesList: relationalStore.ValuesBucket[] = [];
-        for (const row of toInsert) {
-          valuesList.push(this.coverFileValues(row));
+      if (newRows.length > 0) {
+        const values: relationalStore.ValuesBucket[] = [];
+        for (const row of newRows) {
+          values.push(this.coverFileValues(row));
         }
-        store.batchInsertSync(TABLE_SONG_COVERS, valuesList);
+        store.batchInsertSync(TABLE_SONG_COVERS, values);
       }
-      for (const row of toUpdate) {
+      for (const row of updatedRows) {
         store.insertSync(TABLE_SONG_COVERS, this.coverFileValues(row),
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
       store.commit();
       Logger.info('CloudSync',
-        `songcovers uploaded inserted=${toInsert.length} updated=${toUpdate.length}`);
+        `songcovers uploaded inserted=${newRows.length} updated=${updatedRows.length}`);
       return true;
     } catch (error) {
       try {
@@ -1050,14 +1389,24 @@ export class CloudSyncService {
     return {
       'songKey': row.songKey,
       'cloudPath': row.cloudPath,
-      'fileName': row.fileName,
       'sizeBytes': row.sizeBytes,
       'updatedAt': row.updatedAt
     };
   }
 
-  private coverFileSignature(fileName: string, sizeBytes: number, cloudPath: string): string {
-    return ['v1', fileName, `${sizeBytes}`, cloudPath].join('\u0001');
+  private coverFileSignature(cloudPath: string, sizeBytes: number, updatedAt: number): string {
+    return ['v1', cloudPath, `${sizeBytes}`, `${updatedAt}`].join('\u0001');
+  }
+
+  private closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
+    if (resultSet === undefined) {
+      return;
+    }
+    try {
+      resultSet.close();
+    } catch (error) {
+      Logger.warn('CloudSync', 'close result set failed');
+    }
   }
 
   private loadOwnedSongKeys(context: common.UIAbilityContext): Set<string> {
@@ -1209,6 +1558,96 @@ export class CloudSyncService {
     return result;
   }
 
+  async queryBlockedStates(): Promise<BlockedState[]> {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    const result: BlockedState[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT songKey,title,artist,album,durationSec,blocked,updatedAt FROM blockedstates');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const titleIndex: number = resultSet.getColumnIndex('title');
+      const artistIndex: number = resultSet.getColumnIndex('artist');
+      const albumIndex: number = resultSet.getColumnIndex('album');
+      const durationIndex: number = resultSet.getColumnIndex('durationSec');
+      const blockedIndex: number = resultSet.getColumnIndex('blocked');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const state: BlockedState = new BlockedState();
+        state.songKey = resultSet.getString(keyIndex);
+        if (state.songKey.length === 0) {
+          continue;
+        }
+        state.title = resultSet.getString(titleIndex);
+        state.artist = resultSet.getString(artistIndex);
+        state.album = resultSet.getString(albumIndex);
+        state.durationSec = resultSet.getLong(durationIndex);
+        state.blocked = resultSet.getLong(blockedIndex) === 1;
+        state.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(state);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query blockedstates failed: ${err.code} ${err.message}`);
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close blockedstates query failed');
+        }
+      }
+    }
+    return result;
+  }
+
+  async upsertBlockedStates(context: common.UIAbilityContext, states: BlockedState[]): Promise<void> {
+    if (states.length === 0) {
+      return;
+    }
+    const ok: boolean = await this.init(context);
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (!ok || store === undefined) {
+      return;
+    }
+    if (!this.hasBlockedStateTable() && !(await this.ensureBlockedStateTable(context))) {
+      return;
+    }
+    try {
+      store.beginTransaction();
+      for (const state of states) {
+        if (state.songKey.length === 0) {
+          continue;
+        }
+        const values: relationalStore.ValuesBucket = {
+          'songKey': state.songKey,
+          'title': state.title,
+          'artist': state.artist,
+          'album': state.album,
+          'durationSec': state.durationSec,
+          'blocked': state.blocked ? 1 : 0,
+          'updatedAt': state.updatedAt
+        };
+        store.insertSync(TABLE_BLOCKED_STATES, values,
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      store.commit();
+      Logger.info('CloudSync', `blockedstates upserted: ${states.length}`);
+      await this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST);
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('CloudSync', 'blockedstates rollback failed');
+      }
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `upsert blockedstates failed: ${err.code} ${err.message}`);
+    }
+  }
+
   async queryCoverFiles(): Promise<CoverFileRow[]> {
     const store: relationalStore.RdbStore | undefined = this.store;
     const result: CoverFileRow[] = [];
@@ -1217,10 +1656,9 @@ export class CloudSyncService {
     }
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
-      resultSet = store.querySqlSync('SELECT songKey,cloudPath,fileName,sizeBytes,updatedAt FROM songcovers');
+      resultSet = store.querySqlSync('SELECT songKey,cloudPath,sizeBytes,updatedAt FROM songcovers');
       const keyIndex: number = resultSet.getColumnIndex('songKey');
       const cloudIndex: number = resultSet.getColumnIndex('cloudPath');
-      const nameIndex: number = resultSet.getColumnIndex('fileName');
       const sizeIndex: number = resultSet.getColumnIndex('sizeBytes');
       const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
       while (resultSet.goToNextRow()) {
@@ -1230,7 +1668,6 @@ export class CloudSyncService {
           continue;
         }
         row.cloudPath = resultSet.getString(cloudIndex);
-        row.fileName = resultSet.getString(nameIndex);
         row.sizeBytes = resultSet.getLong(sizeIndex);
         row.updatedAt = resultSet.getLong(updatedIndex);
         result.push(row);
@@ -1239,16 +1676,11 @@ export class CloudSyncService {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query songcovers failed: ${err.code} ${err.message}`);
     } finally {
-      if (resultSet !== undefined) {
-        try {
-          resultSet.close();
-        } catch (error) {
-          Logger.warn('CloudSync', 'close songcovers query failed');
-        }
-      }
+      this.closeResultSet(resultSet);
     }
     return result;
   }
+
   async querySongMeta(): Promise<SongMetaRow[]> {
     const store: relationalStore.RdbStore | undefined = this.store;
     const result: SongMetaRow[] = [];

@@ -14,6 +14,7 @@ export struct SongActionSheet {
   @Prop title: string = '';
   @Prop artist: string = '';
   @Prop lyricsMenu: boolean = false;
+  @Prop cloudOnly: boolean = false;
   @Prop lyricsSourceLoading: string = '';
   /** 歌词来源版本：父组件变化时刷新来源勾选/高亮。 */
   @Prop @Watch('onLyricsSourceInputChanged') lyricsSourceVersion: number = 0;
@@ -171,15 +172,17 @@ export struct SongActionSheet {
         this.ActionRow('playlist', $r('app.string.add_to_playlist'), false, true, () => {
           this.onAddToPlaylist();
         })
-        this.ActionRow('lyrics', $r('app.string.lyrics_menu'), false, true, () => {
-          this.onOpenLyricsMenu();
-        })
-        this.ActionRow('share', $r('app.string.share_song'), false, false, () => {
-          this.onShare();
-        })
-        this.ActionRow('save', $r('app.string.save_as'), false, false, () => {
-          this.onSaveAs();
-        })
+        if (!this.cloudOnly) {
+          this.ActionRow('lyrics', $r('app.string.lyrics_menu'), false, true, () => {
+            this.onOpenLyricsMenu();
+          })
+          this.ActionRow('share', $r('app.string.share_song'), false, false, () => {
+            this.onShare();
+          })
+          this.ActionRow('save', $r('app.string.save_as'), false, false, () => {
+            this.onSaveAs();
+          })
+        }
         this.ActionRow('info', $r('app.string.song_info'), false, true, () => {
           this.onOpenInfo();
         })

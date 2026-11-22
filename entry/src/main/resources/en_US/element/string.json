@@ -636,9 +636,17 @@
                        "name":  "delete_song_title",
                        "value":  "Delete song"
                    },
+                   {
+                       "name":  "delete_local_only",
+                       "value":  "Delete local only"
+                   },
+                   {
+                       "name":  "delete_local_only_unavailable",
+                       "value":  "Some selected songs are local only and have no cloud copy, so local-only deletion is unavailable."
+                   },
                     {
                         "name":  "delete_song_message_one",
-                        "value":  "This removes the local file from your library. This can't be undone."
+                        "value":  "Local-only deletion keeps the song in the cloud; deleting from the cloud cannot be undone."
                     },
                    {
                        "name":  "delete_playlists_title",
@@ -869,7 +877,39 @@
                        "value":  "Online cover"
                    },
                    {
-                       "name":  "format_sample_rate",
+                       "name":  "source_cloud_sync",
+                       "value":  "Cloud sync"
+                   },
+                   {
+                       "name":  "source_filter",
+                        "value":  "Source"
+                    },
+                    {
+                        "name":  "source_all",
+                        "value":  "All"
+                    },
+                    {
+                        "name":  "source_local",
+                        "value":  "Local"
+                    },
+                    {
+                        "name":  "source_cloud",
+                        "value":  "Cloud"
+                    },
+                    {
+                        "name":  "source_filter_empty",
+                        "value":  "No songs in this source"
+                    },
+                    {
+                        "name":  "source_show_all",
+                        "value":  "Show all"
+                    },
+                    {
+                        "name":  "source_filter_changed",
+                        "value":  "Source: %s"
+                    },
+                    {
+                        "name":  "format_sample_rate",
                        "value":  "%s kHz (%d Hz)"
                    },
                    {

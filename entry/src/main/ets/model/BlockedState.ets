@@ -7,7 +7,7 @@ export class BlockedState {
   title: string = '';
   artist: string = '';
   album: string = '';
-  durationMs: number = 0;
+  durationSec: number = 0;
   blocked: boolean = false;
   updatedAt: number = 0;
 }

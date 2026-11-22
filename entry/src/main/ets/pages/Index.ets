@@ -37,7 +37,9 @@ import { SongInfoSheet } from '../components/SongInfoSheet';
 import { I18n } from '../common/I18n';
 import { ArrayDataSource } from '../common/ArrayDataSource';
 import { DebugBadge } from '../components/DebugBadge';
-import { DEFAULT_TAB_ORDER, LibraryView, SheetKind, SongGroup, VIEW_TABS } from './index/LibraryTypes';
+import {
+  DEFAULT_TAB_ORDER, LibraryView, SheetKind, SongGroup, SongSourceFilter, sourceFilterLabelKey, VIEW_TABS
+} from './index/LibraryTypes';
 import { MiniPlayer } from '../components/library/MiniPlayer';
 import { ManageBar } from '../components/library/ManageBar';
 import { AddPlaylistTile } from '../components/library/AddPlaylistTile';
@@ -57,7 +59,7 @@ import {
   COMPACT_SHEET_TOP_RESERVE, DOCK_REVEAL_LIFT, GRID_CARD_MIN_WIDTH, GRID_CARD_MIN_WIDTH_NARROW, GRID_GAP,
   GRID_MAX_COLUMNS, GRID_MIN_AVAILABLE_WIDTH, GRID_ROW_GAP, INDEX_BAR_RESERVED_WIDTH, INDEX_JUMP_THROTTLE_MS,
   INDEX_MIN_GROUPS, LANDSCAPE_QUERY, LIBRARY_TAB_ORDER_KEY, LIST_BOTTOM_PADDING, LIST_ROWS_LAYOUT_KEY,
-  MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH,
+  MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY,
   QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE, TRANSITION_OFFSET_Y, WIDE_QUERY
 } from './index/LibraryConstants';
 import {
@@ -134,6 +136,8 @@ struct Index {
   @State private activeSheet: SheetKind = SheetKind.NONE;
 
   @State @Watch('onListInputChanged') private viewMode: number = LibraryView.SONGS;
+  /** 全局来源筛选；持久化，非法值启动时归一到 ALL。 */
+  @State @Watch('onSourceFilterChanged') private sourceFilter: number = SongSourceFilter.ALL;
   /** 系统语言变化版本号：驱动文案、分组与列表 key 刷新。 */
   @StorageProp('languageVersion') @Watch('onListInputChanged') private languageVersion: number = 0;
   /** 接续成功后请求打开播放页：值为时间戳，用于区分多次接续。 */
@@ -244,6 +248,8 @@ struct Index {
     this.vm.init(host);
     // 卡片冷启动可能在无 UI 时先完成 init，这里把音频回调重新绑定到 @State 代理
     this.vm.attachUI(this.getUIContext());
+    this.sourceFilter = this.normalizeSourceFilter(
+      CacheService.getInstance().getNumber(SOURCE_FILTER_KEY, SongSourceFilter.ALL));
     this.onListInputChanged();
     this.listRowsLayout = CacheService.getInstance().getBoolean(LIST_ROWS_LAYOUT_KEY, true);
     this.tabOrder = this.loadTabOrder();
@@ -542,6 +548,28 @@ struct Index {
     return this.hasCurrent() && this.vm.songs[this.vm.currentIndex].id === song.id;
   }
 
+  /** 无真实当前歌曲时，默认展示当前排序下的第一首可见歌曲。 */
+  private defaultDisplaySong(): Song | undefined {
+    if (this.hasCurrent()) {
+      return this.vm.songs[this.vm.currentIndex];
+    }
+    const visible: Song[] = this.vm.visibleSongs();
+    return visible.length > 0 ? visible[0] : undefined;
+  }
+
+  private backgroundSongId(): string {
+    const song: Song | undefined = this.defaultDisplaySong();
+    return song !== undefined ? song.id : '';
+  }
+
+  private isDefaultHighlightSong(song: Song): boolean {
+    if (this.hasCurrent()) {
+      return false;
+    }
+    const display: Song | undefined = this.defaultDisplaySong();
+    return display !== undefined && display.id === song.id;
+  }
+
   // ---------------- 搜索 / 分组 ----------------
 
   private isSearching(): boolean {
@@ -551,14 +579,14 @@ struct Index {
   /** 列表缓存键：只有影响筛选/分组/封面的状态变化时才重算。 */
   private listCacheKey(mode: number = this.viewMode): string {
     return `${this.languageVersion}|${this.vm.libraryVersion}|` +
-      `${this.vm.songs.length}|${this.searchText}|${mode}|` +
+      `${this.vm.songs.length}|${this.searchText}|${mode}|${this.sourceFilter}|` +
       `${this.vm.sortMode}|${this.vm.sortAscending}|` +
       `${this.vm.blockedIds.join(',')}|${this.vm.coverVersion}|${this.vm.statsVersion}`;
   }
 
   private sourceDataKey(mode: number): string {
     return `${this.languageVersion}|${this.vm.libraryVersion}|` +
-      `${this.vm.songs.length}|${this.searchText}|${mode}|` +
+      `${this.vm.songs.length}|${this.searchText}|${mode}|${this.sourceFilter}|` +
       `${this.vm.sortMode}|${this.vm.sortAscending}|${this.vm.statsVersion}|${this.vm.blockedIds.join(',')}`;
   }
 
@@ -575,8 +603,9 @@ struct Index {
   private currentUiKey(): string {
     const favorite: Playlist | undefined = this.vm.getPlaylist(FAVORITE_PLAYLIST_ID);
     const favoriteCount: number = favorite !== undefined ? favorite.songIds.length : 0;
-    return `${this.viewMode}|${this.vm.currentIndex}|${this.currentSongId()}|${favoriteCount}|` +
-      `${this.vm.coverVersion}|${this.vm.statsVersion}|${this.manageMode}|${this.selectedIds.join(',')}`;
+    return `${this.viewMode}|${this.vm.currentIndex}|${this.currentSongId()}|${this.backgroundSongId()}|` +
+      `${favoriteCount}|${this.vm.coverVersion}|${this.vm.statsVersion}|${this.manageMode}|` +
+      `${this.selectedIds.join(',')}`;
   }
 
   private syncSources(): void {
@@ -617,6 +646,49 @@ struct Index {
   private onListInputChanged(): void {
     this.syncSources();
     this.syncVisibleItemStates();
+  }
+
+  private normalizeSourceFilter(value: number): number {
+    if (value === SongSourceFilter.LOCAL || value === SongSourceFilter.CLOUD) {
+      return value;
+    }
+    return SongSourceFilter.ALL;
+  }
+
+  /** 来源变化：持久化并让所有列表缓存失效后重建当前页。 */
+  private onSourceFilterChanged(): void {
+    CacheService.getInstance().putNumber(SOURCE_FILTER_KEY, this.sourceFilter);
+    this.invalidateBlockedListCaches();
+    this.onListInputChanged();
+  }
+
+  /** 单击来源入口：全部 → 本地 → 云端 → 全部。 */
+  private cycleSourceFilter(): void {
+    let next: number = SongSourceFilter.ALL;
+    if (this.sourceFilter === SongSourceFilter.ALL) {
+      next = SongSourceFilter.LOCAL;
+    } else if (this.sourceFilter === SongSourceFilter.LOCAL) {
+      next = SongSourceFilter.CLOUD;
+    }
+    this.sourceFilter = next;
+    this.toast(I18n.t('source_filter_changed', I18n.t(sourceFilterLabelKey(next))), TOAST_SHORT_MS);
+  }
+
+  private matchesSource(song: Song): boolean {
+    if (this.sourceFilter === SongSourceFilter.LOCAL) {
+      return !song.cloudOnly;
+    }
+    if (this.sourceFilter === SongSourceFilter.CLOUD) {
+      return song.cloudOnly;
+    }
+    return true;
+  }
+
+  private applySourceFilter(songs: Song[]): Song[] {
+    if (this.sourceFilter === SongSourceFilter.ALL) {
+      return songs;
+    }
+    return songs.filter((song: Song) => this.matchesSource(song));
   }
 
   /** 屏蔽名单变化后，歌曲、分组、二级页的缓存和 key 必须全部失效。 */
@@ -687,14 +759,16 @@ struct Index {
     if (key === this.cachedSongsKey[mode]) {
       return this.cachedSongs[mode];
     }
-    const result: Song[] = this.computeFilteredSongs();
+    const result: Song[] = this.computeFilteredSongs(mode);
     this.cachedSongs[mode] = result;
     this.cachedSongsKey[mode] = key;
     return result;
   }
 
-  private computeFilteredSongs(): Song[] {
-    return filterSongs(this.vm.songs, this.searchText, this.vm.blockedIds);
+  private computeFilteredSongs(mode: number): Song[] {
+    const base: Song[] = filterSongs(this.vm.songs, this.searchText, this.vm.blockedIds);
+    // 根分类不按来源过滤，避免文件夹/歌手/专辑因筛选整体消失。
+    return mode === LibraryView.SONGS ? this.applySourceFilter(base) : base;
   }
 
   private buildGroups(mode: number = this.viewMode): SongGroup[] {
@@ -1355,7 +1429,7 @@ struct Index {
     return this.viewMode === LibraryView.PLAYLISTS && !this.isPlaylistDetail();
   }
 
-  private detailSongs(): Song[] {
+  private detailSongs(applySource: boolean = true): Song[] {
     let songs: Song[] = [];
     if (this.isPlaylistDetail()) {
       songs = this.vm.playlistSongs(this.selectedPlaylistId);
@@ -1365,6 +1439,9 @@ struct Index {
     } else {
       const group: SongGroup | undefined = this.currentGroup();
       songs = group !== undefined ? group.songs : [];
+    }
+    if (applySource) {
+      songs = this.applySourceFilter(songs);
     }
     const mode: number = this.detailSortModes[this.viewMode];
     if (mode >= 0) {
@@ -2256,7 +2333,7 @@ struct Index {
   @Builder
   RootContent() {
     Stack() {
-      Background({ vm: this.vm, songId: this.currentSongId(), coverVersion: this.vm.coverVersion })
+      Background({ vm: this.vm, songId: this.backgroundSongId(), coverVersion: this.vm.coverVersion })
 
       // 根层原点标记：封面实测坐标是窗口坐标，需要换算成根层坐标后再定位共享封面
       Column()
@@ -2791,6 +2868,7 @@ struct Index {
             lyricsMenu: this.songActionsLyricsMenu,
             lyricsSourceLoading: this.lyricsSourceLoading,
             lyricsSourceVersion: this.vm.lyricsSourceVersion,
+            cloudOnly: this.actionSong !== undefined ? this.actionSong.cloudOnly : false,
             onClose: () => {
               this.activeSheet = SheetKind.NONE;
             },
@@ -2846,6 +2924,7 @@ struct Index {
           lyricsMenu: this.songActionsLyricsMenu,
           lyricsSourceLoading: this.lyricsSourceLoading,
           lyricsSourceVersion: this.vm.lyricsSourceVersion,
+          cloudOnly: this.actionSong !== undefined ? this.actionSong.cloudOnly : false,
           onClose: () => {
             this.activeSheet = SheetKind.NONE;
           },
@@ -2922,6 +3001,7 @@ struct Index {
       initialDurationMs: this.infoSong.durationMs,
       initialFileSize: this.infoSong.size,
       playCount: this.vm.playCount(this.infoSong.id),
+      cloudOnly: this.infoSong.cloudOnly,
       sourceVersion: this.vm.lyricsSourceVersion,
       coverVersion: this.vm.coverVersion,
       libraryVersion: this.vm.libraryVersion,
@@ -3140,6 +3220,10 @@ struct Index {
         PlayAllHeader({
           count: this.filteredSongs(mode).length,
           showSort: true,
+          sourceFilter: this.sourceFilter,
+          onSource: () => {
+            this.cycleSourceFilter();
+          },
           onPlayAll: () => {
             const songs: Song[] = this.filteredSongs(mode);
             if (songs.length > 0) {
@@ -3212,6 +3296,17 @@ struct Index {
                 this.searchText = '';
               }
             })
+          } else if (this.sourceFilter !== SongSourceFilter.ALL && this.vm.visibleSongs().length > 0) {
+            EmptyStateView({
+              iconName: 'cloud',
+              title: I18n.t('source_filter_empty'),
+              actionLabel: I18n.t('source_show_all'),
+              actionIcon: 'refresh',
+              compact: true,
+              onAction: () => {
+                this.sourceFilter = SongSourceFilter.ALL;
+              }
+            })
           } else {
             EmptyStateView({
               iconName: 'block',
@@ -3245,7 +3340,8 @@ struct Index {
       album: song.album,
       coverPath: song.coverPath,
       coverVersion: this.vm.coverVersion,
-      isCurrent: this.hasCurrent() && this.vm.songs[this.vm.currentIndex].id === song.id,
+      isCurrent: this.isCurrentSong(song),
+      highlighted: this.isDefaultHighlightSong(song),
       selectable: this.manageMode,
       isFavorite: this.vm.isFavorite(song.id),
       showActions: true,
@@ -3283,6 +3379,7 @@ struct Index {
       coverVersion: this.vm.coverVersion,
       coverSize: detailMode ? this.detailGridCardWidth() : this.gridCardWidth(),
       isCurrent: this.isCurrentSong(song),
+      highlighted: this.isDefaultHighlightSong(song),
       selectable: this.manageMode,
       selected: this.isSelected(song.id),
       isFavorite: this.vm.isFavorite(song.id),
@@ -3644,6 +3741,10 @@ struct Index {
         PlayAllHeader({
           count: this.detailSongs().length,
           showSort: true,
+          sourceFilter: this.sourceFilter,
+          onSource: () => {
+            this.cycleSourceFilter();
+          },
           onPlayAll: () => {
             this.playDetailAll();
           },
@@ -3657,19 +3758,44 @@ struct Index {
       }
 
       if (this.detailSongs().length === 0) {
-        if (this.isPlaylistDetail()) {
+        if (this.isSearching()) {
+          if (this.isPlaylistDetail()) {
+            EmptyStateView({
+              iconName: 'search',
+              title: I18n.t('no_matching_song_title'),
+              actionLabel: I18n.t('clear_search'),
+              compact: true,
+              onAction: () => {
+                this.searchText = '';
+              }
+            })
+          } else {
+            EmptyStateView({
+              iconName: 'music',
+              title: I18n.t('no_songs_title'),
+              compact: true
+            })
+          }
+        } else if (this.sourceFilter !== SongSourceFilter.ALL && this.detailSongs(false).length > 0) {
           EmptyStateView({
-            iconName: this.isSearching() ? 'search' : 'playlist',
-            title: this.isSearching() ? I18n.t('no_matching_song_title') : I18n.t('playlist_empty_title'),
-            actionLabel: this.isSearching() ? I18n.t('clear_search') : I18n.t('add_songs'),
-            actionIcon: this.isSearching() ? '' : 'plus',
+            iconName: 'cloud',
+            title: I18n.t('source_filter_empty'),
+            actionLabel: I18n.t('source_show_all'),
+            actionIcon: 'refresh',
             compact: true,
             onAction: () => {
-              if (this.isSearching()) {
-                this.searchText = '';
-              } else {
-                this.openSongPicker();
-              }
+              this.sourceFilter = SongSourceFilter.ALL;
+            }
+          })
+        } else if (this.isPlaylistDetail()) {
+          EmptyStateView({
+            iconName: 'playlist',
+            title: I18n.t('playlist_empty_title'),
+            actionLabel: I18n.t('add_songs'),
+            actionIcon: 'plus',
+            compact: true,
+            onAction: () => {
+              this.openSongPicker();
             }
           })
         } else {
@@ -3792,24 +3918,30 @@ struct Index {
     this.activeSheet = SheetKind.SONG_ACTIONS;
   }
 
-  private actionSongNext(): void {
+  private async actionSongNext(): Promise<void> {
     const song: Song | undefined = this.actionSong;
     if (song === undefined) {
       return;
     }
-    this.vm.playNextInQueue(song.id);
     this.activeSheet = SheetKind.NONE;
+    if (song.cloudOnly && !(await this.vm.ensureCloudSongDownloaded(song.id))) {
+      return;
+    }
+    this.vm.playNextInQueue(song.id);
     this.toast(I18n.t('set_play_next'), TOAST_SHORT_MS);
   }
 
-  private actionSongQueue(): void {
+  private async actionSongQueue(): Promise<void> {
     const song: Song | undefined = this.actionSong;
     if (song === undefined) {
+      return;
+    }
+    this.activeSheet = SheetKind.NONE;
+    if (song.cloudOnly && !(await this.vm.ensureCloudSongDownloaded(song.id))) {
       return;
     }
     const already: boolean = this.vm.isInPlayQueue(song.id);
     const added: boolean = this.vm.addToQueueEnd(song.id);
-    this.activeSheet = SheetKind.NONE;
     if (!added) {
       this.toast(I18n.t('added_to_queue'), TOAST_SHORT_MS);
       return;
@@ -4126,29 +4258,48 @@ struct Index {
     this.selectedIds = this.selectableIds();
   }
 
-  private confirmDelete(ids: string[]): void {
+  private async confirmDelete(ids: string[]): Promise<void> {
     if (ids.length === 0) {
       return;
     }
     const count: number = ids.length;
-    this.getUIContext().showAlertDialog({
-      title: I18n.t('delete_song_title'),
-      message: count === 1
-        ? I18n.t('delete_song_message_one')
-        : I18n.plural('delete_song_message_many', count),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('delete'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.performDelete(ids);
-        }
+    const allCloud: boolean = await this.vm.canMakeSongsLocalOnly(ids);
+    let message: string = count === 1
+      ? I18n.t('delete_song_message_one')
+      : I18n.plural('delete_song_message_many', count);
+    if (!allCloud) {
+      message += `\n${I18n.t('delete_local_only_unavailable')}`;
+    }
+    try {
+      const result = await this.getUIContext().getPromptAction().showDialog({
+        title: I18n.t('delete_song_title'),
+        message: message,
+        buttons: allCloud
+          ? [
+            { text: I18n.t('cancel'), color: Theme.TEXT_2 },
+            { text: I18n.t('delete_local_only'), color: Theme.TEXT_1 },
+            { text: I18n.t('delete'), color: Theme.DANGER }
+          ]
+          : [
+            { text: I18n.t('cancel'), color: Theme.TEXT_2 },
+            { text: I18n.t('delete'), color: Theme.DANGER }
+          ]
+      });
+      if (allCloud && result.index === 1) {
+        this.performLocalOnlyDelete(ids);
+      } else if ((allCloud && result.index === 2) || (!allCloud && result.index === 1)) {
+        this.performDelete(ids);
       }
+    } catch (err) {
+    }
+  }
+
+  private performLocalOnlyDelete(ids: string[]): void {
+    this.selectedIds = [];
+    this.manageMode = false;
+    this.vm.makeSongsCloudOnly(ids).then(() => {
+      this.ensureGroupDetailValid();
+    }).catch(() => {
     });
   }
 

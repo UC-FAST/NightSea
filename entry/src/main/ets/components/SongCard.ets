@@ -9,7 +9,6 @@ const OVERLAY_ICON_SIZE: number = 18;
 const ACTION_ICON_SIZE: number = 20;
 const ACTION_SIZE: number = 28;
 const CURRENT_BADGE_SIZE: number = 24;
-const CURRENT_ICON_SIZE: number = 13;
 const OVERLAY_MARGIN: number = 8;
 const TITLE_GAP: number = 8;
 const SUBTITLE_GAP: number = 2;
@@ -26,14 +25,13 @@ export struct SongCard {
   @Prop coverVersion: number = 0;
   @Prop coverSize: number = 160;
   @Prop isCurrent: boolean = false;
+  @Prop highlighted: boolean = false;
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = false;
   @Prop cloudOnly: boolean = false;
-  @Prop @Watch('onDownloadingChanged') downloading: boolean = false;
-  @State private downloadRingAngle: number = 0;
-  private downloadRingTimer: number = -1;
+  @Prop downloading: boolean = false;
 
   onTap: () => void = () => {
   };
@@ -47,42 +45,12 @@ export struct SongCard {
   @State private pressed: boolean = false;
   @State private longPressed: boolean = false;
 
-  aboutToAppear(): void {
-    this.onDownloadingChanged();
-  }
-
-  aboutToDisappear(): void {
-    this.stopDownloadRing();
-  }
-
-  onDownloadingChanged(): void {
-    if (this.downloading) {
-      this.startDownloadRing();
-    } else {
-      this.stopDownloadRing();
-    }
-  }
-
-  private startDownloadRing(): void {
-    if (this.downloadRingTimer !== -1) {
-      return;
-    }
-    this.downloadRingAngle = 0;
-    this.downloadRingTimer = setInterval(() => {
-      this.downloadRingAngle = (this.downloadRingAngle + 6) % 360;
-    }, 16);
-  }
-
-  private stopDownloadRing(): void {
-    if (this.downloadRingTimer !== -1) {
-      clearInterval(this.downloadRingTimer);
-      this.downloadRingTimer = -1;
-    }
-    this.downloadRingAngle = 0;
-  }
-
   private highlightCurrent(): boolean {
     return this.isCurrent && !this.selectable;
+  }
+
+  private isTextHighlighted(): boolean {
+    return this.highlightCurrent() || this.highlighted;
   }
 
   private subtitle(): string {
@@ -111,13 +79,11 @@ export struct SongCard {
   @Builder
   CurrentBadge() {
     Row() {
-      Icon({ name: 'play', iconSize: CURRENT_ICON_SIZE, color: Theme.ON_ACCENT, strokeWidth: 2 })
+      Icon({ name: 'play', iconSize: CURRENT_BADGE_SIZE, color: Theme.ACCENT, strokeWidth: 2 })
     }
     .width(CURRENT_BADGE_SIZE)
     .height(CURRENT_BADGE_SIZE)
     .justifyContent(FlexAlign.Center)
-    .borderRadius(CURRENT_BADGE_SIZE / 2)
-    .backgroundColor(Theme.ACCENT)
     .position({ x: OVERLAY_MARGIN, y: this.coverSize - CURRENT_BADGE_SIZE - OVERLAY_MARGIN })
     .hitTestBehavior(HitTestMode.None)
     .accessibilityLevel('no')
@@ -183,15 +149,16 @@ export struct SongCard {
             .hitTestBehavior(HitTestMode.None)
             .accessibilityLevel('no')
 
-          Progress({ value: 25, total: 100, type: ProgressType.Ring })
-            .width(this.coverSize)
-            .height(this.coverSize)
-            .color(Theme.ACCENT)
-            .backgroundColor(Theme.TRACK_UNPLAYED)
-            .style({ strokeWidth: 2, enableSmoothEffect: true })
-            .rotate({ angle: this.downloadRingAngle })
-            .hitTestBehavior(HitTestMode.None)
-            .accessibilityLevel('no')
+          Stack({ alignContent: Alignment.Center }) {
+            LoadingProgress()
+              .width(32)
+              .height(32)
+              .color(Theme.ON_ACCENT)
+          }
+          .width(this.coverSize)
+          .height(this.coverSize)
+          .hitTestBehavior(HitTestMode.None)
+          .accessibilityLevel('no')
         }
 
         if (this.selectable) {
@@ -215,8 +182,8 @@ export struct SongCard {
         Text(I18n.displaySongTitle(this.title))
           .layoutWeight(1)
           .fontSize(Theme.F_LIST_TITLE)
-          .fontWeight(this.highlightCurrent() ? FontWeight.Medium : FontWeight.Regular)
-          .fontColor(this.highlightCurrent() ? Theme.ACCENT : Theme.TEXT_1)
+          .fontWeight(this.isTextHighlighted() ? FontWeight.Medium : FontWeight.Regular)
+          .fontColor(this.isTextHighlighted() ? Theme.ACCENT : Theme.TEXT_1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
@@ -227,7 +194,7 @@ export struct SongCard {
         Text(this.subtitle())
           .layoutWeight(1)
           .fontSize(Theme.F_SECONDARY)
-          .fontColor(this.highlightCurrent() ? Theme.ACCENT : Theme.TEXT_3)
+          .fontColor(this.isTextHighlighted() ? Theme.ACCENT : Theme.TEXT_3)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 

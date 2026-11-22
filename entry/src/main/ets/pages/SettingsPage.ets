@@ -44,7 +44,6 @@ const SETTINGS_SHEET_HEADER_GAP: number = 12;
 const SETTINGS_SECTION_STACK_GAP: number = 10;
 const SETTINGS_BLOCK_LIST_GAP: number = 4;
 const ACCOUNT_AVATAR_SIZE: number = 40;
-const ACCOUNT_AVATAR_ICON_SIZE: number = 22;
 const ACCOUNT_TEXT_GAP: number = 12;
 
 @Component
@@ -614,7 +613,7 @@ export struct SettingsPage {
 
         GlassCard() {
           Row() {
-            this.SettingGlyph('music')
+            this.SettingGlyph('average_pace')
             Text($r('app.string.volume_balance'))
               .fontSize(Theme.F_LIST_TITLE)
               .fontColor(Theme.TEXT_1)
@@ -772,7 +771,7 @@ export struct SettingsPage {
         .alt($r('app.media.startIcon'))
     } else {
       Stack() {
-        Icon({ name: 'person', iconSize: ACCOUNT_AVATAR_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
+        Icon({ name: 'person', iconSize: ACCOUNT_AVATAR_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
       }
       .width(ACCOUNT_AVATAR_SIZE)
       .height(ACCOUNT_AVATAR_SIZE)

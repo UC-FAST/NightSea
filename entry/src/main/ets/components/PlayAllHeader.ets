@@ -2,6 +2,7 @@ import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { PlayCircle } from './PlayCircle';
 import { TapButton } from './TapButton';
+import { sourceFilterIconName } from '../pages/index/LibraryTypes';
 
 const PLAY_ALL_TITLE_SIZE: number = 18;
 const ACTION_VISUAL_SIZE: number = 36;
@@ -14,7 +15,11 @@ const HEADER_VERTICAL_MARGIN: number = 12;
 export struct PlayAllHeader {
   @Prop count: number = 0;
   @Prop showSort: boolean = false;
+  @Prop showSource: boolean = true;
+  @Prop sourceFilter: number = 0;
   onPlayAll: () => void = () => {
+  };
+  onSource: () => void = () => {
   };
   onSort: () => void = () => {
   };
@@ -46,6 +51,21 @@ export struct PlayAllHeader {
       .onClick(() => {
         this.onPlayAll();
       })
+
+      if (this.showSource) {
+        TapButton({
+          iconName: sourceFilterIconName(this.sourceFilter),
+          hitSize: Theme.HIT_SIZE,
+          visualSize: ACTION_VISUAL_SIZE,
+          bg: Theme.WHITE_05,
+          iconSize: ACTION_ICON_SIZE,
+          color: Theme.TEXT_2,
+          accessibilityLabel: I18n.t('source_filter'),
+          onTap: () => {
+            this.onSource();
+          }
+        })
+      }
 
       if (this.showSort) {
         TapButton({
