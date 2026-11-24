@@ -618,7 +618,7 @@ export class CacheService {
       const err = error as BusinessError;
       this.songsLoadFailed = true;
       Logger.warn('Cache', `RDB loadSongs failed: ${err.code} ${err.message}`);
-      return [];
+      return this.loadSongsFromPrefs();
     } finally {
       this.closeResultSet(resultSet);
     }
@@ -634,6 +634,7 @@ export class CacheService {
       this.saveSongsToPrefs(songs);
       return;
     }
+    const startedAt: number = Date.now();
     try {
       store.beginTransaction();
       store.executeSync('DELETE FROM songs');
@@ -666,7 +667,7 @@ export class CacheService {
         store.batchInsertSync('songs', rows);
       }
       store.commit();
-      Logger.info('Cache', `RDB saveSongs: ${songs.length}`);
+      Logger.info('Cache', `RDB saveSongs: ${songs.length} rows in ${Date.now() - startedAt}ms`);
       this.notifySongsChanged();
     } catch (error) {
       this.safeRollback(store);
@@ -2098,6 +2099,40 @@ export class CacheService {
     this.removeFile(song.filePath);
   }
 
+  /** 删除 files/cloud_library 下按歌曲 id 保存的下载副本。 */
+  removeCloudLibraryAudioCopy(context: common.UIAbilityContext, songId: string,
+    fileName: string): boolean {
+    const extension: string = this.extensionOf(fileName);
+    if (songId.length === 0 || extension.length === 0) {
+      return false;
+    }
+    const target: string = `${context.filesDir}/cloud_library/${songId}.${extension}`;
+    if (!this.fileExists(target)) {
+      return false;
+    }
+    this.removeFile(target);
+    return !this.fileExists(target);
+  }
+
+  /** 清理旧 cacheDir/cloud_audio 临时副本；系统云目录文件由 removeCloudFile 负责。 */
+  removeLegacyCloudAudioCopy(context: common.UIAbilityContext, song: Song): boolean {
+    const key: string = SongKey.of(song);
+    if (key.length === 0 || context.cloudFileDir.length > 0) {
+      return false;
+    }
+    const extension: string = this.extensionOf(song.filePath.length > 0
+      ? song.filePath : song.cloudPath);
+    if (extension.length === 0) {
+      return false;
+    }
+    const target: string = `${context.cacheDir}/cloud_audio/${CacheService.hash(key)}.${extension}`;
+    if (!this.fileExists(target)) {
+      return false;
+    }
+    this.removeFile(target);
+    return !this.fileExists(target);
+  }
+
   /** 删除 cloudFileDir 下指定相对路径的云文件。 */
   removeCloudFile(context: common.UIAbilityContext, cloudPath: string): void {
     if (cloudPath.length === 0 || context.cloudFileDir.length === 0) {
@@ -2610,9 +2645,16 @@ export class CacheService {
   private async buildSongFromPath(sourcePath: string, id: string, folderName: string,
     sourceFolder: string, copyToSandbox: boolean, overwrite: boolean,
     addedAt: number, previous: Song | undefined): Promise<Song | undefined> {
+    const totalStartedAt: number = Date.now();
+    let copyMs: number = 0;
+    let statMs: number = 0;
+    let metadataMs: number = 0;
+    let coverMs: number = 0;
+    let loudnessMs: number = 0;
     try {
       let dest: string = sourcePath;
       if (copyToSandbox) {
+        const copyStartedAt: number = Date.now();
         const ext: string = this.extensionOf(sourcePath);
         dest = `${this.musicDir}/${id}.${ext}`;
         if (overwrite || !this.fileExists(dest)) {
@@ -2631,8 +2673,10 @@ export class CacheService {
           }
           await fileIo.rename(temp, dest);
         }
+        copyMs = Date.now() - copyStartedAt;
       }
 
+      const statStartedAt: number = Date.now();
       const stat: fileIo.Stat = fileIo.statSync(dest);
       let sourceStat: fileIo.Stat = stat;
       try {
@@ -2640,6 +2684,7 @@ export class CacheService {
       } catch (err) {
         sourceStat = stat;
       }
+      statMs = Date.now() - statStartedAt;
       let title: string = previous !== undefined && previous.title.length > 0
         ? previous.title : CacheService.titleFromUri(sourcePath);
       let artist: string = previous !== undefined && previous.artist.length > 0
@@ -2649,6 +2694,7 @@ export class CacheService {
       let coverPath: string = previous !== undefined ? previous.coverPath : '';
       let tagCustomInfo: Record<string, string> | undefined = undefined;
 
+      const metadataStartedAt: number = Date.now();
       try {
         const extractor: media.AVMetadataExtractor = await media.createAVMetadataExtractor();
         try {
@@ -2672,6 +2718,7 @@ export class CacheService {
               duration = parsed;
             }
           }
+          const coverStartedAt: number = Date.now();
           try {
             const pixelMap: image.PixelMap = await extractor.fetchAlbumCover();
             try {
@@ -2685,6 +2732,8 @@ export class CacheService {
             }
           } catch (err) {
             Logger.info('Cache', 'no embedded cover');
+          } finally {
+            coverMs = Date.now() - coverStartedAt;
           }
         } finally {
           fileIo.closeSync(file);
@@ -2695,10 +2744,13 @@ export class CacheService {
       } catch (err) {
         Logger.warn('Cache', `metadata extraction skipped: ${(err as BusinessError).message}`);
       }
+      metadataMs = Math.max(0, Date.now() - metadataStartedAt - coverMs);
 
       // 响度标签：有标签即可直接平衡；无标签的歌曲留给播放时自适应测量。
+      const loudnessStartedAt: number = Date.now();
       const loudnessTag: LoudnessTagInfo | undefined =
         await LoudnessTagService.readTrackGain(dest, tagCustomInfo);
+      loudnessMs = Date.now() - loudnessStartedAt;
       if (loudnessTag !== undefined) {
         Logger.info('Loudness', `tag gain ${loudnessTag.gainDb}dB (${loudnessTag.source}) for ${title}`);
       }
@@ -2721,6 +2773,12 @@ export class CacheService {
       song.loudnessGainDb = loudnessTag !== undefined ? loudnessTag.gainDb : 0;
       song.loudnessReady = loudnessTag !== undefined;
       song.loudnessSource = loudnessTag !== undefined ? loudnessTag.source : '';
+      const totalMs: number = Date.now() - totalStartedAt;
+      if (totalMs > 200) {
+        Logger.info('ImportPerf',
+          `import detail size=${sourceStat.size} copy=${copyMs}ms stat=${statMs}ms ` +
+            `metadata=${metadataMs}ms cover=${coverMs}ms loudness=${loudnessMs}ms total=${totalMs}ms`);
+      }
       return song;
     } catch (err) {
       Logger.error('Cache', `build song failed: ${(err as BusinessError).message}`);

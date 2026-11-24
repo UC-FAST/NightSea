@@ -162,9 +162,21 @@ export struct SongInfoSheet {
   }
 
   private fileName(): string {
-    const path: string = this.sourcePath.length > 0 ? this.sourcePath : this.filePath;
-    const name: string = SongInfoService.fileName(path);
-    return name.length > 0 ? name : I18n.t('unknown');
+    if (this.sourcePath.length > 0) {
+      const sourceName: string = SongInfoService.fileName(this.sourcePath);
+      if (sourceName.length > 0) {
+        return sourceName;
+      }
+    }
+    const title: string = I18n.displaySongTitle(this.title);
+    if (title.length === 0) {
+      return I18n.t('unknown');
+    }
+    const extension: string = SongInfoService.extension(this.filePath);
+    if (extension.length === 0) {
+      return title;
+    }
+    return `${title}.${extension.toLowerCase()}`;
   }
 
   /** 信息页展示来源路径的目录部分；用户目录统一显示为 ~/ 相对路径。 */

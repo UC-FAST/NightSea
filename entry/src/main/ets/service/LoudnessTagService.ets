@@ -65,6 +65,12 @@ export class LoudnessTagService {
           return info;
         }
       }
+      const lowerPath: string = filePath.toLowerCase();
+      if (lowerPath.endsWith('.flac') || lowerPath.endsWith('.ogg') ||
+        lowerPath.endsWith('.opus') || lowerPath.endsWith('.wav') ||
+        lowerPath.endsWith('.aac')) {
+        return undefined;
+      }
       if (stat.size > headLength) {
         const tailLength: number = Math.min(stat.size, TAIL_SCAN_BYTES);
         const tail: Uint8Array | undefined =
@@ -135,26 +141,42 @@ export class LoudnessTagService {
   private static findGain(bytes: Uint8Array, key: string, isR128: boolean): LoudnessTagInfo | undefined {
     const first: number = key.charCodeAt(0);
     const lowerFirst: number = first >= 65 && first <= 90 ? first + 32 : first;
-    for (let i = 0; i + key.length < bytes.length; i++) {
-      const b: number = bytes[i];
-      if (b !== first && b !== lowerFirst) {
-        continue;
+    let upperFrom: number = 0;
+    let lowerFrom: number = 0;
+    while (true) {
+      const upperIndex: number = bytes.indexOf(first, upperFrom);
+      const lowerIndex: number = lowerFirst === first ? -1 : bytes.indexOf(lowerFirst, lowerFrom);
+      let index: number = -1;
+      if (upperIndex < 0) {
+        index = lowerIndex;
       }
-      if (!LoudnessTagService.matchesKey(bytes, i, key)) {
-        continue;
+      else if (lowerIndex < 0) {
+        index = upperIndex;
       }
-      const value: number | undefined = LoudnessTagService.parseValue(bytes, i + key.length);
-      if (value === undefined) {
-        continue;
+      else {
+        index = Math.min(upperIndex, lowerIndex);
       }
-      const gain: number = isR128 ? value / R128_DIVISOR : value;
-      if (gain < GAIN_MIN_DB || gain > GAIN_MAX_DB) {
-        continue;
+      if (index < 0 || index + key.length >= bytes.length) {
+        break;
       }
-      const info: LoudnessTagInfo = new LoudnessTagInfo();
-      info.gainDb = Math.round(gain * 10) / 10;
-      info.source = key;
-      return info;
+      if (LoudnessTagService.matchesKey(bytes, index, key)) {
+        const value: number | undefined = LoudnessTagService.parseValue(bytes, index + key.length);
+        if (value !== undefined) {
+          const gain: number = isR128 ? value / R128_DIVISOR : value;
+          if (gain >= GAIN_MIN_DB && gain <= GAIN_MAX_DB) {
+            const info: LoudnessTagInfo = new LoudnessTagInfo();
+            info.gainDb = Math.round(gain * 10) / 10;
+            info.source = key;
+            return info;
+          }
+        }
+      }
+      if (upperIndex === index) {
+        upperFrom = index + 1;
+      }
+      if (lowerIndex === index) {
+        lowerFrom = index + 1;
+      }
     }
     return undefined;
   }

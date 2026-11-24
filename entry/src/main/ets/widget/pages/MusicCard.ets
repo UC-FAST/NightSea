@@ -1,5 +1,7 @@
 import { UNKNOWN_ARTIST, UNKNOWN_SONG } from '../../common/Constants';
 
+/** 播放三角光学补偿比例，与 App 内 Icons 的 PLAY_OPTICAL_SHIFT 保持一致。 */
+const CARD_PLAY_OPTICAL_SHIFT: number = 0.04;
 
 const CARD_PADDING: number = 12;
 const CARD_BOTTOM_PADDING: number = 8;
@@ -8,8 +10,8 @@ const CARD_HEART_SIZE: number = 15;
 const CARD_FAVORITE_SIZE: number = 30;
 const CARD_NAV_ICON_SIZE: number = 22;
 const CARD_NAV_HEIGHT: number = 34;
+const CARD_PLAY_ICON_SIZE: number = 16;
 const CARD_PLAY_SIZE: number = 34;
-const PAUSE_ICON_SCALE: number = 1.05;
 const CARD_OUTER_RADIUS: number = 20;
 const CARD_TITLE_SIZE: number = 14;
 const CARD_ARTIST_SIZE: number = 11;
@@ -63,10 +65,6 @@ struct MusicCard {
       abilityName: 'EntryAbility',
       params: { 'method': method }
     });
-  }
-
-  private playGlyphSize(): number {
-    return Math.round(CARD_PLAY_SIZE * (this.isPlaying ? PAUSE_ICON_SCALE : 1));
   }
 
   build() {
@@ -190,14 +188,17 @@ struct MusicCard {
 
           Stack() {
             Stack() {
-              SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_round_triangle_fill_1') : $r('sys.symbol.play_round_triangle_fill'))
-                .fontSize(`${this.playGlyphSize()}vp`)
-                .fontColor(['#256A3C'])
-                .width(this.playGlyphSize())
-                .height(this.playGlyphSize())
+              SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
+                .fontSize(`${CARD_PLAY_ICON_SIZE}vp`)
+                .fontColor([Color.White])
+                .width(CARD_PLAY_ICON_SIZE)
+                .height(CARD_PLAY_ICON_SIZE)
+                .translate({ x: this.isPlaying ? 0 : CARD_PLAY_ICON_SIZE * CARD_PLAY_OPTICAL_SHIFT })
             }
             .width(CARD_PLAY_SIZE)
             .height(CARD_PLAY_SIZE)
+            .borderRadius(CARD_PLAY_SIZE / 2)
+            .backgroundColor('#256A3C')
             .alignContent(Alignment.Center)
           }
           .layoutWeight(1)

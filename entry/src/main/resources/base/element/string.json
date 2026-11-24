@@ -249,7 +249,27 @@
                        "value":  "云端歌曲，点击下载"
                    },
                    {
-                       "name":  "cloud_song_downloading",
+                       "name":  "cloud_sync_uploading",
+                        "value":  "正在上传到云端"
+                    },
+                    {
+                        "name":  "cloud_sync_uploaded",
+                        "value":  "已上传到云端"
+                    },
+                    {
+                        "name":  "cloud_sync_cloud_and_local",
+                        "value":  "云端与本地均有"
+                    },
+                    {
+                        "name":  "cloud_sync_not_uploaded",
+                        "value":  "未上传到云端"
+                    },
+                    {
+                        "name":  "cloud_sync_downloading",
+                        "value":  "正在从云端下载"
+                    },
+                    {
+                        "name":  "cloud_song_downloading",
                        "value":  "正在下载云端歌曲…"
                    },
                    {
@@ -365,7 +385,11 @@
                        "value":  "另存为"
                    },
                    {
-                       "name":  "save_as_done",
+                       "name":  "save_as_lyrics_loading",
+                        "value":  "正在获取歌词…"
+                    },
+                    {
+                        "name":  "save_as_done",
                        "value":  "已保存音乐文件和歌词"
                    },
                    {
@@ -646,7 +670,7 @@
                    },
                     {
                         "name":  "delete_song_message_one",
-                        "value":  "仅删除本地下拉文件时歌曲仍保留在云端；删除云端后不可恢复。"
+                        "value":  "将同时删除云端记录和本机文件，且不可恢复。"
                     },
                    {
                        "name":  "delete_playlists_title",
@@ -907,6 +931,18 @@
                     {
                         "name":  "source_filter_changed",
                         "value":  "来源：%s"
+                    },
+                    {
+                        "name":  "source_toast_all",
+                        "value":  "全部歌曲"
+                    },
+                    {
+                        "name":  "source_toast_local",
+                        "value":  "已下载"
+                    },
+                    {
+                        "name":  "source_toast_cloud",
+                        "value":  "仅云端"
                     },
                     {
                         "name":  "format_sample_rate",
@@ -1365,8 +1401,8 @@
                        "value":  "同步"
                    },
                    {
-                       "name":  "cloud_sync_manual",
-                       "value":  "手动同步"
+                        "name":  "cloud_sync_manual",
+                        "value":  "立即同步"
                    },
                    {
                        "name":  "cloud_sync_now",
@@ -1385,56 +1421,152 @@
                        "value":  "从未同步"
                    },
                    {
+                       "name":  "cloud_sync_time_just_now",
+                       "value":  "刚刚"
+                   },
+                   {
+                       "name":  "cloud_sync_time_minutes_ago",
+                       "value":  "%d分钟以前"
+                   },
+                   {
+                       "name":  "cloud_sync_time_today",
+                       "value":  "今天 %s"
+                   },
+                   {
+                       "name":  "cloud_sync_time_yesterday",
+                       "value":  "昨天 %s"
+                   },
+                   {
                        "name":  "cloud_sync_no_data",
                        "value":  "暂无可同步的数据"
                    },
-                   {
-                       "name":  "cloud_sync_complete",
-                       "value":  "同步完成"
-                   },
-                   {
-                       "name":  "cloud_sync_failed",
+                    {
+                        "name":  "cloud_sync_complete",
+                        "value":  "同步完成"
+                    },
+                    {
+                        "name":  "cloud_sync_up_to_date",
+                        "value":  "云端数据已是最新"
+                    },
+                    {
+                        "name":  "cloud_sync_partial",
+                        "value":  "同步完成，部分数据未同步"
+                    },
+                    {
+                        "name":  "cloud_sync_incomplete",
+                        "value":  "同步未完成，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_failed",
                        "value":  "同步失败：%s"
                    },
                    {
                        "name":  "cloud_sync_disabled",
-                       "value":  "云同步未开启，请在系统云空间中开启本应用的数据同步"
+                        "value":  "未开启云同步，请在设置—云空间中开启本应用的同步，或尝试手动关闭后再开启"
                    },
                     {
                         "name":  "cloud_sync_summary",
                         "value":  "共 %s 项，成功 %s"
                     },
                     {
-                        "name":  "audio_sync_title",
-                        "value":  "音频文件同步"
+                        "name":  "cloud_audio_title",
+                        "value":  "云端管理"
                     },
                     {
-                        "name":  "audio_sync_desc",
-                        "value":  "默认关闭；开启后上传并跨设备还原歌曲文件"
+                        "name":  "cloud_audio_usage",
+                        "value":  "云端已有 %d 首 · %s"
                     },
                     {
-                        "name":  "audio_sync_confirm",
-                        "value":  "将把曲库音频上传到云空间，占用与曲库相近的云端空间，并可能在本地保留副本。确定开启？"
+                        "name":  "cloud_audio_uploaded",
+                        "value":  "已上传 · %s"
                     },
                     {
-                        "name":  "audio_sync_progress",
-                        "value":  "正在准备音频 %s/%s"
+                        "name":  "cloud_audio_not_uploaded",
+                        "value":  "未上传 · %s"
                     },
                     {
-                        "name":  "audio_sync_started",
-                        "value":  "已开启音频同步"
+                        "name":  "cloud_audio_upload_selected",
+                        "value":  "上传选中"
                     },
                     {
-                        "name":  "audio_sync_failed",
-                        "value":  "无法开启音频同步"
+                        "name":  "cloud_audio_remove_selected",
+                        "value":  "清理选中"
                     },
                     {
-                        "name":  "audio_sync_disabled",
-                        "value":  "已关闭音频同步"
+                        "name":  "cloud_audio_remove_confirm",
+                        "value":  "确定清理选中的云端音频？本机已下载的副本会保留。"
                     },
                     {
-                        "name":  "audio_sync_enable",
-                        "value":  "开启"
+                        "name":  "cloud_audio_wifi_only",
+                        "value":  "仅 Wi-Fi 上传/下载文件"
+                    },
+                    {
+                        "name":  "cloud_audio_auto_upload_imported",
+                        "value":  "导入后自动上传"
+                    },
+                    {
+                        "name":  "cloud_audio_wifi_required",
+                        "value":  "已开启“仅 Wi-Fi 上传/下载”，当前不是 Wi-Fi，操作已取消"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_done",
+                        "value":  "云端音频已更新"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_failed",
+                        "value":  "上传失败，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_no_local",
+                        "value":  "选中歌曲没有可上传的本地文件"
+                    },
+                    {
+                        "name":  "cloud_audio_not_logged_in",
+                        "value":  "请先登录云账号"
+                    },
+                    {
+                        "name":  "cloud_audio_busy",
+                        "value":  "正在处理，请稍后再试"
+                    },
+                    {
+                        "name":  "cloud_audio_download_selected",
+                        "value":  "下载选中"
+                    },
+                    {
+                        "name":  "cloud_audio_download_done",
+                        "value":  "云端音频已下载"
+                    },
+                    {
+                        "name":  "cloud_audio_download_failed",
+                        "value":  "下载失败，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_audio_download_no_cloud",
+                        "value":  "选中歌曲没有可下载的云端音频"
+                    },
+                    {
+                        "name":  "cloud_audio_remove_done",
+                        "value":  "云端音频已清理"
+                    },
+                    {
+                        "name":  "cloud_audio_remove_failed",
+                        "value":  "没有可清理的云端音频"
+                    },
+                    {
+                        "name":  "cloud_audio_selected_count",
+                        "value":  "已选 %d 首"
+                    },
+                    {
+                        "name":  "cloud_audio_select_all",
+                        "value":  "全选"
+                    },
+                    {
+                        "name":  "cloud_audio_unselect_all",
+                        "value":  "取消全选"
+                    },
+                    {
+                        "name":  "cloud_audio_empty",
+                        "value":  "没有可管理的歌曲"
                     }
                 ]
 }

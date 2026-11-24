@@ -249,7 +249,27 @@
                        "value":  "Cloud song, tap to download"
                    },
                    {
-                       "name":  "cloud_song_downloading",
+                       "name":  "cloud_sync_uploading",
+                        "value":  "Uploading to cloud"
+                    },
+                    {
+                        "name":  "cloud_sync_uploaded",
+                        "value":  "Uploaded to cloud"
+                    },
+                    {
+                        "name":  "cloud_sync_cloud_and_local",
+                        "value":  "Cloud and local"
+                    },
+                    {
+                        "name":  "cloud_sync_not_uploaded",
+                        "value":  "Not uploaded to cloud"
+                    },
+                    {
+                        "name":  "cloud_sync_downloading",
+                        "value":  "Downloading from cloud"
+                    },
+                    {
+                        "name":  "cloud_song_downloading",
                        "value":  "Downloading cloud song…"
                    },
                    {
@@ -365,7 +385,11 @@
                        "value":  "Save as"
                    },
                    {
-                       "name":  "save_as_done",
+                       "name":  "save_as_lyrics_loading",
+                        "value":  "Fetching lyrics…"
+                    },
+                    {
+                        "name":  "save_as_done",
                        "value":  "Audio and lyrics saved"
                    },
                    {
@@ -646,7 +670,7 @@
                    },
                     {
                         "name":  "delete_song_message_one",
-                        "value":  "Local-only deletion keeps the song in the cloud; deleting from the cloud cannot be undone."
+                        "value":  "This deletes both the cloud record and local files, and cannot be undone."
                     },
                    {
                        "name":  "delete_playlists_title",
@@ -907,6 +931,18 @@
                     {
                         "name":  "source_filter_changed",
                         "value":  "Source: %s"
+                    },
+                    {
+                        "name":  "source_toast_all",
+                        "value":  "All songs"
+                    },
+                    {
+                        "name":  "source_toast_local",
+                        "value":  "Downloaded"
+                    },
+                    {
+                        "name":  "source_toast_cloud",
+                        "value":  "Cloud only"
                     },
                     {
                         "name":  "format_sample_rate",
@@ -1365,8 +1401,8 @@
                        "value":  "Sync"
                    },
                    {
-                       "name":  "cloud_sync_manual",
-                       "value":  "Manual sync"
+                        "name":  "cloud_sync_manual",
+                        "value":  "Sync now"
                    },
                    {
                        "name":  "cloud_sync_now",
@@ -1385,56 +1421,152 @@
                        "value":  "Never synced"
                    },
                    {
+                       "name":  "cloud_sync_time_just_now",
+                       "value":  "Just now"
+                   },
+                   {
+                       "name":  "cloud_sync_time_minutes_ago",
+                       "value":  "%d min ago"
+                   },
+                   {
+                       "name":  "cloud_sync_time_today",
+                       "value":  "Today %s"
+                   },
+                   {
+                       "name":  "cloud_sync_time_yesterday",
+                       "value":  "Yesterday %s"
+                   },
+                   {
                        "name":  "cloud_sync_no_data",
                        "value":  "No data to sync yet"
                    },
-                   {
-                       "name":  "cloud_sync_complete",
-                       "value":  "Sync complete"
-                   },
-                   {
-                       "name":  "cloud_sync_failed",
+                    {
+                        "name":  "cloud_sync_complete",
+                        "value":  "Sync complete"
+                    },
+                    {
+                        "name":  "cloud_sync_up_to_date",
+                        "value":  "Cloud data is up to date"
+                    },
+                    {
+                        "name":  "cloud_sync_partial",
+                        "value":  "Sync complete with some data not synced"
+                    },
+                    {
+                        "name":  "cloud_sync_incomplete",
+                        "value":  "Sync incomplete; try again later"
+                    },
+                    {
+                        "name":  "cloud_sync_failed",
                        "value":  "Sync failed: %s"
                    },
                    {
                        "name":  "cloud_sync_disabled",
-                       "value":  "Cloud sync is off. Enable app data sync in Cloud Space settings."
+                        "value":  "Cloud sync is off. Enable app sync in Settings > Cloud, or try turning it off and on again."
                    },
                     {
                         "name":  "cloud_sync_summary",
                         "value":  "%s items, %s synced"
                     },
                     {
-                        "name":  "audio_sync_title",
-                        "value":  "Audio file sync"
+                        "name":  "cloud_audio_title",
+                        "value":  "Cloud management"
                     },
                     {
-                        "name":  "audio_sync_desc",
-                        "value":  "Off by default. Upload and restore song files across devices."
+                        "name":  "cloud_audio_usage",
+                        "value":  "%d in cloud · %s"
                     },
                     {
-                        "name":  "audio_sync_confirm",
-                        "value":  "This uploads your library audio to Cloud Space, using space similar to your library size and keeping local copies. Continue?"
+                        "name":  "cloud_audio_uploaded",
+                        "value":  "Uploaded · %s"
                     },
                     {
-                        "name":  "audio_sync_progress",
-                        "value":  "Preparing audio %s/%s"
+                        "name":  "cloud_audio_not_uploaded",
+                        "value":  "Not uploaded · %s"
                     },
                     {
-                        "name":  "audio_sync_started",
-                        "value":  "Audio sync enabled"
+                        "name":  "cloud_audio_upload_selected",
+                        "value":  "Upload selected"
                     },
                     {
-                        "name":  "audio_sync_failed",
-                        "value":  "Could not enable audio sync"
+                        "name":  "cloud_audio_remove_selected",
+                        "value":  "Clear selected"
                     },
                     {
-                        "name":  "audio_sync_disabled",
-                        "value":  "Audio sync disabled"
+                        "name":  "cloud_audio_remove_confirm",
+                        "value":  "Clear the selected cloud audio? Downloaded local copies will be kept."
                     },
                     {
-                        "name":  "audio_sync_enable",
-                        "value":  "Enable"
+                        "name":  "cloud_audio_wifi_only",
+                        "value":  "Wi-Fi only for upload/download"
+                    },
+                    {
+                        "name":  "cloud_audio_auto_upload_imported",
+                        "value":  "Auto-upload after import"
+                    },
+                    {
+                        "name":  "cloud_audio_wifi_required",
+                        "value":  "Wi-Fi only is on; connect to Wi-Fi to upload or download"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_done",
+                        "value":  "Cloud audio updated"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_failed",
+                        "value":  "Upload failed; try again later"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_no_local",
+                        "value":  "No local audio to upload in the selection"
+                    },
+                    {
+                        "name":  "cloud_audio_not_logged_in",
+                        "value":  "Sign in to your cloud account first"
+                    },
+                    {
+                        "name":  "cloud_audio_busy",
+                        "value":  "Another transfer is in progress; try again shortly"
+                    },
+                    {
+                        "name":  "cloud_audio_download_selected",
+                        "value":  "Download selected"
+                    },
+                    {
+                        "name":  "cloud_audio_download_done",
+                        "value":  "Cloud audio downloaded"
+                    },
+                    {
+                        "name":  "cloud_audio_download_failed",
+                        "value":  "Download failed; try again later"
+                    },
+                    {
+                        "name":  "cloud_audio_download_no_cloud",
+                        "value":  "No cloud audio to download in the selection"
+                    },
+                    {
+                        "name":  "cloud_audio_remove_done",
+                        "value":  "Cloud audio cleared"
+                    },
+                    {
+                        "name":  "cloud_audio_remove_failed",
+                        "value":  "Nothing to clear"
+                    },
+                    {
+                        "name":  "cloud_audio_selected_count",
+                        "value":  "%d selected"
+                    },
+                    {
+                        "name":  "cloud_audio_select_all",
+                        "value":  "Select all"
+                    },
+                    {
+                        "name":  "cloud_audio_unselect_all",
+                        "value":  "Unselect all"
+                    },
+                    {
+                        "name":  "cloud_audio_empty",
+                        "value":  "No songs to manage"
                     }
                 ]
 }

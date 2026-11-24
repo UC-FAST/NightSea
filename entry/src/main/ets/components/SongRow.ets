@@ -3,6 +3,9 @@ import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { MediaRow } from './MediaRow';
+import { PlayingBadge } from './PlayingBadge';
+import { CloudStateBadge } from './CloudStateBadge';
+import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 
 const ACTION_ICON_SIZE: number = 22;
 const COVER_TRAILING_GAP: number = 12;
@@ -28,7 +31,7 @@ export struct SongRow {
   @Prop selected: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = false;
-  @Prop cloudOnly: boolean = false;
+  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Prop downloading: boolean = false;
 
   onTap: () => void = () => {
@@ -50,19 +53,6 @@ export struct SongRow {
   }
 
   @Builder
-  CurrentBadge() {
-    Row() {
-      Icon({ name: 'play', iconSize: CURRENT_BADGE_ICON_SIZE, color: Theme.ACCENT, strokeWidth: 2 })
-    }
-    .width(CURRENT_BADGE_SIZE)
-    .height(CURRENT_BADGE_SIZE)
-    .justifyContent(FlexAlign.Center)
-    .position({ x: 0, y: Theme.ROW_COVER - CURRENT_BADGE_SIZE })
-    .hitTestBehavior(HitTestMode.None)
-    .accessibilityLevel('no')
-  }
-
-  @Builder
   Leading() {
     Stack({ alignContent: Alignment.BottomEnd }) {
       CoverArt({
@@ -74,9 +64,13 @@ export struct SongRow {
         .hitTestBehavior(HitTestMode.None)
         .accessibilityLevel('no')
 
-      if (this.isCurrent && !this.selectable) {
-        this.CurrentBadge()
-      }
+      PlayingBadge({
+        visible: this.isCurrent && !this.selectable,
+        badgeSize: CURRENT_BADGE_SIZE,
+        iconSize: CURRENT_BADGE_ICON_SIZE,
+        left: 0,
+        top: Theme.ROW_COVER - CURRENT_BADGE_SIZE
+      })
 
       if (this.downloading) {
         Column()
@@ -99,18 +93,13 @@ export struct SongRow {
         .accessibilityLevel('no')
       }
 
-      if (this.cloudOnly) {
-        Row() {
-          Icon({ name: 'cloud', iconSize: CLOUD_BADGE_ICON_SIZE, color: Theme.ON_ACCENT, strokeWidth: 2 })
-        }
-        .width(CLOUD_BADGE_SIZE)
-        .height(CLOUD_BADGE_SIZE)
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(CLOUD_BADGE_SIZE / 2)
-        .backgroundColor(Theme.ACCENT)
-        .hitTestBehavior(HitTestMode.None)
-        .accessibilityText(I18n.t('cloud_only_a11y'))
-      }
+      CloudStateBadge({
+        state: this.cloudState,
+        badgeSize: CLOUD_BADGE_SIZE,
+        iconSize: CLOUD_BADGE_ICON_SIZE,
+        left: Theme.ROW_COVER - CLOUD_BADGE_SIZE,
+        top: Theme.ROW_COVER - CLOUD_BADGE_SIZE
+      })
     }
     .width(Theme.ROW_COVER)
     .height(Theme.ROW_COVER)

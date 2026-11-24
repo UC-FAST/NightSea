@@ -1,5 +1,7 @@
 import { Theme } from './Theme';
 
+/** 右向三角形视觉重心偏左，按图标尺寸的 4% 向右补偿。 */
+const PLAY_OPTICAL_SHIFT: number = 0.04;
 const BOLD_STROKE_THRESHOLD: number = 2.1;
 const MEDIUM_STROKE_THRESHOLD: number = 1.7;
 const REGULAR_STROKE_THRESHOLD: number = 1.4;
@@ -19,10 +21,10 @@ export struct Icon {
 
   private symbol(): Resource {
     if (this.name === 'play') {
-      return $r('sys.symbol.play_round_triangle_fill');
+      return $r('sys.symbol.play_fill');
     }
     if (this.name === 'pause') {
-      return $r('sys.symbol.pause_round_triangle_fill_1');
+      return $r('sys.symbol.pause_fill');
     }
     if (this.name === 'prev') {
       return $r('sys.symbol.backward_end_fill');
@@ -44,6 +46,9 @@ export struct Icon {
     }
     if (this.name === 'list') {
       return $r('sys.symbol.list_bullet');
+    }
+    if (this.name === 'play-queue') {
+      return $r('sys.symbol.list_badge_play');
     }
     if (this.name === 'grid') {
       return $r('sys.symbol.square_grid_2x2');
@@ -84,11 +89,44 @@ export struct Icon {
     if (this.name === 'cloud') {
       return $r('sys.symbol.icloud');
     }
+    if (this.name === 'cloud-uploading') {
+      return $r('sys.symbol.arrow_up_icloud_fill');
+    }
+    if (this.name === 'cloud-uploaded') {
+      return $r('sys.symbol.checkmark_icloud_fill');
+    }
+    if (this.name === 'cloud-local') {
+      return $r('sys.symbol.icloud_badge_doc_plaintext');
+    }
+    if (this.name === 'cloud-not-uploaded') {
+      return $r('sys.symbol.icloud_slash_fill');
+    }
+    if (this.name === 'cloud-downloading') {
+      return $r('sys.symbol.cloud_and_arrow_down');
+    }
+    if (this.name === 'upload') {
+      return $r('sys.symbol.upload');
+    }
+    if (this.name === 'download') {
+      return $r('sys.symbol.download');
+    }
+    if (this.name === 'wifi-transfer') {
+      return $r('sys.symbol.wifi_badge_arrow_down');
+    }
+    if (this.name === 'cloud-arrow-up') {
+      return $r('sys.symbol.cloud_and_arrow_up');
+    }
     if (this.name === 'arrow-up') {
       return $r('sys.symbol.arrow_up');
     }
     if (this.name === 'arrow-down') {
       return $r('sys.symbol.arrow_down');
+    }
+    if (this.name === 'sort-direction-asc') {
+      return $r('sys.symbol.text_and_arrow_up');
+    }
+    if (this.name === 'sort-direction-desc') {
+      return $r('sys.symbol.text_and_arrow_down');
     }
     if (this.name === 'folder') {
       return $r('sys.symbol.folder');
@@ -106,7 +144,10 @@ export struct Icon {
       return $r('sys.symbol.sort');
     }
     if (this.name === 'select-all') {
-      return $r('sys.symbol.checkmark_square_on_square');
+      return $r('sys.symbol.checkmark_circle_on_circle');
+    }
+    if (this.name === 'cloud-syncing') {
+      return $r('sys.symbol.icloud_badge_arrow_2_circlepath_fill');
     }
     if (this.name === 'checklist') {
       return $r('sys.symbol.list_checkmark');
@@ -122,6 +163,9 @@ export struct Icon {
     }
     if (this.name === 'playlist') {
       return $r('sys.symbol.music_note_list');
+    }
+    if (this.name === 'add-songlist') {
+      return $r('sys.symbol.add_songlist');
     }
     if (this.name === 'remove') {
       return $r('sys.symbol.minus_circle');
@@ -180,5 +224,6 @@ export struct Icon {
       .renderingStrategy(SymbolRenderingStrategy.SINGLE)
       .width(this.iconSize)
       .height(this.iconSize)
+      .translate({ x: this.name === 'play' ? this.iconSize * PLAY_OPTICAL_SHIFT : 0 })
   }
 }

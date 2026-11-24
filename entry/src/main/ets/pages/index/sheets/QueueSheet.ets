@@ -21,7 +21,7 @@ export struct QueueSheet {
   onClose: () => void = () => {};
   onClear: () => void = () => {};
   onSaveToPlaylist: () => void = () => {};
-  onPlay: (song: Song) => void = () => {};
+  onPlay: (songId: string) => void = () => {};
   onRemove: (song: Song) => void = () => {};
 
   @Builder
@@ -102,7 +102,7 @@ export struct QueueSheet {
                 actionIcon: 'close',
                 actionAccessibility: I18n.t('remove_from_queue'),
                 onTap: () => {
-                  this.onPlay(song);
+                  this.onPlay(song.id);
                 },
                 onAction: () => {
                   this.onRemove(song);

@@ -1,5 +1,6 @@
 import { UNKNOWN_ARTIST, UNKNOWN_SONG } from '../../common/Constants';
 
+const CARD_PLAY_OPTICAL_SHIFT: number = 0.04;
 const CARD_PADDING: number = 12;
 const CARD_COVER_RADIUS: number = 14;
 const CARD_OUTER_RADIUS: number = 22;
@@ -10,11 +11,12 @@ const CARD_HEART_SIZE: number = 15;
 const CARD_FAVORITE_SIZE: number = 30;
 const CARD_NAV_ICON_SIZE: number = 20;
 const CARD_NAV_SIZE: number = 36;
+const CARD_PLAY_ICON_SIZE: number = 18;
 const CARD_PLAY_SIZE: number = 40;
-const PAUSE_ICON_SCALE: number = 1.05;
 const CARD_CONTROL_HEIGHT: number = 44;
 const CARD_BG_GRADIENT_ANGLE: number = 160;
 const CARD_OVERLAY_GRADIENT_ANGLE: number = 180;
+const CARD_ACCENT: string = '#256A3C';
 const CARD_ICON_COLOR: string = 'rgba(255,255,255,0.90)';
 const CARD_CONTROL_BG: string = 'rgba(0,0,0,0.32)';
 const CARD_TEXT_SECONDARY: string = 'rgba(255,255,255,0.68)';
@@ -64,10 +66,6 @@ struct MusicControlCard {
       abilityName: 'EntryAbility',
       params: { 'method': method }
     });
-  }
-
-  private playGlyphSize(): number {
-    return Math.round(CARD_PLAY_SIZE * (this.isPlaying ? PAUSE_ICON_SCALE : 1));
   }
 
   build() {
@@ -190,14 +188,17 @@ struct MusicControlCard {
 
             Stack() {
               Stack() {
-                SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_round_triangle_fill_1') : $r('sys.symbol.play_round_triangle_fill'))
-                  .fontSize(`${this.playGlyphSize()}vp`)
-                  .fontColor(['#256A3C'])
-                  .width(this.playGlyphSize())
-                  .height(this.playGlyphSize())
+                SymbolGlyph(this.isPlaying ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
+                  .fontSize(`${CARD_PLAY_ICON_SIZE}vp`)
+                  .fontColor([Color.White])
+                  .width(CARD_PLAY_ICON_SIZE)
+                  .height(CARD_PLAY_ICON_SIZE)
+                  .translate({ x: this.isPlaying ? 0 : CARD_PLAY_ICON_SIZE * CARD_PLAY_OPTICAL_SHIFT })
               }
               .width(CARD_PLAY_SIZE)
               .height(CARD_PLAY_SIZE)
+              .borderRadius(CARD_PLAY_SIZE / 2)
+              .backgroundColor(CARD_ACCENT)
               .alignContent(Alignment.Center)
             }
             .layoutWeight(1)

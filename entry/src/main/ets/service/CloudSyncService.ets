@@ -12,12 +12,14 @@ import { SongMetaRow } from '../model/SongMetaRow';
 import { SongFileRow } from '../model/SongFileRow';
 import { CoverFileRow } from '../model/CoverFileRow';
 import { BlockedState } from '../model/BlockedState';
+import { cloudFileSyncService } from './CloudFileSyncService';
 
 const SYNC_PREFS_NAME: string = 'cloud_sync';
 const KEY_LAST_SYNC_AT: string = 'lastSyncAt';
 const KEY_PLAYLIST_TABLE_VERSION: string = 'playlistTableVersion';
 const KEY_SONG_META_OWNED: string = 'songMetaOwnedKeys';
-const KEY_AUDIO_FILE_SYNC: string = 'audioFileSyncEnabled';
+const KEY_AUDIO_WIFI_ONLY: string = 'audioWifiOnlyEnabled';
+const KEY_AUTO_UPLOAD_IMPORTED: string = 'autoUploadImportedEnabled';
 const PLAYLIST_TABLE_VERSION: number = 1;
 const TABLE_PLAYLISTS: string = 'playlists';
 const TABLE_SONG_META: string = 'songmeta';
@@ -120,18 +122,19 @@ export class CloudSyncService {
   private playlistMemberSetupDone: boolean = false;
   private pendingSync: boolean = false;
   private syncTimer: number = 0;
+  private scheduledTables: Set<string> = new Set<string>();
+  private scheduledFullSync: boolean = false;
   private songMetaTimer: number = 0;
   private pendingSongMeta: SongMetaRow[] | undefined = undefined;
   private pendingSongMetaFull: boolean = false;
-  private pendingSongFiles: SongFileRow[] | undefined = undefined;
-  private pendingSongFilesForce: boolean = false;
-  private songFileTimer: number = 0;
   private pendingCoverFiles: CoverFileRow[] | undefined = undefined;
   private coverFileTimer: number = 0;
   private pendingPlaylistMembers: PlaylistMemberRow[] | undefined = undefined;
   private playlistMemberTimer: number = 0;
-  /** 鐢ㄦ埛鏄惁鎵嬪姩寮€鍚煶棰戞枃浠跺悓姝ャ€?*/
-  audioFileSyncEnabled: boolean = false;
+  /** 仅 Wi-Fi 上传音频文件；关闭时允许移动网络上传。 */
+  audioWifiOnlyEnabled: boolean = false;
+  /** 导入新歌曲时自动上传到云端。 */
+  autoUploadImportedEnabled: boolean = true;
   private syncFinished: Promise<void> | undefined = undefined;
   private syncFinishedResolve: (() => void) | undefined = undefined;
   private syncListener: (() => void) | undefined = undefined;
@@ -150,7 +153,8 @@ export class CloudSyncService {
     const prefs: preferences.Preferences = this.ensurePrefs(context);
     try {
       this.lastSyncAt = prefs.getSync(KEY_LAST_SYNC_AT, 0) as number;
-      this.audioFileSyncEnabled = (prefs.getSync(KEY_AUDIO_FILE_SYNC, 0) as number) === 1;
+      this.audioWifiOnlyEnabled = (prefs.getSync(KEY_AUDIO_WIFI_ONLY, 0) as number) === 1;
+      this.autoUploadImportedEnabled = (prefs.getSync(KEY_AUTO_UPLOAD_IMPORTED, 1) as number) === 1;
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `load cached state failed: ${err.code} ${err.message}`);
@@ -288,10 +292,7 @@ export class CloudSyncService {
       await this.ensureBlockedStateTable(context);
       await this.ensureCoverTable(context);
       await this.ensurePlaylistMemberTable(context);
-      if (this.readAudioFileSyncEnabled(prefs)) {
-        this.audioFileSyncEnabled = true;
-        await this.ensureSongFileTable(context);
-      }
+      await this.ensureSongFileTable(context);
     } catch (error) {
       const err = error as BusinessError;
       this.message = `register sync tables failed: ${err.code}`;
@@ -328,14 +329,6 @@ export class CloudSyncService {
       this.phase = CloudSyncPhase.FAILED;
       this.message = `register tables failed: ${err.code}`;
       Logger.warn('CloudSync', `register tables failed: ${err.code} ${err.message}`);
-      return false;
-    }
-  }
-
-  private readAudioFileSyncEnabled(prefs: preferences.Preferences): boolean {
-    try {
-      return (prefs.getSync(KEY_AUDIO_FILE_SYNC, 0) as number) === 1;
-    } catch (error) {
       return false;
     }
   }
@@ -452,70 +445,49 @@ export class CloudSyncService {
     }
   }
 
-  /** 鎵嬪姩寮€鍚?鍏抽棴闊抽鏂囦欢鍚屾锛涘叧闂悗涓嶅啀娉ㄥ唽鎴栧悓姝ヨ琛ㄣ€?*/
-  async setAudioFileSyncEnabled(context: common.UIAbilityContext, enabled: boolean): Promise<boolean> {
-    this.audioFileSyncEnabled = enabled;
+  /** 保存“仅 Wi-Fi 上传”偏好。 */
+  setAudioWifiOnlyEnabled(context: common.UIAbilityContext, enabled: boolean): void {
+    this.audioWifiOnlyEnabled = enabled;
+    this.persistBooleanPref(context, KEY_AUDIO_WIFI_ONLY, enabled);
+  }
+
+  /** 保存“导入新歌曲时自动上传”偏好。 */
+  setAutoUploadImportedEnabled(context: common.UIAbilityContext, enabled: boolean): void {
+    this.autoUploadImportedEnabled = enabled;
+    this.persistBooleanPref(context, KEY_AUTO_UPLOAD_IMPORTED, enabled);
+  }
+
+  private persistBooleanPref(context: common.UIAbilityContext, key: string,
+    enabled: boolean): void {
     try {
       const prefs: preferences.Preferences = this.ensurePrefs(context);
-      prefs.putSync(KEY_AUDIO_FILE_SYNC, enabled ? 1 : 0);
+      prefs.putSync(key, enabled ? 1 : 0);
       prefs.flush().catch((error: BusinessError) => {
-        Logger.warn('CloudSync', `flush audio sync flag failed: ${error.message}`);
+        Logger.warn('CloudSync', `flush ${key} failed: ${error.message}`);
       });
     } catch (error) {
       const err = error as BusinessError;
-      Logger.warn('CloudSync', `save audio sync flag failed: ${err.code} ${err.message}`);
-    }
-    if (!enabled) {
-      return true;
-    }
-    const ok: boolean = await this.init(context);
-    if (!ok) {
-      this.audioFileSyncEnabled = false;
-      this.persistAudioFileSyncEnabled(context, false);
-      return false;
-    }
-    const registered: boolean = await this.ensureSongFileTable(context);
-    if (!registered) {
-      this.audioFileSyncEnabled = false;
-      this.persistAudioFileSyncEnabled(context, false);
-    }
-    return registered;
-  }
-
-  private persistAudioFileSyncEnabled(context: common.UIAbilityContext, enabled: boolean): void {
-    try {
-      const prefs: preferences.Preferences = this.ensurePrefs(context);
-      prefs.putSync(KEY_AUDIO_FILE_SYNC, enabled ? 1 : 0);
-      prefs.flush().catch((error: BusinessError) => {
-        Logger.warn('CloudSync', `flush audio sync flag failed: ${error.message}`);
-      });
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('CloudSync', `save audio sync flag failed: ${err.code} ${err.message}`);
+      Logger.warn('CloudSync', `save ${key} failed: ${err.code} ${err.message}`);
     }
   }
 
-  /** 褰撳墠瀹為檯鍙備笌鍚屾鐨勮〃锛涢煶棰戞湭寮€鍚椂鎺掗櫎 songfiles銆?*/
   private activeTables(): string[] {
-    const tables: string[] = [];
-    for (const table of this.tables) {
-      if (table === TABLE_SONG_FILES && !this.audioFileSyncEnabled) {
-        continue;
-      }
-      tables.push(table);
-    }
-    return tables;
+    return this.tables.slice();
   }
 
   /** 鎵嬪姩瑙﹀彂绔簯鍚屾锛涢粯璁ゆ寜鏈€鏂颁慨鏀规椂闂村弻鍚戝悓姝ャ€?*/
   async syncNow(context: common.UIAbilityContext,
-    mode: relationalStore.SyncMode = relationalStore.SyncMode.SYNC_MODE_TIME_FIRST): Promise<void> {
+    mode: relationalStore.SyncMode = relationalStore.SyncMode.SYNC_MODE_TIME_FIRST,
+    tables?: string[]): Promise<void> {
     const ok: boolean = await this.init(context);
     const store: relationalStore.RdbStore | undefined = this.store;
     if (!ok || store === undefined) {
       return;
     }
-    if (this.activeTables().length === 0) {
+    const selectedTables: string[] = tables !== undefined && tables.length > 0
+      ? tables.filter((table: string) => this.tables.indexOf(table) >= 0)
+      : this.activeTables();
+    if (selectedTables.length === 0) {
       this.phase = CloudSyncPhase.NO_TABLES;
       return;
     }
@@ -525,13 +497,13 @@ export class CloudSyncService {
     }
     this.syncing = true;
     try {
-      // 浜戝悓姝ュ紑鍏?浜戠閰嶇疆鍦ㄥ惎鍔ㄥ悗鍙兘鏈夌煭鏆傜敓鏁堝欢杩燂紝CLOUD_DISABLED(3) 鏃剁煭鏆傞噸璇曘€?
+      // 浜戝悓姝ュ紑鍏?浜戠端閰嶇疆鍦ㄥ惎鍔ㄥ悗鍙兘鏈夌煭鏆傜敓鏁堝欢杩燂紝CLOUD_DISABLED(3) 鏃剁煭鏆傞噸璇曘€?
       const retryDelays: number[] = [0, 800, 2000];
       for (let attempt = 0; attempt < retryDelays.length; attempt++) {
         if (retryDelays[attempt] > 0) {
           await delay(retryDelays[attempt]);
         }
-        await this.runCloudSync(store, mode);
+        await this.runCloudSync(store, mode, selectedTables);
         if (this.code !== 3) {
           break;
         }
@@ -565,8 +537,41 @@ export class CloudSyncService {
     }
   }
 
+  /** 只同步 songfiles，避免其他表失败阻断音频行拉取。 */
+  async syncSongFilesNow(context: common.UIAbilityContext,
+    mode: relationalStore.SyncMode = relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST): Promise<boolean> {
+    const ok: boolean = await this.init(context);
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (!ok || store === undefined) {
+      return false;
+    }
+    const registered: boolean = await this.ensureSongFileTable(context);
+    if (!registered) {
+      return false;
+    }
+    if (this.syncing) {
+      return false;
+    }
+    this.syncing = true;
+    try {
+      await this.runCloudSync(store, mode, [TABLE_SONG_FILES]);
+    } finally {
+      this.syncing = false;
+      if (this.pendingSync) {
+        this.pendingSync = false;
+        this.syncNow(context).catch(() => {
+        });
+      }
+    }
+    if (this.phase === CloudSyncPhase.SUCCESS) {
+      this.suppressCloudChangeUntil = Date.now() + SYNC_CHANGE_SUPPRESS_MS;
+      return true;
+    }
+    return false;
+  }
+
   private async runCloudSync(store: relationalStore.RdbStore,
-    mode: relationalStore.SyncMode): Promise<void> {
+    mode: relationalStore.SyncMode, tables: string[] = this.activeTables()): Promise<void> {
     this.phase = CloudSyncPhase.SYNCING;
     this.tableResults = [];
     this.total = 0;
@@ -575,13 +580,16 @@ export class CloudSyncService {
     this.remained = 0;
     this.message = '';
     this.code = 0;
-    const tables: string[] = this.activeTables();
-    // 閫愯〃鍚屾锛氬崟寮犺〃閰嶇疆寮傚父鏃朵笉褰卞搷鍏朵粬琛紙渚嬪 songmeta 鏈湪 AGC 閰嶇疆鏃舵瓕鍗曚粛鍙悓姝ワ級銆?
+    let firstFailureCode: number = 0;
+    let firstFailureMessage: string = '';
+    // 单表失败不阻断后续表；保留首个失败信息用于整体状态。
     for (const table of tables) {
       this.syncFinishedResolve = undefined;
       this.syncFinished = new Promise<void>((resolve: () => void) => {
         this.syncFinishedResolve = resolve;
       });
+      this.code = 0;
+      this.message = '';
       try {
         await store.cloudSync(mode, [table],
           (details: relationalStore.ProgressDetails) => {
@@ -593,21 +601,40 @@ export class CloudSyncService {
           await Promise.race([finished, delay(5000)]);
         }
         if (this.code !== 0) {
+          if (firstFailureCode === 0) {
+            firstFailureCode = this.code;
+            firstFailureMessage = this.message.length > 0 ? this.message : `${table}: ${this.code}`;
+          }
           Logger.warn('CloudSync', `table ${table} failed code=${this.code}`);
-          break;
+          if (this.code === 3) {
+            break;
+          }
+        } else {
+          Logger.info('CloudSync', `table ${table} synced`);
         }
-        Logger.info('CloudSync', `table ${table} synced`);
       } catch (error) {
         const err = error as BusinessError;
-        this.phase = CloudSyncPhase.FAILED;
-        this.code = err.code;
+        if (firstFailureCode === 0) {
+          firstFailureCode = err.code;
+          firstFailureMessage = `${table}: ${err.code}`;
+        }
         this.message = `${table}: ${err.code}`;
         Logger.warn('CloudSync', `table ${table} sync failed: ${err.code} ${err.message}`);
-        break;
+        if (err.code === 3) {
+          break;
+        }
       } finally {
         this.syncFinished = undefined;
         this.syncFinishedResolve = undefined;
       }
+    }
+    if (firstFailureCode !== 0) {
+      this.phase = CloudSyncPhase.FAILED;
+      this.code = firstFailureCode;
+      this.message = firstFailureMessage;
+    } else {
+      this.phase = CloudSyncPhase.SUCCESS;
+      this.code = 0;
     }
   }
 
@@ -650,7 +677,7 @@ export class CloudSyncService {
         await store.insert(TABLE_PLAYLISTS, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
       Logger.info('CloudSync', `playlists upserted: ${playlists.length}`);
-      this.scheduleSync(context);
+      this.scheduleSync(context, TABLE_PLAYLISTS);
       return true;
     } catch (error) {
       const err = error as BusinessError;
@@ -674,7 +701,7 @@ export class CloudSyncService {
       predicates.equalTo('id', id);
       await store.delete(predicates);
       Logger.info('CloudSync', 'playlist row deleted');
-      this.scheduleSync(context);
+      this.scheduleSync(context, TABLE_PLAYLISTS);
       return true;
     } catch (error) {
       const err = error as BusinessError;
@@ -751,7 +778,8 @@ export class CloudSyncService {
       }
       this.applyPlaylistMembers(context, batch).then((changed: boolean) => {
         if (changed) {
-          this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
+          this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST,
+            [TABLE_PLAYLIST_MEMBERS]).catch(() => {
           });
         }
       }).catch(() => {
@@ -775,6 +803,7 @@ export class CloudSyncService {
       return false;
     }
     const existing: Map<string, string> = new Map<string, string>();
+    const existingCounts: Map<string, number> = new Map<string, number>();
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
       resultSet = store.querySqlSync('SELECT id,member,updatedAt FROM playlistmembers');
@@ -869,7 +898,7 @@ export class CloudSyncService {
         new relationalStore.RdbPredicates(TABLE_PLAYLIST_MEMBERS);
       predicates.equalTo('playlistId', playlistId);
       await store.delete(predicates);
-      this.scheduleSync(context);
+      this.scheduleSync(context, TABLE_PLAYLIST_MEMBERS);
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `delete playlistmembers failed: ${err.code} ${err.message}`);
@@ -897,11 +926,39 @@ export class CloudSyncService {
         if (!diff.changed()) {
           return;
         }
-        this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
+        this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [TABLE_SONG_META]).catch(() => {
         });
       }).catch(() => {
       });
     }, SONG_META_DEBOUNCE_MS);
+  }
+
+  /** 立即写入 songmeta 并确认目标 songKey 已落到本地表；用于上传前补元数据。 */
+  async uploadSongMetaNow(context: common.UIAbilityContext, rows: SongMetaRow[],
+    fullUpload: boolean = false): Promise<boolean> {
+    if (rows.length === 0) {
+      return true;
+    }
+    await this.applySongMeta(context, rows, fullUpload);
+    const keys: string[] = [];
+    for (const row of rows) {
+      if (row.songKey.length > 0) {
+        keys.push(row.songKey);
+      }
+    }
+    const metas: SongMetaRow[] = await this.querySongMeta();
+    const found: Set<string> = new Set<string>();
+    for (const meta of metas) {
+      if (meta.songKey.length > 0) {
+        found.add(meta.songKey);
+      }
+    }
+    for (const key of keys) {
+      if (!found.has(key)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -917,6 +974,7 @@ export class CloudSyncService {
       return diff;
     }
     const existing: Map<string, string> = new Map<string, string>();
+    const existingCounts: Map<string, number> = new Map<string, number>();
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
       resultSet = store.querySqlSync(
@@ -937,6 +995,7 @@ export class CloudSyncService {
         if (key.length === 0) {
           continue;
         }
+        existingCounts.set(key, resultSet.getLong(countIndex));
         existing.set(key, this.songMetaSignature(
           resultSet.getString(titleIndex),
           resultSet.getString(artistIndex),
@@ -967,6 +1026,13 @@ export class CloudSyncService {
         desired.set(row.songKey, row);
       }
     }
+    // 播放次数取本地与云端最大值，禁止低值覆盖高值。
+    desired.forEach((row: SongMetaRow, key: string) => {
+      const cloudCount: number | undefined = existingCounts.get(key);
+      if (cloudCount !== undefined && cloudCount > row.playCount) {
+        row.playCount = cloudCount;
+      }
+    });
     const toInsert: SongMetaRow[] = [];
     const toUpdate: SongMetaRow[] = [];
     const toDelete: string[] = [];
@@ -1041,9 +1107,8 @@ export class CloudSyncService {
   }
 
   /** 鐢ㄦ埛鍒犻櫎姝屾洸鏃剁Щ闄ゅ搴斾簯绔煶棰戣锛岄伩鍏嶄笅娆″悓姝ユ妸瀹冮噸鏂拌繕鍘熴€?*/
-  async deleteSongFiles(context: common.UIAbilityContext, songKeys: string[],
-    force: boolean = false): Promise<void> {
-    if ((!this.audioFileSyncEnabled && !force) || songKeys.length === 0) {
+  async deleteSongFiles(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
+    if (songKeys.length === 0) {
       return;
     }
     const ok: boolean = await this.init(context);
@@ -1052,12 +1117,48 @@ export class CloudSyncService {
       return;
     }
     try {
+      const cloudPaths: string[] = [];
+      let resultSet: relationalStore.ResultSet | undefined = undefined;
+      try {
+        resultSet = store.querySqlSync('SELECT songKey,cloudPath FROM songfiles');
+        const keyIndex: number = resultSet.getColumnIndex('songKey');
+        const pathIndex: number = resultSet.getColumnIndex('cloudPath');
+        while (resultSet.goToNextRow()) {
+          if (songKeys.indexOf(resultSet.getString(keyIndex)) >= 0) {
+            cloudPaths.push(resultSet.getString(pathIndex));
+          }
+        }
+      } finally {
+        this.closeResultSet(resultSet);
+      }
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_FILES);
       predicates.in('songKey', songKeys);
       await store.delete(predicates);
-      Logger.info('CloudSync', `songfiles rows deleted: ${songKeys.length}`);
-      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
+      let fileDeleted: number = 0;
+      const cloudRoot: string = context.cloudFileDir.length > 0
+        ? context.cloudFileDir : `${context.filesDir}/cloud_audio`;
+      for (const cloudPath of cloudPaths) {
+        if (!cloudPath.startsWith('audio/') || cloudPath.indexOf('..') >= 0) {
+          continue;
+        }
+        const target: string = `${cloudRoot}/${cloudPath}`;
+        try {
+          if (fileIo.accessSync(target)) {
+            await fileIo.unlink(target);
+            fileDeleted++;
+          }
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('CloudSync', `delete audio file failed: ${cloudPath} ${err.code}`);
+        }
+      }
+      Logger.info('CloudSync', `songfiles rows deleted: ${songKeys.length}, files deleted: ${fileDeleted}`);
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [TABLE_SONG_FILES]).catch(() => {
       });
+      if (fileDeleted > 0) {
+        cloudFileSyncService.start().catch(() => {
+        });
+      }
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `delete songfiles rows failed: ${err.code} ${err.message}`);
@@ -1078,7 +1179,7 @@ export class CloudSyncService {
       predicates.in('songKey', songKeys);
       await store.delete(predicates);
       Logger.info('CloudSync', `songmeta rows deleted: ${songKeys.length}`);
-      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [TABLE_SONG_META]).catch(() => {
       });
     } catch (error) {
       const err = error as BusinessError;
@@ -1086,45 +1187,10 @@ export class CloudSyncService {
     }
   }
 
-  /** 绔嬪嵆鍐欏叆闊抽琛岋紙鎵嬪姩寮€鍚悓姝ユ椂浣跨敤锛夛紝杩斿洖鏄惁鍙戠敓鍙樺寲銆?*/
+  /** 绔嬪嵆鍐欏叆闊抽琛岋紝杩斿洖鏄惁鍙戠敓鍙樺寲銆?*/
   async uploadSongFilesNow(context: common.UIAbilityContext, rows: SongFileRow[],
     force: boolean = false): Promise<boolean> {
-    if (!this.audioFileSyncEnabled) {
-      return false;
-    }
     return this.applySongFiles(context, rows, force);
-  }
-
-  /** 5 绉掗槻鎶栨敹闆嗛煶棰戣锛涘叧闂煶棰戝悓姝ユ椂涓嶆墽琛屼换浣曟搷浣溿€?*/
-  queueSongFileUpload(context: common.UIAbilityContext, rows: SongFileRow[],
-    force: boolean = false): void {
-    if (!this.audioFileSyncEnabled || rows.length === 0) {
-      return;
-    }
-    this.context = context;
-    this.pendingSongFiles = rows;
-    this.pendingSongFilesForce = force || this.pendingSongFilesForce;
-    if (this.songFileTimer !== 0) {
-      clearTimeout(this.songFileTimer);
-    }
-    this.songFileTimer = setTimeout(() => {
-      this.songFileTimer = 0;
-      const pending: SongFileRow[] | undefined = this.pendingSongFiles;
-      const forceUpload: boolean = this.pendingSongFilesForce;
-      this.pendingSongFiles = undefined;
-      this.pendingSongFilesForce = false;
-      if (pending === undefined || !this.audioFileSyncEnabled) {
-        return;
-      }
-      this.applySongFiles(context, pending, forceUpload).then((changed: boolean) => {
-        if (!changed) {
-          return;
-        }
-        this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
-        });
-      }).catch(() => {
-      });
-    }, SONG_META_DEBOUNCE_MS);
   }
 
   /** 鍙彃鍏?鏇存柊闊抽琛岋紝涓嶅垹闄や簯绔煶棰戯紝閬垮厤澶氳澶囦簰鐩告竻绌烘枃浠躲€?*/
@@ -1275,7 +1341,7 @@ export class CloudSyncService {
           }
         }
       }
-      this.scheduleSync(context);
+      this.scheduleSync(context, TABLE_SONG_COVERS);
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `delete songcovers rows failed: ${err.code} ${err.message}`);
@@ -1300,7 +1366,7 @@ export class CloudSyncService {
       }
       this.applyCoverUploads(context, pending).then((changed: boolean) => {
         if (changed) {
-          this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST).catch(() => {
+          this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [TABLE_SONG_COVERS]).catch(() => {
           });
         }
       }).catch(() => {
@@ -1318,6 +1384,7 @@ export class CloudSyncService {
       return false;
     }
     const existing: Map<string, string> = new Map<string, string>();
+    const existingCounts: Map<string, number> = new Map<string, number>();
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
       resultSet = store.querySqlSync('SELECT songKey,cloudPath,sizeBytes,updatedAt FROM songcovers');
@@ -1636,7 +1703,7 @@ export class CloudSyncService {
       }
       store.commit();
       Logger.info('CloudSync', `blockedstates upserted: ${states.length}`);
-      await this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST);
+      await this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [TABLE_BLOCKED_STATES]);
     } catch (error) {
       try {
         store.rollBack();
@@ -1744,14 +1811,31 @@ export class CloudSyncService {
   }
 
   /** 鍚堝苟鐭椂闂村唴鐨勫娆℃敼鍔紝閬垮厤骞跺彂 cloudSync銆?*/
-  private scheduleSync(context: common.UIAbilityContext): void {
+  private scheduleSync(context: common.UIAbilityContext, table?: string): void {
     this.context = context;
+    if (table !== undefined && table.length > 0) {
+      this.scheduledTables.add(table);
+    } else {
+      this.scheduledFullSync = true;
+    }
     if (this.syncTimer !== 0) {
       return;
     }
     this.syncTimer = setTimeout(() => {
       this.syncTimer = 0;
-      this.syncNow(context).catch(() => {
+      const full: boolean = this.scheduledFullSync;
+      const tables: string[] = [];
+      this.scheduledTables.forEach((name: string) => {
+        tables.push(name);
+      });
+      this.scheduledTables.clear();
+      this.scheduledFullSync = false;
+      if (full || tables.length === 0) {
+        this.syncNow(context).catch(() => {
+        });
+        return;
+      }
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST, tables).catch(() => {
       });
     }, SYNC_DEBOUNCE_MS);
   }

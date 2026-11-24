@@ -38,7 +38,7 @@ import { I18n } from '../common/I18n';
 import { ArrayDataSource } from '../common/ArrayDataSource';
 import { DebugBadge } from '../components/DebugBadge';
 import {
-  DEFAULT_TAB_ORDER, LibraryView, SheetKind, SongGroup, SongSourceFilter, sourceFilterLabelKey, VIEW_TABS
+  DEFAULT_TAB_ORDER, LibraryView, SheetKind, SongGroup, SongSourceFilter, sourceFilterToastKey, VIEW_TABS
 } from './index/LibraryTypes';
 import { MiniPlayer } from '../components/library/MiniPlayer';
 import { ManageBar } from '../components/library/ManageBar';
@@ -671,7 +671,7 @@ struct Index {
       next = SongSourceFilter.CLOUD;
     }
     this.sourceFilter = next;
-    this.toast(I18n.t('source_filter_changed', I18n.t(sourceFilterLabelKey(next))), TOAST_SHORT_MS);
+    this.toast(I18n.t(sourceFilterToastKey(next)), TOAST_SHORT_MS);
   }
 
   private matchesSource(song: Song): boolean {
@@ -2303,13 +2303,12 @@ struct Index {
   }
 
   /**
-   * 下拉刷新：后台补齐缺失封面与歌词，立刻结束刷新动画，不弹提示。
-   * 补齐结果到一张/一首就通过 coverVersion 刷新，不阻塞列表操作。
+   * 下拉刷新：只补齐缺失封面；歌词仅在播放时加载。
+   * 刷新动画立刻结束，不弹提示。
    */
   private onPullRefresh(): void {
     try {
       this.vm.refreshMissingCovers();
-      this.vm.refreshMissingLyrics();
     } finally {
       this.listRefreshing = false;
     }
@@ -2634,6 +2633,35 @@ struct Index {
             .animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
       }
 
+      if (this.vm.saveAsPreparingLyrics) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column({ space: 12 }) {
+            LoadingProgress()
+              .width(36)
+              .height(36)
+              .color(Theme.ACCENT)
+            Text(I18n.t('save_as_lyrics_loading'))
+              .fontSize(Theme.F_SECONDARY)
+              .fontColor(Theme.TEXT_1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .width(128)
+          .height(128)
+          .padding(12)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(Theme.BG_ELEV)
+          .borderRadius(Theme.R_CARD)
+          .hitTestBehavior(HitTestMode.Block)
+          .accessibilityGroup(true)
+          .accessibilityText(I18n.t('save_as_lyrics_loading'))
+        }
+        .width('100%')
+        .height('100%')
+        .hitTestBehavior(HitTestMode.Block)
+        .zIndex(10)
+      }
+
     }
     .width('100%')
     .height('100%')
@@ -2779,11 +2807,8 @@ struct Index {
         onSaveToPlaylist: () => {
           this.openQueueSavePicker();
         },
-        onPlay: (song: Song) => {
-          const index: number = this.vm.songs.indexOf(song);
-          if (index >= 0) {
-            this.vm.playIndex(index);
-          }
+        onPlay: (songId: string) => {
+          this.vm.playSongById(songId);
         },
         onRemove: (song: Song) => {
           this.vm.removeFromQueue(song.id);
@@ -3345,8 +3370,8 @@ struct Index {
       selectable: this.manageMode,
       isFavorite: this.vm.isFavorite(song.id),
       showActions: true,
-      cloudOnly: song.cloudOnly,
-      downloading: this.vm.cloudDownloadingSongId === song.id,
+      cloudState: this.vm.cloudSyncBadgeState(song),
+      downloading: this.vm.isCloudSongDownloading(song.id),
       selected: this.isSelected(song.id),
       onFavorite: () => {
         this.vm.toggleFavorite(song.id);
@@ -3384,8 +3409,8 @@ struct Index {
       selected: this.isSelected(song.id),
       isFavorite: this.vm.isFavorite(song.id),
       showActions: !this.manageMode,
-      cloudOnly: song.cloudOnly,
-      downloading: this.vm.cloudDownloadingSongId === song.id,
+      cloudState: this.vm.cloudSyncBadgeState(song),
+      downloading: this.vm.isCloudSongDownloading(song.id),
       onFavorite: () => {
         this.vm.toggleFavorite(song.id);
       },
@@ -3417,6 +3442,7 @@ struct Index {
         layoutVersion: this.listRowsLayout ? 1 : 0,
         pullToRefresh: true,
         hintText: this.pageSubtitle(),
+        paddingTop: this.manageMode && !this.listRowsLayout ? Theme.PAGE_PADDING : 0,
         paddingRight: this.gridRightPadding(),
         columnsTemplate: this.templateFor(this.listRowsLayout ? this.collectionColumns() : this.gridColumns()),
         columnsGap: GRID_GAP,
@@ -3812,6 +3838,7 @@ struct Index {
             restoreIndex: this.detailVisibleFirst[mode],
             pullToRefresh: true,
             hintText: this.pageSubtitle(),
+            paddingTop: this.manageMode && !this.listRowsLayout ? Theme.PAGE_PADDING : 0,
             paddingRight: this.detailIndexLetters(mode).length > 0 && !this.manageMode
               ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING,
             columnsTemplate: this.templateFor(this.listRowsLayout
@@ -4263,44 +4290,23 @@ struct Index {
       return;
     }
     const count: number = ids.length;
-    const allCloud: boolean = await this.vm.canMakeSongsLocalOnly(ids);
-    let message: string = count === 1
+    const message: string = count === 1
       ? I18n.t('delete_song_message_one')
       : I18n.plural('delete_song_message_many', count);
-    if (!allCloud) {
-      message += `\n${I18n.t('delete_local_only_unavailable')}`;
-    }
     try {
       const result = await this.getUIContext().getPromptAction().showDialog({
         title: I18n.t('delete_song_title'),
         message: message,
-        buttons: allCloud
-          ? [
-            { text: I18n.t('cancel'), color: Theme.TEXT_2 },
-            { text: I18n.t('delete_local_only'), color: Theme.TEXT_1 },
-            { text: I18n.t('delete'), color: Theme.DANGER }
-          ]
-          : [
-            { text: I18n.t('cancel'), color: Theme.TEXT_2 },
-            { text: I18n.t('delete'), color: Theme.DANGER }
-          ]
+        buttons: [
+          { text: I18n.t('cancel'), color: Theme.TEXT_2 },
+          { text: I18n.t('delete'), color: Theme.DANGER }
+        ]
       });
-      if (allCloud && result.index === 1) {
-        this.performLocalOnlyDelete(ids);
-      } else if ((allCloud && result.index === 2) || (!allCloud && result.index === 1)) {
+      if (result.index === 1) {
         this.performDelete(ids);
       }
     } catch (err) {
     }
-  }
-
-  private performLocalOnlyDelete(ids: string[]): void {
-    this.selectedIds = [];
-    this.manageMode = false;
-    this.vm.makeSongsCloudOnly(ids).then(() => {
-      this.ensureGroupDetailValid();
-    }).catch(() => {
-    });
   }
 
   private performDelete(ids: string[]): void {

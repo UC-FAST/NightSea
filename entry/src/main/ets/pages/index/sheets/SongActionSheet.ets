@@ -169,7 +169,7 @@ export struct SongActionSheet {
         this.ActionRow('list', $r('app.string.add_to_queue'), false, false, () => {
           this.onAddToQueue();
         })
-        this.ActionRow('playlist', $r('app.string.add_to_playlist'), false, true, () => {
+        this.ActionRow('add-songlist', $r('app.string.add_to_playlist'), false, true, () => {
           this.onAddToPlaylist();
         })
         if (!this.cloudOnly) {

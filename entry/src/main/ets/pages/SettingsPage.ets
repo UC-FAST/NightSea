@@ -10,6 +10,7 @@ import { TapButton } from '../components/TapButton';
 import { HeaderActionButton } from '../components/HeaderActionButton';
 import { SheetHeader } from '../components/SheetHeader';
 import { SongActionRow } from '../components/SongActionRow';
+import { CloudAudioSheet } from './index/sheets/CloudAudioSheet';
 import { showAppToast } from '../common/Toast';
 import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../common/Timing';
 import { I18n } from '../common/I18n';
@@ -17,13 +18,15 @@ import { AccountProfile } from '../model/AccountProfile';
 import { AccountLoginResult, AccountService } from '../service/AccountService';
 import { MusicFolderService } from '../service/MusicFolderService';
 import { cloudSyncService } from '../service/CloudSyncService';
-import { CloudSyncPhase, CloudSyncSnapshot, CloudSyncTableResult } from '../model/CloudSyncState';
+import { CloudSyncPhase, CloudSyncSnapshot } from '../model/CloudSyncState';
 import { displayWidthPx, displayHeightPx } from '../common/DisplaySize';
 
 const BLOCK_SHEET_HEIGHT: number = 460;
 const BLOCK_SHEET_MIN_HEIGHT: number = 240;
 const FOLDER_SHEET_HEIGHT: number = 520;
 const FOLDER_SHEET_MIN_HEIGHT: number = 360;
+const CLOUD_AUDIO_SHEET_HEIGHT: number = 560;
+const CLOUD_AUDIO_SHEET_MIN_HEIGHT: number = 360;
 const BLOCK_SHEET_TOP_RESERVE: number = 48;
 const SHEET_SIDE_PADDING: number = 20;
 /** 底部面板按钮的基础下边距；实际值再叠加系统底部安全区。 */
@@ -86,6 +89,7 @@ export struct SettingsPage {
   @State private cacheSize: number = 0;
   @State private showBlockSheet: boolean = false;
   @State private showFolderSheet: boolean = false;
+  @State private showCloudAudioSheet: boolean = false;
   @State private account: AccountProfile = new AccountProfile();
   @State private accountBusy: boolean = false;
   @State private syncBusy: boolean = false;
@@ -96,6 +100,8 @@ export struct SettingsPage {
     this.account = AccountService.load();
     cloudSyncService.loadCachedState(this.hostContext());
     this.lastSyncAt = cloudSyncService.lastSyncAt;
+    this.vm.refreshCloudAudioUsage().catch(() => {
+    });
     if (this.initialFolderSheet) {
       this.showFolderSheet = true;
     }
@@ -117,6 +123,22 @@ export struct SettingsPage {
     const height: number = this.getUIContext().px2vp(displayHeightPx());
     return Math.min(FOLDER_SHEET_HEIGHT,
       Math.max(FOLDER_SHEET_MIN_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
+  }
+
+  private cloudAudioSheetHeight(): number {
+    const height: number = this.getUIContext().px2vp(displayHeightPx());
+    return Math.min(CLOUD_AUDIO_SHEET_HEIGHT,
+      Math.max(CLOUD_AUDIO_SHEET_MIN_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
+  }
+
+  private cloudAudioListHeight(): number {
+    return Math.max(160, this.cloudAudioSheetHeight() - 190);
+  }
+
+  private onCloudAudioChanged(): void {
+    this.lastSyncAt = cloudSyncService.lastSyncAt;
+    this.vm.refreshCloudAudioUsage().catch(() => {
+    });
   }
 
   private sheetWidth(): Dimension {
@@ -174,56 +196,6 @@ export struct SettingsPage {
     showAppToast(this.getUIContext(), message, TOAST_ERROR_MS);
   }
 
-  private audioSyncSubtitle(): string {
-    if (this.vm.audioFileSyncBusy) {
-      return I18n.t('audio_sync_progress', `${this.vm.audioFileSyncProcessed}`,
-        `${this.vm.audioFileSyncTotal}`);
-    }
-    return I18n.t('audio_sync_desc');
-  }
-
-  private onAudioSyncToggle(isOn: boolean): void {
-    if (this.vm.audioFileSyncBusy) {
-      return;
-    }
-    if (!isOn) {
-      this.applyAudioSync(false).catch(() => {
-      });
-      return;
-    }
-    this.getUIContext().showAlertDialog({
-      title: I18n.t('audio_sync_title'),
-      message: I18n.t('audio_sync_confirm'),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('audio_sync_enable'),
-        fontColor: Theme.ACCENT,
-        action: () => {
-          this.applyAudioSync(true).catch(() => {
-          });
-        }
-      }
-    });
-  }
-
-  private async applyAudioSync(enabled: boolean): Promise<void> {
-    if (this.vm.audioFileSyncBusy) {
-      return;
-    }
-    const ok: boolean = await this.vm.setAudioFileSyncEnabled(enabled);
-    if (!ok) {
-      showAppToast(this.getUIContext(), I18n.t('audio_sync_failed'), TOAST_ERROR_MS);
-      return;
-    }
-    showAppToast(this.getUIContext(),
-      I18n.t(enabled ? 'audio_sync_started' : 'audio_sync_disabled'), TOAST_DEFAULT_MS);
-  }
-
   private confirmLogout(): void {
     this.getUIContext().showAlertDialog({
       title: I18n.t('account_logout'),
@@ -260,28 +232,38 @@ export struct SettingsPage {
     if (timestamp <= 0) {
       return I18n.t('cloud_sync_never');
     }
+    const now: Date = new Date();
+    const diffMs: number = now.getTime() - timestamp;
+    if (diffMs < 60000) {
+      return I18n.t('cloud_sync_time_just_now');
+    }
+    if (diffMs < 3600000) {
+      return I18n.t('cloud_sync_time_minutes_ago', Math.floor(diffMs / 60000));
+    }
     const date: Date = new Date(timestamp);
     const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-      `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const clock: string = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const todayStart: number = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const dateStart: number = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    if (dateStart === todayStart) {
+      return I18n.t('cloud_sync_time_today', clock);
+    }
+    const yesterdayStart: number =
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+    if (dateStart === yesterdayStart) {
+      return I18n.t('cloud_sync_time_yesterday', clock);
+    }
+    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`;
   }
 
   private buildSyncSuccessMessage(snapshot: CloudSyncSnapshot): string {
-    let message: string = I18n.t('cloud_sync_complete');
-    const results: CloudSyncTableResult[] = snapshot.tableResults;
-    if (results.length === 0) {
-      return `${message}\n${I18n.t('cloud_sync_summary', snapshot.total, snapshot.successful)}`;
+    if (snapshot.failed > 0 || snapshot.remained > 0) {
+      return I18n.t('cloud_sync_partial');
     }
-    const maxRows: number = 3;
-    const rowCount: number = Math.min(results.length, maxRows);
-    for (let i = 0; i < rowCount; i++) {
-      const result: CloudSyncTableResult = results[i];
-      message += `\n${result.table} ${result.successful}/${result.total}`;
+    if (snapshot.total <= 0) {
+      return I18n.t('cloud_sync_up_to_date');
     }
-    if (results.length > maxRows) {
-      message += `\n${I18n.t('cloud_sync_summary', snapshot.total, snapshot.successful)}`;
-    }
-    return message;
+    return I18n.t('cloud_sync_complete');
   }
 
   private async syncManually(): Promise<void> {
@@ -299,6 +281,7 @@ export struct SettingsPage {
       const snapshot: CloudSyncSnapshot = cloudSyncService.getSnapshot();
       if (snapshot.phase === CloudSyncPhase.SUCCESS) {
         await this.vm.reloadPlaylistsFromCloud();
+        await this.vm.refreshCloudAudioUsage();
         this.lastSyncAt = snapshot.lastSyncAt > 0 ? snapshot.lastSyncAt : cloudSyncService.lastSyncAt;
         showAppToast(this.getUIContext(), this.buildSyncSuccessMessage(snapshot), TOAST_LONG_MS);
       } else if (snapshot.phase === CloudSyncPhase.NO_TABLES) {
@@ -308,8 +291,7 @@ export struct SettingsPage {
       } else if (snapshot.code === 3) {
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
       } else {
-        const detail: string = snapshot.message.length > 0 ? snapshot.message : `${snapshot.phase}`;
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_failed', detail), TOAST_ERROR_MS);
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_ERROR_MS);
       }
     } finally {
       this.syncBusy = false;
@@ -539,22 +521,21 @@ export struct SettingsPage {
               .alignItems(HorizontalAlign.Start)
 
               Button({ type: ButtonType.Capsule, stateEffect: true }) {
-                Row({ space: 6 }) {
-                  if (this.syncBusy) {
-                    LoadingProgress()
-                      .width(16)
-                      .height(16)
-                      .color(Theme.ON_ACCENT)
-                  }
-                  Text(this.syncBusy ? I18n.t('cloud_sync_syncing') : I18n.t('cloud_sync_now'))
-                    .fontSize(Theme.F_SECONDARY)
-                    .fontColor(Theme.ON_ACCENT)
+                if (this.syncBusy) {
+                  LoadingProgress()
+                    .width(18)
+                    .height(18)
+                    .color(Theme.ON_ACCENT)
+                } else {
+                  Icon({ name: 'refresh', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
                 }
               }
+              .width(36)
               .height(36)
-              .padding({ left: 16, right: 16 })
+              .padding(0)
               .backgroundColor(Theme.ACCENT)
               .enabled(!this.syncBusy)
+              .accessibilityText(this.syncBusy ? I18n.t('cloud_sync_syncing') : I18n.t('cloud_sync_now'))
               .onClick(() => {
                 this.syncManually().catch(() => {
                 });
@@ -563,19 +544,56 @@ export struct SettingsPage {
             .width('100%')
             .height(Theme.ROW_TWO_LINE)
             .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-          }
 
-          GlassCard() {
-            Row() {
-              this.SettingGlyph('music')
+          Row() {
+            this.SettingGlyph('wifi-transfer')
+              Text($r('app.string.cloud_audio_wifi_only'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(Theme.TEXT_1)
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+              Toggle({ type: ToggleType.Switch, isOn: this.vm.audioWifiOnlyEnabled })
+                .selectedColor(Theme.ACCENT)
+                .onChange((isOn: boolean) => {
+                  this.vm.setAudioWifiOnlyEnabled(isOn);
+                })
+            }
+            .width('100%')
+            .height(Theme.ROW_SINGLE)
+            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+
+          Row() {
+            this.SettingGlyph('cloud-arrow-up')
+              Text($r('app.string.cloud_audio_auto_upload_imported'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(Theme.TEXT_1)
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+              Toggle({ type: ToggleType.Switch, isOn: this.vm.autoUploadImportedEnabled })
+                .selectedColor(Theme.ACCENT)
+                .onChange((isOn: boolean) => {
+                  this.vm.setAutoUploadImportedEnabled(isOn);
+                })
+            }
+            .width('100%')
+            .height(Theme.ROW_SINGLE)
+            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+
+          Row() {
+            this.SettingGlyph('cloud')
               Column({ space: 2 }) {
-                Text($r('app.string.audio_sync_title'))
+                Text($r('app.string.cloud_audio_title'))
                   .fontSize(Theme.F_LIST_TITLE)
                   .fontColor(Theme.TEXT_1)
                   .width('100%')
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.audioSyncSubtitle())
+                Text(I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
+                  formatBytes(this.vm.cloudAudioBytes)))
                   .fontSize(Theme.F_AUX)
                   .fontColor(Theme.TEXT_3)
                   .width('100%')
@@ -585,22 +603,25 @@ export struct SettingsPage {
               .layoutWeight(1)
               .alignItems(HorizontalAlign.Start)
 
-              if (this.vm.audioFileSyncBusy) {
-                LoadingProgress()
-                  .width(20)
-                  .height(20)
-                  .color(Theme.ACCENT)
-              } else {
-                Toggle({ type: ToggleType.Switch, isOn: this.vm.audioFileSyncEnabled })
-                  .selectedColor(Theme.ACCENT)
-                  .onChange((isOn: boolean) => {
-                    this.onAudioSyncToggle(isOn);
-                  })
-              }
+              Icon({ name: 'chevron-right', iconSize: 18, color: Theme.TEXT_3, strokeWidth: 1.8 })
             }
             .width('100%')
             .height(Theme.ROW_TWO_LINE)
             .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+            .onClick(() => {
+              this.showCloudAudioSheet = true;
+            })
+            .bindSheet($$this.showCloudAudioSheet, this.CloudAudioManagerSheet(), {
+              preferType: SheetType.BOTTOM,
+              showClose: false,
+              dragBar: false,
+              height: this.cloudAudioSheetHeight(),
+              backgroundColor: Theme.BG_ELEV,
+              onDisappear: () => {
+                this.showCloudAudioSheet = false;
+                this.onCloudAudioChanged();
+              }
+            })
           }
         }
 
@@ -796,6 +817,21 @@ export struct SettingsPage {
           this.vm.unblockAll();
         })
     }
+  }
+
+  @Builder
+  CloudAudioManagerSheet() {
+    CloudAudioSheet({
+      vm: this.vm,
+      listHeight: this.cloudAudioListHeight(),
+      languageVersion: this.languageVersion,
+      onClose: () => {
+        this.showCloudAudioSheet = false;
+      },
+      onChanged: () => {
+        this.onCloudAudioChanged();
+      }
+    })
   }
 
   @Builder

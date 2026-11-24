@@ -59,14 +59,14 @@ export function sourceFilterIconName(value: number): string {
   return 'stack';
 }
 
-export function sourceFilterLabelKey(value: number): string {
+export function sourceFilterToastKey(value: number): string {
   if (value === SongSourceFilter.LOCAL) {
-    return 'source_local';
+    return 'source_toast_local';
   }
   if (value === SongSourceFilter.CLOUD) {
-    return 'source_cloud';
+    return 'source_toast_cloud';
   }
-  return 'source_all';
+  return 'source_toast_all';
 }
 
 /** 标签文案 key，下标必须与 LibraryView 枚举值一致。 */

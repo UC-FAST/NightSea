@@ -21,7 +21,7 @@ export struct SortSheet {
   DirectionToggle() {
     Button({ type: ButtonType.Capsule, stateEffect: true }) {
       Icon({
-        name: this.ascending ? 'arrow-up' : 'arrow-down',
+        name: this.ascending ? 'sort-direction-asc' : 'sort-direction-desc',
         iconSize: 18,
         color: Theme.ACCENT,
         strokeWidth: 2

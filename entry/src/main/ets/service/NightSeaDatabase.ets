@@ -36,13 +36,15 @@ const BLOCKED_LOCAL_CREATE_SQL: string =
     'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
     'durationSec INTEGER, blocked INTEGER, updatedAt INTEGER)';
 
-const CREATE_TABLES: string[] = [
+const CREATE_SONGS_SQL: string =
   'CREATE TABLE IF NOT EXISTS songs (' +
     'id TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, durationMs INTEGER, ' +
     'filePath TEXT, coverPath TEXT, addedAt INTEGER, sourceFolder TEXT, sourcePath TEXT, ' +
     'folder TEXT, size INTEGER, modifiedAt INTEGER, contentHash TEXT, ' +
-      'loudnessGainDb REAL, loudnessReady INTEGER, loudnessSource TEXT, ' +
-      'cloudOnly INTEGER, cloudPath TEXT)',
+    'loudnessGainDb REAL, loudnessReady INTEGER, loudnessSource TEXT, ' +
+    'cloudOnly INTEGER, cloudPath TEXT)';
+const CREATE_TABLES: string[] = [
+  CREATE_SONGS_SQL,
   'CREATE TABLE IF NOT EXISTS library_playlists (' +
     'id TEXT PRIMARY KEY, name TEXT, songIdsJson TEXT, createdAt INTEGER, updatedAt INTEGER)',
   'CREATE TABLE IF NOT EXISTS play_stats (' +
@@ -95,6 +97,83 @@ export class NightSeaDatabase {
     return this.store;
   }
 
+  /** 旧版本 songs 表结构不同，保留为 legacy 表并创建当前结构。 */
+  private migrateLegacySongsTable(store: relationalStore.RdbStore): void {
+    if (this.songsTableHasFileColumn(store)) {
+      return;
+    }
+    const legacyName: string = `songs_legacy_${Date.now()}`;
+    try {
+      store.executeSync(`ALTER TABLE songs RENAME TO ${legacyName}`);
+      store.executeSync(CREATE_SONGS_SQL);
+      Logger.warn('NightSeaDb', `legacy songs table archived as ${legacyName}`);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `migrate legacy songs failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  private songsTableHasFileColumn(store: relationalStore.RdbStore): boolean {
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('PRAGMA table_info(songs)');
+      const nameIndex: number = resultSet.getColumnIndex('name');
+      while (resultSet.goToNextRow()) {
+        if (resultSet.getString(nameIndex) === 'filePath') {
+          return true;
+        }
+      }
+      return false;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `inspect songs schema failed: ${err.code} ${err.message}`);
+      return false;
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+        }
+      }
+    }
+  }
+
+  private dropLegacySongsTables(store: relationalStore.RdbStore): void {
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    const names: string[] = [];
+    try {
+      resultSet = store.querySqlSync("SELECT name FROM sqlite_master WHERE type='table'");
+      const nameIndex: number = resultSet.getColumnIndex('name');
+      while (resultSet.goToNextRow()) {
+        const name: string = resultSet.getString(nameIndex);
+        if (name.startsWith('songs_legacy_')) {
+          names.push(name);
+        }
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb', `list legacy songs tables failed: ${err.code} ${err.message}`);
+      return;
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+        }
+      }
+    }
+    for (const name of names) {
+      try {
+        store.executeSync(`DROP TABLE IF EXISTS "${name}"`);
+        Logger.info('NightSeaDb', `dropped legacy songs table=${name}`);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('NightSeaDb',
+          `drop legacy songs table ${name} failed: ${err.code} ${err.message}`);
+      }
+    }
+  }
+
   private createTables(store: relationalStore.RdbStore): void {
     for (const sql of CREATE_TABLES) {
       try {
@@ -103,6 +182,10 @@ export class NightSeaDatabase {
         const err = error as BusinessError;
         Logger.warn('NightSeaDb', `create table failed: ${err.code} ${err.message}`);
       }
+    }
+    this.migrateLegacySongsTable(store);
+    if (this.songsTableHasFileColumn(store)) {
+      this.dropLegacySongsTables(store);
     }
     try {
       store.executeSync('ALTER TABLE songs ADD COLUMN cloudOnly INTEGER');

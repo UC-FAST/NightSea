@@ -5,14 +5,16 @@ import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { TapButton } from './TapButton';
 import { PlayCircle } from './PlayCircle';
 
-const MAIN_BUTTON_SIZE: number = 64;
-const NAV_HIT_SIZE: number = 48;
-const NAV_ICON_SIZE: number = 22;
-const MODE_ICON_SIZE: number = 18;
+// 原尺寸 ×1.15 后四舍五入到最近的偶数。
+const MAIN_BUTTON_SIZE: number = 74;   // 64 × 1.15 = 73.6 → 74
+const NAV_HIT_SIZE: number = 56;       // 48 × 1.15 = 55.2 → 56
+const NAV_ICON_SIZE: number = 26;      // 22 × 1.15 = 25.3 → 26
+const MODE_HIT_SIZE: number = 46;      // 40 × 1.15 = 46
+const MODE_ICON_SIZE: number = 20;     // 18 × 1.15 = 20.7 → 20
 
 /**
- * 五个控件尺寸层级：主播放 74 > 上一首/下一首 22 图标 > 模式/列表 16 图标，
- * 视觉重量约 1 : 0.4 : 0.2，避免所有按钮一样重。
+ * 五个控件尺寸层级：主播放 74 > 上一首/下一首 26 图标 > 模式/列表 20 图标，
+ * 视觉重量约 1 : 0.35 : 0.27，避免所有按钮一样重。
  */
 @Component
 export struct PlayControls {
@@ -25,7 +27,7 @@ export struct PlayControls {
     Row() {
       TapButton({
         iconName: playModeIcon(this.vm.playMode),
-        hitSize: Theme.HIT_SIZE,
+        hitSize: MODE_HIT_SIZE,
         bg: Theme.WHITE_05,
         iconSize: MODE_ICON_SIZE,
         color: Theme.TEXT_2,
@@ -62,8 +64,8 @@ export struct PlayControls {
       })
 
       TapButton({
-        iconName: 'list',
-        hitSize: Theme.HIT_SIZE,
+        iconName: 'play-queue',
+        hitSize: MODE_HIT_SIZE,
         bg: Theme.WHITE_05,
         iconSize: MODE_ICON_SIZE,
         color: Theme.TEXT_2,

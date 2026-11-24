@@ -3,18 +3,22 @@ import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { SelectOverlay } from './SelectOverlay';
+import { PlayingBadge } from './PlayingBadge';
+import { CloudStateBadge } from './CloudStateBadge';
+import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 
-const OVERLAY_SIZE: number = 32;
-const OVERLAY_ICON_SIZE: number = 18;
+const CURRENT_BADGE_SIZE: number = 27;
+const CURRENT_ICON_SIZE: number = 15;
+const OVERLAY_SIZE: number = 27;
+const OVERLAY_ICON_SIZE: number = 15;
 const ACTION_ICON_SIZE: number = 20;
 const ACTION_SIZE: number = 28;
-const CURRENT_BADGE_SIZE: number = 24;
 const OVERLAY_MARGIN: number = 8;
 const TITLE_GAP: number = 8;
 const SUBTITLE_GAP: number = 2;
 const FAVORITE_ACTION_GAP: number = 4;
-const CLOUD_BADGE_SIZE: number = 22;
-const CLOUD_BADGE_ICON_SIZE: number = 13;
+const CLOUD_BADGE_SIZE: number = CURRENT_BADGE_SIZE;
+const CLOUD_BADGE_ICON_SIZE: number = CURRENT_ICON_SIZE;
 
 @Component
 export struct SongCard {
@@ -30,7 +34,7 @@ export struct SongCard {
   @Prop selected: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = false;
-  @Prop cloudOnly: boolean = false;
+  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Prop downloading: boolean = false;
 
   onTap: () => void = () => {
@@ -74,37 +78,6 @@ export struct SongCard {
     .onClick(() => {
       this.onMore();
     })
-  }
-
-  @Builder
-  CurrentBadge() {
-    Row() {
-      Icon({ name: 'play', iconSize: CURRENT_BADGE_SIZE, color: Theme.ACCENT, strokeWidth: 2 })
-    }
-    .width(CURRENT_BADGE_SIZE)
-    .height(CURRENT_BADGE_SIZE)
-    .justifyContent(FlexAlign.Center)
-    .position({ x: OVERLAY_MARGIN, y: this.coverSize - CURRENT_BADGE_SIZE - OVERLAY_MARGIN })
-    .hitTestBehavior(HitTestMode.None)
-    .accessibilityLevel('no')
-  }
-
-  @Builder
-  CloudBadge() {
-    Row() {
-      Icon({ name: 'cloud', iconSize: CLOUD_BADGE_ICON_SIZE, color: Theme.ON_ACCENT, strokeWidth: 2 })
-    }
-    .width(CLOUD_BADGE_SIZE)
-    .height(CLOUD_BADGE_SIZE)
-    .justifyContent(FlexAlign.Center)
-    .borderRadius(CLOUD_BADGE_SIZE / 2)
-    .backgroundColor(Theme.ACCENT)
-    .position({
-      x: this.coverSize - CLOUD_BADGE_SIZE - OVERLAY_MARGIN,
-      y: this.coverSize - CLOUD_BADGE_SIZE - OVERLAY_MARGIN
-    })
-    .hitTestBehavior(HitTestMode.None)
-    .accessibilityText(I18n.t('cloud_only_a11y'))
   }
 
   @Builder
@@ -167,13 +140,21 @@ export struct SongCard {
           this.MoreButton()
         }
 
-        if (this.highlightCurrent()) {
-          this.CurrentBadge()
-        }
+        PlayingBadge({
+          visible: this.highlightCurrent(),
+          badgeSize: CURRENT_BADGE_SIZE,
+          iconSize: CURRENT_ICON_SIZE,
+          left: OVERLAY_MARGIN,
+          top: this.coverSize - CURRENT_BADGE_SIZE - OVERLAY_MARGIN
+        })
 
-        if (this.cloudOnly) {
-          this.CloudBadge()
-        }
+        CloudStateBadge({
+          state: this.cloudState,
+          badgeSize: CLOUD_BADGE_SIZE,
+          iconSize: CLOUD_BADGE_ICON_SIZE,
+          left: this.coverSize - CLOUD_BADGE_SIZE - OVERLAY_MARGIN,
+          top: this.coverSize - CLOUD_BADGE_SIZE - OVERLAY_MARGIN
+        })
       }
       .width(this.coverSize)
       .height(this.coverSize)

@@ -10,6 +10,8 @@ import {
   PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
 } from '../../pages/index/LibraryConstants';
 
+const MINI_RING_OUTSET: number = 2;
+
 @Component
 export struct MiniPlayer {
   @ObjectLink vm: PlayerViewModel;
@@ -21,9 +23,13 @@ export struct MiniPlayer {
   onOpenQueue: () => void = () => {};
   onCoverArea: (x: number, y: number, size: number) => void = () => {};
 
+  private ringSize(): number {
+    return Theme.MINI_COVER + MINI_RING_OUTSET * 2;
+  }
+
   build() {
     Column() {
-      Row({ space: 12 }) {
+      Row() {
         Stack() {
           CoverArt({
             path: this.cover,
@@ -41,8 +47,8 @@ export struct MiniPlayer {
             total: this.vm.durationMs > 0 ? this.vm.durationMs : 1,
             type: ProgressType.Ring
           })
-            .width(Theme.MINI_COVER)
-            .height(Theme.MINI_COVER)
+            .width(this.ringSize())
+            .height(this.ringSize())
             .color(Theme.ACCENT)
             .backgroundColor(Theme.TRACK_UNPLAYED)
             .style({ strokeWidth: 2, enableSmoothEffect: true })
@@ -50,6 +56,8 @@ export struct MiniPlayer {
         }
         .width(Theme.MINI_COVER)
         .height(Theme.MINI_COVER)
+        // 保持封面与文本原有 12vp 间距。
+        .margin({ right: 12 })
         .opacity(this.miniCoverHidden ? 0 : 1)
         .accessibilityLevel('no')
         .onAreaChange((oldValue: Area, newValue: Area) => {
@@ -95,6 +103,8 @@ export struct MiniPlayer {
             this.vm.toggle();
           }
         })
+          // 36vp 圆圈外有 2vp 热区余量，视觉上仍保持文本到圆圈的 14vp 间距。
+          .margin({ left: 12 })
 
         TapButton({
           iconName: 'next',
@@ -107,9 +117,11 @@ export struct MiniPlayer {
             this.vm.next();
           }
         })
+          // 圆圈右余量 2 + 图标左余量 8 + 8 = 18vp 视觉净距。
+          .margin({ left: 8 })
 
         TapButton({
-          iconName: 'list',
+          iconName: 'play-queue',
           hitSize: Theme.HIT_SIZE,
           bg: Theme.TRANSPARENT,
           iconSize: 22,
@@ -119,6 +131,8 @@ export struct MiniPlayer {
             this.onOpenQueue();
           }
         })
+          // 下一首图标右余量 8 + 队列图标左余量 9 + 1 = 18vp 视觉净距。
+          .margin({ left: 1 })
       }
       .width('100%')
       .padding({
