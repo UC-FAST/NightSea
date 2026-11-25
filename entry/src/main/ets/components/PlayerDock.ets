@@ -16,6 +16,10 @@ const DOCK_BOTTOM_GAP_MIN: number = 56;
 const DOCK_BOTTOM_GAP_MAX: number = 96;
 const DOCK_TOP_PADDING: number = 8;
 const PLAY_CONTROLS_GAP: number = 10;
+/** 外屏/短屏紧凑控件层：压缩进度与按钮高度，避免占满整个屏幕。 */
+const COMPACT_DOCK_HEIGHT: number = 112;
+const COMPACT_DOCK_BOTTOM_GAP: number = 8;
+const COMPACT_DOCK_TOP_PADDING: number = 2;
 
 /** 竖屏播放控件底部留白：按屏幕高度比例计算。 */
 function playerDockBottomGapVp(screenHeightVp: number): number {
@@ -24,7 +28,10 @@ function playerDockBottomGapVp(screenHeightVp: number): number {
 }
 
 /** 竖屏播放控件层总高度：保持内容区高度不变，只调整底部留白。 */
-export function playerDockHeightVp(screenHeightVp: number): number {
+export function playerDockHeightVp(screenHeightVp: number, compact: boolean = false): number {
+  if (compact) {
+    return COMPACT_DOCK_HEIGHT + COMPACT_DOCK_BOTTOM_GAP;
+  }
   return PLAYER_DOCK_HEIGHT +
     (playerDockBottomGapVp(screenHeightVp) - DOCK_BOTTOM_PADDING);
 }
@@ -41,6 +48,8 @@ export struct PlayerDock {
   @Prop wide: boolean = false;
   /** 横屏单页：嵌入播放页左栏底部，去掉浮层抬升。 */
   @Prop embedded: boolean = false;
+  /** 外屏/短屏：压缩进度与按钮尺寸，避免控件层占满屏幕。 */
+  @Prop compact: boolean = false;
   onShowList: () => void = () => {
   };
 
@@ -53,7 +62,7 @@ export struct PlayerDock {
   }
 
   private dockHeight(): number {
-    return playerDockHeightVp(this.screenHeightVp());
+    return playerDockHeightVp(this.screenHeightVp(), this.compact);
   }
 
   build() {
@@ -80,22 +89,26 @@ export struct PlayerDock {
       .width('100%')
       .height(this.dockHeight())
       .justifyContent(FlexAlign.End)
-      .padding({ top: DOCK_TOP_PADDING, bottom: this.bottomGap() })
+      .padding({
+        top: this.compact ? COMPACT_DOCK_TOP_PADDING : DOCK_TOP_PADDING,
+        bottom: this.compact ? COMPACT_DOCK_BOTTOM_GAP : this.bottomGap()
+      })
     }
   }
 
   @Builder
   DockBody() {
     Column() {
-      DockProgress({ vm: this.vm })
+      DockProgress({ vm: this.vm, compact: this.compact })
 
       PlayControls({
         vm: this.vm,
+        compact: this.compact,
         onShowList: () => {
           this.onShowList();
         }
       })
-        .margin({ top: PLAY_CONTROLS_GAP })
+        .margin({ top: this.compact ? 0 : PLAY_CONTROLS_GAP })
     }
     .width('100%')
   }

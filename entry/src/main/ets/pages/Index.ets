@@ -12,7 +12,7 @@ import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { PinyinHelper } from '../common/PinyinHelper';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { CacheService } from '../service/CacheService';
-import { COMPACT_HEIGHT_VP, coverDimensionVp, displayWidthPx, displayHeightPx } from '../common/DisplaySize';
+import { COMPACT_HEIGHT_VP, COMPACT_SCREEN_HEIGHT_VP, coverDimensionVp, displayWidthPx, displayHeightPx } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { Background } from '../components/Background';
 import { CoverArt } from '../components/CoverArt';
@@ -235,6 +235,12 @@ struct Index {
   @State @Watch('onLayoutChanged') private isWide: boolean = false;
   /** 当前是否为横屏；横屏宽屏时播放页改为单页左右分栏。 */
   @State @Watch('onLayoutChanged') private isLandscape: boolean = false;
+  /** 横折展开状态：由 EntryAbility 的折叠监听写入；展开时播放页/歌词页使用双列。 */
+  @StorageProp('foldExpanded') @Watch('onFoldExpandedChanged') private foldExpanded: boolean = false;
+  /** 外屏/小窗口短屏（窗口高度 < 520vp）：播放页、弹窗与空态使用紧凑布局。 */
+  @State private isCompactScreen: boolean = false;
+  /** 当前窗口高度（vp），供短屏弹窗高度计算。 */
+  private windowHeightVp: number = 0;
   /** 外观固定深色；浅色实现保留在 Theme 中，后续需要时再接入口。 */
   @StorageLink('appColorMode') @Watch('onColorModeChange') private colorMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
   @State private darkMode: boolean = true;
@@ -391,9 +397,14 @@ struct Index {
     }
   }
 
-  /** 横屏宽屏：播放页采用单页左右分栏（平板竖屏与手机保持原双页布局）。 */
+  /** 横折展开时自动切换为双列：若正停在歌词页（第 2 页），归一化到播放页。 */
+  private onFoldExpandedChanged(): void {
+    this.normalizeSideBySidePage();
+  }
+
+  /** 双列：平板横屏，或大折叠展开（宽度需达到 isWide）。 */
   private sideBySide(): boolean {
-    return this.isWide && this.isLandscape;
+    return this.isWide && (this.isLandscape || this.foldExpanded);
   }
 
   /** 旋转进入横屏分栏时，歌词页索引归一为播放页，避免停留在第 2 页状态。 */
@@ -483,11 +494,13 @@ struct Index {
         this.mainWindow = win;
         this.updateSystemBars(this.darkMode);
         this.updateSafeTop(win);
+        this.updateCompactScreen(win);
         win.on('keyboardHeightChange', (height: number) => {
           this.keyboardHeight = Math.max(0, this.toVp(height));
         });
         win.on('windowSizeChange', () => {
           this.updateSafeTop(win);
+          this.updateCompactScreen(win);
         });
       }).catch(() => {
       });
@@ -519,6 +532,17 @@ struct Index {
       const indicator: window.AvoidArea =
         win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
       this.safeBottom = Math.max(this.safeBottom, this.toVp(indicator.bottomRect.height));
+    } catch (err) {
+    }
+  }
+
+  /** 窗口高度决定是否启用外屏/短屏紧凑布局；折叠切换与分屏都会走这里。 */
+  private updateCompactScreen(win: window.Window): void {
+    try {
+      const rect: window.Rect = win.getWindowProperties().windowRect;
+      const heightVp: number = this.toVp(rect.height);
+      this.windowHeightVp = heightVp;
+      this.isCompactScreen = heightVp > 0 && heightVp < COMPACT_SCREEN_HEIGHT_VP;
     } catch (err) {
     }
   }
@@ -1403,8 +1427,8 @@ struct Index {
   }
 
   private canShowLocateButton(): boolean {
-    return !this.showSettings && this.activeSheet === SheetKind.NONE && !this.showSongPicker &&
-      this.canLocateCurrent();
+    return !this.isCompactScreen && !this.showSettings && this.activeSheet === SheetKind.NONE &&
+      !this.showSongPicker && this.canLocateCurrent();
   }
 
   /**
@@ -1876,7 +1900,7 @@ struct Index {
 
   /** 播放控件层的尺寸/位置：竖屏统一贴底，横屏分栏时改用嵌入模式。 */
   private dockHeightVp(): number {
-    return playerDockHeightVp(this.toVp(displayHeightPx()));
+    return playerDockHeightVp(this.toVp(displayHeightPx()), this.isCompactScreen);
   }
 
   private dockHeightSpec(): Length {
@@ -2368,6 +2392,7 @@ struct Index {
                   wide: true,
                   embedded: true,
                   edgeFadeHeight: this.sharedFadeHeight(),
+                  compactScreen: this.isCompactScreen,
                   onOpenLyrics: () => {
                     this.openLyrics();
                   },
@@ -2430,6 +2455,7 @@ struct Index {
               safeTop: this.safeTop,
               wide: false,
               edgeFadeHeight: this.sharedFadeHeight(),
+              compactScreen: this.isCompactScreen,
               onOpenLyrics: () => {
                 this.openLyrics();
               },
@@ -2570,6 +2596,7 @@ struct Index {
       if (!this.sideBySide()) {
         PlayerDock({
           vm: this.vm,
+          compact: this.isCompactScreen,
           onShowList: () => {
             this.activeSheet = SheetKind.QUEUE;
           }
@@ -2751,6 +2778,17 @@ struct Index {
     if (this.compactWide() && this.activeSheet === SheetKind.PLAYLIST_PICKER) {
       return SheetSize.LARGE;
     }
+    if (this.isCompactScreen) {
+      if (this.activeSheet === SheetKind.PLAYLIST_PICKER || this.activeSheet === SheetKind.QUEUE) {
+        return SheetSize.LARGE;
+      }
+      if (this.activeSheet === SheetKind.SONG_ACTIONS || this.activeSheet === SheetKind.SONG_INFO) {
+        const screenHeight: number = this.windowHeightVp > 0
+          ? this.windowHeightVp : this.toVp(displayHeightPx());
+        return Math.max(200, screenHeight - this.safeTop - 8);
+      }
+      return SheetSize.FIT_CONTENT;
+    }
     if (this.activeSheet === SheetKind.QUEUE || this.activeSheet === SheetKind.CREATE ||
       this.activeSheet === SheetKind.IMPORT || this.activeSheet === SheetKind.SONG_ACTIONS ||
       this.activeSheet === SheetKind.SONG_INFO || this.activeSheet === SheetKind.SORT) {
@@ -2887,7 +2925,7 @@ struct Index {
         }
       })
     } else if (this.activeSheet === SheetKind.SONG_ACTIONS) {
-      if (this.compactWide()) {
+      if (this.compactWide() || this.isCompactScreen) {
         Scroll() {
           SongActionSheet({
             songId: this.actionSong !== undefined ? this.actionSong.id : '',
@@ -2998,7 +3036,7 @@ struct Index {
         })
       }
     } else if (this.activeSheet === SheetKind.SONG_INFO) {
-      if (this.compactWide()) {
+      if (this.compactWide() || this.isCompactScreen) {
         Scroll() {
           this.SongInfoContent()
         }
@@ -3109,6 +3147,7 @@ struct Index {
       searchText: this.searchText,
       languageVersion: this.languageVersion,
       title: this.pageTitle(),
+      compact: this.isCompactScreen,
       showSearchBar: this.showSearchBar,
       showSongPicker: this.showSongPicker,
       manageMode: this.manageMode,
@@ -3310,6 +3349,7 @@ struct Index {
             title: I18n.t('no_songs_title'),
             actionLabel: I18n.t('import_music'),
             actionIcon: 'plus',
+            compact: this.isCompactScreen,
             onAction: () => {
               this.activeSheet = SheetKind.IMPORT;
             }
@@ -3624,6 +3664,7 @@ struct Index {
         title: I18n.t('no_playlists_title'),
         actionLabel: I18n.t('new_playlist'),
         actionIcon: 'plus',
+        compact: this.isCompactScreen,
         onAction: () => {
           this.openCreateSheet(false);
         }

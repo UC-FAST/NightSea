@@ -9,14 +9,26 @@ const DURATION_ROW_HEIGHT: number = 18;
 /** 强调态时间文字字号与动画时长。 */
 const DURATION_FONT_ACTIVE: number = 15;
 const DURATION_ANIM_MS: number = 160;
+/** 外屏/短屏：压缩时间行，给封面留出高度。 */
+const DURATION_ROW_HEIGHT_COMPACT: number = 14;
+const DURATION_FONT_COMPACT: number = 13;
 
 /** 播放控件层进度块：独立 @ObjectLink，避免整个 dock 随进度重建。 */
 @Component
 export struct DockProgress {
   @ObjectLink vm: PlayerViewModel;
+  /** 外屏/短屏：压缩时间行高度与字号。 */
+  @Prop compact: boolean = false;
   @State private previewMs: number = -1;
   /** 进度条强调态：按住或拖动时高亮并放大两侧时间文字。 */
   @State private progressActive: boolean = false;
+
+  private durationFontSize(): number {
+    if (!this.progressActive) {
+      return Theme.F_AUX;
+    }
+    return this.compact ? DURATION_FONT_COMPACT : DURATION_FONT_ACTIVE;
+  }
 
   build() {
     Column() {
@@ -40,19 +52,19 @@ export struct DockProgress {
 
       Row() {
         Text(formatDuration(this.previewMs >= 0 ? this.previewMs : this.vm.positionMs))
-          .fontSize(this.progressActive ? DURATION_FONT_ACTIVE : Theme.F_AUX)
+          .fontSize(this.durationFontSize())
           .fontColor(this.progressActive ? Theme.TEXT_1 : Theme.TEXT_3)
           .animation({ duration: DURATION_ANIM_MS, curve: Theme.EASE })
         Blank()
         Text(formatDuration(this.vm.durationMs))
-          .fontSize(this.progressActive ? DURATION_FONT_ACTIVE : Theme.F_AUX)
+          .fontSize(this.durationFontSize())
           .fontColor(this.progressActive ? Theme.TEXT_1 : Theme.TEXT_3)
           .animation({ duration: DURATION_ANIM_MS, curve: Theme.EASE })
       }
       .width('100%')
-      .height(DURATION_ROW_HEIGHT)
+      .height(this.compact ? DURATION_ROW_HEIGHT_COMPACT : DURATION_ROW_HEIGHT)
       .alignItems(VerticalAlign.Top)
-      .margin({ top: DURATION_GAP })
+      .margin({ top: this.compact ? 0 : DURATION_GAP })
     }
     .width('100%')
     .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })

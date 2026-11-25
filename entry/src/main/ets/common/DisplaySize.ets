@@ -10,6 +10,8 @@ const WIDE_COVER_GAP: number = 24;
 const COMPACT_COVER_HEIGHT_RATIO: number = 0.46;
 
 export const COMPACT_HEIGHT_VP: number = 480;
+/** 外屏/小窗口短屏阈值（vp）：Pura X 外屏约 327vp，内屏约 707vp。 */
+export const COMPACT_SCREEN_HEIGHT_VP: number = 520;
 
 export function displayWidthPx(): number {
   try {

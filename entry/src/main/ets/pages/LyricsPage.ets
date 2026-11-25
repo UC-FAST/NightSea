@@ -4,7 +4,7 @@ import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { Icon } from '../common/Icons';
 import { CoverArt } from '../components/CoverArt';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
-import { displayWidthPx, displayHeightPx } from '../common/DisplaySize';
+import { displayWidthPx, displayHeightPx, COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
 import { LengthMetrics, mediaquery } from '@kit.ArkUI';
@@ -116,13 +116,25 @@ export struct LyricsPage {
   private updateMetrics(): void {
     const width: number = this.getUIContext().px2vp(displayWidthPx());
     const height: number = this.getUIContext().px2vp(displayHeightPx());
-    this.blankHeight = this.wide
-      ? Math.min(LYRIC_BLANK_MAX, Math.max(LYRIC_BLANK_MIN, height * LYRIC_BLANK_RATIO_WIDE))
-      : height * Theme.LYRIC_BLANK_RATIO;
+    const compactScreen: boolean = !this.wide && height < COMPACT_SCREEN_HEIGHT_VP;
+    this.blankHeight = compactScreen
+      ? height * 0.32
+      : (this.wide
+        ? Math.min(LYRIC_BLANK_MAX, Math.max(LYRIC_BLANK_MIN, height * LYRIC_BLANK_RATIO_WIDE))
+        : height * Theme.LYRIC_BLANK_RATIO);
     const contentWidth: number = this.embedded
       ? width * Theme.DOCK_WIDTH_RATIO
       : (this.wide ? width * (1 - Theme.DOCK_WIDTH_RATIO) : width);
     this.textSidePadding = Math.max(Theme.LYRIC_SIDE_PADDING, (contentWidth - LYRIC_MAX_TEXT_WIDTH) / 2);
+  }
+
+  /** 外屏/短屏减小聚焦抬升，避免当前行被紧凑控件层遮住。 */
+  private focusLift(): number {
+    if (this.wide) {
+      return LYRIC_FOCUS_LIFT_WIDE;
+    }
+    const height: number = this.getUIContext().px2vp(displayHeightPx());
+    return height < COMPACT_SCREEN_HEIGHT_VP ? LYRIC_FOCUS_LIFT / 2 : LYRIC_FOCUS_LIFT;
   }
 
   onLyricIndexChange(): void {
@@ -147,7 +159,7 @@ export struct LyricsPage {
     // 等一帧，确保新歌词已经完成布局再滚动
     setTimeout(() => {
       this.scroller.scrollToIndex(index + 1, true, ScrollAlign.CENTER, {
-        extraOffset: LengthMetrics.vp(this.wide ? LYRIC_FOCUS_LIFT_WIDE : LYRIC_FOCUS_LIFT)
+        extraOffset: LengthMetrics.vp(this.focusLift())
       });
       setTimeout(() => {
         this.autoScrolling = false;

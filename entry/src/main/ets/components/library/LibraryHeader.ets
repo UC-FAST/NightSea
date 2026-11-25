@@ -16,6 +16,8 @@ export struct LibraryHeader {
   @Link searchText: string;
   @Prop languageVersion: number = 0;
   @Prop title: string = '';
+  /** 外屏/短屏：收紧标题字号与页头占用。 */
+  @Prop compact: boolean = false;
   @Prop showSearchBar: boolean = false;
   @Prop showSongPicker: boolean = false;
   @Prop manageMode: boolean = false;
@@ -46,7 +48,7 @@ export struct LibraryHeader {
 
   build() {
     Column() {
-      Row({ space: Theme.HEADER_GAP }) {
+      Row({ space: this.compact ? 8 : Theme.HEADER_GAP }) {
         if (this.showSearchBar) {
           Row({ space: SEARCH_ROW_GAP }) {
             Search({ value: this.searchText, placeholder: $r('app.string.search_placeholder') })
@@ -123,7 +125,7 @@ export struct LibraryHeader {
           }
 
           Text(this.title)
-            .fontSize(this.manageMode ? MANAGE_TITLE_SIZE : Theme.F_PAGE_TITLE)
+            .fontSize(this.compact ? 18 : (this.manageMode ? MANAGE_TITLE_SIZE : Theme.F_PAGE_TITLE))
             .fontWeight(FontWeight.Bold)
             .fontColor(Theme.TEXT_1)
             .maxLines(1)

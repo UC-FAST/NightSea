@@ -11,6 +11,12 @@ const NAV_HIT_SIZE: number = 56;       // 48 × 1.15 = 55.2 → 56
 const NAV_ICON_SIZE: number = 26;      // 22 × 1.15 = 25.3 → 26
 const MODE_HIT_SIZE: number = 46;      // 40 × 1.15 = 46
 const MODE_ICON_SIZE: number = 20;     // 18 × 1.15 = 20.7 → 20
+/** 外屏/短屏紧凑尺寸：仍保持 ≥44vp 的主要点击热区。 */
+const COMPACT_MAIN_BUTTON_SIZE: number = 60;
+const COMPACT_NAV_HIT_SIZE: number = 48;
+const COMPACT_NAV_ICON_SIZE: number = 22;
+const COMPACT_MODE_HIT_SIZE: number = 40;
+const COMPACT_MODE_ICON_SIZE: number = 18;
 
 /**
  * 五个控件尺寸层级：主播放 74 > 上一首/下一首 26 图标 > 模式/列表 20 图标，
@@ -19,6 +25,8 @@ const MODE_ICON_SIZE: number = 20;     // 18 × 1.15 = 20.7 → 20
 @Component
 export struct PlayControls {
   @ObjectLink vm: PlayerViewModel;
+  /** 外屏/短屏：缩小按钮尺寸。 */
+  @Prop compact: boolean = false;
   onShowList: () => void = () => {
   };
   @State private pressed: boolean = false;
@@ -27,9 +35,9 @@ export struct PlayControls {
     Row() {
       TapButton({
         iconName: playModeIcon(this.vm.playMode),
-        hitSize: MODE_HIT_SIZE,
+        hitSize: this.compact ? COMPACT_MODE_HIT_SIZE : MODE_HIT_SIZE,
         bg: Theme.WHITE_05,
-        iconSize: MODE_ICON_SIZE,
+        iconSize: this.compact ? COMPACT_MODE_ICON_SIZE : MODE_ICON_SIZE,
         color: Theme.TEXT_2,
         accessibilityLabel: I18n.t('cycle_play_mode'),
         onTap: () => {
@@ -39,9 +47,9 @@ export struct PlayControls {
 
       TapButton({
         iconName: 'prev',
-        hitSize: NAV_HIT_SIZE,
+        hitSize: this.compact ? COMPACT_NAV_HIT_SIZE : NAV_HIT_SIZE,
         bg: Theme.TRANSPARENT,
-        iconSize: NAV_ICON_SIZE,
+        iconSize: this.compact ? COMPACT_NAV_ICON_SIZE : NAV_ICON_SIZE,
         color: Theme.TEXT_1,
         accessibilityLabel: I18n.t('previous_track'),
         onTap: () => {
@@ -53,9 +61,9 @@ export struct PlayControls {
 
       TapButton({
         iconName: 'next',
-        hitSize: NAV_HIT_SIZE,
+        hitSize: this.compact ? COMPACT_NAV_HIT_SIZE : NAV_HIT_SIZE,
         bg: Theme.TRANSPARENT,
-        iconSize: NAV_ICON_SIZE,
+        iconSize: this.compact ? COMPACT_NAV_ICON_SIZE : NAV_ICON_SIZE,
         color: Theme.TEXT_1,
         accessibilityLabel: I18n.t('next_track'),
         onTap: () => {
@@ -65,9 +73,9 @@ export struct PlayControls {
 
       TapButton({
         iconName: 'play-queue',
-        hitSize: MODE_HIT_SIZE,
+        hitSize: this.compact ? COMPACT_MODE_HIT_SIZE : MODE_HIT_SIZE,
         bg: Theme.WHITE_05,
-        iconSize: MODE_ICON_SIZE,
+        iconSize: this.compact ? COMPACT_MODE_ICON_SIZE : MODE_ICON_SIZE,
         color: Theme.TEXT_2,
         accessibilityLabel: I18n.t('play_queue_title'),
         onTap: () => {
@@ -84,7 +92,7 @@ export struct PlayControls {
   @Builder
   MainButton() {
     PlayCircle({
-      diameter: MAIN_BUTTON_SIZE,
+      diameter: this.compact ? COMPACT_MAIN_BUTTON_SIZE : MAIN_BUTTON_SIZE,
       playing: this.vm.isPlaying,
       onTap: () => {
         this.vm.toggle();

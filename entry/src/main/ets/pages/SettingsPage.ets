@@ -22,11 +22,8 @@ import { CloudSyncPhase, CloudSyncSnapshot } from '../model/CloudSyncState';
 import { displayWidthPx, displayHeightPx } from '../common/DisplaySize';
 
 const BLOCK_SHEET_HEIGHT: number = 460;
-const BLOCK_SHEET_MIN_HEIGHT: number = 240;
 const FOLDER_SHEET_HEIGHT: number = 520;
-const FOLDER_SHEET_MIN_HEIGHT: number = 360;
 const CLOUD_AUDIO_SHEET_HEIGHT: number = 560;
-const CLOUD_AUDIO_SHEET_MIN_HEIGHT: number = 360;
 const BLOCK_SHEET_TOP_RESERVE: number = 48;
 const SHEET_SIDE_PADDING: number = 20;
 /** 底部面板按钮的基础下边距；实际值再叠加系统底部安全区。 */
@@ -120,24 +117,24 @@ export struct SettingsPage {
 
   private blockSheetHeight(): number {
     const height: number = this.getUIContext().px2vp(displayHeightPx());
-    return Math.min(BLOCK_SHEET_HEIGHT,
-      Math.max(BLOCK_SHEET_MIN_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
+    return Math.max(160,
+      Math.min(BLOCK_SHEET_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
   }
 
   private folderSheetHeight(): number {
     const height: number = this.getUIContext().px2vp(displayHeightPx());
-    return Math.min(FOLDER_SHEET_HEIGHT,
-      Math.max(FOLDER_SHEET_MIN_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
+    return Math.max(160,
+      Math.min(FOLDER_SHEET_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
   }
 
   private cloudAudioSheetHeight(): number {
     const height: number = this.getUIContext().px2vp(displayHeightPx());
-    return Math.min(CLOUD_AUDIO_SHEET_HEIGHT,
-      Math.max(CLOUD_AUDIO_SHEET_MIN_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
+    return Math.max(160,
+      Math.min(CLOUD_AUDIO_SHEET_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
   }
 
   private cloudAudioListHeight(): number {
-    return Math.max(160, this.cloudAudioSheetHeight() - 190);
+    return Math.max(0, this.cloudAudioSheetHeight() - 190);
   }
 
   private onCloudAudioChanged(): void {

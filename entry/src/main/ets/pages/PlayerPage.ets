@@ -14,6 +14,16 @@ import { PageEdgeFade, EDGE_FADE_TOP_BASE } from '../components/PageEdgeFade';
 
 const HEADER_SPACER_HEIGHT: number = 48;
 const COVER_LIFT: number = 24;
+/** 外屏/短屏：缩小顶栏占位与信息区，封面按剩余高度收缩。 */
+const COMPACT_HEADER_SPACER: number = 24;
+const COMPACT_INFO_BLOCK: number = 56;
+const COMPACT_COVER_MIN: number = 72;
+const COMPACT_COVER_MAX: number = 130;
+const COMPACT_INFO_MARGIN_TOP: number = 4;
+const COMPACT_TITLE_SIZE: number = 18;
+const COMPACT_ARTIST_SIZE: number = 13;
+const COMPACT_FAVORITE_BUTTON: number = 40;
+const COMPACT_FAVORITE_ICON: number = 20;
 /** 横屏单页分栏时，标题/歌手/间距占用的高度估算。 */
 const EMBEDDED_INFO_BLOCK: number = 84;
 const MIN_EMBEDDED_COVER: number = 120;
@@ -41,6 +51,8 @@ export struct PlayerPage {
   @Prop embedded: boolean = false;
   /** 由 Index 根据歌词页顶部信息计算的统一渐隐高度。 */
   @Prop edgeFadeHeight: number = 0;
+  /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
+  @Prop compactScreen: boolean = false;
   onOpenLyrics: () => void = () => {
   };
   onCoverFrame: (frame: CoverFrame) => void = () => {
@@ -53,6 +65,7 @@ export struct PlayerPage {
       wide: this.wide,
       embedded: this.embedded,
       edgeFadeHeight: this.edgeFadeHeight,
+      compactScreen: this.compactScreen,
       onOpenLyrics: this.onOpenLyrics,
       onCoverFrame: this.onCoverFrame
     })
@@ -73,6 +86,8 @@ struct PlayerView {
   @Prop embedded: boolean = false;
   /** 由 Index 根据歌词页顶部信息计算的统一渐隐高度。 */
   @Prop edgeFadeHeight: number = 0;
+  /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
+  @Prop compactScreen: boolean = false;
   @StorageProp('languageVersion') private languageVersion: number = 0;
   onOpenLyrics: () => void = () => {
   };
@@ -120,7 +135,7 @@ struct PlayerView {
 
   /** 竖屏播放控件层高度：底部留白按屏幕高度比例计算。 */
   private dockHeightVp(): number {
-    return playerDockHeightVp(this.getUIContext().px2vp(displayHeightPx()));
+    return playerDockHeightVp(this.getUIContext().px2vp(displayHeightPx()), this.compactOuter());
   }
 
   /** 与歌词页共用的统一渐隐高度；无共享值时使用顶部基础高度。 */
@@ -133,8 +148,26 @@ struct PlayerView {
     return this.wide && this.getUIContext().px2vp(displayHeightPx()) < COMPACT_HEIGHT_VP;
   }
 
+  /** 外屏/短屏（窄而矮）：按剩余高度收缩封面与信息区。 */
+  private compactOuter(): boolean {
+    return this.compactScreen && !this.wide;
+  }
+
+  private compactCoverDimension(): number {
+    const width: number = this.getUIContext().px2vp(displayWidthPx());
+    const height: number = this.getUIContext().px2vp(displayHeightPx());
+    const dock: number = playerDockHeightVp(height, true);
+    const available: number = height - this.safeTop - COMPACT_HEADER_SPACER - COMPACT_INFO_BLOCK - dock;
+    const maxByWidth: number = width - Theme.PAGE_PADDING * 2;
+    return Math.max(COMPACT_COVER_MIN,
+      Math.min(COMPACT_COVER_MAX, Math.min(available, maxByWidth)));
+  }
+
   /** 封面尺寸：窄屏按屏宽/屏高取方形；宽屏按可用高度收缩，避免把信息区挤出屏幕。 */
   private coverDimension(): number {
+    if (this.compactOuter()) {
+      return this.compactCoverDimension();
+    }
     if (!this.wide) {
       return this.coverSize;
     }
@@ -150,8 +183,11 @@ struct PlayerView {
       Math.min(this.wideCoverSize * EMBEDDED_COVER_SCALE, available));
   }
 
-  /** 窄屏封面整体上移量；宽屏保持原位。 */
+  /** 窄屏封面整体上移量；宽屏与短屏保持原位。 */
   private coverLift(): number {
+    if (this.compactOuter()) {
+      return 0;
+    }
     return this.wide ? 0 : COVER_LIFT;
   }
 
@@ -208,7 +244,7 @@ struct PlayerView {
         Column({ space: TITLE_ARTIST_GAP }) {
           Text(I18n.displaySongTitle(this.vm.currentSong()?.title ?? ''))
             .width('100%')
-            .fontSize(Theme.F_PLAYER_TITLE)
+            .fontSize(this.compactOuter() ? COMPACT_TITLE_SIZE : Theme.F_PLAYER_TITLE)
             .fontWeight(FontWeight.Bold)
             .fontColor(Theme.TEXT_1)
             .textAlign(TextAlign.Start)
@@ -222,7 +258,7 @@ struct PlayerView {
 
           Text(I18n.displayArtist(this.vm.currentSong()?.artist ?? ''))
             .width('100%')
-            .fontSize(Theme.F_PLAYER_ARTIST)
+            .fontSize(this.compactOuter() ? COMPACT_ARTIST_SIZE : Theme.F_PLAYER_ARTIST)
             .fontColor(Theme.TEXT_2)
             .textAlign(TextAlign.Start)
             .maxLines(1)
@@ -238,13 +274,13 @@ struct PlayerView {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Icon({
             name: this.isFavorite() ? 'heart-fill' : 'heart',
-            iconSize: FAVORITE_ICON_SIZE,
+            iconSize: this.compactOuter() ? COMPACT_FAVORITE_ICON : FAVORITE_ICON_SIZE,
             color: this.isFavorite() ? Theme.ACCENT : Theme.TEXT_2,
             strokeWidth: 1.8
           })
         }
-        .width(FAVORITE_BUTTON_SIZE)
-        .height(FAVORITE_BUTTON_SIZE)
+        .width(this.compactOuter() ? COMPACT_FAVORITE_BUTTON : FAVORITE_BUTTON_SIZE)
+        .height(this.compactOuter() ? COMPACT_FAVORITE_BUTTON : FAVORITE_BUTTON_SIZE)
         .borderRadius(Theme.R_FULL)
         .systemMaterial(Immersive.control())
         .backgroundColor(Immersive.isAvailable()
@@ -264,9 +300,9 @@ struct PlayerView {
       .width(this.embedded ? '100%' : this.coverDimension())
       .padding({ left: this.embedded ? this.coverInset() : 0, right: this.embedded ? Theme.PAGE_PADDING : 0 })
       .margin({
-        top: this.compact()
-          ? INFO_MARGIN_TOP_COMPACT
-          : (this.wide ? INFO_MARGIN_TOP_WIDE : INFO_MARGIN_TOP)
+        top: this.compactOuter()
+          ? COMPACT_INFO_MARGIN_TOP
+          : (this.compact() ? INFO_MARGIN_TOP_COMPACT : (this.wide ? INFO_MARGIN_TOP_WIDE : INFO_MARGIN_TOP))
       })
       .alignItems(VerticalAlign.Center)
     }
@@ -297,7 +333,7 @@ struct PlayerView {
         })
 
         Column() {
-          Row().height(HEADER_SPACER_HEIGHT)
+          Row().height(this.compactOuter() ? COMPACT_HEADER_SPACER : HEADER_SPACER_HEIGHT)
 
           Column() {
             this.CoverAndInfo()

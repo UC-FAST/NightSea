@@ -321,11 +321,13 @@ export default class EntryAbility extends UIAbility {
    * 普通手机、折叠外屏与半折叠状态保持竖屏。
    */
   private applyPreferredOrientation(expanded: boolean): void {
+    const foldExpanded: boolean = this.isFoldableDevice() && expanded;
+    AppStorage.setOrCreate('foldExpanded', foldExpanded);
     const win: window.Window | undefined = this.mainWindow;
     if (win === undefined) {
       return;
     }
-    const auto: boolean = deviceInfo.deviceType === 'tablet' || (this.isFoldableDevice() && expanded);
+    const auto: boolean = deviceInfo.deviceType === 'tablet' || foldExpanded;
     win.setPreferredOrientation(auto ? window.Orientation.AUTO_ROTATION : window.Orientation.PORTRAIT)
       .catch((err: BusinessError) => {
         hilog.warn(DOMAIN, 'NightSea', 'set orientation failed: %{public}s', err.message);
