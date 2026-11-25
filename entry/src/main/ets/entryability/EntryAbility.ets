@@ -270,26 +270,30 @@ export default class EntryAbility extends UIAbility {
     this.contentLoaded = true;
     hilog.info(DOMAIN, 'NightSea', '%{public}s', 'setup window stage');
 
-    windowStage.loadContent('pages/Index', (err) => {
-      if (err.code) {
-        hilog.error(DOMAIN, 'NightSea', 'Failed to load content: %{public}s', JSON.stringify(err));
-        return;
-      }
-      hilog.info(DOMAIN, 'NightSea', 'Succeeded in loading content');
-    });
-
-    // 全屏沉浸：内容延伸到状态栏与导航条
+    // 先确定窗口方向再加载页面，避免按静态 auto_rotation 首帧短暂旋转。
     windowStage.getMainWindow().then((mainWindow: window.Window) => {
       this.mainWindow = mainWindow;
       // 平板始终允许旋转；折叠设备仅在展开时允许旋转，折叠/半折叠保持竖屏。
       this.initFoldOrientationWatcher();
       this.applyPreferredOrientation(this.isFoldExpanded());
+      this.loadRootContent(windowStage);
       mainWindow.setWindowLayoutFullScreen(true).catch((err: BusinessError) => {
         hilog.warn(DOMAIN, 'NightSea', 'fullscreen failed: %{public}s', err.message);
       });
       applySystemBars(mainWindow, true);
     }).catch((err: BusinessError) => {
       hilog.warn(DOMAIN, 'NightSea', 'getMainWindow failed: %{public}s', err.message);
+      this.loadRootContent(windowStage);
+    });
+  }
+
+  private loadRootContent(windowStage: window.WindowStage): void {
+    windowStage.loadContent('pages/Index', (err) => {
+      if (err.code) {
+        hilog.error(DOMAIN, 'NightSea', 'Failed to load content: %{public}s', JSON.stringify(err));
+        return;
+      }
+      hilog.info(DOMAIN, 'NightSea', 'Succeeded in loading content');
     });
   }
 

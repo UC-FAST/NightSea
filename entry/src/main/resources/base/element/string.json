@@ -13,6 +13,10 @@
                        "value":  "夜海音乐"
                    },
                    {
+                       "name":  "app_orientation",
+                       "value":  "portrait"
+                   },
+                   {
                        "name":  "reason_background",
                        "value":  "离开应用后继续播放音乐"
                    },
@@ -25,11 +29,7 @@
                          "value":  "记住用户选择的音乐文件夹，便于手动同步歌曲"
                     },
                     {
-                        "name":  "reason_distributed_sync",
-                        "value":  "用于同一账号设备间的歌曲元数据与音频文件同步"
-                    },
-                   {
-                       "name":  "widget_display_name",
+                        "name":  "widget_display_name",
                        "value":  "正在播放"
                    },
                    {
@@ -1396,18 +1396,54 @@
                        "name":  "account_logged_out",
                        "value":  "已退出登录"
                    },
-                   {
-                       "name":  "cloud_sync_section",
-                       "value":  "同步"
-                   },
-                   {
-                        "name":  "cloud_sync_manual",
-                        "value":  "立即同步"
-                   },
+                    {
+                        "name":  "cloud_sync_section",
+                        "value":  "同步"
+                    },
+                    {
+                        "name":  "cloud_sync_enable",
+                        "value":  "云同步"
+                    },
+                    {
+                        "name":  "cloud_sync_turned_off",
+                        "value":  "云同步已关闭"
+                    },
+                    {
+                         "name":  "cloud_sync_manual",
+                         "value":  "立即同步"
+                    },
                    {
                        "name":  "cloud_sync_now",
                        "value":  "立即同步"
                    },
+                   {
+                        "name":  "cloud_sync_force_a11y",
+                        "value":  "强制同步"
+                    },
+                    {
+                        "name":  "cloud_sync_force_confirm_title",
+                        "value":  "强制同步"
+                    },
+                    {
+                        "name":  "cloud_sync_force_confirm_message",
+                        "value":  "使用本地数据覆盖云端"
+                    },
+                    {
+                        "name":  "cloud_sync_force_action",
+                        "value":  "确认强制上传"
+                    },
+                    {
+                        "name":  "cloud_sync_force_done",
+                        "value":  "已强制同步"
+                    },
+                    {
+                        "name":  "cloud_sync_force_failed",
+                        "value":  "强制同步失败"
+                    },
+                    {
+                        "name":  "cloud_sync_force_empty",
+                        "value":  "本机没有可同步的数据"
+                    },
                    {
                        "name":  "cloud_sync_syncing",
                        "value":  "同步中…"

@@ -264,6 +264,8 @@ struct Index {
 
   onPageShow(): void {
     // 从系统选择器/设置页返回时修复可能卡住的导入状态，并继续处理分享队列。
+    this.vm.refreshCloudSourceFilterAvailable();
+    this.onListInputChanged();
     this.vm.recoverStaleImportState();
     this.vm.drainExternalImports();
   }
@@ -580,14 +582,15 @@ struct Index {
   private listCacheKey(mode: number = this.viewMode): string {
     return `${this.languageVersion}|${this.vm.libraryVersion}|` +
       `${this.vm.songs.length}|${this.searchText}|${mode}|${this.sourceFilter}|` +
-      `${this.vm.sortMode}|${this.vm.sortAscending}|` +
+      `${this.vm.cloudSourceFilterAvailable}|${this.vm.sortMode}|${this.vm.sortAscending}|` +
       `${this.vm.blockedIds.join(',')}|${this.vm.coverVersion}|${this.vm.statsVersion}`;
   }
 
   private sourceDataKey(mode: number): string {
     return `${this.languageVersion}|${this.vm.libraryVersion}|` +
       `${this.vm.songs.length}|${this.searchText}|${mode}|${this.sourceFilter}|` +
-      `${this.vm.sortMode}|${this.vm.sortAscending}|${this.vm.statsVersion}|${this.vm.blockedIds.join(',')}`;
+      `${this.vm.cloudSourceFilterAvailable}|${this.vm.sortMode}|${this.vm.sortAscending}|` +
+      `${this.vm.statsVersion}|${this.vm.blockedIds.join(',')}`;
   }
 
   private detailSourceDataKey(mode: number): string {
@@ -685,7 +688,7 @@ struct Index {
   }
 
   private applySourceFilter(songs: Song[]): Song[] {
-    if (this.sourceFilter === SongSourceFilter.ALL) {
+    if (!this.vm.cloudSourceFilterAvailable || this.sourceFilter === SongSourceFilter.ALL) {
       return songs;
     }
     return songs.filter((song: Song) => this.matchesSource(song));
@@ -3245,6 +3248,7 @@ struct Index {
         PlayAllHeader({
           count: this.filteredSongs(mode).length,
           showSort: true,
+          showSource: this.vm.cloudSourceFilterAvailable,
           sourceFilter: this.sourceFilter,
           onSource: () => {
             this.cycleSourceFilter();
@@ -3702,6 +3706,7 @@ struct Index {
       favorite: playlist.id === FAVORITE_PLAYLIST_ID,
       selectable: this.manageMode,
       selected: this.isSelected(playlist.id),
+      cloudState: this.vm.playlistCloudState(playlist),
       onTap: () => {
         if (this.manageMode) {
           if (playlist.id === FAVORITE_PLAYLIST_ID) {
@@ -3736,6 +3741,7 @@ struct Index {
       favorite: playlist.id === FAVORITE_PLAYLIST_ID,
       selectable: this.manageMode,
       selected: this.isSelected(playlist.id),
+      cloudState: this.vm.playlistCloudState(playlist),
       onTap: () => {
         if (this.manageMode) {
           if (playlist.id === FAVORITE_PLAYLIST_ID) {
@@ -3767,6 +3773,7 @@ struct Index {
         PlayAllHeader({
           count: this.detailSongs().length,
           showSort: true,
+          showSource: this.vm.cloudSourceFilterAvailable,
           sourceFilter: this.sourceFilter,
           onSource: () => {
             this.cycleSourceFilter();

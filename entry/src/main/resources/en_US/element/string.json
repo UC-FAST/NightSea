@@ -25,11 +25,7 @@
                          "value":  "Remember your selected music folder for manual song syncing"
                     },
                     {
-                        "name":  "reason_distributed_sync",
-                        "value":  "Sync song metadata and audio files across devices signed in to the same account"
-                    },
-                   {
-                       "name":  "widget_display_name",
+                        "name":  "widget_display_name",
                        "value":  "Now Playing"
                    },
                    {
@@ -1396,18 +1392,54 @@
                        "name":  "account_logged_out",
                        "value":  "Signed out"
                    },
-                   {
-                       "name":  "cloud_sync_section",
-                       "value":  "Sync"
-                   },
-                   {
-                        "name":  "cloud_sync_manual",
-                        "value":  "Sync now"
-                   },
+                    {
+                        "name":  "cloud_sync_section",
+                        "value":  "Sync"
+                    },
+                    {
+                        "name":  "cloud_sync_enable",
+                        "value":  "Cloud sync"
+                    },
+                    {
+                        "name":  "cloud_sync_turned_off",
+                        "value":  "Cloud sync is off"
+                    },
+                    {
+                         "name":  "cloud_sync_manual",
+                         "value":  "Sync now"
+                    },
                    {
                        "name":  "cloud_sync_now",
                        "value":  "Sync now"
                    },
+                   {
+                        "name":  "cloud_sync_force_a11y",
+                        "value":  "Force sync"
+                    },
+                    {
+                        "name":  "cloud_sync_force_confirm_title",
+                        "value":  "Force sync"
+                    },
+                    {
+                        "name":  "cloud_sync_force_confirm_message",
+                        "value":  "Overwrite cloud data with local data"
+                    },
+                    {
+                        "name":  "cloud_sync_force_action",
+                        "value":  "Confirm force upload"
+                    },
+                    {
+                        "name":  "cloud_sync_force_done",
+                        "value":  "Force sync completed"
+                    },
+                    {
+                        "name":  "cloud_sync_force_failed",
+                        "value":  "Force sync failed"
+                    },
+                    {
+                        "name":  "cloud_sync_force_empty",
+                        "value":  "No local data to sync"
+                    },
                    {
                        "name":  "cloud_sync_syncing",
                        "value":  "Syncing…"

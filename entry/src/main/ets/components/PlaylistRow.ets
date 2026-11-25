@@ -1,6 +1,7 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { CollectionRow } from './CollectionRow';
+import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 
 /** 歌单行：直接复用专辑/文件夹共用的集合行布局。 */
 @Component
@@ -12,6 +13,7 @@ export struct PlaylistRow {
   @Prop favorite: boolean = false;
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
+  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
 
   onTap: () => void = () => {
   };
@@ -27,6 +29,7 @@ export struct PlaylistRow {
       favorite: this.favorite,
       selectable: this.selectable,
       selected: this.selected,
+      cloudState: this.cloudState,
       trailingInset: Theme.PAGE_PADDING,
       onTap: () => {
         this.onTap();

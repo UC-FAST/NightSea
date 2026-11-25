@@ -3,6 +3,7 @@ import { VisualLevel } from '../../common/VisualLevel';
 import { I18n } from '../../common/I18n';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { CoverArt } from '../CoverArt';
+import { MiniProgressRing } from './MiniProgressRing';
 import { PlayCircle } from '../PlayCircle';
 import { TapButton } from '../TapButton';
 import {
@@ -42,17 +43,7 @@ export struct MiniPlayer {
             fadeOnPathChange: true
           })
 
-          Progress({
-            value: this.vm.positionMs,
-            total: this.vm.durationMs > 0 ? this.vm.durationMs : 1,
-            type: ProgressType.Ring
-          })
-            .width(this.ringSize())
-            .height(this.ringSize())
-            .color(Theme.ACCENT)
-            .backgroundColor(Theme.TRACK_UNPLAYED)
-            .style({ strokeWidth: 2, enableSmoothEffect: true })
-            .hitTestBehavior(HitTestMode.None)
+          MiniProgressRing({ vm: this.vm, ringSize: this.ringSize() })
         }
         .width(Theme.MINI_COVER)
         .height(Theme.MINI_COVER)

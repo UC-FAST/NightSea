@@ -122,7 +122,6 @@ export class MusicFolderService {
 
   /** 递归扫描文件夹，音频与同名 .lrc 按相对路径配对。 */
   static async scan(uri: string): Promise<FolderScanResult> {
-    const scanStartedAt: number = Date.now();
     const result = new FolderScanResult();
     let names: string[] = [];
     const candidates: string[] = [uri];
@@ -162,8 +161,6 @@ export class MusicFolderService {
       Logger.warn('Folder', `list returned empty for ${uri}`);
     }
 
-    const listMs: number = Date.now() - scanStartedAt;
-    const classifyStartedAt: number = Date.now();
     const audioNames: string[] = [];
     const lrcNames: string[] = [];
     for (let i = 0; i < names.length; i++) {
@@ -182,8 +179,6 @@ export class MusicFolderService {
         MusicFolderService.joinUri(uri, relative));
     }
 
-    const classifyMs: number = Date.now() - classifyStartedAt;
-    const statStartedAt: number = Date.now();
     const rootName: string = MusicFolderService.folderName(uri);
     let matched: number = 0;
     for (let i = 0; i < audioNames.length; i++) {
@@ -204,11 +199,7 @@ export class MusicFolderService {
       }
       result.items.push(item);
     }
-    const statMs: number = Date.now() - statStartedAt;
     Logger.info('Folder', `scan done: audio=${audioNames.length}, lrc=${lrcNames.length}, matched=${matched}`);
-    Logger.info('ImportPerf',
-      `scan listed=${names.length} audio=${audioNames.length} lrc=${lrcNames.length} ` +
-        `list=${listMs}ms classify=${classifyMs}ms stat=${statMs}ms total=${Date.now() - scanStartedAt}ms`);
     return result;
   }
 

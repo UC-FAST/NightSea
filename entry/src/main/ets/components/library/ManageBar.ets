@@ -48,7 +48,7 @@ export struct ManageBar {
 
             Column({ space: MANAGE_ACTION_GAP }) {
               Icon({
-                name: this.removeFromPlaylist ? 'remove' : 'playlist',
+                name: this.removeFromPlaylist ? 'remove' : 'add-songlist',
                 iconSize: 24,
                 color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
                 strokeWidth: 1.5

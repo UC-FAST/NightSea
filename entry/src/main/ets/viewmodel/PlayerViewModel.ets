@@ -50,6 +50,8 @@ const IMPORT_COVER_META_WAIT_MS: number = 20000;
 const PREVIOUS_RESTART_THRESHOLD_MS: number = 3000;
 const PLAY_PROGRESS_SAVE_INTERVAL_MS: number = 5000;
 const PLAY_TICK_MAX_DELTA_MS: number = 1500;
+/** 进度 UI 刷新间隔：timeUpdate 默认 100ms，无需每次都重建进度组件。 */
+const UI_POSITION_INTERVAL_MS: number = 200;
 const PLAY_COUNT_COMPLETE_RATIO: number = 0.75;
 const MISSING_TOAST_DELAY_MS: number = 600;
 const MASS_MISSING_MIN_COUNT: number = 5;
@@ -58,6 +60,7 @@ const PLAY_FAILURE_RETRY_DELAY_MS: number = 800;
 const SEEK_IDLE_TIMEOUT_MS: number = 2000;
 const SEEK_RESUME_DEBOUNCE_MS: number = 400;
 const SAVE_SONGS_DEBOUNCE_MS: number = 800;
+const SONG_META_PUSH_DEBOUNCE_MS: number = 500;
 const PLAYLIST_MEMBER_SEPARATOR: string = '\u001F';
 const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 /** 接续跨设备匹配歌曲时允许的时长误差（毫秒）。 */
@@ -253,6 +256,8 @@ export class PlayerViewModel {
   isPlaying: boolean = false;
   positionMs: number = 0;
   durationMs: number = 0;
+  /** 上一次刷新 positionMs 的时间；用于限制进度 UI 刷新频率。 */
+  private lastUiPositionAt: number = 0;
   playMode: PlayModeType = PlayModeType.LIST;
   /** 队列变更计数：queue 内部是私有数组，靠它触发队列面板刷新。 */
   queueVersion: number = 0;
@@ -352,6 +357,7 @@ export class PlayerViewModel {
   private pendingContinuation: ContinuationSnapshot | undefined = undefined;
   private pendingContinueToast: string = '';
   private songMetaPushToken: number = 0;
+  private songMetaPushTimer: number = -1;
   audioWifiOnlyEnabled: boolean = false;
   autoUploadImportedEnabled: boolean = true;
   cloudAudioBusy: boolean = false;
@@ -367,12 +373,19 @@ export class PlayerViewModel {
   cloudAudioDownloadingIds: string[] = [];
   /** 云端角标状态版本；集合变化时自增以触发列表刷新。 */
   cloudSyncStatusVersion: number = 0;
+  /** 是否显示全部/本地/云端来源切换。 */
+  cloudSourceFilterAvailable: boolean = false;
   /** 云端音频行统计；设置页“云端管理”直接读取。 */
   cloudAudioCount: number = 0;
   cloudAudioBytes: number = 0;
   private cloudFileKeys: Set<string> = new Set<string>();
   private cloudUploadingKeys: Set<string> = new Set<string>();
   private cloudFileStatusReady: boolean = false;
+  /** 已写入云端 playlists 同步表的歌单 id，不含收藏固定歌单。 */
+  private cloudPlaylistKeys: Set<string> = new Set<string>();
+  /** 正在写入云端同步表的歌单 id。 */
+  private pendingPlaylistKeys: Set<string> = new Set<string>();
+  private cloudPlaylistStatusReady: boolean = false;
   /** 另存为时正在联网获取歌词，用于界面加载遮罩。 */
   saveAsPreparingLyrics: boolean = false;
   private cloudPlayRequestId: number = 0;
@@ -436,6 +449,7 @@ export class PlayerViewModel {
       cloudSyncService.loadCachedState(context);
       this.audioWifiOnlyEnabled = cloudSyncService.audioWifiOnlyEnabled;
       this.autoUploadImportedEnabled = cloudSyncService.autoUploadImportedEnabled;
+      this.refreshCloudSourceFilterAvailable();
       if (this.cloudAccountLoggedIn()) {
         this.refreshCloudFileStatusFromDb().catch(() => {
         });
@@ -696,6 +710,15 @@ export class PlayerViewModel {
     this.pushSongMeta();
   }
 
+  /** 只写当前歌曲统计；RDB 不可用时回退到整表保存。 */
+  private persistPlayStat(stat: PlayStat): void {
+    if (this.cache.savePlayStat(stat)) {
+      this.pushSongMeta();
+      return;
+    }
+    this.savePlayStats();
+  }
+
   /** 云端 playCount 与本地统计取较大值，避免跨设备次数回退。 */
   private mergeCloudPlayCounts(metas: SongMetaRow[]): boolean {
     let changed: boolean = false;
@@ -755,7 +778,7 @@ export class PlayerViewModel {
     stat.lastPlayedAt = Date.now();
     this.playStats.set(key, stat);
     this.statsVersion++;
-    this.savePlayStats();
+    this.persistPlayStat(stat);
     this.applyStatsSortIfNeeded();
     Logger.info('Stats', `counted ${songId} after ${this.listenedMs}ms`);
   }
@@ -776,7 +799,7 @@ export class PlayerViewModel {
     stat.lastPlayedAt = Date.now();
     this.playStats.set(key, stat);
     this.statsVersion++;
-    this.savePlayStats();
+    this.persistPlayStat(stat);
     this.applyStatsSortIfNeeded();
   }
   /** 最近播放/播放次数排序时，统计变化后立即重排，避免列表顺序滞后。 */
@@ -1719,7 +1742,11 @@ export class PlayerViewModel {
     if (this.isSeeking) {
       return;
     }
-    this.positionMs = timeMs;
+    const now: number = Date.now();
+    if (!this.isPlaying || now - this.lastUiPositionAt >= UI_POSITION_INTERVAL_MS) {
+      this.lastUiPositionAt = now;
+      this.positionMs = timeMs;
+    }
     this.accumulatePlayTime(timeMs);
     if (this.lyricsLines.length > 0) {
       const index: number = findLineIndex(this.lyricsLines, timeMs);
@@ -1728,9 +1755,9 @@ export class PlayerViewModel {
         this.audio.updateLyricLine(this.currentLyricText());
       }
     }
-    const now: number = Date.now();
-    if (now - this.lastSaveTime > PLAY_PROGRESS_SAVE_INTERVAL_MS) {
-      this.lastSaveTime = now;
+    const saveNow: number = Date.now();
+    if (saveNow - this.lastSaveTime > PLAY_PROGRESS_SAVE_INTERVAL_MS) {
+      this.lastSaveTime = saveNow;
       this.saveProgress();
     }
   }
@@ -3621,19 +3648,6 @@ export class PlayerViewModel {
     snapshot: FolderSyncSnapshot | undefined = undefined,
     session: number = 0): Promise<FolderSyncResult> {
     const result: FolderSyncResult = new FolderSyncResult();
-    const syncStartedAt: number = Date.now();
-    let indexMs: number = 0;
-    let loopMs: number = 0;
-    let fingerprintMs: number = 0;
-    let ensureHashMs: number = 0;
-    let refreshMs: number = 0;
-    let importMs: number = 0;
-    let moveMs: number = 0;
-    let commitMs: number = 0;
-    let sortMs: number = 0;
-    let saveMs: number = 0;
-    let maxFingerprintMs: number = 0;
-    let maxImportMs: number = 0;
     try {
       if (!this.isFolderSyncSessionActive(session)) {
         return result;
@@ -3714,7 +3728,6 @@ export class PlayerViewModel {
       const missingByStats: Map<string, Song[]> = new Map<string, Song[]>();
       /** 本文件夹中扫描不到的歌曲：内容命中时优先按改名/移动处理，保留其 id。 */
       const folderMissing: Song[] = [];
-      const indexStartedAt: number = Date.now();
       for (let i = 0; i < this.songs.length; i++) {
         const song: Song = this.songs[i];
         const sourceKey: string = MusicFolderService.dedupKey(song.sourcePath);
@@ -3742,9 +3755,7 @@ export class PlayerViewModel {
           }
         }
       }
-      indexMs = Date.now() - indexStartedAt;
 
-      const loopStartedAt: number = Date.now();
       for (let i = 0; i < scanned.length; i++) {
         if (!this.isFolderSyncSessionActive(session)) {
           this.discardFolderSyncAdditions(added);
@@ -3774,9 +3785,7 @@ export class PlayerViewModel {
           }
           if (item.sourceSize > 0 &&
             (existing.size !== item.sourceSize || existing.modifiedAt !== item.sourceModifiedAt)) {
-            const refreshStartedAt: number = Date.now();
             const refreshed: Song | undefined = await this.cache.refreshAudioFromFolder(item.uri, existing, item.folderName, uri, item.sourceSize, item.sourceModifiedAt);
-            refreshMs += Date.now() - refreshStartedAt;
             if (refreshed !== undefined) {
               // 同路径内容已变化：旧的技术信息缓存不能再用。
               SongInfoService.invalidate(existing.filePath);
@@ -3802,26 +3811,14 @@ export class PlayerViewModel {
           continue;
         }
         // 路径未命中：先用内容指纹识别同内容副本与改名/移动。
-        const fingerprintStartedAt: number = Date.now();
         const fingerprint: AudioFingerprint =
           item.sourceSize > 0 ? await MusicFolderService.fingerprint(item.uri) : new AudioFingerprint();
-        const fingerprintElapsed: number = Date.now() - fingerprintStartedAt;
-        fingerprintMs += fingerprintElapsed;
-        if (fingerprintElapsed > maxFingerprintMs) {
-          maxFingerprintMs = fingerprintElapsed;
-        }
-        if (fingerprintElapsed > 200) {
-          Logger.info('ImportPerf',
-            `slow fingerprint size=${fingerprint.size} elapsed=${fingerprintElapsed}ms`);
-        }
         if (!this.isFolderSyncSessionActive(session)) {
           this.discardFolderSyncAdditions(added);
           return result;
         }
         if (fingerprint.key.length > 0) {
-          const ensureStartedAt: number = Date.now();
           const hashChanged: boolean = await this.ensureContentHashes(fingerprint.size, bySize, existingByHash);
-          ensureHashMs += Date.now() - ensureStartedAt;
           if (hashChanged) {
             hashesDirty = true;
           }
@@ -3833,9 +3830,7 @@ export class PlayerViewModel {
               blockedSeen.add(localMoved.id);
             }
             localMoved.contentHash = fingerprint.key;
-            const localMoveStartedAt: number = Date.now();
             const localMoveChanged: boolean = await this.moveSongToFolder(localMoved, item, uri);
-            moveMs += Date.now() - localMoveStartedAt;
             if (localMoveChanged) {
               coversChanged = true;
             }
@@ -3869,9 +3864,7 @@ export class PlayerViewModel {
           if (contentMatch !== undefined && adoptMatch) {
             // 原路径已消失或来源不受管：把新路径认领到原记录，保留 id 与歌单引用。
             contentMatch.contentHash = fingerprint.key;
-            const contentMoveStartedAt: number = Date.now();
             const contentMoveChanged: boolean = await this.moveSongToFolder(contentMatch, item, uri);
-            moveMs += Date.now() - contentMoveStartedAt;
             if (contentMoveChanged) {
               coversChanged = true;
             }
@@ -3901,9 +3894,7 @@ export class PlayerViewModel {
             if (this.isBlocked(movedSong.id)) {
               blockedSeen.add(movedSong.id);
             }
-            const statsMoveStartedAt: number = Date.now();
             const statsMoveChanged: boolean = await this.moveSongToFolder(movedSong, item, uri);
-            moveMs += Date.now() - statsMoveStartedAt;
             if (statsMoveChanged) {
               coversChanged = true;
             }
@@ -3923,16 +3914,7 @@ export class PlayerViewModel {
           return result;
         }
         const songId: string = CacheService.newSongId();
-        const importStartedAt: number = Date.now();
         const song: Song | undefined = await this.cache.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt);
-        const importElapsed: number = Date.now() - importStartedAt;
-        importMs += importElapsed;
-        if (importElapsed > maxImportMs) {
-          maxImportMs = importElapsed;
-        }
-        if (importElapsed > 200) {
-          Logger.info('ImportPerf', `slow import sourceSize=${item.sourceSize} elapsed=${importElapsed}ms`);
-        }
         if (!this.isFolderSyncSessionActive(session)) {
           if (song !== undefined) {
             this.cache.deleteSong(song, this.songs);
@@ -3960,13 +3942,11 @@ export class PlayerViewModel {
         this.folderSyncAddedCount++;
         this.publishImportedSong(song);
       }
-      loopMs = Date.now() - loopStartedAt;
       if (!this.isFolderSyncSessionActive(session)) {
         this.discardFolderSyncAdditions(added);
         return result;
       }
       this.updateFolderSyncProgress(scanned.length, scanned.length, true, session);
-      const commitStartedAt: number = Date.now();
       // 提交时基于当前 this.songs 重建，避免扫描期间删除的歌曲被旧快照复活。
       const nextSongs: Song[] = [];
       for (let i = 0; i < this.songs.length; i++) {
@@ -3995,13 +3975,9 @@ export class PlayerViewModel {
           this.folderSyncAddedCount = 0;
         }
         this.songs = nextSongs;
-        const sortStartedAt: number = Date.now();
         this.applySort(false);
-        sortMs = Date.now() - sortStartedAt;
         this.bumpLibraryVersion();
-        const saveStartedAt: number = Date.now();
         this.cache.saveSongs(this.songs);
-        saveMs = Date.now() - saveStartedAt;
         if (updated > 0 || coversChanged) {
           this.coverVersion++;
         }
@@ -4052,11 +4028,8 @@ export class PlayerViewModel {
         }
       }
       else if (hashesDirty) {
-        const hashSaveStartedAt: number = Date.now();
         this.cache.saveSongs(this.songs);
-        saveMs = Date.now() - hashSaveStartedAt;
       }
-      commitMs = Date.now() - commitStartedAt;
 
       if (lyricsImported > 0) {
         this.lyricsSourceVersion++;
@@ -4072,13 +4045,6 @@ export class PlayerViewModel {
       result.failed = failed;
       result.lyricsImported = lyricsImported;
       result.blocked = blockedSeen.size;
-      Logger.info('ImportPerf',
-        `folder sync scanned=${scanned.length} added=${result.added} updated=${result.updated} ` +
-          `skipped=${skipped} failed=${failed} index=${indexMs}ms loop=${loopMs}ms ` +
-          `fingerprint=${fingerprintMs}ms ensureHash=${ensureHashMs}ms refresh=${refreshMs}ms ` +
-          `import=${importMs}ms move=${moveMs}ms commit=${commitMs}ms sort=${sortMs}ms ` +
-          `save=${saveMs}ms maxFingerprint=${maxFingerprintMs}ms maxImport=${maxImportMs}ms ` +
-          `total=${Date.now() - syncStartedAt}ms`);
       return result;
     }
     catch (err) {
@@ -4223,6 +4189,46 @@ export class PlayerViewModel {
       return;
     }
     cloudSyncService.queuePlaylistMemberUpload(context, [row]);
+  }
+
+  /** 强制上传本机歌单、成员关系与歌曲元数据；返回上传条目数，-1 表示失败。 */
+  async forceUploadLocalData(): Promise<number> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || !this.cloudAccountLoggedIn()) {
+      return -1;
+    }
+    const startedAt: number = Date.now();
+    const locals: Playlist[] = this.localCloudPlaylists();
+    const metaRows: SongMetaRow[] = this.buildSongMetaRows();
+    if (locals.length === 0 && metaRows.length === 0) {
+      return 0;
+    }
+    const members: PlaylistMemberRow[] = [];
+    this.playlistMembers.forEach((row: PlaylistMemberRow) => {
+      if (row.playlistId !== FAVORITE_PLAYLIST_ID) {
+        members.push(row);
+      }
+    });
+    const listsOk: boolean = await cloudSyncService.forceUploadPlaylists(context, locals);
+    if (!listsOk) {
+      return -1;
+    }
+    const membersOk: boolean = await cloudSyncService.forceUploadPlaylistMembers(context, members);
+    if (!membersOk) {
+      return -1;
+    }
+    const metaOk: boolean = await cloudSyncService.forceUploadSongMeta(context, metaRows);
+    if (!metaOk) {
+      return -1;
+    }
+    await cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST,
+      ['playlists', 'playlistmembers', 'songmeta']);
+    if (cloudSyncService.phase !== CloudSyncPhase.SUCCESS ||
+      cloudSyncService.lastSyncAt < startedAt) {
+      return -1;
+    }
+    await this.reloadPlaylistsFromCloud();
+    return locals.length + metaRows.length;
   }
 
   private async pushAllPlaylistMemberships(): Promise<void> {
@@ -4414,8 +4420,16 @@ export class PlayerViewModel {
       this.playlists = next;
       this.cache.savePlaylists(this.playlists);
       this.cache.deletePlaylistMemberships(id);
-      this.removePlaylistFromCloud(id).catch(() => {
-      });
+      if (this.cloudAccountLoggedIn()) {
+        this.removePlaylistFromCloud(id).catch(() => {
+        });
+      } else {
+        // 同步关闭或未登录：先记录待删除，避免重新开启同步时被云端拉回。
+        const context: common.UIAbilityContext | undefined = this.context;
+        if (context !== undefined) {
+          cloudSyncService.queuePlaylistDelete(context, id);
+        }
+      }
     }
   }
 
@@ -4429,7 +4443,12 @@ export class PlayerViewModel {
   }
 
   private cloudAccountLoggedIn(): boolean {
-    return AccountService.load().isLoggedIn();
+    return AccountService.load().isLoggedIn() && cloudSyncService.isEnabled();
+  }
+
+  refreshCloudSourceFilterAvailable(): void {
+    this.cloudSourceFilterAvailable =
+      AccountService.load().isLoggedIn() && cloudSyncService.isEnabled();
   }
 
   /** 封面右下角云端角标状态；未开启音频同步或未登录时隐藏。 */
@@ -4460,6 +4479,29 @@ export class PlayerViewModel {
     }
     if (this.cloudFileKeys.has(key)) {
       return CloudSyncBadgeState.CLOUD_AND_LOCAL;
+    }
+    return CloudSyncBadgeState.NOT_UPLOADED;
+  }
+
+  /** 歌单封面右下角云同步状态；未登录与收藏歌单隐藏。 */
+  playlistCloudState(playlist: Playlist): number {
+    if (this.cloudSyncStatusVersion < 0) {
+      return CloudSyncBadgeState.HIDDEN;
+    }
+    if (playlist.id === FAVORITE_PLAYLIST_ID || !this.cloudAccountLoggedIn()) {
+      return CloudSyncBadgeState.HIDDEN;
+    }
+    if (this.pendingPlaylistKeys.has(playlist.id)) {
+      return CloudSyncBadgeState.UPLOADING;
+    }
+    if (cloudSyncService.phase === CloudSyncPhase.SYNCING) {
+      return CloudSyncBadgeState.LOADING;
+    }
+    if (!this.cloudPlaylistStatusReady) {
+      return CloudSyncBadgeState.LOADING;
+    }
+    if (this.cloudPlaylistKeys.has(playlist.id)) {
+      return CloudSyncBadgeState.UPLOADED;
     }
     return CloudSyncBadgeState.NOT_UPLOADED;
   }
@@ -4588,10 +4630,21 @@ export class PlayerViewModel {
 
   private async pushPlaylistToCloud(playlist: Playlist): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.context;
-    if (context === undefined || !this.cloudAccountLoggedIn()) {
+    if (context === undefined || playlist.id.length === 0 ||
+      playlist.id === FAVORITE_PLAYLIST_ID || !this.cloudAccountLoggedIn()) {
       return;
     }
-    await cloudSyncService.upsertPlaylists(context, [playlist]);
+    this.pendingPlaylistKeys.add(playlist.id);
+    this.bumpCloudSyncStatus();
+    try {
+      const ok: boolean = await cloudSyncService.upsertPlaylists(context, [playlist]);
+      if (ok) {
+        this.cloudPlaylistKeys.add(playlist.id);
+      }
+    } finally {
+      this.pendingPlaylistKeys.delete(playlist.id);
+      this.bumpCloudSyncStatus();
+    }
   }
 
   private async removePlaylistFromCloud(id: string): Promise<void> {
@@ -4599,8 +4652,13 @@ export class PlayerViewModel {
     if (context === undefined || id === FAVORITE_PLAYLIST_ID || !this.cloudAccountLoggedIn()) {
       return;
     }
-    await cloudSyncService.deletePlaylistRow(context, id);
+    const removed: boolean = await cloudSyncService.deletePlaylistRow(context, id);
     await cloudSyncService.deletePlaylistMembers(context, id);
+    if (removed) {
+      this.cloudPlaylistKeys.delete(id);
+      this.pendingPlaylistKeys.delete(id);
+      this.bumpCloudSyncStatus();
+    }
   }
 
   private pushSongCovers(force: boolean = false): void {
@@ -4651,13 +4709,19 @@ export class PlayerViewModel {
   }
 
   onAccountLoggedIn(): void {
+    this.refreshCloudSourceFilterAvailable();
     this.cloudFileStatusReady = false;
+    this.cloudPlaylistStatusReady = false;
+    this.cloudPlaylistKeys.clear();
+    this.pendingPlaylistKeys.clear();
     this.bumpCloudSyncStatus();
     this.pushSongMeta(true);
     this.pushSongCovers(true);
     const context: common.UIAbilityContext | undefined = this.context;
     if (context !== undefined) {
-      cloudSyncService.syncNow(context).then(() => {
+      this.prepareLocalPlaylistsForSync().then(() => {
+        return cloudSyncService.syncNow(context);
+      }).then(() => {
         this.refreshCloudFileStatusFromDb().catch(() => {
         });
       }).catch(() => {
@@ -4674,8 +4738,24 @@ export class PlayerViewModel {
       return;
     }
     const token: number = ++this.songMetaPushToken;
-    this.pushSongMetaAsync(context, token, fullUpload).catch(() => {
-    });
+    if (fullUpload) {
+      if (this.songMetaPushTimer >= 0) {
+        clearTimeout(this.songMetaPushTimer);
+        this.songMetaPushTimer = -1;
+      }
+      this.pushSongMetaAsync(context, token, true).catch(() => {
+      });
+      return;
+    }
+    if (this.songMetaPushTimer >= 0) {
+      return;
+    }
+    this.songMetaPushTimer = setTimeout(() => {
+      this.songMetaPushTimer = -1;
+      const flushToken: number = ++this.songMetaPushToken;
+      this.pushSongMetaAsync(context, flushToken, false).catch(() => {
+      });
+    }, SONG_META_PUSH_DEBOUNCE_MS);
   }
 
   private buildSongMetaRows(): SongMetaRow[] {
@@ -5559,14 +5639,66 @@ export class PlayerViewModel {
     }
   }
 
+  /** 可写入云端 playlists 表的本地歌单；收藏固定歌单只保存在本机。 */
+  private localCloudPlaylists(): Playlist[] {
+    const locals: Playlist[] = [];
+    for (const playlist of this.playlists) {
+      if (playlist.id.length > 0 && playlist.id !== FAVORITE_PLAYLIST_ID) {
+        locals.push(playlist);
+      }
+    }
+    return locals;
+  }
+
+  /**
+   * 把上次同步之后新建/修改的本机歌单写入 playlists 同步表（只落库，不额外触发同步）。
+   * 只补传 updatedAt 不早于上一轮同步时间的行：更早的本地独有歌单按“他端删除”处理，
+   * 若全量补传会把云端已删除的歌单重新写回，反向复活删除。
+   */
+  async pushLocalPlaylistsBeforeSync(): Promise<boolean> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || !AccountService.load().isLoggedIn()) {
+      return false;
+    }
+    const previousSyncAt: number = cloudSyncService.lastPlaylistSyncAt;
+    const candidates: Playlist[] = [];
+    const locals: Playlist[] = this.localCloudPlaylists();
+    for (const playlist of locals) {
+      if (previousSyncAt <= 0 || playlist.updatedAt >= previousSyncAt) {
+        candidates.push(playlist);
+      }
+    }
+    if (candidates.length === 0) {
+      return true;
+    }
+    const ok: boolean = await cloudSyncService.upsertPlaylists(context, candidates, false);
+    Logger.info('CloudSync', `local playlists queued before sync: ${candidates.length} ok=${ok}`);
+    return ok;
+  }
+
+  /**
+   * 同步前把本机歌单的增删落到同步表：
+   * 1. 先 flush 待删除，避免被云端拉回；
+   * 2. 再补传新增/修改，避免被首轮同步当成他端删除。
+   */
+  async prepareLocalPlaylistsForSync(): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || !AccountService.load().isLoggedIn()) {
+      return;
+    }
+    await cloudSyncService.flushPendingPlaylistDeletes(context);
+    await this.pushLocalPlaylistsBeforeSync();
+  }
+
   async pullPlaylistsFromCloud(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.context;
     if (context === undefined || !this.cloudAccountLoggedIn()) {
       return;
     }
+    await this.prepareLocalPlaylistsForSync();
     const firstSync: boolean = !this.cache.getBoolean('playlistCloudMigratedV2', false);
     if (firstSync) {
-      const locals: Playlist[] = this.playlists;
+      const locals: Playlist[] = this.localCloudPlaylists();
       if (locals.length > 0) {
         const pushed: boolean = await cloudSyncService.upsertPlaylists(context, locals);
         if (!pushed) {
@@ -5575,13 +5707,29 @@ export class PlayerViewModel {
       }
       await this.pushAllPlaylistMemberships();
     }
-    const previousSyncAt: number = cloudSyncService.lastSyncAt;
-    const rows: Playlist[] | undefined = await cloudSyncService.syncAndQueryPlaylists(context);
+    const previousSyncAt: number = cloudSyncService.lastPlaylistSyncAt;
+    let rows: Playlist[] | undefined = await cloudSyncService.syncAndQueryPlaylists(context);
     if (rows === undefined) {
       return;
     }
     if (firstSync) {
       this.cache.putBoolean('playlistCloudMigratedV2', true);
+    }
+    if (rows.length === 0 && !firstSync) {
+      const locals: Playlist[] = this.localCloudPlaylists();
+      if (locals.length > 0) {
+        const pushed: boolean = await cloudSyncService.upsertPlaylists(context, locals);
+        if (!pushed) {
+          return;
+        }
+        await this.pushAllPlaylistMemberships();
+        const recovered: Playlist[] = await cloudSyncService.queryPlaylists();
+        if (recovered.length === 0) {
+          return;
+        }
+        rows = recovered;
+        Logger.info('CloudSync', `restored empty cloud playlists: ${locals.length}`);
+      }
     }
     this.mergeCloudPlaylists(rows, previousSyncAt);
     const memberships: PlaylistMemberRow[] = await cloudSyncService.queryPlaylistMemberships();
@@ -5590,11 +5738,14 @@ export class PlayerViewModel {
 
   /** 手动同步成功后只读取本地同步表并合并，避免再次触发同步。 */
   async reloadPlaylistsFromCloud(): Promise<void> {
-    if (!this.cloudAccountLoggedIn()) {
+    if (!this.cloudAccountLoggedIn() || cloudSyncService.phase !== CloudSyncPhase.SUCCESS ||
+      cloudSyncService.lastPlaylistSyncAt < cloudSyncService.lastSyncAt) {
       return;
     }
     const rows: Playlist[] = await cloudSyncService.queryPlaylists();
-    this.mergeCloudPlaylists(rows, cloudSyncService.lastSyncAt);
+    // 用“本轮同步之前”的时间判断他端删除；本轮同步的 lastPlaylistSyncAt 已是最新，
+    // 用它会把同步关闭期间新建、尚未上云的歌单误判为已删除。
+    this.mergeCloudPlaylists(rows, cloudSyncService.previousPlaylistSyncAt);
     const memberships: PlaylistMemberRow[] = await cloudSyncService.queryPlaylistMemberships();
     await this.mergePlaylistMemberships(memberships);
   }
@@ -5653,8 +5804,17 @@ export class PlayerViewModel {
         cloudById.delete(row.id);
       }
     }
+    const cloudKeys: Set<string> = new Set<string>();
+    for (const row of rows) {
+      if (row.id.length > 0 && row.id !== FAVORITE_PLAYLIST_ID) {
+        cloudKeys.add(row.id);
+      }
+    }
+    this.cloudPlaylistKeys = cloudKeys;
+    this.cloudPlaylistStatusReady = true;
     this.playlists = merged;
     this.cache.savePlaylists(this.playlists);
+    this.bumpCloudSyncStatus();
   }
 
   private ensureFavoritesPlaylist(persist: boolean): void {
@@ -6434,6 +6594,8 @@ export class PlayerViewModel {
   }
 
   onForeground(): void {
+    // 长锁屏后上一轮云同步可能卡死：先放弃无进展的旧同步，恢复 UI 与可重试状态。
+    cloudSyncService.recoverIfStalled();
     if (!this.initialized) {
       return;
     }
@@ -6465,6 +6627,10 @@ export class PlayerViewModel {
       clearTimeout(this.saveSongsTimer);
       this.saveSongsTimer = -1;
       this.cache.saveSongs(this.songs);
+    }
+    if (this.songMetaPushTimer >= 0) {
+      clearTimeout(this.songMetaPushTimer);
+      this.songMetaPushTimer = -1;
     }
     this.lyricsService.release();
     await this.audio.release();

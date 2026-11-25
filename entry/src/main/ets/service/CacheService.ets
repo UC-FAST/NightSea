@@ -914,6 +914,31 @@ export class CacheService {
     }
   }
 
+  /** 单行写入播放统计；RDB 不可用时返回 false，由调用方回退到整表保存。 */
+  savePlayStat(stat: PlayStat): boolean {
+    if (!this.rdbReady) {
+      return false;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      return false;
+    }
+    try {
+      const values: relationalStore.ValuesBucket = {
+        'id': stat.id,
+        'lastPlayedAt': stat.lastPlayedAt,
+        'count': stat.count
+      };
+      store.insertSync('play_stats', values,
+        relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB save play stat failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
   loadBlockedStates(): BlockedState[] {
     if (!this.rdbReady) {
       return this.loadBlockedStatesFromPrefs();
@@ -2645,16 +2670,9 @@ export class CacheService {
   private async buildSongFromPath(sourcePath: string, id: string, folderName: string,
     sourceFolder: string, copyToSandbox: boolean, overwrite: boolean,
     addedAt: number, previous: Song | undefined): Promise<Song | undefined> {
-    const totalStartedAt: number = Date.now();
-    let copyMs: number = 0;
-    let statMs: number = 0;
-    let metadataMs: number = 0;
-    let coverMs: number = 0;
-    let loudnessMs: number = 0;
     try {
       let dest: string = sourcePath;
       if (copyToSandbox) {
-        const copyStartedAt: number = Date.now();
         const ext: string = this.extensionOf(sourcePath);
         dest = `${this.musicDir}/${id}.${ext}`;
         if (overwrite || !this.fileExists(dest)) {
@@ -2673,10 +2691,8 @@ export class CacheService {
           }
           await fileIo.rename(temp, dest);
         }
-        copyMs = Date.now() - copyStartedAt;
       }
 
-      const statStartedAt: number = Date.now();
       const stat: fileIo.Stat = fileIo.statSync(dest);
       let sourceStat: fileIo.Stat = stat;
       try {
@@ -2684,7 +2700,6 @@ export class CacheService {
       } catch (err) {
         sourceStat = stat;
       }
-      statMs = Date.now() - statStartedAt;
       let title: string = previous !== undefined && previous.title.length > 0
         ? previous.title : CacheService.titleFromUri(sourcePath);
       let artist: string = previous !== undefined && previous.artist.length > 0
@@ -2694,7 +2709,6 @@ export class CacheService {
       let coverPath: string = previous !== undefined ? previous.coverPath : '';
       let tagCustomInfo: Record<string, string> | undefined = undefined;
 
-      const metadataStartedAt: number = Date.now();
       try {
         const extractor: media.AVMetadataExtractor = await media.createAVMetadataExtractor();
         try {
@@ -2718,7 +2732,6 @@ export class CacheService {
               duration = parsed;
             }
           }
-          const coverStartedAt: number = Date.now();
           try {
             const pixelMap: image.PixelMap = await extractor.fetchAlbumCover();
             try {
@@ -2732,8 +2745,6 @@ export class CacheService {
             }
           } catch (err) {
             Logger.info('Cache', 'no embedded cover');
-          } finally {
-            coverMs = Date.now() - coverStartedAt;
           }
         } finally {
           fileIo.closeSync(file);
@@ -2744,13 +2755,10 @@ export class CacheService {
       } catch (err) {
         Logger.warn('Cache', `metadata extraction skipped: ${(err as BusinessError).message}`);
       }
-      metadataMs = Math.max(0, Date.now() - metadataStartedAt - coverMs);
 
       // 响度标签：有标签即可直接平衡；无标签的歌曲留给播放时自适应测量。
-      const loudnessStartedAt: number = Date.now();
       const loudnessTag: LoudnessTagInfo | undefined =
         await LoudnessTagService.readTrackGain(dest, tagCustomInfo);
-      loudnessMs = Date.now() - loudnessStartedAt;
       if (loudnessTag !== undefined) {
         Logger.info('Loudness', `tag gain ${loudnessTag.gainDb}dB (${loudnessTag.source}) for ${title}`);
       }
@@ -2773,12 +2781,6 @@ export class CacheService {
       song.loudnessGainDb = loudnessTag !== undefined ? loudnessTag.gainDb : 0;
       song.loudnessReady = loudnessTag !== undefined;
       song.loudnessSource = loudnessTag !== undefined ? loudnessTag.source : '';
-      const totalMs: number = Date.now() - totalStartedAt;
-      if (totalMs > 200) {
-        Logger.info('ImportPerf',
-          `import detail size=${sourceStat.size} copy=${copyMs}ms stat=${statMs}ms ` +
-            `metadata=${metadataMs}ms cover=${coverMs}ms loudness=${loudnessMs}ms total=${totalMs}ms`);
-      }
       return song;
     } catch (err) {
       Logger.error('Cache', `build song failed: ${(err as BusinessError).message}`);

@@ -12,6 +12,15 @@ export class CloudFileSyncService {
 
   private fileSync: cloudSync.FileSync = new cloudSync.FileSync();
   private listening: boolean = false;
+  private enabled: boolean = false;
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) {
+      this.stop().catch(() => {
+      });
+    }
+  }
 
   private ensureListener(): void {
     if (this.listening) {
@@ -24,6 +33,9 @@ export class CloudFileSyncService {
   }
 
   async start(): Promise<void> {
+    if (!this.enabled) {
+      return;
+    }
     try {
       this.ensureListener();
       await this.fileSync.start();
@@ -31,6 +43,16 @@ export class CloudFileSyncService {
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudFileSync', `sync start failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  async stop(): Promise<void> {
+    try {
+      await this.fileSync.stop();
+      Logger.info('CloudFileSync', 'sync stopped');
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudFileSync', `sync stop failed: ${err.code} ${err.message}`);
     }
   }
 }

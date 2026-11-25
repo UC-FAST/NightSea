@@ -74,6 +74,9 @@ export struct Icon {
     if (this.name === 'refresh') {
       return $r('sys.symbol.arrow_clockwise');
     }
+    if (this.name === 'sync-force') {
+      return $r('sys.symbol.wrench_arrow_counterclockwise');
+    }
     if (this.name === 'check') {
       return $r('sys.symbol.checkmark');
     }
@@ -88,6 +91,9 @@ export struct Icon {
     }
     if (this.name === 'cloud') {
       return $r('sys.symbol.icloud');
+    }
+    if (this.name === 'cloud-sync') {
+      return $r('sys.symbol.icloud_badge_arrow_2_circlepath_fill');
     }
     if (this.name === 'cloud-uploading') {
       return $r('sys.symbol.arrow_up_icloud_fill');

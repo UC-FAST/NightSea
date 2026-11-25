@@ -3,11 +3,15 @@ import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { MediaRow } from './MediaRow';
+import { CloudStateBadge } from './CloudStateBadge';
+import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 
 const FAVORITE_ICON_SIZE: number = 22;
 const ARROW_ICON_SIZE: number = 16;
 const COVER_TRAILING_GAP: number = 12;
 const TRAILING_ACTION_GAP: number = 4;
+const CLOUD_BADGE_SIZE: number = 18;
+const CLOUD_BADGE_ICON_SIZE: number = 11;
 
 /**
  * 集合行：专辑、文件夹、歌手、歌单共用。
@@ -26,6 +30,7 @@ export struct CollectionRow {
   @Prop selected: boolean = false;
   @Prop expanded: boolean = false;
   @Prop trailingInset: number = 0;
+  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
 
   onTap: () => void = () => {
   };
@@ -59,15 +64,27 @@ export struct CollectionRow {
         this.revealFavorite();
       })
     } else {
-      CoverArt({
-        path: this.coverPath,
-        dimension: Theme.ROW_COVER,
-        radius: Theme.ROW_COVER / 2,
-        version: this.coverVersion
-      })
-        .margin({ right: COVER_TRAILING_GAP })
-        .hitTestBehavior(HitTestMode.None)
-        .accessibilityLevel('no')
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        CoverArt({
+          path: this.coverPath,
+          dimension: Theme.ROW_COVER,
+          radius: Theme.ROW_COVER / 2,
+          version: this.coverVersion
+        })
+          .hitTestBehavior(HitTestMode.None)
+          .accessibilityLevel('no')
+
+        CloudStateBadge({
+          state: this.cloudState,
+          badgeSize: CLOUD_BADGE_SIZE,
+          iconSize: CLOUD_BADGE_ICON_SIZE,
+          left: Theme.ROW_COVER - CLOUD_BADGE_SIZE,
+          top: Theme.ROW_COVER - CLOUD_BADGE_SIZE
+        })
+      }
+      .width(Theme.ROW_COVER)
+      .height(Theme.ROW_COVER)
+      .margin({ right: COVER_TRAILING_GAP })
     }
   }
 

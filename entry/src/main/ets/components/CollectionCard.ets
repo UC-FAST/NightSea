@@ -3,10 +3,15 @@ import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { SelectOverlay } from './SelectOverlay';
+import { CloudStateBadge } from './CloudStateBadge';
+import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 
 const FAVORITE_ICON_SIZE: number = 40;
 const TITLE_GAP: number = 8;
 const SUBTITLE_GAP: number = 2;
+const CLOUD_BADGE_SIZE: number = 27;
+const CLOUD_BADGE_ICON_SIZE: number = 15;
+const CLOUD_BADGE_MARGIN: number = 8;
 
 /**
  * 集合网格卡片：歌单、文件夹、歌手、专辑的封面网格布局。
@@ -23,6 +28,7 @@ export struct CollectionCard {
   @Prop favorite: boolean = false;
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
+  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
 
   onTap: () => void = () => {
   };
@@ -86,6 +92,14 @@ export struct CollectionCard {
         if (this.selectable) {
           SelectOverlay({ selected: this.selected, coverSize: this.coverSize })
         }
+
+        CloudStateBadge({
+          state: this.cloudState,
+          badgeSize: CLOUD_BADGE_SIZE,
+          iconSize: CLOUD_BADGE_ICON_SIZE,
+          left: this.coverSize - CLOUD_BADGE_SIZE - CLOUD_BADGE_MARGIN,
+          top: this.coverSize - CLOUD_BADGE_SIZE - CLOUD_BADGE_MARGIN
+        })
       }
       .width(this.coverSize)
       .height(this.coverSize)

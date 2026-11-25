@@ -12,6 +12,8 @@
     "installationFree": false,
     "pages": "$profile:main_pages",
     "requestPermissions": [
+      // 不声明 ohos.permission.DISTRIBUTED_DATASYNC：RDB 端云同步（DISTRIBUTED_CLOUD）不需要，
+      // 仅设备间同步（DISTRIBUTED_DEVICE）才需要。
       {
         "name": "ohos.permission.KEEP_BACKGROUND_RUNNING",
         "reason": "$string:reason_background",
@@ -43,16 +45,6 @@
         }
       },
       {
-        "name": "ohos.permission.DISTRIBUTED_DATASYNC",
-        "reason": "$string:reason_distributed_sync",
-        "usedScene": {
-          "abilities": [
-            "EntryAbility"
-          ],
-          "when": "inuse"
-        }
-      },
-      {
         "name": "ohos.permission.GET_NETWORK_INFO"
       }
     ],
@@ -73,7 +65,12 @@
         "startWindowIcon": "$media:startIcon",
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
-        "orientation": "portrait",
+        "orientation": "$string:app_orientation",
+        "supportWindowMode": [
+          "fullscreen",
+          "split",
+          "floating"
+        ],
         "backgroundModes": [
           "audioPlayback"
         ],

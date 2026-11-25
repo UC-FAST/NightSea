@@ -7,24 +7,24 @@
         "material": {
           "certpath": "C:/Users/ywt-y/.ohos/config/default_NightSea_YfnjGNcmdCSxEdPWQR1E_JJ0tFa4HRI7lL4l-orclhI=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "0000001B10630FA63BF4482B186A79A57E320322FCFE5DD7F6BBEC81464E7FB421A82C91A1A3BEC2F9C995",
+          "keyPassword": "0000001BFD201C19CF9FA5A68A733454FB303623756069220B8FA44CFEED5BDCDBB28C2156B42AE36084A6",
           "profile": "C:/Users/ywt-y/.ohos/config/default_NightSea_YfnjGNcmdCSxEdPWQR1E_JJ0tFa4HRI7lL4l-orclhI=.p7b",
           "signAlg": "SHA256withECDSA",
           "storeFile": "C:/Users/ywt-y/.ohos/config/default_NightSea_YfnjGNcmdCSxEdPWQR1E_JJ0tFa4HRI7lL4l-orclhI=.p12",
-          "storePassword": "0000001B47620C48D654ACA9333DB436BFDBAAEC055016A023CB5E6AAE80A4D01A88F5F2F34448C4559F25"
+          "storePassword": "0000001B05458FAF58F5CB76E7ABE27A218E7D660B35299CDF42D82F342D107F294E074053E943D0F5BF29"
         }
       },
       {
         "name": "release",
         "type": "HarmonyOS",
         "material": {
-          "storeFile": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea_20261108.p12",
-          "storePassword": "000000190810DEA29AFBBE9C3A92B6B6249DD5E8B802B6897211353B7C0799C92FF20380362A15F0F7",
-          "keyAlias": "NightSea_20261108",
-          "keyPassword": "0000001983082A9D55835775F5C0CE8418EEAF38F6F91A30371B76AC05839725F74CA2C291B2ABA59E",
+          "storeFile": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea1124.p12",
+          "storePassword": "000000194E085A648EB3A52077E4372B41710F516914F5E1A08318FD0B7CD1BA7359002A8329CA7A11",
+          "keyAlias": "NightSea1124",
+          "keyPassword": "000000199FBC4B41B56D79923E927366609123C5914D791D885E534CF4A24FA622804C3D17AF34E1B0",
           "signAlg": "SHA256withECDSA",
-          "profile": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea_20261108Release.p7b",
-          "certpath": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea_20261108.cer"
+          "profile": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea1124Release.p7b",
+          "certpath": "C:/Users/ywt-y/Documents/DevEco/NightSea/cer/NightSea1124.cer"
         }
       }
     ],
@@ -32,6 +32,19 @@
       {
         "name": "default",
         "signingConfig": "default",
+        "targetSdkVersion": "26.0.0",
+        "compatibleSdkVersion": "26.0.0",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      },
+      {
+        "name": "release",
+        "signingConfig": "release",
         "targetSdkVersion": "26.0.0",
         "compatibleSdkVersion": "26.0.0",
         "runtimeOS": "HarmonyOS",
@@ -60,7 +73,8 @@
         {
           "name": "default",
           "applyToProducts": [
-            "default"
+            "default",
+            "release"
           ]
         }
       ]

@@ -93,13 +93,18 @@ export struct SettingsPage {
   @State private account: AccountProfile = new AccountProfile();
   @State private accountBusy: boolean = false;
   @State private syncBusy: boolean = false;
+  /** 普通同步完成后进入待命：下一次点击强制上传本机歌单。 */
+  @State private forceUploadArmed: boolean = false;
+  private forceUploadTimer: number = -1;
   @State private lastSyncAt: number = 0;
+  @State private cloudSyncEnabled: boolean = false;
   aboutToAppear(): void {
     this.cacheSize = this.vm.getCacheSize();
     AccountService.init(this.hostContext());
     this.account = AccountService.load();
     cloudSyncService.loadCachedState(this.hostContext());
     this.lastSyncAt = cloudSyncService.lastSyncAt;
+    this.cloudSyncEnabled = cloudSyncService.cloudSyncEnabled;
     this.vm.refreshCloudAudioUsage().catch(() => {
     });
     if (this.initialFolderSheet) {
@@ -225,6 +230,7 @@ export struct SettingsPage {
     await AccountService.logout(this.hostContext());
     this.accountBusy = false;
     this.account = new AccountProfile();
+    this.vm.refreshCloudSourceFilterAvailable();
     showAppToast(this.getUIContext(), I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
   }
 
@@ -266,8 +272,56 @@ export struct SettingsPage {
     return I18n.t('cloud_sync_complete');
   }
 
+  aboutToDisappear(): void {
+    this.disarmForceUpload();
+  }
+
+  private armForceUpload(): void {
+    this.forceUploadArmed = true;
+    if (this.forceUploadTimer >= 0) {
+      clearTimeout(this.forceUploadTimer);
+    }
+    this.forceUploadTimer = setTimeout(() => {
+      this.forceUploadTimer = -1;
+      this.forceUploadArmed = false;
+    }, 10000);
+  }
+
+  private disarmForceUpload(): void {
+    this.forceUploadArmed = false;
+    if (this.forceUploadTimer >= 0) {
+      clearTimeout(this.forceUploadTimer);
+      this.forceUploadTimer = -1;
+    }
+  }
+
+  private async onCloudSyncToggle(enabled: boolean): Promise<void> {
+    this.cloudSyncEnabled = enabled;
+    if (!enabled) {
+      this.disarmForceUpload();
+      showAppToast(this.getUIContext(), I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+    }
+    if (enabled) {
+      // 同步关闭期间可能新建/删除了歌单：先把增删写入同步表，再执行首轮同步。
+      await this.vm.prepareLocalPlaylistsForSync();
+    }
+    const synced: boolean = await cloudSyncService.setCloudSyncEnabled(this.hostContext(), enabled);
+    this.vm.refreshCloudSourceFilterAvailable();
+    if (synced) {
+      this.lastSyncAt = cloudSyncService.lastSyncAt;
+    }
+  }
+
   private async syncManually(): Promise<void> {
     if (this.syncBusy || !this.account.isLoggedIn()) {
+      return;
+    }
+    if (!this.cloudSyncEnabled) {
+      showAppToast(this.getUIContext(), I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      return;
+    }
+    if (this.forceUploadArmed) {
+      this.confirmForceUploadLocalData();
       return;
     }
     this.syncBusy = true;
@@ -277,13 +331,19 @@ export struct SettingsPage {
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
         return;
       }
+      // 长锁屏后上一轮可能卡死：先放弃无进展的旧同步，保证这次点击能真正发起同步
+      cloudSyncService.recoverIfStalled();
+      const startedAt: number = Date.now();
       await cloudSyncService.syncNow(this.hostContext());
       const snapshot: CloudSyncSnapshot = cloudSyncService.getSnapshot();
-      if (snapshot.phase === CloudSyncPhase.SUCCESS) {
+      if (snapshot.phase === CloudSyncPhase.SUCCESS && snapshot.lastSyncAt >= startedAt) {
         await this.vm.reloadPlaylistsFromCloud();
         await this.vm.refreshCloudAudioUsage();
-        this.lastSyncAt = snapshot.lastSyncAt > 0 ? snapshot.lastSyncAt : cloudSyncService.lastSyncAt;
+        this.lastSyncAt = snapshot.lastSyncAt;
+        this.armForceUpload();
         showAppToast(this.getUIContext(), this.buildSyncSuccessMessage(snapshot), TOAST_LONG_MS);
+      } else if (snapshot.phase === CloudSyncPhase.SUCCESS) {
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_ERROR_MS);
       } else if (snapshot.phase === CloudSyncPhase.NO_TABLES) {
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
       } else if (snapshot.phase === CloudSyncPhase.SYNCING) {
@@ -295,6 +355,53 @@ export struct SettingsPage {
       }
     } finally {
       this.syncBusy = false;
+    }
+  }
+
+  private confirmForceUploadLocalData(): void {
+    this.getUIContext().showAlertDialog({
+      title: I18n.t('cloud_sync_force_confirm_title'),
+      message: I18n.t('cloud_sync_force_confirm_message'),
+      autoCancel: true,
+      primaryButton: {
+        value: I18n.t('cancel'),
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: I18n.t('cloud_sync_force_action'),
+        fontColor: Theme.DANGER,
+        action: () => {
+          this.performForceUploadLocalData().catch(() => {
+          });
+        }
+      }
+    });
+  }
+
+  private async performForceUploadLocalData(): Promise<void> {
+    if (this.syncBusy || !this.account.isLoggedIn()) {
+      return;
+    }
+    if (!this.cloudSyncEnabled) {
+      showAppToast(this.getUIContext(), I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      return;
+    }
+    this.syncBusy = true;
+    try {
+      const count: number = await this.vm.forceUploadLocalData();
+      if (count > 0) {
+        this.lastSyncAt = cloudSyncService.lastSyncAt;
+        await this.vm.refreshCloudAudioUsage();
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_done'), TOAST_LONG_MS);
+      } else if (count === 0) {
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_empty'), TOAST_DEFAULT_MS);
+      } else {
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_failed'), TOAST_ERROR_MS);
+      }
+    } finally {
+      this.syncBusy = false;
+      this.disarmForceUpload();
     }
   }
 
@@ -502,6 +609,26 @@ export struct SettingsPage {
 
           GlassCard() {
             Row() {
+              this.SettingGlyph('cloud-sync')
+              Text($r('app.string.cloud_sync_enable'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(Theme.TEXT_1)
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+              Toggle({ type: ToggleType.Switch, isOn: this.cloudSyncEnabled })
+                .selectedColor(Theme.ACCENT)
+                .onChange((isOn: boolean) => {
+                  this.onCloudSyncToggle(isOn).catch(() => {
+                  });
+                })
+            }
+            .width('100%')
+            .height(Theme.ROW_SINGLE)
+            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+
+            Row() {
               this.SettingGlyph('refresh')
               Column({ space: 2 }) {
                 Text($r('app.string.cloud_sync_manual'))
@@ -526,6 +653,9 @@ export struct SettingsPage {
                     .width(18)
                     .height(18)
                     .color(Theme.ON_ACCENT)
+                } else if (this.forceUploadArmed) {
+                  Icon({ name: 'sync-force', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
+                    .scale({ x: -1, y: 1 })
                 } else {
                   Icon({ name: 'refresh', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
                 }
@@ -534,8 +664,10 @@ export struct SettingsPage {
               .height(36)
               .padding(0)
               .backgroundColor(Theme.ACCENT)
-              .enabled(!this.syncBusy)
-              .accessibilityText(this.syncBusy ? I18n.t('cloud_sync_syncing') : I18n.t('cloud_sync_now'))
+              .enabled(this.cloudSyncEnabled && !this.syncBusy)
+              .accessibilityText(this.syncBusy
+                ? I18n.t('cloud_sync_syncing')
+                : (this.forceUploadArmed ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_now')))
               .onClick(() => {
                 this.syncManually().catch(() => {
                 });
@@ -825,6 +957,7 @@ export struct SettingsPage {
       vm: this.vm,
       listHeight: this.cloudAudioListHeight(),
       languageVersion: this.languageVersion,
+      landscape: this.landscape,
       onClose: () => {
         this.showCloudAudioSheet = false;
       },

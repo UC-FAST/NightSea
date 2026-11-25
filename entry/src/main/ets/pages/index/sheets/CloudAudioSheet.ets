@@ -15,12 +15,16 @@ import { SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING } 
 
 const CLOUD_AUDIO_ROW_GAP: number = 4;
 const CLOUD_AUDIO_ACTION_GAP: number = 12;
+const CLOUD_AUDIO_GRID_GAP: number = 8;
+const CLOUD_AUDIO_TWO_COLUMN_MIN_WIDTH: number = 440;
+const CLOUD_AUDIO_THREE_COLUMN_MIN_WIDTH: number = 760;
 
 @Component
 export struct CloudAudioSheet {
   @ObjectLink vm: PlayerViewModel;
   @Prop listHeight: number = 300;
   @Prop languageVersion: number = 0;
+  @Prop landscape: boolean = false;
   onClose: () => void = () => {};
   onChanged: () => void = () => {};
   @State private entries: CloudAudioEntry[] = [];
@@ -28,10 +32,33 @@ export struct CloudAudioSheet {
   @State private selectedIds: string[] = [];
   @State private loading: boolean = true;
   @State private busy: boolean = false;
+  @State private listWidth: number = 0;
 
   aboutToAppear(): void {
     this.refresh(true).catch(() => {
     });
+  }
+
+  private columnCount(): number {
+    if (!this.landscape) {
+      return 1;
+    }
+    if (this.listWidth > 0 && this.listWidth < CLOUD_AUDIO_TWO_COLUMN_MIN_WIDTH) {
+      return 1;
+    }
+    if (this.listWidth >= CLOUD_AUDIO_THREE_COLUMN_MIN_WIDTH) {
+      return 3;
+    }
+    return 2;
+  }
+
+  private columnsTemplate(): string {
+    const count: number = this.columnCount();
+    let template: string = '1fr';
+    for (let i = 1; i < count; i++) {
+      template += ' 1fr';
+    }
+    return template;
   }
 
   private async refresh(syncFirst: boolean = false): Promise<void> {
@@ -404,18 +431,27 @@ export struct CloudAudioSheet {
         .height(this.listHeight)
         .justifyContent(FlexAlign.Center)
       } else {
-        List({ space: CLOUD_AUDIO_ROW_GAP }) {
+        Grid() {
           ForEach(this.entries, (entry: CloudAudioEntry) => {
-            ListItem() {
+            GridItem() {
               this.EntryRow(entry)
             }
           }, (entry: CloudAudioEntry) => `${entry.songKey}-${entry.uploaded}-${this.languageVersion}`)
         }
+        .columnsTemplate(this.columnsTemplate())
+        .columnsGap(CLOUD_AUDIO_GRID_GAP)
+        .rowsGap(CLOUD_AUDIO_ROW_GAP)
         .width('100%')
         .height(this.listHeight)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
         .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
+        .onAreaChange((oldValue: Area, newValue: Area) => {
+          const width: number = Number(newValue.width);
+          if (width > 0 && Math.abs(width - this.listWidth) > 0.5) {
+            this.listWidth = width;
+          }
+        })
       }
 
       this.ActionBar()

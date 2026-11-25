@@ -1,9 +1,8 @@
 import { Theme } from '../common/Theme';
 import { displayHeightPx } from '../common/DisplaySize';
-import { formatDuration } from '../model/Song';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { PlayControls } from './PlayControls';
-import { ProgressBar } from './ProgressBar';
+import { DockProgress } from './DockProgress';
 
 /** 播放页 / 歌词页共用底部控件层的高度，两个页面据此预留空间。 */
 export const PLAYER_DOCK_HEIGHT: number = 160;
@@ -16,12 +15,6 @@ const DOCK_BOTTOM_GAP_RATIO: number = 0.08;
 const DOCK_BOTTOM_GAP_MIN: number = 56;
 const DOCK_BOTTOM_GAP_MAX: number = 96;
 const DOCK_TOP_PADDING: number = 8;
-const DURATION_GAP: number = 2;
-/** 时间文字行高恒定：放大字号只向下生长，避免进度条与播放按钮位移。 */
-const DURATION_ROW_HEIGHT: number = 18;
-/** 强调态时间文字字号与动画时长。 */
-const DURATION_FONT_ACTIVE: number = 15;
-const DURATION_ANIM_MS: number = 160;
 const PLAY_CONTROLS_GAP: number = 10;
 
 /** 竖屏播放控件底部留白：按屏幕高度比例计算。 */
@@ -50,9 +43,6 @@ export struct PlayerDock {
   @Prop embedded: boolean = false;
   onShowList: () => void = () => {
   };
-  @State private previewMs: number = -1;
-  /** 进度条强调态：按住或拖动时高亮并放大两侧时间文字。 */
-  @State private progressActive: boolean = false;
 
   private screenHeightVp(): number {
     return this.getUIContext().px2vp(displayHeightPx());
@@ -97,43 +87,7 @@ export struct PlayerDock {
   @Builder
   DockBody() {
     Column() {
-      Column() {
-        ProgressBar({
-          positionMs: this.vm.positionMs,
-          durationMs: this.vm.durationMs,
-          onSeekStart: () => {
-            this.vm.beginSeek();
-          },
-          onSeek: (timeMs: number) => {
-            this.vm.seekTo(timeMs);
-            this.previewMs = -1;
-          },
-          onSeekPreview: (timeMs: number) => {
-            this.previewMs = timeMs;
-          },
-          onActiveChange: (active: boolean) => {
-            this.progressActive = active;
-          }
-        })
-
-        Row() {
-          Text(formatDuration(this.previewMs >= 0 ? this.previewMs : this.vm.positionMs))
-            .fontSize(this.progressActive ? DURATION_FONT_ACTIVE : Theme.F_AUX)
-            .fontColor(this.progressActive ? Theme.TEXT_1 : Theme.TEXT_3)
-            .animation({ duration: DURATION_ANIM_MS, curve: Theme.EASE })
-          Blank()
-          Text(formatDuration(this.vm.durationMs))
-            .fontSize(this.progressActive ? DURATION_FONT_ACTIVE : Theme.F_AUX)
-            .fontColor(this.progressActive ? Theme.TEXT_1 : Theme.TEXT_3)
-            .animation({ duration: DURATION_ANIM_MS, curve: Theme.EASE })
-        }
-        .width('100%')
-        .height(DURATION_ROW_HEIGHT)
-        .alignItems(VerticalAlign.Top)
-        .margin({ top: DURATION_GAP })
-      }
-      .width('100%')
-      .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+      DockProgress({ vm: this.vm })
 
       PlayControls({
         vm: this.vm,
