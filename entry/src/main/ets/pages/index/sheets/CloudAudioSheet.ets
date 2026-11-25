@@ -7,6 +7,7 @@ import { formatBytes } from '../../../model/Song';
 import { CloudAudioEntry, CloudAudioUsage } from '../../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../../model/CloudAudioActionResult';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
+import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { CoverArt } from '../../../components/CoverArt';
 import { Icon } from '../../../common/Icons';
 import { SheetHeader } from '../../../components/SheetHeader';
@@ -33,6 +34,7 @@ export struct CloudAudioSheet {
   @State private loading: boolean = true;
   @State private busy: boolean = false;
   @State private listWidth: number = 0;
+  private entrySource: ArrayDataSource<CloudAudioEntry> = new ArrayDataSource<CloudAudioEntry>();
 
   aboutToAppear(): void {
     this.refresh(true).catch(() => {
@@ -68,6 +70,7 @@ export struct CloudAudioSheet {
         await this.vm.pullCloudAudioFromCloud();
       }
       this.entries = await this.vm.getCloudAudioEntries();
+      this.entrySource.setItems(this.entries);
       this.usage = await this.vm.getCloudAudioUsage();
     } finally {
       this.loading = false;
@@ -432,7 +435,7 @@ export struct CloudAudioSheet {
         .justifyContent(FlexAlign.Center)
       } else {
         Grid() {
-          ForEach(this.entries, (entry: CloudAudioEntry) => {
+          LazyForEach(this.entrySource, (entry: CloudAudioEntry) => {
             GridItem() {
               this.EntryRow(entry)
             }

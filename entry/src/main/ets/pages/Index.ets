@@ -36,10 +36,19 @@ import { SettingsPage } from './SettingsPage';
 import { SongInfoSheet } from '../components/SongInfoSheet';
 import { I18n } from '../common/I18n';
 import { ArrayDataSource } from '../common/ArrayDataSource';
+import { Debouncer } from '../common/Debouncer';
 import { DebugBadge } from '../components/DebugBadge';
 import {
   DEFAULT_TAB_ORDER, LibraryView, SheetKind, SongGroup, SongSourceFilter, sourceFilterToastKey, VIEW_TABS
 } from './index/LibraryTypes';
+import {
+  computeDetailIndex, initialLettersFromGroups, playlistInitialLetters, sortInitialLetters
+} from './index/LibraryIndexLetters';
+import { modeAtTabIndex, normalizeTabOrder, tabIndexForMode } from './index/LibraryTabs';
+import { LibraryListModel } from './index/LibraryListModel';
+import { NightSeaPlaylistSummary, PlaylistSummaryCache } from './index/PlaylistSummaryCache';
+import { nextSourceFilter, normalizeSourceFilter, songMatchesSource } from './index/LibrarySourceFilter';
+import { loadTabOrder, saveTabOrder } from './index/LibraryTabStorage';
 import { MiniPlayer } from '../components/library/MiniPlayer';
 import { ManageBar } from '../components/library/ManageBar';
 import { AddPlaylistTile } from '../components/library/AddPlaylistTile';
@@ -63,17 +72,21 @@ import {
   QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE, TRANSITION_OFFSET_Y, WIDE_QUERY
 } from './index/LibraryConstants';
 import {
-  comparePinyinAsc, filterSongs, flattenSongGroups, groupSongs, isInitialGroupedMode, matchesSongQuery
+  comparePinyinAsc, filterSongs, groupSongs, isInitialGroupedMode, matchesSongQuery
 } from './index/LibraryData';
 
 /** 切换分类标签时暂停后台封面恢复的时长，避开标签跟手动画。 */
 const TAB_SWITCH_COVER_PAUSE_MS: number = 350;
+/** 快速滑动时首字母高亮的最小刷新间隔，避免每帧替换 @State 数组。 */
+const LETTER_UPDATE_THROTTLE_MS: number = 120;
+/** 搜索输入防抖：连续输入只在停顿后重算筛选与分组。 */
+
 
 @Entry
 @Component
 struct Index {
   @State @Watch('onListInputChanged') private vm: PlayerViewModel = PlayerViewModel.getInstance();
-  @State private pageIndex: number = 0;
+  @State @Watch('onLibraryVisibilityChanged') private pageIndex: number = 0;
   /** 播放页/歌词页滑动进度：0 = 播放页，1 = 歌词页。 */
   @State private coverMorph: number = 0;
   /** 滑动过程中由根层共享封面接管，避免两页各画一份。 */
@@ -92,7 +105,7 @@ struct Index {
   @State private rootOriginY: number = 0;
   /** 根 Stack 布局宽度（vp），用于把迷你播放器外壳限制在实际胶囊范围。 */
   @State private rootWidth: number = 0;
-  @State private showSettings: boolean = false;
+  @State @Watch('onLibraryVisibilityChanged') private showSettings: boolean = false;
   /** 本次进入设置页时是否自动展开音乐文件夹面板。 */
   @State private settingsInitialFolderSheet: boolean = false;
   /** 导入菜单选择“同步文件夹”后，等待 sheet 关闭再进入设置页。 */
@@ -102,11 +115,23 @@ struct Index {
   private pageDotsController: IndicatorComponentController = new IndicatorComponentController();
   /** 点击封面触发的翻页目标页；-1 表示当前没有点击触发的封面动画。 */
   private clickMorphTarget: number = -1;
-  private cachedSongs: Song[][] = [[], [], [], [], []];
-  private cachedGroups: SongGroup[][] = [[], [], [], [], []];
-  private cachedSongsKey: string[] = ['', '', '', '', ''];
-  private cachedGroupsKey: string[] = ['', '', '', '', ''];
+  private listModel: LibraryListModel = new LibraryListModel();
+  /** 右侧字母索引缓存：一次 build 内多处读取时不再重复计算。 */
+  private indexLettersCache: string[][] = [[], [], [], [], []];
+  private indexLettersKeys: string[] = ['', '', '', '', ''];
   private songsSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
+  /** 歌手/专辑/文件夹根列表数据源：按需构建，避免一次性渲染全部分组。 */
+  private groupSources: ArrayDataSource<SongGroup>[] = [
+    new ArrayDataSource<SongGroup>(), new ArrayDataSource<SongGroup>(), new ArrayDataSource<SongGroup>(),
+    new ArrayDataSource<SongGroup>(), new ArrayDataSource<SongGroup>()
+  ];
+  private groupSourceKeys: string[] = ['', '', '', '', ''];
+  private playlistsSource: ArrayDataSource<Playlist> = new ArrayDataSource<Playlist>();
+  private playlistsSourceKey: string = '';
+  /** 歌曲页分组后的扁平列表缓存：滚动索引与定位不再重建数组。 */
+  private flattenedSongs: Song[] = [];
+  private flattenedSongsKey: string = '';
+  private songFlatIndex: Map<string, number> = new Map<string, number>();
   private detailSources: ArrayDataSource<Song>[] = [
     new ArrayDataSource<Song>(), new ArrayDataSource<Song>(), new ArrayDataSource<Song>(),
     new ArrayDataSource<Song>(), new ArrayDataSource<Song>()
@@ -136,6 +161,8 @@ struct Index {
   private viewTabsScroller: ListScroller = new ListScroller();
   @State @Watch('onSelectionChanged') private manageMode: boolean = false;
   @State @Watch('onSelectionChanged') private selectedIds: string[] = [];
+  /** 选中集合：管理态逐行判断不再线性扫描 selectedIds。 */
+  private selectedSet: Set<string> = new Set<string>();
   @State private activeSheet: SheetKind = SheetKind.NONE;
 
   @State @Watch('onListInputChanged') private viewMode: number = LibraryView.SONGS;
@@ -155,6 +182,10 @@ struct Index {
 
   /** 五个分类页各自的字母索引选中项。 */
   @State private pageActiveLetters: string[] = ['', '', '', '', ''];
+  private lastLetterUpdateAt: number = 0;
+  private letterUpdateTimer: number = -1;
+  private pendingLetterMode: number = -1;
+  private pendingLetter: string = '';
   /** 二级页各自的局部排序方式（-1 = 沿用曲库排序）与方向。 */
   @State @Watch('onListInputChanged') private detailSortModes: number[] = [-1, -1, -1, -1, -1];
   @State @Watch('onListInputChanged') private detailSortAscending: boolean[] =
@@ -169,7 +200,11 @@ struct Index {
   ];
   /** 仅用于下拉时展示统计信息的 Refresh 状态，不触发真实刷新。 */
   @State private listRefreshing: boolean = false;
-  @State @Watch('onListInputChanged') private searchText: string = '';
+  /** 搜索输入框即时文本：只负责显示，不直接驱动全库筛选。 */
+  @State private searchText: string = '';
+  /** 防抖后的搜索词：筛选、分组、字母索引与缓存键统一使用它。 */
+  @State @Watch('onListInputChanged') private appliedSearchText: string = '';
+  private searchDebouncer: Debouncer = new Debouncer(150);
   @State private showSearchBar: boolean = false;
   @State private gridWidth: number = 0;
   /** 歌词页顶部歌曲信息底部（vp）：播放页/歌词页共用它的渐隐高度。 */
@@ -224,10 +259,10 @@ struct Index {
   @State private pickerRemovedIds: string[] = [];
   @State private pickerSearch: string = '';
   @State private pickerActiveLetter: string = '';
-  private pickerScroller: Scroller = new Scroller();
-  private pickerGroupsKey: string = '';
-  private pickerGroupsCache: SongGroup[] = [];
-  private pickerLettersCache: string[] = [];
+  /** 歌单页显示顺序缓存：避免一次 build 内多次排序与拼音比较。 */
+  private visiblePlaylistsCache: Playlist[] = [];
+  private visiblePlaylistsKey: string = '';
+  private playlistSummaries: PlaylistSummaryCache = new PlaylistSummaryCache();
   /** 选歌面板索引拖动期间只滚动列表，松手后再提交高亮。 */
   private pickerIndexTouching: boolean = false;
   private pickerPendingLetter: string = '';
@@ -257,6 +292,8 @@ struct Index {
     this.vm.setUIContext(this.getUIContext());
     const host: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.vm.init(host);
+    CacheService.getInstance().loadDefaultArtwork().catch(() => {
+    });
     // 卡片冷启动可能在无 UI 时先完成 init，这里把音频回调重新绑定到 @State 代理
     this.vm.attachUI(this.getUIContext());
     this.sourceFilter = this.normalizeSourceFilter(
@@ -270,6 +307,7 @@ struct Index {
     this.initKeyboardWatcher();
     this.initWideWatcher();
     this.dockReveal = this.dockTarget(this.pageIndex);
+    this.vm.setLibraryListVisible(this.pageIndex === 0 && !this.showSettings);
     this.onPlayerOpenRequest();
   }
 
@@ -339,6 +377,11 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.searchDebouncer.cancel();
+    if (this.letterUpdateTimer >= 0) {
+      clearTimeout(this.letterUpdateTimer);
+      this.letterUpdateTimer = -1;
+    }
     if (this.layoutSwitchTimer >= 0) {
       clearTimeout(this.layoutSwitchTimer);
       this.layoutSwitchTimer = -1;
@@ -604,43 +647,53 @@ struct Index {
   // ---------------- 搜索 / 分组 ----------------
 
   private isSearching(): boolean {
-    return this.searchText.trim().length > 0;
+    return this.appliedSearchText.trim().length > 0;
+  }
+
+  /** 搜索输入：显示即时更新，全库筛选延迟 150ms 合并。 */
+  private onSearchInput(value: string): void {
+    this.searchText = value;
+    this.searchDebouncer.schedule(() => {
+      if (this.appliedSearchText !== this.searchText) {
+        this.appliedSearchText = this.searchText;
+      }
+    });
+  }
+
+  /** 清空搜索：输入与已应用文本同时清理，避免残留旧筛选。 */
+  private clearSearchText(): void {
+    this.searchDebouncer.cancel();
+    this.searchText = '';
+    if (this.appliedSearchText.length > 0) {
+      this.appliedSearchText = '';
+    }
   }
 
   /** 列表缓存键：只有影响筛选/分组/封面的状态变化时才重算。 */
   private listCacheKey(mode: number = this.viewMode): string {
-    const key: string = `${this.languageVersion}|${this.vm.libraryVersion}|` +
-      `${this.vm.songs.length}|${this.searchText}|${mode}|${this.sourceFilter}|` +
-      `${this.vm.cloudSourceFilterAvailable}|${this.vm.sortMode}|${this.vm.sortAscending}|` +
-      `${this.vm.blockedIds.join(',')}|${this.vm.statsVersion}`;
-    // 歌曲列表与二级页的封面由每行自己刷新；只有分类根列表需要按封面版本重组分组封面。
-    if (this.cacheKeyNeedsCover(mode)) {
-      return `${key}|${this.vm.coverVersion}`;
-    }
-    return key;
+    return LibraryListModel.buildKey(this.languageVersion, this.vm.libraryVersion, this.vm.songs.length,
+      this.appliedSearchText, mode, this.sourceFilter, this.vm.cloudSourceFilterAvailable,
+      this.vm.sortMode, this.vm.sortAscending, this.vm.statsVersion, this.vm.blockedVersion,
+      this.vm.playlistVersion, this.vm.coverVersion, this.cacheKeyNeedsCover(mode));
   }
 
   /** 分类根列表（文件夹/歌手/专辑）的分组封面依赖 coverVersion；歌曲页与详情页不依赖。 */
   private cacheKeyNeedsCover(mode: number): boolean {
-    if (this.isDetailView(mode)) {
-      return false;
-    }
-    return mode === LibraryView.FOLDERS || mode === LibraryView.ARTISTS || mode === LibraryView.ALBUMS;
+    return LibraryListModel.needsCoverInKey(mode, this.isDetailView(mode));
   }
 
   private sourceDataKey(mode: number): string {
     return `${this.languageVersion}|${this.vm.libraryVersion}|` +
-      `${this.vm.songs.length}|${this.searchText}|${mode}|${this.sourceFilter}|` +
+      `${this.vm.songs.length}|${this.appliedSearchText}|${mode}|${this.sourceFilter}|` +
       `${this.vm.cloudSourceFilterAvailable}|${this.vm.sortMode}|${this.vm.sortAscending}|` +
-      `${this.vm.statsVersion}|${this.vm.blockedIds.join(',')}`;
+      `${this.vm.statsVersion}|${this.vm.blockedVersion}`;
   }
 
   private detailSourceDataKey(mode: number): string {
     let key: string = this.sourceDataKey(mode) + '|' + this.selectedPlaylistId + '|' +
       this.selectedGroupKeys[mode] + '|' + this.detailSortModes[mode] + '|' + this.detailSortAscending[mode];
     if (this.isPlaylistDetail()) {
-      const playlist: Playlist | undefined = this.vm.getPlaylist(this.selectedPlaylistId);
-      key += '|' + (playlist !== undefined ? playlist.songIds.join(',') : '');
+      key += '|' + this.vm.playlistVersion;
     }
     return key;
   }
@@ -660,6 +713,23 @@ struct Index {
       if (key !== this.songsSourceKey) {
         this.songsSourceKey = key;
         this.songsSource.setItems(this.gridSongs());
+      }
+      return;
+    }
+    if (this.isGroupListMode(mode) && !this.isGroupDetail(mode)) {
+      const key: string = this.listCacheKey(mode);
+      if (key !== this.groupSourceKeys[mode]) {
+        this.groupSourceKeys[mode] = key;
+        this.groupSources[mode].setItems(this.buildGroups(mode));
+      }
+      return;
+    }
+    if (mode === LibraryView.PLAYLISTS && !this.isPlaylistDetail()) {
+      const key: string = `${this.vm.playlistVersion}|${this.languageVersion}|` +
+        `${this.appliedSearchText}|${this.vm.playlists.length}`;
+      if (key !== this.playlistsSourceKey) {
+        this.playlistsSourceKey = key;
+        this.playlistsSource.setItems(this.visiblePlaylists());
       }
       return;
     }
@@ -694,10 +764,7 @@ struct Index {
   }
 
   private normalizeSourceFilter(value: number): number {
-    if (value === SongSourceFilter.LOCAL || value === SongSourceFilter.CLOUD) {
-      return value;
-    }
-    return SongSourceFilter.ALL;
+    return normalizeSourceFilter(value);
   }
 
   /** 来源变化：持久化并让所有列表缓存失效后重建当前页。 */
@@ -709,24 +776,13 @@ struct Index {
 
   /** 单击来源入口：全部 → 本地 → 云端 → 全部。 */
   private cycleSourceFilter(): void {
-    let next: number = SongSourceFilter.ALL;
-    if (this.sourceFilter === SongSourceFilter.ALL) {
-      next = SongSourceFilter.LOCAL;
-    } else if (this.sourceFilter === SongSourceFilter.LOCAL) {
-      next = SongSourceFilter.CLOUD;
-    }
+    const next: number = nextSourceFilter(this.sourceFilter);
     this.sourceFilter = next;
     this.toast(I18n.t(sourceFilterToastKey(next)), TOAST_SHORT_MS);
   }
 
   private matchesSource(song: Song): boolean {
-    if (this.sourceFilter === SongSourceFilter.LOCAL) {
-      return !song.cloudOnly;
-    }
-    if (this.sourceFilter === SongSourceFilter.CLOUD) {
-      return song.cloudOnly;
-    }
-    return true;
+    return songMatchesSource(song, this.sourceFilter);
   }
 
   private applySourceFilter(songs: Song[]): Song[] {
@@ -738,9 +794,8 @@ struct Index {
 
   /** 屏蔽名单变化后，歌曲、分组、二级页的缓存和 key 必须全部失效。 */
   private invalidateBlockedListCaches(): void {
-    for (let i = 0; i < this.cachedSongsKey.length; i++) {
-      this.cachedSongsKey[i] = '';
-      this.cachedGroupsKey[i] = '';
+    this.listModel.invalidate();
+    for (let i = 0; i < this.detailSourceKeys.length; i++) {
       this.detailSourceKeys[i] = '';
       this.detailIndexKeys[i] = '';
       this.detailIndexCache[i] = [];
@@ -797,6 +852,11 @@ struct Index {
     this.syncVisibleItemStates();
   }
 
+  /** 列表页可见性变化：播放页/设置页停留时暂缓统计排序与列表重建。 */
+  private onLibraryVisibilityChanged(): void {
+    this.vm.setLibraryListVisible(this.pageIndex === 0 && !this.showSettings);
+  }
+
   private onLayoutChanged(): void {
     this.songsSource.reload();
     for (let i = 0; i < this.detailSources.length; i++) {
@@ -805,91 +865,43 @@ struct Index {
   }
 
   private filteredSongs(mode: number = this.viewMode): Song[] {
-    const key: string = this.listCacheKey(mode);
-    if (key === this.cachedSongsKey[mode]) {
-      return this.cachedSongs[mode];
-    }
-    const result: Song[] = this.computeFilteredSongs(mode);
-    this.cachedSongs[mode] = result;
-    this.cachedSongsKey[mode] = key;
-    return result;
+    return this.listModel.songs(mode, this.listCacheKey(mode), () => this.computeFilteredSongs(mode));
   }
 
   private computeFilteredSongs(mode: number): Song[] {
-    const base: Song[] = filterSongs(this.vm.songs, this.searchText, this.vm.blockedIds);
+    const base: Song[] = filterSongs(this.vm.songs, this.appliedSearchText, this.vm.blockedIds);
     // 根分类不按来源过滤，避免文件夹/歌手/专辑因筛选整体消失。
     return mode === LibraryView.SONGS ? this.applySourceFilter(base) : base;
   }
 
   private buildGroups(mode: number = this.viewMode): SongGroup[] {
-    const key: string = this.listCacheKey(mode);
-    if (key === this.cachedGroupsKey[mode]) {
-      return this.cachedGroups[mode];
-    }
-    const groups: SongGroup[] = this.computeGroups(mode);
-    this.cachedGroups[mode] = groups;
-    this.cachedGroupsKey[mode] = key;
-    return groups;
+    return this.listModel.groups(mode, this.listCacheKey(mode), () => this.computeGroups(mode));
   }
 
   private computeGroups(mode: number): SongGroup[] {
     return groupSongs(this.filteredSongs(mode), mode, this.vm.sortMode, this.vm.sortAscending);
   }
 
-  /** 去重并按 A–Z 排序，'#' 始终排在最后。 */
-  private sortInitialLetters(letters: Set<string>): string[] {
-    const list: string[] = [];
-    letters.forEach((letter: string) => {
-      if (letter.length > 0) {
-        list.push(letter);
-      }
-    });
-    list.sort((a: string, b: string) => {
-      if (a === '#') {
-        return 1;
-      }
-      if (b === '#') {
-        return -1;
-      }
-      return a.localeCompare(b);
-    });
-    return list;
-  }
-
-  /** 按实际分组生成首字母；歌曲页用分组 key，其余分类用标题拼音首字母。 */
-  private initialLettersFromGroups(groups: SongGroup[], useTitle: boolean): string[] {
-    const letters: Set<string> = new Set<string>();
-    for (let i = 0; i < groups.length; i++) {
-      const letter: string = useTitle ? PinyinHelper.initial(groups[i].title) : groups[i].key;
-      if (letter.length > 0) {
-        letters.add(letter);
-      }
-    }
-    return this.sortInitialLetters(letters);
-  }
-
-  /** 歌单页首字母：排除置顶的「我的收藏」，按显示名称生成。 */
-  private playlistInitialLetters(): string[] {
-    const letters: Set<string> = new Set<string>();
-    const items: Playlist[] = this.visiblePlaylists();
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].id === FAVORITE_PLAYLIST_ID) {
-        continue;
-      }
-      letters.add(PinyinHelper.initial(I18n.displayPlaylistName(items[i])));
-    }
-    return this.sortInitialLetters(letters);
-  }
-
   private indexLetters(mode: number = this.viewMode): string[] {
     if (this.isSearching() || this.isDetailView(mode)) {
       return [];
     }
+    const cacheKey: string = this.listCacheKey(mode);
+    if (cacheKey === this.indexLettersKeys[mode]) {
+      return this.indexLettersCache[mode];
+    }
+    const letters: string[] = this.computeIndexLetters(mode);
+    this.indexLettersKeys[mode] = cacheKey;
+    this.indexLettersCache[mode] = letters;
+    return letters;
+  }
+
+  private computeIndexLetters(mode: number): string[] {
     if (mode === LibraryView.PLAYLISTS) {
       if (this.visiblePlaylists().length < INDEX_MIN_GROUPS) {
         return [];
       }
-      const playlistLetters: string[] = this.playlistInitialLetters();
+      const playlistLetters: string[] = playlistInitialLetters(this.visiblePlaylists());
       return playlistLetters.length >= 2 ? playlistLetters : [];
     }
     // 歌曲页只有按歌名排序时才会按首字母分组。
@@ -900,7 +912,7 @@ struct Index {
     if (groups.length < INDEX_MIN_GROUPS) {
       return [];
     }
-    const letters: string[] = this.initialLettersFromGroups(groups, mode !== LibraryView.SONGS);
+    const letters: string[] = initialLettersFromGroups(groups, mode !== LibraryView.SONGS);
     return letters.length >= 2 ? letters : [];
   }
 
@@ -918,25 +930,14 @@ struct Index {
       return this.detailIndexCache[mode];
     }
     this.detailIndexKeys[mode] = key;
+    const result = computeDetailIndex(this.detailSongs(), INDEX_MIN_GROUPS);
     const firstIndex: Map<string, number> = this.detailLetterFirstIndex[mode];
     firstIndex.clear();
-    const songs: Song[] = this.detailSongs();
-    const letters: Set<string> = new Set<string>();
-    if (songs.length >= INDEX_MIN_GROUPS) {
-      for (let i = 0; i < songs.length; i++) {
-        const letter: string = PinyinHelper.initial(songs[i].title);
-        if (letter.length > 0) {
-          letters.add(letter);
-          if (!firstIndex.has(letter)) {
-            firstIndex.set(letter, i);
-          }
-        }
-      }
-    }
-    const list: string[] = this.sortInitialLetters(letters);
-    const result: string[] = list.length >= 2 ? list : [];
-    this.detailIndexCache[mode] = result;
-    return result;
+    result.firstIndex.forEach((index: number, letter: string) => {
+      firstIndex.set(letter, index);
+    });
+    this.detailIndexCache[mode] = result.letters;
+    return result.letters;
   }
 
   /** 二级页点击字母：使用首字母下标缓存，避免每次拖动都扫描全列表。 */
@@ -956,7 +957,22 @@ struct Index {
   }
 
   private gridSongs(): Song[] {
-    return flattenSongGroups(this.buildGroups(LibraryView.SONGS));
+    const key: string = this.listCacheKey(LibraryView.SONGS);
+    if (key !== this.flattenedSongsKey) {
+      this.flattenedSongsKey = key;
+      const groups: SongGroup[] = this.buildGroups(LibraryView.SONGS);
+      const songs: Song[] = [];
+      this.songFlatIndex.clear();
+      for (let i = 0; i < groups.length; i++) {
+        const groupSongs: Song[] = groups[i].songs;
+        for (let j = 0; j < groupSongs.length; j++) {
+          this.songFlatIndex.set(groupSongs[j].id, songs.length);
+          songs.push(groupSongs[j]);
+        }
+      }
+      this.flattenedSongs = songs;
+    }
+    return this.flattenedSongs;
   }
 
   private gridRightPadding(): number {
@@ -1048,15 +1064,16 @@ struct Index {
     if (this.indexLetters(LibraryView.SONGS).length === 0) {
       return;
     }
-    const songs: Song[] = this.gridSongs();
     const index: number = start;
-    if (index < 0 || index >= songs.length) {
+    if (index < 0 || index >= this.songsSource.totalCount()) {
       return;
     }
-    const letter: string = PinyinHelper.initial(songs[index].title);
-    if (letter.length > 0 && letter !== this.pageActiveLetters[LibraryView.SONGS]) {
-      this.setActiveLetter(LibraryView.SONGS, letter);
+    const song: Song = this.songsSource.getData(index);
+    if (song === undefined) {
+      return;
     }
+    const letter: string = PinyinHelper.initial(song.title);
+    this.scheduleActiveLetter(LibraryView.SONGS, letter);
   }
 
   private onPlaylistScrollIndex(start: number): void {
@@ -1080,9 +1097,7 @@ struct Index {
       return;
     }
     const letter: string = PinyinHelper.initial(I18n.displayPlaylistName(playlist));
-    if (letter.length > 0 && letter !== this.pageActiveLetters[LibraryView.PLAYLISTS]) {
-      this.setActiveLetter(LibraryView.PLAYLISTS, letter);
-    }
+    this.scheduleActiveLetter(LibraryView.PLAYLISTS, letter);
   }
 
   private scrollToGridGroup(groups: SongGroup[], groupIndex: number, smooth: boolean = true): void {
@@ -1263,13 +1278,51 @@ struct Index {
     this.pageActiveLetters = next;
   }
 
+  /** 滚动中合并首字母高亮更新，停止后再补最后一次。 */
+  private scheduleActiveLetter(mode: number, letter: string): void {
+    if (mode < 0 || mode >= this.pageActiveLetters.length || letter.length === 0 ||
+      letter === this.pageActiveLetters[mode]) {
+      return;
+    }
+    this.pendingLetterMode = mode;
+    this.pendingLetter = letter;
+    const elapsed: number = Date.now() - this.lastLetterUpdateAt;
+    if (elapsed >= LETTER_UPDATE_THROTTLE_MS) {
+      this.flushActiveLetter();
+      return;
+    }
+    if (this.letterUpdateTimer >= 0) {
+      return;
+    }
+    this.letterUpdateTimer = setTimeout(() => {
+      this.letterUpdateTimer = -1;
+      this.flushActiveLetter();
+    }, LETTER_UPDATE_THROTTLE_MS - elapsed);
+  }
+
+  private flushActiveLetter(): void {
+    if (this.letterUpdateTimer >= 0) {
+      clearTimeout(this.letterUpdateTimer);
+      this.letterUpdateTimer = -1;
+    }
+    const mode: number = this.pendingLetterMode;
+    const letter: string = this.pendingLetter;
+    this.pendingLetterMode = -1;
+    this.pendingLetter = '';
+    if (mode < 0 || letter.length === 0 || letter === this.pageActiveLetters[mode]) {
+      return;
+    }
+    this.lastLetterUpdateAt = Date.now();
+    this.setActiveLetter(mode, letter);
+  }
+
   /** 打开分组二级页；与歌单详情保持同一套状态。 */
   private openGroup(group: SongGroup): void {
     this.getUIContext().getFocusController().clearFocus();
     const next: string[] = this.selectedGroupKeys.slice();
     next[this.viewMode] = group.key;
     this.selectedGroupKeys = next;
-    this.searchText = '';
+    this.clearSearchText();
     this.showSearchBar = false;
     this.setActiveLetter(this.viewMode, '');
     this.detailVisibleFirst[this.viewMode] = 0;
@@ -1281,7 +1334,7 @@ struct Index {
     const next: string[] = this.selectedGroupKeys.slice();
     next[this.viewMode] = '';
     this.selectedGroupKeys = next;
-    this.searchText = '';
+    this.clearSearchText();
     this.setActiveLetter(this.viewMode, '');
   }
 
@@ -1335,15 +1388,14 @@ struct Index {
     const mode: number = this.viewMode;
     const currentId: string = this.currentSongId();
     if (mode === LibraryView.SONGS) {
-      const songs: Song[] = this.gridSongs();
-      for (let i = 0; i < songs.length; i++) {
-        if (songs[i].id === currentId) {
-          try {
-            this.pageScrollers[mode].scrollToIndex(i, true, ScrollAlign.CENTER);
-          } catch (err) {
-          }
-          return;
+      this.gridSongs();
+      const flatIndex: number | undefined = this.songFlatIndex.get(currentId);
+      if (flatIndex !== undefined) {
+        try {
+          this.pageScrollers[mode].scrollToIndex(flatIndex, true, ScrollAlign.CENTER);
+        } catch (err) {
         }
+        return;
       }
       this.toast(I18n.t('current_song_not_in_list'), TOAST_SHORT_MS);
       return;
@@ -1484,7 +1536,7 @@ struct Index {
     if (this.isPlaylistDetail()) {
       songs = this.vm.playlistSongs(this.selectedPlaylistId);
       if (this.isSearching()) {
-        songs = songs.filter((song: Song) => matchesSongQuery(song, this.searchText));
+        songs = songs.filter((song: Song) => matchesSongQuery(song, this.appliedSearchText));
       }
     } else {
       const group: SongGroup | undefined = this.currentGroup();
@@ -1517,21 +1569,35 @@ struct Index {
   }
 
   private visiblePlaylists(): Playlist[] {
-    if (!this.isSearching()) {
-      return this.sortPlaylistsForDisplay(this.vm.playlists);
+    const key: string = `${this.vm.playlistVersion}|${this.languageVersion}|${this.appliedSearchText}`;
+    if (key === this.visiblePlaylistsKey) {
+      return this.visiblePlaylistsCache;
     }
-    const query: string = this.searchText.trim();
-    return this.sortPlaylistsForDisplay(this.vm.playlists.filter((playlist: Playlist) =>
-      PinyinHelper.matches(I18n.displayPlaylistName(playlist), query) ||
-      PinyinHelper.matches(playlist.name, query)));
+    let result: Playlist[] = [];
+    if (!this.isSearching()) {
+      result = this.sortPlaylistsForDisplay(this.vm.playlists);
+    } else {
+      const query: string = this.appliedSearchText.trim();
+      result = this.sortPlaylistsForDisplay(this.vm.playlists.filter((playlist: Playlist) =>
+        PinyinHelper.matches(I18n.displayPlaylistName(playlist), query) ||
+        PinyinHelper.matches(playlist.name, query)));
+    }
+    this.visiblePlaylistsKey = key;
+    this.visiblePlaylistsCache = result;
+    return result;
   }
 
-  private playlistCover(playlist: Playlist): string {
-    // 「我的收藏」使用固定心形图标，不取歌曲封面
-    if (playlist.id === FAVORITE_PLAYLIST_ID || playlist.songIds.length === 0) {
-      return '';
-    }
-    return firstCoverPath(this.vm.playlistSongs(playlist.id));
+  /** 歌单行数量与封面：按歌单/曲库/屏蔽/封面版本批量重算，避免逐行扫描。 */
+  private ensurePlaylistSummaries(): void {
+    const key: string = `${this.vm.playlistVersion}|${this.vm.blockedVersion}|` +
+      `${this.vm.libraryVersion}|${this.vm.coverVersion}`;
+    this.playlistSummaries.ensure(key, this.vm.playlists,
+      (playlistId: string) => this.vm.playlistSongs(playlistId));
+  }
+
+  private playlistSummary(playlist: Playlist): NightSeaPlaylistSummary {
+    this.ensurePlaylistSummaries();
+    return this.playlistSummaries.get(playlist);
   }
 
   private pageTitle(): string {
@@ -1580,7 +1646,7 @@ struct Index {
   private openPlaylist(id: string): void {
     this.getUIContext().getFocusController().clearFocus();
     this.selectedPlaylistId = id;
-    this.searchText = '';
+    this.clearSearchText();
     this.showSearchBar = false;
     this.setActiveLetter(LibraryView.PLAYLISTS, '');
     this.detailVisibleFirst[LibraryView.PLAYLISTS] = 0;
@@ -1590,7 +1656,7 @@ struct Index {
 
   private closePlaylist(): void {
     this.selectedPlaylistId = '';
-    this.searchText = '';
+    this.clearSearchText();
     this.setActiveLetter(LibraryView.PLAYLISTS, '');
     this.closeSongPicker();
     this.pickerSearch = '';
@@ -1681,7 +1747,7 @@ struct Index {
     }
     this.pendingAddSongs = false;
     this.pickerSongIds = [];
-    this.selectedIds = [];
+    this.setSelectedIds([]);
     this.manageMode = false;
     this.createName = '';
     this.closeCreateSheet();
@@ -1695,7 +1761,7 @@ struct Index {
     const added: number = this.vm.addSongsToPlaylist(playlistId, this.pickerSongIds);
     this.activeSheet = SheetKind.NONE;
     this.pickerSongIds = [];
-    this.selectedIds = [];
+    this.setSelectedIds([]);
     this.manageMode = false;
     this.toast(added > 0 ? I18n.plural('added_song_count', added)
       : I18n.t('songs_already_in_playlist'), TOAST_NORMAL_MS);
@@ -1777,9 +1843,8 @@ struct Index {
     this.pickerSearch = '';
     this.pickerIndexTouching = false;
     this.pickerPendingLetter = '';
-    const groups: SongGroup[] = this.pickerGroups();
-    this.pickerActiveLetter = groups.length > 0 ? groups[0].key : '';
-    this.searchText = '';
+    this.pickerActiveLetter = '';
+    this.clearSearchText();
     this.showSearchBar = false;
     this.showSongPicker = true;
   }
@@ -1813,88 +1878,12 @@ struct Index {
     this.toast(I18n.t('applied_changes', parts.join(I18n.t('list_separator'))), TOAST_NORMAL_MS);
   }
 
-  // ---------------- 选歌面板分组与索引 ----------------
+  // ---------------- 选歌面板 ----------------
 
-  private pickerListKey(): string {
-    return `${this.vm.libraryVersion}|${this.vm.songs.length}|${this.vm.blockedIds.join(',')}|` +
-      `${this.pickerSearch}|${this.vm.sortMode}|${this.vm.sortAscending}`;
-  }
-
-  /** 按首字母分组（与歌曲列表一致），搜索时按标题/歌手/专辑/拼音过滤。 */
-  private rebuildPickerGroups(): void {
-    const key: string = this.pickerListKey();
-    if (key === this.pickerGroupsKey) {
-      return;
-    }
-    const groups: SongGroup[] = [];
-    const map: Map<string, SongGroup> = new Map<string, SongGroup>();
-    const query: string = this.pickerSearch.trim();
-    for (let i = 0; i < this.vm.songs.length; i++) {
-      const song: Song = this.vm.songs[i];
-      if (this.vm.isBlocked(song.id)) {
-        continue;
-      }
-      if (query.length > 0 && !PinyinHelper.matches(song.title, query) &&
-        !PinyinHelper.matches(song.artist, query) && !PinyinHelper.matches(song.album, query)) {
-        continue;
-      }
-      const letter: string = PinyinHelper.initial(song.title);
-      let group: SongGroup | undefined = map.get(letter);
-      if (group === undefined) {
-        group = new SongGroup();
-        group.key = letter;
-        group.title = letter;
-        map.set(letter, group);
-        groups.push(group);
-      }
-      group.songs.push(song);
-    }
-    groups.sort((a: SongGroup, b: SongGroup) => {
-      if (a.key === '#') {
-        return 1;
-      }
-      if (b.key === '#') {
-        return -1;
-      }
-      return a.key.localeCompare(b.key);
-    });
-    const letters: string[] = [];
-    for (let i = 0; i < groups.length; i++) {
-      if (groups[i].key.length > 0) {
-        letters.push(groups[i].key);
-      }
-    }
-    this.pickerGroupsKey = key;
-    this.pickerGroupsCache = groups;
-    this.pickerLettersCache = letters;
-  }
-
-  private pickerGroups(): SongGroup[] {
-    this.rebuildPickerGroups();
-    return this.pickerGroupsCache;
-  }
-
-  private pickerLetters(): string[] {
-    this.rebuildPickerGroups();
-    if (this.pickerSearch.trim().length > 0 || this.pickerLettersCache.length < 2) {
-      return [];
-    }
-    return this.pickerLettersCache;
-  }
-
-  private jumpPickerLetter(letter: string): void {
-    const groups: SongGroup[] = this.pickerGroups();
-    for (let i = 0; i < groups.length; i++) {
-      if (groups[i].key === letter) {
-        if (this.pickerIndexTouching) {
-          this.pickerPendingLetter = letter;
-        } else {
-          this.pickerActiveLetter = letter;
-        }
-        this.pickerScroller.scrollToIndex(i, false, ScrollAlign.START);
-        return;
-      }
-    }
+  /** 选歌面板数据版本：分组/过滤由面板内部完成，这里只传轻量版本号。 */
+  private pickerDataVersion(): string {
+    return `${this.vm.libraryVersion}|${this.vm.blockedVersion}|${this.vm.sortMode}|` +
+      `${this.vm.sortAscending}|${this.languageVersion}`;
   }
 
   private onPickerIndexTouch(event: TouchEvent): void {
@@ -2185,49 +2174,24 @@ struct Index {
   }
 
   private tabIndexForMode(mode: number): number {
-    const index: number = this.tabOrder.indexOf(mode);
-    return index >= 0 ? index : 0;
+    return tabIndexForMode(this.tabOrder, mode);
   }
 
   private modeAtTabIndex(index: number): number {
-    return index >= 0 && index < this.tabOrder.length ? this.tabOrder[index] : LibraryView.SONGS;
+    return modeAtTabIndex(this.tabOrder, index);
   }
 
   /** 兼容旧数据：去重、忽略越界值，并补齐缺失分类。 */
   private normalizeTabOrder(values: number[]): number[] {
-    const order: number[] = [];
-    if (Array.isArray(values)) {
-      for (let i = 0; i < values.length; i++) {
-        const mode: number = values[i];
-        if (Number.isInteger(mode) && mode >= 0 && mode < VIEW_TABS.length && order.indexOf(mode) < 0) {
-          order.push(mode);
-        }
-      }
-    }
-    // 旧版本的标签值可能包含已移除的分类：越界值在循环中已被丢弃，再补齐缺失分类。
-    for (let i = 0; i < DEFAULT_TAB_ORDER.length; i++) {
-      if (order.indexOf(DEFAULT_TAB_ORDER[i]) < 0) {
-        order.push(DEFAULT_TAB_ORDER[i]);
-      }
-    }
-    return order;
+    return normalizeTabOrder(values, VIEW_TABS.length, DEFAULT_TAB_ORDER);
   }
 
   private loadTabOrder(): number[] {
-    const raw: string = CacheService.getInstance().getString(LIBRARY_TAB_ORDER_KEY, '');
-    if (raw.length === 0) {
-      return DEFAULT_TAB_ORDER.slice();
-    }
-    try {
-      const values: number[] = JSON.parse(raw) as number[];
-      return this.normalizeTabOrder(values);
-    } catch (err) {
-      return DEFAULT_TAB_ORDER.slice();
-    }
+    return loadTabOrder(CacheService.getInstance());
   }
 
   private saveTabOrder(): void {
-    CacheService.getInstance().putString(LIBRARY_TAB_ORDER_KEY, JSON.stringify(this.tabOrder));
+    saveTabOrder(CacheService.getInstance(), this.tabOrder);
   }
 
   /** 标签拖动结束后提交顺序，并保持当前分类页不变。 */
@@ -2307,7 +2271,7 @@ struct Index {
       return;
     }
     this.viewMode = mode;
-    this.searchText = '';
+    this.clearSearchText();
     this.activeSheet = SheetKind.NONE;
     // 切标签期间暂停后台封面恢复，避免与列表重建/封面解码抢主线程。
     this.vm.setCoverRestorePaused(true);
@@ -2467,6 +2431,7 @@ struct Index {
               embedded: true,
               compactScreen: this.isCompactScreen,
               edgeFadeHeight: this.sharedFadeHeight(),
+              lyricsVersion: this.vm.lyricsContentVersion,
               onHeaderInfoBottom: (bottom: number) => {
                 this.updateLyricHeaderBottom(bottom);
               },
@@ -2513,6 +2478,7 @@ struct Index {
               wide: false,
               compactScreen: this.isCompactScreen,
               edgeFadeHeight: this.sharedFadeHeight(),
+              lyricsVersion: this.vm.lyricsContentVersion,
               onHeaderInfoBottom: (bottom: number) => {
                 this.updateLyricHeaderBottom(bottom);
               },
@@ -2869,7 +2835,8 @@ struct Index {
       })
     } else if (this.activeSheet === SheetKind.QUEUE) {
       QueueSheet({
-        songs: this.vm.currentQueueSongs(),
+        vm: this.vm,
+        queueVersion: this.vm.queueVersion,
         currentSongId: this.currentSongId(),
         coverVersion: this.vm.coverVersion,
         listHeight: this.queueListHeight(),
@@ -2938,7 +2905,7 @@ struct Index {
       })
     } else if (this.activeSheet === SheetKind.PLAYLIST_PICKER) {
       PlaylistPickerSheet({
-        playlists: this.vm.playlists,
+        vm: this.vm,
         selectedCount: this.pickerSongIds.length,
         showBack: this.sheetParent === SheetKind.SONG_ACTIONS || this.sheetParent === SheetKind.QUEUE,
         languageVersion: this.languageVersion,
@@ -3229,6 +3196,9 @@ struct Index {
       },
       onCloseDetailView: () => {
         this.closeDetailView();
+      },
+      onSearchChange: (value: string) => {
+        this.onSearchInput(value);
       }
     })
   }
@@ -3349,20 +3319,15 @@ struct Index {
             vm: this.vm,
             searchText: this.pickerSearch,
             refreshing: this.listRefreshing,
-            groups: this.pickerGroups(),
-            letters: this.pickerLetters(),
+            dataVersion: this.pickerDataVersion(),
             activeLetter: this.pickerActiveLetter,
             summary: this.pickerSummary(),
             languageVersion: this.languageVersion,
             existingIds: this.pickerExistingIds,
             selectedIds: this.pickerSelectedIds,
             removedIds: this.pickerRemovedIds,
-            scroller: this.pickerScroller,
             onToggleSong: (songId: string) => {
               this.togglePickerSong(songId);
-            },
-            onSelectLetter: (letter: string) => {
-              this.jumpPickerLetter(letter);
             },
             onIndexTouch: (event: TouchEvent) => {
               this.onPickerIndexTouch(event);
@@ -3398,7 +3363,7 @@ struct Index {
               actionLabel: I18n.t('clear_search'),
               compact: true,
               onAction: () => {
-                this.searchText = '';
+                this.clearSearchText();
               }
             })
           } else if (this.sourceFilter !== SongSourceFilter.ALL && this.vm.visibleSongs().length > 0) {
@@ -3614,12 +3579,10 @@ struct Index {
           }
           const groupedByName: boolean = isInitialGroupedMode(mode);
           const letter: string = groupedByName ? PinyinHelper.initial(groups[groupIndex].title) : groups[groupIndex].key;
-          if (letter.length > 0 && letter !== this.pageActiveLetters[mode]) {
-            this.setActiveLetter(mode, letter);
-          }
+          this.scheduleActiveLetter(mode, letter);
         }
       }) {
-        ForEach(this.buildGroups(mode), (group: SongGroup) => {
+        LazyForEach(this.groupSources[mode], (group: SongGroup) => {
           GridItem() {
             if (this.listRowsLayout) {
               this.GroupHeader(mode, group)
@@ -3724,7 +3687,7 @@ struct Index {
         actionLabel: I18n.t('clear_search'),
         compact: true,
         onAction: () => {
-          this.searchText = '';
+          this.clearSearchText();
         }
       })
     } else {
@@ -3758,7 +3721,7 @@ struct Index {
             this.onPlaylistScrollIndex(first);
           }
         }) {
-          ForEach(this.visiblePlaylists(), (playlist: Playlist) => {
+          LazyForEach(this.playlistsSource, (playlist: Playlist) => {
             GridItem() {
               if (this.listRowsLayout) {
                 this.PlaylistItem(playlist)
@@ -3795,8 +3758,8 @@ struct Index {
   PlaylistItem(playlist: Playlist) {
     PlaylistRow({
       name: I18n.displayPlaylistName(playlist),
-      songCount: this.vm.playlistSongs(playlist.id).length,
-      coverPath: this.playlistCover(playlist),
+      songCount: this.playlistSummary(playlist).count,
+      coverPath: this.playlistSummary(playlist).cover,
       coverVersion: this.vm.coverVersion,
       favorite: playlist.id === FAVORITE_PLAYLIST_ID,
       selectable: this.manageMode,
@@ -3829,8 +3792,8 @@ struct Index {
   PlaylistCard(playlist: Playlist) {
     CollectionCard({
       title: I18n.displayPlaylistName(playlist),
-      countText: I18n.plural('song_count_short', this.vm.playlistSongs(playlist.id).length),
-      coverPath: this.playlistCover(playlist),
+      countText: I18n.plural('song_count_short', this.playlistSummary(playlist).count),
+      coverPath: this.playlistSummary(playlist).cover,
       coverVersion: this.vm.coverVersion,
       coverSize: this.collectionGridCardWidth(LibraryView.PLAYLISTS),
       favorite: playlist.id === FAVORITE_PLAYLIST_ID,
@@ -3894,7 +3857,7 @@ struct Index {
               actionLabel: I18n.t('clear_search'),
               compact: true,
               onAction: () => {
-                this.searchText = '';
+                this.clearSearchText();
               }
             })
           } else {
@@ -3973,9 +3936,7 @@ struct Index {
                 return;
               }
               const letter: string = PinyinHelper.initial(song.title);
-              if (letter.length > 0 && letter !== this.pageActiveLetters[mode]) {
-                this.setActiveLetter(mode, letter);
-              }
+              this.scheduleActiveLetter(mode, letter);
             }
           }) {
             LazyForEach(this.detailSources[mode], (song: Song, index: number) => {
@@ -4209,9 +4170,9 @@ struct Index {
   private enterManage(): void {
     this.getUIContext().getFocusController().clearFocus();
     this.manageMode = true;
-    this.selectedIds = [];
+    this.setSelectedIds([]);
     this.showSearchBar = false;
-    this.searchText = '';
+    this.clearSearchText();
   }
 
   /** 长按歌曲进入管理模式，并选中该歌曲。 */
@@ -4242,7 +4203,7 @@ struct Index {
     this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
       this.showSearchBar = false;
     });
-    this.searchText = '';
+    this.clearSearchText();
   }
 
   /** 管理模式：把选中歌曲加入「我的收藏」。 */
@@ -4262,7 +4223,7 @@ struct Index {
 
   private exitManage(): void {
     this.manageMode = false;
-    this.selectedIds = [];
+    this.setSelectedIds([]);
   }
 
   /** 分组被删空后自动退回根列表，避免停留在空二级页。 */
@@ -4294,14 +4255,22 @@ struct Index {
   }
 
   private isSelected(id: string): boolean {
-    return this.selectedIds.indexOf(id) >= 0;
+    return this.selectedSet.has(id);
+  }
+
+  private setSelectedIds(next: string[]): void {
+    this.selectedIds = next;
+    this.selectedSet.clear();
+    for (let i = 0; i < next.length; i++) {
+      this.selectedSet.add(next[i]);
+    }
   }
 
   private toggleSelect(id: string): void {
     if (this.isSelected(id)) {
-      this.selectedIds = this.selectedIds.filter((value: string) => value !== id);
+      this.setSelectedIds(this.selectedIds.filter((value: string) => value !== id));
     } else {
-      this.selectedIds = this.selectedIds.concat([id]);
+      this.setSelectedIds(this.selectedIds.concat([id]));
     }
   }
 
@@ -4378,7 +4347,7 @@ struct Index {
       return false;
     }
     for (let i = 0; i < targets.length; i++) {
-      if (!this.isSelected(targets[i])) {
+      if (!this.selectedSet.has(targets[i])) {
         return false;
       }
     }
@@ -4387,10 +4356,10 @@ struct Index {
 
   private toggleSelectAll(): void {
     if (this.allSelected()) {
-      this.selectedIds = [];
+      this.setSelectedIds([]);
       return;
     }
-    this.selectedIds = this.selectableIds();
+    this.setSelectedIds(this.selectableIds());
   }
 
   private async confirmDelete(ids: string[]): Promise<void> {
@@ -4418,7 +4387,7 @@ struct Index {
   }
 
   private performDelete(ids: string[]): void {
-    this.selectedIds = [];
+    this.setSelectedIds([]);
     this.manageMode = false;
     this.vm.removeSongs(ids).then(() => {
       this.ensureGroupDetailValid();
@@ -4454,7 +4423,7 @@ struct Index {
               this.selectedPlaylistId = '';
             }
           }
-          this.selectedIds = [];
+          this.setSelectedIds([]);
           this.manageMode = false;
         }
       }

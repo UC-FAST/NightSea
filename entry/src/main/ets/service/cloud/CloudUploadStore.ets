@@ -1,0 +1,169 @@
+import { common } from '@kit.AbilityKit';
+import { relationalStore } from '@kit.ArkData';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '../../common/Logger';
+import { Playlist } from '../../model/Playlist';
+import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
+import { SongMetaRow } from '../../model/SongMetaRow';
+import { CloudSyncRows } from './CloudSyncRows';
+import {
+  TABLE_PLAYLISTS,
+  TABLE_PLAYLIST_MEMBERS,
+  TABLE_SONG_META
+} from './CloudTableDefinitions';
+
+/** 歌单/成员/歌曲元数据的强制重传与本地同步表写入。 */
+export class CloudUploadStore {
+  private initFn: (context: common.UIAbilityContext) => Promise<boolean>;
+  private getStore: () => relationalStore.RdbStore | undefined;
+  private scheduleFn: (context: common.UIAbilityContext, table: string) => void;
+
+  constructor(initFn: (context: common.UIAbilityContext) => Promise<boolean>,
+    getStore: () => relationalStore.RdbStore | undefined,
+    scheduleFn: (context: common.UIAbilityContext, table: string) => void) {
+    this.initFn = initFn;
+    this.getStore = getStore;
+    this.scheduleFn = scheduleFn;
+  }
+
+  async upsertPlaylists(context: common.UIAbilityContext, playlists: Playlist[],
+    schedule: boolean = true): Promise<boolean> {
+    if (playlists.length === 0) {
+      return true;
+    }
+    const ok: boolean = await this.initFn(context);
+    const store: relationalStore.RdbStore | undefined = this.getStore();
+    if (!ok || store === undefined) {
+      return false;
+    }
+    try {
+      for (const playlist of playlists) {
+        const values: relationalStore.ValuesBucket = {
+          'id': playlist.id,
+          'name': playlist.name,
+          'createdAt': playlist.createdAt,
+          'updatedAt': playlist.updatedAt
+        };
+        await store.insert(TABLE_PLAYLISTS, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      Logger.info('CloudSync', `playlists upserted: ${playlists.length}`);
+      if (schedule) {
+        this.scheduleFn(context, TABLE_PLAYLISTS);
+      }
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `upsert playlists failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  async forceUploadPlaylists(context: common.UIAbilityContext, playlists: Playlist[]): Promise<boolean> {
+    if (playlists.length === 0) {
+      return true;
+    }
+    const ok: boolean = await this.initFn(context);
+    const store: relationalStore.RdbStore | undefined = this.getStore();
+    if (!ok || store === undefined) {
+      return false;
+    }
+    try {
+      await store.beginTransaction();
+      for (const playlist of playlists) {
+        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_PLAYLISTS);
+        predicates.equalTo('id', playlist.id);
+        await store.delete(predicates);
+        const values: relationalStore.ValuesBucket = {
+          'id': playlist.id,
+          'name': playlist.name,
+          'createdAt': playlist.createdAt,
+          'updatedAt': playlist.updatedAt
+        };
+        await store.insert(TABLE_PLAYLISTS, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      await store.commit();
+      Logger.info('CloudSync', `playlists forced for upload: ${playlists.length}`);
+      return true;
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('CloudSync', 'force playlist upload rollback failed');
+      }
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `force upload playlists failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  async forceUploadPlaylistMembers(context: common.UIAbilityContext,
+    rows: PlaylistMemberRow[]): Promise<boolean> {
+    if (rows.length === 0) {
+      return true;
+    }
+    const ok: boolean = await this.initFn(context);
+    const store: relationalStore.RdbStore | undefined = this.getStore();
+    if (!ok || store === undefined) {
+      return false;
+    }
+    try {
+      await store.beginTransaction();
+      for (const row of rows) {
+        const predicates: relationalStore.RdbPredicates =
+          new relationalStore.RdbPredicates(TABLE_PLAYLIST_MEMBERS);
+        predicates.equalTo('id', row.id);
+        await store.delete(predicates);
+        await store.insert(TABLE_PLAYLIST_MEMBERS, CloudSyncRows.playlistMemberValues(row),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      await store.commit();
+      Logger.info('CloudSync', `playlistmembers forced for upload: ${rows.length}`);
+      return true;
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('CloudSync', 'force playlist members rollback failed');
+      }
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `force upload playlist members failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  async forceUploadSongMeta(context: common.UIAbilityContext, rows: SongMetaRow[]): Promise<boolean> {
+    if (rows.length === 0) {
+      return true;
+    }
+    const ok: boolean = await this.initFn(context);
+    const store: relationalStore.RdbStore | undefined = this.getStore();
+    if (!ok || store === undefined) {
+      return false;
+    }
+    try {
+      await store.beginTransaction();
+      for (const row of rows) {
+        if (row.songKey.length === 0) {
+          continue;
+        }
+        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_META);
+        predicates.equalTo('songKey', row.songKey);
+        await store.delete(predicates);
+        await store.insert(TABLE_SONG_META, CloudSyncRows.songMetaValues(row),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      await store.commit();
+      Logger.info('CloudSync', `songmeta forced for upload: ${rows.length}`);
+      return true;
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('CloudSync', 'force songmeta upload rollback failed');
+      }
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `force upload songmeta failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+}

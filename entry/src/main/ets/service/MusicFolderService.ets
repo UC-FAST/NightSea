@@ -185,7 +185,7 @@ export class MusicFolderService {
       const relative: string = MusicFolderService.normalizeRelative(audioNames[i]);
       const item = new ScannedAudio();
       item.uri = MusicFolderService.joinUri(uri, relative);
-      const sourceStat: fileIo.Stat | undefined = MusicFolderService.statSource(item.uri);
+      const sourceStat: fileIo.Stat | undefined = await MusicFolderService.statSourceAsync(item.uri);
       if (sourceStat !== undefined) {
         item.sourceSize = sourceStat.size;
         item.sourceModifiedAt = sourceStat.mtime * MS_PER_SECOND;
@@ -203,18 +203,18 @@ export class MusicFolderService {
     return result;
   }
 
-  /** 读取源文件的 size/mtime；不支持的 URI 返回 undefined。 */
-  private static statSource(uri: string): fileIo.Stat | undefined {
+  /** 读取源文件的 size/mtime；异步执行，避免扫描大目录时逐文件阻塞 UI 线程。 */
+  private static async statSourceAsync(uri: string): Promise<fileIo.Stat | undefined> {
     let file: fileIo.File | undefined = undefined;
     try {
-      file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
-      return fileIo.statSync(file.fd);
+      file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+      return await fileIo.stat(file.fd);
     } catch (err) {
       return undefined;
     } finally {
       if (file !== undefined) {
         try {
-          fileIo.closeSync(file);
+          await fileIo.close(file);
         } catch (err) {
         }
       }

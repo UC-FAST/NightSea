@@ -5,6 +5,8 @@ import { CoverLoader } from '../common/CoverLoader';
 
 const DECODE_SIZE_MULTIPLIER: number = 2;
 const FADE_SETTLE_DELAY_MS: number = 20;
+/** 列表快速滑动时延迟发起解码，避免已回收行占满封面队列。 */
+const LOAD_DEFER_MS: number = 90;
 
 /** 封面：有图显示图，无图显示渐变占位，绝不留空白。 */
 @Component
@@ -15,6 +17,8 @@ export struct CoverArt {
   @Prop fadeOnPathChange: boolean = false;
   /** 列表场景关闭入场缩放动画，避免切标签/批量补封面时大量动画叠加。 */
   @Prop revealAnimation: boolean = true;
+  /** 列表场景延迟加载封面，快速滑动时被回收的行不会占用解码队列。 */
+  @Prop deferLoad: boolean = false;
   @Prop dimension: number = 200;
   /** 解码目标尺寸（vp）；共享封面动画中用固定的大尺寸解码，避免放大后模糊。 */
   @Prop decodeDimension: number = 0;
@@ -32,15 +36,38 @@ export struct CoverArt {
   private coverLoader: CoverLoader = new CoverLoader();
   private fadeToken: number = 0;
   private currentPath: string = '';
+  private loadTimer: number = -1;
 
   aboutToAppear(): void {
     this.loadDefaultArtwork();
     this.applyCachedCover();
-    this.load();
+    this.scheduleLoad();
   }
 
   aboutToDisappear(): void {
+    this.cancelScheduledLoad();
+    // 使仍在解码的旧请求失效，避免已离开的行使 @State 回写。
+    this.coverLoader.begin();
     this.fadeToken++;
+  }
+
+  private scheduleLoad(): void {
+    if (!this.deferLoad) {
+      this.load();
+      return;
+    }
+    this.cancelScheduledLoad();
+    this.loadTimer = setTimeout(() => {
+      this.loadTimer = -1;
+      this.load();
+    }, LOAD_DEFER_MS);
+  }
+
+  private cancelScheduledLoad(): void {
+    if (this.loadTimer >= 0) {
+      clearTimeout(this.loadTimer);
+      this.loadTimer = -1;
+    }
   }
 
   onPathChanged(): void {
@@ -55,7 +82,7 @@ export struct CoverArt {
         this.loadDefaultArtwork();
         this.revealPlaceholder();
       }
-      this.load();
+      this.scheduleLoad();
       return;
     }
     if (this.path.length === 0) {
@@ -68,7 +95,7 @@ export struct CoverArt {
     if (this.fadeOnPathChange) {
       return;
     }
-    this.load();
+    this.scheduleLoad();
   }
 
   private targetSize(): number {
@@ -224,13 +251,13 @@ export struct CoverArt {
         .backgroundColor(Color.Black)
         .draggable(false)
         .hitTestBehavior(HitTestMode.None)
-    } else {
-      Column()
-        .width('100%')
-        .height('100%')
-        .backgroundColor(Color.Black)
-        .hitTestBehavior(HitTestMode.None)
-    }
+      } else {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(Color.Black)
+          .hitTestBehavior(HitTestMode.None)
+      }
   }
 
   @Builder

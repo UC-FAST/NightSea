@@ -7,11 +7,28 @@ import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
  * 跟随系统语言的运行时文案工具。
  * 静态界面优先使用 $r；需要在 TS 中拼接、传给弹窗/Toast 的文案走这里。
  */
+const TEXT_CACHE_LIMIT: number = 1000;
+
 export class I18n {
   private static res: resourceManager.ResourceManager | undefined = undefined;
+  /** 资源查询缓存：列表行与无障碍属性会高频重复查询同一批文案。 */
+  private static textCache: Map<string, string> = new Map<string, string>();
 
   static init(context: common.Context): void {
     I18n.res = context.resourceManager;
+    I18n.clearCache();
+  }
+
+  /** 语言切换或 Ability 重建时清空缓存，避免返回旧语言文案。 */
+  static clearCache(): void {
+    I18n.textCache.clear();
+  }
+
+  private static putCache(key: string, value: string): void {
+    if (I18n.textCache.size >= TEXT_CACHE_LIMIT) {
+      I18n.textCache.clear();
+    }
+    I18n.textCache.set(key, value);
   }
 
   static t(name: string, arg1?: string | number, arg2?: string | number): string {
@@ -19,17 +36,27 @@ export class I18n {
     if (res === undefined) {
       return name;
     }
+    const first: string = arg1 !== undefined ? String(arg1) : '';
+    const second: string = arg2 !== undefined ? String(arg2) : '';
+    const cacheKey: string = `t\u001F${name}\u001F${first}\u001F${second}`;
+    const cached: string | undefined = I18n.textCache.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let value: string = name;
     try {
       if (arg2 !== undefined) {
-        return res.getStringByNameSync(name, arg1 !== undefined ? arg1 : '', arg2);
+        value = res.getStringByNameSync(name, arg1 !== undefined ? arg1 : '', arg2);
+      } else if (arg1 !== undefined) {
+        value = res.getStringByNameSync(name, arg1);
+      } else {
+        value = res.getStringByNameSync(name);
       }
-      if (arg1 !== undefined) {
-        return res.getStringByNameSync(name, arg1);
-      }
-      return res.getStringByNameSync(name);
     } catch (err) {
-      return name;
+      value = name;
     }
+    I18n.putCache(cacheKey, value);
+    return value;
   }
 
   static plural(name: string, count: number): string {
@@ -37,12 +64,20 @@ export class I18n {
     if (res === undefined) {
       return name;
     }
+    const cacheKey: string = `plural\u001F${name}\u001F${count}`;
+    const cached: string | undefined = I18n.textCache.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let value: string = name;
     try {
       // num 用于选择单复数，额外参数用于替换模板中的 %d
-      return res.getIntPluralStringByNameSync(name, count, count);
+      value = res.getIntPluralStringByNameSync(name, count, count);
     } catch (err) {
-      return name;
+      value = name;
     }
+    I18n.putCache(cacheKey, value);
+    return value;
   }
 
   static languageTag(): string {

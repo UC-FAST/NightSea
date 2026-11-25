@@ -99,12 +99,7 @@ export struct Background {
   }
 
   private findSong(): Song | undefined {
-    for (let i = 0; i < this.vm.songs.length; i++) {
-      if (this.vm.songs[i].id === this.songId) {
-        return this.vm.songs[i];
-      }
-    }
-    return undefined;
+    return this.vm.songById(this.songId);
   }
 
   build() {

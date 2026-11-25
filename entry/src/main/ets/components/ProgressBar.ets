@@ -126,7 +126,8 @@ export struct ProgressBar {
       .backgroundColor(Theme.TRACK_UNPLAYED)
       .borderRadius(TRACK_RADIUS)
       .clip(true)
-      .animation({ duration: TRACK_ANIM_MS, curve: Theme.EASE })
+      // 非交互状态下进度每 200ms 离散更新，持续隐式动画会反复重建动画任务。
+      .animation({ duration: this.active ? TRACK_ANIM_MS : 0, curve: Theme.EASE })
       .hitTestBehavior(HitTestMode.None)
     }
     .width('100%')

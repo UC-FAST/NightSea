@@ -1,0 +1,242 @@
+import { relationalStore } from '@kit.ArkData';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '../../common/Logger';
+import { Playlist } from '../../model/Playlist';
+import { SongFileRow } from '../../model/SongFileRow';
+import { BlockedState } from '../../model/BlockedState';
+import { CoverFileRow } from '../../model/CoverFileRow';
+import { SongMetaRow } from '../../model/SongMetaRow';
+import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
+import { TABLE_PLAYLISTS } from './CloudTableDefinitions';
+
+/** 云同步表读取：统一关闭 ResultSet，返回领域模型。 */
+export class CloudQueryStore {
+  static async queryPlaylists(store: relationalStore.RdbStore | undefined): Promise<Playlist[]> {
+    const result: Playlist[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_PLAYLISTS);
+    predicates.orderByDesc('updatedAt');
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = await store.query(predicates, ['id', 'name', 'createdAt', 'updatedAt']);
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const nameIndex: number = resultSet.getColumnIndex('name');
+      const createdIndex: number = resultSet.getColumnIndex('createdAt');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const item: Playlist = new Playlist();
+        item.id = resultSet.getString(idIndex);
+        item.name = resultSet.getString(nameIndex);
+        item.createdAt = resultSet.getLong(createdIndex);
+        item.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(item);
+      }
+      return result;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query playlists failed: ${err.code} ${err.message}`);
+      return result;
+    } finally {
+      CloudQueryStore.closeResultSet(resultSet);
+    }
+  }
+
+  static async querySongFiles(store: relationalStore.RdbStore | undefined): Promise<SongFileRow[]> {
+    const result: SongFileRow[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('SELECT songKey,cloudPath,fileName,sizeBytes,updatedAt FROM songfiles');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const cloudIndex: number = resultSet.getColumnIndex('cloudPath');
+      const nameIndex: number = resultSet.getColumnIndex('fileName');
+      const sizeIndex: number = resultSet.getColumnIndex('sizeBytes');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const row: SongFileRow = new SongFileRow();
+        row.songKey = resultSet.getString(keyIndex);
+        if (row.songKey.length === 0) {
+          continue;
+        }
+        row.cloudPath = resultSet.getString(cloudIndex);
+        row.fileName = resultSet.getString(nameIndex);
+        row.sizeBytes = resultSet.getLong(sizeIndex);
+        row.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(row);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query songfiles failed: ${err.code} ${err.message}`);
+    } finally {
+      CloudQueryStore.closeResultSet(resultSet);
+    }
+    return result;
+  }
+
+  static async queryBlockedStates(store: relationalStore.RdbStore | undefined): Promise<BlockedState[]> {
+    const result: BlockedState[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT songKey,title,artist,album,durationSec,blocked,updatedAt FROM blockedstates');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const titleIndex: number = resultSet.getColumnIndex('title');
+      const artistIndex: number = resultSet.getColumnIndex('artist');
+      const albumIndex: number = resultSet.getColumnIndex('album');
+      const durationIndex: number = resultSet.getColumnIndex('durationSec');
+      const blockedIndex: number = resultSet.getColumnIndex('blocked');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const state: BlockedState = new BlockedState();
+        state.songKey = resultSet.getString(keyIndex);
+        if (state.songKey.length === 0) {
+          continue;
+        }
+        state.title = resultSet.getString(titleIndex);
+        state.artist = resultSet.getString(artistIndex);
+        state.album = resultSet.getString(albumIndex);
+        state.durationSec = resultSet.getLong(durationIndex);
+        state.blocked = resultSet.getLong(blockedIndex) === 1;
+        state.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(state);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query blockedstates failed: ${err.code} ${err.message}`);
+    } finally {
+      CloudQueryStore.closeResultSet(resultSet);
+    }
+    return result;
+  }
+
+  static async queryCoverFiles(store: relationalStore.RdbStore | undefined): Promise<CoverFileRow[]> {
+    const result: CoverFileRow[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('SELECT songKey,cloudPath,sizeBytes,updatedAt FROM songcovers');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const cloudIndex: number = resultSet.getColumnIndex('cloudPath');
+      const sizeIndex: number = resultSet.getColumnIndex('sizeBytes');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const row: CoverFileRow = new CoverFileRow();
+        row.songKey = resultSet.getString(keyIndex);
+        if (row.songKey.length === 0) {
+          continue;
+        }
+        row.cloudPath = resultSet.getString(cloudIndex);
+        row.sizeBytes = resultSet.getLong(sizeIndex);
+        row.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(row);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query songcovers failed: ${err.code} ${err.message}`);
+    } finally {
+      CloudQueryStore.closeResultSet(resultSet);
+    }
+    return result;
+  }
+
+  static async querySongMeta(store: relationalStore.RdbStore | undefined): Promise<SongMetaRow[]> {
+    const result: SongMetaRow[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT songKey,title,artist,album,durationSec,sizeBytes,playCount,contentHash,folder,' +
+          'updatedAt FROM songmeta');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const titleIndex: number = resultSet.getColumnIndex('title');
+      const artistIndex: number = resultSet.getColumnIndex('artist');
+      const albumIndex: number = resultSet.getColumnIndex('album');
+      const durationIndex: number = resultSet.getColumnIndex('durationSec');
+      const sizeIndex: number = resultSet.getColumnIndex('sizeBytes');
+      const countIndex: number = resultSet.getColumnIndex('playCount');
+      const hashIndex: number = resultSet.getColumnIndex('contentHash');
+      const folderIndex: number = resultSet.getColumnIndex('folder');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const row: SongMetaRow = new SongMetaRow();
+        row.songKey = resultSet.getString(keyIndex);
+        if (row.songKey.length === 0) {
+          continue;
+        }
+        row.title = resultSet.getString(titleIndex);
+        row.artist = resultSet.getString(artistIndex);
+        row.album = resultSet.getString(albumIndex);
+        row.durationSec = resultSet.getLong(durationIndex);
+        row.sizeBytes = resultSet.getLong(sizeIndex);
+        row.playCount = resultSet.getLong(countIndex);
+        row.contentHash = resultSet.getString(hashIndex);
+        row.folder = resultSet.getString(folderIndex);
+        row.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(row);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query songmeta failed: ${err.code} ${err.message}`);
+    } finally {
+      CloudQueryStore.closeResultSet(resultSet);
+    }
+    return result;
+  }
+
+  static async queryPlaylistMemberships(store: relationalStore.RdbStore | undefined): Promise<PlaylistMemberRow[]> {
+    const result: PlaylistMemberRow[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT id,playlistId,songKey,member,updatedAt FROM playlistmembers');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const playlistIndex: number = resultSet.getColumnIndex('playlistId');
+      const songKeyIndex: number = resultSet.getColumnIndex('songKey');
+      const memberIndex: number = resultSet.getColumnIndex('member');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const row: PlaylistMemberRow = new PlaylistMemberRow();
+        row.id = resultSet.getString(idIndex);
+        if (row.id.length === 0) {
+          continue;
+        }
+        row.playlistId = resultSet.getString(playlistIndex);
+        row.songKey = resultSet.getString(songKeyIndex);
+        row.member = resultSet.getLong(memberIndex);
+        row.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(row);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query playlistmembers failed: ${err.code} ${err.message}`);
+    } finally {
+      CloudQueryStore.closeResultSet(resultSet);
+    }
+    return result;
+  }
+
+  private static closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
+    if (resultSet === undefined) {
+      return;
+    }
+    try {
+      resultSet.close();
+    } catch (error) {
+      Logger.warn('CloudSync', 'close result set failed');
+    }
+  }
+}

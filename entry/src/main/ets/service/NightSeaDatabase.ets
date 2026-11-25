@@ -55,7 +55,9 @@ const CREATE_TABLES: string[] = [
   SONG_FILE_CREATE_SQL,
   SONG_COVER_CREATE_SQL,
   PLAYLIST_MEMBER_CREATE_SQL,
-  BLOCKED_STATE_CREATE_SQL
+  BLOCKED_STATE_CREATE_SQL,
+  // 云同步按歌单删除成员时避免全表扫描（Additive，可安全删除）。
+  'CREATE INDEX IF NOT EXISTS nightsea_idx_playlistmembers_playlist ON playlistmembers(playlistId)'
 ];
 
 /**

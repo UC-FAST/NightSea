@@ -40,6 +40,7 @@ export struct LibraryHeader {
   onToggleListLayout: () => void = () => {};
   onOpenSettings: () => void = () => {};
   onCloseDetailView: () => void = () => {};
+  onSearchChange: (value: string) => void = () => {};
 
   /** 直接从 @ObjectLink vm 计算，避免父组件未重渲染时仍显示加号。 */
   private importingState(): boolean {
@@ -70,7 +71,7 @@ export struct LibraryHeader {
                 icon: { size: SEARCH_CLEAR_ICON_SIZE, color: Theme.TEXT_2 }
               })
               .onChange((value: string) => {
-                this.searchText = value;
+                this.onSearchChange(value);
               })
 
             Text($r('app.string.cancel'))

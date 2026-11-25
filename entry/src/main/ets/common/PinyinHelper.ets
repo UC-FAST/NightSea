@@ -12,6 +12,20 @@ export class PinyinHelper {
   private static trans: i18n.Transliterator | undefined = undefined;
   private static inited: boolean = false;
   private static rawCache: Map<string, string> = new Map<string, string>();
+  /** 连续小写拼音缓存：搜索与排序会反复复用同一批标题。 */
+  private static latinCache: Map<string, string> = new Map<string, string>();
+  /** 每音节首字母缓存。 */
+  private static initialsCache: Map<string, string> = new Map<string, string>();
+  /** 最近一次搜索词归一化结果，避免逐首歌重复 trim/去空格。 */
+  private static lastQueryRaw: string = '';
+  private static lastQueryNormalized: string = '';
+
+  private static putCache(cache: Map<string, string>, text: string, value: string): void {
+    if (cache.size > RAW_CACHE_LIMIT) {
+      cache.clear();
+    }
+    cache.set(text, value);
+  }
 
   private static init(): void {
     if (PinyinHelper.inited) {
@@ -76,6 +90,13 @@ export class PinyinHelper {
 
   /** 连续小写拼音，如「晴天」→ qingtian。 */
   static latin(text: string): string {
+    if (text.length === 0) {
+      return '';
+    }
+    const cached: string | undefined = PinyinHelper.latinCache.get(text);
+    if (cached !== undefined) {
+      return cached;
+    }
     const raw: string = PinyinHelper.raw(text);
     let out: string = '';
     for (let i = 0; i < raw.length; i++) {
@@ -84,6 +105,7 @@ export class PinyinHelper {
         out += ch;
       }
     }
+    PinyinHelper.putCache(PinyinHelper.latinCache, text, out);
     return out;
   }
 
@@ -102,6 +124,13 @@ export class PinyinHelper {
 
   /** 每个音节的首字母，如「晴天」→ qt。 */
   static initials(text: string): string {
+    if (text.length === 0) {
+      return '';
+    }
+    const cached: string | undefined = PinyinHelper.initialsCache.get(text);
+    if (cached !== undefined) {
+      return cached;
+    }
     const raw: string = PinyinHelper.raw(text);
     let out: string = '';
     let atStart: boolean = true;
@@ -117,6 +146,7 @@ export class PinyinHelper {
         atStart = true;
       }
     }
+    PinyinHelper.putCache(PinyinHelper.initialsCache, text, out);
     return out;
   }
 
@@ -136,6 +166,9 @@ export class PinyinHelper {
   }
 
   private static normalize(text: string): string {
+    if (text === PinyinHelper.lastQueryRaw) {
+      return PinyinHelper.lastQueryNormalized;
+    }
     const lower: string = text.trim().toLowerCase();
     let out: string = '';
     for (let i = 0; i < lower.length; i++) {
@@ -144,6 +177,8 @@ export class PinyinHelper {
         out += ch;
       }
     }
+    PinyinHelper.lastQueryRaw = text;
+    PinyinHelper.lastQueryNormalized = out;
     return out;
   }
 }

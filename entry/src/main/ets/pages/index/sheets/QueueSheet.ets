@@ -3,6 +3,8 @@ import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
 import { Icon } from '../../../common/Icons';
 import { Song } from '../../../model/Song';
+import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
+import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { SongActionRow } from '../../../components/SongActionRow';
 import { TapButton } from '../../../components/TapButton';
@@ -13,7 +15,9 @@ import {
 
 @Component
 export struct QueueSheet {
-  @Prop songs: Song[] = [];
+  @ObjectLink vm: PlayerViewModel;
+  /** 队列版本：变化时从 VM 重新同步数据源，避免 @Prop 拷贝整个歌曲数组。 */
+  @Prop @Watch('onQueueVersionChanged') queueVersion: number = 0;
   @Prop currentSongId: string = '';
   @Prop coverVersion: number = 0;
   @Prop listHeight: number = 200;
@@ -23,6 +27,15 @@ export struct QueueSheet {
   onSaveToPlaylist: () => void = () => {};
   onPlay: (songId: string) => void = () => {};
   onRemove: (song: Song) => void = () => {};
+  private source: ArrayDataSource<Song> = new ArrayDataSource<Song>();
+
+  aboutToAppear(): void {
+    this.onQueueVersionChanged();
+  }
+
+  onQueueVersionChanged(): void {
+    this.source.setItems(this.vm.currentQueueSongs());
+  }
 
   @Builder
   SaveAction() {
@@ -57,7 +70,7 @@ export struct QueueSheet {
   @Builder
   HeaderActions() {
     Row({ space: 8 }) {
-      if (this.songs.length > 0) {
+      if (this.source.totalCount() > 0) {
         this.SaveAction()
       }
       this.ClearAction()
@@ -68,7 +81,7 @@ export struct QueueSheet {
     Column() {
       SheetHeader({
         title: $r('app.string.play_queue_title'),
-        subtitle: I18n.plural('queue_count', this.songs.length),
+        subtitle: I18n.plural('queue_count', this.source.totalCount()),
         bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
         onClose: () => {
           this.onClose();
@@ -78,7 +91,7 @@ export struct QueueSheet {
         }
       })
 
-      if (this.songs.length === 0) {
+      if (this.source.totalCount() === 0) {
         Column({ space: 10 }) {
           Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
           Text($r('app.string.queue_empty'))
@@ -90,7 +103,7 @@ export struct QueueSheet {
         .justifyContent(FlexAlign.Center)
       } else {
         List({ space: QUEUE_ITEM_GAP }) {
-          ForEach(this.songs, (song: Song) => {
+          LazyForEach(this.source, (song: Song) => {
             ListItem() {
               SongActionRow({
                 title: song.title,

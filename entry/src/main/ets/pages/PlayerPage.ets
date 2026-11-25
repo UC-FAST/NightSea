@@ -5,7 +5,6 @@ import { CoverFrame } from '../model/CoverFrame';
 import { Icon } from '../common/Icons';
 import { Immersive } from '../common/Immersive';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
-import { CoverArt } from '../components/CoverArt';
 import { COMPACT_HEIGHT_VP, coverDimensionVp, displayWidthPx, displayHeightPx } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
@@ -216,15 +215,10 @@ struct PlayerView {
   CoverAndInfo() {
     Column() {
       Stack() {
-        CoverArt({
-          path: this.vm.currentSong()?.coverPath ?? '',
-          dimension: this.coverDimension(),
-          radius: Theme.R_COVER,
-          version: this.vm.coverVersion
-        })
-          .onClick(() => {
-            this.onOpenLyrics();
-          })
+        // 封面由 Index 共享封面统一绘制：这里只保留布局尺寸与热区，避免重复解码大图。
+        Column()
+          .width('100%')
+          .height('100%')
       }
       .width(this.coverDimension())
       .height(this.coverDimension())

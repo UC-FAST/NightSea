@@ -109,7 +109,8 @@ export struct SongCard {
           dimension: this.coverSize,
           radius: Theme.R_CARD,
           version: this.coverVersion,
-          revealAnimation: false
+          revealAnimation: false,
+          deferLoad: true
         })
           .hitTestBehavior(HitTestMode.None)
           .accessibilityLevel('no')

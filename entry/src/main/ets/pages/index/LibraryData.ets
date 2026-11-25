@@ -156,9 +156,24 @@ export function comparePinyinAsc(a: string, b: string): number {
   return result !== 0 ? result : a.localeCompare(b, 'zh-Hans-CN');
 }
 
+/** 分组排序键：先一次性生成拼音，避免比较器内重复转换。 */
+class NightSeaSongGroupSortEntry {
+  group: SongGroup;
+  initial: string;
+  latin: string;
+  title: string;
+
+  constructor(group: SongGroup, initial: string, latin: string, title: string) {
+    this.group = group;
+    this.initial = initial;
+    this.latin = latin;
+    this.title = title;
+  }
+}
+
 function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void {
-  groups.sort((a: SongGroup, b: SongGroup) => {
-    if (mode === LibraryView.SONGS) {
+  if (mode === LibraryView.SONGS) {
+    groups.sort((a: SongGroup, b: SongGroup) => {
       if (a.key === '#') {
         return 1;
       }
@@ -166,13 +181,32 @@ function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void
         return -1;
       }
       return a.key.localeCompare(b.key);
+    });
+    if (!ascending) {
+      // 仅歌曲首字母分组保留方向反转；# 组反转后回到最前。
+      groups.reverse();
     }
-    // 歌手/专辑/文件夹固定拼音升序，不随歌曲排序方向反转。
-    return comparePinyinAsc(a.title, b.title);
+    return;
+  }
+  // 歌手/专辑/文件夹固定拼音升序，不随歌曲排序方向反转。
+  const entries: NightSeaSongGroupSortEntry[] = [];
+  for (let i = 0; i < groups.length; i++) {
+    const title: string = groups[i].title;
+    entries.push(new NightSeaSongGroupSortEntry(groups[i], PinyinHelper.initial(title),
+      PinyinHelper.latin(title), title));
+  }
+  entries.sort((a: NightSeaSongGroupSortEntry, b: NightSeaSongGroupSortEntry) => {
+    if (a.initial === '#' && b.initial !== '#') {
+      return 1;
+    }
+    if (b.initial === '#' && a.initial !== '#') {
+      return -1;
+    }
+    const result: number = a.latin.localeCompare(b.latin);
+    return result !== 0 ? result : a.title.localeCompare(b.title, 'zh-Hans-CN');
   });
-  if (mode === LibraryView.SONGS && !ascending) {
-    // 仅歌曲首字母分组保留方向反转；# 组反转后回到最前。
-    groups.reverse();
+  for (let i = 0; i < entries.length; i++) {
+    groups[i] = entries[i].group;
   }
 }
 

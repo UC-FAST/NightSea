@@ -193,6 +193,7 @@ export default class EntryAbility extends UIAbility {
       ? config.language : i18n.System.getSystemLanguage();
     if (language.length > 0 && language !== this.lastLanguage) {
       this.lastLanguage = language;
+      I18n.clearCache();
       AppStorage.setOrCreate('languageVersion', Date.now());
       PlayerViewModel.getInstance().onLocaleChanged();
     }

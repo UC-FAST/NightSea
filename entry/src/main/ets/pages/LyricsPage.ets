@@ -2,11 +2,12 @@ import { Theme } from '../common/Theme';
 import { LyricsLine } from '../model/Lyrics';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { Icon } from '../common/Icons';
-import { CoverArt } from '../components/CoverArt';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
+import { playerDockHeightVp } from '../components/PlayerDock';
 import { displayWidthPx, displayHeightPx, COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
+import { ArrayDataSource } from '../common/ArrayDataSource';
 import { LengthMetrics, mediaquery } from '@kit.ArkUI';
 
 const LYRIC_FOCUS_LIFT: number = 96;
@@ -38,6 +39,12 @@ const LYRIC_TITLE_GAP: number = 3;
 const LYRIC_TEXT_SHADOW_RADIUS: number = 8;
 const LYRIC_BOTTOM_PADDING: number = 18;
 const LYRIC_MAX_TEXT_WIDTH: number = 620;
+/** 外屏短屏：顶栏下缘（Theme.LYRIC_HEADER_SPACE，与 PlayerTopBar 高度同步）到控件层上缘之间全部作为歌词区。 */
+const COMPACT_FADE_TAIL: number = 8;
+const COMPACT_EMPTY_GAP: number = 10;
+const COMPACT_EMPTY_ICON: number = 26;
+const COMPACT_REFRESH_PADDING_X: number = 14;
+const COMPACT_REFRESH_PADDING_Y: number = 9;
 
 /**
  * 歌词页：与播放页共用同一套背景和上下渐隐；歌词在渐隐下层，顶部歌曲信息与空状态在渐隐上层。
@@ -49,6 +56,8 @@ export struct LyricsPage {
   @ObjectLink vm: PlayerViewModel;
   @Prop @Watch('onLyricIndexChange') currentLyricIndex: number = -1;
   @Prop @Watch('onSongChanged') songId: string = '';
+  /** 歌词内容版本：VM 替换/清空歌词行时自增，用于刷新 LazyForEach 数据源。 */
+  @Prop @Watch('onLyricsVersionChanged') lyricsVersion: number = 0;
   @Prop safeTop: number = 44;
   /** 宽屏：右侧让出播放控件竖栏。 */
   @Prop @Watch('onWideChange') wide: boolean = false;
@@ -56,15 +65,23 @@ export struct LyricsPage {
   @Prop @Watch('onWideChange') embedded: boolean = false;
   /** 由 Index 根据歌词页顶部歌曲信息计算的统一渐隐高度。 */
   @Prop edgeFadeHeight: number = 0;
+  /** 外屏/短屏：隐藏头部，顶栏与控件层之间全部显示歌词。 */
+  @Prop @Watch('onCompactScreenChange') compactScreen: boolean = false;
   onHeaderInfoBottom: (bottom: number) => void = () => {
   };
   @StorageProp('languageVersion') private languageVersion: number = 0;
   @State private blankHeight: number = 240;
+  /** 紧凑模式可视区：顶栏下缘到控件层上缘，供歌词聚焦与空态居中。 */
+  @State private compactBandTop: number = 0;
+  @State private compactBandHeight: number = 0;
+  @State private compactTopBlank: number = 0;
+  @State private compactBottomBlank: number = 0;
   @State private textSidePadding: number = Theme.LYRIC_SIDE_PADDING;
   @State private refreshPressed: boolean = false;
   /** 顶部歌曲信息（封面 + 歌名/歌手）的底部，用于延长顶部渐隐。 */
   @State private headerInfoBottomVp: number = 0;
   private scroller: Scroller = new Scroller();
+  private lineSource: ArrayDataSource<LyricsLine> = new ArrayDataSource<LyricsLine>();
   private userScrolling: boolean = false;
   private autoScrolling: boolean = false;
   private followTimer: number = -1;
@@ -72,6 +89,7 @@ export struct LyricsPage {
 
   aboutToAppear(): void {
     this.updateMetrics();
+    this.lineSource.setItems(this.vm.lyricsLines);
     try {
       const listener: mediaquery.MediaQueryListener =
         this.getUIContext().getMediaQuery().matchMediaSync('(orientation: portrait)');
@@ -101,8 +119,20 @@ export struct LyricsPage {
     this.updateMetrics();
   }
 
-  /** 顶部/底部共用的渐隐高度；优先使用 Index 下发的统一值。 */
+  onCompactScreenChange(): void {
+    this.updateMetrics();
+  }
+
+  /** 外屏短屏（非宽屏）：隐藏头部，歌词区为顶栏下缘到控件层上缘。 */
+  private compactLyrics(): boolean {
+    return this.compactScreen && !this.wide;
+  }
+
+  /** 顶部渐隐：紧凑模式只覆盖顶栏；其余优先使用 Index 下发的统一值。 */
   private topFadeHeight(): number {
+    if (this.compactLyrics()) {
+      return this.safeTop + Theme.LYRIC_HEADER_SPACE + COMPACT_FADE_TAIL;
+    }
     if (this.edgeFadeHeight > 0) {
       return this.edgeFadeHeight;
     }
@@ -113,25 +143,48 @@ export struct LyricsPage {
     return Math.max(base, target);
   }
 
+  /** 底部渐隐：紧凑模式只覆盖控件层高度，让歌词区不被压暗。 */
+  private bottomFadeHeight(): number {
+    if (this.compactLyrics()) {
+      return playerDockHeightVp(this.getUIContext().px2vp(displayHeightPx()), true);
+    }
+    return this.topFadeHeight();
+  }
+
   private updateMetrics(): void {
     const width: number = this.getUIContext().px2vp(displayWidthPx());
     const height: number = this.getUIContext().px2vp(displayHeightPx());
-    const compactScreen: boolean = !this.wide && height < COMPACT_SCREEN_HEIGHT_VP;
-    this.blankHeight = compactScreen
+    const compact: boolean = this.compactLyrics();
+    this.blankHeight = compact
       ? height * 0.32
       : (this.wide
         ? Math.min(LYRIC_BLANK_MAX, Math.max(LYRIC_BLANK_MIN, height * LYRIC_BLANK_RATIO_WIDE))
         : height * Theme.LYRIC_BLANK_RATIO);
+    if (compact) {
+      const dock: number = playerDockHeightVp(height, true);
+      const bandTop: number = this.safeTop + Theme.LYRIC_HEADER_SPACE + COMPACT_FADE_TAIL;
+      const bandBottom: number = Math.max(bandTop + 48, height - dock);
+      const bandCenter: number = (bandTop + bandBottom) / 2;
+      this.compactBandTop = bandTop;
+      this.compactBandHeight = bandBottom - bandTop;
+      this.compactTopBlank = bandCenter;
+      this.compactBottomBlank = height - bandCenter;
+    }
     const contentWidth: number = this.embedded
       ? width * Theme.DOCK_WIDTH_RATIO
       : (this.wide ? width * (1 - Theme.DOCK_WIDTH_RATIO) : width);
     this.textSidePadding = Math.max(Theme.LYRIC_SIDE_PADDING, (contentWidth - LYRIC_MAX_TEXT_WIDTH) / 2);
   }
 
-  /** 外屏/短屏减小聚焦抬升，避免当前行被紧凑控件层遮住。 */
+  /** 当前行聚焦位置：紧凑模式对齐可视区中心，其余沿用原抬升。 */
   private focusLift(): number {
     if (this.wide) {
       return LYRIC_FOCUS_LIFT_WIDE;
+    }
+    if (this.compactLyrics()) {
+      const height: number = this.getUIContext().px2vp(displayHeightPx());
+      const bandCenter: number = this.compactBandTop + this.compactBandHeight / 2;
+      return height / 2 - bandCenter;
     }
     const height: number = this.getUIContext().px2vp(displayHeightPx());
     return height < COMPACT_SCREEN_HEIGHT_VP ? LYRIC_FOCUS_LIFT / 2 : LYRIC_FOCUS_LIFT;
@@ -150,6 +203,10 @@ export struct LyricsPage {
     this.scroller.scrollToIndex(0, false);
   }
 
+  onLyricsVersionChanged(): void {
+    this.lineSource.setItems(this.vm.lyricsLines);
+  }
+
   private scrollToCurrent(): void {
     const index: number = this.vm.currentLyricIndex;
     if (index < 0 || index >= this.vm.lyricsLines.length) {
@@ -158,7 +215,7 @@ export struct LyricsPage {
     this.autoScrolling = true;
     // 等一帧，确保新歌词已经完成布局再滚动
     setTimeout(() => {
-      this.scroller.scrollToIndex(index + 1, true, ScrollAlign.CENTER, {
+      this.scroller.scrollToIndex(index, true, ScrollAlign.CENTER, {
         extraOffset: LengthMetrics.vp(this.focusLift())
       });
       setTimeout(() => {
@@ -206,11 +263,7 @@ export struct LyricsPage {
   build() {
     Stack() {
       List({ scroller: this.scroller }) {
-        ListItem() {
-          Row().height(this.blankHeight)
-        }
-
-        ForEach(this.vm.lyricsLines, (line: LyricsLine, index: number) => {
+        LazyForEach(this.lineSource, (line: LyricsLine, index: number) => {
           ListItem() {
             Text(line.text)
               .width('100%')
@@ -230,14 +283,12 @@ export struct LyricsPage {
           }
         }, (line: LyricsLine, index: number) =>
           `${this.songId}_${index}_${line.startTime}_${line.text.length}`)
-
-        ListItem() {
-          Row().height(this.blankHeight)
-        }
       }
       .width('100%')
       .height('100%')
       .position({ x: 0, y: 0 })
+      .contentStartOffset(this.compactLyrics() ? this.compactTopBlank : this.blankHeight)
+      .contentEndOffset(this.compactLyrics() ? this.compactBottomBlank : this.blankHeight)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
       .onScrollStart(() => {
@@ -255,7 +306,7 @@ export struct LyricsPage {
       // 歌词在渐隐下层；顶部信息、加载/空状态在渐隐上层
       PageEdgeFade({
         topHeight: this.topFadeHeight(),
-        bottomHeight: this.topFadeHeight()
+        bottomHeight: this.bottomFadeHeight()
       })
 
       if (this.vm.lyricsLoading && this.vm.lyricsLines.length === 0) {
@@ -274,12 +325,20 @@ export struct LyricsPage {
             .backgroundColor(Theme.WHITE_08)
         }
         .width('100%')
+        .height(this.compactLyrics() ? this.compactBandHeight : '100%')
+        .justifyContent(FlexAlign.Center)
+        .position({ x: 0, y: this.compactLyrics() ? this.compactBandTop : 0 })
         .alignItems(HorizontalAlign.Center)
       }
 
       if (!this.vm.lyricsLoading && this.vm.lyricsLines.length === 0) {
-        Column({ space: LYRIC_EMPTY_GAP }) {
-          Icon({ name: 'music', iconSize: LYRIC_EMPTY_ICON_SIZE, color: Theme.TEXT_3, strokeWidth: 1.6 })
+        Column({ space: this.compactLyrics() ? COMPACT_EMPTY_GAP : LYRIC_EMPTY_GAP }) {
+          Icon({
+            name: 'music',
+            iconSize: this.compactLyrics() ? COMPACT_EMPTY_ICON : LYRIC_EMPTY_ICON_SIZE,
+            color: Theme.TEXT_3,
+            strokeWidth: 1.6
+          })
           Text($r('app.string.no_lyrics'))
             .fontSize(Theme.F_LYRIC)
             .fontColor(Theme.TEXT_2)
@@ -296,10 +355,10 @@ export struct LyricsPage {
               .margin({ left: LYRIC_REFRESH_TEXT_GAP })
           }
           .padding({
-            left: LYRIC_REFRESH_PADDING_X,
-            right: LYRIC_REFRESH_PADDING_X,
-            top: LYRIC_REFRESH_PADDING_Y,
-            bottom: LYRIC_REFRESH_PADDING_Y
+            left: this.compactLyrics() ? COMPACT_REFRESH_PADDING_X : LYRIC_REFRESH_PADDING_X,
+            right: this.compactLyrics() ? COMPACT_REFRESH_PADDING_X : LYRIC_REFRESH_PADDING_X,
+            top: this.compactLyrics() ? COMPACT_REFRESH_PADDING_Y : LYRIC_REFRESH_PADDING_Y,
+            bottom: this.compactLyrics() ? COMPACT_REFRESH_PADDING_Y : LYRIC_REFRESH_PADDING_Y
           })
           .borderRadius(Theme.R_FULL)
           .linearGradient({
@@ -320,11 +379,15 @@ export struct LyricsPage {
             this.vm.refreshLyrics();
           })
         }
+        .width('100%')
+        .height(this.compactLyrics() ? this.compactBandHeight : '100%')
+        .justifyContent(FlexAlign.Center)
+        .position({ x: 0, y: this.compactLyrics() ? this.compactBandTop : 0 })
         .padding({ left: this.textSidePadding, right: this.textSidePadding })
       }
 
-      // 顶部歌曲信息：封面与歌名/歌手两列排布（悬浮在歌词之上）；横屏右栏只显示歌词
-      if (!this.embedded) {
+      // 顶部歌曲信息：封面与歌名/歌手两列排布（悬浮在歌词之上）；横屏右栏与外屏短屏只显示歌词
+      if (!this.embedded && !this.compactLyrics()) {
         Column() {
           Row().height(Theme.LYRIC_HEADER_SPACE)
 
@@ -375,15 +438,11 @@ export struct LyricsPage {
         .position({ x: 0, y: 0 })
         .hitTestBehavior(HitTestMode.None)
 
-        CoverArt({
-          path: this.vm.currentSong()?.coverPath ?? '',
-          dimension: LYRIC_HEADER_COVER_SIZE,
-          radius: Theme.R_THUMB,
-          version: this.vm.coverVersion
-        })
+        // 歌词页顶部小封面由外层共享封面统一绘制，这里只保留占位布局。
+        Column()
+          .width(LYRIC_HEADER_COVER_SIZE)
+          .height(LYRIC_HEADER_COVER_SIZE)
           .position({ x: Theme.PAGE_PADDING, y: this.safeTop + Theme.LYRIC_HEADER_SPACE })
-          // 歌词页顶部小封面由外层共享封面统一绘制，避免与播放页封面交接时闪一下
-          .visibility(Visibility.Hidden)
       }
     }
     .width('100%')

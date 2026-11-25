@@ -2,6 +2,7 @@ import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
 import { Icon } from '../../../common/Icons';
 import { Playlist } from '../../../model/Playlist';
+import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { SheetHeader } from '../../../components/SheetHeader';
 import {
   SHEET_ACTION_ROW_HEIGHT, SHEET_BOTTOM_PADDING, SHEET_SECTION_GAP, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
@@ -9,7 +10,7 @@ import {
 
 @Component
 export struct PlaylistPickerSheet {
-  @Prop playlists: Playlist[] = [];
+  @ObjectLink vm: PlayerViewModel;
   @Prop selectedCount: number = 0;
   @Prop showBack: boolean = false;
   @Prop languageVersion: number = 0;
@@ -48,7 +49,7 @@ export struct PlaylistPickerSheet {
           })
         }
 
-        ForEach(this.playlists, (playlist: Playlist) => {
+        ForEach(this.vm.playlists, (playlist: Playlist) => {
           ListItem() {
             Row({ space: 10 }) {
               Icon({ name: 'playlist', iconSize: 18, color: Theme.TEXT_2, strokeWidth: 1.8 })

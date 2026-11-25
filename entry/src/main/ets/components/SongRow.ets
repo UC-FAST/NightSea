@@ -60,7 +60,8 @@ export struct SongRow {
         dimension: Theme.ROW_COVER,
         radius: Theme.ROW_COVER / 2,
         version: this.coverVersion,
-        revealAnimation: false
+        revealAnimation: false,
+        deferLoad: true
       })
         .hitTestBehavior(HitTestMode.None)
         .accessibilityLevel('no')

@@ -1,8 +1,10 @@
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
-import { Song } from '../../model/Song';
+import { ArrayDataSource } from '../../common/ArrayDataSource';
+import { Song, SongSortMode } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
-import { SongGroup } from '../../pages/index/LibraryTypes';
+import { filterSongs, groupSongs } from '../../pages/index/LibraryData';
+import { LibraryView } from '../../pages/index/LibraryTypes';
 import { ListSurface } from '../ListSurface';
 import { SongRow } from '../SongRow';
 import { EmptyStateView } from '../EmptyStateView';
@@ -12,39 +14,164 @@ import {
   SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SHEET_SECTION_GAP
 } from '../../pages/index/LibraryConstants';
 
+const PICKER_SEARCH_DEBOUNCE_MS: number = 150;
+
+/** 扁平化选歌行：分组标题与歌曲共用同一个 LazyForEach 数据源。 */
+class NightSeaPickerRow {
+  header: boolean = false;
+  key: string = '';
+  song: Song = new Song();
+}
+
 @Component
 export struct PlaylistSongEditor {
   @ObjectLink vm: PlayerViewModel;
-  @Link searchText: string;
+  @Link @Watch('onSearchChanged') searchText: string;
   @Link refreshing: boolean;
-  @Prop groups: SongGroup[] = [];
-  @Prop letters: string[] = [];
+  /** 曲库/屏蔽/排序/语言版本组合：变化时重建分组行。 */
+  @Prop @Watch('onDataVersionChanged') dataVersion: string = '';
   @Link activeLetter: string;
   @Prop summary: string = '';
   @Prop languageVersion: number = 0;
-  @Prop existingIds: string[] = [];
-  @Link selectedIds: string[];
-  @Link removedIds: string[];
-  scroller: Scroller = new Scroller();
+  @Prop @Watch('syncSelectionSets') existingIds: string[] = [];
+  @Link @Watch('syncSelectionSets') selectedIds: string[];
+  @Link @Watch('syncSelectionSets') removedIds: string[];
   onToggleSong: (songId: string) => void = () => {};
-  onSelectLetter: (letter: string) => void = () => {};
   onIndexTouch: (event: TouchEvent) => void = () => {};
   onClearSearch: () => void = () => {};
   /** 索引拖动期间忽略列表滚动回写，避免 activeLetter 反复更新。 */
   private indexTouching: boolean = false;
+  private appliedQuery: string = '';
+  private searchTimer: number = -1;
+  private rowsKey: string = '';
+  private rows: NightSeaPickerRow[] = [];
+  private rowSource: ArrayDataSource<NightSeaPickerRow> = new ArrayDataSource<NightSeaPickerRow>();
+  private letters: string[] = [];
+  private groupRowIndex: Map<string, number> = new Map<string, number>();
+  /** 每一行对应的当前分组字母：歌曲行继承最近的分组标题。 */
+  private rowLetters: string[] = [];
+  private existingSet: Set<string> = new Set<string>();
+  private selectedSet: Set<string> = new Set<string>();
+  private removedSet: Set<string> = new Set<string>();
+
+  aboutToAppear(): void {
+    this.syncSelectionSets();
+    this.rebuildRows();
+  }
+
+  aboutToDisappear(): void {
+    if (this.searchTimer >= 0) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = -1;
+    }
+  }
+
+  onDataVersionChanged(): void {
+    this.rebuildRows();
+  }
+
+  /** 输入即时显示，150ms 后再重算分组，避免逐键全库过滤。 */
+  onSearchChanged(): void {
+    if (this.searchTimer >= 0) {
+      clearTimeout(this.searchTimer);
+    }
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = -1;
+      const next: string = this.searchText.trim();
+      if (next !== this.appliedQuery) {
+        this.appliedQuery = next;
+        this.rebuildRows();
+      }
+    }, PICKER_SEARCH_DEBOUNCE_MS);
+  }
+
+  syncSelectionSets(): void {
+    this.existingSet = new Set<string>(this.existingIds);
+    this.selectedSet = new Set<string>(this.selectedIds);
+    this.removedSet = new Set<string>(this.removedIds);
+  }
 
   /** 歌单内歌曲默认勾选，取消勾选即待移出；歌单外歌曲按本次勾选显示。 */
   private isChecked(id: string): boolean {
-    if (this.existingIds.indexOf(id) >= 0) {
-      return this.removedIds.indexOf(id) < 0;
+    if (this.existingSet.has(id)) {
+      return !this.removedSet.has(id);
     }
-    return this.selectedIds.indexOf(id) >= 0;
+    return this.selectedSet.has(id);
   }
 
+  private rebuildRows(): void {
+    const key: string = `${this.dataVersion}|${this.appliedQuery}|${this.vm.libraryVersion}|` +
+      `${this.vm.blockedVersion}|${this.vm.sortMode}|${this.vm.sortAscending}|${this.languageVersion}`;
+    if (key === this.rowsKey) {
+      return;
+    }
+    this.rowsKey = key;
+    const filtered: Song[] = filterSongs(this.vm.songs, this.appliedQuery, this.vm.blockedIds);
+    const groups = groupSongs(filtered, LibraryView.SONGS, SongSortMode.TITLE, true);
+    const rows: NightSeaPickerRow[] = [];
+    const letters: string[] = [];
+    const groupRowIndex: Map<string, number> = new Map<string, number>();
+    const rowLetters: string[] = [];
+    for (let i = 0; i < groups.length; i++) {
+      const group = groups[i];
+      const letter: string = group.key;
+      if (letter.length === 0) {
+        continue;
+      }
+      if (letters.indexOf(letter) < 0) {
+        letters.push(letter);
+      }
+      const header: NightSeaPickerRow = new NightSeaPickerRow();
+      header.header = true;
+      header.key = letter;
+      groupRowIndex.set(letter, rows.length);
+      rows.push(header);
+      rowLetters.push(letter);
+      for (let j = 0; j < group.songs.length; j++) {
+        const row: NightSeaPickerRow = new NightSeaPickerRow();
+        row.header = false;
+        row.key = letter;
+        row.song = group.songs[j];
+        rows.push(row);
+        rowLetters.push(letter);
+      }
+    }
+    this.rows = rows;
+    this.letters = letters;
+    this.groupRowIndex = groupRowIndex;
+    this.rowLetters = rowLetters;
+    this.rowSource.setItems(rows);
+    if (this.letters.length === 0) {
+      if (this.activeLetter.length > 0) {
+        this.activeLetter = '';
+      }
+    } else if (this.activeLetter.length === 0 || this.letters.indexOf(this.activeLetter) < 0) {
+      this.activeLetter = this.letters[0];
+    }
+  }
+
+  private jumpToLetter(letter: string): void {
+    const target: number | undefined = this.groupRowIndex.get(letter);
+    if (target === undefined) {
+      return;
+    }
+    this.activeLetter = letter;
+    this.scrollToRow(target);
+  }
+
+  private scrollToRow(index: number): void {
+    try {
+      this.listScroller.scrollToIndex(index, false, ScrollAlign.START);
+    } catch (err) {
+    }
+  }
+
+  private listScroller: Scroller = new Scroller();
+
   @Builder
-  GroupHeader(group: SongGroup) {
+  GroupHeader(letter: string) {
     Row() {
-      Text(group.key)
+      Text(letter)
         .fontSize(Theme.F_GROUP_TITLE)
         .fontWeight(FontWeight.Bold)
         .fontColor(Theme.TEXT_3)
@@ -96,7 +223,7 @@ export struct PlaylistSongEditor {
 
       Stack({ alignContent: Alignment.TopEnd }) {
         ListSurface({
-          scroller: this.scroller,
+          scroller: this.listScroller,
           pullToRefresh: false,
           contentEndOffset: PICKER_CONTENT_END_OFFSET,
           paddingRight: this.letters.length > 0 ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING,
@@ -105,15 +232,15 @@ export struct PlaylistSongEditor {
             if (this.indexTouching) {
               return;
             }
-            if (start >= 0 && start < this.groups.length) {
-              const letter: string = this.groups[start].key;
+            if (start >= 0 && start < this.rowLetters.length) {
+              const letter: string = this.rowLetters[start];
               if (letter.length > 0 && letter !== this.activeLetter) {
                 this.activeLetter = letter;
               }
             }
           }
         }) {
-          if (this.groups.length === 0) {
+          if (this.rows.length === 0) {
             ListItem() {
               EmptyStateView({
                 iconName: 'search',
@@ -128,36 +255,36 @@ export struct PlaylistSongEditor {
               })
             }
           } else {
-            ForEach(this.groups, (group: SongGroup) => {
-              ListItemGroup({ header: this.GroupHeader(group) }) {
-                ForEach(group.songs, (song: Song) => {
-                  ListItem() {
-                    SongRow({
-                      title: song.title,
-                      artist: song.artist,
-                      album: song.album,
-                      coverPath: song.coverPath,
-                      coverVersion: this.vm.coverVersion,
-                      selectable: true,
-                      selected: this.isChecked(song.id),
-                      showActions: false,
-                      onTap: () => {
-                        this.onToggleSong(song.id);
-                      }
-                    })
-                  }
-                }, (song: Song) => `${song.id}-${this.languageVersion}`)
+            LazyForEach(this.rowSource, (row: NightSeaPickerRow) => {
+              ListItem() {
+                if (row.header) {
+                  this.GroupHeader(row.key)
+                } else {
+                  SongRow({
+                    title: row.song.title,
+                    artist: row.song.artist,
+                    album: row.song.album,
+                    coverPath: row.song.coverPath,
+                    coverVersion: this.vm.coverVersion,
+                    selectable: true,
+                    selected: this.isChecked(row.song.id),
+                    showActions: false,
+                    onTap: () => {
+                      this.onToggleSong(row.song.id);
+                    }
+                  })
+                }
               }
-            }, (group: SongGroup) => `${group.key}-${group.songs.length}-${this.languageVersion}`)
+            }, (row: NightSeaPickerRow) => `${row.header ? 'h' : 's'}-${row.key}-${row.song.id}-${this.languageVersion}`)
           }
         }
 
-        if (this.letters.length > 0) {
+        if (this.letters.length > 0 && this.searchText.trim().length === 0) {
           AlphabetIndexBar({
             letters: this.letters,
             selectedLetter: this.activeLetter,
             onSelect: (letter: string) => {
-              this.onSelectLetter(letter);
+              this.jumpToLetter(letter);
             },
             onIndexTouch: (event: TouchEvent) => {
               if (event.type === TouchType.Down) {
