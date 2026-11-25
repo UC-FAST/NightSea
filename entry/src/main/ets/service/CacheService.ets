@@ -90,6 +90,21 @@ class CoverSourceEntry {
   sourceDetail: string = '';
 }
 
+/** 封面解码队列项：限制并发，避免切标签时同时解码过多封面。 */
+class CoverDecodeRequest {
+  key: string = '';
+  path: string = '';
+  size: number = 0;
+  resolve: (value: image.PixelMap | undefined) => void = () => {
+  };
+}
+
+/** 云端封面恢复后按行更新歌曲封面路径，避免全量重写 songs 表。 */
+export class SongCoverPathUpdate {
+  id: string = '';
+  coverPath: string = '';
+}
+
 /**
  * 本地持久化与文件缓存。
  * - 播放列表 / 设置 / 上次曲目与进度：Preferences
@@ -119,6 +134,15 @@ export class CacheService {
   /** 同一 path@size 的进行中解码任务；并发调用共享同一个 Promise。 */
   private coverLoads: Map<string, Promise<image.PixelMap | undefined>> =
     new Map<string, Promise<image.PixelMap | undefined>>();
+  /** 封面解码并发上限，避免切标签时一次性解码过多封面。 */
+  private static readonly MAX_CONCURRENT_COVER_DECODES: number = 4;
+  private coverDecodeQueue: CoverDecodeRequest[] = [];
+  private coverDecodeActive: number = 0;
+  /** 封面来源索引内存缓存，避免逐张恢复时反复 JSON 解析/序列化。 */
+  private static readonly COVER_SOURCE_FLUSH_DELAY_MS: number = 500;
+  private coverSourceIndex: CoverSourceEntry[] | undefined = undefined;
+  private coverSourceDirty: boolean = false;
+  private coverSourceFlushTimer: number = -1;
   /** 无封面歌曲的默认图：代码只生成一次，供封面/背景复用。 */
   private defaultArtwork: image.PixelMap | undefined = undefined;
   /** 已尝试联网搜索但未找到歌词的歌曲；用于区分「未加载」与「暂无歌词」。 */
@@ -436,6 +460,7 @@ export class CacheService {
     if (prefs === undefined) {
       return;
     }
+    this.flushCoverSources();
     try {
       await prefs.flush();
     } catch (err) {
@@ -674,6 +699,40 @@ export class CacheService {
       const err = error as BusinessError;
       Logger.warn('Cache', `RDB saveSongs failed: ${err.code} ${err.message}`);
       this.saveSongsToPrefs(songs);
+    }
+  }
+
+  /**
+   * 只更新歌曲封面路径，避免云端封面恢复时全量重写 songs 表。
+   * RDB 不可用时返回 false，由调用方回退到全量保存。
+   */
+  updateSongCoverPaths(updates: SongCoverPathUpdate[]): boolean {
+    if (updates.length === 0) {
+      return true;
+    }
+    if (!this.rdbReady) {
+      return false;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      return false;
+    }
+    try {
+      store.beginTransaction();
+      for (let i = 0; i < updates.length; i++) {
+        const values: relationalStore.ValuesBucket = {
+          'coverPath': updates[i].coverPath
+        };
+        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
+        predicates.equalTo('id', updates[i].id);
+        store.updateSync(values, predicates);
+      }
+      store.commit();
+      return true;
+    } catch (error) {
+      this.safeRollback(store);
+      Logger.warn('Cache', `update song cover paths failed: ${(error as BusinessError).message}`);
+      return false;
     }
   }
 
@@ -1872,9 +1931,38 @@ export class CacheService {
     if (pending !== undefined) {
       return pending;
     }
-    const task: Promise<image.PixelMap | undefined> = this.decodeCover(path, key, decodeSize);
+    const task: Promise<image.PixelMap | undefined> =
+      new Promise<image.PixelMap | undefined>((resolve: (value: image.PixelMap | undefined) => void) => {
+        this.coverDecodeQueue.push({
+          key: key,
+          path: path,
+          size: decodeSize,
+          resolve: resolve
+        });
+        this.pumpCoverDecodeQueue();
+      });
     this.coverLoads.set(key, task);
     return task;
+  }
+
+  /** 按并发上限依次消费解码队列，避免切标签/滚动时同时解码过多封面。 */
+  private pumpCoverDecodeQueue(): void {
+    while (this.coverDecodeActive < CacheService.MAX_CONCURRENT_COVER_DECODES &&
+      this.coverDecodeQueue.length > 0) {
+      const request: CoverDecodeRequest | undefined = this.coverDecodeQueue.shift();
+      if (request === undefined) {
+        return;
+      }
+      this.coverDecodeActive++;
+      this.decodeCover(request.path, request.key, request.size)
+        .then((pixelMap: image.PixelMap | undefined) => {
+          request.resolve(pixelMap);
+        })
+        .finally(() => {
+          this.coverDecodeActive = Math.max(0, this.coverDecodeActive - 1);
+          this.pumpCoverDecodeQueue();
+        });
+    }
   }
 
   private async decodeCover(path: string, key: string,
@@ -2035,6 +2123,67 @@ export class CacheService {
     return await this.saveCoverBuffer(id, png, sourceType, sourceDetail);
   }
 
+  /**
+   * 已归一化为 PNG 的封面字节直接落盘，跳过解码/重编码。
+   * 用于云端封面恢复：云端文件本来就是 prepareCloudCoverFile 生成的 PNG。
+   */
+  private async saveCoverBytesAsync(id: string, buffer: ArrayBuffer,
+    sourceType: string, sourceDetail: string): Promise<string> {
+    if (buffer.byteLength === 0) {
+      Logger.warn('Cache', 'empty cover data');
+      return '';
+    }
+    const hash: string = CacheService.hashBytes(buffer);
+    const path: string = `${this.coverDir}/${CacheService.COVER_FILE_PREFIX}${hash}.png`;
+    if (await this.fileExistsAsync(path)) {
+      this.updateCoverSource(id, sourceType, sourceDetail);
+      this.clearCoverMissed(id);
+      return path;
+    }
+    const temp: string = `${path}.${id}.tmp`;
+    try {
+      if (await this.fileExistsAsync(temp)) {
+        this.removeFile(temp);
+      }
+      if (!(await this.writeFileBytesAsync(temp, buffer))) {
+        this.removeFile(temp);
+        return '';
+      }
+      if (await this.fileExistsAsync(path)) {
+        this.removeFile(temp);
+      } else {
+        try {
+          await fileIo.rename(temp, path);
+        } catch (renameErr) {
+          if (await this.fileExistsAsync(path)) {
+            this.removeFile(temp);
+          } else {
+            this.removeFile(temp);
+            return '';
+          }
+        }
+      }
+    } catch (err) {
+      Logger.warn('Cache', `save cover bytes failed: ${(err as BusinessError).message}`);
+      this.removeFile(temp);
+      return '';
+    }
+    this.deleteCoverCacheByPath(path);
+    this.updateCoverSource(id, sourceType, sourceDetail);
+    this.clearCoverMissed(id);
+    return path;
+  }
+
+  /** 判断字节是否为 PNG（签名 89 50 4E 47 0D 0A 1A 0A）。 */
+  private static isPng(data: ArrayBuffer): boolean {
+    if (data.byteLength < 8) {
+      return false;
+    }
+    const bytes: Uint8Array = new Uint8Array(data, 0, 8);
+    return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
+      bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A;
+  }
+
   /** 封面有效性：只认歌曲记录的内容 hash 路径。 */
   resolveCoverPath(song: Song): string {
     if (song.coverPath.length > 0 && this.fileExists(song.coverPath)) {
@@ -2084,20 +2233,23 @@ export class CacheService {
     }
   }
 
-  /** 从云文件目录恢复封面；统一解码转 PNG，按内容 hash 与本地封面去重。 */
+  /** 从云文件目录恢复封面；PNG 直接落盘，异常格式才回退解码转码。 */
   async restoreCloudCoverFile(context: common.UIAbilityContext, songId: string,
     row: CoverFileRow): Promise<string> {
     if (row.cloudPath.length === 0 || songId.length === 0 || context.cloudFileDir.length === 0) {
       return '';
     }
     const source: string = `${context.cloudFileDir}/${row.cloudPath}`;
-    if (!this.fileExists(source)) {
+    if (!(await this.fileExistsAsync(source))) {
       Logger.info('Cover', `cloud cover file not ready: ${source}`);
       return '';
     }
-    const data: ArrayBuffer | undefined = this.readFileBytes(source);
+    const data: ArrayBuffer | undefined = await this.readFileBytesAsync(source);
     if (data === undefined) {
       return '';
+    }
+    if (CacheService.isPng(data)) {
+      return await this.saveCoverBytesAsync(songId, data, 'cloud', row.cloudPath);
     }
     return await this.saveCoverFromData(songId, data, 'cloud', row.cloudPath);
   }
@@ -2357,18 +2509,22 @@ export class CacheService {
   }
 
   private readCoverIndex(): CoverSourceEntry[] {
-    if (this.prefs === undefined) {
-      return [];
+    if (this.coverSourceIndex !== undefined) {
+      return this.coverSourceIndex;
     }
-    const raw: string = this.prefsGet('coverIndex', '') as string;
-    if (raw.length === 0) {
-      return [];
+    let index: CoverSourceEntry[] = [];
+    if (this.prefs !== undefined) {
+      const raw: string = this.prefsGet('coverIndex', '') as string;
+      if (raw.length > 0) {
+        try {
+          index = JSON.parse(raw) as CoverSourceEntry[];
+        } catch (err) {
+          index = [];
+        }
+      }
     }
-    try {
-      return JSON.parse(raw) as CoverSourceEntry[];
-    } catch (err) {
-      return [];
-    }
+    this.coverSourceIndex = index;
+    return index;
   }
 
   private updateCoverSource(id: string, sourceType: string, sourceDetail: string): void {
@@ -2392,7 +2548,7 @@ export class CacheService {
       entry.sourceDetail = sourceDetail;
       index.push(entry);
     }
-    this.prefsPut('coverIndex', JSON.stringify(index));
+    this.markCoverSourceDirty();
   }
 
   private removeCoverSource(id: string): void {
@@ -2407,8 +2563,42 @@ export class CacheService {
       }
     }
     if (next.length !== index.length) {
-      this.prefsPut('coverIndex', JSON.stringify(next));
+      this.coverSourceIndex = next;
+      this.markCoverSourceDirty();
     }
+  }
+
+  /** 封面来源索引合并写盘，避免恢复 N 张封面时做 N 次全量 JSON 写。 */
+  private markCoverSourceDirty(): void {
+    this.coverSourceDirty = true;
+    if (this.coverSourceFlushTimer >= 0) {
+      return;
+    }
+    this.coverSourceFlushTimer = setTimeout(() => {
+      this.coverSourceFlushTimer = -1;
+      this.flushCoverSourcesNow();
+    }, CacheService.COVER_SOURCE_FLUSH_DELAY_MS);
+  }
+
+  /** 立即把封面来源索引写入 Preferences；没有变化时直接返回。 */
+  flushCoverSources(): void {
+    if (this.coverSourceFlushTimer >= 0) {
+      clearTimeout(this.coverSourceFlushTimer);
+      this.coverSourceFlushTimer = -1;
+    }
+    this.flushCoverSourcesNow();
+  }
+
+  private flushCoverSourcesNow(): void {
+    if (!this.coverSourceDirty || this.prefs === undefined) {
+      return;
+    }
+    const index: CoverSourceEntry[] | undefined = this.coverSourceIndex;
+    if (index === undefined) {
+      return;
+    }
+    this.coverSourceDirty = false;
+    this.prefsPut('coverIndex', JSON.stringify(index));
   }
 
   // ---------------- 导入 ----------------
@@ -2841,6 +3031,69 @@ export class CacheService {
       if (file !== undefined) {
         try {
           fileIo.closeSync(file);
+        } catch (err) {
+          Logger.warn('Cache', `close file failed: ${(err as BusinessError).message}`);
+        }
+      }
+    }
+  }
+
+  /** 异步判断文件是否存在；封面恢复等 UI 热路径禁止用同步 IO。 */
+  private async fileExistsAsync(path: string): Promise<boolean> {
+    if (path.length === 0) {
+      return false;
+    }
+    try {
+      return await fileIo.access(path);
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /** 异步读取整个文件；失败返回 undefined。 */
+  private async readFileBytesAsync(path: string): Promise<ArrayBuffer | undefined> {
+    let file: fileIo.File | undefined = undefined;
+    try {
+      file = await fileIo.open(path, fileIo.OpenMode.READ_ONLY);
+      const stat: fileIo.Stat = await fileIo.stat(file.fd);
+      if (stat.size <= 0) {
+        return undefined;
+      }
+      const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
+      const readLen: number = await fileIo.read(file.fd, buffer);
+      if (readLen !== stat.size) {
+        return undefined;
+      }
+      return buffer;
+    } catch (err) {
+      Logger.warn('Cache', `read file bytes async failed: ${(err as BusinessError).message}`);
+      return undefined;
+    } finally {
+      if (file !== undefined) {
+        try {
+          await fileIo.close(file);
+        } catch (err) {
+          Logger.warn('Cache', `close file failed: ${(err as BusinessError).message}`);
+        }
+      }
+    }
+  }
+
+  /** 异步写入整个文件；失败时清理残留。 */
+  private async writeFileBytesAsync(path: string, data: ArrayBuffer): Promise<boolean> {
+    let file: fileIo.File | undefined = undefined;
+    try {
+      file = await fileIo.open(path,
+        fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      return await fileIo.write(file.fd, data) > 0;
+    } catch (err) {
+      Logger.warn('Cache', `write file bytes async failed: ${(err as BusinessError).message}`);
+      this.removeFile(path);
+      return false;
+    } finally {
+      if (file !== undefined) {
+        try {
+          await fileIo.close(file);
         } catch (err) {
           Logger.warn('Cache', `close file failed: ${(err as BusinessError).message}`);
         }

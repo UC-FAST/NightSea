@@ -227,7 +227,7 @@ export struct SettingsPage {
     await AccountService.logout(this.hostContext());
     this.accountBusy = false;
     this.account = new AccountProfile();
-    this.vm.refreshCloudSourceFilterAvailable();
+    this.vm.onAccountLoggedOut();
     showAppToast(this.getUIContext(), I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
   }
 
@@ -303,6 +303,9 @@ export struct SettingsPage {
       await this.vm.prepareLocalPlaylistsForSync();
     }
     const synced: boolean = await cloudSyncService.setCloudSyncEnabled(this.hostContext(), enabled);
+    if (!enabled) {
+      this.vm.onCloudSyncDisabled();
+    }
     this.vm.refreshCloudSourceFilterAvailable();
     if (synced) {
       this.lastSyncAt = cloudSyncService.lastSyncAt;

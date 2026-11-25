@@ -26,6 +26,10 @@ export struct GridSurface {
   };
   onScrollIndex: (first: number, last: number) => void = () => {
   };
+  onScrollStart: () => void = () => {
+  };
+  onScrollStop: () => void = () => {
+  };
   @BuilderParam content: () => void = this.EmptyContent;
   private restored: boolean = false;
   /** 布局切换后待应用的目标索引；由下一次 onScrollIndex 或兜底定时器消费。 */
@@ -120,6 +124,12 @@ export struct GridSurface {
           }
         }
         this.onScrollIndex(first, last);
+      })
+      .onScrollStart(() => {
+        this.onScrollStart();
+      })
+      .onScrollStop(() => {
+        this.onScrollStop();
       })
     }
     .width('100%')

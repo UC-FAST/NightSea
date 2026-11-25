@@ -66,6 +66,9 @@ import {
   comparePinyinAsc, filterSongs, flattenSongGroups, groupSongs, isInitialGroupedMode, matchesSongQuery
 } from './index/LibraryData';
 
+/** 切换分类标签时暂停后台封面恢复的时长，避开标签跟手动画。 */
+const TAB_SWITCH_COVER_PAUSE_MS: number = 350;
+
 @Entry
 @Component
 struct Index {
@@ -147,6 +150,8 @@ struct Index {
   @StorageLink('blockedVersion') @Watch('onBlockedChanged') private blockedVersion: number = 0;
   /** 曲库版本镜像：导入/删除/同步后可靠触发列表与字母索引刷新。 */
   @StorageProp('libraryVersion') @Watch('onLibraryChanged') private libraryVersionMirror: number = 0;
+  /** 封面版本镜像：云端封面分批恢复时只刷新可见行，不重建整个列表。 */
+  @StorageProp('coverVersion') @Watch('onCoverVersionChanged') private coverVersionMirror: number = 0;
 
   /** 五个分类页各自的字母索引选中项。 */
   @State private pageActiveLetters: string[] = ['', '', '', '', ''];
@@ -604,10 +609,23 @@ struct Index {
 
   /** 列表缓存键：只有影响筛选/分组/封面的状态变化时才重算。 */
   private listCacheKey(mode: number = this.viewMode): string {
-    return `${this.languageVersion}|${this.vm.libraryVersion}|` +
+    const key: string = `${this.languageVersion}|${this.vm.libraryVersion}|` +
       `${this.vm.songs.length}|${this.searchText}|${mode}|${this.sourceFilter}|` +
       `${this.vm.cloudSourceFilterAvailable}|${this.vm.sortMode}|${this.vm.sortAscending}|` +
-      `${this.vm.blockedIds.join(',')}|${this.vm.coverVersion}|${this.vm.statsVersion}`;
+      `${this.vm.blockedIds.join(',')}|${this.vm.statsVersion}`;
+    // 歌曲列表与二级页的封面由每行自己刷新；只有分类根列表需要按封面版本重组分组封面。
+    if (this.cacheKeyNeedsCover(mode)) {
+      return `${key}|${this.vm.coverVersion}`;
+    }
+    return key;
+  }
+
+  /** 分类根列表（文件夹/歌手/专辑）的分组封面依赖 coverVersion；歌曲页与详情页不依赖。 */
+  private cacheKeyNeedsCover(mode: number): boolean {
+    if (this.isDetailView(mode)) {
+      return false;
+    }
+    return mode === LibraryView.FOLDERS || mode === LibraryView.ARTISTS || mode === LibraryView.ALBUMS;
   }
 
   private sourceDataKey(mode: number): string {
@@ -745,6 +763,11 @@ struct Index {
     this.refreshSongReferences();
     this.invalidateBlockedListCaches();
     this.onListInputChanged();
+  }
+
+  /** 云端封面分批恢复：只通知可见行刷新，避免整表重建导致滚动/切标签卡顿。 */
+  private onCoverVersionChanged(): void {
+    this.syncVisibleItemStates();
   }
 
   /** 曲库变化后把操作面板/歌曲信息持有的 Song 换成曲库中的最新对象。 */
@@ -1922,6 +1945,12 @@ struct Index {
     }
   }
 
+  /** 外屏短屏歌词页隐藏头部：停稳后不再绘制左上角小封面，避免悬浮残影。 */
+  private coverHiddenOnCompactLyrics(): boolean {
+    return this.isCompactScreen && this.pageIndex === 2 && !this.morphActive &&
+      this.openProgress < 0 && this.returnProgress < 0;
+  }
+
   private dockPosition(): Position {
     return { x: 0, y: '100%' };
   }
@@ -2280,6 +2309,11 @@ struct Index {
     this.viewMode = mode;
     this.searchText = '';
     this.activeSheet = SheetKind.NONE;
+    // 切标签期间暂停后台封面恢复，避免与列表重建/封面解码抢主线程。
+    this.vm.setCoverRestorePaused(true);
+    setTimeout(() => {
+      this.vm.setCoverRestorePaused(false);
+    }, TAB_SWITCH_COVER_PAUSE_MS);
     if (!this.manageMode && !this.showSongPicker) {
       try {
         // AUTO：标签已完整可见时不滚动，被屏幕边缘裁切时只移动到刚好完整显示。
@@ -2431,6 +2465,7 @@ struct Index {
               safeTop: this.safeTop,
               wide: true,
               embedded: true,
+              compactScreen: this.isCompactScreen,
               edgeFadeHeight: this.sharedFadeHeight(),
               onHeaderInfoBottom: (bottom: number) => {
                 this.updateLyricHeaderBottom(bottom);
@@ -2476,6 +2511,7 @@ struct Index {
               vm: this.vm,
               safeTop: this.safeTop,
               wide: false,
+              compactScreen: this.isCompactScreen,
               edgeFadeHeight: this.sharedFadeHeight(),
               onHeaderInfoBottom: (bottom: number) => {
                 this.updateLyricHeaderBottom(bottom);
@@ -2540,7 +2576,7 @@ struct Index {
         })
           .position({ x: this.morphX(), y: this.morphY() })
           // 设置页打开时不绘制共享封面：避免接续等导航状态变化把封面盖到设置页之上
-          .visibility(!this.showSettings &&
+          .visibility(!this.showSettings && !this.coverHiddenOnCompactLyrics() &&
             (this.pageIndex >= 1 || this.morphActive || this.openProgress >= 0 ||
             this.returnProgress >= 0) ? Visibility.Visible : Visibility.Hidden)
           .transition(TransitionEffect.IDENTITY)
@@ -3496,6 +3532,12 @@ struct Index {
         onRefresh: () => {
           this.onPullRefresh();
         },
+        onScrollStart: () => {
+          this.vm.setCoverRestorePaused(true);
+        },
+        onScrollStop: () => {
+          this.vm.setCoverRestorePaused(false);
+        },
         onScrollIndex: (first: number, last: number) => {
           if (this.layoutSwitching) {
             return;
@@ -3551,6 +3593,12 @@ struct Index {
         refreshing: this.listRefreshing,
         onRefresh: () => {
           this.onPullRefresh();
+        },
+        onScrollStart: () => {
+          this.vm.setCoverRestorePaused(true);
+        },
+        onScrollStop: () => {
+          this.vm.setCoverRestorePaused(false);
         },
         onScrollIndex: (first: number, last: number) => {
           this.rootVisibleFirst[mode] = first;
@@ -3699,6 +3747,12 @@ struct Index {
           refreshing: this.listRefreshing,
           onRefresh: () => {
             this.onPullRefresh();
+          },
+          onScrollStart: () => {
+            this.vm.setCoverRestorePaused(true);
+          },
+          onScrollStop: () => {
+            this.vm.setCoverRestorePaused(false);
           },
           onScrollIndex: (first: number, last: number) => {
             this.onPlaylistScrollIndex(first);
@@ -3897,6 +3951,12 @@ struct Index {
             refreshing: this.listRefreshing,
             onRefresh: () => {
               this.onPullRefresh();
+            },
+            onScrollStart: () => {
+              this.vm.setCoverRestorePaused(true);
+            },
+            onScrollStop: () => {
+              this.vm.setCoverRestorePaused(false);
             },
             onScrollIndex: (first: number, last: number) => {
               this.detailVisibleFirst[mode] = first;

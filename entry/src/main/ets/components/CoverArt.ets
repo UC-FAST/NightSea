@@ -13,6 +13,8 @@ export struct CoverArt {
   @Prop @Watch('onVersionChanged') version: number = 0;
   @Prop clearOnPathChange: boolean = false;
   @Prop fadeOnPathChange: boolean = false;
+  /** 列表场景关闭入场缩放动画，避免切标签/批量补封面时大量动画叠加。 */
+  @Prop revealAnimation: boolean = true;
   @Prop dimension: number = 200;
   /** 解码目标尺寸（vp）；共享封面动画中用固定的大尺寸解码，避免放大后模糊。 */
   @Prop decodeDimension: number = 0;
@@ -111,7 +113,7 @@ export struct CoverArt {
     this.hasCover = true;
     this.coverLoader.markLoaded(path);
     this.currentPath = path;
-    if (!hadCover && !this.fadeOnPathChange) {
+    if (!hadCover && !this.fadeOnPathChange && this.revealAnimation) {
       // 首次出现时 1.04 -> 1 收进来，和背景淡入保持同一节奏
       this.coverScale = Theme.REVEAL_SCALE;
       this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
@@ -298,7 +300,9 @@ export struct CoverArt {
     // 封面只负责显示；点击/长按交给父级歌曲行/卡片处理。
     .hitTestBehavior(HitTestMode.None)
     .onAppear(() => {
-      this.revealPlaceholder();
+      if (this.revealAnimation) {
+        this.revealPlaceholder();
+      }
     })
   }
 }
