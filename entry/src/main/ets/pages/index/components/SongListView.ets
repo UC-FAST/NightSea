@@ -25,7 +25,7 @@ export struct SongListView {
   groupSource: ArrayDataSource<SongGroup> = new ArrayDataSource<SongGroup>();
   scroller: ListScroller = new ListScroller();
   @Prop restoreIndex: number = 0;
-  hintText: string = '';
+  @Prop hintText: string = '';
   @Prop listRowsLayout: boolean = true;
   @Prop paddingTop: number = 0;
   @Prop paddingRight: number = Theme.PAGE_PADDING;
@@ -36,8 +36,8 @@ export struct SongListView {
   @Prop layoutSwitching: boolean = false;
   @Prop layoutEpoch: number = 0;
   @Link refreshing: boolean;
-  letters: string[] = [];
-  selectedLetter: string = '';
+  @Prop letters: string[] = [];
+  @Prop selectedLetter: string = '';
   @Prop coverSize: number = 160;
   @Prop languageVersion: number = 0;
   /** 收藏歌单版本：收藏切换后驱动行/网格卡片的心形重建。 */
@@ -91,6 +91,7 @@ export struct SongListView {
       coverSize: this.coverSize,
       grid: !this.listRowsLayout,
       isCurrent: this.isCurrentSong(song),
+      playing: this.vm.isPlaying,
       highlighted: this.isHighlightedSong(song),
       selectable: this.selection.manageMode,
       isFavorite: this.isFavoriteForUi(song.id),
@@ -209,7 +210,7 @@ export struct SongListView {
     }
     .layoutWeight(1)
     .width('100%')
-    .opacity(this.layoutSwitching && this.restoreIndex > 0 ? 0 : 1)
-    .hitTestBehavior(this.layoutSwitching && this.restoreIndex > 0 ? HitTestMode.Block : HitTestMode.Default)
+    .opacity(this.layoutSwitching ? 0 : 1)
+    .hitTestBehavior(this.layoutSwitching ? HitTestMode.Block : HitTestMode.Default)
   }
 }

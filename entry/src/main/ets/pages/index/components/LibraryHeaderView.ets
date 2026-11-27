@@ -14,6 +14,7 @@ export struct LibraryHeaderView {
   @Prop languageVersion: number = 0;
   @Prop title: string = '';
   @Prop compact: boolean = false;
+  @Prop hideHeader: boolean = false;
   @Prop showSearchBar: boolean = false;
   @Prop viewMode: number = 0;
   @Prop listRowsLayout: boolean = true;
@@ -46,62 +47,64 @@ export struct LibraryHeaderView {
 
   build() {
     Column() {
-    LibraryHeader({
-      vm: this.vm,
-      searchText: this.searchText,
-      languageVersion: this.languageVersion,
-      title: this.title,
-      compact: this.compact,
-      showSearchBar: this.showSearchBar,
-      showSongPicker: this.picker.showSongPicker,
-      manageMode: this.selection.manageMode,
-      viewMode: this.viewMode,
-      listRowsLayout: this.listRowsLayout,
-      allSelected: this.allSelected,
-      detailView: this.detailView,
-      playlistDetail: this.playlistDetail,
-      groupDetail: this.groupDetail,
-      canRenamePlaylist: this.canRenamePlaylist,
-      onCloseSongPicker: () => {
-        this.picker.closeSongPicker();
-      },
-      onExitManage: () => {
-        this.selection.exit();
-      },
-      onConfirmSongPicker: () => {
-        this.picker.confirmSongPicker();
-      },
-      onToggleSelectAll: () => {
-        this.onToggleSelectAll();
-      },
-      onOpenSongPicker: () => {
-        this.picker.openSongPicker();
-      },
-      onOpenRenameSheet: () => {
-        this.picker.openRenameSheet();
-      },
-      onToggleSearch: () => {
-        this.onToggleSearch();
-      },
-      onCloseSearch: () => {
-        this.onCloseSearch();
-      },
-      onOpenImport: () => {
-        this.onOpenImport();
-      },
-      onToggleListLayout: () => {
-        this.onToggleListLayout();
-      },
-      onOpenSettings: () => {
-        this.onOpenSettings();
-      },
-      onCloseDetailView: () => {
-        this.onCloseDetailView();
-      },
-      onSearchChange: (value: string) => {
-        this.onSearchChange(value);
-      }
-    })
+    if (!this.hideHeader) {
+      LibraryHeader({
+        vm: this.vm,
+        searchText: this.searchText,
+        languageVersion: this.languageVersion,
+        title: this.title,
+        compact: this.compact,
+        showSearchBar: this.showSearchBar,
+        showSongPicker: this.picker.showSongPicker,
+        manageMode: this.selection.manageMode,
+        viewMode: this.viewMode,
+        listRowsLayout: this.listRowsLayout,
+        allSelected: this.allSelected,
+        detailView: this.detailView,
+        playlistDetail: this.playlistDetail,
+        groupDetail: this.groupDetail,
+        canRenamePlaylist: this.canRenamePlaylist,
+        onCloseSongPicker: () => {
+          this.picker.closeSongPicker();
+        },
+        onExitManage: () => {
+          this.selection.exit();
+        },
+        onConfirmSongPicker: () => {
+          this.picker.confirmSongPicker();
+        },
+        onToggleSelectAll: () => {
+          this.onToggleSelectAll();
+        },
+        onOpenSongPicker: () => {
+          this.picker.openSongPicker();
+        },
+        onOpenRenameSheet: () => {
+          this.picker.openRenameSheet();
+        },
+        onToggleSearch: () => {
+          this.onToggleSearch();
+        },
+        onCloseSearch: () => {
+          this.onCloseSearch();
+        },
+        onOpenImport: () => {
+          this.onOpenImport();
+        },
+        onToggleListLayout: () => {
+          this.onToggleListLayout();
+        },
+        onOpenSettings: () => {
+          this.onOpenSettings();
+        },
+        onCloseDetailView: () => {
+          this.onCloseDetailView();
+        },
+        onSearchChange: (value: string) => {
+          this.onSearchChange(value);
+        }
+      })
+    }
 
     if (!this.selection.manageMode && !this.picker.showSongPicker) {
       LibraryTabs({

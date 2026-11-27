@@ -13,6 +13,7 @@ export struct SongActionRow {
   @Prop coverPath: string = '';
   @Prop coverVersion: number = 0;
   @Prop isCurrent: boolean = false;
+  @Prop playing: boolean = false;
   @Prop actionIcon: string = 'close';
   @Prop actionAccessibility: string = '';
 
@@ -30,6 +31,7 @@ export struct SongActionRow {
         coverPath: this.coverPath,
         coverVersion: this.coverVersion,
         isCurrent: this.isCurrent,
+        playing: this.playing,
         onTap: () => {
           this.onTap();
         }

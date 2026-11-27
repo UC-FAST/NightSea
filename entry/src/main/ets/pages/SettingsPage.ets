@@ -1,4 +1,6 @@
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '../common/Logger';
 import { Theme } from '../common/Theme';
 import { Immersive } from '../common/Immersive';
 import { VisualLevel } from '../common/VisualLevel';
@@ -33,6 +35,10 @@ const SETTINGS_HEADER_HEIGHT: number = 40;
 const SETTINGS_BG_SATURATION: number = 1.2;
 const SETTINGS_BG_BRIGHTNESS: number = 1.0;
 const SETTINGS_MAX_WIDTH: number = 720;
+/** 横屏双栏设置页：窗口宽度达到该值后启用左右分栏。 */
+const SETTINGS_TWO_COLUMN_MIN_WIDTH: number = 840;
+const SETTINGS_TWO_COLUMN_MAX_WIDTH: number = 1120;
+const SETTINGS_COLUMN_GAP: number = 24;
 const SETTINGS_HEADER_GAP: number = 16;
 const SETTINGS_SECTION_GAP: number = 24;
 const SETTINGS_SECTION_BOTTOM_GAP: number = 8;
@@ -100,8 +106,11 @@ export struct SettingsPage {
   @StorageProp('cloudSyncActive') private cloudSyncActive: boolean = false;
   /** 普通同步完成后进入待命：下一次点击强制上传本机歌单。 */
   @State private forceUploadArmed: boolean = false;
+  /** 手动同步失败后保持强制同步入口，直到同步成功或关闭云同步。 */
+  @State private syncFailed: boolean = false;
+  private syncFailedAt: number = 0;
   private forceUploadTimer: number = -1;
-  @StorageProp('cloudLastSyncAt') private lastSyncAt: number = 0;
+  @StorageProp('cloudLastSyncAt') @Watch('onLastSyncAtChanged') private lastSyncAt: number = 0;
   @State private cloudSyncEnabled: boolean = false;
   @State private syncToggleBusy: boolean = false;
   aboutToAppear(): void {
@@ -112,8 +121,17 @@ export struct SettingsPage {
     this.cloudSyncEnabled = cloudSyncService.cloudSyncEnabled;
     this.vm.cloudLibrary.refreshCloudAudioUsage().catch(() => {
     });
+    if (this.cloudSyncEnabled && this.canOfferForceSync(cloudSyncService.getSnapshot())) {
+      this.armSyncFailure();
+    }
     if (this.initialFolderSheet) {
       this.showFolderSheet = true;
+    }
+  }
+
+  private onLastSyncAtChanged(): void {
+    if (this.syncFailed && this.lastSyncAt > this.syncFailedAt) {
+      this.clearSyncFailure();
     }
   }
 
@@ -129,6 +147,11 @@ export struct SettingsPage {
 
   private layoutHeightVp(): number {
     return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
+  }
+
+  /** 横屏且窗口足够宽时使用左右双栏，窄窗口与竖屏保持单列。 */
+  private twoColumnSettings(): boolean {
+    return this.landscape && this.layoutWidthVp() >= SETTINGS_TWO_COLUMN_MIN_WIDTH;
   }
 
   private blockSheetHeight(): number {
@@ -201,21 +224,25 @@ export struct SettingsPage {
       return;
     }
     this.accountBusy = true;
-    const result: AccountLoginResult = await AccountService.login(this.hostContext());
-    this.accountBusy = false;
-    if (result.ok) {
-      this.account = result.profile;
-      this.vm.cloudLibrary.onAccountLoggedIn();
-      showAppToast(this.getUIContext(), I18n.t('account_login_success'), TOAST_DEFAULT_MS);
-      return;
+    try {
+      const result: AccountLoginResult = await AccountService.login(this.hostContext());
+      if (result.ok) {
+        this.account = result.profile;
+        await this.vm.cloudLibrary.onAccountLoggedIn();
+        this.cloudSyncEnabled = cloudSyncService.isEnabled();
+        showAppToast(this.getUIContext(), I18n.t('account_login_success'), TOAST_DEFAULT_MS);
+        return;
+      }
+      if (result.canceled) {
+        return;
+      }
+      const message: string = result.errorCode > 0
+        ? I18n.t('account_login_failed_code', result.errorCode)
+        : I18n.t('account_login_failed');
+      showAppToast(this.getUIContext(), message, TOAST_ERROR_MS);
+    } finally {
+      this.accountBusy = false;
     }
-    if (result.canceled) {
-      return;
-    }
-    const message: string = result.errorCode > 0
-      ? I18n.t('account_login_failed_code', result.errorCode)
-      : I18n.t('account_login_failed');
-    showAppToast(this.getUIContext(), message, TOAST_ERROR_MS);
   }
 
   private confirmLogout(): void {
@@ -244,11 +271,18 @@ export struct SettingsPage {
       return;
     }
     this.accountBusy = true;
-    await AccountService.logout(this.hostContext());
-    this.accountBusy = false;
-    this.account = new AccountProfile();
-    this.vm.cloudLibrary.onAccountLoggedOut();
-    showAppToast(this.getUIContext(), I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
+    const context: common.UIAbilityContext = this.hostContext();
+    try {
+      await cloudSyncService.pauseForLogout(context);
+      await AccountService.logout(context);
+      this.account = new AccountProfile();
+      this.vm.cloudLibrary.onAccountLoggedOut();
+      await this.vm.cloudLibrary.purgeCloudOnlySongsForLogout();
+      this.cloudSyncEnabled = false;
+      showAppToast(this.getUIContext(), I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
+    } finally {
+      this.accountBusy = false;
+    }
   }
 
   private formatSyncTime(timestamp: number): string {
@@ -293,23 +327,58 @@ export struct SettingsPage {
     this.disarmForceUpload();
   }
 
-  private armForceUpload(): void {
-    this.forceUploadArmed = true;
+  private cancelForceUploadTimer(): void {
     if (this.forceUploadTimer >= 0) {
       clearTimeout(this.forceUploadTimer);
+      this.forceUploadTimer = -1;
     }
+  }
+
+  private armForceUpload(): void {
+    this.forceUploadArmed = true;
+    this.cancelForceUploadTimer();
     this.forceUploadTimer = setTimeout(() => {
       this.forceUploadTimer = -1;
       this.forceUploadArmed = false;
     }, 10000);
   }
 
+  private armSyncFailure(): void {
+    this.syncFailed = true;
+    this.syncFailedAt = Date.now();
+    this.forceUploadArmed = true;
+    this.cancelForceUploadTimer();
+    Logger.info('CloudSync', 'force sync armed after failure');
+  }
+
+  private clearSyncFailure(): void {
+    const wasFailed: boolean = this.syncFailed;
+    this.syncFailed = false;
+    this.syncFailedAt = 0;
+    this.forceUploadArmed = false;
+    this.cancelForceUploadTimer();
+    if (wasFailed) {
+      Logger.info('CloudSync', 'force sync state cleared');
+    }
+  }
+
+  private isForceMode(): boolean {
+    return this.syncFailed || this.forceUploadArmed;
+  }
+
+  private canOfferForceSync(snapshot: CloudSyncSnapshot): boolean {
+    if (snapshot.phase !== CloudSyncPhase.FAILED) {
+      return false;
+    }
+    if (snapshot.code === 2 || snapshot.code === 3) {
+      return false;
+    }
+    return snapshot.code === 1 || snapshot.failed > 0;
+  }
+
   private disarmForceUpload(): void {
     this.forceUploadArmed = false;
-    if (this.forceUploadTimer >= 0) {
-      clearTimeout(this.forceUploadTimer);
-      this.forceUploadTimer = -1;
-    }
+    this.cancelForceUploadTimer();
   }
 
   private async onCloudSyncToggle(enabled: boolean): Promise<void> {
@@ -322,7 +391,7 @@ export struct SettingsPage {
     cloudSyncService.markCloudSyncEnabled(this.hostContext(), enabled);
     try {
       if (!enabled) {
-        this.disarmForceUpload();
+        this.clearSyncFailure();
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
       } else {
         // 同步关闭期间可能新建/删除了歌单：先把增删写入同步表，再执行首轮同步。
@@ -360,7 +429,7 @@ export struct SettingsPage {
       showAppToast(this.getUIContext(), I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
       return;
     }
-    if (this.forceUploadArmed) {
+    if (this.isForceMode()) {
       this.confirmForceUploadLocalData();
       return;
     }
@@ -376,27 +445,81 @@ export struct SettingsPage {
       const startedAt: number = Date.now();
       const idle: boolean = await cloudSyncService.syncNowAndWait(this.hostContext());
       const snapshot: CloudSyncSnapshot = cloudSyncService.getSnapshot();
+      Logger.warn('CloudSync',
+        `manual sync result idle=${idle} phase=${snapshot.phase} code=${snapshot.code} ` +
+          `message=${snapshot.message} failedTables=${this.failedSyncTables(snapshot)}`);
       if (snapshot.phase === CloudSyncPhase.SUCCESS && snapshot.lastSyncAt >= startedAt) {
+        this.clearSyncFailure();
         await this.vm.cloudLibrary.reloadPlaylistsFromCloud();
         await this.vm.cloudLibrary.refreshCloudAudioUsage();
         this.armForceUpload();
         showAppToast(this.getUIContext(), this.buildSyncSuccessMessage(snapshot), TOAST_LONG_MS);
       } else if (!idle) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_ERROR_MS);
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_still_running'), TOAST_ERROR_MS);
       } else if (snapshot.phase === CloudSyncPhase.SUCCESS) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_ERROR_MS);
+        this.clearSyncFailure();
+        showAppToast(this.getUIContext(), I18n.t('cloud_sync_up_to_date'), TOAST_DEFAULT_MS);
       } else if (snapshot.phase === CloudSyncPhase.NO_TABLES) {
+        this.clearSyncFailure();
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
       } else if (snapshot.phase === CloudSyncPhase.SYNCING) {
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_syncing'), TOAST_DEFAULT_MS);
       } else if (snapshot.code === 3) {
+        this.clearSyncFailure();
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
       } else {
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_ERROR_MS);
+        if (this.canOfferForceSync(snapshot)) {
+          this.armSyncFailure();
+        } else {
+          this.clearSyncFailure();
+        }
+        showAppToast(this.getUIContext(), this.syncFailureMessage(snapshot), TOAST_LONG_MS);
       }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `manual sync failed: code=${err.code} message=${err.message}`);
+      showAppToast(this.getUIContext(),
+        I18n.t('cloud_sync_failed_reason', err.message), TOAST_ERROR_MS);
     } finally {
       this.syncBusy = false;
     }
+  }
+
+  private failedSyncTables(snapshot: CloudSyncSnapshot): string {
+    const names: string[] = [];
+    for (const result of snapshot.tableResults) {
+      if (result.failed > 0) {
+        names.push(result.table);
+      }
+    }
+    return names.join(',');
+  }
+
+  private syncFailureMessage(snapshot: CloudSyncSnapshot): string {
+    if (snapshot.code === 1 && this.failedSyncTables(snapshot).indexOf('playlists') >= 0) {
+      return I18n.t('cloud_sync_playlist_conflict');
+    }
+    if (snapshot.message.length > 0) {
+      return I18n.t('cloud_sync_failed_reason', snapshot.message);
+    }
+    if (snapshot.code !== 0) {
+      return I18n.t('cloud_sync_failed_code', snapshot.code);
+    }
+    return I18n.t('cloud_sync_incomplete');
+  }
+
+  private syncRowTitle(): string {
+    return this.syncFailed ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_manual');
+  }
+
+  private syncRowSubtitle(): string {
+    if (this.isSyncRunning()) {
+      return I18n.t('syncing');
+    }
+    if (this.syncFailed) {
+      return I18n.t('cloud_sync_failed_force_hint');
+    }
+    return I18n.t('cloud_sync_last_time', this.formatSyncTime(this.lastSyncAt));
   }
 
   private confirmForceUploadLocalData(): void {
@@ -431,17 +554,20 @@ export struct SettingsPage {
     this.syncBusy = true;
     try {
       const count: number = await this.vm.playlistManager.forceUploadLocalData();
+      Logger.info('CloudSync', `force upload result count=${count}`);
       if (count > 0) {
+        this.clearSyncFailure();
         await this.vm.cloudLibrary.refreshCloudAudioUsage();
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_done'), TOAST_LONG_MS);
       } else if (count === 0) {
+        this.clearSyncFailure();
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_empty'), TOAST_DEFAULT_MS);
       } else {
+        this.armSyncFailure();
         showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_failed'), TOAST_ERROR_MS);
       }
     } finally {
       this.syncBusy = false;
-      this.disarmForceUpload();
     }
   }
 
@@ -493,7 +619,8 @@ export struct SettingsPage {
         ? I18n.t('syncing_progress', this.vm.folderSyncIndex, this.vm.folderSyncTotal)
         : I18n.t('syncing');
       if (this.vm.folderSyncScanned > 0) {
-        label += ` · ${I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned)}`;
+        label += `${I18n.t('sync_progress_separator')}` +
+          `${I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned)}`;
       }
       return label;
     }
@@ -600,8 +727,107 @@ export struct SettingsPage {
   @Builder
   SettingsList() {
     Scroll() {
+      if (this.twoColumnSettings()) {
+        this.SettingsTwoColumn()
+      } else {
+        this.SettingsSingleColumn()
+      }
+    }
+    .layoutWeight(1)
+    .width('100%')
+    .scrollBar(BarState.Off)
+    .align(Alignment.Top)
+  }
+
+  @Builder
+  SettingsSingleColumn() {
+    Column() {
+      this.AccountSection()
+      this.CloudSyncSection()
+      this.PlaybackSection()
+      this.BlockedSection()
+      this.StorageSection()
+      Row().height(SETTINGS_HEADER_HEIGHT)
+    }
+    .width('100%')
+    .constraintSize({ maxWidth: SETTINGS_MAX_WIDTH })
+    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+  }
+
+  @Builder
+  SettingsTwoColumn() {
+    Row({ space: SETTINGS_COLUMN_GAP }) {
       Column() {
-        Text($r('app.string.account_section'))
+        this.AccountSection()
+        this.CloudSyncSection()
+        Row().height(SETTINGS_HEADER_HEIGHT)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      Column() {
+        this.PlaybackSection()
+        this.BlockedSection()
+        this.StorageSection()
+        Row().height(SETTINGS_HEADER_HEIGHT)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .constraintSize({ maxWidth: SETTINGS_TWO_COLUMN_MAX_WIDTH })
+    .alignItems(VerticalAlign.Top)
+    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+  }
+
+  @Builder
+  AccountSection() {
+    Column() {
+      Text($r('app.string.account_section'))
+        .fontSize(Theme.F_GROUP_TITLE)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Theme.TEXT_3)
+        .width('100%')
+        .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
+
+      GlassCard() {
+        Row({ space: ACCOUNT_TEXT_GAP }) {
+          this.AccountAvatar()
+          Column() {
+            Text(this.accountTitle())
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontColor(Theme.TEXT_1)
+              .width('100%')
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+
+          if (this.accountBusy) {
+            LoadingProgress()
+              .width(20)
+              .height(20)
+              .color(Theme.ACCENT)
+          }
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .onClick(() => {
+          this.onAccountTap();
+        })
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  CloudSyncSection() {
+    if (this.account.isLoggedIn()) {
+      Column() {
+        Text($r('app.string.cloud_sync_section'))
           .fontSize(Theme.F_GROUP_TITLE)
           .fontWeight(FontWeight.Bold)
           .fontColor(Theme.TEXT_3)
@@ -609,12 +835,39 @@ export struct SettingsPage {
           .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
 
         GlassCard() {
-          Row({ space: ACCOUNT_TEXT_GAP }) {
-            this.AccountAvatar()
-            Column() {
-              Text(this.accountTitle())
+          Row() {
+            this.SettingGlyph('cloud-sync')
+            Text($r('app.string.cloud_sync_enable'))
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontColor(Theme.TEXT_1)
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+            Toggle({ type: ToggleType.Switch, isOn: this.cloudSyncEnabled })
+              .selectedColor(Theme.ACCENT)
+              .enabled(!this.syncToggleBusy)
+              .onChange((isOn: boolean) => {
+                this.onCloudSyncToggle(isOn).catch(() => {
+                });
+              })
+          }
+          .width('100%')
+          .height(Theme.ROW_SINGLE)
+          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+
+          Row() {
+            this.SettingGlyph('refresh')
+            Column({ space: 2 }) {
+              Text(this.syncRowTitle())
                 .fontSize(Theme.F_LIST_TITLE)
                 .fontColor(Theme.TEXT_1)
+                .width('100%')
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(this.syncRowSubtitle())
+                .fontSize(Theme.F_AUX)
+                .fontColor(Theme.TEXT_3)
                 .width('100%')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -622,330 +875,288 @@ export struct SettingsPage {
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Start)
 
-            if (this.accountBusy) {
-              LoadingProgress()
-                .width(20)
-                .height(20)
-                .color(Theme.ACCENT)
+            Button({ type: ButtonType.Capsule, stateEffect: true }) {
+              if (this.isSyncRunning()) {
+                LoadingProgress()
+                  .width(18)
+                  .height(18)
+                  .color(Theme.ON_ACCENT)
+              } else if (this.isForceMode()) {
+                Icon({ name: 'sync-force', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
+                  .scale({ x: -1, y: 1 })
+              } else {
+                Icon({ name: 'refresh', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
+              }
             }
+            .width(36)
+            .height(36)
+            .padding(0)
+            .backgroundColor(Theme.ACCENT)
+            .enabled(this.cloudSyncEnabled && !this.isSyncRunning())
+            .accessibilityText(this.isSyncRunning()
+              ? I18n.t('syncing')
+              : (this.isForceMode() ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_now')))
+            .onClick(() => {
+              if (this.isForceMode()) {
+                this.confirmForceUploadLocalData();
+                return;
+              }
+              this.syncManually().catch(() => {
+              });
+            })
           }
           .width('100%')
-          .height(Theme.ROW_SINGLE)
+          .height(Theme.ROW_TWO_LINE)
           .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-          .onClick(() => {
-            this.onAccountTap();
-          })
-        }
-
-        if (this.account.isLoggedIn()) {
-          Text($r('app.string.cloud_sync_section'))
-            .fontSize(Theme.F_GROUP_TITLE)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Theme.TEXT_3)
-            .width('100%')
-            .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
-
-          GlassCard() {
-            Row() {
-              this.SettingGlyph('cloud-sync')
-              Text($r('app.string.cloud_sync_enable'))
-                .fontSize(Theme.F_LIST_TITLE)
-                .fontColor(Theme.TEXT_1)
-                .layoutWeight(1)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-              Toggle({ type: ToggleType.Switch, isOn: this.cloudSyncEnabled })
-                .selectedColor(Theme.ACCENT)
-                .enabled(!this.syncToggleBusy)
-                .onChange((isOn: boolean) => {
-                  this.onCloudSyncToggle(isOn).catch(() => {
-                  });
-                })
-            }
-            .width('100%')
-            .height(Theme.ROW_SINGLE)
-            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-
-            Row() {
-              this.SettingGlyph('refresh')
-              Column({ space: 2 }) {
-                Text($r('app.string.cloud_sync_manual'))
-                  .fontSize(Theme.F_LIST_TITLE)
-                  .fontColor(Theme.TEXT_1)
-                  .width('100%')
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.isSyncRunning()
-                  ? I18n.t('syncing')
-                  : I18n.t('cloud_sync_last_time', this.formatSyncTime(this.lastSyncAt)))
-                  .fontSize(Theme.F_AUX)
-                  .fontColor(Theme.TEXT_3)
-                  .width('100%')
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-
-              Button({ type: ButtonType.Capsule, stateEffect: true }) {
-                if (this.isSyncRunning()) {
-                  LoadingProgress()
-                    .width(18)
-                    .height(18)
-                    .color(Theme.ON_ACCENT)
-                } else if (this.forceUploadArmed) {
-                  Icon({ name: 'sync-force', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
-                    .scale({ x: -1, y: 1 })
-                } else {
-                  Icon({ name: 'refresh', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
-                }
-              }
-              .width(36)
-              .height(36)
-              .padding(0)
-              .backgroundColor(Theme.ACCENT)
-              .enabled(this.cloudSyncEnabled && !this.isSyncRunning())
-              .accessibilityText(this.isSyncRunning()
-                ? I18n.t('syncing')
-                : (this.forceUploadArmed ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_now')))
-              .onClick(() => {
-                this.syncManually().catch(() => {
-                });
-              })
-            }
-            .width('100%')
-            .height(Theme.ROW_TWO_LINE)
-            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+          .opacity(this.cloudSyncEnabled ? 1 : 0.45)
 
           Row() {
             this.SettingGlyph('wifi-transfer')
-              Text($r('app.string.cloud_audio_wifi_only'))
-                .fontSize(Theme.F_LIST_TITLE)
-                .fontColor(Theme.TEXT_1)
-                .layoutWeight(1)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-              Toggle({ type: ToggleType.Switch, isOn: this.vm.audioWifiOnlyEnabled })
-                .selectedColor(Theme.ACCENT)
-                .onChange((isOn: boolean) => {
-                  this.vm.cloudAudio.setAudioWifiOnlyEnabled(isOn);
-                })
-            }
-            .width('100%')
-            .height(Theme.ROW_SINGLE)
-            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-
-          Row() {
-            this.SettingGlyph('cloud-arrow-up')
-              Text($r('app.string.cloud_audio_auto_upload_imported'))
-                .fontSize(Theme.F_LIST_TITLE)
-                .fontColor(Theme.TEXT_1)
-                .layoutWeight(1)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-              Toggle({ type: ToggleType.Switch, isOn: this.vm.autoUploadImportedEnabled })
-                .selectedColor(Theme.ACCENT)
-                .onChange((isOn: boolean) => {
-                  this.vm.cloudAudio.setAutoUploadImportedEnabled(isOn);
-                })
-            }
-            .width('100%')
-            .height(Theme.ROW_SINGLE)
-            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-
-          Row() {
-            this.SettingGlyph('cloud')
-              Column({ space: 2 }) {
-                Text($r('app.string.cloud_audio_title'))
-                  .fontSize(Theme.F_LIST_TITLE)
-                  .fontColor(Theme.TEXT_1)
-                  .width('100%')
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(I18n.t('cloud_audio_usage', this.cloudAudioCount,
-                  formatBytes(this.cloudAudioBytes)))
-                  .fontSize(Theme.F_AUX)
-                  .fontColor(Theme.TEXT_3)
-                  .width('100%')
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-
-              Icon({ name: 'chevron-right', iconSize: 18, color: Theme.TEXT_3, strokeWidth: 1.8 })
-            }
-            .width('100%')
-            .height(Theme.ROW_TWO_LINE)
-            .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-            .onClick(() => {
-              this.showCloudAudioSheet = true;
-            })
-            .bindSheet($$this.showCloudAudioSheet, this.CloudAudioManagerSheet(), {
-              preferType: SheetType.BOTTOM,
-              showClose: false,
-              dragBar: false,
-              height: this.cloudAudioSheetHeight(),
-              backgroundColor: Theme.BG_ELEV,
-              onDisappear: () => {
-                this.showCloudAudioSheet = false;
-                this.onCloudAudioChanged();
-              }
-            })
-          }
-        }
-
-        Text($r('app.string.playback_section'))
-          .fontSize(Theme.F_GROUP_TITLE)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Theme.TEXT_3)
-          .width('100%')
-          .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
-
-        GlassCard() {
-          Row() {
-            this.SettingGlyph('average_pace')
-            Text($r('app.string.volume_balance'))
+            Text($r('app.string.cloud_audio_wifi_only'))
               .fontSize(Theme.F_LIST_TITLE)
               .fontColor(Theme.TEXT_1)
+              .layoutWeight(1)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
 
-            Toggle({ type: ToggleType.Switch, isOn: this.vm.volumeBalance })
+            Toggle({ type: ToggleType.Switch, isOn: this.vm.audioWifiOnlyEnabled })
               .selectedColor(Theme.ACCENT)
+              .enabled(this.cloudSyncEnabled)
               .onChange((isOn: boolean) => {
-                this.vm.setVolumeBalance(isOn);
+                this.vm.cloudAudio.setAudioWifiOnlyEnabled(isOn);
               })
           }
           .width('100%')
           .height(Theme.ROW_SINGLE)
           .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        }
+          .enabled(this.cloudSyncEnabled)
+          .opacity(this.cloudSyncEnabled ? 1 : 0.45)
 
-        Text($r('app.string.blocked_section'))
-          .fontSize(Theme.F_GROUP_TITLE)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Theme.TEXT_3)
-          .width('100%')
-          .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
-
-        GlassCard() {
           Row() {
-            this.SettingGlyph('block')
-            Text($r('app.string.blocked_songs'))
+            this.SettingGlyph('cloud-arrow-up')
+            Text($r('app.string.cloud_audio_auto_upload_imported'))
               .fontSize(Theme.F_LIST_TITLE)
               .fontColor(Theme.TEXT_1)
-            Blank()
-            Text(this.blockedSongsForUi().length > 0
-              ? I18n.plural('song_count_short', this.blockedSongsForUi().length)
-              : I18n.t('none_blocked'))
-              .fontSize(Theme.F_SECONDARY)
-              .fontColor(Theme.TEXT_2)
-              .margin({ right: SETTINGS_ICON_GAP })
-            Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+            Toggle({ type: ToggleType.Switch, isOn: this.vm.autoUploadImportedEnabled })
+              .selectedColor(Theme.ACCENT)
+              .enabled(this.cloudSyncEnabled)
+              .onChange((isOn: boolean) => {
+                this.vm.cloudAudio.setAutoUploadImportedEnabled(isOn);
+              })
           }
           .width('100%')
           .height(Theme.ROW_SINGLE)
           .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+          .enabled(this.cloudSyncEnabled)
+          .opacity(this.cloudSyncEnabled ? 1 : 0.45)
+
+          Row() {
+            this.SettingGlyph('cloud')
+            Column({ space: 2 }) {
+              Text($r('app.string.cloud_audio_title'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(Theme.TEXT_1)
+                .width('100%')
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(I18n.t('cloud_audio_usage', this.cloudAudioCount,
+                formatBytes(this.cloudAudioBytes)))
+                .fontSize(Theme.F_AUX)
+                .fontColor(Theme.TEXT_3)
+                .width('100%')
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+
+            Icon({ name: 'chevron-right', iconSize: 18, color: Theme.TEXT_3, strokeWidth: 1.8 })
+          }
+          .width('100%')
+          .height(Theme.ROW_TWO_LINE)
+          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
           .onClick(() => {
-            this.showBlockSheet = true;
+            this.showCloudAudioSheet = true;
           })
-          .bindSheet($$this.showBlockSheet, this.BlockSheet(), {
+          .bindSheet($$this.showCloudAudioSheet, this.CloudAudioManagerSheet(), {
             preferType: SheetType.BOTTOM,
-            enableOutsideInteractive: false,
-            width: this.sheetWidth(),
-            height: this.blockSheetHeight(),
-            dragBar: false,
             showClose: false,
-            backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
-            systemMaterial: Immersive.sheet(),
+            dragBar: false,
+            height: this.cloudAudioSheetHeight(),
+            backgroundColor: Theme.BG_ELEV,
             onDisappear: () => {
-              this.showBlockSheet = false;
+              this.showCloudAudioSheet = false;
+              this.onCloudAudioChanged();
             }
           })
         }
-
-        Text($r('app.string.storage'))
-          .fontSize(Theme.F_GROUP_TITLE)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Theme.TEXT_3)
-          .width('100%')
-          .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
-
-        GlassCard() {
-          Row() {
-            this.SettingGlyph('folder')
-            Text($r('app.string.music_folder'))
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(Theme.TEXT_1)
-            Blank()
-            if (this.vm.folderSyncing) {
-              LoadingProgress()
-                .width(16)
-                .height(16)
-                .color(Theme.ACCENT)
-                .margin({ right: 6 })
-            }
-            Text(this.folderSummary())
-              .fontSize(Theme.F_SECONDARY)
-              .fontColor(Theme.TEXT_2)
-              .margin({ right: SETTINGS_ICON_GAP })
-            Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
-          }
-          .width('100%')
-          .height(Theme.ROW_SINGLE)
-          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-          .onClick(() => {
-            this.showFolderSheet = true;
-          })
-          .bindSheet($$this.showFolderSheet, this.FolderSheet(), {
-            preferType: SheetType.BOTTOM,
-            enableOutsideInteractive: false,
-            width: this.sheetWidth(),
-            height: this.folderSheetHeight(),
-            dragBar: false,
-            showClose: false,
-            backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
-            systemMaterial: Immersive.sheet(),
-            onDisappear: () => {
-              this.showFolderSheet = false;
-            }
-          })
-
-          Row() {
-            this.SettingGlyph('trash')
-            Text($r('app.string.clear_cache'))
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(Theme.TEXT_1)
-            Blank()
-            Text(formatBytes(this.cacheSize))
-              .fontSize(Theme.F_SECONDARY)
-              .fontColor(Theme.TEXT_3)
-              .margin({ right: 6 })
-            Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
-          }
-          .width('100%')
-          .height(Theme.ROW_SINGLE)
-          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-          .onClick(() => {
-            this.confirmClearCache();
-          })
-        }
-
-        Row().height(SETTINGS_HEADER_HEIGHT)
       }
       .width('100%')
-      .constraintSize({ maxWidth: SETTINGS_MAX_WIDTH })
-      .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+      .alignItems(HorizontalAlign.Start)
     }
-    .layoutWeight(1)
+  }
+
+  @Builder
+  PlaybackSection() {
+    Column() {
+      Text($r('app.string.playback_section'))
+        .fontSize(Theme.F_GROUP_TITLE)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Theme.TEXT_3)
+        .width('100%')
+        .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
+
+      GlassCard() {
+        Row() {
+          this.SettingGlyph('average_pace')
+          Text($r('app.string.volume_balance'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+
+          Toggle({ type: ToggleType.Switch, isOn: this.vm.volumeBalance })
+            .selectedColor(Theme.ACCENT)
+            .onChange((isOn: boolean) => {
+              this.vm.setVolumeBalance(isOn);
+            })
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+      }
+    }
     .width('100%')
-    .scrollBar(BarState.Off)
-    .align(Alignment.Top)
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  BlockedSection() {
+    Column() {
+      Text($r('app.string.blocked_section'))
+        .fontSize(Theme.F_GROUP_TITLE)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Theme.TEXT_3)
+        .width('100%')
+        .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
+
+      GlassCard() {
+        Row() {
+          this.SettingGlyph('block')
+          Text($r('app.string.blocked_songs'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+          Blank()
+          Text(this.blockedSongsForUi().length > 0
+            ? I18n.plural('song_count_short', this.blockedSongsForUi().length)
+            : I18n.t('none_blocked'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(Theme.TEXT_2)
+            .margin({ right: SETTINGS_ICON_GAP })
+          Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .onClick(() => {
+          this.showBlockSheet = true;
+        })
+        .bindSheet($$this.showBlockSheet, this.BlockSheet(), {
+          preferType: SheetType.BOTTOM,
+          enableOutsideInteractive: false,
+          width: this.sheetWidth(),
+          height: this.blockSheetHeight(),
+          dragBar: false,
+          showClose: false,
+          backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
+          systemMaterial: Immersive.sheet(),
+          onDisappear: () => {
+            this.showBlockSheet = false;
+          }
+        })
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  StorageSection() {
+    Column() {
+      Text($r('app.string.storage'))
+        .fontSize(Theme.F_GROUP_TITLE)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Theme.TEXT_3)
+        .width('100%')
+        .margin({ top: SETTINGS_SECTION_GAP, bottom: SETTINGS_SECTION_BOTTOM_GAP })
+
+      GlassCard() {
+        Row() {
+          this.SettingGlyph('folder')
+          Text($r('app.string.music_folder'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+          Blank()
+          if (this.vm.folderSyncing) {
+            LoadingProgress()
+              .width(16)
+              .height(16)
+              .color(Theme.ACCENT)
+              .margin({ right: 6 })
+          }
+          Text(this.folderSummary())
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(Theme.TEXT_2)
+            .margin({ right: SETTINGS_ICON_GAP })
+          Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .onClick(() => {
+          this.showFolderSheet = true;
+        })
+        .bindSheet($$this.showFolderSheet, this.FolderSheet(), {
+          preferType: SheetType.BOTTOM,
+          enableOutsideInteractive: false,
+          width: this.sheetWidth(),
+          height: this.folderSheetHeight(),
+          dragBar: false,
+          showClose: false,
+          backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
+          systemMaterial: Immersive.sheet(),
+          onDisappear: () => {
+            this.showFolderSheet = false;
+          }
+        })
+
+        Row() {
+          this.SettingGlyph('trash')
+          Text($r('app.string.clear_cache'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+          Blank()
+          Text(formatBytes(this.cacheSize))
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(Theme.TEXT_3)
+            .margin({ right: 6 })
+          Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .onClick(() => {
+          this.confirmClearCache();
+        })
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -962,7 +1173,7 @@ export struct SettingsPage {
         .height(ACCOUNT_AVATAR_SIZE)
         .borderRadius(ACCOUNT_AVATAR_SIZE / 2)
         .objectFit(ImageFit.Cover)
-        .alt($r('app.media.startIcon'))
+        .alt($r('app.media.foreground'))
     } else {
       Stack() {
         Icon({ name: 'person', iconSize: ACCOUNT_AVATAR_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })

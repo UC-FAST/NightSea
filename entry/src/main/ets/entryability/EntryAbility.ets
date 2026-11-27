@@ -323,7 +323,9 @@ export default class EntryAbility extends UIAbility {
    * 普通手机、折叠外屏与半折叠状态保持竖屏。
    */
   private applyPreferredOrientation(expanded: boolean): void {
-    const foldExpanded: boolean = this.isFoldableDevice() && expanded;
+    const foldable: boolean = this.isFoldableDevice();
+    AppStorage.setOrCreate('foldableDevice', foldable);
+    const foldExpanded: boolean = foldable && expanded;
     AppStorage.setOrCreate('foldExpanded', foldExpanded);
     const win: window.Window | undefined = this.mainWindow;
     if (win === undefined) {

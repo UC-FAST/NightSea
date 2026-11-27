@@ -29,6 +29,7 @@ export struct SongCard {
   @Prop coverVersion: number = 0;
   @Prop coverSize: number = 160;
   @Prop isCurrent: boolean = false;
+  @Prop playing: boolean = false;
   @Prop highlighted: boolean = false;
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
@@ -65,7 +66,7 @@ export struct SongCard {
   @Builder
   MoreButton() {
     Row() {
-      Icon({ name: 'more', iconSize: OVERLAY_ICON_SIZE, color: Theme.TEXT_1, strokeWidth: 1.5 })
+      Icon({ name: 'more-grid', iconSize: OVERLAY_ICON_SIZE, color: Theme.TEXT_1, strokeWidth: 1.5 })
     }
     .width(OVERLAY_SIZE)
     .height(OVERLAY_SIZE)
@@ -144,6 +145,7 @@ export struct SongCard {
 
         PlayingBadge({
           visible: this.highlightCurrent(),
+          playing: this.playing,
           badgeSize: CURRENT_BADGE_SIZE,
           iconSize: CURRENT_ICON_SIZE,
           left: OVERLAY_MARGIN,

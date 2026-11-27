@@ -42,7 +42,7 @@
 
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
-| `current_song_not_in_list` | 当前播放歌曲不在当前列表中 | 点击“定位当前播放”但歌曲不在当前列表/分组 | 1.5s (SHORT) | `Index.ets › locateCurrentSong()` |
+| `current_song_not_in_list` | 当前播放的歌曲不在当前列表中 | 点击“定位当前播放”但歌曲不在当前列表/分组 | 1.5s (SHORT) | `Index.ets › locateCurrentSong()` |
 | `source_toast_all` | 全部歌曲 | 来源筛选切到“全部” | 1.5s (SHORT) | `Index.ets › cycleSourceFilter()`；key 由 `LibraryTypes.sourceFilterToastKey()` 映射 |
 | `source_toast_local` | 已下载 | 来源筛选切到“本地” | 1.5s (SHORT) | `Index.ets › cycleSourceFilter()`；key 由 `LibraryTypes.sourceFilterToastKey()` 映射 |
 | `source_toast_cloud` | 仅云端 | 来源筛选切到“云端” | 1.5s (SHORT) | `Index.ets › cycleSourceFilter()`；key 由 `LibraryTypes.sourceFilterToastKey()` 映射 |
@@ -52,12 +52,12 @@
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
 | `favorites_cannot_delete` | 「我的收藏」不能删除 | 歌单页删除“我的收藏”；或选择删除时包含“我的收藏” | 1.5s (SHORT) | `Index.ets › onFavoritesBlocked 回调`；`SelectionActionController.confirmDeletePlaylists()` |
-| `blocked_song` | 已屏蔽该歌曲 | 单曲屏蔽成功 | 1.8s (NORMAL) | `Index.ets › confirmBlockSong()` |
-| `already_blocked` | 该歌曲已在屏蔽名单中 | 单曲已在屏蔽名单；外部导入命中已屏蔽歌曲 | 1.8s / 2.0s | `Index.confirmBlockSong()`；`ImportController.notifyImport()` |
+| `blocked_song` | 已屏蔽 | 单曲屏蔽成功 | 1.8s (NORMAL) | `Index.ets › confirmBlockSong()` |
+| `already_blocked` | 已在屏蔽名单中 | 单曲已在屏蔽名单；外部导入命中已屏蔽歌曲 | 1.8s / 2.0s | `Index.confirmBlockSong()`；`ImportController.notifyImport()` |
 | `favorited_count` | 已收藏 %d 首 | 多选收藏，实际新增若干 | 2.0s (DEFAULT) | `SelectionActionController.ets › like()` |
-| `all_favorited` | 所选歌曲已在收藏中 | 多选收藏但所选均已在收藏 | 2.0s (DEFAULT) | `SelectionActionController.ets › like()` |
+| `all_favorited` | 已在收藏中 | 多选收藏但所选均已在收藏 | 2.0s (DEFAULT) | `SelectionActionController.ets › like()` |
 | `blocked_count` | 已屏蔽 %d 首，可在设置中恢复 | 多选屏蔽，实际新增若干 | 2.0s (DEFAULT) | `SelectionActionController.ets › blockSelected()` |
-| `all_blocked` | 所选歌曲已在屏蔽名单中 | 多选屏蔽但所选均已在屏蔽名单 | 2.0s (DEFAULT) | `SelectionActionController.ets › blockSelected()` |
+| `all_blocked` | 已在屏蔽名单中 | 多选屏蔽但所选均已在屏蔽名单 | 2.0s (DEFAULT) | `SelectionActionController.ets › blockSelected()` |
 
 ## 5. 歌单（10）
 
@@ -182,8 +182,8 @@
 | `cloud_audio_download_failed` | 下载失败，请稍后重试 | 下载失败 | 3.0s (ERROR) | `CloudAudioSheet.downloadSelected()` |
 | `cloud_audio_remove_done` | 云端音频已清理 | 云端音频清理成功 | 2.0s (DEFAULT) | `CloudAudioSheet.performRemoveSelected()` |
 | `cloud_audio_remove_failed` | 没有可清理的云端音频 | 没有可清理的云端音频 | 3.0s (ERROR) | `CloudAudioSheet.performRemoveSelected()` |
-| `cloud_song_downloading` | 正在下载云端歌曲… | 单首云端歌曲开始下载 | 2.0s (DEFAULT) | `CloudAudioController.performCloudDownload()` |
-| `cloud_song_download_failed` | 云端歌曲下载失败，请稍后重试 | 单首云端歌曲下载失败或超时 | 3.0s (ERROR) | `CloudAudioController.performCloudDownload()` |
+| `cloud_song_downloading` | 正在下载 | 单首云端歌曲开始下载 | 2.0s (DEFAULT) | `CloudAudioController.performCloudDownload()` |
+| `cloud_song_download_failed` | 下载失败，请稍后重试 | 单首云端歌曲下载失败或超时 | 3.0s (ERROR) | `CloudAudioController.performCloudDownload()` |
 
 ## 13. 动态文案与占位符
 

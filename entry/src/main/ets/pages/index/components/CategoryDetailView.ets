@@ -99,6 +99,7 @@ export struct CategoryDetailView {
       coverSize: this.coverSize,
       grid: !this.listRowsLayout,
       isCurrent: this.isCurrentSong(song),
+      playing: this.vm.isPlaying,
       highlighted: this.isHighlightedSong(song),
       selectable: this.selection.manageMode,
       isFavorite: this.isFavoriteForUi(song.id),

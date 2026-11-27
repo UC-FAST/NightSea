@@ -28,6 +28,8 @@ import { LibraryMutationController } from './LibraryMutationController';
 
 const SONG_META_PUSH_DEBOUNCE_MS: number = 5000;
 const CLOUD_SYNC_RELOAD_DEBOUNCE_MS: number = 250;
+/** 接续查找云端歌曲时最多等待一次云端同步的时间。 */
+const CONTINUATION_CLOUD_SYNC_TIMEOUT_MS: number = 8000;
 
 /** 云同步编排/状态控制器需要宿主提供的观察状态与曲库联动口。 */
 export interface CloudLibraryHost {
@@ -302,7 +304,11 @@ export class CloudLibraryController {
     }
   }
 
-  onAccountLoggedIn(): void {
+  async onAccountLoggedIn(): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context !== undefined) {
+      await cloudSyncService.restoreAfterLogin(context);
+    }
     this.refreshSourceFilterAvailable();
     this.cloudFileStatusReady = false;
     this.cloudPlaylistStatusReady = false;
@@ -311,13 +317,12 @@ export class CloudLibraryController {
     this.bumpStatus();
     this.pushSongMeta(true);
     this.cloudCovers.pushSongCovers(true);
-    const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context !== undefined) {
       this.prepareLocalPlaylistsForSync().then(() => {
         return cloudSyncService.syncNow(context);
       }).then(() => {
-        this.refreshCloudFileStatusFromDb().catch(() => {
-        });
+        this.scheduleCloudSyncChanged();
+        return this.refreshCloudFileStatusFromDb();
       }).catch(() => {
         this.refreshCloudFileStatusFromDb().catch(() => {
         });
@@ -327,12 +332,33 @@ export class CloudLibraryController {
 
   onAccountLoggedOut(): void {
     this.cloudCovers.clear();
+    this.cloudFileKeys.clear();
+    this.cloudUploadingKeys.clear();
+    this.cloudPlaylistKeys.clear();
+    this.pendingPlaylistKeys.clear();
+    this.cloudFileStatusReady = false;
+    this.cloudPlaylistStatusReady = false;
     if (this.cloudSyncReloadTimer >= 0) {
       clearTimeout(this.cloudSyncReloadTimer);
       this.cloudSyncReloadTimer = -1;
     }
     this.cache.flushCoverSources();
     this.refreshSourceFilterAvailable();
+    this.bumpStatus();
+  }
+
+  async purgeCloudOnlySongsForLogout(): Promise<void> {
+    const ids: string[] = [];
+    const songs: Song[] = this.host.getSongs();
+    for (const song of songs) {
+      if (song.cloudOnly) {
+        ids.push(song.id);
+      }
+    }
+    if (ids.length === 0) {
+      return;
+    }
+    await this.host.removeCloudOnlyEntries(ids);
   }
 
   onCloudSyncDisabled(): void {
@@ -445,24 +471,8 @@ export class CloudLibraryController {
         if (meta === undefined) {
           continue;
         }
-        const songId: string = CacheService.newSongId();
-        const cloudUpdatedAt: number = meta.updatedAt > 0 ? meta.updatedAt
-          : (row.updatedAt > 0 ? row.updatedAt : Date.now());
-        const song: Song = new Song();
-        song.id = songId;
-        song.title = meta.title;
-        song.artist = meta.artist;
-        song.album = meta.album;
-        song.durationMs = meta.durationSec * 1000;
-        song.filePath = `cloud://${row.cloudPath}`;
-        song.coverPath = '';
-        song.addedAt = cloudUpdatedAt;
-        song.folder = meta.folder.length > 0 ? meta.folder : 'Music';
-        song.size = row.sizeBytes;
-        song.modifiedAt = cloudUpdatedAt;
-        song.contentHash = row.songKey.startsWith('v1:') ? row.songKey : meta.contentHash;
-        song.cloudOnly = true;
-        song.cloudPath = row.cloudPath;
+        const song: Song = this.buildCloudOnlySong(meta, row);
+        song.id = CacheService.newSongId();
         if (!this.cloudCovers.hasCoverForSongKey(row.songKey)) {
           addedWithoutCloudCover.push(song);
         }
@@ -489,6 +499,98 @@ export class CloudLibraryController {
     } finally {
       this.restoringCloudLibrary = false;
     }
+  }
+
+  /** 从云端 meta + file 行构建仅云端歌曲；调用方决定是否分配 id。 */
+  private buildCloudOnlySong(meta: SongMetaRow, row: SongFileRow): Song {
+    const cloudUpdatedAt: number = meta.updatedAt > 0 ? meta.updatedAt
+      : (row.updatedAt > 0 ? row.updatedAt : Date.now());
+    const song: Song = new Song();
+    song.title = meta.title;
+    song.artist = meta.artist;
+    song.album = meta.album;
+    song.durationMs = meta.durationSec * 1000;
+    song.filePath = `cloud://${row.cloudPath}`;
+    song.coverPath = '';
+    song.addedAt = cloudUpdatedAt;
+    song.folder = meta.folder.length > 0 ? meta.folder : 'Music';
+    song.size = row.sizeBytes;
+    song.modifiedAt = cloudUpdatedAt;
+    song.contentHash = row.songKey.startsWith('v1:') ? row.songKey : meta.contentHash;
+    song.cloudOnly = true;
+    song.cloudPath = row.cloudPath;
+    return song;
+  }
+
+  /** 接续回退：账号已登录时读取云端候选；云同步开启才先刷新云端表。 */
+  async loadContinuationCandidates(): Promise<Song[]> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined || !AccountService.load().isLoggedIn()) {
+      return [];
+    }
+    try {
+      const ready: boolean = await cloudSyncService.init(context);
+      if (!ready) {
+        return [];
+      }
+      if (cloudSyncService.isEnabled()) {
+        try {
+          await cloudSyncService.syncNowAndWait(context, CONTINUATION_CLOUD_SYNC_TIMEOUT_MS);
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('Continue', `cloud sync before continuation failed: ${err.code} ${err.message}`);
+        }
+      }
+      const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+      const files: SongFileRow[] = await cloudSyncService.querySongFiles();
+      const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
+      for (const meta of metas) {
+        metaByKey.set(meta.songKey, meta);
+      }
+      const candidates: Song[] = [];
+      for (const row of files) {
+        if (row.songKey.length === 0 || row.cloudPath.length === 0) {
+          continue;
+        }
+        const meta: SongMetaRow | undefined = metaByKey.get(row.songKey);
+        if (meta === undefined) {
+          continue;
+        }
+        candidates.push(this.buildCloudOnlySong(meta, row));
+      }
+      Logger.info('Continue', `cloud continuation candidates=${candidates.length}`);
+      return candidates;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Continue', `load cloud candidates failed: ${err.code} ${err.message}`);
+      return [];
+    }
+  }
+
+  /** 把接续匹配到的云端候选落为本地 cloudOnly 条目，按 SongKey 去重。 */
+  ensureContinuationSongEntry(candidate: Song): Song {
+    const candidateKey: string = SongKey.of(candidate);
+    const songs: Song[] = this.host.getSongs();
+    for (let i = 0; i < songs.length; i++) {
+      const song: Song = songs[i];
+      if (SongKey.of(song) !== candidateKey) {
+        continue;
+      }
+      if (song.cloudOnly && song.cloudPath.length === 0 && candidate.cloudPath.length > 0) {
+        song.cloudPath = candidate.cloudPath;
+        this.cache.saveSongs(songs);
+        this.host.rebuildSongIndex();
+        this.host.bumpLibraryVersion();
+      }
+      return song;
+    }
+    candidate.id = CacheService.newSongId();
+    this.host.setSongs(songs.concat([candidate]));
+    this.cache.saveSongs(this.host.getSongs());
+    this.host.bumpLibraryVersion();
+    this.host.rebuildSongIndex();
+    Logger.info('Continue', `cloud candidate inserted: ${candidate.id} ${candidate.title}`);
+    return candidate;
   }
 
   /** 可写入云端 playlists 表的本地歌单；收藏固定歌单只保存在本机。 */

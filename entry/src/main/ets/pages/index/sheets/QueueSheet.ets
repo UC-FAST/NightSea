@@ -30,6 +30,9 @@ export struct QueueSheet {
   onPlay: (songId: string) => void = () => {};
   onRemove: (song: Song) => void = () => {};
   private source: ArrayDataSource<Song> = new ArrayDataSource<Song>();
+  @State private totalCount: number = 0;
+  private listScroller: Scroller = new Scroller();
+  private didInitialScroll: boolean = false;
 
   aboutToAppear(): void {
     this.onQueueVersionChanged();
@@ -37,6 +40,31 @@ export struct QueueSheet {
 
   onQueueVersionChanged(): void {
     this.source.setItems(this.vm.currentQueueSongs());
+    this.totalCount = this.source.totalCount();
+  }
+
+  private scrollToCurrentOnOpen(): void {
+    if (this.didInitialScroll || this.currentSongId.length === 0) {
+      return;
+    }
+    const songs: Song[] = this.vm.currentQueueSongs();
+    let index: number = -1;
+    for (let i = 0; i < songs.length; i++) {
+      if (songs[i].id === this.currentSongId) {
+        index = i;
+        break;
+      }
+    }
+    if (index < 0) {
+      return;
+    }
+    this.didInitialScroll = true;
+    setTimeout(() => {
+      try {
+        this.listScroller.scrollToIndex(index, false, ScrollAlign.CENTER);
+      } catch (err) {
+      }
+    }, 50);
   }
 
   @Builder
@@ -72,7 +100,7 @@ export struct QueueSheet {
   @Builder
   HeaderActions() {
     Row({ space: 8 }) {
-      if (this.source.totalCount() > 0) {
+      if (this.totalCount > 0) {
         this.SaveAction()
       }
       this.ClearAction()
@@ -83,7 +111,7 @@ export struct QueueSheet {
     Column() {
       SheetHeader({
         title: $r('app.string.play_queue_title'),
-        subtitle: I18n.plural('queue_count', this.source.totalCount()),
+        subtitle: I18n.plural('queue_count', this.totalCount),
         bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
         onClose: () => {
           this.onClose();
@@ -93,7 +121,7 @@ export struct QueueSheet {
         }
       })
 
-      if (this.source.totalCount() === 0) {
+      if (this.totalCount === 0) {
         Column({ space: 10 }) {
           Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
           Text($r('app.string.queue_empty'))
@@ -104,7 +132,7 @@ export struct QueueSheet {
         .height(this.listHeight)
         .justifyContent(FlexAlign.Center)
       } else {
-        List({ space: QUEUE_ITEM_GAP }) {
+        List({ space: QUEUE_ITEM_GAP, scroller: this.listScroller }) {
           LazyForEach(this.source, (song: Song) => {
             ListItem() {
               SongActionRow({
@@ -114,9 +142,14 @@ export struct QueueSheet {
                 coverPath: song.coverPath,
                 coverVersion: this.coverVersion,
                 isCurrent: song.id === this.currentSongId,
+                playing: this.vm.isPlaying,
                 actionIcon: 'close',
                 actionAccessibility: I18n.t('remove_from_queue'),
                 onTap: () => {
+                  if (song.id === this.currentSongId) {
+                    this.vm.toggle();
+                    return;
+                  }
                   this.onPlay(song.id);
                 },
                 onAction: () => {
@@ -128,6 +161,9 @@ export struct QueueSheet {
         }
         .width('100%')
         .height(this.listHeight)
+        .onAppear(() => {
+          this.scrollToCurrentOnOpen();
+        })
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
         .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })

@@ -11,6 +11,7 @@ const KEY_SONG_META_OWNED: string = 'songMetaOwnedKeys';
 const KEY_AUDIO_WIFI_ONLY: string = 'audioWifiOnlyEnabled';
 const KEY_AUTO_UPLOAD_IMPORTED: string = 'autoUploadImportedEnabled';
 const KEY_CLOUD_SYNC_ENABLED: string = 'cloudSyncEnabled';
+const KEY_RESUME_SYNC_ON_LOGIN: string = 'resumeSyncOnLogin';
 const KEY_PENDING_PLAYLIST_DELETES: string = 'pendingPlaylistDeletes';
 
 export class CloudSyncCachedConfig {
@@ -76,6 +77,28 @@ export class CloudSyncConfigStore {
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `save cloudSyncEnabled failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  getResumeSyncOnLogin(context: common.UIAbilityContext): boolean {
+    try {
+      const prefs: preferences.Preferences = this.ensurePrefs(context);
+      return (prefs.getSync(KEY_RESUME_SYNC_ON_LOGIN, 0) as number) === 1;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `read resumeSyncOnLogin failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  setResumeSyncOnLogin(context: common.UIAbilityContext, resume: boolean): void {
+    try {
+      const prefs: preferences.Preferences = this.ensurePrefs(context);
+      prefs.putSync(KEY_RESUME_SYNC_ON_LOGIN, resume ? 1 : 0);
+      prefs.flushSync();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `save resumeSyncOnLogin failed: ${err.code} ${err.message}`);
     }
   }
 

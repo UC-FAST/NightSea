@@ -595,6 +595,38 @@ export class CloudSyncService {
     return this.phase === CloudSyncPhase.SUCCESS;
   }
 
+  async pauseForLogout(context: common.UIAbilityContext): Promise<void> {
+    const resume: boolean = this.cloudSyncEnabled;
+    this.configStore.setResumeSyncOnLogin(context, resume);
+    await this.setCloudSyncEnabled(context, false);
+  }
+
+  async restoreAfterLogin(context: common.UIAbilityContext): Promise<boolean> {
+    const resume: boolean = this.configStore.getResumeSyncOnLogin(context);
+    if (!resume) {
+      return false;
+    }
+    if (this.cloudSyncEnabled) {
+      this.configStore.setResumeSyncOnLogin(context, false);
+      return false;
+    }
+    this.markCloudSyncEnabled(context, true);
+    const ok: boolean = await this.init(context);
+    if (!ok) {
+      return false;
+    }
+    if (this.tables.length > 0) {
+      const registered: boolean = await this.registerCloudTables(context, this.tables.slice());
+      if (!registered) {
+        return false;
+      }
+    }
+    this.configStore.setResumeSyncOnLogin(context, false);
+    cloudFileSyncService.start().catch(() => {
+    });
+    return true;
+  }
+
   private activeTables(): string[] {
     return this.tables.slice();
   }

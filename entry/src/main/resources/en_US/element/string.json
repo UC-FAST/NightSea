@@ -257,11 +257,11 @@
                     },
                     {
                         "name":  "cloud_song_downloading",
-                       "value":  "Downloading cloud song…"
+                       "value":  "Downloading"
                    },
                    {
                        "name":  "cloud_song_download_failed",
-                       "value":  "Failed to download cloud song. Try again later."
+                       "value":  "Download failed. Try again later."
                    },
                    {
                        "name":  "notification_permission_title",
@@ -615,19 +615,19 @@
                    },
                    {
                        "name":  "blocked_song",
-                       "value":  "Song blocked"
+                       "value":  "Blocked"
                    },
                    {
                        "name":  "already_blocked",
-                       "value":  "This song is already blocked"
+                       "value":  "Already blocked"
                    },
                    {
                        "name":  "all_favorited",
-                       "value":  "Selected songs are already in favorites"
+                       "value":  "Already in favorites"
                    },
                    {
                        "name":  "all_blocked",
-                       "value":  "Selected songs are already blocked"
+                       "value":  "Already blocked"
                    },
                    {
                        "name":  "clear_cache_message",
@@ -1073,10 +1073,14 @@
                        "name":  "sync_all_folders",
                        "value":  "Sync all"
                    },
-                   {
-                       "name":  "syncing_progress",
-                       "value":  "Syncing %d/%d…"
-                   },
+                    {
+                        "name":  "syncing_progress",
+                        "value":  "Syncing %d/%d…"
+                    },
+                    {
+                        "name":  "sync_progress_separator",
+                        "value":  ", "
+                    },
                    {
                        "name":  "sync_song_progress",
                        "value":  "Synced %d/%d"
@@ -1412,6 +1416,26 @@
                     {
                         "name":  "cloud_sync_incomplete",
                         "value":  "Sync incomplete; try again later"
+                    },
+                    {
+                        "name":  "cloud_sync_failed_reason",
+                        "value":  "Sync failed: %s"
+                    },
+                    {
+                        "name":  "cloud_sync_failed_code",
+                        "value":  "Sync failed (error %d)"
+                    },
+                    {
+                        "name":  "cloud_sync_still_running",
+                        "value":  "Sync is still running; try again later"
+                    },
+                    {
+                        "name":  "cloud_sync_playlist_conflict",
+                        "value":  "Playlist sync conflict. Delete or recreate the most recently created playlist and try again"
+                    },
+                    {
+                        "name":  "cloud_sync_failed_force_hint",
+                        "value":  "Sync failed; tap the button to force upload"
                     },
                     
                    {

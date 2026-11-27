@@ -36,7 +36,10 @@ export struct Icon {
       return $r('sys.symbol.chevron_left');
     }
     if (this.name === 'more') {
-      return $r('sys.symbol.more');
+      return $r('sys.symbol.dot_grid_1x2');
+    }
+    if (this.name === 'more-grid') {
+      return $r('sys.symbol.dot_grid_2x2');
     }
     if (this.name === 'plus') {
       return $r('sys.symbol.plus');
@@ -60,7 +63,7 @@ export struct Icon {
       return $r('sys.symbol.externaldrive');
     }
     if (this.name === 'mode-sequence') {
-      return $r('sys.symbol.repeat_slash');
+      return $r('sys.symbol.order_play');
     }
     if (this.name === 'mode-single') {
       return $r('sys.symbol.repeat_1');

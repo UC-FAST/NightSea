@@ -267,6 +267,7 @@ struct Index {
   @State private isLandscape: boolean = false;
   /** 妯姌灞曞紑鐘舵€侊細鐢?EntryAbility 鐨勬姌鍙犵洃鍚啓鍏ワ紱灞曞紑鏃舵挱鏀鹃〉/姝岃瘝椤典娇鐢ㄥ弻鍒椼€?*/
   @StorageProp('foldExpanded') @Watch('onFoldExpandedChanged') private foldExpanded: boolean = false;
+  @StorageProp('foldableDevice') private foldableDevice: boolean = false;
   /** 澶栧睆/灏忕獥鍙ｇ煭灞忥紙绐楀彛楂樺害 < 520vp锛夛細鎾斁椤点€佸脊绐椾笌绌烘€佷娇鐢ㄧ揣鍑戝竷灞€銆?*/
   @State private isCompactScreen: boolean = false;
   /** 褰撳墠绐楀彛楂樺害锛坴p锛夛紝渚涚煭灞忓脊绐楅珮搴﹁绠椼€?*/
@@ -1554,7 +1555,11 @@ struct Index {
   }
 
   private canShowLocateButton(): boolean {
-    return !this.isCompactScreen && !this.showSettings && this.activeSheet === SheetKind.NONE &&
+    // 歌曲操作/队列弹层打开时保留定位按钮挂载，由系统弹层覆盖；关闭后无需重新挂载。
+    const sheetAllowsLocate: boolean =
+      this.activeSheet === SheetKind.NONE || this.activeSheet === SheetKind.QUEUE ||
+        this.activeSheet === SheetKind.SONG_ACTIONS;
+    return !this.isCompactScreen && !this.showSettings && sheetAllowsLocate &&
       !this.picker.showSongPicker && this.canLocateCurrent();
   }
 
@@ -1721,15 +1726,15 @@ struct Index {
       return I18n.plural('search_result_count', this.filteredSongs().length);
     }
     if (this.viewMode === LibraryView.FOLDERS) {
-      return `${I18n.plural('folder_count', this.buildGroups(LibraryView.FOLDERS).length)} 路 ` +
+      return `${I18n.plural('folder_count', this.buildGroups(LibraryView.FOLDERS).length)} 共 ` +
         `${I18n.plural('song_count', this.vm.visibleSongs().length)}`;
     }
     if (this.viewMode === LibraryView.ARTISTS) {
-      return `${I18n.plural('artist_count', this.buildGroups(LibraryView.ARTISTS).length)} 路 ` +
+      return `${I18n.plural('artist_count', this.buildGroups(LibraryView.ARTISTS).length)} 共 ` +
         `${I18n.plural('song_count', this.vm.visibleSongs().length)}`;
     }
     if (this.viewMode === LibraryView.ALBUMS) {
-      return `${I18n.plural('album_count', this.buildGroups(LibraryView.ALBUMS).length)} 路 ` +
+      return `${I18n.plural('album_count', this.buildGroups(LibraryView.ALBUMS).length)} 共 ` +
         `${I18n.plural('song_count', this.vm.visibleSongs().length)}`;
     }
     return I18n.plural('song_count', this.vm.visibleSongs().length);
@@ -2080,7 +2085,18 @@ struct Index {
     }
   }
 
+  private togglePlaybackIfCurrent(song: Song): boolean {
+    if (!this.isCurrentSong(song)) {
+      return false;
+    }
+    this.vm.toggle();
+    return true;
+  }
+
   private playFromList(song: Song): void {
+    if (this.togglePlaybackIfCurrent(song)) {
+      return;
+    }
     const index: number = this.vm.songs.indexOf(song);
     if (index >= 0) {
       // 浠庨煶涔愬簱鐐规瓕鏃堕€€鍑烘瓕鍗曢槦鍒楋紝鎸夐煶涔愬簱椤哄簭缁х画
@@ -2091,6 +2107,9 @@ struct Index {
 
   /** 姝屽崟璇︽儏鐐规瓕锛氫繚鐣欐瓕鍗曢槦鍒楋紝浠庣偣鍑荤殑姝屾洸寮€濮嬬户缁€?*/
   private playFromPlaylist(song: Song): void {
+    if (this.togglePlaybackIfCurrent(song)) {
+      return;
+    }
     if (this.selectedPlaylistId.length > 0 &&
       this.vm.playPlaylistSong(this.selectedPlaylistId, song.id)) {
       return;
@@ -2100,6 +2119,9 @@ struct Index {
 
   /** 浜岀骇椤电偣姝岋細姝屽崟鎸夋瓕鍗曢槦鍒楁挱鏀撅紝姝屾墜/涓撹緫/鏂囦欢澶规寜褰撳墠鍒嗙粍闃熷垪鎾斁銆?*/
   private playFromDetail(song: Song): void {
+    if (this.togglePlaybackIfCurrent(song)) {
+      return;
+    }
     if (this.isPlaylistDetail()) {
       this.playFromPlaylist(song);
       return;
@@ -2111,7 +2133,8 @@ struct Index {
 
   /** 鍏ㄩ儴鎾斁褰撳墠浜岀骇椤垫瓕鏇诧細闃熷垪鎸夊綋鍓嶅垪琛ㄩ『搴忋€?*/
   private playDetailAll(): void {
-    const songs: Song[] = this.detailSongs();
+    const source: Song[] = this.detailSources[this.viewMode].toArray();
+    const songs: Song[] = source.length > 0 ? source : this.detailSongs();
     if (songs.length === 0) {
       this.toast(I18n.t('playlist_has_no_songs'), TOAST_SHORT_MS);
       return;
@@ -2337,6 +2360,7 @@ struct Index {
               artist: this.currentArtist(),
               cover: this.currentCoverForUi(),
               miniCoverHidden: this.miniCoverHidden,
+              currentSongId: this.currentSongId(),
               onOpenPlayer: () => {
                 this.openPlayer();
               },
@@ -2636,6 +2660,12 @@ struct Index {
     .transition(TransitionEffect.IDENTITY)
   }
 
+  private hideCompactLibraryHeader(): boolean {
+    return this.foldableDevice && !this.foldExpanded && this.isCompactScreen &&
+      !this.isDetailView() && !this.showSearchBar &&
+      !this.selection.manageMode && !this.picker.showSongPicker;
+  }
+
   @Builder
   LibraryHeaderBlock() {
     LibraryHeaderView({
@@ -2647,6 +2677,7 @@ struct Index {
       languageVersion: this.languageVersion,
       title: this.pageTitle(),
       compact: this.isCompactScreen,
+      hideHeader: this.hideCompactLibraryHeader(),
       showSearchBar: this.showSearchBar,
       viewMode: this.viewMode,
       listRowsLayout: this.listRowsLayout,
@@ -2744,7 +2775,9 @@ struct Index {
             this.cycleSourceFilter();
           },
           onPlayAll: () => {
-            const songs: Song[] = this.filteredSongs(mode);
+            const songs: Song[] = this.songsSource.totalCount() > 0
+              ? this.songsSource.toArray()
+              : this.gridSongs();
             if (songs.length > 0) {
               this.vm.playSongs(songs);
             }

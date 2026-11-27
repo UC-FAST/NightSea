@@ -8,6 +8,11 @@ import {
   ACTION_ROW_SIDE_PADDING, SHEET_CONTENT_PADDING, SHEET_HEADER_BOTTOM_GAP
 } from '../LibraryConstants';
 
+const ACTION_TILE_SIZE: number = 64;
+const ACTION_TILE_ICON_SIZE: number = 24;
+const ACTION_TILE_LABEL_GAP: number = 6;
+const ACTION_GRID_BOTTOM_GAP: number = 12;
+
 @Component
 export struct SongActionSheet {
   @Prop @Watch('onLyricsSourceInputChanged') songId: string = '';
@@ -61,6 +66,70 @@ export struct SongActionSheet {
   private copyTitle(): void {
     copyPlainText(this.getUIContext(), this.title,
       I18n.t('song_title_copied'), I18n.t('song_title_copy_failed'));
+  }
+
+  @Builder
+  ActionTile(iconName: string, label: string, onTap: () => void) {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Column({ space: ACTION_TILE_LABEL_GAP }) {
+        Column() {
+          Icon({
+            name: iconName,
+            iconSize: ACTION_TILE_ICON_SIZE,
+            color: Theme.TEXT_1,
+            strokeWidth: 1.5
+          })
+        }
+        .width(ACTION_TILE_SIZE)
+        .height(ACTION_TILE_SIZE)
+        .borderRadius(Theme.R_CARD)
+        .backgroundColor(Theme.WHITE_06)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+
+        Text(label)
+          .width('100%')
+          .fontSize(Theme.F_AUX)
+          .fontColor(Theme.TEXT_2)
+          .textAlign(TextAlign.Center)
+          .lineHeight(16)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Center)
+    }
+    .layoutWeight(1)
+    .padding(0)
+    .borderRadius(0)
+    .backgroundColor(Color.Transparent)
+    .accessibilityText(label)
+    .onClick(() => {
+      onTap();
+    })
+  }
+
+  @Builder
+  PrimaryActions() {
+    Row() {
+      this.ActionTile('next', I18n.t('play_next'), () => {
+        this.onNext();
+      })
+      this.ActionTile('play-queue', I18n.t('add_to_queue'), () => {
+        this.onAddToQueue();
+      })
+      this.ActionTile('add-songlist', I18n.t('add_to_playlist'), () => {
+        this.onAddToPlaylist();
+      })
+      if (!this.cloudOnly) {
+        this.ActionTile('share', I18n.t('share_song'), () => {
+          this.onShare();
+        })
+      }
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+    .margin({ bottom: ACTION_GRID_BOTTOM_GAP })
   }
 
   @Builder
@@ -164,22 +233,8 @@ export struct SongActionSheet {
           }
         })
 
-        this.ActionRow('next', $r('app.string.play_next'), false, false, () => {
-          this.onNext();
-        })
-        this.ActionRow('list', $r('app.string.add_to_queue'), false, false, () => {
-          this.onAddToQueue();
-        })
-        this.ActionRow('add-songlist', $r('app.string.add_to_playlist'), false, true, () => {
-          this.onAddToPlaylist();
-        })
+        this.PrimaryActions()
         if (!this.cloudOnly) {
-          this.ActionRow('lyrics', $r('app.string.lyrics_menu'), false, true, () => {
-            this.onOpenLyricsMenu();
-          })
-          this.ActionRow('share', $r('app.string.share_song'), false, false, () => {
-            this.onShare();
-          })
           this.ActionRow('save', $r('app.string.save_as'), false, false, () => {
             this.onSaveAs();
           })

@@ -19,7 +19,11 @@ export class ContinuationMatcher {
   }
 
   resolve(snapshot: ContinuationSnapshot): Song | undefined {
-    const songs: Song[] = this.getSongs();
+    return this.resolveIn(snapshot, this.getSongs());
+  }
+
+  /** 在指定候选列表中匹配；用于本地曲库未命中时回退到云端候选。 */
+  resolveIn(snapshot: ContinuationSnapshot, songs: Song[]): Song | undefined {
     const byHash: Song | undefined = this.findByHash(snapshot, songs);
     if (byHash !== undefined && !this.isBlocked(byHash.id)) {
       return byHash;

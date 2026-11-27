@@ -37,6 +37,11 @@ export class ArrayDataSource<T> implements IDataSource {
     return this.items[index];
   }
 
+  /** 返回当前数据源数组的只读视图，调用方不得修改。 */
+  toArray(): T[] {
+    return this.items;
+  }
+
   registerDataChangeListener(listener: DataChangeListener): void {
     if (this.listeners.indexOf(listener) < 0) {
       this.listeners.push(listener);

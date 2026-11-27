@@ -14,6 +14,7 @@ export struct SongEntryView {
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
   @Prop isCurrent: boolean = false;
+  @Prop playing: boolean = false;
   @Prop highlighted: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = true;
@@ -39,6 +40,7 @@ export struct SongEntryView {
         coverVersion: this.coverVersion,
         coverSize: this.coverSize,
         isCurrent: this.isCurrent,
+        playing: this.playing,
         highlighted: this.highlighted,
         selectable: this.selectable,
         selected: this.selected,
@@ -67,6 +69,7 @@ export struct SongEntryView {
         coverPath: this.coverPath,
         coverVersion: this.coverVersion,
         isCurrent: this.isCurrent,
+        playing: this.playing,
         highlighted: this.highlighted,
         selectable: this.selectable,
         selected: this.selected,

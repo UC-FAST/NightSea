@@ -58,8 +58,8 @@ export const SHEET_BOTTOM_PADDING: number = 28;
 export const SHEET_ROW_HEIGHT: number = 64;
 export const SHEET_SORT_ROW_HEIGHT: number = 44;
 export const SHEET_ACTION_ROW_HEIGHT: number = 54;
-/** 字母索引条占用宽度（索引条 + 页面留白）。 */
-export const INDEX_BAR_RESERVED_WIDTH: number = 40;
+/** 字母索引条占用宽度（索引条宽度 + 右侧边距），列表内容与索引条之间不留空隙。 */
+export const INDEX_BAR_RESERVED_WIDTH: number = 28;
 /** 搜索按钮/取消按钮的横向间距。 */
 export const SEARCH_ROW_GAP: number = 8;
 export const SEARCH_CANCEL_LEADING_PADDING: number = 8;

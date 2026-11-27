@@ -10,7 +10,7 @@ import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 const ACTION_ICON_SIZE: number = 22;
 const COVER_TRAILING_GAP: number = 12;
 const SELECT_LEADING_GAP: number = 8;
-const MORE_ACTION_GAP: number = 12;
+const MORE_ACTION_GAP: number = 4;
 /** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
 const MORE_ACTION_RIGHT_INSET: number = 4;
 const CLOUD_BADGE_SIZE: number = 18;
@@ -26,6 +26,7 @@ export struct SongRow {
   @Prop coverPath: string = '';
   @Prop coverVersion: number = 0;
   @Prop isCurrent: boolean = false;
+  @Prop playing: boolean = false;
   @Prop highlighted: boolean = false;
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
@@ -68,6 +69,7 @@ export struct SongRow {
 
       PlayingBadge({
         visible: this.isCurrent && !this.selectable,
+        playing: this.playing,
         badgeSize: CURRENT_BADGE_SIZE,
         iconSize: CURRENT_BADGE_ICON_SIZE,
         left: 0,

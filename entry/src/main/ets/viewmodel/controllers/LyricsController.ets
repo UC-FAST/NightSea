@@ -27,6 +27,7 @@ export interface LyricsHost {
   setLyricsLoading: (loading: boolean) => void;
   setLyricsFailed: (failed: boolean) => void;
   setLyricsNoTimeline: (noTimeline: boolean) => void;
+  setLyricsCleared: (cleared: boolean) => void;
   setSaveAsPreparingLyrics: (value: boolean) => void;
   bumpLyricsSourceVersion: () => void;
   showToast: (message: string, durationMs?: number) => void;
@@ -73,6 +74,7 @@ export class LyricsController {
     if (isCurrent) {
       token = ++this.lyricsToken;
       this.lyricsLoadingToken = token;
+      this.host.setLyricsCleared(false);
       this.host.setLyricsLoading(true);
       this.host.setLyricsFailed(false);
     }
@@ -100,6 +102,10 @@ export class LyricsController {
     }
     if (isCurrent) {
       this.applyLyrics(result.content, song);
+      this.host.setLyricsCleared(false);
+      this.host.setLyricsFailed(false);
+      this.host.setLyricsLoading(false);
+      this.host.bumpLyricsSourceVersion();
     }
     this.host.showToast(I18n.t('lyrics_applied_online'), TOAST_DEFAULT_MS);
     return true;
@@ -114,6 +120,7 @@ export class LyricsController {
       this.lyricsToken++;
       this.lyricsLoadingToken = -1;
       this.lyricsRaw = '';
+      this.host.setLyricsCleared(true);
       this.host.setLyricsLines([]);
       this.host.setCurrentLyricIndex(-1);
       this.host.setLyricsLoading(false);
@@ -172,6 +179,7 @@ export class LyricsController {
     this.lyricsToken++;
     this.lyricsLoadingToken = -1;
     this.lyricsRaw = '';
+    this.host.setLyricsCleared(false);
     this.host.setLyricsLines([]);
     this.host.setCurrentLyricIndex(-1);
     this.host.setLyricsFailed(false);
@@ -188,6 +196,7 @@ export class LyricsController {
     const token: number = ++this.lyricsToken;
     this.lyricsLoadingToken = -1;
     this.lyricsRaw = '';
+    this.host.setLyricsCleared(false);
     this.host.setLyricsLines([]);
     this.host.setCurrentLyricIndex(-1);
     this.host.setLyricsFailed(false);
@@ -364,6 +373,8 @@ export class LyricsController {
       this.host.setLyricsNoTimeline(true);
     }
     this.host.setLyricsLines(lines);
+    this.host.setLyricsCleared(false);
+    this.host.setLyricsFailed(false);
     this.host.setCurrentLyricIndex(findLineIndex(lines, this.host.getPositionMs()));
     this.lyricsRaw = this.buildStandardLrc(lines);
     this.audio.setLyrics(this.lyricsRaw, this.currentLyricText());

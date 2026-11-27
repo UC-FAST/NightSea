@@ -106,7 +106,7 @@
                    },
                    {
                        "name":  "current_song_not_in_list",
-                       "value":  "当前播放歌曲不在当前列表中"
+                       "value":  "当前播放的歌曲不在当前列表中"
                    },
                    {
                        "name":  "no_songs_imported",
@@ -261,11 +261,11 @@
                     },
                     {
                         "name":  "cloud_song_downloading",
-                       "value":  "正在下载云端歌曲…"
+                       "value":  "正在下载"
                    },
                    {
                        "name":  "cloud_song_download_failed",
-                       "value":  "云端歌曲下载失败，请稍后重试"
+                       "value":  "下载失败，请稍后重试"
                    },
                    {
                        "name":  "notification_permission_title",
@@ -619,19 +619,19 @@
                    },
                    {
                        "name":  "blocked_song",
-                       "value":  "已屏蔽该歌曲"
+                       "value":  "已屏蔽"
                    },
                    {
                        "name":  "already_blocked",
-                       "value":  "该歌曲已在屏蔽名单中"
+                       "value":  "已在屏蔽名单中"
                    },
                    {
                        "name":  "all_favorited",
-                       "value":  "所选歌曲已在收藏中"
+                       "value":  "已在收藏中"
                    },
                    {
                        "name":  "all_blocked",
-                       "value":  "所选歌曲已在屏蔽名单中"
+                       "value":  "已在屏蔽名单中"
                    },
                    {
                        "name":  "clear_cache_message",
@@ -1077,10 +1077,14 @@
                        "name":  "sync_all_folders",
                        "value":  "同步全部"
                    },
-                   {
-                       "name":  "syncing_progress",
-                       "value":  "正在同步 %d/%d…"
-                   },
+                    {
+                        "name":  "syncing_progress",
+                        "value":  "正在同步 %d/%d…"
+                    },
+                    {
+                        "name":  "sync_progress_separator",
+                        "value":  "，"
+                    },
                    {
                        "name":  "sync_song_progress",
                        "value":  "已同步 %d/%d"
@@ -1416,6 +1420,26 @@
                     {
                         "name":  "cloud_sync_incomplete",
                         "value":  "同步未完成，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_failed_reason",
+                        "value":  "同步失败：%s"
+                    },
+                    {
+                        "name":  "cloud_sync_failed_code",
+                        "value":  "同步失败（错误码 %d）"
+                    },
+                    {
+                        "name":  "cloud_sync_still_running",
+                        "value":  "同步任务尚未结束，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_playlist_conflict",
+                        "value":  "歌单同步冲突，请删除或重建最近创建的歌单后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_failed_force_hint",
+                        "value":  "同步失败，点按右侧按钮强制上传"
                     },
                     
                    {

@@ -21,12 +21,6 @@ const LYRIC_INITIAL_SCROLL_DELAY_MS: number = 60;
 const LYRIC_LAYOUT_DELAY_MS: number = 30;
 const LYRIC_SCROLL_SETTLE_MS: number = 350;
 const LYRIC_FOLLOW_RESUME_MS: number = 3000;
-const LYRIC_SKELETON_GAP: number = 12;
-const LYRIC_SKELETON_HEIGHT: number = 12;
-const LYRIC_SKELETON_RADIUS: number = 6;
-const LYRIC_SKELETON_WIDTH_LONG: string = '62%';
-const LYRIC_SKELETON_WIDTH_MEDIUM: string = '80%';
-const LYRIC_SKELETON_WIDTH_SHORT: string = '48%';
 const LYRIC_EMPTY_GAP: number = 14;
 const LYRIC_EMPTY_ICON_SIZE: number = 34;
 const LYRIC_REFRESH_ICON_SIZE: number = 20;
@@ -89,6 +83,8 @@ export struct LyricsPage {
   @State private compactBottomBlank: number = 0;
   @State private textSidePadding: number = Theme.LYRIC_SIDE_PADDING;
   @State private refreshPressed: boolean = false;
+  /** 与 lineSource 同步的实际歌词行数，避免 VM 行状态与列表数据源短暂不一致导致空白。 */
+  @State private lyricsLineCount: number = 0;
   /** 顶部歌曲信息（封面 + 歌名/歌手）的底部，用于延长顶部渐隐。 */
   @State private headerInfoBottomVp: number = 0;
   private scroller: Scroller = new Scroller();
@@ -100,7 +96,7 @@ export struct LyricsPage {
 
   aboutToAppear(): void {
     this.updateMetrics();
-    this.lineSource.setItems(this.vm.lyricsLines);
+    this.syncLyricsLineSource();
     setTimeout(() => {
       this.scrollToCurrent();
     }, LYRIC_INITIAL_SCROLL_DELAY_MS);
@@ -237,8 +233,13 @@ export struct LyricsPage {
     this.scroller.scrollToIndex(0, false);
   }
 
-  onLyricsVersionChanged(): void {
+  private syncLyricsLineSource(): void {
     this.lineSource.setItems(this.vm.lyricsLines);
+    this.lyricsLineCount = this.vm.lyricsLines.length;
+  }
+
+  onLyricsVersionChanged(): void {
+    this.syncLyricsLineSource();
     this.userScrolling = false;
     this.cancelFollowTimer();
     this.autoScrolling = false;
@@ -365,20 +366,12 @@ export struct LyricsPage {
         bottomHeight: this.bottomFadeHeight()
       })
 
-      if (this.vm.lyricsLoading && this.vm.lyricsLines.length === 0) {
-        Column({ space: LYRIC_SKELETON_GAP }) {
-          Row().width(LYRIC_SKELETON_WIDTH_LONG)
-            .height(LYRIC_SKELETON_HEIGHT)
-            .borderRadius(LYRIC_SKELETON_RADIUS)
-            .backgroundColor(Theme.WHITE_08)
-          Row().width(LYRIC_SKELETON_WIDTH_MEDIUM)
-            .height(LYRIC_SKELETON_HEIGHT)
-            .borderRadius(LYRIC_SKELETON_RADIUS)
-            .backgroundColor(Theme.WHITE_08)
-          Row().width(LYRIC_SKELETON_WIDTH_SHORT)
-            .height(LYRIC_SKELETON_HEIGHT)
-            .borderRadius(LYRIC_SKELETON_RADIUS)
-            .backgroundColor(Theme.WHITE_08)
+      if (this.vm.lyricsLoading && !this.vm.lyricsCleared && this.lyricsLineCount === 0) {
+        Column() {
+          LoadingProgress()
+            .width(34)
+            .height(34)
+            .color(Theme.ACCENT)
         }
         .width('100%')
         .height(this.compactLyrics() ? this.compactBandHeight : '100%')
@@ -387,14 +380,11 @@ export struct LyricsPage {
         .alignItems(HorizontalAlign.Center)
       }
 
-      if (!this.vm.lyricsLoading && this.vm.lyricsLines.length === 0) {
+      if ((!this.vm.lyricsLoading || this.vm.lyricsCleared) && this.lyricsLineCount === 0) {
         Column({ space: this.compactLyrics() ? COMPACT_EMPTY_GAP : LYRIC_EMPTY_GAP }) {
-          Icon({
-            name: 'music',
-            iconSize: this.compactLyrics() ? COMPACT_EMPTY_ICON : LYRIC_EMPTY_ICON_SIZE,
-            color: Theme.TEXT_3,
-            strokeWidth: 1.6
-          })
+          SymbolGlyph($r('sys.symbol.music_slash_fill'))
+            .fontSize(`${this.compactLyrics() ? COMPACT_EMPTY_ICON : LYRIC_EMPTY_ICON_SIZE}vp`)
+            .fontColor([Theme.TEXT_3])
           Text($r('app.string.no_lyrics'))
             .fontSize(Theme.F_LYRIC)
             .fontColor(Theme.TEXT_2)

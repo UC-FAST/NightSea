@@ -1,6 +1,7 @@
 import { Theme } from '../../common/Theme';
 import { VisualLevel } from '../../common/VisualLevel';
 import { I18n } from '../../common/I18n';
+import { Song } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { CoverArt } from '../CoverArt';
 import { MiniProgressRing } from './MiniProgressRing';
@@ -12,6 +13,10 @@ import {
 } from '../../pages/index/LibraryConstants';
 
 const MINI_RING_OUTSET: number = 2;
+const SWIPE_COMMIT_RATIO: number = 0.25;
+const SWIPE_MIN_THRESHOLD: number = 24;
+const SWIPE_ANIM_MS: number = 180;
+const SWIPE_SETTLE_MS: number = 160;
 
 @Component
 export struct MiniPlayer {
@@ -20,14 +25,186 @@ export struct MiniPlayer {
   @Prop artist: string = '';
   @Prop cover: string = '';
   @Prop miniCoverHidden: boolean = false;
+  @Prop @Watch('onCurrentSongChanged') currentSongId: string = '';
   /** 封面版本：云端/联网封面落盘后驱动迷你封面重建。 */
   @StorageProp('coverVersion') private coverVersionMirror: number = 0;
+  @State private textWidth: number = 0;
+  @State private swipeOffsetX: number = 0;
+  private swipeAnimating: boolean = false;
   onOpenPlayer: () => void = () => {};
   onOpenQueue: () => void = () => {};
   onCoverArea: (x: number, y: number, size: number) => void = () => {};
 
+  private onCurrentSongChanged(): void {
+    this.resetSwipe();
+  }
+
+  private resetSwipe(): void {
+    this.swipeOffsetX = 0;
+    this.swipeAnimating = false;
+  }
+
+  private hasTextWidth(): boolean {
+    return this.textWidth > 0 && !Number.isNaN(this.textWidth);
+  }
+
+  private updateSwipe(offsetX: number): void {
+    if (this.swipeAnimating) {
+      return;
+    }
+    const limit: number = this.hasTextWidth() ? this.textWidth : 10000;
+    this.swipeOffsetX = Math.max(-limit, Math.min(limit, offsetX));
+  }
+
+  private finishSwipe(): void {
+    if (this.swipeAnimating) {
+      return;
+    }
+    const threshold: number = this.hasTextWidth()
+      ? Math.max(SWIPE_MIN_THRESHOLD, this.textWidth * SWIPE_COMMIT_RATIO)
+      : 60;
+    if (this.swipeOffsetX <= -threshold) {
+      this.commitSwipe(1);
+      return;
+    }
+    if (this.swipeOffsetX >= threshold) {
+      this.commitSwipe(-1);
+      return;
+    }
+    this.settleSwipe();
+  }
+
+  private settleSwipe(): void {
+    if (this.swipeAnimating) {
+      return;
+    }
+    this.getUIContext().animateTo({
+      duration: SWIPE_SETTLE_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.swipeOffsetX = 0;
+    });
+  }
+
+  private commitSwipe(step: number): void {
+    if (this.swipeAnimating) {
+      return;
+    }
+    if (!this.hasTextWidth()) {
+      if (step > 0) {
+        this.vm.next();
+      } else {
+        this.vm.previousTrack();
+      }
+      this.resetSwipe();
+      return;
+    }
+    this.swipeAnimating = true;
+    const sourceSongId: string = this.currentSongId;
+    const target: number = step > 0 ? -this.textWidth : this.textWidth;
+    this.getUIContext().animateTo({
+      duration: SWIPE_ANIM_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (this.currentSongId !== sourceSongId) {
+          this.resetSwipe();
+          return;
+        }
+        if (step > 0) {
+          this.vm.next();
+        } else {
+          this.vm.previousTrack();
+        }
+        this.resetSwipe();
+      }
+    }, () => {
+      this.swipeOffsetX = target;
+    });
+  }
+
+  private currentTitleForUi(): string {
+    const song: Song | undefined = this.vm.currentSong();
+    return song !== undefined ? I18n.displaySongTitle(song.title) : this.title;
+  }
+
+  private currentArtistForUi(): string {
+    const song: Song | undefined = this.vm.currentSong();
+    return song !== undefined ? I18n.displayArtist(song.artist) : this.artist;
+  }
+
+  private previousSong(): Song | undefined {
+    return this.vm.peekPreviousSong();
+  }
+
+  private nextSong(): Song | undefined {
+    return this.vm.peekNextSong();
+  }
+
+  private previousTitle(): string {
+    const song: Song | undefined = this.previousSong();
+    return song !== undefined ? I18n.displaySongTitle(song.title) : '';
+  }
+
+  private previousArtist(): string {
+    const song: Song | undefined = this.previousSong();
+    return song !== undefined ? I18n.displayArtist(song.artist) : '';
+  }
+
+  private nextTitle(): string {
+    const song: Song | undefined = this.nextSong();
+    return song !== undefined ? I18n.displaySongTitle(song.title) : '';
+  }
+
+  private nextArtist(): string {
+    const song: Song | undefined = this.nextSong();
+    return song !== undefined ? I18n.displayArtist(song.artist) : '';
+  }
+
   private ringSize(): number {
     return Theme.MINI_COVER + MINI_RING_OUTSET * 2;
+  }
+
+  @Builder
+  SongInfo(title: string, artist: string, current: boolean) {
+    Column({ space: 3 }) {
+      if (current) {
+        Text(title)
+          .width('100%')
+          .fontSize(Theme.F_LIST_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Theme.TEXT_1)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.MARQUEE })
+          .marqueeOptions({
+            start: !this.swipeAnimating && Math.abs(this.swipeOffsetX) < 0.5,
+            fadeout: true
+          })
+        Text(artist)
+          .width('100%')
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.TEXT_2)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      } else {
+        Text(title)
+          .width('100%')
+          .fontSize(Theme.F_LIST_TITLE)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Theme.TEXT_1)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(artist)
+          .width('100%')
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.TEXT_2)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .accessibilityLevel(current ? 'auto' : 'no')
+    .accessibilityGroup(current)
   }
 
   build() {
@@ -64,24 +241,54 @@ export struct MiniPlayer {
           this.onOpenPlayer();
         })
 
-        Column({ space: 3 }) {
-          Text(this.title)
+        Stack({ alignContent: Alignment.TopStart }) {
+          if (this.hasTextWidth() && Math.abs(this.swipeOffsetX) > 0.01) {
+            Column() {
+              this.SongInfo(this.previousTitle(), this.previousArtist(), false)
+            }
             .width('100%')
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(Theme.TEXT_1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.MARQUEE })
-            .marqueeOptions({ start: true, fadeout: true })
-          Text(this.artist)
+            .translate({ x: -this.textWidth + this.swipeOffsetX })
+
+            Column() {
+              this.SongInfo(this.nextTitle(), this.nextArtist(), false)
+            }
             .width('100%')
-            .fontSize(Theme.F_SECONDARY)
-            .fontColor(Theme.TEXT_2)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .translate({ x: this.textWidth + this.swipeOffsetX })
+          }
+
+          Column({ space: 3 }) {
+            Text(this.currentTitleForUi())
+              .width('100%')
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Theme.TEXT_1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.MARQUEE })
+              .marqueeOptions({
+                start: !this.swipeAnimating && Math.abs(this.swipeOffsetX) < 0.5,
+                fadeout: true
+              })
+            Text(this.currentArtistForUi())
+              .width('100%')
+              .fontSize(Theme.F_SECONDARY)
+              .fontColor(Theme.TEXT_2)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .translate({ x: this.swipeOffsetX })
+          .accessibilityGroup(true)
         }
         .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
+        .clip(true)
+        .onAreaChange((_oldValue: Area, newValue: Area) => {
+          const measured: number = Number(newValue.width);
+          if (!Number.isNaN(measured) && measured > 0) {
+            this.textWidth = measured;
+            this.swipeOffsetX = Math.max(-this.textWidth, Math.min(this.textWidth, this.swipeOffsetX));
+          }
+        })
         .accessibilityGroup(true)
         .accessibilityDescription(I18n.t('open_player_a11y'))
         .onClick(() => {
@@ -149,12 +356,24 @@ export struct MiniPlayer {
     .gesture(
       GestureGroup(GestureMode.Exclusive,
         PanGesture({ fingers: 1, direction: PanDirection.Left, distance: 24 })
+          .onActionUpdate((event: GestureEvent) => {
+            this.updateSwipe(event.offsetX);
+          })
           .onActionEnd(() => {
-            this.vm.next();
+            this.finishSwipe();
+          })
+          .onActionCancel(() => {
+            this.settleSwipe();
           }),
         PanGesture({ fingers: 1, direction: PanDirection.Right, distance: 24 })
+          .onActionUpdate((event: GestureEvent) => {
+            this.updateSwipe(event.offsetX);
+          })
           .onActionEnd(() => {
-            this.vm.previousTrack();
+            this.finishSwipe();
+          })
+          .onActionCancel(() => {
+            this.settleSwipe();
           })
       )
     )
