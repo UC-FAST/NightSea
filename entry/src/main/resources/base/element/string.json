@@ -188,10 +188,7 @@
                        "name":  "sort_by",
                        "value":  "排序方式"
                    },
-                   {
-                       "name":  "sort_close_a11y",
-                       "value":  "关闭排序"
-                   },
+                   
                    {
                        "name":  "sort_ascending",
                        "value":  "升序"
@@ -212,10 +209,7 @@
                        "name":  "clear_search",
                        "value":  "清除搜索"
                    },
-                   {
-                       "name":  "clear_search_a11y",
-                       "value":  "清空搜索"
-                   },
+                   
                    {
                        "name":  "no_songs_title",
                        "value":  "还没有歌曲"
@@ -240,10 +234,7 @@
                        "name":  "import_notification_failed",
                        "value":  "导入未完成"
                    },
-                   {
-                       "name":  "cloud_only_label",
-                       "value":  "云端"
-                   },
+                   
                    {
                        "name":  "cloud_only_a11y",
                        "value":  "云端歌曲，点击下载"
@@ -300,10 +291,7 @@
                        "name":  "sync_notification_progress",
                        "value":  "正在同步 %d/%d"
                    },
-                   {
-                       "name":  "sync_notification_detail",
-                       "value":  "正在同步 %d/%d · 已处理 %d/%d"
-                   },
+                   
                    {
                        "name":  "sync_notification_done",
                        "value":  "同步完成，新增 %d 首"
@@ -540,10 +528,7 @@
                        "name":  "playlist_name",
                        "value":  "歌单名称"
                    },
-                   {
-                       "name":  "close_queue",
-                       "value":  "关闭播放列表"
-                   },
+                   
                    {
                        "name":  "clear_queue",
                        "value":  "清空播放列表"
@@ -660,14 +645,8 @@
                        "name":  "delete_song_title",
                        "value":  "删除歌曲"
                    },
-                   {
-                       "name":  "delete_local_only",
-                       "value":  "仅删除本地"
-                   },
-                   {
-                       "name":  "delete_local_only_unavailable",
-                       "value":  "所选歌曲包含未同步到云端的本地歌曲，无法仅删除本地。"
-                   },
+                   
+                   
                     {
                         "name":  "delete_song_message_one",
                         "value":  "将同时删除云端记录和本机文件，且不可恢复。"
@@ -788,10 +767,7 @@
                        "name":  "debug_id_format_empty",
                        "value":  "空"
                    },
-                   {
-                       "name":  "debug_song_scheme_line",
-                       "value":  "歌曲迁移：%s"
-                   },
+                   
                    {
                        "name":  "debug_playlist_scheme_line",
                        "value":  "歌单迁移：%s"
@@ -804,50 +780,17 @@
                        "name":  "debug_scheme_pending",
                        "value":  "未迁移（v%d）"
                    },
-                   {
-                       "name":  "debug_previous_id_line",
-                       "value":  "迁移前 ID：%s"
-                   },
-                   {
-                       "name":  "debug_previous_id_cleaned_line",
-                       "value":  "迁移前 ID：已清理"
-                   },
-                   {
-                       "name":  "debug_previous_id_missing_line",
-                       "value":  "迁移前 ID：未找到"
-                   },
-                   {
-                       "name":  "debug_previous_id_unreadable_line",
-                       "value":  "迁移前 ID：读取失败"
-                   },
-                   {
-                       "name":  "debug_previous_id_not_migrated_line",
-                       "value":  "迁移前 ID：不适用"
-                   },
-                   {
-                       "name":  "debug_migration_map_count",
-                       "value":  "迁移映射：%d 条"
-                   },
-                   {
-                       "name":  "debug_migration_map_cleaned",
-                       "value":  "迁移映射：已清理"
-                   },
-                   {
-                       "name":  "debug_migration_map_unreadable",
-                       "value":  "迁移映射：读取失败"
-                   },
-                   {
-                       "name":  "debug_backup_present",
-                       "value":  "迁移备份：存在"
-                   },
-                   {
-                       "name":  "debug_backup_absent",
-                       "value":  "迁移备份：不存在"
-                   },
-                   {
-                       "name":  "debug_backup_path_line",
-                       "value":  "备份路径：%s"
-                   },
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   
                    {
                        "name":  "source_local_lyrics",
                        "value":  "本地歌词"
@@ -928,10 +871,7 @@
                         "name":  "source_show_all",
                         "value":  "查看全部"
                     },
-                    {
-                        "name":  "source_filter_changed",
-                        "value":  "来源：%s"
-                    },
+                    
                     {
                         "name":  "source_toast_all",
                         "value":  "全部歌曲"
@@ -1096,10 +1036,7 @@
                         "name":  "folder_not_selected",
                         "value":  "未选择"
                     },
-                    {
-                        "name":  "sync_now",
-                        "value":  "立即同步"
-                    },
+                    
                     {
                         "name":  "syncing",
                         "value":  "正在同步…"
@@ -1152,10 +1089,7 @@
                        "name":  "sync_this_folder",
                        "value":  "同步该文件夹"
                    },
-                   {
-                       "name":  "folder_already_added",
-                       "value":  "该文件夹已在同步列表中"
-                   },
+                   
                    {
                        "name":  "folder_overlap",
                        "value":  "该文件夹与已添加的文件夹重叠"
@@ -1268,10 +1202,7 @@
                        "name":  "storage",
                        "value":  "存储"
                    },
-                   {
-                       "name":  "close_blocked_list",
-                       "value":  "关闭屏蔽名单"
-                   },
+                   
                    {
                        "name":  "blocked_empty",
                        "value":  "暂无屏蔽歌曲"
@@ -1360,14 +1291,8 @@
                        "name":  "account_login",
                        "value":  "登录华为账号"
                    },
-                   {
-                       "name":  "account_login_hint",
-                       "value":  "使用华为账号登录，保存你的个人资料"
-                   },
-                   {
-                       "name":  "account_logged_in_hint",
-                       "value":  "已登录华为账号 · 点击管理"
-                   },
+                   
+                   
                    {
                        "name":  "account_default_name",
                        "value":  "华为账号用户"
@@ -1492,18 +1417,12 @@
                         "name":  "cloud_sync_incomplete",
                         "value":  "同步未完成，请稍后重试"
                     },
-                    {
-                        "name":  "cloud_sync_failed",
-                       "value":  "同步失败：%s"
-                   },
+                    
                    {
                        "name":  "cloud_sync_disabled",
                         "value":  "未开启云同步，请在设置—云空间中开启本应用的同步，或尝试手动关闭后再开启"
                    },
-                    {
-                        "name":  "cloud_sync_summary",
-                        "value":  "共 %s 项，成功 %s"
-                    },
+                    
                     {
                         "name":  "cloud_audio_title",
                         "value":  "云端管理"
@@ -1603,6 +1522,38 @@
                     {
                         "name":  "cloud_audio_empty",
                         "value":  "没有可管理的歌曲"
+                    },
+                    {
+                        "name":  "cloud_transfer_notification_title",
+                        "value":  "云文件传输"
+                    },
+                    {
+                        "name":  "cloud_transfer_uploading",
+                        "value":  "正在后台上传 %d 首歌曲"
+                    },
+                    {
+                        "name":  "cloud_transfer_downloading",
+                        "value":  "正在后台下载 %d 首歌曲"
+                    },
+                    {
+                        "name":  "cloud_transfer_progress",
+                        "value":  "已完成 %d/%d"
+                    },
+                    {
+                        "name":  "cloud_transfer_done",
+                        "value":  "云文件传输完成"
+                    },
+                    {
+                        "name":  "cloud_transfer_failed",
+                        "value":  "云文件传输失败"
+                    },
+                    {
+                        "name":  "cloud_audio_cloud_full",
+                        "value":  "云空间不足，上传未完成，请清理云端音频后重试"
+                    },
+                    {
+                        "name":  "cloud_transfer_no_space",
+                        "value":  "云空间不足，传输未完成"
                     }
                 ]
 }

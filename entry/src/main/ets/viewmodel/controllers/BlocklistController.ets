@@ -1,0 +1,391 @@
+import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '../../common/Logger';
+import { SongKey } from '../../common/SongKey';
+import { Song } from '../../model/Song';
+import { BlockedState } from '../../model/BlockedState';
+import { AudioService } from '../../service/AudioService';
+import { CacheService } from '../../service/CacheService';
+import { cloudSyncService } from '../../service/CloudSyncService';
+
+/** 屏蔽名单控制器需要宿主提供的观察状态与播放联动口。 */
+export interface BlocklistHost {
+  getSongs: () => Song[];
+  getCurrentIndex: () => number;
+  setCurrentIndex: (index: number) => void;
+  getSongById: (id: string) => Song | undefined;
+  getCurrentSong: () => Song | undefined;
+  isPlaying: () => boolean;
+  setPlaying: (playing: boolean) => void;
+  setPositionMs: (positionMs: number) => void;
+  setDurationMs: (durationMs: number) => void;
+  getBlockedIds: () => string[];
+  setBlockedIds: (ids: string[]) => void;
+  getBlockedVersion: () => number;
+  bumpBlockedVersion: () => void;
+  getLibraryVersion: () => number;
+  loadLyricsFromCache: (song: Song) => void;
+  saveProgress: () => void;
+  next: () => void;
+  nextPlayableIndex: (index: number, step: number) => number;
+  getPlayQueueIds: () => string[];
+  setPlayQueueIds: (ids: string[]) => void;
+  setQueueRemovedAt: (index: number) => void;
+  bumpQueueVersion: () => void;
+  getContext: () => common.UIAbilityContext | undefined;
+  cloudAccountLoggedIn: () => boolean;
+}
+
+/** 屏蔽名单：加载/落盘、云端合并、当前曲处理。 */
+export class BlocklistController {
+  private cache: CacheService;
+  private audio: AudioService;
+  private host: BlocklistHost;
+  private blockedSet: Set<string> = new Set<string>();
+  private blockedStates: Map<string, BlockedState> = new Map<string, BlockedState>();
+  private blockedMetaStates: Map<string, BlockedState> = new Map<string, BlockedState>();
+  private blockedSongsCache: Song[] = [];
+  private blockedSongsKey: string = '';
+
+  constructor(cache: CacheService, audio: AudioService, host: BlocklistHost) {
+    this.cache = cache;
+    this.audio = audio;
+    this.host = host;
+  }
+
+  /** 启动时读取本机名单并加载状态。 */
+  initialize(): void {
+    this.host.setBlockedIds(this.cache.loadBlockedIds());
+    this.rebuildSet();
+    this.loadBlockedStates();
+  }
+
+  isBlocked(songId: string): boolean {
+    return this.blockedSet.has(songId);
+  }
+
+  /** 启动时加载屏蔽状态；把旧版 blockedIds 补齐为状态记录并重建本机名单。 */
+  loadBlockedStates(): void {
+    const loaded: BlockedState[] = this.cache.loadBlockedStates();
+    this.blockedStates.clear();
+    for (let i = 0; i < loaded.length; i++) {
+      this.blockedStates.set(loaded[i].songKey, loaded[i]);
+    }
+    let changed: boolean = false;
+    const blockedIds: string[] = this.host.getBlockedIds();
+    for (let i = 0; i < blockedIds.length; i++) {
+      const song: Song | undefined = this.host.getSongById(blockedIds[i]);
+      if (song === undefined) {
+        continue;
+      }
+      const key: string = SongKey.of(song);
+      if (!this.blockedStates.has(key)) {
+        const state: BlockedState = new BlockedState();
+        state.songKey = key;
+        state.title = song.title;
+        state.artist = song.artist;
+        state.album = song.album;
+        state.durationSec = Math.round(song.durationMs / 1000);
+        state.blocked = true;
+        state.updatedAt = Date.now();
+        this.blockedStates.set(key, state);
+        changed = true;
+      }
+    }
+    this.rebuildBlockedStateIndex();
+    const idsChanged: boolean = this.rebuildBlockedIdsFromStates();
+    if (changed || idsChanged) {
+      this.saveBlockedStates(false);
+    }
+    if (idsChanged) {
+      this.saveBlockedIds();
+    }
+  }
+
+  saveBlockedStates(syncCloud: boolean = true): void {
+    const states: BlockedState[] = [];
+    this.blockedStates.forEach((state: BlockedState) => {
+      states.push(state);
+    });
+    this.cache.saveBlockedStates(states);
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (!syncCloud || context === undefined || !this.host.cloudAccountLoggedIn()) {
+      return;
+    }
+    cloudSyncService.upsertBlockedStates(context, states).catch(() => {
+    });
+  }
+
+  /** 拉取云端屏蔽状态，按 updatedAt 合并，并把本机较新的记录回传。 */
+  async reloadBlockedStatesFromCloud(): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined || !this.host.cloudAccountLoggedIn() ||
+      !cloudSyncService.hasBlockedStateTable()) {
+      return;
+    }
+    try {
+      const cloudRows: BlockedState[] = await cloudSyncService.queryBlockedStates();
+      const current: Song | undefined = this.host.getCurrentSong();
+      const wasBlocked: boolean = current !== undefined && this.isBlocked(current.id);
+      let localChanged: boolean = false;
+      const toPush: BlockedState[] = [];
+      const cloudKeys: Set<string> = new Set<string>();
+      for (const row of cloudRows) {
+        cloudKeys.add(row.songKey);
+        const local: BlockedState | undefined = this.blockedStates.get(row.songKey);
+        if (local === undefined || row.updatedAt > local.updatedAt) {
+          this.blockedStates.set(row.songKey, row);
+          localChanged = true;
+        } else if (local.updatedAt > row.updatedAt) {
+          toPush.push(local);
+        }
+      }
+      this.blockedStates.forEach((state: BlockedState, key: string) => {
+        if (!cloudKeys.has(key)) {
+          toPush.push(state);
+        }
+      });
+      if (localChanged) {
+        this.rebuildBlockedStateIndex();
+        const idsChanged: boolean = this.rebuildBlockedIdsFromStates();
+        this.saveBlockedStates(false);
+        if (idsChanged) {
+          this.saveBlockedIds();
+        }
+        this.host.bumpBlockedVersion();
+        if (!wasBlocked && current !== undefined && this.isBlocked(current.id)) {
+          this.handleCurrentBlocked(current.id);
+        }
+        Logger.info('CloudSync', `blockedstates merged from cloud: ${cloudRows.length}`);
+      }
+      if (toPush.length > 0) {
+        cloudSyncService.upsertBlockedStates(context, toPush).catch(() => {
+        });
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `reload blockedstates failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  /** 歌曲导入完成后，把已记录的屏蔽状态应用到新歌曲。 */
+  applyBlockedStatesToNewSongs(): void {
+    if (this.blockedStates.size === 0) {
+      return;
+    }
+    const songs: Song[] = this.host.getSongs();
+    const current: Song | undefined = songs[this.host.getCurrentIndex()];
+    const wasBlocked: boolean = current !== undefined && this.isBlocked(current.id);
+    const changed: boolean = this.rebuildBlockedIdsFromStates();
+    if (!changed) {
+      return;
+    }
+    this.saveBlockedIds();
+    this.host.bumpBlockedVersion();
+    if (!wasBlocked && current !== undefined && this.isBlocked(current.id)) {
+      this.handleCurrentBlocked(current.id);
+    }
+  }
+
+  /** 屏蔽歌曲：从列表与队列中移除；若正在播放则自动跳到下一首。 */
+  blockSong(songId: string): boolean {
+    if (songId.length === 0 || this.isBlocked(songId)) {
+      return false;
+    }
+    const song: Song | undefined = this.host.getSongById(songId);
+    // 先更新集合，避免观察者在 blockedIds 已变而集合未变时缓存到旧过滤结果。
+    this.blockedSet.add(songId);
+    this.host.setBlockedIds(this.host.getBlockedIds().concat([songId]));
+    this.rebuildSet();
+    this.saveBlockedIds();
+    if (song !== undefined) {
+      this.updateBlockedState(song, true);
+    }
+    this.handleCurrentBlocked(songId);
+    this.host.bumpBlockedVersion();
+    return true;
+  }
+
+  unblockSong(songId: string): void {
+    const index: number = this.host.getBlockedIds().indexOf(songId);
+    if (index < 0) {
+      return;
+    }
+    const song: Song | undefined = this.host.getSongById(songId);
+    this.blockedSet.delete(songId);
+    const next: string[] = this.host.getBlockedIds().slice();
+    next.splice(index, 1);
+    this.host.setBlockedIds(next);
+    this.rebuildSet();
+    this.saveBlockedIds();
+    if (song !== undefined) {
+      this.updateBlockedState(song, false);
+    }
+    this.host.bumpBlockedVersion();
+  }
+
+  unblockAll(): void {
+    const blockedIds: string[] = this.host.getBlockedIds();
+    if (blockedIds.length === 0) {
+      return;
+    }
+    for (let i = 0; i < blockedIds.length; i++) {
+      const song: Song | undefined = this.host.getSongById(blockedIds[i]);
+      if (song === undefined) {
+        continue;
+      }
+      const key: string = SongKey.of(song);
+      const existing: BlockedState | undefined = this.blockedStates.get(key);
+      const state: BlockedState = existing !== undefined ? existing : new BlockedState();
+      state.songKey = key;
+      state.title = song.title;
+      state.artist = song.artist;
+      state.album = song.album;
+      state.durationSec = Math.round(song.durationMs / 1000);
+      state.blocked = false;
+      state.updatedAt = Date.now();
+      this.blockedStates.set(key, state);
+    }
+    this.rebuildBlockedStateIndex();
+    this.saveBlockedStates();
+    this.blockedSet.clear();
+    this.host.setBlockedIds([]);
+    this.rebuildSet();
+    this.saveBlockedIds();
+    this.host.bumpBlockedVersion();
+  }
+
+  /** 屏蔽名单中的歌曲（按音乐库顺序，已删除的自动忽略）。返回的数组只读。 */
+  blockedSongs(): Song[] {
+    const cacheKey: string = `${this.host.getBlockedVersion()}|${this.host.getLibraryVersion()}`;
+    if (cacheKey === this.blockedSongsKey) {
+      return this.blockedSongsCache;
+    }
+    const result: Song[] = [];
+    const blockedIds: string[] = this.host.getBlockedIds();
+    for (let i = 0; i < blockedIds.length; i++) {
+      const song: Song | undefined = this.host.getSongById(blockedIds[i]);
+      if (song !== undefined) {
+        result.push(song);
+      }
+    }
+    this.blockedSongsCache = result;
+    this.blockedSongsKey = cacheKey;
+    return result;
+  }
+
+  private rebuildSet(): void {
+    this.blockedSet.clear();
+    const blockedIds: string[] = this.host.getBlockedIds();
+    for (let i = 0; i < blockedIds.length; i++) {
+      this.blockedSet.add(blockedIds[i]);
+    }
+  }
+
+  private rebuildBlockedStateIndex(): void {
+    this.blockedMetaStates.clear();
+    this.blockedStates.forEach((state: BlockedState) => {
+      const meta: string = SongKey.metaSec(state.title, state.artist, state.album, state.durationSec);
+      const existing: BlockedState | undefined = this.blockedMetaStates.get(meta);
+      if (existing === undefined || state.updatedAt > existing.updatedAt) {
+        this.blockedMetaStates.set(meta, state);
+      }
+    });
+  }
+
+  private songBlockedByState(song: Song): boolean {
+    const key: string = SongKey.of(song);
+    const exact: BlockedState | undefined = this.blockedStates.get(key);
+    if (exact !== undefined) {
+      return exact.blocked;
+    }
+    const meta: string = SongKey.meta(song.title, song.artist, song.album, song.durationMs);
+    const fallback: BlockedState | undefined = this.blockedMetaStates.get(meta);
+    return fallback !== undefined && fallback.blocked;
+  }
+
+  /** 根据已记录的屏蔽状态重建本机 blockedIds；返回列表是否变化。 */
+  private rebuildBlockedIdsFromStates(): boolean {
+    const songs: Song[] = this.host.getSongs();
+    const ids: string[] = [];
+    const set: Set<string> = new Set<string>();
+    for (let i = 0; i < songs.length; i++) {
+      const song: Song = songs[i];
+      if (this.songBlockedByState(song)) {
+        ids.push(song.id);
+        set.add(song.id);
+      }
+    }
+    const currentIds: string[] = this.host.getBlockedIds();
+    let changed: boolean = ids.length !== currentIds.length;
+    if (!changed) {
+      for (let i = 0; i < ids.length; i++) {
+        if (ids[i] !== currentIds[i]) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    this.host.setBlockedIds(ids);
+    this.blockedSet = set;
+    return changed;
+  }
+
+  private updateBlockedState(song: Song, blocked: boolean): void {
+    const key: string = SongKey.of(song);
+    const existing: BlockedState | undefined = this.blockedStates.get(key);
+    const state: BlockedState = existing !== undefined ? existing : new BlockedState();
+    state.songKey = key;
+    state.title = song.title;
+    state.artist = song.artist;
+    state.album = song.album;
+    state.durationSec = Math.round(song.durationMs / 1000);
+    state.blocked = blocked;
+    state.updatedAt = Date.now();
+    this.blockedStates.set(key, state);
+    this.rebuildBlockedStateIndex();
+    this.saveBlockedStates();
+  }
+
+  /** 当前歌曲被屏蔽后的处理：从队列移除并切到下一首或停止。 */
+  private handleCurrentBlocked(songId: string): void {
+    const queueIndex: number = this.host.getPlayQueueIds().indexOf(songId);
+    if (queueIndex >= 0) {
+      const queueCurrent: Song | undefined = this.host.getCurrentSong();
+      if (queueCurrent !== undefined && queueCurrent.id === songId) {
+        this.host.setQueueRemovedAt(queueIndex);
+      }
+      this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => id !== songId));
+      this.host.bumpQueueVersion();
+    }
+    const songs: Song[] = this.host.getSongs();
+    const current: Song | undefined = songs[this.host.getCurrentIndex()];
+    if (current !== undefined && current.id === songId) {
+      if (this.host.isPlaying()) {
+        this.host.next();
+      } else {
+        const nextIndex: number = this.host.nextPlayableIndex(this.host.getCurrentIndex() + 1, 1);
+        this.host.setPlaying(false);
+        this.host.setPositionMs(0);
+        if (nextIndex >= 0) {
+          this.host.setCurrentIndex(nextIndex);
+          this.host.setDurationMs(songs[nextIndex].durationMs);
+          this.host.loadLyricsFromCache(songs[nextIndex]);
+          this.host.saveProgress();
+        } else {
+          this.host.setCurrentIndex(-1);
+          this.host.setDurationMs(0);
+          this.cache.putString('lastSongId', '');
+          this.cache.putNumber('lastPosition', 0);
+        }
+        this.audio.stop().catch((err: BusinessError) => {
+          Logger.warn('Player', `stop blocked song failed: ${err.message}`);
+        });
+      }
+    }
+  }
+
+  private saveBlockedIds(): void {
+    this.cache.saveBlockedIds(this.host.getBlockedIds());
+  }
+}

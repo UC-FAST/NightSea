@@ -376,7 +376,7 @@ export struct LyricsPage {
             }
           })
           .onClick(() => {
-            this.vm.refreshLyrics();
+            this.vm.lyrics.refreshLyrics();
           })
         }
         .width('100%')

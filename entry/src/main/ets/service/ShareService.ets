@@ -7,6 +7,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../model/Song';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
+import { SongInfoService } from './SongInfoService';
 
 const SHARE_DIR_NAME: string = 'share';
 const SHARE_NAME_MAX_LENGTH: number = 80;
@@ -48,11 +49,11 @@ export class ShareService {
     if (!ShareService.isSupported()) {
       throw new Error('share unsupported');
     }
-    const sharedPath: string = ShareService.prepareShareFile(context, song);
+    const sharedPath: string = await ShareService.prepareShareFile(context, song);
     const record: systemShare.SharedRecord = {
       utd: uniformTypeDescriptor.UniformDataType.AUDIO,
       uri: fileUri.getUriFromPath(sharedPath),
-      title: I18n.displaySongTitle(song.title),
+      title: SongInfoService.fileName(sharedPath),
       description: I18n.displayArtist(song.artist)
     };
     const data: systemShare.SharedData = new systemShare.SharedData(record);
@@ -82,15 +83,18 @@ export class ShareService {
   }
 
   /** 沙箱文件名是歌曲 id，分享前复制成“标题 - 歌手”便于对端识别与再次导入。 */
-  private static prepareShareFile(context: common.UIAbilityContext, song: Song): string {
+  private static async prepareShareFile(context: common.UIAbilityContext, song: Song): Promise<string> {
     const dir: string = `${context.cacheDir}/${SHARE_DIR_NAME}`;
-    const extension: string = ShareService.extensionOf(song.filePath);
+    const extension: string = await ShareService.shareExtension(song);
     const name: string = ShareService.safeFileName(
       `${I18n.displaySongTitle(song.title)} - ${I18n.displayArtist(song.artist)}`);
     const dest: string = `${dir}/${name}${extension}`;
     try {
       if (!fileIo.accessSync(dir)) {
         fileIo.mkdirSync(dir, true);
+      }
+      if (fileIo.accessSync(dest)) {
+        fileIo.unlinkSync(dest);
       }
       fileIo.copyFileSync(song.filePath, dest);
       return dest;
@@ -99,10 +103,64 @@ export class ShareService {
     }
   }
 
-  private static extensionOf(path: string): string {
-    const slash: number = path.lastIndexOf('/');
-    const dot: number = path.lastIndexOf('.');
-    return dot > slash ? path.substring(dot) : '';
+  private static async shareExtension(song: Song): Promise<string> {
+    const candidates: string[] = [song.sourcePath, song.filePath, song.cloudPath];
+    for (let i = 0; i < candidates.length; i++) {
+      const extension: string = ShareService.extensionWithDot(candidates[i]);
+      if (extension.length > 0) {
+        return extension;
+      }
+    }
+    try {
+      const info = await SongInfoService.load(song.filePath);
+      const mime: string = info.mimeType.split(';')[0].trim().toLowerCase();
+      const extension: string = ShareService.extensionFromMime(mime);
+      if (extension.length > 0) {
+        return extension;
+      }
+    } catch (err) {
+      Logger.warn('Share', `read mime failed: ${(err as BusinessError).message}`);
+    }
+    return '.mp3';
+  }
+
+  private static extensionWithDot(path: string): string {
+    if (path.length === 0) {
+      return '';
+    }
+    const extension: string = SongInfoService.extension(path);
+    return extension.length > 0 ? `.${extension.toLowerCase()}` : '';
+  }
+
+  private static extensionFromMime(mime: string): string {
+    if (mime === 'audio/mpeg' || mime === 'audio/mp3') {
+      return '.mp3';
+    }
+    if (mime === 'audio/flac' || mime === 'audio/x-flac') {
+      return '.flac';
+    }
+    if (mime === 'audio/mp4' || mime === 'audio/x-m4a' || mime === 'audio/m4a') {
+      return '.m4a';
+    }
+    if (mime === 'audio/aac' || mime === 'audio/aacp' || mime === 'audio/mp4a-latm') {
+      return '.aac';
+    }
+    if (mime === 'audio/ogg' || mime === 'application/ogg') {
+      return '.ogg';
+    }
+    if (mime === 'audio/opus') {
+      return '.opus';
+    }
+    if (mime === 'audio/wav' || mime === 'audio/x-wav' || mime === 'audio/wave') {
+      return '.wav';
+    }
+    if (mime === 'audio/amr') {
+      return '.amr';
+    }
+    if (mime === 'audio/x-ms-wma' || mime === 'audio/wma') {
+      return '.wma';
+    }
+    return '';
   }
 
   private static safeFileName(name: string): string {

@@ -15,9 +15,8 @@ export class CloudCoverRestoreItem {
  * 滚动/切标签期间暂停；失败项延迟重试，避免 3 秒一轮的全量扫描。
  */
 export class CloudCoverRestoreQueue {
-  private static readonly BATCH_SIZE: number = 2;
+  private static readonly BATCH_SIZE: number = 4;
   private static readonly BATCH_INTERVAL_MS: number = 50;
-  private static readonly BATCH_TIME_BUDGET_MS: number = 8;
   private static readonly RETRY_DELAY_MS: number = 3000;
   private static readonly MAX_RETRY_ROUNDS: number = 3;
   private static readonly RESUME_DELAY_MS: number = 300;
@@ -156,24 +155,29 @@ export class CloudCoverRestoreQueue {
     this.running = true;
     const generation: number = this.generation;
     const startedAt: number = Date.now();
-    let restored: number = 0;
-    let attempted: number = 0;
-    while (attempted < CloudCoverRestoreQueue.BATCH_SIZE && this.pending.length > 0 && !this.paused) {
+    const batch: CloudCoverRestoreItem[] = [];
+    while (batch.length < CloudCoverRestoreQueue.BATCH_SIZE && this.pending.length > 0) {
       const item: CloudCoverRestoreItem | undefined = this.pending.shift();
       if (item === undefined) {
         break;
       }
-      attempted++;
-      let path: string = '';
+      batch.push(item);
+    }
+    const paths: string[] = await Promise.all(batch.map(async (item: CloudCoverRestoreItem): Promise<string> => {
       try {
-        path = await this.restoreFn(item);
+        return await this.restoreFn(item);
       } catch (err) {
-        path = '';
+        return '';
       }
-      if (generation !== this.generation) {
-        this.running = false;
-        return;
-      }
+    }));
+    if (generation !== this.generation) {
+      this.running = false;
+      return;
+    }
+    let restored: number = 0;
+    for (let i = 0; i < batch.length; i++) {
+      const item: CloudCoverRestoreItem = batch[i];
+      const path: string = paths[i];
       if (path.length > 0) {
         restored++;
         this.pendingIds.delete(this.keyOf(item));
@@ -181,16 +185,13 @@ export class CloudCoverRestoreQueue {
       } else {
         this.retry.push(item);
       }
-      if (Date.now() - startedAt >= CloudCoverRestoreQueue.BATCH_TIME_BUDGET_MS) {
-        break;
-      }
     }
     this.running = false;
     if (restored > 0) {
       this.batchDoneFn();
     }
     Logger.info('CloudCover',
-      `batch=${attempted} restored=${restored} took=${Date.now() - startedAt}ms ` +
+      `batch=${batch.length} restored=${restored} took=${Date.now() - startedAt}ms ` +
         `pending=${this.pending.length} retry=${this.retry.length}`);
     if (this.pending.length > 0) {
       this.schedule(CloudCoverRestoreQueue.BATCH_INTERVAL_MS);

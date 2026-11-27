@@ -68,7 +68,15 @@ export class CloudSyncConfigStore {
   }
 
   setCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean): void {
-    this.putBoolean(context, KEY_CLOUD_SYNC_ENABLED, enabled);
+    try {
+      const prefs: preferences.Preferences = this.ensurePrefs(context);
+      prefs.putSync(KEY_CLOUD_SYNC_ENABLED, enabled ? 1 : 0);
+      // 开关是关键且低频的用户意图，同步落盘避免进程在异步 flush 前退出导致下次启动回弹。
+      prefs.flushSync();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `save cloudSyncEnabled failed: ${err.code} ${err.message}`);
+    }
   }
 
   savePendingPlaylistDeletes(context: common.UIAbilityContext, ids: string[]): void {

@@ -46,6 +46,8 @@ const SYNC_IDLE_TIMEOUT_MS: number = 20000;
 const SYNC_RESUME_STALE_MS: number = 8000;
 /** 看门狗检查间隔。 */
 const SYNC_WATCHDOG_INTERVAL_MS: number = 2000;
+/** 手动同步等待在跑/排队同步结束的最长时间。 */
+const MANUAL_SYNC_WAIT_TIMEOUT_MS: number = 30000;
 
 /** 音频/封面文件行使用普通数据表，不依赖 RDB Asset。 */
 
@@ -152,10 +154,21 @@ export class CloudSyncService {
   private cloudChangeTimer: number = 0;
   private lastAutoPullAt: number = 0;
   private suppressCloudChangeUntil: number = 0;
+  private syncActivePublished: boolean = false;
 
   /** 注册同步完成监听（单例全局，供播放页 ViewModel 合并云端数据）。 */
   setSyncListener(listener: (() => void) | undefined): void {
     this.syncListener = listener;
+  }
+
+  /** 把手动/自动同步共用的进行中状态发布给设置页等 UI。 */
+  private publishSyncActive(): void {
+    const active: boolean = this.syncing || this.pendingSync;
+    if (active === this.syncActivePublished) {
+      return;
+    }
+    this.syncActivePublished = active;
+    AppStorage.setOrCreate('cloudSyncActive', active);
   }
 
   /** 只读取上次同步时间等缓存状态，不打开同步库。 */
@@ -168,6 +181,7 @@ export class CloudSyncService {
     this.autoUploadImportedEnabled = cached.autoUploadImportedEnabled;
     this.cloudSyncEnabled = cached.cloudSyncEnabled;
     this.pendingPlaylistDeletes = cached.pendingPlaylistDeletes;
+    AppStorage.setOrCreate('cloudLastSyncAt', this.lastSyncAt);
     cloudFileSyncService.setEnabled(this.cloudSyncEnabled);
   }
 
@@ -257,6 +271,7 @@ export class CloudSyncService {
     this.code = -1;
     this.message = `sync aborted: ${reason}`;
     this.stopSyncWatchdog();
+    this.publishSyncActive();
     const store: relationalStore.RdbStore | undefined = this.store;
     if (store !== undefined) {
       store.stopCloudSync().catch((error: BusinessError) => {
@@ -524,11 +539,18 @@ export class CloudSyncService {
   }
 
   /** 应用级云同步开关：关闭后停止自动/手动同步并关闭 RDB 自动同步。 */
-  async setCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean): Promise<boolean> {
+  /** 立即记录用户开关意图并落盘；实际初始化/停止由 setCloudSyncEnabled 完成。 */
+  markCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean): void {
     this.context = context;
     this.cloudSyncEnabled = enabled;
     this.configStore.setCloudSyncEnabled(context, enabled);
     cloudFileSyncService.setEnabled(enabled);
+    Logger.info('CloudSync', `toggle intent: ${enabled ? 'on' : 'off'}`);
+  }
+
+  async setCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean): Promise<boolean> {
+    this.context = context;
+    this.markCloudSyncEnabled(context, enabled);
     if (!enabled) {
       this.clearScheduledSyncWork();
       this.abortStaleSync('disabled');
@@ -553,6 +575,7 @@ export class CloudSyncService {
       }
       this.phase = CloudSyncPhase.STOPPED;
       this.message = 'cloud sync disabled';
+      this.publishSyncActive();
       Logger.info('CloudSync', 'cloud sync disabled by user');
       return false;
     }
@@ -636,6 +659,7 @@ export class CloudSyncService {
     tables?: string[]): Promise<void> {
     if (!this.cloudSyncEnabled) {
       this.phase = CloudSyncPhase.STOPPED;
+      this.publishSyncActive();
       return;
     }
     if (!this.syncing && this.phase === CloudSyncPhase.SYNCING) {
@@ -647,6 +671,7 @@ export class CloudSyncService {
     const ok: boolean = await this.init(context);
     const store: relationalStore.RdbStore | undefined = this.store;
     if (!ok || store === undefined) {
+      this.publishSyncActive();
       return;
     }
     const selectedTables: string[] = tables !== undefined && tables.length > 0
@@ -654,13 +679,16 @@ export class CloudSyncService {
       : this.activeTables();
     if (selectedTables.length === 0) {
       this.phase = CloudSyncPhase.NO_TABLES;
+      this.publishSyncActive();
       return;
     }
     if (this.syncing) {
       this.pendingSync = true;
+      this.publishSyncActive();
       return;
     }
     this.syncing = true;
+    this.publishSyncActive();
     const generation: number = ++this.syncGeneration;
     this.touchSyncActivity();
     this.startSyncWatchdog();
@@ -681,6 +709,7 @@ export class CloudSyncService {
       if (generation === this.syncGeneration) {
         this.syncing = false;
         this.stopSyncWatchdog();
+        this.publishSyncActive();
         if (this.pendingSync) {
           this.pendingSync = false;
           this.syncNow(context, mode).catch(() => {
@@ -693,6 +722,18 @@ export class CloudSyncService {
       this.suppressCloudChangeUntil = Date.now() + SYNC_CHANGE_SUPPRESS_MS;
       this.notifySyncListener();
     }
+  }
+
+  /**
+   * 手动/显式同步：中止无进展的旧同步；若已有同步在跑，排队一次后继同步，
+   * 等本轮与排队同步都结束后才返回，避免调用方读到中间态。
+   * @returns 是否在超时前等到同步空闲
+   */
+  async syncNowAndWait(context: common.UIAbilityContext,
+    timeoutMs: number = MANUAL_SYNC_WAIT_TIMEOUT_MS): Promise<boolean> {
+    this.recoverIfStalled();
+    await this.syncNow(context);
+    return this.waitForSyncIdle(timeoutMs);
   }
 
   private notifySyncListener(): void {
@@ -714,16 +755,20 @@ export class CloudSyncService {
     const ok: boolean = await this.init(context);
     const store: relationalStore.RdbStore | undefined = this.store;
     if (!ok || store === undefined) {
+      this.publishSyncActive();
       return false;
     }
     const registered: boolean = await this.ensureSongFileTable(context);
     if (!registered) {
+      this.publishSyncActive();
       return false;
     }
     if (this.syncing) {
+      this.publishSyncActive();
       return false;
     }
     this.syncing = true;
+    this.publishSyncActive();
     const generation: number = ++this.syncGeneration;
     this.touchSyncActivity();
     this.startSyncWatchdog();
@@ -733,6 +778,7 @@ export class CloudSyncService {
       if (generation === this.syncGeneration) {
         this.syncing = false;
         this.stopSyncWatchdog();
+        this.publishSyncActive();
         if (this.pendingSync) {
           this.pendingSync = false;
           this.syncNow(context).catch(() => {
@@ -758,6 +804,7 @@ export class CloudSyncService {
       return;
     }
     this.phase = CloudSyncPhase.SYNCING;
+    this.publishSyncActive();
     this.tableResults = [];
     this.total = 0;
     this.successful = 0;
@@ -861,6 +908,7 @@ export class CloudSyncService {
       this.phase = CloudSyncPhase.SUCCESS;
       this.code = 0;
       this.lastSyncAt = Date.now();
+      AppStorage.setOrCreate('cloudLastSyncAt', this.lastSyncAt);
       if (tables.indexOf(TABLE_PLAYLISTS) >= 0) {
         this.previousPlaylistSyncAt = this.lastPlaylistSyncAt;
         this.lastPlaylistSyncAt = this.lastSyncAt;
@@ -902,6 +950,7 @@ export class CloudSyncService {
       this.syncing = false;
       this.syncGeneration++;
       this.stopSyncWatchdog();
+      this.publishSyncActive();
     }
   }
 
@@ -1160,19 +1209,20 @@ export class CloudSyncService {
     return CloudQueryStore.querySongMeta(this.store);
   }
 
-  private async waitForSyncIdle(timeoutMs: number): Promise<void> {
+  private async waitForSyncIdle(timeoutMs: number): Promise<boolean> {
     const startedAt: number = Date.now();
     while (Date.now() - startedAt < timeoutMs) {
       if (!this.syncing && !this.pendingSync) {
         // 在 finally 中保留 pendingSync 一个启动窗口，避免刚空闲就误判完成。
         await delay(150);
         if (!this.syncing && !this.pendingSync) {
-          return;
+          return true;
         }
       } else {
         await delay(100);
       }
     }
+    return false;
   }
 
   /** 先双向同步再读取；同步失败返回 undefined，避免用空数据覆盖本地。 */
@@ -1352,6 +1402,7 @@ export class CloudSyncService {
       return;
     }
     this.phase = CloudSyncPhase.SYNCING;
+    this.publishSyncActive();
   }
 }
 

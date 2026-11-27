@@ -1,0 +1,612 @@
+import { common } from '@kit.AbilityKit';
+import { UIContext } from '@kit.ArkUI';
+import { picker } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { withTimeout } from '../../common/AsyncTimeout';
+import { Logger } from '../../common/Logger';
+import { I18n } from '../../common/I18n';
+import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { Song } from '../../model/Song';
+import { CacheService } from '../../service/CacheService';
+import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
+import { importNotificationService } from '../../service/ImportNotificationService';
+import { AudioFingerprint, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
+const IMPORT_SETUP_TIMEOUT_MS: number = 2000;
+const IMPORT_FILE_TIMEOUT_MS: number = 120000;
+const IMPORT_STALL_TIMEOUT_MS: number = 60000;
+const IMPORT_HARD_TIMEOUT_MS: number = 180000;
+
+function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
+  failedCount: number): string {
+  if (hasExisting) {
+    return I18n.t('sync_no_new_existing');
+  }
+  if (blockedDuplicate) {
+    return I18n.t('sync_no_new_blocked');
+  }
+  if (failedCount > 0) {
+    return I18n.t('sync_no_new_failed');
+  }
+  return I18n.t('import_no_new_empty');
+}
+const IMPORT_WATCHDOG_INTERVAL_MS: number = 10000;
+const EXTERNAL_IMPORT_MAX_RETRIES: number = 600;
+const FS_ERROR_USER_CANCEL: number = 13900042;
+
+/** 导入控制器需要宿主提供的观察状态与曲库联动口。 */
+export interface ImportHost {
+  getContext: () => common.UIAbilityContext | undefined;
+  getUiContext: () => UIContext | undefined;
+  showToast: (message: string, durationMs?: number) => void;
+  ensureNotificationPermission: () => Promise<boolean>;
+  isInitialized: () => boolean;
+  isImporting: () => boolean;
+  setImporting: (importing: boolean) => void;
+  getSongs: () => Song[];
+  setSongs: (songs: Song[]) => void;
+  getCurrentIndex: () => number;
+  setCurrentIndex: (index: number) => void;
+  setDurationMs: (durationMs: number) => void;
+  applySort: (persist: boolean) => void;
+  bumpLibraryVersion: () => void;
+  indexOfId: (id: string) => number;
+  firstVisibleSongIndex: () => number;
+  loadLyricsFromCache: (song: Song) => void;
+  saveProgress: () => void;
+  playIndex: (index: number) => void;
+  isBlocked: (id: string) => boolean;
+  uploadSongCoversAfterCoverFetch: (songs: Song[]) => Promise<void>;
+  autoUploadImportedSongs: (songs: Song[]) => void;
+  rebuildPlaylistSongIds: () => void;
+  applyBlockedStatesToNewSongs: () => void;
+  getFolderUris: () => string[];
+  recoverStaleFolderState: (now: number) => void;
+}
+
+/** 文件选择/导入/去重/外部分享队列/看门狗。 */
+export class ImportController {
+  private cache: CacheService;
+  private host: ImportHost;
+  private importSession: number = 0;
+  private importStartedAt: number = 0;
+  private importProgressAt: number = 0;
+  private importWatchdogTimer: number = -1;
+  private pendingExternalUris: string[] = [];
+  private externalImportRunning: boolean = false;
+  private externalImportRetryTimer: number = -1;
+  private externalImportRetries: number = 0;
+  private pendingExternalToast: string = '';
+
+  constructor(cache: CacheService, host: ImportHost) {
+    this.cache = cache;
+    this.host = host;
+  }
+
+  async importSongs(): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      this.host.showToast(I18n.t('import_failed'), TOAST_DEFAULT_MS);
+      return;
+    }
+    if (this.host.isImporting()) {
+      this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+      return;
+    }
+    try {
+      const documentPicker = new picker.DocumentViewPicker(context);
+      const options = new picker.DocumentSelectOptions();
+      options.maxSelectNumber = 50;
+      options.fileSuffixFilters = ['音频文件|.mp3,.flac,.wav,.m4a,.aac,.ogg,.opus'];
+      const uris: string[] = await documentPicker.select(options);
+      if (uris.length === 0) {
+        return;
+      }
+      await this.importUris(uris, false);
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('Import', `picker canceled/failed: code=${error.code}, message=${error.message}`);
+      if (error.code !== FS_ERROR_USER_CANCEL) {
+        this.host.showToast(I18n.t('picker_open_failed'), TOAST_DEFAULT_MS);
+      }
+    }
+  }
+
+  /** 文件管理器/系统分享入口：暂存 URI，串行导入后立即播放第一首。 */
+  enqueueExternalImport(uris: string[]): void {
+    for (let i = 0; i < uris.length; i++) {
+      const uri: string = uris[i];
+      if (uri.length > 0 && this.pendingExternalUris.indexOf(uri) < 0) {
+        this.pendingExternalUris.push(uri);
+      }
+    }
+    this.externalImportRetries = 0;
+    this.consumeExternalImports();
+  }
+
+  /** UI/Ability 回到前台时主动排空外部分享队列。 */
+  drainExternalImports(): void {
+    this.externalImportRetries = 0;
+    this.consumeExternalImports();
+  }
+
+  /** UI/Ability 回前台时修复陈旧导入状态，避免门闩永久占用。 */
+  recoverStaleImportState(): void {
+    const now: number = Date.now();
+    if (this.host.isImporting()) {
+      const stalled: boolean = this.importProgressAt > 0 && now - this.importProgressAt > IMPORT_STALL_TIMEOUT_MS;
+      const hardTimeout: boolean = this.importStartedAt > 0 && now - this.importStartedAt > IMPORT_HARD_TIMEOUT_MS;
+      if (stalled || hardTimeout) {
+        Logger.warn('Import', `recover stale import: stalled=${stalled}, hard=${hardTimeout}`);
+        this.forceResetImportState();
+      }
+    }
+    this.host.recoverStaleFolderState(now);
+  }
+
+  flushPendingExternalToast(): void {
+    if (this.pendingExternalToast.length > 0 && this.host.getUiContext() !== undefined) {
+      const message: string = this.pendingExternalToast;
+      this.pendingExternalToast = '';
+      this.host.showToast(message, TOAST_DEFAULT_MS);
+    }
+  }
+
+  dispose(): void {
+    this.stopImportWatchdog();
+    if (this.externalImportRetryTimer >= 0) {
+      clearTimeout(this.externalImportRetryTimer);
+      this.externalImportRetryTimer = -1;
+    }
+    this.externalImportRunning = false;
+    this.pendingExternalUris = [];
+  }
+
+  /** 按文件大小分桶：同内容文件必然同大小，只需与同桶候选比较指纹。 */
+  addToSizeBucket(song: Song, bySize: Map<number, Song[]>): void {
+    if (song.size <= 0) {
+      return;
+    }
+    const list: Song[] | undefined = bySize.get(song.size);
+    if (list === undefined) {
+      bySize.set(song.size, [song]);
+    } else {
+      list.push(song);
+    }
+  }
+
+  /** 只为同大小且尚无指纹的存量歌曲补算指纹，返回是否有写入。 */
+  async ensureContentHashes(size: number, bySize: Map<number, Song[]>,
+    existingByHash: Map<string, Song>): Promise<boolean> {
+    const candidates: Song[] | undefined = bySize.get(size);
+    if (candidates === undefined) {
+      return false;
+    }
+    let dirty: boolean = false;
+    for (let i = 0; i < candidates.length; i++) {
+      if (await this.ensureSongContentHash(candidates[i], existingByHash)) {
+        dirty = true;
+      }
+    }
+    return dirty;
+  }
+
+  /** 在本文件夹扫描不到的歌曲里按内容指纹找改名/移动候选。 */
+  findMissingByHash(candidates: Song[], contentHash: string, claimed: Set<string>): Song | undefined {
+    for (let i = 0; i < candidates.length; i++) {
+      const song: Song = candidates[i];
+      if (song.contentHash === contentHash && !claimed.has(song.id) && this.host.indexOfId(song.id) >= 0) {
+        return song;
+      }
+    }
+    return undefined;
+  }
+
+  /** 同路径内容刷新后更新指纹与索引，返回指纹是否发生变化。 */
+  async updateSongContentHash(previous: Song, refreshed: Song, sourceUri: string,
+    existingByHash: Map<string, Song>): Promise<boolean> {
+    const oldHash: string = previous.contentHash;
+    const fingerprint: AudioFingerprint = await MusicFolderService.fingerprint(sourceUri);
+    refreshed.contentHash = fingerprint.key;
+    if (oldHash.length > 0 && oldHash !== fingerprint.key) {
+      const stale: Song | undefined = existingByHash.get(oldHash);
+      if (stale !== undefined && stale.id === previous.id) {
+        existingByHash.delete(oldHash);
+      }
+    }
+    if (fingerprint.key.length > 0) {
+      existingByHash.set(fingerprint.key, refreshed);
+    }
+    return oldHash !== refreshed.contentHash;
+  }
+
+  /** 把歌曲原地迁移到扫描到的文件，并按新路径重解析元数据；返回封面是否变化。 */
+  async moveSongToFolder(song: Song, item: ScannedAudio, folderUri: string): Promise<boolean> {
+    const previousSource: string = song.sourcePath;
+    song.sourcePath = item.uri;
+    song.sourceFolder = folderUri;
+    song.folder = item.folderName;
+    song.size = item.sourceSize;
+    song.modifiedAt = item.sourceModifiedAt;
+    return this.cache.refreshMovedMetadata(item.uri, song, previousSource);
+  }
+
+  /** 判断匹配歌曲的原来源文件是否已不存在；权限不足等未知情况按"仍存在"处理。 */
+  async isSourceFileMissing(song: Song, activatedFolders: Set<string>): Promise<boolean> {
+    if (song.sourcePath.length === 0) {
+      return false;
+    }
+    const folderKey: string = MusicFolderService.dedupKey(song.sourceFolder);
+    if (folderKey.length > 0 && !activatedFolders.has(folderKey)) {
+      activatedFolders.add(folderKey);
+      await MusicFolderService.activatePermission(song.sourceFolder);
+    }
+    return MusicFolderService.isSourceMissing(song.sourcePath);
+  }
+
+  /** 歌曲来源是否属于当前配置的同步文件夹（文件选择器导入/已移除文件夹返回 false）。 */
+  isManagedSourceFolder(folder: string): boolean {
+    const key: string = MusicFolderService.dedupKey(folder);
+    if (key.length === 0) {
+      return false;
+    }
+    const folderUris: string[] = this.host.getFolderUris();
+    for (let i = 0; i < folderUris.length; i++) {
+      if (MusicFolderService.dedupKey(folderUris[i]) === key) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private consumeExternalImports(): void {
+    if (this.externalImportRunning || !this.host.isInitialized() || this.pendingExternalUris.length === 0) {
+      return;
+    }
+    if (this.host.isImporting()) {
+      const now: number = Date.now();
+      const stalled: boolean = this.importProgressAt > 0 && now - this.importProgressAt > IMPORT_STALL_TIMEOUT_MS;
+      const hardTimeout: boolean = this.importStartedAt > 0 && now - this.importStartedAt > IMPORT_HARD_TIMEOUT_MS;
+      if (stalled || hardTimeout) {
+        this.forceResetImportState();
+      } else {
+        if (this.externalImportRetries >= EXTERNAL_IMPORT_MAX_RETRIES) {
+          Logger.warn('Import', 'external import gave up: import busy');
+          this.pendingExternalUris = [];
+          this.externalImportRetries = 0;
+          this.notifyImport(I18n.t('import_failed'));
+          return;
+        }
+        this.externalImportRetries++;
+        if (this.externalImportRetryTimer < 0) {
+          this.externalImportRetryTimer = setTimeout(() => {
+            this.externalImportRetryTimer = -1;
+            this.consumeExternalImports();
+          }, 300);
+        }
+        return;
+      }
+    }
+    this.externalImportRetries = 0;
+    this.externalImportRunning = true;
+    const batch: string[] = this.pendingExternalUris.splice(0);
+    this.importUris(batch, true).then((started: boolean) => {
+      if (!started && batch.length > 0) {
+        this.pendingExternalUris = batch.concat(this.pendingExternalUris);
+      }
+    }).catch((err: BusinessError) => {
+      Logger.warn('Import', `external import failed: ${err.message}`);
+      if (batch.length > 0) {
+        this.pendingExternalUris = batch.concat(this.pendingExternalUris);
+      }
+    }).finally(() => {
+      this.externalImportRunning = false;
+      if (this.pendingExternalUris.length > 0) {
+        this.consumeExternalImports();
+      }
+    });
+  }
+
+  /** 通用 URI 导入：选择器、文件管理器、系统分享共用；返回是否真正启动。 */
+  private async importUris(uris: string[], playFirst: boolean): Promise<boolean> {
+    if (this.host.isImporting()) {
+      return false;
+    }
+    const session: number = ++this.importSession;
+    this.host.setImporting(true);
+    this.importStartedAt = Date.now();
+    this.importProgressAt = this.importStartedAt;
+    this.startImportWatchdog(session);
+    const startedAt: number = this.importStartedAt;
+    let addedCount: number = 0;
+    let importNoNewReason: string = '';
+    let importSucceeded: boolean = false;
+    try {
+      // 前置步骤只是尽力而为：失败或超时都不能阻塞导入、也不能把门闩卡住。
+      try {
+        await withTimeout(backgroundTaskCoordinator.setImportActive(true),
+          IMPORT_SETUP_TIMEOUT_MS, 'background task setup');
+      } catch (err) {
+        Logger.warn('Import', `background task setup skipped: ${(err as Error).message}`);
+      }
+      void this.host.ensureNotificationPermission();
+      void importNotificationService.start(uris.length);
+      this.touchImportProgress();
+      if (!this.isImportSessionActive(session)) {
+        return false;
+      }
+      const songs: Song[] = this.host.getSongs();
+      const existingByKey: Map<string, Song> = new Map<string, Song>();
+      const existingByHash: Map<string, Song> = new Map<string, Song>();
+      const bySize: Map<number, Song[]> = new Map<number, Song[]>();
+      for (let i = 0; i < songs.length; i++) {
+        const song: Song = songs[i];
+        const key: string = MusicFolderService.dedupKey(song.sourcePath);
+        if (key.length > 0 && !existingByKey.has(key)) {
+          existingByKey.set(key, song);
+        }
+        this.addToSizeBucket(song, bySize);
+        if (song.contentHash.length > 0 && !existingByHash.has(song.contentHash)) {
+          existingByHash.set(song.contentHash, song);
+        }
+      }
+      let hashesDirty: boolean = false;
+      const added: Song[] = [];
+      let existingFallback: Song | undefined = undefined;
+      let blockedDuplicate: boolean = false;
+      let failedCount: number = 0;
+      for (let i = 0; i < uris.length; i++) {
+        if (!this.isImportSessionActive(session)) {
+          Logger.warn('Import', `session ${session} aborted before file ${i}`);
+          return false;
+        }
+        this.touchImportProgress();
+        importNotificationService.update(i, uris.length);
+        const uri: string = uris[i];
+        if (uri.length === 0) {
+          continue;
+        }
+        const sourceKey: string = MusicFolderService.dedupKey(uri);
+        if (sourceKey.length > 0) {
+          const existing: Song | undefined = existingByKey.get(sourceKey);
+          if (existing !== undefined) {
+            if (this.host.isBlocked(existing.id)) {
+              blockedDuplicate = true;
+            } else if (existingFallback === undefined) {
+              existingFallback = existing;
+            }
+            continue;
+          }
+        }
+        // 路径未命中时按内容指纹判重：同内容不同路径不再复制第二份。
+        let fingerprint: AudioFingerprint = new AudioFingerprint();
+        try {
+          fingerprint = await withTimeout(MusicFolderService.fingerprint(uri),
+            IMPORT_FILE_TIMEOUT_MS, `fingerprint ${i}`);
+        } catch (err) {
+          Logger.warn('Import', `fingerprint ${i} failed: ${(err as Error).message}`);
+        }
+        if (!this.isImportSessionActive(session)) {
+          return false;
+        }
+        if (fingerprint.key.length > 0) {
+          if (bySize.has(fingerprint.size) &&
+            await this.ensureContentHashes(fingerprint.size, bySize, existingByHash)) {
+            hashesDirty = true;
+          }
+          const duplicate: Song | undefined = existingByHash.get(fingerprint.key);
+          if (duplicate !== undefined) {
+            if (this.host.isBlocked(duplicate.id)) {
+              blockedDuplicate = true;
+            } else if (existingFallback === undefined) {
+              existingFallback = duplicate;
+            }
+            continue;
+          }
+        }
+        const songId: string = CacheService.newSongId();
+        let song: Song | undefined = undefined;
+        try {
+          song = await withTimeout(this.cache.importAudio(uri, songId),
+            IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
+        } catch (err) {
+          Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
+          song = undefined;
+        }
+        if (!this.isImportSessionActive(session)) {
+          return false;
+        }
+        if (song !== undefined) {
+          song.contentHash = fingerprint.key;
+          if (sourceKey.length > 0) {
+            existingByKey.set(sourceKey, song);
+          }
+          this.addToSizeBucket(song, bySize);
+          if (song.contentHash.length > 0) {
+            existingByHash.set(song.contentHash, song);
+          }
+          added.push(song);
+        } else {
+          failedCount++;
+        }
+        Logger.info('Import', `file ${i + 1}/${uris.length} done, added=${added.length}, failed=${failedCount}`);
+      }
+
+      if (!this.isImportSessionActive(session)) {
+        return false;
+      }
+      if (added.length === 0) {
+        importNoNewReason = importNoNewReasonText(blockedDuplicate,
+          existingFallback !== undefined, failedCount);
+      }
+
+      if (added.length > 0) {
+        const currentIndex: number = this.host.getCurrentIndex();
+        const currentId: string = currentIndex >= 0 && currentIndex < songs.length
+          ? songs[currentIndex].id : '';
+        this.host.setSongs(songs.concat(added));
+        this.host.applySort(false);
+        this.host.bumpLibraryVersion();
+        this.cache.saveSongs(this.host.getSongs());
+        if (!playFirst) {
+          if (currentId.length > 0) {
+            const currentPos: number = this.host.indexOfId(currentId);
+            if (currentPos >= 0) {
+              this.host.setCurrentIndex(currentPos);
+            }
+          } else {
+            // 首次导入：选中当前列表显示的第一首，保证背景/迷你播放器与列表首行一致。
+            const firstIndex: number = this.host.firstVisibleSongIndex();
+            if (firstIndex >= 0) {
+              this.host.setCurrentIndex(firstIndex);
+              this.host.setDurationMs(this.host.getSongs()[firstIndex].durationMs);
+              this.host.loadLyricsFromCache(this.host.getSongs()[firstIndex]);
+              this.host.saveProgress();
+            }
+          }
+        }
+        this.notifyImport(I18n.plural('imported_song_count', added.length));
+        this.host.uploadSongCoversAfterCoverFetch(added).catch(() => {
+        });
+        this.host.autoUploadImportedSongs(added);
+      } else {
+        if (hashesDirty) {
+          this.cache.saveSongs(this.host.getSongs());
+        }
+        if (existingFallback !== undefined && playFirst) {
+          this.notifyImport(I18n.t('import_duplicate_played'));
+        } else if (blockedDuplicate) {
+          this.notifyImport(I18n.t('already_blocked'));
+        } else {
+          this.notifyImport(I18n.t('import_no_new'));
+        }
+      }
+
+      if (playFirst) {
+        const target: Song | undefined = added.length > 0 ? added[0] : existingFallback;
+        if (target !== undefined && !this.host.isBlocked(target.id)) {
+          const targetIndex: number = this.host.indexOfId(target.id);
+          if (targetIndex >= 0) {
+            this.host.playIndex(targetIndex);
+          }
+        }
+      }
+      Logger.info('Import', `batch done: session=${session}, added=${added.length}, ` +
+        `elapsed=${Date.now() - startedAt}ms`);
+      addedCount = added.length;
+      importSucceeded = true;
+    } finally {
+      if (session === this.importSession) {
+        // 先复位门闩，再处理通知/后台任务，清理异常也不影响后续导入。
+        this.host.setImporting(false);
+        this.importStartedAt = 0;
+        this.importProgressAt = 0;
+        this.stopImportWatchdog();
+        if (importSucceeded) {
+          void importNotificationService.finish(addedCount, importNoNewReason);
+        } else {
+          void importNotificationService.fail();
+        }
+        void backgroundTaskCoordinator.setImportActive(false);
+        if (importSucceeded) {
+          try {
+            this.host.applyBlockedStatesToNewSongs();
+            this.host.rebuildPlaylistSongIds();
+          } catch (err) {
+            Logger.warn('Import', `apply blocked states failed: ${(err as BusinessError).message}`);
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  private touchImportProgress(): void {
+    this.importProgressAt = Date.now();
+  }
+
+  private isImportSessionActive(session: number): boolean {
+    return this.host.isImporting() && session === this.importSession;
+  }
+
+  /** 插入阶段等待期（未开始写曲库）允许看门狗强制复位。 */
+  private startImportWatchdog(session: number): void {
+    this.stopImportWatchdog();
+    this.importWatchdogTimer = setTimeout(() => {
+      this.importWatchdogTimer = -1;
+      if (!this.host.isImporting() || session !== this.importSession) {
+        return;
+      }
+      const now: number = Date.now();
+      const stalled: boolean = this.importProgressAt > 0 && now - this.importProgressAt > IMPORT_STALL_TIMEOUT_MS;
+      const hardTimeout: boolean = this.importStartedAt > 0 && now - this.importStartedAt > IMPORT_HARD_TIMEOUT_MS;
+      if (stalled || hardTimeout) {
+        Logger.warn('Import', `watchdog reset: stalled=${stalled}, hard=${hardTimeout}`);
+        this.forceResetImportState();
+        this.notifyImport(I18n.t('import_timeout'));
+        return;
+      }
+      this.startImportWatchdog(session);
+    }, IMPORT_WATCHDOG_INTERVAL_MS);
+  }
+
+  private stopImportWatchdog(): void {
+    if (this.importWatchdogTimer >= 0) {
+      clearTimeout(this.importWatchdogTimer);
+      this.importWatchdogTimer = -1;
+    }
+  }
+
+  /** 强制复位导入门闩：旧会话号失效，后续步骤不会再写曲库。 */
+  private forceResetImportState(): void {
+    this.importSession++;
+    this.host.setImporting(false);
+    this.importStartedAt = 0;
+    this.importProgressAt = 0;
+    this.stopImportWatchdog();
+    this.externalImportRunning = false;
+    if (this.externalImportRetryTimer >= 0) {
+      clearTimeout(this.externalImportRetryTimer);
+      this.externalImportRetryTimer = -1;
+    }
+    this.externalImportRetries = 0;
+    void importNotificationService.fail();
+    void backgroundTaskCoordinator.setImportActive(false);
+  }
+
+  /** 为单首歌曲补算内容指纹（优先沙箱副本），返回是否写入。 */
+  private async ensureSongContentHash(song: Song, existingByHash: Map<string, Song>): Promise<boolean> {
+    if (song.contentHash.length > 0) {
+      if (!existingByHash.has(song.contentHash)) {
+        existingByHash.set(song.contentHash, song);
+      }
+      return false;
+    }
+    const source: string = song.filePath.length > 0 ? song.filePath : song.sourcePath;
+    if (source.length === 0) {
+      return false;
+    }
+    let fingerprint: AudioFingerprint = new AudioFingerprint();
+    try {
+      fingerprint = await withTimeout(MusicFolderService.fingerprint(source),
+        IMPORT_FILE_TIMEOUT_MS, 'fingerprint existing');
+    } catch (err) {
+      Logger.warn('Import', `existing fingerprint failed: ${(err as Error).message}`);
+    }
+    if (fingerprint.key.length === 0) {
+      return false;
+    }
+    song.contentHash = fingerprint.key;
+    if (!existingByHash.has(fingerprint.key)) {
+      existingByHash.set(fingerprint.key, song);
+    }
+    return true;
+  }
+
+  private notifyImport(message: string): void {
+    if (this.host.getUiContext() !== undefined) {
+      this.host.showToast(message, TOAST_DEFAULT_MS);
+    } else {
+      this.pendingExternalToast = message;
+    }
+  }
+}

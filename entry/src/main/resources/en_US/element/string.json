@@ -184,10 +184,7 @@
                        "name":  "sort_by",
                        "value":  "Sort by"
                    },
-                   {
-                       "name":  "sort_close_a11y",
-                       "value":  "Close sort"
-                   },
+                   
                    {
                        "name":  "sort_ascending",
                        "value":  "Ascending"
@@ -208,10 +205,7 @@
                        "name":  "clear_search",
                        "value":  "Clear search"
                    },
-                   {
-                       "name":  "clear_search_a11y",
-                       "value":  "Clear search"
-                   },
+                   
                    {
                        "name":  "no_songs_title",
                        "value":  "No songs yet"
@@ -236,10 +230,7 @@
                        "name":  "import_notification_failed",
                        "value":  "Import incomplete"
                    },
-                   {
-                       "name":  "cloud_only_label",
-                       "value":  "Cloud"
-                   },
+                   
                    {
                        "name":  "cloud_only_a11y",
                        "value":  "Cloud song, tap to download"
@@ -296,10 +287,7 @@
                        "name":  "sync_notification_progress",
                        "value":  "Syncing %d/%d"
                    },
-                   {
-                       "name":  "sync_notification_detail",
-                       "value":  "Syncing %d/%d · Processed %d/%d"
-                   },
+                   
                    {
                        "name":  "sync_notification_done",
                        "value":  "Sync complete, %d added"
@@ -536,10 +524,7 @@
                        "name":  "playlist_name",
                        "value":  "Playlist name"
                    },
-                   {
-                       "name":  "close_queue",
-                       "value":  "Close play queue"
-                   },
+                   
                    {
                        "name":  "clear_queue",
                        "value":  "Clear play queue"
@@ -656,14 +641,8 @@
                        "name":  "delete_song_title",
                        "value":  "Delete song"
                    },
-                   {
-                       "name":  "delete_local_only",
-                       "value":  "Delete local only"
-                   },
-                   {
-                       "name":  "delete_local_only_unavailable",
-                       "value":  "Some selected songs are local only and have no cloud copy, so local-only deletion is unavailable."
-                   },
+                   
+                   
                     {
                         "name":  "delete_song_message_one",
                         "value":  "This deletes both the cloud record and local files, and cannot be undone."
@@ -784,10 +763,7 @@
                        "name":  "debug_id_format_empty",
                        "value":  "Empty"
                    },
-                   {
-                       "name":  "debug_song_scheme_line",
-                       "value":  "Song migration: %s"
-                   },
+                   
                    {
                        "name":  "debug_playlist_scheme_line",
                        "value":  "Playlist migration: %s"
@@ -800,50 +776,17 @@
                        "name":  "debug_scheme_pending",
                        "value":  "Not migrated (v%d)"
                    },
-                   {
-                       "name":  "debug_previous_id_line",
-                       "value":  "Previous ID: %s"
-                   },
-                   {
-                       "name":  "debug_previous_id_cleaned_line",
-                       "value":  "Previous ID: cleaned up"
-                   },
-                   {
-                       "name":  "debug_previous_id_missing_line",
-                       "value":  "Previous ID: not found"
-                   },
-                   {
-                       "name":  "debug_previous_id_unreadable_line",
-                       "value":  "Previous ID: unreadable"
-                   },
-                   {
-                       "name":  "debug_previous_id_not_migrated_line",
-                       "value":  "Previous ID: not applicable"
-                   },
-                   {
-                       "name":  "debug_migration_map_count",
-                       "value":  "Migration map: %d entries"
-                   },
-                   {
-                       "name":  "debug_migration_map_cleaned",
-                       "value":  "Migration map: cleaned up"
-                   },
-                   {
-                       "name":  "debug_migration_map_unreadable",
-                       "value":  "Migration map: unreadable"
-                   },
-                   {
-                       "name":  "debug_backup_present",
-                       "value":  "Migration backup: present"
-                   },
-                   {
-                       "name":  "debug_backup_absent",
-                       "value":  "Migration backup: absent"
-                   },
-                   {
-                       "name":  "debug_backup_path_line",
-                       "value":  "Backup path: %s"
-                   },
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   
+                   
                    {
                        "name":  "source_local_lyrics",
                        "value":  "Local lyrics"
@@ -924,10 +867,7 @@
                         "name":  "source_show_all",
                         "value":  "Show all"
                     },
-                    {
-                        "name":  "source_filter_changed",
-                        "value":  "Source: %s"
-                    },
+                    
                     {
                         "name":  "source_toast_all",
                         "value":  "All songs"
@@ -1092,10 +1032,7 @@
                         "name":  "folder_not_selected",
                         "value":  "Not selected"
                     },
-                    {
-                        "name":  "sync_now",
-                        "value":  "Sync now"
-                    },
+                    
                     {
                         "name":  "syncing",
                         "value":  "Syncing…"
@@ -1148,10 +1085,7 @@
                        "name":  "sync_this_folder",
                        "value":  "Sync this folder"
                    },
-                   {
-                       "name":  "folder_already_added",
-                       "value":  "This folder is already in the sync list"
-                   },
+                   
                    {
                        "name":  "folder_overlap",
                        "value":  "This folder overlaps an existing folder"
@@ -1264,10 +1198,7 @@
                        "name":  "storage",
                        "value":  "Storage"
                    },
-                   {
-                       "name":  "close_blocked_list",
-                       "value":  "Close blocked songs"
-                   },
+                   
                    {
                        "name":  "blocked_empty",
                        "value":  "No blocked songs"
@@ -1356,14 +1287,8 @@
                        "name":  "account_login",
                        "value":  "Sign in with HUAWEI ID"
                    },
-                   {
-                       "name":  "account_login_hint",
-                       "value":  "Sign in with your HUAWEI ID to keep your profile"
-                   },
-                   {
-                       "name":  "account_logged_in_hint",
-                       "value":  "Signed in to HUAWEI ID · Tap to manage"
-                   },
+                   
+                   
                    {
                        "name":  "account_default_name",
                        "value":  "HUAWEI ID user"
@@ -1488,18 +1413,12 @@
                         "name":  "cloud_sync_incomplete",
                         "value":  "Sync incomplete; try again later"
                     },
-                    {
-                        "name":  "cloud_sync_failed",
-                       "value":  "Sync failed: %s"
-                   },
+                    
                    {
                        "name":  "cloud_sync_disabled",
                         "value":  "Cloud sync is off. Enable app sync in Settings > Cloud, or try turning it off and on again."
                    },
-                    {
-                        "name":  "cloud_sync_summary",
-                        "value":  "%s items, %s synced"
-                    },
+                    
                     {
                         "name":  "cloud_audio_title",
                         "value":  "Cloud management"
@@ -1599,6 +1518,38 @@
                     {
                         "name":  "cloud_audio_empty",
                         "value":  "No songs to manage"
+                    },
+                    {
+                        "name":  "cloud_transfer_notification_title",
+                        "value":  "Cloud file transfer"
+                    },
+                    {
+                        "name":  "cloud_transfer_uploading",
+                        "value":  "Uploading %d song(s) in background"
+                    },
+                    {
+                        "name":  "cloud_transfer_downloading",
+                        "value":  "Downloading %d song(s) in background"
+                    },
+                    {
+                        "name":  "cloud_transfer_progress",
+                        "value":  "%d/%d complete"
+                    },
+                    {
+                        "name":  "cloud_transfer_done",
+                        "value":  "Cloud file transfer complete"
+                    },
+                    {
+                        "name":  "cloud_transfer_failed",
+                        "value":  "Cloud file transfer failed"
+                    },
+                    {
+                        "name":  "cloud_audio_cloud_full",
+                        "value":  "Cloud storage is full. Upload did not complete. Clear cloud audio and try again."
+                    },
+                    {
+                        "name":  "cloud_transfer_no_space",
+                        "value":  "Cloud storage is full. Transfer did not complete."
                     }
                 ]
 }

@@ -34,11 +34,22 @@ export struct CloudAudioSheet {
   @State private loading: boolean = true;
   @State private busy: boolean = false;
   @State private listWidth: number = 0;
+  @StorageProp('cloudAudioCount') @Watch('onCloudAudioUsageChanged') private cloudAudioCountMirror: number = 0;
+  @StorageProp('cloudAudioBytes') @Watch('onCloudAudioUsageChanged') private cloudAudioBytesMirror: number = 0;
+  @StorageProp('coverVersion') @Watch('onCloudAudioUsageChanged') private coverVersionMirror: number = 0;
   private entrySource: ArrayDataSource<CloudAudioEntry> = new ArrayDataSource<CloudAudioEntry>();
+  private usageRefreshTimer: number = -1;
 
   aboutToAppear(): void {
     this.refresh(true).catch(() => {
     });
+  }
+
+  aboutToDisappear(): void {
+    if (this.usageRefreshTimer >= 0) {
+      clearTimeout(this.usageRefreshTimer);
+      this.usageRefreshTimer = -1;
+    }
   }
 
   private columnCount(): number {
@@ -63,17 +74,52 @@ export struct CloudAudioSheet {
     return template;
   }
 
-  private async refresh(syncFirst: boolean = false): Promise<void> {
-    this.loading = true;
+  private async refresh(syncFirst: boolean = false, silent: boolean = false): Promise<void> {
+    if (!silent) {
+      this.loading = true;
+    }
     try {
       if (syncFirst) {
-        await this.vm.pullCloudAudioFromCloud();
+        await this.vm.cloudLibrary.pullCloudAudioFromCloud();
       }
-      this.entries = await this.vm.getCloudAudioEntries();
+      this.entries = await this.vm.cloudAudio.getCloudAudioEntries();
       this.entrySource.setItems(this.entries);
-      this.usage = await this.vm.getCloudAudioUsage();
+      this.usage = await this.vm.cloudAudio.getCloudAudioUsage();
+      this.pruneSelection();
     } finally {
-      this.loading = false;
+      if (!silent) {
+        this.loading = false;
+      }
+    }
+  }
+
+  /** 云端音频行变化（同步/他端上传清理）时节流静默刷新，避免打断当前操作。 */
+  private onCloudAudioUsageChanged(): void {
+    if (this.usageRefreshTimer >= 0) {
+      return;
+    }
+    this.usageRefreshTimer = setTimeout(() => {
+      this.usageRefreshTimer = -1;
+      if (this.loading || this.busy) {
+        return;
+      }
+      this.refresh(false, true).catch(() => {
+      });
+    }, 300);
+  }
+
+  /** 刷新后丢弃已不存在的勾选项，避免后续批量操作引用过期条目。 */
+  private pruneSelection(): void {
+    if (this.selectedIds.length === 0) {
+      return;
+    }
+    const existing: Set<string> = new Set<string>();
+    for (const entry of this.entries) {
+      existing.add(entry.songId);
+    }
+    const next: string[] = this.selectedIds.filter((id: string) => existing.has(id));
+    if (next.length !== this.selectedIds.length) {
+      this.selectedIds = next;
     }
   }
 
@@ -96,7 +142,7 @@ export struct CloudAudioSheet {
         path: entry.coverPath,
         dimension: Theme.ROW_COVER,
         radius: Theme.ROW_COVER / 2,
-        version: this.vm.coverVersion
+        version: this.coverVersionMirror
       })
 
       if (this.isTransferring(entry)) {
@@ -185,7 +231,7 @@ export struct CloudAudioSheet {
     }
     this.busy = true;
     try {
-      const result: CloudAudioActionResult = await this.vm.uploadSongsToCloud(ids);
+      const result: CloudAudioActionResult = await this.vm.cloudAudio.uploadSongsToCloud(ids);
       if (result === CloudAudioActionResult.SUCCESS) {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_upload_done'), TOAST_DEFAULT_MS);
         this.selectedIds = [];
@@ -199,6 +245,8 @@ export struct CloudAudioSheet {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_not_logged_in'), TOAST_ERROR_MS);
       } else if (result === CloudAudioActionResult.BUSY) {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_busy'), TOAST_ERROR_MS);
+      } else if (result === CloudAudioActionResult.CLOUD_STORAGE_FULL) {
+        showAppToast(this.getUIContext(), I18n.t('cloud_audio_cloud_full'), TOAST_ERROR_MS);
       } else {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_upload_failed'), TOAST_ERROR_MS);
       }
@@ -214,7 +262,7 @@ export struct CloudAudioSheet {
     }
     this.busy = true;
     try {
-      const result: CloudAudioActionResult = await this.vm.downloadCloudAudioForSongs(ids);
+      const result: CloudAudioActionResult = await this.vm.cloudAudio.downloadCloudAudioForSongs(ids);
       if (result === CloudAudioActionResult.SUCCESS) {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_download_done'), TOAST_DEFAULT_MS);
         await this.refresh();
@@ -263,7 +311,7 @@ export struct CloudAudioSheet {
   private async performRemoveSelected(ids: string[]): Promise<void> {
     this.busy = true;
     try {
-      const ok: boolean = await this.vm.removeCloudAudioForSongs(ids);
+      const ok: boolean = await this.vm.cloudAudio.removeCloudAudioForSongs(ids);
       if (ok) {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_remove_done'), TOAST_DEFAULT_MS);
         this.selectedIds = [];

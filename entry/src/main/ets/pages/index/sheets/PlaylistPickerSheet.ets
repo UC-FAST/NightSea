@@ -14,10 +14,17 @@ export struct PlaylistPickerSheet {
   @Prop selectedCount: number = 0;
   @Prop showBack: boolean = false;
   @Prop languageVersion: number = 0;
+  /** 歌单结构/改名版本：云端或本机变化时重建行文本与计数。 */
+  @StorageProp('playlistVersion') @Watch('onPlaylistVersionChanged') private playlistVersionMirror: number = 0;
+  @State private playlistDataVersion: number = 0;
   onBack: () => void = () => {};
   onClose: () => void = () => {};
   onNewPlaylist: () => void = () => {};
   onPick: (playlistId: string) => void = () => {};
+
+  private onPlaylistVersionChanged(): void {
+    this.playlistDataVersion++;
+  }
 
   build() {
     Column() {
@@ -69,7 +76,9 @@ export struct PlaylistPickerSheet {
               this.onPick(playlist.id);
             })
           }
-        }, (playlist: Playlist) => `${playlist.id}-${playlist.songIds.length}-${this.languageVersion}`)
+        }, (playlist: Playlist) =>
+          `${playlist.id}-${playlist.name}-${playlist.songIds.length}-` +
+            `${this.languageVersion}-${this.playlistDataVersion}`)
       }
       .width('100%')
       .layoutWeight(1)

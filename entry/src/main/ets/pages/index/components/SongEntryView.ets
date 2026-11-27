@@ -1,0 +1,92 @@
+import { SongRow } from '../../../components/SongRow';
+import { SongCard } from '../../../components/SongCard';
+
+/** 曲库行/卡片统一入口：列表布局复用 SongRow，网格布局复用 SongCard。 */
+@Component
+export struct SongEntryView {
+  @Prop title: string = '';
+  @Prop artist: string = '';
+  @Prop album: string = '';
+  @Prop coverPath: string = '';
+  @Prop coverVersion: number = 0;
+  @Prop coverSize: number = 160;
+  @Prop grid: boolean = false;
+  @Prop selectable: boolean = false;
+  @Prop selected: boolean = false;
+  @Prop isCurrent: boolean = false;
+  @Prop highlighted: boolean = false;
+  @Prop isFavorite: boolean = false;
+  @Prop showActions: boolean = true;
+  @Prop cloudState: number = 0;
+  @Prop downloading: boolean = false;
+
+  onTap: () => void = () => {
+  };
+  onLongPress: () => void = () => {
+  };
+  onFavorite: () => void = () => {
+  };
+  onMore: () => void = () => {
+  };
+
+  build() {
+    if (this.grid) {
+      SongCard({
+        title: this.title,
+        artist: this.artist,
+        album: this.album,
+        coverPath: this.coverPath,
+        coverVersion: this.coverVersion,
+        coverSize: this.coverSize,
+        isCurrent: this.isCurrent,
+        highlighted: this.highlighted,
+        selectable: this.selectable,
+        selected: this.selected,
+        isFavorite: this.isFavorite,
+        showActions: this.showActions,
+        cloudState: this.cloudState,
+        downloading: this.downloading,
+        onTap: () => {
+          this.onTap();
+        },
+        onLongPress: () => {
+          this.onLongPress();
+        },
+        onFavorite: () => {
+          this.onFavorite();
+        },
+        onMore: () => {
+          this.onMore();
+        }
+      })
+    } else {
+      SongRow({
+        title: this.title,
+        artist: this.artist,
+        album: this.album,
+        coverPath: this.coverPath,
+        coverVersion: this.coverVersion,
+        isCurrent: this.isCurrent,
+        highlighted: this.highlighted,
+        selectable: this.selectable,
+        selected: this.selected,
+        isFavorite: this.isFavorite,
+        showActions: this.showActions,
+        cloudState: this.cloudState,
+        downloading: this.downloading,
+        onTap: () => {
+          this.onTap();
+        },
+        onLongPress: () => {
+          this.onLongPress();
+        },
+        onFavorite: () => {
+          this.onFavorite();
+        },
+        onMore: () => {
+          this.onMore();
+        }
+      })
+    }
+  }
+}

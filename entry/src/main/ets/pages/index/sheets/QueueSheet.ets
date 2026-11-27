@@ -18,6 +18,8 @@ export struct QueueSheet {
   @ObjectLink vm: PlayerViewModel;
   /** 队列版本：变化时从 VM 重新同步数据源，避免 @Prop 拷贝整个歌曲数组。 */
   @Prop @Watch('onQueueVersionChanged') queueVersion: number = 0;
+  @Prop @Watch('onQueueVersionChanged') libraryVersion: number = 0;
+  @Prop @Watch('onQueueVersionChanged') blockedVersion: number = 0;
   @Prop currentSongId: string = '';
   @Prop coverVersion: number = 0;
   @Prop listHeight: number = 200;

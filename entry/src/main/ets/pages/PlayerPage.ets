@@ -88,6 +88,8 @@ struct PlayerView {
   /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
   @Prop compactScreen: boolean = false;
   @StorageProp('languageVersion') private languageVersion: number = 0;
+  /** 收藏歌单版本：播放页收藏切换后心形立即重建。 */
+  @StorageProp('playlistVersion') private playlistVersionMirror: number = 0;
   onOpenLyrics: () => void = () => {
   };
   onCoverFrame: (frame: CoverFrame) => void = () => {
@@ -199,6 +201,9 @@ struct PlayerView {
   }
 
   private isFavorite(): boolean {
+    if (this.playlistVersionMirror < 0) {
+      return false;
+    }
     const song: Song | undefined = this.vm.currentSong();
     return song !== undefined && this.vm.isFavorite(song.id);
   }

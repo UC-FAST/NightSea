@@ -20,6 +20,8 @@ export struct MiniPlayer {
   @Prop artist: string = '';
   @Prop cover: string = '';
   @Prop miniCoverHidden: boolean = false;
+  /** 封面版本：云端/联网封面落盘后驱动迷你封面重建。 */
+  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
   onOpenPlayer: () => void = () => {};
   onOpenQueue: () => void = () => {};
   onCoverArea: (x: number, y: number, size: number) => void = () => {};
@@ -38,7 +40,7 @@ export struct MiniPlayer {
             radius: Theme.MINI_COVER_RADIUS,
             showBorder: false,
             contentScale: 1.08,
-            version: this.vm.coverVersion,
+            version: this.coverVersionMirror,
             clearOnPathChange: true,
             fadeOnPathChange: true
           })

@@ -6,14 +6,15 @@ import { Logger } from '../common/Logger';
 const BACKGROUND_REQUEST_CODE: number = 1001;
 
 /**
- * 统一管理音频播放与导入的后台连续任务。
- * 音频优先使用 AUDIO_PLAYBACK；只有导入时使用 DATA_TRANSFER。
+ * 统一管理音频播放、导入和云文件传输的后台连续任务。
+ * 音频优先使用 AUDIO_PLAYBACK；未播放音频时导入/同步/云传输使用 DATA_TRANSFER。
  */
 class BackgroundTaskCoordinator {
   private context: common.UIAbilityContext | undefined = undefined;
   private audioActive: boolean = false;
   private importActive: boolean = false;
   private syncActive: boolean = false;
+  private cloudTransferActive: boolean = false;
   private activeMode: backgroundTaskManager.BackgroundMode | undefined = undefined;
   private queue: Promise<void> = Promise.resolve();
 
@@ -36,6 +37,11 @@ class BackgroundTaskCoordinator {
     return this.requestSync();
   }
 
+  setCloudTransferActive(active: boolean): Promise<void> {
+    this.cloudTransferActive = active;
+    return this.requestSync();
+  }
+
   private requestSync(): Promise<void> {
     this.queue = this.queue.then(() => this.apply()).catch((err: BusinessError) => {
       Logger.warn('Background', `task sync failed: ${err.message}`);
@@ -50,7 +56,8 @@ class BackgroundTaskCoordinator {
     }
     const desired: backgroundTaskManager.BackgroundMode | undefined = this.audioActive
       ? backgroundTaskManager.BackgroundMode.AUDIO_PLAYBACK
-      : ((this.importActive || this.syncActive) ? backgroundTaskManager.BackgroundMode.DATA_TRANSFER : undefined);
+      : ((this.importActive || this.syncActive || this.cloudTransferActive)
+        ? backgroundTaskManager.BackgroundMode.DATA_TRANSFER : undefined);
     if (desired === this.activeMode) {
       return;
     }

@@ -93,7 +93,7 @@ export struct Icon {
       return $r('sys.symbol.icloud');
     }
     if (this.name === 'cloud-sync') {
-      return $r('sys.symbol.icloud_badge_arrow_2_circlepath_fill');
+      return $r('sys.symbol.icloud_badge_arrow_2_circlepath');
     }
     if (this.name === 'cloud-uploading') {
       return $r('sys.symbol.arrow_up_icloud_fill');

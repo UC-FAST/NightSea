@@ -3,6 +3,7 @@ import { Theme } from '../../common/Theme';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
 import { Song, SongSortMode } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
+import { PlaylistPickerController } from '../../pages/index/PlaylistPickerController';
 import { filterSongs, groupSongs } from '../../pages/index/LibraryData';
 import { LibraryView } from '../../pages/index/LibraryTypes';
 import { ListSurface } from '../ListSurface';
@@ -26,19 +27,22 @@ class NightSeaPickerRow {
 @Component
 export struct PlaylistSongEditor {
   @ObjectLink vm: PlayerViewModel;
-  @Link @Watch('onSearchChanged') searchText: string;
+  @ObjectLink @Watch('syncSelectionSets') picker: PlaylistPickerController;
   @Link refreshing: boolean;
   /** 曲库/屏蔽/排序/语言版本组合：变化时重建分组行。 */
   @Prop @Watch('onDataVersionChanged') dataVersion: string = '';
-  @Link activeLetter: string;
+
   @Prop summary: string = '';
   @Prop languageVersion: number = 0;
   @Prop @Watch('syncSelectionSets') existingIds: string[] = [];
-  @Link @Watch('syncSelectionSets') selectedIds: string[];
-  @Link @Watch('syncSelectionSets') removedIds: string[];
+
+
   onToggleSong: (songId: string) => void = () => {};
   onIndexTouch: (event: TouchEvent) => void = () => {};
-  onClearSearch: () => void = () => {};
+  /** 选择/行内容版本：普通 Set/rows 变化后驱动 LazyForEach 行与空态重建。 */
+  @State private uiVersion: number = 0;
+  /** 封面版本：云端/联网封面落盘后驱动选歌行封面重建。 */
+  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
   /** 索引拖动期间忽略列表滚动回写，避免 activeLetter 反复更新。 */
   private indexTouching: boolean = false;
   private appliedQuery: string = '';
@@ -77,7 +81,7 @@ export struct PlaylistSongEditor {
     }
     this.searchTimer = setTimeout(() => {
       this.searchTimer = -1;
-      const next: string = this.searchText.trim();
+      const next: string = this.picker.pickerSearch.trim();
       if (next !== this.appliedQuery) {
         this.appliedQuery = next;
         this.rebuildRows();
@@ -87,16 +91,39 @@ export struct PlaylistSongEditor {
 
   syncSelectionSets(): void {
     this.existingSet = new Set<string>(this.existingIds);
-    this.selectedSet = new Set<string>(this.selectedIds);
-    this.removedSet = new Set<string>(this.removedIds);
+    this.selectedSet = new Set<string>(this.picker.pickerSelectedIds);
+    this.removedSet = new Set<string>(this.picker.pickerRemovedIds);
+    this.uiVersion++;
   }
 
   /** 歌单内歌曲默认勾选，取消勾选即待移出；歌单外歌曲按本次勾选显示。 */
   private isChecked(id: string): boolean {
+    if (this.uiVersion < 0) {
+      return false;
+    }
     if (this.existingSet.has(id)) {
       return !this.removedSet.has(id);
     }
     return this.selectedSet.has(id);
+  }
+
+  private rowsEmptyForUi(): boolean {
+    return this.uiVersion >= 0 && this.rows.length === 0;
+  }
+
+  private toggleRow(songId: string): void {
+    this.onToggleSong(songId);
+    this.syncSelectionSets();
+  }
+
+  private clearSearch(): void {
+    if (this.searchTimer >= 0) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = -1;
+    }
+    this.picker.pickerSearch = '';
+    this.appliedQuery = '';
+    this.rebuildRows();
   }
 
   private rebuildRows(): void {
@@ -142,12 +169,13 @@ export struct PlaylistSongEditor {
     this.rowLetters = rowLetters;
     this.rowSource.setItems(rows);
     if (this.letters.length === 0) {
-      if (this.activeLetter.length > 0) {
-        this.activeLetter = '';
+      if (this.picker.pickerActiveLetter.length > 0) {
+        this.picker.pickerActiveLetter = '';
       }
-    } else if (this.activeLetter.length === 0 || this.letters.indexOf(this.activeLetter) < 0) {
-      this.activeLetter = this.letters[0];
+    } else if (this.picker.pickerActiveLetter.length === 0 || this.letters.indexOf(this.picker.pickerActiveLetter) < 0) {
+      this.picker.pickerActiveLetter = this.letters[0];
     }
+    this.uiVersion++;
   }
 
   private jumpToLetter(letter: string): void {
@@ -155,7 +183,7 @@ export struct PlaylistSongEditor {
     if (target === undefined) {
       return;
     }
-    this.activeLetter = letter;
+    this.picker.pickerActiveLetter = letter;
     this.scrollToRow(target);
   }
 
@@ -185,7 +213,7 @@ export struct PlaylistSongEditor {
   build() {
     Column() {
       Row() {
-        Search({ value: this.searchText, placeholder: $r('app.string.search_placeholder') })
+        Search({ value: this.picker.pickerSearch, placeholder: $r('app.string.search_placeholder') })
           .layoutWeight(1)
           .height(HEADER_CONTROL_SIZE)
           .backgroundColor(Theme.WHITE_06)
@@ -203,7 +231,8 @@ export struct PlaylistSongEditor {
             icon: { size: SEARCH_CLEAR_ICON_SIZE, color: Theme.TEXT_2 }
           })
           .onChange((value: string) => {
-            this.searchText = value;
+            this.picker.pickerSearch = value;
+            this.onSearchChanged();
           })
       }
       .width('100%')
@@ -234,13 +263,13 @@ export struct PlaylistSongEditor {
             }
             if (start >= 0 && start < this.rowLetters.length) {
               const letter: string = this.rowLetters[start];
-              if (letter.length > 0 && letter !== this.activeLetter) {
-                this.activeLetter = letter;
+              if (letter.length > 0 && letter !== this.picker.pickerActiveLetter) {
+                this.picker.pickerActiveLetter = letter;
               }
             }
           }
         }) {
-          if (this.rows.length === 0) {
+          if (this.rowsEmptyForUi()) {
             ListItem() {
               EmptyStateView({
                 iconName: 'search',
@@ -250,7 +279,7 @@ export struct PlaylistSongEditor {
                 fill: false,
                 topPadding: 48,
                 onAction: () => {
-                  this.onClearSearch();
+                  this.clearSearch();
                 }
               })
             }
@@ -265,12 +294,12 @@ export struct PlaylistSongEditor {
                     artist: row.song.artist,
                     album: row.song.album,
                     coverPath: row.song.coverPath,
-                    coverVersion: this.vm.coverVersion,
+                    coverVersion: this.coverVersionMirror,
                     selectable: true,
                     selected: this.isChecked(row.song.id),
                     showActions: false,
                     onTap: () => {
-                      this.onToggleSong(row.song.id);
+                      this.toggleRow(row.song.id);
                     }
                   })
                 }
@@ -279,10 +308,10 @@ export struct PlaylistSongEditor {
           }
         }
 
-        if (this.letters.length > 0 && this.searchText.trim().length === 0) {
+        if (this.letters.length > 0 && this.picker.pickerSearch.trim().length === 0) {
           AlphabetIndexBar({
             letters: this.letters,
-            selectedLetter: this.activeLetter,
+            selectedLetter: this.picker.pickerActiveLetter,
             onSelect: (letter: string) => {
               this.jumpToLetter(letter);
             },

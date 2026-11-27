@@ -82,10 +82,12 @@ export class CoverService {
 
   /** 最近一次 fetchCover 是否被网易云限流，供批量任务决定是否退避。 */
   private rateLimited: boolean = false;
-  /** 专辑兜底结果缓存：key 为归一化专辑名，同一张专辑的歌曲共用一次下载。 */
+  /** 专辑兜底结果缓存：key 为归一化专辑名#歌手，同一张专辑的歌曲共用一次下载。 */
   private albumCovers: Map<string, ArrayBuffer> = new Map<string, ArrayBuffer>();
   /** 已确认找不到封面的专辑，避免同一张专辑的每首歌都重新搜索。 */
   private albumMisses: Set<string> = new Set<string>();
+  /** 相册级负向缓存：所有来源都未找到，同专辑后续歌曲直接跳过逐首联网。 */
+  private albumAllMisses: Set<string> = new Set<string>();
 
   private neteaseNextAt: number = 0;
   private qqNextAt: number = 0;
@@ -95,6 +97,21 @@ export class CoverService {
 
   wasRateLimited(): boolean {
     return this.rateLimited;
+  }
+
+  private collectionCacheKey(collection: string, artist: string): string {
+    const albumKey: string = normalizeAlbumName(collection);
+    if (albumKey.length < 2) {
+      return '';
+    }
+    return `${albumKey}#${artist.trim().toLowerCase()}`;
+  }
+
+  /** 清空相册级内存缓存；清缓存/退出时调用，避免负向缓存跳过重新拉取。 */
+  clearMemoryCaches(): void {
+    this.albumCovers.clear();
+    this.albumMisses.clear();
+    this.albumAllMisses.clear();
   }
 
   /**
@@ -108,25 +125,49 @@ export class CoverService {
       return undefined;
     }
     const durationSec: number = Math.floor(durationMs / 1000);
+    const cacheKey: string = collection.trim().length > 0 ? this.collectionCacheKey(collection, artist) : '';
+    if (cacheKey.length > 0) {
+      const cached: ArrayBuffer | undefined = this.albumCovers.get(cacheKey);
+      if (cached !== undefined) {
+        Logger.info('Cover', `album cache hit: ${collection}`);
+        return new CoverResult(cached, 'album');
+      }
+      if (this.albumAllMisses.has(cacheKey)) {
+        Logger.info('Cover', `album skipped: ${collection}`);
+        return undefined;
+      }
+    }
 
     const netease: ArrayBuffer | undefined = await this.fetchNeteaseCover(title, artist, durationSec, collection);
     if (netease !== undefined) {
+      if (cacheKey.length > 0) {
+        this.albumCovers.set(cacheKey, netease);
+      }
       Logger.info('Cover', 'source: netease');
       return new CoverResult(netease, 'netease');
     }
 
     const qq: ArrayBuffer | undefined = await this.fetchQqCover(title, artist, durationSec);
     if (qq !== undefined) {
+      if (cacheKey.length > 0) {
+        this.albumCovers.set(cacheKey, qq);
+      }
       Logger.info('Cover', 'source: qq');
       return new CoverResult(qq, 'qq');
     }
 
     const itunes: ArrayBuffer | undefined = await this.fetchItunesCover(title, artist, durationSec);
     if (itunes !== undefined) {
+      if (cacheKey.length > 0) {
+        this.albumCovers.set(cacheKey, itunes);
+      }
       Logger.info('Cover', 'source: itunes');
       return new CoverResult(itunes, 'itunes');
     }
 
+    if (cacheKey.length > 0) {
+      this.albumAllMisses.add(cacheKey);
+    }
     Logger.info('Cover', 'all sources miss');
     return undefined;
   }
@@ -214,11 +255,10 @@ export class CoverService {
   /** 网易云专辑名兜底：按专辑名搜索并匹配同名专辑，同一张专辑只下载一次。 */
   private async fetchCollectionCover(collection: string,
     artist: string): Promise<ArrayBuffer | undefined> {
-    const albumKey: string = normalizeAlbumName(collection);
-    if (albumKey.length < 2) {
+    const key: string = this.collectionCacheKey(collection, artist);
+    if (key.length === 0) {
       return undefined;
     }
-    const key: string = `${albumKey}#${artist.trim().toLowerCase()}`;
     const cached: ArrayBuffer | undefined = this.albumCovers.get(key);
     if (cached !== undefined) {
       return cached;

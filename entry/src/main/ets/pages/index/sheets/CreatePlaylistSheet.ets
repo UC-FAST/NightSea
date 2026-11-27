@@ -1,5 +1,6 @@
 import { Theme } from '../../../common/Theme';
 import { SheetHeader } from '../../../components/SheetHeader';
+import { PlaylistPickerController } from '../PlaylistPickerController';
 import {
   SHEET_BOTTOM_PADDING, SHEET_BUTTON_GAP, SHEET_BUTTON_HEIGHT, SHEET_FIELD_SIDE_PADDING, SHEET_FORM_TOP_GAP,
   SHEET_INPUT_HEIGHT, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
@@ -7,7 +8,7 @@ import {
 
 @Component
 export struct CreatePlaylistSheet {
-  @Link name: string;
+  @ObjectLink picker: PlaylistPickerController;
   @Prop renaming: boolean = false;
   @Prop subtitle: string = '';
   @Prop keyboardHeight: number = 0;
@@ -23,7 +24,7 @@ export struct CreatePlaylistSheet {
         bottomGap: 0
       })
 
-      TextInput({ text: this.name, placeholder: $r('app.string.playlist_name') })
+      TextInput({ text: this.picker.createName, placeholder: $r('app.string.playlist_name') })
         .height(SHEET_INPUT_HEIGHT)
         .margin({ top: SHEET_FORM_TOP_GAP })
         .padding({ left: SHEET_FIELD_SIDE_PADDING, right: SHEET_FIELD_SIDE_PADDING })
@@ -38,7 +39,7 @@ export struct CreatePlaylistSheet {
         .defaultFocus(true)
         .enterKeyType(EnterKeyType.Done)
         .onChange((value: string) => {
-          this.name = value;
+          this.picker.createName = value;
         })
         .onSubmit(() => {
           this.onConfirm();

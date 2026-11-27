@@ -50,6 +50,7 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate('languageVersion', 0);
     AppStorage.setOrCreate('blockedVersion', 0);
     AppStorage.setOrCreate('libraryVersion', 0);
+    AppStorage.setOrCreate('playlistVersion', 0);
     this.lastLanguage = i18n.System.getSystemLanguage();
     this.applyForcedDarkMode();
     this.registerCardCommands();
@@ -148,7 +149,7 @@ export default class EntryAbility extends UIAbility {
     try {
       const vm: PlayerViewModel = PlayerViewModel.getInstance();
       vm.init(this.context);
-      vm.enqueueExternalImport(uris);
+      vm.importer.enqueueExternalImport(uris);
       hilog.info(DOMAIN, 'NightSea', 'external audio import queued: %{public}d', uris.length);
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'external audio import failed: %{public}s',
@@ -370,8 +371,8 @@ export default class EntryAbility extends UIAbility {
   onForeground(): void {
     // 从后台回来时先修复可能卡住的导入状态，再补齐播控中心与实况窗状态。
     const vm: PlayerViewModel = PlayerViewModel.getInstance();
-    vm.recoverStaleImportState();
-    vm.drainExternalImports();
+    vm.importer.recoverStaleImportState();
+    vm.importer.drainExternalImports();
     vm.onForeground();
   }
 
