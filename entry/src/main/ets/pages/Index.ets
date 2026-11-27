@@ -2798,7 +2798,6 @@ struct Index {
             picker: this.picker,
             refreshing: this.listRefreshing,
             dataVersion: this.picker.pickerDataVersion(),
-            summary: this.picker.pickerSummary(),
             languageVersion: this.languageVersion,
             existingIds: this.picker.pickerExistingIds,
             onToggleSong: (songId: string) => {

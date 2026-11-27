@@ -93,7 +93,6 @@ export const SHEET_FORM_TOP_GAP: number = 16;
 export const SHEET_FIELD_SIDE_PADDING: number = 14;
 export const SHEET_BUTTON_GAP: number = 12;
 export const PICKER_CONTENT_END_OFFSET: number = 24;
-export const PICKER_SECTION_VERTICAL_MARGIN: number = 4;
 /** 管理栏操作间距与内边距。 */
 export const MANAGE_ACTION_GAP: number = 4;
 export const MANAGE_ACTION_PADDING: number = 6;

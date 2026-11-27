@@ -574,10 +574,6 @@
                        "value":  "“Favorites” can\u0027t be deleted"
                    },
                    {
-                       "name":  "pending_remove",
-                       "value":  "%d to remove"
-                   },
-                   {
                        "name":  "applied_added",
                        "value":  "%d added"
                    },

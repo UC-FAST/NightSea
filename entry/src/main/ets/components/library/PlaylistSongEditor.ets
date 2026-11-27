@@ -11,7 +11,7 @@ import { SongRow } from '../SongRow';
 import { EmptyStateView } from '../EmptyStateView';
 import { AlphabetIndexBar } from './AlphabetIndexBar';
 import {
-  HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, PICKER_CONTENT_END_OFFSET, PICKER_SECTION_VERTICAL_MARGIN,
+  HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, PICKER_CONTENT_END_OFFSET,
   SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SHEET_SECTION_GAP
 } from '../../pages/index/LibraryConstants';
 
@@ -32,7 +32,6 @@ export struct PlaylistSongEditor {
   /** 曲库/屏蔽/排序/语言版本组合：变化时重建分组行。 */
   @Prop @Watch('onDataVersionChanged') dataVersion: string = '';
 
-  @Prop summary: string = '';
   @Prop languageVersion: number = 0;
   @Prop @Watch('syncSelectionSets') existingIds: string[] = [];
 
@@ -238,17 +237,6 @@ export struct PlaylistSongEditor {
       .width('100%')
       .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
       .margin({ top: SHEET_SECTION_GAP })
-
-      if (this.summary.length > 0) {
-        Text(this.summary)
-          .fontSize(Theme.F_AUX)
-          .fontColor(Theme.TEXT_3)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-          .margin({ top: PICKER_SECTION_VERTICAL_MARGIN, bottom: PICKER_SECTION_VERTICAL_MARGIN })
-      }
 
       Stack({ alignContent: Alignment.TopEnd }) {
         ListSurface({

@@ -170,6 +170,7 @@ export struct QueueSheet {
       }
     }
     .width('100%')
+    .backgroundColor(Theme.BG_ELEV)
     .padding({ left: SHEET_SIDE_PADDING, right: SHEET_SIDE_PADDING, top: SHEET_TOP_PADDING, bottom: 0 })
   }
 }

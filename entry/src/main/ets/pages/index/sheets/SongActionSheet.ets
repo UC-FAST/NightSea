@@ -251,6 +251,7 @@ export struct SongActionSheet {
       }
     }
     .width('100%')
+    .backgroundColor(Theme.BG_ELEV)
     .padding({
       left: SHEET_CONTENT_PADDING,
       right: SHEET_CONTENT_PADDING,

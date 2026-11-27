@@ -578,10 +578,6 @@
                        "value":  "「我的收藏」不能删除"
                    },
                    {
-                       "name":  "pending_remove",
-                       "value":  "待移出 %d 首"
-                   },
-                   {
                        "name":  "applied_added",
                        "value":  "添加 %d 首"
                    },

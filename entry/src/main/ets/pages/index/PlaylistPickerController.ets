@@ -195,11 +195,6 @@ export class PlaylistPickerController {
     }
   }
 
-  pickerSummary(): string {
-    const removing: number = this.pickerRemovedIds.length;
-    return removing > 0 ? I18n.t('pending_remove', removing) : '';
-  }
-
   openSongPicker(): void {
     if (this.selection.manageMode) {
       this.host.exitManage();

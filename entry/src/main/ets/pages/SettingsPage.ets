@@ -169,8 +169,8 @@ export struct SettingsPage {
       Math.min(CLOUD_AUDIO_SHEET_HEIGHT, this.layoutHeightVp() - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
   }
 
-  private cloudAudioListHeight(): number {
-    return Math.max(0, this.cloudAudioSheetHeight() - 190);
+  private cloudAudioContentWidth(): number {
+    return Math.max(0, this.layoutWidthVp() - SHEET_SIDE_PADDING * 2);
   }
 
   /** 屏蔽名单当前歌曲；读取屏蔽版本镜像建立 UI 依赖，全部恢复/单曲恢复后立即刷新。 */
@@ -689,6 +689,58 @@ export struct SettingsPage {
     Column() {
       this.SettingsHeader()
       this.SettingsList()
+
+      Row()
+        .width(1)
+        .height(1)
+        .hitTestBehavior(HitTestMode.None)
+        .bindSheet($$this.showCloudAudioSheet, this.CloudAudioManagerSheet(), {
+          preferType: SheetType.BOTTOM,
+          showClose: false,
+          dragBar: false,
+          width: '100%',
+          height: this.cloudAudioSheetHeight(),
+          backgroundColor: Theme.BG_ELEV,
+          onDisappear: () => {
+            this.showCloudAudioSheet = false;
+            this.onCloudAudioChanged();
+          }
+        })
+
+      Row()
+        .width(1)
+        .height(1)
+        .hitTestBehavior(HitTestMode.None)
+        .bindSheet($$this.showBlockSheet, this.BlockSheet(), {
+          preferType: SheetType.BOTTOM,
+          enableOutsideInteractive: false,
+          width: this.sheetWidth(),
+          height: this.blockSheetHeight(),
+          dragBar: false,
+          showClose: false,
+          backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
+          systemMaterial: Immersive.sheet(),
+          onDisappear: () => {
+            this.showBlockSheet = false;
+          }
+        })
+
+      Row()
+        .width(1)
+        .height(1)
+        .hitTestBehavior(HitTestMode.None)
+        .bindSheet($$this.showFolderSheet, this.FolderSheet(), {
+          preferType: SheetType.BOTTOM,
+          enableOutsideInteractive: false,
+          width: this.sheetWidth(),
+          height: this.folderSheetHeight(),
+          dragBar: false,
+          showClose: false,
+          backgroundColor: Theme.BG_ELEV,
+          onDisappear: () => {
+            this.showFolderSheet = false;
+          }
+        })
     }
     .width('100%')
     .height('100%')
@@ -982,17 +1034,6 @@ export struct SettingsPage {
           .onClick(() => {
             this.showCloudAudioSheet = true;
           })
-          .bindSheet($$this.showCloudAudioSheet, this.CloudAudioManagerSheet(), {
-            preferType: SheetType.BOTTOM,
-            showClose: false,
-            dragBar: false,
-            height: this.cloudAudioSheetHeight(),
-            backgroundColor: Theme.BG_ELEV,
-            onDisappear: () => {
-              this.showCloudAudioSheet = false;
-              this.onCloudAudioChanged();
-            }
-          })
         }
       }
       .width('100%')
@@ -1066,19 +1107,6 @@ export struct SettingsPage {
         .onClick(() => {
           this.showBlockSheet = true;
         })
-        .bindSheet($$this.showBlockSheet, this.BlockSheet(), {
-          preferType: SheetType.BOTTOM,
-          enableOutsideInteractive: false,
-          width: this.sheetWidth(),
-          height: this.blockSheetHeight(),
-          dragBar: false,
-          showClose: false,
-          backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
-          systemMaterial: Immersive.sheet(),
-          onDisappear: () => {
-            this.showBlockSheet = false;
-          }
-        })
       }
     }
     .width('100%')
@@ -1120,19 +1148,6 @@ export struct SettingsPage {
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
         .onClick(() => {
           this.showFolderSheet = true;
-        })
-        .bindSheet($$this.showFolderSheet, this.FolderSheet(), {
-          preferType: SheetType.BOTTOM,
-          enableOutsideInteractive: false,
-          width: this.sheetWidth(),
-          height: this.folderSheetHeight(),
-          dragBar: false,
-          showClose: false,
-          backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
-          systemMaterial: Immersive.sheet(),
-          onDisappear: () => {
-            this.showFolderSheet = false;
-          }
         })
 
         Row() {
@@ -1207,9 +1222,9 @@ export struct SettingsPage {
   CloudAudioManagerSheet() {
     CloudAudioSheet({
       vm: this.vm,
-      listHeight: this.cloudAudioListHeight(),
+      contentWidth: this.cloudAudioContentWidth(),
+      bottomInset: this.safeBottom + SHEET_BOTTOM_PADDING,
       languageVersion: this.languageVersion,
-      landscape: this.landscape,
       onClose: () => {
         this.showCloudAudioSheet = false;
       },
@@ -1271,7 +1286,7 @@ export struct SettingsPage {
     .width('100%')
     .height('100%')
     .padding({ left: SHEET_SIDE_PADDING, right: SHEET_SIDE_PADDING, top: SHEET_TOP_PADDING, bottom: 0 })
-    .backgroundColor(Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV)
+    .backgroundColor(Theme.BG_ELEV)
   }
 
   @Builder
@@ -1444,6 +1459,6 @@ export struct SettingsPage {
       top: SHEET_TOP_PADDING,
       bottom: SHEET_BOTTOM_PADDING + this.safeBottom
     })
-    .backgroundColor(Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV)
+    .backgroundColor(Theme.BG_ELEV)
   }
 }
