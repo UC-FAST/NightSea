@@ -241,6 +241,7 @@ struct Index {
   private actionSong: Song | undefined = undefined;
   /** 姝屾洸鎿嶄綔闈㈡澘鏄惁灞曠ず銆屾瓕璇嶃€嶄簩绾ц彍鍗曘€?*/
   @State private songActionsLyricsMenu: boolean = false;
+  @State private lyricsMenuStandalone: boolean = false;
   /** 姝ｅ湪璇锋眰鐨勫湪绾挎瓕璇嶆簮锛涢潪绌烘椂瀵瑰簲閫夐」鏄剧ず鍔犺浇鍥炬爣銆?*/
   @State private lyricsSourceLoading: string = '';
   /** 浜岀骇闈㈡澘鐨勮繑鍥炵洰鏍囷紱鎵撳紑銆屽姞鍏ユ瓕鍗曘€嶃€屾瓕鏇蹭俊鎭€嶆椂鎸囧洖姝屾洸鎿嶄綔闈㈡澘銆?*/
@@ -668,6 +669,10 @@ struct Index {
     }
     if (this.activeSheet === SheetKind.SONG_ACTIONS) {
       if (this.songActionsLyricsMenu) {
+        if (this.lyricsMenuStandalone) {
+          this.activeSheet = SheetKind.NONE;
+        }
+        this.lyricsMenuStandalone = false;
         this.songActionsLyricsMenu = false;
         this.lyricsSourceLoading = '';
         return true;
@@ -1920,6 +1925,15 @@ struct Index {
     this.pageNav.toPage(2);
   }
 
+  private openLyricsMenuFromLyricsPage(): void {
+    const song: Song | undefined = this.vm.currentSong();
+    if (song === undefined) {
+      return;
+    }
+    this.lyricsMenuStandalone = true;
+    this.songActions.openLyricsMenu(song);
+  }
+
   private openSettings(openFolderSheet: boolean = false): void {
     this.settingsInitialFolderSheet = openFolderSheet;
     this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
@@ -2179,6 +2193,9 @@ struct Index {
           onHeaderInfoBottom: (bottom: number) => {
             this.updateLyricHeaderBottom(bottom);
           },
+          onOpenLyricsMenu: () => {
+            this.openLyricsMenuFromLyricsPage();
+          },
           onPageIndexChange: (index: number) => {
             this.pageIndex = index + 1;
             if (this.clickMorphTarget >= 0) {
@@ -2413,6 +2430,10 @@ struct Index {
         // 杩斿洖鎵嬪娍锛氭瓕璇嶄簩绾ц彍鍗曞洖鍒版瓕鏇叉搷浣滈潰鏉匡紱姝屽崟閫夋嫨/姝屾洸淇℃伅鍥炲埌涓婁竴绾ц彍鍗?
         if (action.reason === DismissReason.PRESS_BACK) {
           if (this.activeSheet === SheetKind.SONG_ACTIONS && this.songActionsLyricsMenu) {
+            if (this.lyricsMenuStandalone) {
+              action.dismiss();
+              return;
+            }
             this.songActionsLyricsMenu = false;
             this.lyricsSourceLoading = '';
             return;
@@ -2490,6 +2511,7 @@ struct Index {
     this.activeSheet = SheetKind.NONE;
     this.picker.renamingPlaylistId = '';
     this.songActionsLyricsMenu = false;
+    this.lyricsMenuStandalone = false;
     this.lyricsSourceLoading = '';
     this.sheetParent = SheetKind.NONE;
     this.picker.createParent = SheetKind.NONE;
@@ -2507,6 +2529,7 @@ struct Index {
       songActions: this.songActions,
       activeSheet: this.activeSheet,
       lyricsMenu: this.songActionsLyricsMenu,
+      lyricsMenuStandalone: this.lyricsMenuStandalone,
       lyricsSourceLoading: this.lyricsSourceLoading,
       sheetParent: this.sheetParent,
       keyboardHeight: this.keyboardHeight,

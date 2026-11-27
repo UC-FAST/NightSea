@@ -944,6 +944,7 @@ export class PlayerViewModel {
       setLyricsLines: (lines: LyricsLine[]): void => {
         this.lyricsLines = lines;
         this.lyricsContentVersion++;
+        AppStorage.setOrCreate('lyricsVersion', this.lyricsContentVersion);
       },
       setCurrentLyricIndex: (index: number): void => {
         this.currentLyricIndex = index;

@@ -4,6 +4,7 @@ import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { Icon } from '../common/Icons';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
 import { playerDockHeightVp } from '../components/PlayerDock';
+import { TapButton } from '../components/TapButton';
 import { displayWidthPx, displayHeightPx, COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
@@ -45,6 +46,8 @@ const COMPACT_EMPTY_GAP: number = 10;
 const COMPACT_EMPTY_ICON: number = 26;
 const COMPACT_REFRESH_PADDING_X: number = 14;
 const COMPACT_REFRESH_PADDING_Y: number = 9;
+const LYRIC_MENU_VISUAL: number = 36;
+const LYRIC_MENU_DOCK_CLEARANCE: number = 2;
 
 /**
  * 歌词页：与播放页共用同一套背景和上下渐隐；歌词在渐隐下层，顶部歌曲信息与空状态在渐隐上层。
@@ -57,7 +60,8 @@ export struct LyricsPage {
   @Prop @Watch('onLyricIndexChange') currentLyricIndex: number = -1;
   @Prop @Watch('onSongChanged') songId: string = '';
   /** 歌词内容版本：VM 替换/清空歌词行时自增，用于刷新 LazyForEach 数据源。 */
-  @Prop @Watch('onLyricsVersionChanged') lyricsVersion: number = 0;
+  @StorageProp('lyricsVersion') @Watch('onLyricsVersionChanged')
+  private lyricsVersionMirror: number = 0;
   @Prop safeTop: number = 44;
   /** 宽屏：右侧让出播放控件竖栏。 */
   @Prop @Watch('onWideChange') wide: boolean = false;
@@ -68,6 +72,8 @@ export struct LyricsPage {
   /** 外屏/短屏：隐藏头部，顶栏与控件层之间全部显示歌词。 */
   @Prop @Watch('onCompactScreenChange') compactScreen: boolean = false;
   onHeaderInfoBottom: (bottom: number) => void = () => {
+  };
+  onOpenLyricsMenu: () => void = () => {
   };
   @StorageProp('languageVersion') private languageVersion: number = 0;
   @State private blankHeight: number = 240;
@@ -151,6 +157,14 @@ export struct LyricsPage {
     return this.topFadeHeight();
   }
 
+  private lyricsMenuBottom(): number {
+    if (this.embedded) {
+      return Theme.PAGE_PADDING + 8;
+    }
+    const height: number = this.getUIContext().px2vp(displayHeightPx());
+    return playerDockHeightVp(height, this.compactLyrics()) + LYRIC_MENU_DOCK_CLEARANCE;
+  }
+
   private updateMetrics(): void {
     const width: number = this.getUIContext().px2vp(displayWidthPx());
     const height: number = this.getUIContext().px2vp(displayHeightPx());
@@ -205,13 +219,15 @@ export struct LyricsPage {
 
   onLyricsVersionChanged(): void {
     this.lineSource.setItems(this.vm.lyricsLines);
+    this.userScrolling = false;
+    this.cancelFollowTimer();
+    this.autoScrolling = false;
+    setTimeout(() => {
+      this.scrollToCurrentAfterReload();
+    }, LYRIC_LAYOUT_DELAY_MS);
   }
 
-  private scrollToCurrent(): void {
-    const index: number = this.vm.currentLyricIndex;
-    if (index < 0 || index >= this.vm.lyricsLines.length) {
-      return;
-    }
+  private scrollToIndex(index: number): void {
     this.autoScrolling = true;
     // 等一帧，确保新歌词已经完成布局再滚动
     setTimeout(() => {
@@ -222,6 +238,23 @@ export struct LyricsPage {
         this.autoScrolling = false;
       }, LYRIC_SCROLL_SETTLE_MS);
     }, LYRIC_LAYOUT_DELAY_MS);
+  }
+
+  private scrollToCurrent(): void {
+    const index: number = this.vm.currentLyricIndex;
+    if (index < 0 || index >= this.vm.lyricsLines.length) {
+      return;
+    }
+    this.scrollToIndex(index);
+  }
+
+  private scrollToCurrentAfterReload(): void {
+    const count: number = this.vm.lyricsLines.length;
+    if (count === 0) {
+      return;
+    }
+    const index: number = this.vm.currentLyricIndex;
+    this.scrollToIndex(index >= 0 && index < count ? index : 0);
   }
 
   private cancelFollowTimer(): void {
@@ -257,6 +290,9 @@ export struct LyricsPage {
     this.userScrolling = false;
     this.cancelFollowTimer();
     this.vm.seekTo(line.startTime);
+    if (!this.vm.isPlaying) {
+      this.vm.resume();
+    }
     this.scrollToCurrent();
   }
 
@@ -282,7 +318,7 @@ export struct LyricsPage {
               })
           }
         }, (line: LyricsLine, index: number) =>
-          `${this.songId}_${index}_${line.startTime}_${line.text.length}`)
+          `${this.songId}_${this.lyricsVersionMirror}_${index}_${line.startTime}_${line.text.length}`)
       }
       .width('100%')
       .height('100%')
@@ -443,6 +479,29 @@ export struct LyricsPage {
           .width(LYRIC_HEADER_COVER_SIZE)
           .height(LYRIC_HEADER_COVER_SIZE)
           .position({ x: Theme.PAGE_PADDING, y: this.safeTop + Theme.LYRIC_HEADER_SPACE })
+      }
+
+      if (this.vm.currentSong() !== undefined) {
+        TapButton({
+          iconName: 'lyrics',
+          hitSize: Theme.HIT_SIZE_LARGE,
+          visualSize: LYRIC_MENU_VISUAL,
+          bg: Theme.TRANSPARENT,
+          iconSize: 22,
+          color: Theme.TEXT_1,
+          strokeWidth: 1.5,
+          accessibilityLabel: I18n.t('lyrics_menu'),
+          onTap: () => {
+            this.onOpenLyricsMenu();
+          }
+        })
+          .position({ x: '100%', y: '100%' })
+          .translate({
+            x: -(Theme.PAGE_PADDING + Theme.HIT_SIZE_LARGE -
+              (Theme.HIT_SIZE_LARGE - LYRIC_MENU_VISUAL) / 2),
+            y: -(this.lyricsMenuBottom() + Theme.HIT_SIZE_LARGE)
+          })
+          .zIndex(2)
       }
     }
     .width('100%')

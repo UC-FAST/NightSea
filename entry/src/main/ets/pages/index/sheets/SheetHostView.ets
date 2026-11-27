@@ -23,6 +23,7 @@ export struct SheetHostView {
   songActions: SongActionController = new SongActionController();
   @Link activeSheet: SheetKind;
   @Link lyricsMenu: boolean;
+  @Prop lyricsMenuStandalone: boolean = false;
   @Link lyricsSourceLoading: string;
   @Link sheetParent: SheetKind;
   @Prop keyboardHeight: number = 0;
@@ -78,6 +79,7 @@ export struct SheetHostView {
       title: this.actionSongTitle,
       artist: this.actionSongArtist,
       lyricsMenu: this.lyricsMenu,
+      lyricsMenuStandalone: this.lyricsMenuStandalone,
       lyricsSourceLoading: this.lyricsSourceLoading,
       lyricsSourceVersion: this.vm.lyricsSourceVersion,
       cloudOnly: this.actionSongCloudOnly,

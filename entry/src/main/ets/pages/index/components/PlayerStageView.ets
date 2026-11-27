@@ -28,6 +28,8 @@ export struct PlayerStageView {
   };
   onHeaderInfoBottom: (bottom: number) => void = () => {
   };
+  onOpenLyricsMenu: () => void = () => {
+  };
   onPageIndexChange: (index: number) => void = () => {
   };
   onContentScroll: (selectedIndex: number, index: number, position: number,
@@ -86,9 +88,11 @@ export struct PlayerStageView {
           embedded: true,
           compactScreen: this.compactScreen,
           edgeFadeHeight: this.edgeFadeHeight,
-          lyricsVersion: this.vm.lyricsContentVersion,
           onHeaderInfoBottom: (bottom: number) => {
             this.onHeaderInfoBottom(bottom);
+          },
+          onOpenLyricsMenu: () => {
+            this.onOpenLyricsMenu();
           },
           currentLyricIndex: this.vm.currentLyricIndex,
           songId: this.currentSongId
@@ -123,9 +127,11 @@ export struct PlayerStageView {
           wide: false,
           compactScreen: this.compactScreen,
           edgeFadeHeight: this.edgeFadeHeight,
-          lyricsVersion: this.vm.lyricsContentVersion,
           onHeaderInfoBottom: (bottom: number) => {
             this.onHeaderInfoBottom(bottom);
+          },
+          onOpenLyricsMenu: () => {
+            this.onOpenLyricsMenu();
           },
           currentLyricIndex: this.vm.currentLyricIndex,
           songId: this.currentSongId

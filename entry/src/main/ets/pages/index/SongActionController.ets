@@ -79,6 +79,14 @@ export class SongActionController {
     this.host.setActiveSheet(SheetKind.SONG_ACTIONS);
   }
 
+  openLyricsMenu(song: Song): void {
+    this.host.setSong(song);
+    this.host.setLyricsSourceLoading('');
+    this.host.setSheetParent(SheetKind.NONE);
+    this.host.setLyricsMenu(true);
+    this.host.setActiveSheet(SheetKind.SONG_ACTIONS);
+  }
+
   async next(): Promise<void> {
     const song: Song | undefined = this.host.getSong();
     if (song === undefined) {

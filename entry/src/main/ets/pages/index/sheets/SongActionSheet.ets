@@ -14,6 +14,7 @@ export struct SongActionSheet {
   @Prop title: string = '';
   @Prop artist: string = '';
   @Prop lyricsMenu: boolean = false;
+  @Prop lyricsMenuStandalone: boolean = false;
   @Prop cloudOnly: boolean = false;
   @Prop lyricsSourceLoading: string = '';
   /** 歌词来源版本：父组件变化时刷新来源勾选/高亮。 */
@@ -135,7 +136,7 @@ export struct SongActionSheet {
       if (this.lyricsMenu) {
         SheetHeader({
           title: $r('app.string.lyrics_menu'),
-          showBack: true,
+          showBack: !this.lyricsMenuStandalone,
           bottomGap: SHEET_HEADER_BOTTOM_GAP,
           onBack: () => {
             this.onBackLyrics();
