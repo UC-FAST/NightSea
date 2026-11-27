@@ -1,6 +1,6 @@
 import { CacheService } from '../../service/CacheService';
 import { I18n } from '../../common/I18n';
-import { displayHeightPx, displayWidthPx } from '../../common/DisplaySize';
+import { resolveWindowHeightVp, resolveWindowWidthVp } from '../../common/WindowMetrics';
 import { Theme } from '../../common/Theme';
 import { TapButton } from '../TapButton';
 import {
@@ -14,6 +14,9 @@ export struct LibraryLocateButton {
   @Prop rootOriginX: number = 0;
   @Prop rootOriginY: number = 0;
   @Prop safeTop: number = 44;
+  /** 当前窗口宽高（vp）：持久化坐标需要限制在当前窗口内。 */
+  @Prop windowWidthVp: number = 0;
+  @Prop windowHeightVp: number = 0;
   onLocate: () => void = () => {};
 
   @State private locateX: number = -1;
@@ -35,12 +38,12 @@ export struct LibraryLocateButton {
     this.clearTimer();
   }
 
-  private toVp(value: number): number {
-    try {
-      return this.getUIContext().px2vp(value);
-    } catch (err) {
-      return value;
-    }
+  private layoutWidthVp(): number {
+    return resolveWindowWidthVp(this.windowWidthVp, this.getUIContext());
+  }
+
+  private layoutHeightVp(): number {
+    return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
   }
 
   private minX(): number {
@@ -48,7 +51,7 @@ export struct LibraryLocateButton {
   }
 
   private maxX(): number {
-    return Math.max(this.minX(), this.toVp(displayWidthPx()) - LOCATE_RIGHT_INSET - Theme.HIT_SIZE_LARGE);
+    return Math.max(this.minX(), this.layoutWidthVp() - LOCATE_RIGHT_INSET - Theme.HIT_SIZE_LARGE);
   }
 
   private minY(): number {
@@ -56,16 +59,16 @@ export struct LibraryLocateButton {
   }
 
   private maxY(): number {
-    return Math.max(this.minY(), this.toVp(displayHeightPx()) - LOCATE_BOTTOM_INSET - Theme.HIT_SIZE_LARGE);
+    return Math.max(this.minY(), this.layoutHeightVp() - LOCATE_BOTTOM_INSET - Theme.HIT_SIZE_LARGE);
   }
 
   private defaultX(): number {
     return Math.max(Theme.PAGE_PADDING,
-      this.toVp(displayWidthPx()) - LOCATE_RIGHT_INSET - Theme.HIT_SIZE_LARGE);
+      this.layoutWidthVp() - LOCATE_RIGHT_INSET - Theme.HIT_SIZE_LARGE);
   }
 
   private defaultY(): number {
-    return Math.max(this.minY(), this.toVp(displayHeightPx()) - LOCATE_BOTTOM_INSET - Theme.HIT_SIZE_LARGE);
+    return Math.max(this.minY(), this.layoutHeightVp() - LOCATE_BOTTOM_INSET - Theme.HIT_SIZE_LARGE);
   }
 
   private clampX(value: number): number {

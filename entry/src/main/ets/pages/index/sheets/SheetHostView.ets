@@ -2,7 +2,7 @@ import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
 import { Song, SongSortMode } from '../../../model/Song';
-import { displayHeightPx } from '../../../common/DisplaySize';
+import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { SongInfoSheet } from '../../../components/SongInfoSheet';
 import { SortSheet } from './SortSheet';
@@ -27,6 +27,8 @@ export struct SheetHostView {
   @Link lyricsSourceLoading: string;
   @Link sheetParent: SheetKind;
   @Prop keyboardHeight: number = 0;
+  /** 当前窗口高度（vp）：队列面板按窗口而非整块屏幕限高。 */
+  @Prop windowHeightVp: number = 0;
   @Prop languageVersion: number = 0;
   @Prop compactWide: boolean = false;
   @Prop compactScreen: boolean = false;
@@ -64,12 +66,9 @@ export struct SheetHostView {
   };
 
   private queueListHeight(): number {
-    let screenHeight: number = displayHeightPx();
-    try {
-      screenHeight = this.getUIContext().px2vp(screenHeight);
-    } catch (err) {
-    }
-    const maxHeight: number = screenHeight - this.safeTop - QUEUE_SHEET_BOTTOM_RESERVE;
+    const maxHeight: number =
+      resolveWindowHeightVp(this.windowHeightVp, this.getUIContext()) -
+        this.safeTop - QUEUE_SHEET_BOTTOM_RESERVE;
     return Math.max(QUEUE_LIST_MIN_HEIGHT, maxHeight);
   }
   @Builder

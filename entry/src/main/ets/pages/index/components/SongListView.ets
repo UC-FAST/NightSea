@@ -34,8 +34,8 @@ export struct SongListView {
   contentEndOffset: number = 0;
   @Prop layoutVersion: number = 0;
   @Prop layoutSwitching: boolean = false;
+  @Prop layoutEpoch: number = 0;
   @Link refreshing: boolean;
-  @Link gridWidth: number;
   letters: string[] = [];
   selectedLetter: string = '';
   @Prop coverSize: number = 160;
@@ -183,14 +183,14 @@ export struct SongListView {
             GridItem() {
               this.SongItem(song)
             }
-          }, (song: Song) => `${song.id}-${this.languageVersion}`)
+          }, (song: Song) => `${song.id}-${this.languageVersion}-${this.layoutEpoch}`)
         } else {
           LazyForEach(this.groupSource, (group: SongGroup) => {
             GridItem() {
               this.GroupItem(this.mode, group)
             }
           }, (group: SongGroup) =>
-            `${this.mode}-${this.getGroupKey(group)}-${this.languageVersion}`)
+            `${this.mode}-${this.getGroupKey(group)}-${this.languageVersion}-${this.layoutEpoch}`)
         }
       }
 
@@ -211,15 +211,5 @@ export struct SongListView {
     .width('100%')
     .opacity(this.layoutSwitching && this.restoreIndex > 0 ? 0 : 1)
     .hitTestBehavior(this.layoutSwitching && this.restoreIndex > 0 ? HitTestMode.Block : HitTestMode.Default)
-    .onAreaChange((oldValue: Area, newValue: Area) => {
-      if (this.mode !== LibraryView.SONGS) {
-        return;
-      }
-      const width: number = Number(newValue.width);
-      if (width > 0 && Math.abs(width - this.gridWidth) > 0.5) {
-        this.gridWidth = width;
-        this.songsSource.reload();
-      }
-    })
   }
 }

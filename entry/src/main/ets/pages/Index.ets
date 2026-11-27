@@ -1,5 +1,5 @@
 ﻿import { common, ConfigurationConstant } from '@kit.AbilityKit';
-import { KeyboardAvoidMode, mediaquery, UIContext, window } from '@kit.ArkUI';
+import { KeyboardAvoidMode, UIContext, window } from '@kit.ArkUI';
 import { showAppToast } from '../common/Toast';
 import { TOAST_DEFAULT_MS, TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../common/Timing';
 import { applySystemBars } from '../common/WindowChrome';
@@ -12,7 +12,11 @@ import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { PinyinHelper } from '../common/PinyinHelper';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { CacheService } from '../service/CacheService';
-import { COMPACT_HEIGHT_VP, COMPACT_SCREEN_HEIGHT_VP, coverDimensionVp, displayWidthPx, displayHeightPx } from '../common/DisplaySize';
+import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
+import {
+  isCompactWindow, isLandscapeWindow, isWideWindow, resolveWindowHeightVp, resolveWindowWidthVp,
+  SIDE_BY_SIDE_MIN_HEIGHT_VP
+} from '../common/WindowMetrics';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { Background } from '../components/Background';
 import { SongRow } from '../components/SongRow';
@@ -68,8 +72,8 @@ import { SheetHostView } from './index/sheets/SheetHostView';
 import {
   COMPACT_SHEET_MIN_HEIGHT, COMPACT_SHEET_TOP_RESERVE, DOCK_REVEAL_LIFT, GRID_GAP, GRID_ROW_GAP,
   INDEX_BAR_RESERVED_WIDTH,
-  INDEX_MIN_GROUPS, LANDSCAPE_QUERY, LIBRARY_TAB_ORDER_KEY, LIST_BOTTOM_PADDING, LIST_ROWS_LAYOUT_KEY,
-  MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY, TRANSITION_OFFSET_Y, WIDE_QUERY
+  INDEX_MIN_GROUPS, LIBRARY_TAB_ORDER_KEY, LIST_BOTTOM_PADDING, LIST_ROWS_LAYOUT_KEY,
+  MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY, TRANSITION_OFFSET_Y
 } from './index/LibraryConstants';
 import {
   comparePinyinAsc, filterSongs, groupSongs, isInitialGroupedMode, matchesSongQuery
@@ -217,7 +221,8 @@ struct Index {
   @State @Watch('onListInputChanged') private appliedSearchText: string = '';
   private searchDebouncer: Debouncer = new Debouncer(150);
   @State private showSearchBar: boolean = false;
-  @State private gridWidth: number = 0;
+  /** 列表卡片重建版本：窗口宽度变化时自增，让 LazyForEach 用新尺寸重建可见项。 */
+  @State private layoutEpoch: number = 0;
   /** 姝岃瘝椤甸《閮ㄦ瓕鏇蹭俊鎭簳閮紙vp锛夛細鎾斁椤?姝岃瘝椤靛叡鐢ㄥ畠鐨勬笎闅愰珮搴︺€?*/
   @State private lyricHeaderBottomVp: number = 0;
   /** 鍏ㄥ眬鍒楄〃甯冨眬锛歠alse=澶у皝闈㈢綉鏍硷紝true=缁嗛暱鍒楄〃锛涙瓕鏇查〉銆佷簩绾ч〉涓庡垎绫绘牴鍒楄〃鍏辩敤骞舵寔涔呭寲銆?*/
@@ -257,20 +262,18 @@ struct Index {
   /** 鎾斁鎺т欢灞備笉閫忔槑搴︼細0=鍒楄〃椤甸殣钘忥紝1=鎾斁椤?姝岃瘝椤垫樉绀猴紝婊戝姩杩囩▼涓窡闅忔墜鎸囨彃鍊笺€?*/
   @State private dockReveal: number = 0;
   /** 瀹藉睆锛堝钩鏉?妯睆锛夛細鍒楄〃椤靛乏鍙冲垎鏍忥紝鎾斁椤?姝岃瘝椤佃鍑哄彸渚ф挱鏀炬帶浠跺尯銆?*/
-  @State @Watch('onLayoutChanged') private isWide: boolean = false;
+  @State private isWide: boolean = false;
   /** 褰撳墠鏄惁涓烘í灞忥紱妯睆瀹藉睆鏃舵挱鏀鹃〉鏀逛负鍗曢〉宸﹀彸鍒嗘爮銆?*/
-  @State @Watch('onLayoutChanged') private isLandscape: boolean = false;
+  @State private isLandscape: boolean = false;
   /** 妯姌灞曞紑鐘舵€侊細鐢?EntryAbility 鐨勬姌鍙犵洃鍚啓鍏ワ紱灞曞紑鏃舵挱鏀鹃〉/姝岃瘝椤典娇鐢ㄥ弻鍒椼€?*/
   @StorageProp('foldExpanded') @Watch('onFoldExpandedChanged') private foldExpanded: boolean = false;
   /** 澶栧睆/灏忕獥鍙ｇ煭灞忥紙绐楀彛楂樺害 < 520vp锛夛細鎾斁椤点€佸脊绐椾笌绌烘€佷娇鐢ㄧ揣鍑戝竷灞€銆?*/
   @State private isCompactScreen: boolean = false;
   /** 褰撳墠绐楀彛楂樺害锛坴p锛夛紝渚涚煭灞忓脊绐楅珮搴﹁绠椼€?*/
-  private windowHeightVp: number = 0;
+  @State private windowHeightVp: number = 0;
   /** 澶栬鍥哄畾娣辫壊锛涙祬鑹插疄鐜颁繚鐣欏湪 Theme 涓紝鍚庣画闇€瑕佹椂鍐嶆帴鍏ュ彛銆?*/
   @StorageLink('appColorMode') @Watch('onColorModeChange') private colorMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
   @State private darkMode: boolean = true;
-  private breakpointListener: mediaquery.MediaQueryListener | undefined = undefined;
-  private landscapeListener: mediaquery.MediaQueryListener | undefined = undefined;
 
   private buildPickerHost(): PlaylistPickerHost {
     const host: PlaylistPickerHost = {
@@ -458,8 +461,7 @@ struct Index {
       getUIContext: (): UIContext => this.getUIContext()
     });
     this.gridMetrics.bind({
-      gridWidth: (): number => this.gridWidth,
-      displayWidthVp: (): number => this.toVp(displayWidthPx()),
+      contentWidthVp: (): number => this.layoutWidthVp(),
       isWide: (): boolean => this.isWide,
       manageMode: (): boolean => this.selection.manageMode,
       hasIndexLetters: (mode: number): boolean => this.indexLetters(mode).length > 0
@@ -481,7 +483,6 @@ struct Index {
     this.initialTabsIndex = 0;
     this.initSafeTop();
     this.initKeyboardWatcher();
-    this.initWideWatcher();
     this.dockReveal = this.dockTarget(this.pageIndex);
     this.vm.setLibraryListVisible(this.pageIndex === 0 && !this.showSettings);
     this.onPlayerOpenRequest();
@@ -577,42 +578,58 @@ struct Index {
       } catch (err) {
       }
     }
-    if (this.breakpointListener !== undefined) {
-      try {
-        this.breakpointListener.off('change');
-      } catch (err) {
-      }
-      this.breakpointListener = undefined;
-    }
-    if (this.landscapeListener !== undefined) {
-      try {
-        this.landscapeListener.off('change');
-      } catch (err) {
-      }
-      this.landscapeListener = undefined;
-    }
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.OFFSET);
   }
 
-  /** 鎸夌獥鍙ｅ搴︽柇鐐瑰垏鎹細骞虫澘涓庢í灞忎娇鐢ㄥ乏鍙冲垎鏍忓竷灞€锛岀獎灞忎繚鎸佸崟鍒椼€?*/
-  private initWideWatcher(): void {
-    try {
-      const listener: mediaquery.MediaQueryListener = this.getUIContext().getMediaQuery().matchMediaSync(WIDE_QUERY);
-      this.breakpointListener = listener;
-      this.isWide = listener.matches;
-      listener.on('change', (result: mediaquery.MediaQueryResult) => {
-        this.isWide = result.matches;
-        this.normalizeSideBySidePage();
-      });
+  /** 根布局尺寸变化：窗口内容区是列表、播放页与弹窗的唯一尺寸来源。 */
+  private applyWindowSize(widthVp: number, heightVp: number): void {
+    const sideBySideBefore: boolean = this.sideBySide();
+    let widthChanged: boolean = false;
+    if (widthVp > 0 && Math.abs(widthVp - this.rootWidth) > 0.5) {
+      this.rootWidth = widthVp;
+      widthChanged = true;
+    }
+    if (heightVp > 0 && Math.abs(heightVp - this.windowHeightVp) > 0.5) {
+      this.windowHeightVp = heightVp;
+    }
+    const wide: boolean = isWideWindow(this.rootWidth);
+    if (wide !== this.isWide) {
+      this.isWide = wide;
+    }
+    const landscape: boolean = isLandscapeWindow(this.rootWidth, this.windowHeightVp);
+    if (landscape !== this.isLandscape) {
+      this.isLandscape = landscape;
+    }
+    const compact: boolean = isCompactWindow(this.windowHeightVp);
+    if (compact !== this.isCompactScreen) {
+      this.isCompactScreen = compact;
+    }
+    if (widthChanged) {
+      this.layoutEpoch++;
+    }
+    if (sideBySideBefore !== this.sideBySide()) {
+      this.normalizeSideBySidePage();
+    }
+  }
 
-      const landscape: mediaquery.MediaQueryListener =
-        this.getUIContext().getMediaQuery().matchMediaSync(LANDSCAPE_QUERY);
-      this.landscapeListener = landscape;
-      this.isLandscape = landscape.matches;
-      landscape.on('change', (result: mediaquery.MediaQueryResult) => {
-        this.isLandscape = result.matches;
-        this.normalizeSideBySidePage();
-      });
+  private layoutWidthVp(): number {
+    return resolveWindowWidthVp(this.rootWidth, this.getUIContext());
+  }
+
+  private layoutHeightVp(): number {
+    return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
+  }
+
+  /** 首帧用窗口矩形兜底；内容区 onAreaChange 之后以实测值为准。 */
+  private updateWindowMetricsFallback(win: window.Window): void {
+    if (this.rootWidth > 0 && this.windowHeightVp > 0) {
+      return;
+    }
+    try {
+      const rect: window.Rect = win.getWindowProperties().windowRect;
+      const widthVp: number = this.rootWidth > 0 ? this.rootWidth : this.toVp(rect.width);
+      const heightVp: number = this.windowHeightVp > 0 ? this.windowHeightVp : this.toVp(rect.height);
+      this.applyWindowSize(widthVp, heightVp);
     } catch (err) {
     }
   }
@@ -624,7 +641,8 @@ struct Index {
 
   /** 鍙屽垪锛氬钩鏉挎í灞忥紝鎴栧ぇ鎶樺彔灞曞紑锛堝搴﹂渶杈惧埌 isWide锛夈€?*/
   private sideBySide(): boolean {
-    return this.isWide && (this.isLandscape || this.foldExpanded);
+    return this.isWide && (this.isLandscape || this.foldExpanded) &&
+      this.layoutHeightVp() >= SIDE_BY_SIDE_MIN_HEIGHT_VP;
   }
 
   /** 鏃嬭浆杩涘叆妯睆鍒嗘爮鏃讹紝姝岃瘝椤电储寮曞綊涓€涓烘挱鏀鹃〉锛岄伩鍏嶅仠鐣欏湪绗?2 椤电姸鎬併€?*/
@@ -718,13 +736,13 @@ struct Index {
         this.mainWindow = win;
         this.updateSystemBars(this.darkMode);
         this.updateSafeTop(win);
-        this.updateCompactScreen(win);
+        this.updateWindowMetricsFallback(win);
         win.on('keyboardHeightChange', (height: number) => {
           this.keyboardHeight = Math.max(0, this.toVp(height));
         });
         win.on('windowSizeChange', () => {
           this.updateSafeTop(win);
-          this.updateCompactScreen(win);
+          this.updateWindowMetricsFallback(win);
         });
       }).catch(() => {
       });
@@ -756,17 +774,6 @@ struct Index {
       const indicator: window.AvoidArea =
         win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
       this.safeBottom = Math.max(this.safeBottom, this.toVp(indicator.bottomRect.height));
-    } catch (err) {
-    }
-  }
-
-  /** 绐楀彛楂樺害鍐冲畾鏄惁鍚敤澶栧睆/鐭睆绱у噾甯冨眬锛涙姌鍙犲垏鎹笌鍒嗗睆閮戒細璧拌繖閲屻€?*/
-  private updateCompactScreen(win: window.Window): void {
-    try {
-      const rect: window.Rect = win.getWindowProperties().windowRect;
-      const heightVp: number = this.toVp(rect.height);
-      this.windowHeightVp = heightVp;
-      this.isCompactScreen = heightVp > 0 && heightVp < COMPACT_SCREEN_HEIGHT_VP;
     } catch (err) {
     }
   }
@@ -1778,7 +1785,7 @@ struct Index {
 
   /** 鎾斁鎺т欢灞傜殑灏哄/浣嶇疆锛氱珫灞忕粺涓€璐村簳锛屾í灞忓垎鏍忔椂鏀圭敤宓屽叆妯″紡銆?*/
   private dockHeightVp(): number {
-    return playerDockHeightVp(this.toVp(displayHeightPx()), this.isCompactScreen);
+    return playerDockHeightVp(this.layoutHeightVp(), this.isCompactScreen);
   }
 
   private dockHeightSpec(): Length {
@@ -1812,7 +1819,7 @@ struct Index {
 
   /** 鐭灞忥細闄愬埗搴曢儴闈㈡澘楂樺害锛岄伩鍏嶈秴鍑哄睆骞曘€?*/
   private compactWide(): boolean {
-    return this.isWide && this.toVp(displayHeightPx()) < COMPACT_HEIGHT_VP;
+    return this.isWide && this.layoutHeightVp() < COMPACT_HEIGHT_VP;
   }
 
   private morphX(): number {
@@ -1891,9 +1898,7 @@ struct Index {
 
   /** 鎾斁椤靛皝闈㈠昂瀵革紙vp锛夛紝涓?PlayerView 鐨勮绠椾繚鎸佷竴鑷淬€?*/
   private playerCoverDimension(): number {
-    const width: number = this.getUIContext().px2vp(displayWidthPx());
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
-    return coverDimensionVp(width, height, this.sideBySide());
+    return coverDimensionVp(this.layoutWidthVp(), this.layoutHeightVp(), this.sideBySide());
   }
 
   /** 鍚姩浠庤糠浣犳挱鏀惧櫒灞曞紑鍒版挱鏀鹃〉鐨勫叡浜皝闈㈠姩鐢汇€?*/
@@ -2168,6 +2173,8 @@ struct Index {
           sideBySide: this.sideBySide(),
           showSettings: this.showSettings,
           safeTop: this.safeTop,
+          windowWidthVp: this.layoutWidthVp(),
+          windowHeightVp: this.layoutHeightVp(),
           compactScreen: this.isCompactScreen,
           openProgress: this.openProgress,
           coverMorph: this.coverMorph,
@@ -2289,6 +2296,7 @@ struct Index {
         PlayerDock({
           vm: this.vm,
           compact: this.isCompactScreen,
+          windowHeightVp: this.layoutHeightVp(),
           onShowList: () => {
             this.activeSheet = SheetKind.QUEUE;
           }
@@ -2311,6 +2319,8 @@ struct Index {
           rootOriginX: this.rootOriginX,
           rootOriginY: this.rootOriginY,
           safeTop: this.safeTop,
+          windowWidthVp: this.layoutWidthVp(),
+          windowHeightVp: this.layoutHeightVp(),
           onLocate: () => {
             this.locateCurrentSong();
           }
@@ -2357,6 +2367,8 @@ struct Index {
           vm: this.vm,
           safeTop: this.safeTop,
           safeBottom: this.safeBottom,
+          windowWidthVp: this.layoutWidthVp(),
+          windowHeightVp: this.layoutHeightVp(),
           landscape: this.isLandscape,
           initialFolderSheet: this.settingsInitialFolderSheet,
           onBack: () => {
@@ -2404,10 +2416,7 @@ struct Index {
     .backgroundColor(Theme.BG_BASE)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .onAreaChange((oldValue: Area, newValue: Area) => {
-      const width: number = Number(newValue.width);
-      if (width > 0 && Math.abs(width - this.rootWidth) > 0.5) {
-        this.rootWidth = width;
-      }
+      this.applyWindowSize(Number(newValue.width), Number(newValue.height));
     })
     .bindSheet(this.isAnySheetOpen(), this.SheetContent(), {
       // 瀹藉睆/妯睆榛樿浼氶€€鍖栦负鍙偣鍑诲簳灞傜殑璺熸墜寮圭獥锛岃繖閲屽浐瀹氫负搴曢儴寮圭獥骞剁鐢ㄥ灞備氦浜掞紝
@@ -2471,7 +2480,7 @@ struct Index {
     if (!this.isLandscape) {
       return '100%';
     }
-    const width: number = this.toVp(displayWidthPx());
+    const width: number = this.layoutWidthVp();
     return Math.min(Theme.SHEET_MAX_WIDTH, Math.max(0, width - Theme.SHEET_SIDE_GAP * 2));
   }
 
@@ -2483,7 +2492,7 @@ struct Index {
     if (this.compactWide() &&
       (this.activeSheet === SheetKind.SONG_ACTIONS || this.activeSheet === SheetKind.SONG_INFO)) {
       return Math.max(COMPACT_SHEET_MIN_HEIGHT,
-        this.toVp(displayHeightPx()) - this.safeTop - COMPACT_SHEET_TOP_RESERVE);
+        this.layoutHeightVp() - this.safeTop - COMPACT_SHEET_TOP_RESERVE);
     }
     if (this.compactWide() && this.activeSheet === SheetKind.PLAYLIST_PICKER) {
       return SheetSize.LARGE;
@@ -2493,9 +2502,7 @@ struct Index {
         return SheetSize.LARGE;
       }
       if (this.activeSheet === SheetKind.SONG_ACTIONS || this.activeSheet === SheetKind.SONG_INFO) {
-        const screenHeight: number = this.windowHeightVp > 0
-          ? this.windowHeightVp : this.toVp(displayHeightPx());
-        return Math.max(200, screenHeight - this.safeTop - 8);
+        return Math.max(200, this.layoutHeightVp() - this.safeTop - 8);
       }
       return SheetSize.FIT_CONTENT;
     }
@@ -2533,6 +2540,7 @@ struct Index {
       lyricsSourceLoading: this.lyricsSourceLoading,
       sheetParent: this.sheetParent,
       keyboardHeight: this.keyboardHeight,
+      windowHeightVp: this.layoutHeightVp(),
       languageVersion: this.languageVersion,
       compactWide: this.compactWide(),
       compactScreen: this.isCompactScreen,
@@ -2683,13 +2691,13 @@ struct Index {
 
   /** 杩蜂綘鎾斁鍣ㄥ澹冲搴︼細绐楀彛瀹藉噺鍘讳袱渚ч〉杈硅窛锛屾渶澶?600vp銆?*/
   private miniPlayerShellWidth(): number {
-    const base: number = this.rootWidth > 0 ? this.rootWidth : this.toVp(displayWidthPx());
+    const base: number = this.layoutWidthVp();
     return Math.max(0, Math.min(base - Theme.PAGE_PADDING * 2, MINI_PLAYER_MAX_WIDTH));
   }
 
   /** 杩蜂綘鎾斁鍣ㄥ澹虫按骞充綅缃細鍦ㄦ牴甯冨眬鍐呭眳涓€?*/
   private miniPlayerShellX(): number {
-    const base: number = this.rootWidth > 0 ? this.rootWidth : this.toVp(displayWidthPx());
+    const base: number = this.layoutWidthVp();
     return Math.max(0, (base - this.miniPlayerShellWidth()) / 2);
   }
 
@@ -2857,7 +2865,7 @@ struct Index {
       layoutVersion: this.listRowsLayout ? 1 : 0,
       layoutSwitching: this.layoutSwitching,
       refreshing: this.listRefreshing,
-      gridWidth: this.gridWidth,
+      layoutEpoch: this.layoutEpoch,
       letters: this.indexLetters(LibraryView.SONGS),
       selectedLetter: this.pageActiveLetters[LibraryView.SONGS],
       coverSize: this.gridMetrics.gridCardWidth(),
@@ -2920,7 +2928,7 @@ struct Index {
       rowsGap: this.listRowsLayout ? 0 : GRID_ROW_GAP,
       contentEndOffset: this.selection.manageMode ? Theme.LIST_END_MANAGE : (this.hasCurrent() ? Theme.LIST_END_MINI : 0),
       refreshing: this.listRefreshing,
-      gridWidth: this.gridWidth,
+      layoutEpoch: this.layoutEpoch,
       letters: this.indexLetters(mode),
       selectedLetter: this.pageActiveLetters[mode],
       coverSize: this.gridMetrics.collectionCardWidth(mode),
@@ -2975,6 +2983,7 @@ struct Index {
       contentEndOffset: this.selection.manageMode ? Theme.LIST_END_MANAGE : (this.hasCurrent() ? Theme.LIST_END_MINI : 0),
       coverSize: this.gridMetrics.collectionCardWidth(LibraryView.PLAYLISTS),
       refreshing: this.listRefreshing,
+      layoutEpoch: this.layoutEpoch,
       compactScreen: this.isCompactScreen,
       playlistsEmpty: this.playlistsEmptyForUi(),
       visibleEmpty: this.visiblePlaylistsEmptyForUi(),
@@ -3036,6 +3045,7 @@ struct Index {
       rowsGap: this.listRowsLayout ? 0 : GRID_ROW_GAP,
       contentEndOffset: this.selection.manageMode ? Theme.LIST_END_MANAGE : (this.hasCurrent() ? Theme.LIST_END_MINI : 0),
       refreshing: this.listRefreshing,
+      layoutEpoch: this.layoutEpoch,
       songCount: this.detailSongCountForUi(mode),
       hasSongsNoSource: this.detailHasSongsNoSourceForUi(mode),
       sourceFilter: this.sourceFilter,

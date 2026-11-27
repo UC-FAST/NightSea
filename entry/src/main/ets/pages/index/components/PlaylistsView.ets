@@ -30,6 +30,7 @@ export struct PlaylistsView {
   @Prop rowsGap: number = 0;
   @Prop contentEndOffset: number = 0;
   @Prop coverSize: number = 160;
+  @Prop layoutEpoch: number = 0;
   @Link refreshing: boolean;
   @Prop compactScreen: boolean = false;
   @Prop playlistsEmpty: boolean = false;
@@ -183,7 +184,7 @@ export struct PlaylistsView {
               }
             }
           }, (playlist: Playlist) =>
-            `${playlist.id}-${playlist.songIds.length}-${this.languageVersion}-${this.dataVersion}`)
+            `${playlist.id}-${playlist.songIds.length}-${this.languageVersion}-${this.dataVersion}-${this.layoutEpoch}`)
 
           if (!this.selection.manageMode && !this.searching) {
             GridItem() {

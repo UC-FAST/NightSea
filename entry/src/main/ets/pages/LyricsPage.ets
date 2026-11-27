@@ -5,11 +5,12 @@ import { Icon } from '../common/Icons';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
 import { playerDockHeightVp } from '../components/PlayerDock';
 import { TapButton } from '../components/TapButton';
-import { displayWidthPx, displayHeightPx, COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
+import { COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
+import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
 import { ArrayDataSource } from '../common/ArrayDataSource';
-import { LengthMetrics, mediaquery } from '@kit.ArkUI';
+import { LengthMetrics } from '@kit.ArkUI';
 
 const LYRIC_FOCUS_LIFT: number = 96;
 const LYRIC_FOCUS_LIFT_WIDE: number = 48;
@@ -71,6 +72,10 @@ export struct LyricsPage {
   @Prop edgeFadeHeight: number = 0;
   /** 外屏/短屏：隐藏头部，顶栏与控件层之间全部显示歌词。 */
   @Prop @Watch('onCompactScreenChange') compactScreen: boolean = false;
+  /** 当前窗口宽度（vp）：歌词文本留白与嵌入分栏按窗口计算。 */
+  @Prop @Watch('onViewportChanged') windowWidthVp: number = 0;
+  /** 当前窗口高度（vp）：歌词空白区、聚焦位置与 Dock 预留按窗口计算。 */
+  @Prop @Watch('onViewportChanged') windowHeightVp: number = 0;
   onHeaderInfoBottom: (bottom: number) => void = () => {
   };
   onOpenLyricsMenu: () => void = () => {
@@ -91,20 +96,11 @@ export struct LyricsPage {
   private userScrolling: boolean = false;
   private autoScrolling: boolean = false;
   private followTimer: number = -1;
-  private sizeListener: mediaquery.MediaQueryListener | undefined = undefined;
+  private viewportTimer: number = -1;
 
   aboutToAppear(): void {
     this.updateMetrics();
     this.lineSource.setItems(this.vm.lyricsLines);
-    try {
-      const listener: mediaquery.MediaQueryListener =
-        this.getUIContext().getMediaQuery().matchMediaSync('(orientation: portrait)');
-      this.sizeListener = listener;
-      listener.on('change', () => {
-        this.updateMetrics();
-      });
-    } catch (err) {
-    }
     setTimeout(() => {
       this.scrollToCurrent();
     }, LYRIC_INITIAL_SCROLL_DELAY_MS);
@@ -112,21 +108,46 @@ export struct LyricsPage {
 
   aboutToDisappear(): void {
     this.cancelFollowTimer();
-    if (this.sizeListener !== undefined) {
-      try {
-        this.sizeListener.off('change');
-      } catch (err) {
-      }
-      this.sizeListener = undefined;
-    }
+    this.cancelViewportTimer();
   }
 
   onWideChange(): void {
     this.updateMetrics();
+    this.scheduleRecenter();
   }
 
   onCompactScreenChange(): void {
     this.updateMetrics();
+    this.scheduleRecenter();
+  }
+
+  onViewportChanged(): void {
+    this.updateMetrics();
+    this.scheduleRecenter();
+  }
+
+  private viewportWidth(): number {
+    return resolveWindowWidthVp(this.windowWidthVp, this.getUIContext());
+  }
+
+  private viewportHeight(): number {
+    return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
+  }
+
+  /** 缩放结束后把当前歌词重新居中，拖动过程中不反复触发滚动。 */
+  private scheduleRecenter(): void {
+    this.cancelViewportTimer();
+    this.viewportTimer = setTimeout(() => {
+      this.viewportTimer = -1;
+      this.scrollToCurrent();
+    }, 80);
+  }
+
+  private cancelViewportTimer(): void {
+    if (this.viewportTimer >= 0) {
+      clearTimeout(this.viewportTimer);
+      this.viewportTimer = -1;
+    }
   }
 
   /** 外屏短屏（非宽屏）：隐藏头部，歌词区为顶栏下缘到控件层上缘。 */
@@ -152,7 +173,7 @@ export struct LyricsPage {
   /** 底部渐隐：紧凑模式只覆盖控件层高度，让歌词区不被压暗。 */
   private bottomFadeHeight(): number {
     if (this.compactLyrics()) {
-      return playerDockHeightVp(this.getUIContext().px2vp(displayHeightPx()), true);
+      return playerDockHeightVp(this.viewportHeight(), true);
     }
     return this.topFadeHeight();
   }
@@ -161,13 +182,12 @@ export struct LyricsPage {
     if (this.embedded) {
       return Theme.PAGE_PADDING + 8;
     }
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
-    return playerDockHeightVp(height, this.compactLyrics()) + LYRIC_MENU_DOCK_CLEARANCE;
+    return playerDockHeightVp(this.viewportHeight(), this.compactLyrics()) + LYRIC_MENU_DOCK_CLEARANCE;
   }
 
   private updateMetrics(): void {
-    const width: number = this.getUIContext().px2vp(displayWidthPx());
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
+    const width: number = this.viewportWidth();
+    const height: number = this.viewportHeight();
     const compact: boolean = this.compactLyrics();
     this.blankHeight = compact
       ? height * 0.32
@@ -185,7 +205,7 @@ export struct LyricsPage {
       this.compactBottomBlank = height - bandCenter;
     }
     const contentWidth: number = this.embedded
-      ? width * Theme.DOCK_WIDTH_RATIO
+      ? width * 0.5
       : (this.wide ? width * (1 - Theme.DOCK_WIDTH_RATIO) : width);
     this.textSidePadding = Math.max(Theme.LYRIC_SIDE_PADDING, (contentWidth - LYRIC_MAX_TEXT_WIDTH) / 2);
   }
@@ -196,11 +216,11 @@ export struct LyricsPage {
       return LYRIC_FOCUS_LIFT_WIDE;
     }
     if (this.compactLyrics()) {
-      const height: number = this.getUIContext().px2vp(displayHeightPx());
+      const height: number = this.viewportHeight();
       const bandCenter: number = this.compactBandTop + this.compactBandHeight / 2;
       return height / 2 - bandCenter;
     }
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
+    const height: number = this.viewportHeight();
     return height < COMPACT_SCREEN_HEIGHT_VP ? LYRIC_FOCUS_LIFT / 2 : LYRIC_FOCUS_LIFT;
   }
 
@@ -508,7 +528,7 @@ export struct LyricsPage {
     .height('100%')
     .padding({
       right: this.wide && !this.embedded
-        ? this.getUIContext().px2vp(displayWidthPx()) * Theme.DOCK_WIDTH_RATIO : 0
+        ? this.viewportWidth() * Theme.DOCK_WIDTH_RATIO : 0
     })
   }
 }

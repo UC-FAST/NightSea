@@ -10,8 +10,6 @@ export const PLAYER_GLASS_BRIGHTNESS: number = 1.0;
 /** 英文“加入歌单”操作需要的额外布局权重。 */
 export const ENGLISH_ADD_PLAYLIST_WEIGHT: number = 2;
 
-export const WIDE_QUERY: string = '(width >= 600vp)';
-export const LANDSCAPE_QUERY: string = '(orientation: landscape)';
 export const GRID_CARD_MIN_WIDTH: number = 150;
 export const GRID_CARD_MIN_WIDTH_NARROW: number = 92;
 /** 网格可用宽度低于该值时不再继续压缩卡片。 */

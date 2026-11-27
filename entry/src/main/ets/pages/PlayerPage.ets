@@ -1,11 +1,11 @@
-import { mediaquery } from '@kit.ArkUI';
 import { Theme } from '../common/Theme';
 import { Song } from '../model/Song';
 import { CoverFrame } from '../model/CoverFrame';
 import { Icon } from '../common/Icons';
 import { Immersive } from '../common/Immersive';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
-import { COMPACT_HEIGHT_VP, coverDimensionVp, displayWidthPx, displayHeightPx } from '../common/DisplaySize';
+import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
+import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
 import { PLAYER_DOCK_HEIGHT, playerDockHeightVp } from '../components/PlayerDock';
@@ -52,6 +52,10 @@ export struct PlayerPage {
   @Prop edgeFadeHeight: number = 0;
   /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
   @Prop compactScreen: boolean = false;
+  /** 当前窗口宽度（vp）：封面与右侧 Dock 预留按窗口计算。 */
+  @Prop windowWidthVp: number = 0;
+  /** 当前窗口高度（vp）：封面按窗口高度收缩。 */
+  @Prop windowHeightVp: number = 0;
   onOpenLyrics: () => void = () => {
   };
   onCoverFrame: (frame: CoverFrame) => void = () => {
@@ -65,6 +69,8 @@ export struct PlayerPage {
       embedded: this.embedded,
       edgeFadeHeight: this.edgeFadeHeight,
       compactScreen: this.compactScreen,
+      windowWidthVp: this.windowWidthVp,
+      windowHeightVp: this.windowHeightVp,
       onOpenLyrics: this.onOpenLyrics,
       onCoverFrame: this.onCoverFrame
     })
@@ -87,6 +93,10 @@ struct PlayerView {
   @Prop edgeFadeHeight: number = 0;
   /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
   @Prop compactScreen: boolean = false;
+  /** 当前窗口宽度（vp）：封面与右侧 Dock 预留按窗口计算。 */
+  @Prop windowWidthVp: number = 0;
+  /** 当前窗口高度（vp）：封面按窗口高度收缩。 */
+  @Prop windowHeightVp: number = 0;
   @StorageProp('languageVersion') private languageVersion: number = 0;
   /** 收藏歌单版本：播放页收藏切换后心形立即重建。 */
   @StorageProp('playlistVersion') private playlistVersionMirror: number = 0;
@@ -94,49 +104,24 @@ struct PlayerView {
   };
   onCoverFrame: (frame: CoverFrame) => void = () => {
   };
-  @State private coverSize: number = 260;
-  @State private wideCoverSize: number = 320;
   @State private contentWidth: number = 0;
-  private sizeListener: mediaquery.MediaQueryListener | undefined = undefined;
 
-  aboutToAppear(): void {
-    this.updateCoverSizes();
-    try {
-      const listener: mediaquery.MediaQueryListener =
-        this.getUIContext().getMediaQuery().matchMediaSync('(orientation: portrait)');
-      this.sizeListener = listener;
-      listener.on('change', () => {
-        this.updateCoverSizes();
-      });
-    } catch (err) {
-    }
+  private viewportWidth(): number {
+    return resolveWindowWidthVp(this.windowWidthVp, this.getUIContext());
   }
 
-  aboutToDisappear(): void {
-    if (this.sizeListener !== undefined) {
-      try {
-        this.sizeListener.off('change');
-      } catch (err) {
-      }
-      this.sizeListener = undefined;
-    }
-  }
-
-  private updateCoverSizes(): void {
-    const width: number = this.getUIContext().px2vp(displayWidthPx());
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
-    this.coverSize = coverDimensionVp(width, height, false);
-    this.wideCoverSize = coverDimensionVp(width, height, true);
+  private viewportHeight(): number {
+    return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
   }
 
   /** 宽屏时右侧播放控件栏占用的宽度（vp）。 */
   private dockSpace(): number {
-    return this.getUIContext().px2vp(displayWidthPx()) * Theme.DOCK_WIDTH_RATIO;
+    return this.viewportWidth() * Theme.DOCK_WIDTH_RATIO;
   }
 
-  /** 竖屏播放控件层高度：底部留白按屏幕高度比例计算。 */
+  /** 竖屏播放控件层高度：底部留白按窗口高度比例计算。 */
   private dockHeightVp(): number {
-    return playerDockHeightVp(this.getUIContext().px2vp(displayHeightPx()), this.compactOuter());
+    return playerDockHeightVp(this.viewportHeight(), this.compactOuter());
   }
 
   /** 与歌词页共用的统一渐隐高度；无共享值时使用顶部基础高度。 */
@@ -146,7 +131,7 @@ struct PlayerView {
   }
 
   private compact(): boolean {
-    return this.wide && this.getUIContext().px2vp(displayHeightPx()) < COMPACT_HEIGHT_VP;
+    return this.wide && this.viewportHeight() < COMPACT_HEIGHT_VP;
   }
 
   /** 外屏/短屏（窄而矮）：按剩余高度收缩封面与信息区。 */
@@ -155,8 +140,8 @@ struct PlayerView {
   }
 
   private compactCoverDimension(): number {
-    const width: number = this.getUIContext().px2vp(displayWidthPx());
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
+    const width: number = this.viewportWidth();
+    const height: number = this.viewportHeight();
     const dock: number = playerDockHeightVp(height, true);
     const available: number = height - this.safeTop - COMPACT_HEADER_SPACER - COMPACT_INFO_BLOCK - dock;
     const maxByWidth: number = width - Theme.PAGE_PADDING * 2;
@@ -164,24 +149,27 @@ struct PlayerView {
       Math.min(COMPACT_COVER_MAX, Math.min(available, maxByWidth)));
   }
 
-  /** 封面尺寸：窄屏按屏宽/屏高取方形；宽屏按可用高度收缩，避免把信息区挤出屏幕。 */
+  /** 封面尺寸：窄屏按窗口宽/高取方形；宽屏按可用高度与栏宽收缩，避免把信息区挤出窗口。 */
   private coverDimension(): number {
+    const width: number = this.viewportWidth();
+    const height: number = this.viewportHeight();
     if (this.compactOuter()) {
       return this.compactCoverDimension();
     }
     if (!this.wide) {
-      return this.coverSize;
+      return coverDimensionVp(width, height, false);
     }
     if (!this.embedded) {
-      return this.wideCoverSize;
+      return coverDimensionVp(width, height, true);
     }
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
     // 父级把「封面 + 信息 + 控件」整体垂直居中，上下留白相等；
     // 因此按两侧各预留一个顶栏高度来收缩封面，居中后不会与顶栏重叠。
     const topBar: number = this.safeTop + HEADER_SPACER_HEIGHT;
     const available: number = height - topBar * 2 - EMBEDDED_INFO_BLOCK - PLAYER_DOCK_HEIGHT;
+    const columnWidth: number = this.contentWidth > 0 ? this.contentWidth : width * 0.5;
+    const maxByColumn: number = Math.max(MIN_EMBEDDED_COVER, columnWidth - Theme.PAGE_PADDING * 2);
     return Math.max(MIN_EMBEDDED_COVER,
-      Math.min(this.wideCoverSize * EMBEDDED_COVER_SCALE, available));
+      Math.min(coverDimensionVp(width, height, true) * EMBEDDED_COVER_SCALE, available, maxByColumn));
   }
 
   /** 窄屏封面整体上移量；宽屏与短屏保持原位。 */

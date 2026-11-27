@@ -44,6 +44,7 @@ export struct CategoryDetailView {
   @Prop selectedLetter: string = '';
   @Prop coverSize: number = 160;
   @Prop languageVersion: number = 0;
+  @Prop layoutEpoch: number = 0;
   /** 收藏歌单版本：收藏切换后驱动详情歌曲行心形重建。 */
   @StorageProp('playlistVersion') private playlistVersionMirror: number = 0;
   /** 封面版本：云端/联网封面落盘后驱动详情歌曲行重建。 */
@@ -240,7 +241,8 @@ export struct CategoryDetailView {
               GridItem() {
                 this.SongItem(song)
               }
-            }, (song: Song, index: number) => `${this.mode}-${song.id}-${index}-${this.languageVersion}`)
+            }, (song: Song, index: number) =>
+              `${this.mode}-${song.id}-${index}-${this.languageVersion}-${this.layoutEpoch}`)
           }
 
           if (!this.selection.manageMode && this.letters.length > 0) {

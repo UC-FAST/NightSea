@@ -1,5 +1,5 @@
 import { Theme } from '../common/Theme';
-import { displayHeightPx } from '../common/DisplaySize';
+import { resolveWindowHeightVp } from '../common/WindowMetrics';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { PlayControls } from './PlayControls';
 import { DockProgress } from './DockProgress';
@@ -50,11 +50,13 @@ export struct PlayerDock {
   @Prop embedded: boolean = false;
   /** 外屏/短屏：压缩进度与按钮尺寸，避免控件层占满屏幕。 */
   @Prop compact: boolean = false;
+  /** 当前窗口高度（vp）：Dock 留白按窗口而非整块屏幕计算。 */
+  @Prop windowHeightVp: number = 0;
   onShowList: () => void = () => {
   };
 
   private screenHeightVp(): number {
-    return this.getUIContext().px2vp(displayHeightPx());
+    return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
   }
 
   private bottomGap(): number {

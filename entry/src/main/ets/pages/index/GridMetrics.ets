@@ -6,8 +6,7 @@ import {
 } from './LibraryConstants';
 
 export interface GridMetricsHost {
-  gridWidth: () => number;
-  displayWidthVp: () => number;
+  contentWidthVp: () => number;
   isWide: () => boolean;
   manageMode: () => boolean;
   hasIndexLetters: (mode: number) => boolean;
@@ -15,8 +14,7 @@ export interface GridMetricsHost {
 
 export class GridMetrics {
   private host: GridMetricsHost = {
-    gridWidth: (): number => 0,
-    displayWidthVp: (): number => 0,
+    contentWidthVp: (): number => 0,
     isWide: (): boolean => false,
     manageMode: (): boolean => false,
     hasIndexLetters: (mode: number): boolean => false
@@ -40,8 +38,7 @@ export class GridMetrics {
   }
 
   availableWidth(rightPadding: number): number {
-    const width: number = this.host.gridWidth() > 0
-      ? this.host.gridWidth() : this.host.displayWidthVp();
+    const width: number = this.host.contentWidthVp();
     return Math.max(GRID_MIN_AVAILABLE_WIDTH, width - Theme.PAGE_PADDING - rightPadding);
   }
 
@@ -69,7 +66,7 @@ export class GridMetrics {
 
   collectionAvailableWidth(mode: number): number {
     return Math.max(GRID_MIN_AVAILABLE_WIDTH,
-      this.host.displayWidthVp() - Theme.PAGE_PADDING - this.rightPadding(mode));
+      this.host.contentWidthVp() - Theme.PAGE_PADDING - this.rightPadding(mode));
   }
 
   collectionColumnsCount(mode: number): number {
@@ -85,13 +82,13 @@ export class GridMetrics {
     if (!this.host.isWide()) {
       return 1;
     }
-    const width: number = this.host.displayWidthVp() - Theme.PAGE_PADDING * 2;
+    const width: number = this.host.contentWidthVp() - Theme.PAGE_PADDING * 2;
     const count: number = Math.floor(width / COLLECTION_MIN_ITEM_WIDTH);
     return Math.max(COLLECTION_MIN_COLUMNS, Math.min(COLLECTION_MAX_COLUMNS, count));
   }
 
   detailAvailableWidth(): number {
-    const width: number = this.host.displayWidthVp() - Theme.PAGE_PADDING * 2;
+    const width: number = this.host.contentWidthVp() - Theme.PAGE_PADDING * 2;
     return Math.max(GRID_MIN_AVAILABLE_WIDTH, width);
   }
 

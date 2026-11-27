@@ -13,6 +13,9 @@ export struct PlayerStageView {
   @Prop sideBySide: boolean = false;
   @Prop showSettings: boolean = false;
   @Prop safeTop: number = 0;
+  /** 当前窗口宽高（vp）：播放页与歌词页按窗口而非整块屏幕计算。 */
+  @Prop windowWidthVp: number = 0;
+  @Prop windowHeightVp: number = 0;
   @Prop compactScreen: boolean = false;
   @Prop openProgress: number = -1;
   @Prop coverMorph: number = 0;
@@ -55,6 +58,8 @@ export struct PlayerStageView {
               embedded: true,
               edgeFadeHeight: this.edgeFadeHeight,
               compactScreen: this.compactScreen,
+              windowWidthVp: this.windowWidthVp,
+              windowHeightVp: this.windowHeightVp,
               onOpenLyrics: () => {
                 this.onOpenLyrics();
               },
@@ -67,6 +72,7 @@ export struct PlayerStageView {
             PlayerDock({
               vm: this.vm,
               embedded: true,
+              windowHeightVp: this.windowHeightVp,
               onShowList: () => {
                 this.onShowQueue();
               }
@@ -87,6 +93,8 @@ export struct PlayerStageView {
           wide: true,
           embedded: true,
           compactScreen: this.compactScreen,
+          windowWidthVp: this.windowWidthVp,
+          windowHeightVp: this.windowHeightVp,
           edgeFadeHeight: this.edgeFadeHeight,
           onHeaderInfoBottom: (bottom: number) => {
             this.onHeaderInfoBottom(bottom);
@@ -113,6 +121,8 @@ export struct PlayerStageView {
           wide: false,
           edgeFadeHeight: this.edgeFadeHeight,
           compactScreen: this.compactScreen,
+          windowWidthVp: this.windowWidthVp,
+          windowHeightVp: this.windowHeightVp,
           onOpenLyrics: () => {
             this.onOpenLyrics();
           },
@@ -126,6 +136,8 @@ export struct PlayerStageView {
           safeTop: this.safeTop,
           wide: false,
           compactScreen: this.compactScreen,
+          windowWidthVp: this.windowWidthVp,
+          windowHeightVp: this.windowHeightVp,
           edgeFadeHeight: this.edgeFadeHeight,
           onHeaderInfoBottom: (bottom: number) => {
             this.onHeaderInfoBottom(bottom);

@@ -19,7 +19,7 @@ import { AccountLoginResult, AccountService } from '../service/AccountService';
 import { MusicFolderService } from '../service/MusicFolderService';
 import { cloudSyncService } from '../service/CloudSyncService';
 import { CloudSyncPhase, CloudSyncSnapshot } from '../model/CloudSyncState';
-import { displayWidthPx, displayHeightPx } from '../common/DisplaySize';
+import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 
 const BLOCK_SHEET_HEIGHT: number = 460;
 const FOLDER_SHEET_HEIGHT: number = 520;
@@ -77,6 +77,9 @@ export struct SettingsPage {
   @Prop safeTop: number = 44;
   /** 底部系统手势/导航条高度：底部面板据此抬高操作按钮。 */
   @Prop safeBottom: number = 0;
+  /** 当前窗口宽高（vp）：设置页内 Sheet 不超出窗口。 */
+  @Prop windowWidthVp: number = 0;
+  @Prop windowHeightVp: number = 0;
   @Prop landscape: boolean = false;
   /** 从导入菜单跳转时，首次进入设置页直接展开音乐文件夹面板。 */
   @Prop @Watch('onInitialFolderSheetChanged') initialFolderSheet: boolean = false;
@@ -120,22 +123,27 @@ export struct SettingsPage {
     }
   }
 
+  private layoutWidthVp(): number {
+    return resolveWindowWidthVp(this.windowWidthVp, this.getUIContext());
+  }
+
+  private layoutHeightVp(): number {
+    return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
+  }
+
   private blockSheetHeight(): number {
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
     return Math.max(160,
-      Math.min(BLOCK_SHEET_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
+      Math.min(BLOCK_SHEET_HEIGHT, this.layoutHeightVp() - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
   }
 
   private folderSheetHeight(): number {
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
     return Math.max(160,
-      Math.min(FOLDER_SHEET_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
+      Math.min(FOLDER_SHEET_HEIGHT, this.layoutHeightVp() - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
   }
 
   private cloudAudioSheetHeight(): number {
-    const height: number = this.getUIContext().px2vp(displayHeightPx());
     return Math.max(160,
-      Math.min(CLOUD_AUDIO_SHEET_HEIGHT, height - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
+      Math.min(CLOUD_AUDIO_SHEET_HEIGHT, this.layoutHeightVp() - this.safeTop - BLOCK_SHEET_TOP_RESERVE));
   }
 
   private cloudAudioListHeight(): number {
@@ -159,8 +167,8 @@ export struct SettingsPage {
     if (!this.landscape) {
       return '100%';
     }
-    const width: number = this.getUIContext().px2vp(displayWidthPx());
-    return Math.min(Theme.SHEET_MAX_WIDTH, Math.max(0, width - Theme.SHEET_SIDE_GAP * 2));
+    return Math.min(Theme.SHEET_MAX_WIDTH,
+      Math.max(0, this.layoutWidthVp() - Theme.SHEET_SIDE_GAP * 2));
   }
 
   private hostContext(): common.UIAbilityContext {

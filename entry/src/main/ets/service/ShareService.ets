@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { systemShare } from '@kit.ShareKit';
-import { display } from '@kit.ArkUI';
+import { display, window } from '@kit.ArkUI';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../model/Song';
@@ -63,16 +63,29 @@ export class ShareService {
       previewMode: systemShare.SharePreviewMode.DEFAULT
     };
     try {
-      const screen: display.Display = display.getDefaultDisplaySync();
+      // 智慧多窗下应用窗口可能只占屏幕一部分，分享面板应锚定窗口中心。
+      const win: window.Window = await window.getLastWindow(context);
+      const rect: window.Rect = win.getWindowProperties().windowRect;
       const anchor: systemShare.ShareControllerAnchor = {
         windowOffset: {
-          x: Math.max(0, Math.floor(screen.width / 2)),
-          y: Math.max(0, Math.floor(screen.height / 2))
+          x: Math.max(0, Math.floor(rect.width / 2)),
+          y: Math.max(0, Math.floor(rect.height / 2))
         }
       };
       options.anchor = anchor;
     } catch (err) {
-      Logger.warn('Share', `anchor unavailable: ${(err as BusinessError).message}`);
+      try {
+        const screen: display.Display = display.getDefaultDisplaySync();
+        const anchor: systemShare.ShareControllerAnchor = {
+          windowOffset: {
+            x: Math.max(0, Math.floor(screen.width / 2)),
+            y: Math.max(0, Math.floor(screen.height / 2))
+          }
+        };
+        options.anchor = anchor;
+      } catch (fallbackErr) {
+        Logger.warn('Share', `anchor unavailable: ${(fallbackErr as BusinessError).message}`);
+      }
     }
     try {
       await controller.show(context, options);
