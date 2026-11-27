@@ -11,3 +11,9 @@
 **/.test
 /.appanalyzer
 /cer
+/.cache
+/.deveco
+/.refactor-baseline
+/post3
+/post4
+/symbols-preview
