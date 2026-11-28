@@ -43,14 +43,16 @@ export const LIST_BOTTOM_PADDING: number = 24;
 export const TRANSITION_OFFSET_Y: number = 24;
 export const DOCK_REVEAL_LIFT: number = 20;
 export const DOCK_REVEAL_SHIFT_X: number = 16;
-/** 定位按钮默认距右/距底（vp）：右侧与字母索引条保持 8vp 间隔，底部让出迷你播放器。 */
+/** 定位按钮默认距左/距右/距底（vp）：左右对称，底部让出迷你播放器。 */
+export const LOCATE_LEFT_INSET: number = 32;
 export const LOCATE_RIGHT_INSET: number = 32;
 export const LOCATE_BOTTOM_INSET: number = 120;
 /** 长按后开始拖动前的位移容差（vp）。 */
 export const LOCATE_DRAG_SLOP: number = 8;
-/** 定位按钮位置持久化 key。 */
+/** 定位按钮位置与最后握姿侧持久化 key。 */
 export const LOCATE_POS_KEY_X: string = 'locateButtonX';
 export const LOCATE_POS_KEY_Y: string = 'locateButtonY';
+export const LOCATE_POS_SIDE_KEY: string = 'locateButtonSide';
 export const MANAGE_TITLE_SIZE: number = 24;
 export const SHEET_SIDE_PADDING: number = 20;
 export const SHEET_TOP_PADDING: number = 18;

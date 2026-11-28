@@ -1,12 +1,23 @@
+import { motion } from '@kit.MultimodalAwarenessKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { CacheService } from '../../service/CacheService';
 import { I18n } from '../../common/I18n';
+import { Logger } from '../../common/Logger';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../../common/WindowMetrics';
 import { Theme } from '../../common/Theme';
 import { TapButton } from '../TapButton';
 import {
-  DOCK_REVEAL_SHIFT_X, LOCATE_BOTTOM_INSET, LOCATE_DRAG_SLOP, LOCATE_POS_KEY_X, LOCATE_POS_KEY_Y,
-  LOCATE_RIGHT_INSET
+  DOCK_REVEAL_SHIFT_X, LOCATE_BOTTOM_INSET, LOCATE_DRAG_SLOP, LOCATE_LEFT_INSET, LOCATE_POS_KEY_X,
+  LOCATE_POS_KEY_Y, LOCATE_POS_SIDE_KEY, LOCATE_RIGHT_INSET
 } from '../../pages/index/LibraryConstants';
+
+const GRIP_MIRROR_ANIM_MS: number = 260;
+
+enum LocateSide {
+  UNKNOWN = 0,
+  LEFT = 1,
+  RIGHT = 2
+}
 
 @Component
 export struct LibraryLocateButton {
@@ -22,6 +33,7 @@ export struct LibraryLocateButton {
   @State private locateX: number = -1;
   @State private locateY: number = -1;
   @State private locateDragging: boolean = false;
+  @State private appliedSide: number = LocateSide.UNKNOWN;
   private locateSuppressTap: boolean = false;
   private locateLongPressTimer: number = -1;
   private locateDownX: number = 0;
@@ -29,13 +41,21 @@ export struct LibraryLocateButton {
   private locateStartX: number = 0;
   private locateStartY: number = 0;
   private locateMoved: boolean = false;
+  private hasCustomPosition: boolean = false;
+  private holdingHandWatching: boolean = false;
+  private holdingHandCallback: (status: motion.HoldingHandStatus) => void =
+    (status: motion.HoldingHandStatus): void => {
+      this.onHoldingHandChanged(status);
+    };
 
   aboutToAppear(): void {
     this.loadPosition();
+    this.startHoldingHandWatch();
   }
 
   aboutToDisappear(): void {
     this.clearTimer();
+    this.stopHoldingHandWatch();
   }
 
   private layoutWidthVp(): number {
@@ -47,7 +67,7 @@ export struct LibraryLocateButton {
   }
 
   private minX(): number {
-    return Theme.PAGE_PADDING;
+    return LOCATE_LEFT_INSET;
   }
 
   private maxX(): number {
@@ -63,8 +83,10 @@ export struct LibraryLocateButton {
   }
 
   private defaultX(): number {
-    return Math.max(Theme.PAGE_PADDING,
-      this.layoutWidthVp() - LOCATE_RIGHT_INSET - Theme.HIT_SIZE_LARGE);
+    if (this.appliedSide === LocateSide.LEFT) {
+      return this.minX();
+    }
+    return this.maxX();
   }
 
   private defaultY(): number {
@@ -80,25 +102,104 @@ export struct LibraryLocateButton {
   }
 
   private displayX(): number {
-    return this.clampX(this.locateX >= 0 ? this.locateX : this.defaultX());
+    return this.hasCustomPosition ? this.clampX(this.locateX) : this.defaultX();
   }
 
   private displayY(): number {
-    return this.clampY(this.locateY >= 0 ? this.locateY : this.defaultY());
+    return this.hasCustomPosition ? this.clampY(this.locateY) : this.defaultY();
   }
 
   private loadPosition(): void {
     const cache: CacheService = CacheService.getInstance();
     const savedX: number = cache.getNumber(LOCATE_POS_KEY_X, -1);
     const savedY: number = cache.getNumber(LOCATE_POS_KEY_Y, -1);
-    this.locateX = savedX >= 0 ? this.clampX(savedX) : this.defaultX();
-    this.locateY = savedY >= 0 ? this.clampY(savedY) : this.defaultY();
+    const savedSide: number = cache.getNumber(LOCATE_POS_SIDE_KEY, LocateSide.UNKNOWN);
+    this.appliedSide = savedSide === LocateSide.LEFT || savedSide === LocateSide.RIGHT
+      ? savedSide : LocateSide.UNKNOWN;
+    this.hasCustomPosition = savedX >= 0 && savedY >= 0;
+    this.locateX = this.hasCustomPosition ? this.clampX(savedX) : -1;
+    this.locateY = this.hasCustomPosition ? this.clampY(savedY) : -1;
   }
 
   private savePosition(): void {
     const cache: CacheService = CacheService.getInstance();
+    if (!this.hasCustomPosition || this.locateX < 0 || this.locateY < 0) {
+      cache.putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
+      return;
+    }
     cache.putNumber(LOCATE_POS_KEY_X, Math.round(this.locateX));
     cache.putNumber(LOCATE_POS_KEY_Y, Math.round(this.locateY));
+    cache.putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
+  }
+
+  private saveSide(): void {
+    CacheService.getInstance().putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
+  }
+
+  private startHoldingHandWatch(): void {
+    if (this.holdingHandWatching) {
+      return;
+    }
+    if (!canIUse('SystemCapability.MultimodalAwareness.Motion')) {
+      return;
+    }
+    try {
+      motion.on('holdingHandChanged', this.holdingHandCallback);
+      this.holdingHandWatching = true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Motion', `holding hand watch failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  private stopHoldingHandWatch(): void {
+    if (!this.holdingHandWatching) {
+      return;
+    }
+    this.holdingHandWatching = false;
+    try {
+      motion.off('holdingHandChanged', this.holdingHandCallback);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Motion', `holding hand unwatch failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  private onHoldingHandChanged(status: motion.HoldingHandStatus): void {
+    if (status !== motion.HoldingHandStatus.LEFT_HAND_HELD &&
+      status !== motion.HoldingHandStatus.RIGHT_HAND_HELD) {
+      return;
+    }
+    const nextSide: number = status === motion.HoldingHandStatus.LEFT_HAND_HELD
+      ? LocateSide.LEFT : LocateSide.RIGHT;
+    if (this.appliedSide === LocateSide.UNKNOWN) {
+      this.appliedSide = nextSide;
+      this.saveSide();
+      return;
+    }
+    if (nextSide === this.appliedSide) {
+      return;
+    }
+    this.mirrorTo(nextSide);
+  }
+
+  /** 左右手切换：以可移动范围中心线为轴镜像当前 X，Y 保持不变。 */
+  private mirrorTo(nextSide: number): void {
+    const mirroredX: number = this.clampX(this.minX() + this.maxX() - this.displayX());
+    this.getUIContext().animateTo({
+      duration: GRIP_MIRROR_ANIM_MS,
+      curve: Theme.EASE
+    }, () => {
+      if (this.hasCustomPosition) {
+        this.locateX = mirroredX;
+      }
+      this.appliedSide = nextSide;
+    });
+    if (this.hasCustomPosition) {
+      this.savePosition();
+    } else {
+      this.saveSide();
+    }
   }
 
   private clearTimer(): void {
@@ -148,6 +249,7 @@ export struct LibraryLocateButton {
         return;
       }
       this.locateMoved = true;
+      this.hasCustomPosition = true;
       this.locateX = this.clampX(this.locateStartX + (x - this.locateDownX));
       this.locateY = this.clampY(this.locateStartY + (y - this.locateDownY));
     } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
@@ -157,6 +259,7 @@ export struct LibraryLocateButton {
           this.locateDragging = false;
         });
         if (this.locateMoved) {
+          this.hasCustomPosition = true;
           this.savePosition();
         }
       }
