@@ -1574,6 +1574,14 @@
                     {
                         "name":  "cloud_transfer_no_space",
                         "value":  "云空间不足，传输未完成"
+                    },
+                    {
+                        "name":  "local_storage_full_download",
+                        "value":  "本地空间不足，无法下载，请清理后重试"
+                    },
+                    {
+                        "name":  "cloud_transfer_local_no_space",
+                        "value":  "本地空间不足，下载未完成"
                     }
                 ]
 }

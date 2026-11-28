@@ -1570,6 +1570,14 @@
                     {
                         "name":  "cloud_transfer_no_space",
                         "value":  "Cloud storage is full. Transfer did not complete."
+                    },
+                    {
+                        "name":  "local_storage_full_download",
+                        "value":  "Not enough local storage to download. Free up space and try again."
+                    },
+                    {
+                        "name":  "cloud_transfer_local_no_space",
+                        "value":  "Local storage is full. Download incomplete."
                     }
                 ]
 }

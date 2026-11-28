@@ -7,12 +7,20 @@ import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 
+const FILE_NO_SPACE_CODE: number = 13900025;
+
 /** 待上传的本地音频副本。 */
 export class CloudAudioFile {
   localPath: string = '';
   fileName: string = '';
   sizeBytes: number = 0;
   updatedAt: number = 0;
+}
+
+/** 云音频还原结果：path 为空表示尚未就绪；storageFull 表示本地空间不足。 */
+export class CloudAudioRestoreResult {
+  path: string = '';
+  storageFull: boolean = false;
 }
 
 /** 云音频上传副本与本地还原副本的文件读写。 */
@@ -131,11 +139,12 @@ export class CloudAudioStore {
     }
   }
 
-  /** 从应用云文件目录读取音频并复制到本地曲库；文件尚未下发时返回空串。 */
+  /** 从应用云文件目录读取音频并复制到本地曲库；文件尚未下发时返回空结果。 */
   async restoreCloudAudio(context: common.UIAbilityContext, songId: string,
-    row: SongFileRow): Promise<string> {
+    row: SongFileRow): Promise<CloudAudioRestoreResult> {
+    const result: CloudAudioRestoreResult = new CloudAudioRestoreResult();
     if (row.cloudPath.length === 0 || songId.length === 0 || context.cloudFileDir.length === 0) {
-      return '';
+      return result;
     }
     if (this.cloudLibraryDir.length === 0) {
       this.cloudLibraryDir = `${context.filesDir}/cloud_library`;
@@ -146,14 +155,15 @@ export class CloudAudioStore {
     if (this.fileExists(target)) {
       const existing: fileIo.Stat = fileIo.statSync(target);
       if (row.sizeBytes <= 0 || existing.size === row.sizeBytes) {
-        return target;
+        result.path = target;
+        return result;
       }
       this.removeFile(target);
     }
     const source: string = `${context.cloudFileDir}/${row.cloudPath}`;
     if (!this.fileExists(source)) {
       Logger.info('CloudAudio', `cloud file not ready: ${source}`);
-      return '';
+      return result;
     }
     try {
       await fileIo.copyFile(source, target);
@@ -162,13 +172,20 @@ export class CloudAudioStore {
         Logger.info('CloudAudio',
           `cloud file size mismatch: ${source} source=${copied.size} expected=${row.sizeBytes}`);
         this.removeFile(target);
-        return '';
+        return result;
       }
-      return target;
+      result.path = target;
+      return result;
     } catch (error) {
       const err = error as BusinessError;
+      this.removeFile(target);
+      if (err.code === FILE_NO_SPACE_CODE) {
+        Logger.warn('CloudAudio', `copy cloud file failed: no space left on device, code=${err.code}`);
+        result.storageFull = true;
+        return result;
+      }
       Logger.warn('CloudAudio', `copy cloud file failed: ${err.code} ${err.message}`);
-      return '';
+      return result;
     }
   }
 

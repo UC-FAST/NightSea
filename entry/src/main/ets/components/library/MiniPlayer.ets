@@ -13,7 +13,7 @@ import {
 } from '../../pages/index/LibraryConstants';
 
 const MINI_RING_OUTSET: number = 2;
-const SWIPE_COMMIT_RATIO: number = 0.25;
+const SWIPE_COMMIT_RATIO: number = 0.39;
 const SWIPE_MIN_THRESHOLD: number = 24;
 const SWIPE_ANIM_MS: number = 180;
 const SWIPE_SETTLE_MS: number = 160;

@@ -4,6 +4,7 @@ import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { NetworkState } from '../../common/NetworkState';
+import { StorageSpace } from '../../common/StorageSpace';
 import { SongKey } from '../../common/SongKey';
 import { TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
@@ -12,7 +13,7 @@ import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudAudioEntry, CloudAudioUsage } from '../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
 import { CacheService } from '../../service/CacheService';
-import { CloudAudioFile } from '../../service/cache/CloudAudioStore';
+import { CloudAudioFile, CloudAudioRestoreResult } from '../../service/cache/CloudAudioStore';
 import { cloudFileSyncService, CloudFileSyncOutcome } from '../../service/CloudFileSyncService';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
@@ -22,6 +23,15 @@ import {
 } from '../../service/CloudTransferNotificationService';
 
 const UPLOAD_FILE_SYNC_TIMEOUT_MS: number = 120000;
+const DOWNLOAD_RETRY_ATTEMPTS: number = 60;
+const STORAGE_SAFETY_BYTES: number = 32 * 1024 * 1024;
+const STORAGE_RECHECK_EVERY_ATTEMPTS: number = 5;
+
+enum CloudDownloadOutcome {
+  OK = 0,
+  FAILED = 1,
+  LOCAL_STORAGE_FULL = 2
+}
 
 /** 云端音频控制器需要宿主提供的观察状态与曲库联动口。 */
 export interface CloudAudioHost {
@@ -56,7 +66,8 @@ export interface CloudAudioHost {
 export class CloudAudioController {
   private cache: CacheService;
   private host: CloudAudioHost;
-  private cloudDownloadTasks: Map<string, Promise<boolean>> = new Map<string, Promise<boolean>>();
+  private cloudDownloadTasks: Map<string, Promise<CloudDownloadOutcome>> =
+    new Map<string, Promise<CloudDownloadOutcome>>();
   private songFilePushToken: number = 0;
   private transferActive: boolean = false;
   private transferTotal: number = 0;
@@ -89,7 +100,8 @@ export class CloudAudioController {
     });
   }
 
-  private endTransfer(success: boolean, storageFull: boolean = false): void {
+  private endTransfer(success: boolean, storageFull: boolean = false,
+    localStorageFull: boolean = false): void {
     if (!this.transferActive) {
       return;
     }
@@ -97,9 +109,10 @@ export class CloudAudioController {
     backgroundTaskCoordinator.setCloudTransferActive(false).catch((err: BusinessError) => {
       Logger.warn('CloudAudio', `background transfer task release failed: ${err.message}`);
     });
-    cloudTransferNotificationService.finish(success, storageFull).catch((err: BusinessError) => {
-      Logger.warn('CloudAudio', `cloud transfer notification finish failed: ${err.message}`);
-    });
+    cloudTransferNotificationService.finish(success, storageFull, localStorageFull)
+      .catch((err: BusinessError) => {
+        Logger.warn('CloudAudio', `cloud transfer notification finish failed: ${err.message}`);
+      });
   }
 
   isBusy(): boolean {
@@ -171,14 +184,20 @@ export class CloudAudioController {
     this.beginTransfer(CloudTransferKind.DOWNLOAD, eligible.length);
     let attempted: boolean = false;
     let downloaded: boolean = false;
+    let storageFull: boolean = false;
     let completed: number = 0;
     try {
       this.host.setCloudAudioDownloadingIds(eligible.slice());
       for (const id of eligible) {
         try {
           attempted = true;
-          if (await this.ensureCloudSongDownloaded(id, false)) {
+          const outcome: CloudDownloadOutcome =
+            await this.ensureCloudSongDownloadedDetailed(id, false);
+          if (outcome === CloudDownloadOutcome.OK) {
             downloaded = true;
+          } else if (outcome === CloudDownloadOutcome.LOCAL_STORAGE_FULL) {
+            storageFull = true;
+            break;
           }
         } finally {
           this.removeCloudAudioDownloadingId(id);
@@ -186,13 +205,16 @@ export class CloudAudioController {
           this.updateTransfer(completed);
         }
       }
+      if (storageFull) {
+        return CloudAudioActionResult.LOCAL_STORAGE_FULL;
+      }
       if (downloaded) {
         return CloudAudioActionResult.SUCCESS;
       }
       return attempted ? CloudAudioActionResult.FAILED : CloudAudioActionResult.NOTHING_TO_TRANSFER;
     } finally {
       this.host.setCloudAudioDownloadingIds([]);
-      this.endTransfer(downloaded);
+      this.endTransfer(downloaded, false, storageFull);
     }
   }
 
@@ -375,22 +397,33 @@ export class CloudAudioController {
 
   /** 确保仅云端歌曲已下载到本地；已下载或下载成功返回 true。 */
   async ensureCloudSongDownloaded(songId: string, notifyWifiBlocked: boolean = true): Promise<boolean> {
+    const outcome: CloudDownloadOutcome =
+      await this.ensureCloudSongDownloadedDetailed(songId, notifyWifiBlocked);
+    if (outcome === CloudDownloadOutcome.LOCAL_STORAGE_FULL) {
+      this.host.showToast(I18n.t('local_storage_full_download'), TOAST_ERROR_MS);
+    }
+    return outcome === CloudDownloadOutcome.OK;
+  }
+
+  /** 下载结果供批量流程判断是否因本地空间不足提前中止。 */
+  private async ensureCloudSongDownloadedDetailed(songId: string,
+    notifyWifiBlocked: boolean): Promise<CloudDownloadOutcome> {
     const index: number = this.host.indexOfId(songId);
     if (index < 0) {
-      return false;
+      return CloudDownloadOutcome.FAILED;
     }
     const song: Song = this.host.getSongs()[index];
     if (!song.cloudOnly) {
-      return true;
+      return CloudDownloadOutcome.OK;
     }
     if (!(await this.canTransferCloudAudio(notifyWifiBlocked))) {
-      return false;
+      return CloudDownloadOutcome.FAILED;
     }
-    const existing: Promise<boolean> | undefined = this.cloudDownloadTasks.get(song.id);
+    const existing: Promise<CloudDownloadOutcome> | undefined = this.cloudDownloadTasks.get(song.id);
     if (existing !== undefined) {
       return await existing;
     }
-    const task: Promise<boolean> = this.performCloudDownload(song);
+    const task: Promise<CloudDownloadOutcome> = this.performCloudDownload(song);
     this.cloudDownloadTasks.set(song.id, task);
     try {
       return await task;
@@ -514,11 +547,18 @@ export class CloudAudioController {
     return rows;
   }
 
-  private async performCloudDownload(song: Song): Promise<boolean> {
+  private async performCloudDownload(song: Song): Promise<CloudDownloadOutcome> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || song.cloudPath.length === 0) {
       this.host.showToast(I18n.t('cloud_song_download_failed'), TOAST_ERROR_MS);
-      return false;
+      return CloudDownloadOutcome.FAILED;
+    }
+    const requiredBytes: number = Math.max(0, song.size) + STORAGE_SAFETY_BYTES;
+    const freeBytes: number = await StorageSpace.freeBytes();
+    if (freeBytes >= 0 && freeBytes < requiredBytes) {
+      Logger.warn('CloudAudio',
+        `insufficient local storage: free=${freeBytes} required=${requiredBytes}`);
+      return CloudDownloadOutcome.LOCAL_STORAGE_FULL;
     }
     const downloading: string[] = this.host.getCloudAudioDownloadingIds();
     downloading.push(song.id);
@@ -535,10 +575,25 @@ export class CloudAudioController {
       row.sizeBytes = song.size;
       row.updatedAt = song.modifiedAt;
       let audioPath: string = '';
-      for (let attempt = 0; attempt < 60; attempt++) {
-        audioPath = await this.cache.restoreCloudAudio(context, song.id, row);
-        if (audioPath.length > 0) {
+      for (let attempt = 0; attempt < DOWNLOAD_RETRY_ATTEMPTS; attempt++) {
+        const restored: CloudAudioRestoreResult =
+          await this.cache.restoreCloudAudio(context, song.id, row);
+        if (restored.path.length > 0) {
+          audioPath = restored.path;
           break;
+        }
+        if (restored.storageFull) {
+          Logger.warn('CloudAudio',
+            `local storage full while copying cloud song: ${song.cloudPath}`);
+          return CloudDownloadOutcome.LOCAL_STORAGE_FULL;
+        }
+        if ((attempt + 1) % STORAGE_RECHECK_EVERY_ATTEMPTS === 0) {
+          const remainingBytes: number = await StorageSpace.freeBytes();
+          if (remainingBytes >= 0 && remainingBytes < requiredBytes) {
+            Logger.warn('CloudAudio',
+              `insufficient local storage during download: free=${remainingBytes} required=${requiredBytes}`);
+            return CloudDownloadOutcome.LOCAL_STORAGE_FULL;
+          }
         }
         if (attempt % 10 === 9) {
           cloudFileSyncService.start().catch(() => {
@@ -549,14 +604,14 @@ export class CloudAudioController {
       if (audioPath.length === 0) {
         Logger.warn('CloudAudio', `download cloud song timed out: ${song.cloudPath}`);
         this.host.showToast(I18n.t('cloud_song_download_failed'), TOAST_ERROR_MS);
-        return false;
+        return CloudDownloadOutcome.FAILED;
       }
       song.filePath = audioPath;
       song.cloudOnly = false;
       this.cache.saveSongs(this.host.getSongs());
       this.host.rebuildSongIndex();
       this.host.bumpLibraryVersion();
-      return true;
+      return CloudDownloadOutcome.OK;
     } finally {
       const remaining: string[] = this.host.getCloudAudioDownloadingIds()
         .filter((id: string) => id !== song.id);

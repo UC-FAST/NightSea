@@ -272,6 +272,10 @@ export struct CloudAudioSheet {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_not_logged_in'), TOAST_ERROR_MS);
       } else if (result === CloudAudioActionResult.BUSY) {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_busy'), TOAST_ERROR_MS);
+      } else if (result === CloudAudioActionResult.LOCAL_STORAGE_FULL) {
+        showAppToast(this.getUIContext(), I18n.t('local_storage_full_download'), TOAST_ERROR_MS);
+        await this.refresh();
+        this.onChanged();
       } else {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_download_failed'), TOAST_ERROR_MS);
       }

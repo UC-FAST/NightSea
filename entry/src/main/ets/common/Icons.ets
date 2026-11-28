@@ -35,6 +35,9 @@ export struct Icon {
     if (this.name === 'back') {
       return $r('sys.symbol.chevron_left');
     }
+    if (this.name === 'chevron-backward') {
+      return $r('sys.symbol.chevron_backward');
+    }
     if (this.name === 'more') {
       return $r('sys.symbol.dot_grid_1x2');
     }

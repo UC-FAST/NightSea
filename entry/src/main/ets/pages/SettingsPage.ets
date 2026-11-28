@@ -758,7 +758,7 @@ export struct SettingsPage {
   SettingsHeader() {
     Row({ space: SETTINGS_HEADER_GAP }) {
       HeaderActionButton({
-        iconName: 'back',
+        iconName: 'chevron-backward',
         onTap: () => {
           this.onBack();
         }

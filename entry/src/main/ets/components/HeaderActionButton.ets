@@ -23,7 +23,7 @@ export struct HeaderActionButton {
   }
 
   private accessibilityLabel(): string {
-    if (this.iconName === 'back') {
+    if (this.iconName === 'back' || this.iconName === 'chevron-backward') {
       return I18n.t('back');
     }
     if (this.iconName === 'plus') {

@@ -54,15 +54,18 @@ class CloudTransferNotificationService {
       I18n.t('cloud_transfer_progress', completed, Math.max(1, total)));
   }
 
-  async finish(success: boolean, storageFull: boolean = false): Promise<void> {
+  async finish(success: boolean, storageFull: boolean = false,
+    localStorageFull: boolean = false): Promise<void> {
     const session: number = ++this.session;
     this.active = false;
     if (!this.enabled) {
       return;
     }
-    const text: string = storageFull
-      ? I18n.t('cloud_transfer_no_space')
-      : (success ? I18n.t('cloud_transfer_done') : I18n.t('cloud_transfer_failed'));
+    const text: string = localStorageFull
+      ? I18n.t('cloud_transfer_local_no_space')
+      : (storageFull
+        ? I18n.t('cloud_transfer_no_space')
+        : (success ? I18n.t('cloud_transfer_done') : I18n.t('cloud_transfer_failed')));
     await this.publish(I18n.t('cloud_transfer_notification_title'), text);
     setTimeout(() => {
       if (session !== this.session) {

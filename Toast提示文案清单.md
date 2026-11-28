@@ -167,7 +167,7 @@
 | `cloud_sync_force_failed` | 强制同步失败 | 强制上传失败 | 3.0s (ERROR) | `SettingsPage.performForceUploadLocalData()` |
 | `cleared_cache` | 已清除 %s | 设置页清除缓存成功 | 2.0s (DEFAULT) | `SettingsPage.confirmClearCache()` 确认按钮 |
 
-## 12. 云端音频管理（13）
+## 12. 云端音频管理（14）
 
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
@@ -184,6 +184,7 @@
 | `cloud_audio_remove_failed` | 没有可清理的云端音频 | 没有可清理的云端音频 | 3.0s (ERROR) | `CloudAudioSheet.performRemoveSelected()` |
 | `cloud_song_downloading` | 正在下载 | 单首云端歌曲开始下载 | 2.0s (DEFAULT) | `CloudAudioController.performCloudDownload()` |
 | `cloud_song_download_failed` | 下载失败，请稍后重试 | 单首云端歌曲下载失败或超时 | 3.0s (ERROR) | `CloudAudioController.performCloudDownload()` |
+| `local_storage_full_download` | 本地空间不足，无法下载，请清理后重试 | 单曲/批量下载前或下载中发现本地空间不足 | 3.0s (ERROR) | `CloudAudioController.ensureCloudSongDownloaded()/downloadCloudAudioForSongs()`；`CloudAudioSheet.downloadSelected()` |
 
 ## 13. 动态文案与占位符
 

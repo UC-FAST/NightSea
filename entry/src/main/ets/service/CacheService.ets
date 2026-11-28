@@ -22,7 +22,7 @@ import { BlockedRepository } from './cache/BlockedRepository';
 import { LyricsCacheStore, LyricsSourceEntry } from './cache/LyricsCacheStore';
 import { SongRepository, SongCoverPathUpdate } from './cache/SongRepository';
 import { PlaylistRepository } from './cache/PlaylistRepository';
-import { CloudAudioFile, CloudAudioStore } from './cache/CloudAudioStore';
+import { CloudAudioFile, CloudAudioRestoreResult, CloudAudioStore } from './cache/CloudAudioStore';
 import { AudioImportStore } from './cache/AudioImportStore';
 import { CoverCacheStore } from './cache/CoverCacheStore';
 import { CoverMetadataStore, CoverSource } from './cache/CoverMetadataStore';
@@ -749,7 +749,7 @@ export class CacheService {
   }
 
   async restoreCloudAudio(context: common.UIAbilityContext, songId: string,
-    row: SongFileRow): Promise<string> {
+    row: SongFileRow): Promise<CloudAudioRestoreResult> {
     return this.cloudAudioStore.restoreCloudAudio(context, songId, row);
   }
 
