@@ -85,6 +85,7 @@ export class PageTransitionController {
           this.host.setReturnProgress(1);
         });
       } else {
+        this.host.setMiniCoverHidden(false);
         this.host.setPageIndex(0);
       }
       return;
@@ -96,6 +97,8 @@ export class PageTransitionController {
       if (this.host.miniCoverSize() > 0) {
         this.host.setOpenProgress(0);
         this.host.setMorphActive(true);
+        // 迷你封面立即隐藏，由共享 hero 封面从同一位置接管，避免两层封面重叠渐隐。
+        this.host.setMiniCoverHidden(true);
         this.host.setPageIndex(target);
         setTimeout(() => {
           this.host.startOpenHero();

@@ -1,13 +1,15 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { Theme } from '../common/Theme';
-import { REFRESH_HINT_MIN_HEIGHT, SURFACE_FADE_LENGTH } from '../common/LayoutConstants';
+import { SURFACE_FADE_LENGTH } from '../common/LayoutConstants';
+
+/** 保留一个正常的下拉刷新阈值，避免零高度提示导致轻拉即刷新。 */
+const REFRESH_TRIGGER_OFFSET: number = 64;
 
 /** 统一网格容器：下拉刷新、内边距、底部留白与滚动索引。 */
 @Component
 export struct GridSurface {
   scroller: Scroller = new Scroller();
   @Prop pullToRefresh: boolean = false;
-  @Prop hintText: string = '';
   @Prop paddingLeft: number = Theme.PAGE_PADDING;
   @Prop paddingRight: number = Theme.PAGE_PADDING;
   @Prop paddingTop: number = 0;
@@ -16,6 +18,8 @@ export struct GridSurface {
   @Prop rowsGap: number = 0;
   @Prop cachedCount: number = 4;
   @Prop contentEndOffset: number = 0;
+  /** 顶部滚动内边距：内容初始位于页头下方，滚动时可穿过页头。 */
+  @Prop contentStartOffset: number = 0;
   @Prop edgeEffectMode: EdgeEffect = EdgeEffect.Spring;
   /** 首次挂载时要恢复的首个可见项索引；0 表示从顶部开始。 */
   @Prop restoreIndex: number = 0;
@@ -32,6 +36,8 @@ export struct GridSurface {
   };
   @BuilderParam content: () => void = this.EmptyContent;
   private restored: boolean = false;
+  /** 冷启动首次布局：把 contentStartOffset 的顶部间距真正滚出来。 */
+  private initialStartApplied: boolean = false;
   /** 布局切换后待应用的目标索引；由下一次 onScrollIndex 或兜底定时器消费。 */
   private pendingLayoutRestore: number = -1;
   private layoutRestoreTimer: number = -1;
@@ -76,17 +82,24 @@ export struct GridSurface {
     }
   }
 
+  private applyInitialContentStart(): void {
+    if (this.initialStartApplied || this.contentStartOffset <= 0 || this.restoreIndex > 0) {
+      return;
+    }
+    this.initialStartApplied = true;
+    setTimeout(() => {
+      try {
+        this.scroller.scrollEdge(Edge.Top);
+      } catch (err) {
+      }
+    }, 0);
+  }
+
   @Builder
   RefreshHint() {
-    Row() {
-      Text(this.hintText)
-        .fontSize(Theme.F_AUX)
-        .fontColor(Theme.TEXT_3)
-        .maxLines(1)
-    }
-    .width('100%')
-    .constraintSize({ minHeight: REFRESH_HINT_MIN_HEIGHT })
-    .justifyContent(FlexAlign.Center)
+    Row()
+      .width('100%')
+      .height(0)
   }
 
   build() {
@@ -101,6 +114,7 @@ export struct GridSurface {
       .width('100%')
       .height('100%')
       .padding({ left: this.paddingLeft, right: this.paddingRight, top: this.paddingTop })
+      .contentStartOffset(this.contentStartOffset)
       .contentEndOffset(this.contentEndOffset)
       .scrollBar(BarState.Off)
       .edgeEffect(this.edgeEffectMode)
@@ -122,6 +136,7 @@ export struct GridSurface {
             }, 0);
             return;
           }
+          this.applyInitialContentStart();
         }
         this.onScrollIndex(first, last);
       })
@@ -135,6 +150,7 @@ export struct GridSurface {
     .width('100%')
     .height('100%')
     .pullToRefresh(this.pullToRefresh)
+    .refreshOffset(REFRESH_TRIGGER_OFFSET)
     .onRefreshing(() => {
       this.onRefresh();
     })

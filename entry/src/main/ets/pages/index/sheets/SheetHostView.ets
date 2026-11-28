@@ -6,6 +6,7 @@ import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { SongInfoSheet } from '../../../components/SongInfoSheet';
 import { SortSheet } from './SortSheet';
+import { PlaylistSortSheet } from './PlaylistSortSheet';
 import { QueueSheet } from './QueueSheet';
 import { ImportSheet } from './ImportSheet';
 import { CreatePlaylistSheet } from './CreatePlaylistSheet';
@@ -36,6 +37,8 @@ export struct SheetHostView {
   @Prop currentSongId: string = '';
   @Prop sortMode: number = 0;
   @Prop sortAscending: boolean = true;
+  @Prop playlistSortMode: number = 0;
+  @Prop playlistSortAscending: boolean = true;
   @Prop actionSongId: string = '';
   @Prop actionSongTitle: string = '';
   @Prop actionSongArtist: string = '';
@@ -59,6 +62,10 @@ export struct SheetHostView {
   onToggleSortDirection: () => void = () => {
   };
   onSortSelect: (mode: SongSortMode, ascending: boolean) => void = () => {
+  };
+  onPlaylistSortToggle: () => void = () => {
+  };
+  onPlaylistSortSelect: (mode: number, ascending: boolean) => void = () => {
   };
   onSyncFolder: () => void = () => {
   };
@@ -177,6 +184,20 @@ export struct SheetHostView {
         onSelect: (mode: SongSortMode, ascending: boolean) => {
           this.onSortSelect(mode, ascending);
           this.activeSheet = SheetKind.NONE;
+        }
+      })
+    } else if (this.activeSheet === SheetKind.PLAYLIST_SORT) {
+      PlaylistSortSheet({
+        sortMode: this.playlistSortMode,
+        ascending: this.playlistSortAscending,
+        onClose: () => {
+          this.activeSheet = SheetKind.NONE;
+        },
+        onToggleDirection: () => {
+          this.onPlaylistSortToggle();
+        },
+        onSelect: (mode: number, ascending: boolean) => {
+          this.onPlaylistSortSelect(mode, ascending);
         }
       })
     } else if (this.activeSheet === SheetKind.QUEUE) {

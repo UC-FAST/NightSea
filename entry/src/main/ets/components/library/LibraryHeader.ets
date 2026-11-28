@@ -6,6 +6,7 @@ import { TapButton } from '../TapButton';
 import { LibraryView } from '../../pages/index/LibraryTypes';
 import {
   HEADER_CONTROL_SIZE, HEADER_DONE_HORIZONTAL_GAP, HEADER_DONE_TRAILING_GAP, HEADER_DONE_VERTICAL_PADDING,
+  HEADER_TEXT_SHADOW_OFFSET_Y, HEADER_TEXT_SHADOW_RADIUS,
   MANAGE_TITLE_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING, SEARCH_CARET_WIDTH,
   SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
 } from '../../pages/index/LibraryConstants';
@@ -77,6 +78,12 @@ export struct LibraryHeader {
             Text($r('app.string.cancel'))
               .fontSize(Theme.F_SECONDARY)
               .fontColor(Theme.TEXT_2)
+              .textShadow({
+                radius: HEADER_TEXT_SHADOW_RADIUS,
+                color: Theme.TEXT_SHADOW,
+                offsetX: 0,
+                offsetY: HEADER_TEXT_SHADOW_OFFSET_Y
+              })
               .padding({ left: SEARCH_CANCEL_LEADING_PADDING, right: SEARCH_CANCEL_TRAILING_PADDING })
               .onClick(() => {
                 this.onCloseSearch();
@@ -129,6 +136,12 @@ export struct LibraryHeader {
             .fontSize(this.compact ? 18 : (this.manageMode ? MANAGE_TITLE_SIZE : Theme.F_PAGE_TITLE))
             .fontWeight(FontWeight.Bold)
             .fontColor(Theme.TEXT_1)
+            .textShadow({
+              radius: HEADER_TEXT_SHADOW_RADIUS,
+              color: Theme.TEXT_SHADOW,
+              offsetX: 0,
+              offsetY: HEADER_TEXT_SHADOW_OFFSET_Y
+            })
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
@@ -138,6 +151,12 @@ export struct LibraryHeader {
               .fontSize(Theme.F_SECONDARY)
               .fontWeight(FontWeight.Medium)
               .fontColor(Theme.ACCENT)
+              .textShadow({
+                radius: HEADER_TEXT_SHADOW_RADIUS,
+                color: Theme.TEXT_SHADOW,
+                offsetX: 0,
+                offsetY: HEADER_TEXT_SHADOW_OFFSET_Y
+              })
               .padding({
                 left: HEADER_DONE_HORIZONTAL_GAP,
                 right: HEADER_DONE_TRAILING_GAP,

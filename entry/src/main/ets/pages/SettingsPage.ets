@@ -111,7 +111,7 @@ export struct SettingsPage {
   private syncFailedAt: number = 0;
   private forceUploadTimer: number = -1;
   @StorageProp('cloudLastSyncAt') @Watch('onLastSyncAtChanged') private lastSyncAt: number = 0;
-  @State private cloudSyncEnabled: boolean = false;
+  @StorageLink('cloudSyncEnabled') private cloudSyncEnabled: boolean = false;
   @State private syncToggleBusy: boolean = false;
   aboutToAppear(): void {
     this.cacheSize = this.vm.getCacheSize();

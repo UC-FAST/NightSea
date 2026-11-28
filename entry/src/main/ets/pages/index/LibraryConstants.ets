@@ -39,6 +39,9 @@ export const VIEW_TAB_FADE_WIDTH: number = 24;
 
 /** 顶部/面板控件与输入框的统一高度。 */
 export const HEADER_CONTROL_SIZE: number = 40;
+/** 顶部毛玻璃区域文字阴影：保证彩色封面透过时仍清晰。 */
+export const HEADER_TEXT_SHADOW_RADIUS: number = 6;
+export const HEADER_TEXT_SHADOW_OFFSET_Y: number = 1;
 export const LIST_BOTTOM_PADDING: number = 24;
 export const TRANSITION_OFFSET_Y: number = 24;
 export const DOCK_REVEAL_LIFT: number = 20;

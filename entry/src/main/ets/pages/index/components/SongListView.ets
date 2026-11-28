@@ -3,16 +3,14 @@ import { Theme } from '../../../common/Theme';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
-import { GridSurface } from '../../../components/GridSurface';
 import { SongEntryView } from './SongEntryView';
 import { CollectionRow } from '../../../components/CollectionRow';
 import { CollectionCard } from '../../../components/CollectionCard';
-import { AlphabetIndexBar } from '../../../components/library/AlphabetIndexBar';
 import { LibrarySelection } from '../LibrarySelection';
 import { SongActionController } from '../SongActionController';
 import { IndexTouchController } from '../IndexTouchController';
 import { LibraryView, SongGroup } from '../LibraryTypes';
-import { GRID_GAP } from '../LibraryConstants';
+import { LibraryRootGrid } from './LibraryRootGrid';
 
 @Component
 export struct SongListView {
@@ -25,12 +23,10 @@ export struct SongListView {
   groupSource: ArrayDataSource<SongGroup> = new ArrayDataSource<SongGroup>();
   scroller: ListScroller = new ListScroller();
   @Prop restoreIndex: number = 0;
-  @Prop hintText: string = '';
   @Prop listRowsLayout: boolean = true;
-  @Prop paddingTop: number = 0;
+  @Prop topInset: number = 0;
   @Prop paddingRight: number = Theme.PAGE_PADDING;
   @Prop columnsTemplate: string = '1fr';
-  @Prop rowsGap: number = 0;
   contentEndOffset: number = 0;
   @Prop layoutVersion: number = 0;
   @Prop layoutSwitching: boolean = false;
@@ -83,6 +79,7 @@ export struct SongListView {
   @Builder
   SongItem(song: Song) {
     SongEntryView({
+      songId: song.id,
       title: song.title,
       artist: song.artist,
       album: song.album,
@@ -149,68 +146,52 @@ export struct SongListView {
   }
 
   build() {
-    Stack({ alignContent: Alignment.TopEnd }) {
-      GridSurface({
-        scroller: this.scroller,
-        restoreIndex: this.restoreIndex,
-        layoutVersion: this.mode === LibraryView.SONGS ? this.layoutVersion : 0,
-        pullToRefresh: true,
-        hintText: this.hintText,
-        paddingTop: this.paddingTop,
-        paddingRight: this.paddingRight,
-        columnsTemplate: this.columnsTemplate,
-        columnsGap: GRID_GAP,
-        rowsGap: this.rowsGap,
-        contentEndOffset: this.contentEndOffset,
-        refreshing: this.refreshing,
-        onRefresh: () => {
-          this.onPullRefresh();
-        },
-        onScrollStart: () => {
-          this.vm.covers.setCoverRestorePaused(true);
-        },
-        onScrollStop: () => {
-          this.vm.covers.setCoverRestorePaused(false);
-        },
-        onScrollIndex: (first: number, last: number) => {
-          if (this.mode === LibraryView.SONGS && this.layoutSwitching) {
-            return;
-          }
-          this.onVisibleRange(first, last);
+    LibraryRootGrid({
+      vm: this.vm,
+      scroller: this.scroller,
+      restoreIndex: this.restoreIndex,
+      layoutVersion: this.mode === LibraryView.SONGS ? this.layoutVersion : 0,
+      topInset: this.topInset,
+      paddingRight: this.paddingRight,
+      columnsTemplate: this.columnsTemplate,
+      contentEndOffset: this.contentEndOffset,
+      letters: this.letters,
+      selectedLetter: this.selectedLetter,
+      manageMode: this.selection.manageMode,
+      listRowsLayout: this.listRowsLayout,
+      contentOpacity: this.layoutSwitching ? 0 : 1,
+      blockTouches: this.layoutSwitching,
+      refreshing: this.refreshing,
+      onRefresh: () => {
+        this.onPullRefresh();
+      },
+      onScrollIndex: (first: number, last: number) => {
+        if (this.mode === LibraryView.SONGS && this.layoutSwitching) {
+          return;
         }
-      }) {
-        if (this.mode === LibraryView.SONGS) {
-          LazyForEach(this.songsSource, (song: Song) => {
-            GridItem() {
-              this.SongItem(song)
-            }
-          }, (song: Song) => `${song.id}-${this.languageVersion}-${this.layoutEpoch}`)
-        } else {
-          LazyForEach(this.groupSource, (group: SongGroup) => {
-            GridItem() {
-              this.GroupItem(this.mode, group)
-            }
-          }, (group: SongGroup) =>
-            `${this.mode}-${this.getGroupKey(group)}-${this.languageVersion}-${this.layoutEpoch}`)
-        }
+        this.onVisibleRange(first, last);
+      },
+      onIndexSelect: (letter: string) => {
+        this.onIndexSelect(letter);
+      },
+      onIndexTouch: (event: TouchEvent) => {
+        this.onIndexTouch(event);
       }
-
-      if (!this.selection.manageMode && this.letters.length > 0) {
-        AlphabetIndexBar({
-          letters: this.letters,
-          selectedLetter: this.selectedLetter,
-          onSelect: (letter: string) => {
-            this.onIndexSelect(letter);
-          },
-          onIndexTouch: (event: TouchEvent) => {
-            this.onIndexTouch(event);
+    }) {
+      if (this.mode === LibraryView.SONGS) {
+        LazyForEach(this.songsSource, (song: Song) => {
+          GridItem() {
+            this.SongItem(song)
           }
-        })
+        }, (song: Song) => `${song.id}-${this.languageVersion}-${this.layoutEpoch}`)
+      } else {
+        LazyForEach(this.groupSource, (group: SongGroup) => {
+          GridItem() {
+            this.GroupItem(this.mode, group)
+          }
+        }, (group: SongGroup) =>
+          `${this.mode}-${this.getGroupKey(group)}-${this.languageVersion}-${this.layoutEpoch}`)
       }
     }
-    .layoutWeight(1)
-    .width('100%')
-    .opacity(this.layoutSwitching ? 0 : 1)
-    .hitTestBehavior(this.layoutSwitching ? HitTestMode.Block : HitTestMode.Default)
   }
 }

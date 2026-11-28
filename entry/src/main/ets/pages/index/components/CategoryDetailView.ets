@@ -27,7 +27,6 @@ export struct CategoryDetailView {
   detailSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
   detailScroller: ListScroller = new ListScroller();
   restoreIndex: number = 0;
-  @Prop hintText: string = '';
   @Prop listRowsLayout: boolean = true;
   @Prop paddingRight: number = Theme.PAGE_PADDING;
   @Prop columnsTemplate: string = '1fr';
@@ -91,6 +90,7 @@ export struct CategoryDetailView {
   @Builder
   SongItem(song: Song) {
     SongEntryView({
+      songId: song.id,
       title: song.title,
       artist: song.artist,
       album: song.album,
@@ -205,7 +205,6 @@ export struct CategoryDetailView {
             scroller: this.detailScroller,
             restoreIndex: this.restoreIndex,
             pullToRefresh: true,
-            hintText: this.hintText,
             paddingTop: this.selection.manageMode && !this.listRowsLayout ? Theme.PAGE_PADDING : 0,
             paddingRight: this.paddingRight,
             columnsTemplate: this.columnsTemplate,

@@ -148,22 +148,30 @@
                        "name":  "settings",
                        "value":  "设置"
                    },
-                   {
-                       "name":  "song_title",
-                       "value":  "歌曲名"
-                   },
-                   {
-                       "name":  "artist",
-                       "value":  "歌手"
-                   },
+                    {
+                        "name":  "song_title",
+                        "value":  "歌曲名"
+                    },
+                    {
+                        "name":  "sort_name",
+                        "value":  "名称"
+                    },
+                    {
+                        "name":  "artist",
+                        "value":  "歌手"
+                    },
                    {
                        "name":  "album",
                        "value":  "专辑"
                    },
-                   {
-                       "name":  "date_added",
-                       "value":  "添加时间"
-                   },
+                    {
+                        "name":  "date_added",
+                        "value":  "添加时间"
+                    },
+                    {
+                        "name":  "date_created",
+                        "value":  "创建时间"
+                    },
                    {
                        "name":  "recently_played",
                        "value":  "最近播放"

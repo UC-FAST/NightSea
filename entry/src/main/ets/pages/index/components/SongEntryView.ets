@@ -4,6 +4,7 @@ import { SongCard } from '../../../components/SongCard';
 /** 曲库行/卡片统一入口：列表布局复用 SongRow，网格布局复用 SongCard。 */
 @Component
 export struct SongEntryView {
+  @Prop songId: string = '';
   @Prop title: string = '';
   @Prop artist: string = '';
   @Prop album: string = '';
@@ -20,6 +21,11 @@ export struct SongEntryView {
   @Prop showActions: boolean = true;
   @Prop cloudState: number = 0;
   @Prop downloading: boolean = false;
+  @StorageProp('cloudAudioDownloadingIds') private cloudDownloadingIdsMirror: string[] = [];
+
+  private isDownloading(): boolean {
+    return this.downloading || this.cloudDownloadingIdsMirror.indexOf(this.songId) >= 0;
+  }
 
   onTap: () => void = () => {
   };
@@ -47,7 +53,7 @@ export struct SongEntryView {
         isFavorite: this.isFavorite,
         showActions: this.showActions,
         cloudState: this.cloudState,
-        downloading: this.downloading,
+        downloading: this.isDownloading(),
         onTap: () => {
           this.onTap();
         },
@@ -76,7 +82,7 @@ export struct SongEntryView {
         isFavorite: this.isFavorite,
         showActions: this.showActions,
         cloudState: this.cloudState,
-        downloading: this.downloading,
+        downloading: this.isDownloading(),
         onTap: () => {
           this.onTap();
         },

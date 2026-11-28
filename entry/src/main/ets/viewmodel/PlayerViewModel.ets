@@ -445,6 +445,7 @@ export class PlayerViewModel {
       getCloudSyncStatusVersion: (): number => this.cloudSyncStatusVersion,
       setCloudSyncStatusVersion: (version: number): void => {
         this.cloudSyncStatusVersion = version;
+        AppStorage.setOrCreate('cloudSyncStatusVersion', version);
       },
       getCloudAudioCount: (): number => this.cloudAudioCount,
       setCloudAudioCount: (count: number): void => {
@@ -522,6 +523,7 @@ export class PlayerViewModel {
       getCloudAudioDownloadingIds: (): string[] => this.cloudAudioDownloadingIds,
       setCloudAudioDownloadingIds: (ids: string[]): void => {
         this.cloudAudioDownloadingIds = ids;
+        AppStorage.setOrCreate('cloudAudioDownloadingIds', ids.slice());
       },
       getAudioWifiOnlyEnabled: (): boolean => this.audioWifiOnlyEnabled,
       setAudioWifiOnlyEnabled: (enabled: boolean): void => {
@@ -1895,6 +1897,9 @@ export class PlayerViewModel {
     this.audio.setFavoriteState(this.isFavorite(song.id));
     this.lyrics.loadLyrics(song, false);
     this.covers.ensureCover(song);
+    if (this.prefetchCloudNextEnabled) {
+      this.prefetchNextCloudSong();
+    }
   }
 
   next(): void {
@@ -2124,11 +2129,13 @@ export class PlayerViewModel {
   private queueClearedByUser: boolean = false;
   /** 队列中当前歌曲被移除后的位置，供“下一首/上一首”从相邻项继续。 */
   private queueRemovedAt: number = -1;
+  private prefetchCloudNextEnabled: boolean = false;
 
   clearPlayQueue(): void {
     this.playQueueIds = [];
     this.queueClearedByUser = false;
     this.queueRemovedAt = -1;
+    this.prefetchCloudNextEnabled = false;
     this.queueVersion++;
   }
 
@@ -2137,6 +2144,7 @@ export class PlayerViewModel {
     this.playQueueIds = [];
     this.queueClearedByUser = true;
     this.queueRemovedAt = -1;
+    this.prefetchCloudNextEnabled = false;
     this.queueVersion++;
   }
 
@@ -2145,6 +2153,7 @@ export class PlayerViewModel {
     if (songs.length === 0) {
       return false;
     }
+    this.prefetchCloudNextEnabled = true;
     this.applySongQueue(songs);
     this.playIndex(this.indexOfId(songs[0].id));
     return true;
@@ -2159,6 +2168,7 @@ export class PlayerViewModel {
     if (index < 0) {
       return false;
     }
+    this.prefetchCloudNextEnabled = false;
     this.applySongQueue(songs);
     this.playIndex(index);
     return true;
@@ -2172,6 +2182,79 @@ export class PlayerViewModel {
     this.playQueueIds = ids;
     this.queueClearedByUser = false;
     this.queueVersion++;
+  }
+
+  private nextQueueSongForPrefetch(): Song | undefined {
+    const ids: string[] = this.playQueueIds;
+    if (ids.length === 0 || this.playMode === PlayModeType.SINGLE) {
+      return undefined;
+    }
+    const currentId: string = this.currentIndex >= 0 && this.currentIndex < this.songs.length
+      ? this.songs[this.currentIndex].id : '';
+    if (currentId.length === 0) {
+      return undefined;
+    }
+    if (this.playMode === PlayModeType.SHUFFLE) {
+      if (this.queueShuffleVersion !== this.queueVersion ||
+        this.queueShuffleOrder.length !== ids.length) {
+        this.rebuildQueueShuffleOrder(ids);
+      }
+      const order: string[] = this.queueShuffleOrder;
+      if (order.length === 0) {
+        return undefined;
+      }
+      let cursor: number = order.indexOf(currentId);
+      for (let i = 0; i < order.length; i++) {
+        cursor = (cursor + 1) % order.length;
+        const id: string = order[cursor];
+        if (id === currentId) {
+          continue;
+        }
+        const target: number = this.indexOfId(id);
+        if (target >= 0 && !this.blocklist.isBlocked(id)) {
+          return this.songs[target];
+        }
+      }
+      return undefined;
+    }
+    const pos: number = ids.indexOf(currentId);
+    if (pos < 0) {
+      return undefined;
+    }
+    for (let i = 1; i <= ids.length; i++) {
+      let nextPos: number = pos + i;
+      if (nextPos >= ids.length) {
+        if (this.playMode === PlayModeType.SEQUENCE) {
+          return undefined;
+        }
+        nextPos = nextPos % ids.length;
+      }
+      const id: string = ids[nextPos];
+      if (id === currentId) {
+        continue;
+      }
+      const target: number = this.indexOfId(id);
+      if (target >= 0 && !this.blocklist.isBlocked(id)) {
+        return this.songs[target];
+      }
+    }
+    return undefined;
+  }
+
+  private prefetchNextCloudSong(): void {
+    if (!this.prefetchCloudNextEnabled) {
+      return;
+    }
+    const next: Song | undefined = this.nextQueueSongForPrefetch();
+    if (next === undefined || next.cloudOnly === false || next.cloudPath.length === 0) {
+      return;
+    }
+    if (!this.cloudAccountLoggedIn()) {
+      return;
+    }
+    this.cloudAudio.ensureCloudSongDownloaded(next.id, true).catch((err: BusinessError) => {
+      Logger.warn('Player', `prefetch cloud song failed: ${err.message}`);
+    });
   }
 
   /** 队列为空时按当前可见歌曲生成队列，供删除/排序使用。 */
@@ -2234,6 +2317,7 @@ export class PlayerViewModel {
     for (let i = 0; i < songs.length; i++) {
       ids.push(songs[i].id);
     }
+    this.prefetchCloudNextEnabled = false;
     this.playQueueIds = ids;
     this.queueClearedByUser = false;
     this.queueVersion++;

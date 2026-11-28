@@ -12,7 +12,7 @@ export class SortOption {
 
 export const SORT_OPTIONS: SortOption[] = [
   new SortOption(SongSortMode.ADDED_AT, 'date_added'),
-  new SortOption(SongSortMode.TITLE, 'song_title'),
+  new SortOption(SongSortMode.TITLE, 'sort_name'),
   new SortOption(SongSortMode.RECENT, 'recently_played'),
   new SortOption(SongSortMode.PLAY_COUNT, 'play_count_label')
 ];
@@ -47,6 +47,22 @@ export const SOURCE_FILTER_OPTIONS: SourceFilterOption[] = [
   new SourceFilterOption(SongSourceFilter.ALL, 'source_all'),
   new SourceFilterOption(SongSourceFilter.LOCAL, 'source_local'),
   new SourceFilterOption(SongSourceFilter.CLOUD, 'source_cloud')
+];
+
+export class PlaylistSortOption {
+  mode: number;
+  labelKey: string;
+
+  constructor(mode: number, labelKey: string) {
+    this.mode = mode;
+    this.labelKey = labelKey;
+  }
+}
+
+/** 歌单根列表排序：0 名称，1 创建时间。 */
+export const PLAYLIST_SORT_OPTIONS: PlaylistSortOption[] = [
+  new PlaylistSortOption(0, 'sort_name'),
+  new PlaylistSortOption(1, 'date_created')
 ];
 
 export function sourceFilterIconName(value: number): string {
@@ -92,7 +108,8 @@ export enum SheetKind {
   CREATE = 4,
   PLAYLIST_PICKER = 5,
   SONG_ACTIONS = 6,
-  SONG_INFO = 7
+  SONG_INFO = 7,
+  PLAYLIST_SORT = 8
 }
 
 /** 列表分组：歌曲视图按首字母，文件夹/歌手/专辑按名称。 */

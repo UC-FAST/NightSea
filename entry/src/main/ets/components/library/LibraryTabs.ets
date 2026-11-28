@@ -2,7 +2,8 @@ import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { VIEW_TABS } from '../../pages/index/LibraryTypes';
 import {
-  HEADER_CONTROL_SIZE, TAB_BAR_TOP_MARGIN, TAB_ITEM_HORIZONTAL_MARGIN, TAB_ITEM_HORIZONTAL_PADDING,
+  HEADER_CONTROL_SIZE, HEADER_TEXT_SHADOW_OFFSET_Y, HEADER_TEXT_SHADOW_RADIUS,
+  TAB_BAR_TOP_MARGIN, TAB_ITEM_HORIZONTAL_MARGIN, TAB_ITEM_HORIZONTAL_PADDING,
   TAB_ITEM_VERTICAL_PADDING, VIEW_TAB_FADE_WIDTH
 } from '../../pages/index/LibraryConstants';
 
@@ -83,7 +84,13 @@ export struct LibraryTabs {
             Text(I18n.t(VIEW_TABS[mode]))
               .fontSize(Theme.F_TAB)
               .fontWeight(this.viewMode === mode ? FontWeight.Medium : FontWeight.Normal)
-              .fontColor(this.viewMode === mode ? Theme.ON_ACCENT : Theme.TEXT_2)
+              .fontColor(Theme.ON_ACCENT)
+              .textShadow({
+                radius: HEADER_TEXT_SHADOW_RADIUS,
+                color: Theme.TEXT_SHADOW,
+                offsetX: 0,
+                offsetY: HEADER_TEXT_SHADOW_OFFSET_Y
+              })
               .padding({
                 left: TAB_ITEM_HORIZONTAL_PADDING,
                 right: TAB_ITEM_HORIZONTAL_PADDING,

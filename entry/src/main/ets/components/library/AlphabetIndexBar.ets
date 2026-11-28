@@ -7,6 +7,8 @@ import {
 export struct AlphabetIndexBar {
   @Prop @Watch('onLettersChanged') letters: string[] = [];
   @Prop @Watch('onSelectedLetterChanged') selectedLetter: string = '';
+  /** 悬浮页头高度：索引条整体下移，避免被页头遮挡。 */
+  @Prop topOffset: number = 0;
   onSelect: (letter: string) => void = () => {};
   onIndexTouch: (event: TouchEvent) => void = () => {};
   /** 拖动期间只更新索引条自身，避免父页面整页重绘。 */
@@ -69,6 +71,6 @@ export struct AlphabetIndexBar {
       })
       .width(ALPHABET_BAR_WIDTH)
       .borderRadius(ALPHABET_BAR_RADIUS)
-      .margin({ top: ALPHABET_BAR_TOP, right: ALPHABET_BAR_RIGHT })
+      .margin({ top: ALPHABET_BAR_TOP + this.topOffset, right: ALPHABET_BAR_RIGHT })
   }
 }

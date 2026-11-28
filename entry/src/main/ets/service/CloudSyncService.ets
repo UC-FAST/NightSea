@@ -181,6 +181,7 @@ export class CloudSyncService {
     this.autoUploadImportedEnabled = cached.autoUploadImportedEnabled;
     this.cloudSyncEnabled = cached.cloudSyncEnabled;
     this.pendingPlaylistDeletes = cached.pendingPlaylistDeletes;
+    AppStorage.setOrCreate('cloudSyncEnabled', this.cloudSyncEnabled);
     AppStorage.setOrCreate('cloudLastSyncAt', this.lastSyncAt);
     cloudFileSyncService.setEnabled(this.cloudSyncEnabled);
   }
@@ -545,6 +546,7 @@ export class CloudSyncService {
     this.cloudSyncEnabled = enabled;
     this.configStore.setCloudSyncEnabled(context, enabled);
     cloudFileSyncService.setEnabled(enabled);
+    AppStorage.setOrCreate('cloudSyncEnabled', enabled);
     Logger.info('CloudSync', `toggle intent: ${enabled ? 'on' : 'off'}`);
   }
 

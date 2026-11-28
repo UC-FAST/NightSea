@@ -144,22 +144,30 @@
                        "name":  "settings",
                        "value":  "Settings"
                    },
-                   {
-                       "name":  "song_title",
-                       "value":  "Song title"
-                   },
-                   {
-                       "name":  "artist",
-                       "value":  "Artist"
-                   },
+                    {
+                        "name":  "song_title",
+                        "value":  "Song title"
+                    },
+                    {
+                        "name":  "sort_name",
+                        "value":  "Name"
+                    },
+                    {
+                        "name":  "artist",
+                        "value":  "Artist"
+                    },
                    {
                        "name":  "album",
                        "value":  "Album"
                    },
-                   {
-                       "name":  "date_added",
-                       "value":  "Date added"
-                   },
+                    {
+                        "name":  "date_added",
+                        "value":  "Date added"
+                    },
+                    {
+                        "name":  "date_created",
+                        "value":  "Date created"
+                    },
                    {
                        "name":  "recently_played",
                        "value":  "Recently played"

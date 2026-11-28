@@ -188,7 +188,7 @@ function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void
     }
     return;
   }
-  // 歌手/专辑/文件夹固定拼音升序，不随歌曲排序方向反转。
+  // 歌手/专辑/文件夹按显示名拼音排序；# 组始终保持最后。
   const entries: NightSeaSongGroupSortEntry[] = [];
   for (let i = 0; i < groups.length; i++) {
     const title: string = groups[i].title;
@@ -203,7 +203,8 @@ function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void
       return -1;
     }
     const result: number = a.latin.localeCompare(b.latin);
-    return result !== 0 ? result : a.title.localeCompare(b.title, 'zh-Hans-CN');
+    const ordered: number = result !== 0 ? result : a.title.localeCompare(b.title, 'zh-Hans-CN');
+    return ascending ? ordered : -ordered;
   });
   for (let i = 0; i < entries.length; i++) {
     groups[i] = entries[i].group;
