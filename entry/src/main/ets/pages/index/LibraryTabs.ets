@@ -1,4 +1,4 @@
-import { LibraryView } from './LibraryTypes';
+import { LibraryView } from '../../common/library/LibraryTypes';
 
 /** 分类标签顺序：模式↔下标转换与旧数据归一化。 */
 export function tabIndexForMode(order: number[], mode: number): number {

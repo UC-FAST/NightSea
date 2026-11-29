@@ -1,5 +1,6 @@
 import { SongRow } from '../../../components/SongRow';
 import { SongCard } from '../../../components/SongCard';
+import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
 
 /** 曲库行/卡片统一入口：列表布局复用 SongRow，网格布局复用 SongCard。 */
 @Component
@@ -27,6 +28,16 @@ export struct SongEntryView {
     return this.downloading || this.cloudDownloadingIdsMirror.indexOf(this.songId) >= 0;
   }
 
+  private effectiveCloudState(): number {
+    if (!this.isDownloading()) {
+      return this.cloudState;
+    }
+    if (this.cloudState === CloudSyncBadgeState.HIDDEN) {
+      return CloudSyncBadgeState.HIDDEN;
+    }
+    return CloudSyncBadgeState.DOWNLOADING;
+  }
+
   onTap: () => void = () => {
   };
   onLongPress: () => void = () => {
@@ -52,7 +63,7 @@ export struct SongEntryView {
         selected: this.selected,
         isFavorite: this.isFavorite,
         showActions: this.showActions,
-        cloudState: this.cloudState,
+        cloudState: this.effectiveCloudState(),
         downloading: this.isDownloading(),
         onTap: () => {
           this.onTap();
@@ -81,7 +92,7 @@ export struct SongEntryView {
         selected: this.selected,
         isFavorite: this.isFavorite,
         showActions: this.showActions,
-        cloudState: this.cloudState,
+        cloudState: this.effectiveCloudState(),
         downloading: this.isDownloading(),
         onTap: () => {
           this.onTap();

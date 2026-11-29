@@ -1,5 +1,5 @@
 import { Song } from '../../model/Song';
-import { SongSourceFilter } from './LibraryTypes';
+import { SongSourceFilter } from '../../common/library/LibraryTypes';
 
 export function normalizeSourceFilter(value: number): number {
   if (value === SongSourceFilter.LOCAL || value === SongSourceFilter.CLOUD) {

@@ -1,5 +1,5 @@
 import { Song } from '../../model/Song';
-import { LibraryView, SongGroup } from './LibraryTypes';
+import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 
 /** 曲库列表按分类缓存筛选结果与分组，键变化时重算。 */
 export class LibraryListModel {

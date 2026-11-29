@@ -9,7 +9,9 @@
  * 只上传「歌名 + 歌手」用于检索，不上传音频或任何用户信息。
  * 若该接口后续不可用，只需替换本文件与 LyricsService 的解析逻辑。
  */
+import { MS_PER_SECOND } from './Constants';
 import { containsText, isUnknownArtist, normalizeAlbumName, normalizeText } from './LyricsQuery';
+import { MATCH_ARTIST_SCORE, MATCH_MIN_SCORE, MATCH_TITLE_SCORE, durationScore } from './MatchScoring';
 
 export class LyricsApi {
   static readonly BASE: string = 'https://music.163.com';
@@ -112,34 +114,26 @@ export function parseSongId(json: string, title: string, artist: string, duratio
       if (!containsText(normalizeText(songName), normalizeText(title))) {
         continue;
       }
-      score += 20;
+      score += MATCH_TITLE_SCORE;
       if (song.artists !== undefined && !isUnknownArtist(artist)) {
         for (let j = 0; j < song.artists.length; j++) {
           const artistName: string = song.artists[j].name !== undefined ? song.artists[j].name as string : '';
           if (containsText(normalizeText(artistName), normalizeText(artist))) {
-            score += 20;
+            score += MATCH_ARTIST_SCORE;
             break;
           }
         }
       }
       if (durationSec > 0 && song.duration !== undefined && song.duration > 0) {
-        const diff: number = Math.abs(song.duration / 1000 - durationSec);
-        if (diff <= 2) {
-          score += 30;
-        } else if (diff <= 5) {
-          score += 15;
-        } else if (diff <= 10) {
-          score += 5;
-        } else if (diff > 30) {
-          score -= 20;
-        }
+        const diff: number = Math.abs(song.duration / MS_PER_SECOND - durationSec);
+        score += durationScore(diff);
       }
       if (score > bestScore) {
         bestScore = score;
         bestId = song.id.toString();
       }
     }
-    return bestScore >= 20 ? bestId : '';
+    return bestScore >= MATCH_MIN_SCORE ? bestId : '';
   } catch (err) {
     return '';
   }

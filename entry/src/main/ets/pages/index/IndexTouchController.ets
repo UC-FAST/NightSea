@@ -1,4 +1,4 @@
-import { INDEX_JUMP_THROTTLE_MS } from './LibraryConstants';
+import { INDEX_JUMP_THROTTLE_MS } from '../../common/library/LibraryConstants';
 
 const LETTER_UPDATE_THROTTLE_MS: number = 120;
 const SCROLL_GUARD_RELEASE_MS: number = 420;

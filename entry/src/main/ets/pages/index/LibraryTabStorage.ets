@@ -1,6 +1,6 @@
 import { CacheService } from '../../service/CacheService';
-import { LIBRARY_TAB_ORDER_KEY } from './LibraryConstants';
-import { DEFAULT_TAB_ORDER, VIEW_TABS } from './LibraryTypes';
+import { LIBRARY_TAB_ORDER_KEY } from '../../common/library/LibraryConstants';
+import { DEFAULT_TAB_ORDER, VIEW_TABS } from '../../common/library/LibraryTypes';
 import { normalizeTabOrder } from './LibraryTabs';
 
 export function loadTabOrder(cache: CacheService): number[] {

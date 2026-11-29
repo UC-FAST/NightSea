@@ -11,11 +11,4 @@ export class AccountProfile {
   isLoggedIn(): boolean {
     return this.openID.length > 0 || this.unionID.length > 0;
   }
-
-  copy(other: AccountProfile): void {
-    this.openID = other.openID;
-    this.unionID = other.unionID;
-    this.nickname = other.nickname;
-    this.avatarUri = other.avatarUri;
-  }
 }

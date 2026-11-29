@@ -4,11 +4,11 @@ import { Icon } from '../common/Icons';
 import { copyPlainText } from '../common/Clipboard';
 import { showAppToast } from '../common/Toast';
 import { formatBytes, formatDuration } from '../model/Song';
-import { SongInfoService, SongTechnicalInfo } from '../service/SongInfoService';
-import { CacheService, LyricsSource } from '../service/CacheService';
-import { CoverSource } from '../service/cache/CoverMetadataStore';
-import { MusicFolderService } from '../service/MusicFolderService';
-import { SongIdDebugInfo, SongIdDebugService } from '../service/SongIdDebugService';
+import { COVER_SPIN_FRAME_MS, DEBUG_TAP_RESET_MS } from '../common/Timing';
+import { SHEET_CONTENT_PADDING, SHEET_HEADER_BOTTOM_GAP, SHEET_SECTION_GAP } from '../common/LayoutConstants';
+import {
+  SongInfoCoverView, SongInfoLyricsView, SongInfoPresenter, SongInfoViewData
+} from '../viewmodel/SongInfoPresenter';
 import { SheetHeader } from './SheetHeader';
 import { SongDebugDialog } from './SongDebugDialog';
 
@@ -16,16 +16,13 @@ const INFO_LABEL_WIDTH_ZH: number = 76;
 const INFO_LABEL_WIDTH_EN: number = 104;
 const INFO_ROW_PADDING: number = 7;
 const INFO_STACK_GAP: number = 4;
-const SHEET_HEADER_BOTTOM_GAP: number = 8;
 const INFO_SUBTITLE_GAP: number = 2;
-const INFO_SECTION_GAP: number = 12;
-const INFO_CONTENT_PADDING: number = 24;
 const COVER_RETRY_VISUAL_SIZE: number = 24;
 const COVER_RETRY_HIT_SIZE: number = 36;
 const COVER_RETRY_ICON_SIZE: number = 14;
 const COVER_RETRY_TEXT_GAP: number = 6;
 const TITLE_TAP_COUNT: number = 5;
-const TITLE_TAP_RESET_MS: number = 1500;
+
 
 /** 歌曲信息窗口：文件和音频技术信息在组件内部异步读取，避免外层 Sheet 不随状态刷新。 */
 @Component
@@ -74,6 +71,7 @@ export struct SongInfoSheet {
   private coverRefreshToken: number = 0;
   private loadToken: number = 0;
   private lastSongId: string = '';
+  private presenter: SongInfoPresenter = new SongInfoPresenter();
   private titleTapCount: number = 0;
   private titleTapTimer: number = -1;
   private debugController: CustomDialogController | undefined = undefined;
@@ -126,7 +124,7 @@ export struct SongInfoSheet {
     this.loadLyricsSource();
     this.loadCoverSource();
     const token: number = ++this.loadToken;
-    const cached: SongTechnicalInfo | undefined = SongInfoService.getValid(this.filePath);
+    const cached: SongInfoViewData | undefined = this.presenter.getCachedInfo(this.filePath);
     if (cached !== undefined) {
       this.applyInfo(cached);
       return;
@@ -134,8 +132,8 @@ export struct SongInfoSheet {
     this.loadInfo(token);
   }
 
-  private applyInfo(info: SongTechnicalInfo): void {
-    this.sampleRateLabel = this.formatSampleRate(info.sampleRate);
+  private applyInfo(info: SongInfoViewData): void {
+    this.sampleRateLabel = info.sampleRateLabel;
     this.mimeType = info.mimeType;
     if (info.durationMs > 0) {
       this.durationMs = info.durationMs;
@@ -146,74 +144,24 @@ export struct SongInfoSheet {
   }
 
   private async loadInfo(token: number): Promise<void> {
-    const info: SongTechnicalInfo = await SongInfoService.load(this.filePath);
+    const info: SongInfoViewData = await this.presenter.loadInfo(this.filePath);
     if (token !== this.loadToken) {
       return;
     }
     this.applyInfo(info);
   }
 
-  private formatSampleRate(rate: number): string {
-    if (rate <= 0) {
-      return I18n.t('unknown');
-    }
-    const khz: number = rate / 1000;
-    const khzText: string = Number.isInteger(khz) ? khz.toFixed(0) : khz.toFixed(1);
-    return I18n.t('format_sample_rate', khzText, rate);
-  }
-
   private fileName(): string {
-    if (this.sourcePath.length > 0) {
-      const sourceName: string = SongInfoService.fileName(this.sourcePath);
-      if (sourceName.length > 0) {
-        return sourceName;
-      }
-    }
-    const title: string = I18n.displaySongTitle(this.title);
-    if (title.length === 0) {
-      return I18n.t('unknown');
-    }
-    const extension: string = SongInfoService.extension(this.filePath);
-    if (extension.length === 0) {
-      return title;
-    }
-    return `${title}.${extension.toLowerCase()}`;
+    return this.presenter.fileName(this.sourcePath, this.title, this.filePath);
   }
 
   /** 信息页展示来源路径的目录部分；用户目录统一显示为 ~/ 相对路径。 */
   private sourcePathText(): string {
-    let path: string = this.sourcePath;
-    try {
-      // 来源路径是 URI：把 %20、中文等百分号转义还原成可读字符
-      path = decodeURIComponent(path);
-    } catch (err) {
-      // 非法转义时保留原路径，避免信息页加载失败
-    }
-    path = MusicFolderService.displayUserPath(path);
-    // 只保留目录，隐藏文件名
-    const slash: number = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-    if (slash < 0) {
-      return '';
-    }
-    if (path.startsWith('~/') && slash === 1) {
-      return '~/';
-    }
-    if (slash === 0) {
-      return path.substring(0, 1);
-    }
-    return MusicFolderService.ensureTrailingSlash(path.substring(0, slash));
+    return this.presenter.sourcePathText(this.sourcePath);
   }
 
   private fileFormat(): string {
-    const path: string = this.sourcePath.length > 0 ? this.sourcePath : this.filePath;
-    const extension: string = SongInfoService.extension(path);
-    if (extension.length > 0 && this.mimeType.length > 0) {
-      return I18n.t('format_file_format', extension, this.mimeType);
-    }
-    if (extension.length > 0) {
-      return extension;
-    }
-    return this.mimeType.length > 0 ? this.mimeType : I18n.t('unknown');
+    return this.presenter.fileFormat(this.sourcePath, this.filePath, this.mimeType);
   }
 
   private durationText(): string {
@@ -249,7 +197,7 @@ export struct SongInfoSheet {
     this.titleTapTimer = setTimeout(() => {
       this.titleTapTimer = -1;
       this.titleTapCount = 0;
-    }, TITLE_TAP_RESET_MS);
+    }, DEBUG_TAP_RESET_MS);
   }
 
   private resetTitleTaps(): void {
@@ -261,7 +209,7 @@ export struct SongInfoSheet {
   }
 
   private openSongDebugDialog(): void {
-    const info: SongIdDebugInfo = SongIdDebugService.collect(this.songId);
+    const infoText: string = this.presenter.debugInfoText(this.songId);
     this.closeDebugDialog();
     this.debugController = new CustomDialogController({
       builder: SongDebugDialog({
@@ -269,7 +217,7 @@ export struct SongInfoSheet {
         songId: this.songId,
         contentHash: this.contentHash.length > 0
           ? this.contentHash : I18n.t('content_hash_not_computed'),
-        migrationInfo: this.debugInfoText(info)
+        migrationInfo: infoText
       }),
       autoCancel: true,
       alignment: DialogAlignment.Center,
@@ -291,64 +239,10 @@ export struct SongInfoSheet {
     }
   }
 
-  private schemeText(scheme: number): string {
-    return scheme >= 2
-      ? I18n.t('debug_scheme_done', scheme)
-      : I18n.t('debug_scheme_pending', scheme);
-  }
-
-  private idFormatText(info: SongIdDebugInfo): string {
-    if (info.isUuid) {
-      return I18n.t('debug_id_format_uuid');
-    }
-    if (info.songId.length === 0) {
-      return I18n.t('debug_id_format_empty');
-    }
-    return I18n.t('debug_id_format_legacy');
-  }
-
-  private debugInfoText(info: SongIdDebugInfo): string {
-    const lines: string[] = [];
-    lines.push(I18n.t('debug_id_format_line', this.idFormatText(info)));
-    lines.push(I18n.t('debug_playlist_scheme_line', this.schemeText(info.playlistScheme)));
-    return lines.join('\n');
-  }
-
   private loadLyricsSource(): void {
-    const cache: CacheService = CacheService.getInstance();
-    const source: LyricsSource = cache.getLyricsSource(this.songId);
-    if (source.type === 'local') {
-      this.lyricsSourceLabel = I18n.t('source_local_lyrics');
-      this.lyricsPath = source.detail;
-      return;
-    }
-    if (source.type === 'api') {
-      const name: string = this.apiName(source.detail);
-      this.lyricsSourceLabel = name.length > 0 ? name : I18n.t('source_online_lyrics');
-      this.lyricsPath = '';
-      return;
-    }
-    this.lyricsPath = '';
-    if (cache.hasLyrics(this.songId)) {
-      this.lyricsSourceLabel = I18n.t('source_cached_unknown');
-    } else if (cache.isLyricsMissed(this.songId)) {
-      this.lyricsSourceLabel = I18n.t('no_lyrics');
-    } else {
-      this.lyricsSourceLabel = I18n.t('source_not_loaded');
-    }
-  }
-
-  private apiName(source: string): string {
-    if (source === 'netease') {
-      return I18n.t('source_netease');
-    }
-    if (source === 'lrclib') {
-      return I18n.t('source_lrclib');
-    }
-    if (source === 'qq') {
-      return I18n.t('source_qq');
-    }
-    return source;
+    const view: SongInfoLyricsView = this.presenter.lyricsSource(this.songId);
+    this.lyricsSourceLabel = view.label;
+    this.lyricsPath = view.path;
   }
 
   private lyricsPathText(): string {
@@ -364,29 +258,9 @@ export struct SongInfoSheet {
   }
 
   private loadCoverSource(): void {
-    const cache: CacheService = CacheService.getInstance();
-    if (this.coverPath.length === 0 || !cache.hasFile(this.coverPath)) {
-      this.coverMissing = cache.isCoverMissed(this.songId);
-      this.coverSourceLabel = this.coverMissing
-        ? I18n.t('source_no_cover') : I18n.t('source_not_loaded');
-      return;
-    }
-    this.coverMissing = false;
-    const source: CoverSource = cache.getCoverSource(this.songId);
-    if (source.type === 'local') {
-      this.coverSourceLabel = I18n.t('source_embedded_cover');
-      return;
-    }
-    if (source.type === 'api') {
-      const name: string = this.coverSourceName(source.detail);
-      this.coverSourceLabel = name.length > 0 ? name : I18n.t('source_online_cover');
-      return;
-    }
-    if (source.type === 'cloud') {
-      this.coverSourceLabel = I18n.t('source_cloud_sync');
-      return;
-    }
-    this.coverSourceLabel = I18n.t('source_cached_unknown');
+    const view: SongInfoCoverView = this.presenter.coverSource(this.songId, this.coverPath);
+    this.coverMissing = view.missing;
+    this.coverSourceLabel = view.label;
   }
 
   private infoLabelWidth(): number {
@@ -419,19 +293,6 @@ export struct SongInfoSheet {
       return I18n.t('gain_source_measured');
     }
     return I18n.t('gain_source_calibrated');
-  }
-
-  private coverSourceName(source: string): string {
-    if (source === 'netease') {
-      return I18n.t('source_netease');
-    }
-    if (source === 'qq') {
-      return I18n.t('source_qq');
-    }
-    if (source === 'itunes') {
-      return I18n.t('source_itunes');
-    }
-    return source;
   }
 
   @Builder
@@ -508,7 +369,7 @@ export struct SongInfoSheet {
       if (this.coverRefreshing) {
         this.scheduleCoverSpin();
       }
-    }, 30);
+    }, COVER_SPIN_FRAME_MS);
   }
 
   private stopCoverSpin(): void {
@@ -632,7 +493,7 @@ export struct SongInfoSheet {
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      .margin({ bottom: INFO_SECTION_GAP })
+      .margin({ bottom: SHEET_SECTION_GAP })
 
       this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
       this.InfoRow(I18n.t('info_file_format'), this.fileFormat())
@@ -654,10 +515,10 @@ export struct SongInfoSheet {
     }
     .width('100%')
     .padding({
-      left: INFO_CONTENT_PADDING,
-      right: INFO_CONTENT_PADDING,
-      top: INFO_CONTENT_PADDING,
-      bottom: INFO_CONTENT_PADDING
+      left: SHEET_CONTENT_PADDING,
+      right: SHEET_CONTENT_PADDING,
+      top: SHEET_CONTENT_PADDING,
+      bottom: SHEET_CONTENT_PADDING
     })
   }
 }

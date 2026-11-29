@@ -6,18 +6,14 @@ import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { SongEntryView } from './SongEntryView';
 import { CollectionRow } from '../../../components/CollectionRow';
 import { CollectionCard } from '../../../components/CollectionCard';
-import { LibrarySelection } from '../LibrarySelection';
-import { SongActionController } from '../SongActionController';
-import { IndexTouchController } from '../IndexTouchController';
-import { LibraryView, SongGroup } from '../LibraryTypes';
+import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
+import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
 import { LibraryRootGrid } from './LibraryRootGrid';
 
 @Component
 export struct SongListView {
   @ObjectLink vm: PlayerViewModel;
   @ObjectLink selection: LibrarySelection;
-  songActions: SongActionController = new SongActionController();
-  indexTouch: IndexTouchController = new IndexTouchController();
   mode: number = 0;
   songsSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
   groupSource: ArrayDataSource<SongGroup> = new ArrayDataSource<SongGroup>();

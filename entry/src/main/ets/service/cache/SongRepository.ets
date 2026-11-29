@@ -1,6 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { closeResultSet, safeRollback } from '../RdbUtils';
 import { Song } from '../../model/Song';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
@@ -212,7 +213,7 @@ export class SongRepository {
       Logger.warn('Cache', `RDB loadSongs failed: ${err.code} ${err.message}`);
       return this.loadFromPrefs();
     } finally {
-      this.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'Cache', true);
     }
   }
 
@@ -262,7 +263,7 @@ export class SongRepository {
       Logger.info('Cache', `RDB saveSongs: ${songs.length} rows in ${Date.now() - startedAt}ms`);
       this.notifySongsChanged();
     } catch (error) {
-      this.safeRollback(store);
+      safeRollback(store);
       const err = error as BusinessError;
       Logger.warn('Cache', `RDB saveSongs failed: ${err.code} ${err.message}`);
       this.saveToPrefs(songs);
@@ -297,7 +298,7 @@ export class SongRepository {
       store.commit();
       return true;
     } catch (error) {
-      this.safeRollback(store);
+      safeRollback(store);
       Logger.warn('Cache', `update song cover paths failed: ${(error as BusinessError).message}`);
       return false;
     }
@@ -327,26 +328,6 @@ export class SongRepository {
     } catch (error) {
       Logger.warn('Cache', `update song loudness failed: ${(error as BusinessError).message}`);
       return false;
-    }
-  }
-
-  private closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
-    if (resultSet === undefined) {
-      return;
-    }
-    try {
-      resultSet.close();
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Cache', `close result set failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private safeRollback(store: relationalStore.RdbStore): void {
-    try {
-      store.rollBack();
-    } catch (error) {
-      Logger.warn('Cache', 'RDB rollback failed');
     }
   }
 }

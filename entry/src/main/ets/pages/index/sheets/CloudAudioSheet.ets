@@ -2,7 +2,7 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { Theme } from '../../../common/Theme';
 import { I18n } from '../../../common/I18n';
 import { showAppToast } from '../../../common/Toast';
-import { TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../../common/Timing';
+import { CLOUD_AUDIO_REFRESH_THROTTLE_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../../common/Timing';
 import { formatBytes } from '../../../model/Song';
 import { CloudAudioEntry, CloudAudioUsage } from '../../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../../model/CloudAudioActionResult';
@@ -11,8 +11,9 @@ import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { CoverArt } from '../../../components/CoverArt';
 import { Icon } from '../../../common/Icons';
 import { SheetHeader } from '../../../components/SheetHeader';
-import { SURFACE_FADE_LENGTH } from '../../../common/LayoutConstants';
-import { SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING } from '../LibraryConstants';
+import {
+  SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
+} from '../../../common/LayoutConstants';
 
 const CLOUD_AUDIO_ROW_GAP: number = 4;
 const CLOUD_AUDIO_ACTION_GAP: number = 12;
@@ -102,7 +103,7 @@ export struct CloudAudioSheet {
       }
       this.refresh(false, true).catch(() => {
       });
-    }, 300);
+    }, CLOUD_AUDIO_REFRESH_THROTTLE_MS);
   }
 
   /** 刷新后丢弃已不存在的勾选项，避免后续批量操作引用过期条目。 */

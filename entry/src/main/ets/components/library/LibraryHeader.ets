@@ -3,13 +3,12 @@ import { Theme } from '../../common/Theme';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { HeaderActionButton } from '../HeaderActionButton';
 import { TapButton } from '../TapButton';
-import { LibraryView } from '../../pages/index/LibraryTypes';
+import { LibraryView } from '../../common/library/LibraryTypes';
 import {
-  HEADER_CONTROL_SIZE, HEADER_DONE_HORIZONTAL_GAP, HEADER_DONE_TRAILING_GAP, HEADER_DONE_VERTICAL_PADDING,
-  HEADER_TEXT_SHADOW_OFFSET_Y, HEADER_TEXT_SHADOW_RADIUS,
+  HEADER_CONTROL_SIZE, HEADER_DONE_HORIZONTAL_GAP,   HEADER_DONE_TRAILING_GAP, HEADER_DONE_VERTICAL_PADDING,
   MANAGE_TITLE_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING, SEARCH_CARET_WIDTH,
   SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
-} from '../../pages/index/LibraryConstants';
+} from '../../common/library/LibraryConstants';
 
 @Component
 export struct LibraryHeader {
@@ -79,10 +78,10 @@ export struct LibraryHeader {
               .fontSize(Theme.F_SECONDARY)
               .fontColor(Theme.TEXT_2)
               .textShadow({
-                radius: HEADER_TEXT_SHADOW_RADIUS,
+                radius: Theme.TEXT_SHADOW_RADIUS,
                 color: Theme.TEXT_SHADOW,
                 offsetX: 0,
-                offsetY: HEADER_TEXT_SHADOW_OFFSET_Y
+                offsetY: Theme.TEXT_SHADOW_OFFSET_Y
               })
               .padding({ left: SEARCH_CANCEL_LEADING_PADDING, right: SEARCH_CANCEL_TRAILING_PADDING })
               .onClick(() => {
@@ -99,7 +98,7 @@ export struct LibraryHeader {
             TapButton({
               iconName: 'close',
               hitSize: Theme.HIT_SIZE,
-              visualSize: 36,
+              visualSize: Theme.CONTROL_VISUAL_SIZE,
               bg: Theme.WHITE_08,
               iconSize: Theme.ACTION_ICON,
               color: Theme.TEXT_1,
@@ -121,7 +120,7 @@ export struct LibraryHeader {
             TapButton({
               iconName: 'close',
               hitSize: Theme.HIT_SIZE,
-              visualSize: 36,
+              visualSize: Theme.CONTROL_VISUAL_SIZE,
               bg: Theme.WHITE_08,
               iconSize: Theme.ACTION_ICON,
               color: Theme.TEXT_1,
@@ -133,14 +132,14 @@ export struct LibraryHeader {
           }
 
           Text(this.title)
-            .fontSize(this.compact ? 18 : (this.manageMode ? MANAGE_TITLE_SIZE : Theme.F_PAGE_TITLE))
+            .fontSize(this.compact ? Theme.F_PAGE_TITLE_COMPACT : (this.manageMode ? MANAGE_TITLE_SIZE : Theme.F_PAGE_TITLE))
             .fontWeight(FontWeight.Bold)
             .fontColor(Theme.TEXT_1)
             .textShadow({
-              radius: HEADER_TEXT_SHADOW_RADIUS,
+              radius: Theme.TEXT_SHADOW_RADIUS,
               color: Theme.TEXT_SHADOW,
               offsetX: 0,
-              offsetY: HEADER_TEXT_SHADOW_OFFSET_Y
+              offsetY: Theme.TEXT_SHADOW_OFFSET_Y
             })
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -152,10 +151,10 @@ export struct LibraryHeader {
               .fontWeight(FontWeight.Medium)
               .fontColor(Theme.ACCENT)
               .textShadow({
-                radius: HEADER_TEXT_SHADOW_RADIUS,
+                radius: Theme.TEXT_SHADOW_RADIUS,
                 color: Theme.TEXT_SHADOW,
                 offsetX: 0,
-                offsetY: HEADER_TEXT_SHADOW_OFFSET_Y
+                offsetY: Theme.TEXT_SHADOW_OFFSET_Y
               })
               .padding({
                 left: HEADER_DONE_HORIZONTAL_GAP,
@@ -170,7 +169,7 @@ export struct LibraryHeader {
             TapButton({
               iconName: 'select-all',
               hitSize: Theme.HIT_SIZE,
-              visualSize: 36,
+              visualSize: Theme.CONTROL_VISUAL_SIZE,
               bg: Theme.WHITE_08,
               iconSize: 22,
               color: this.allSelected ? Theme.ACCENT : Theme.TEXT_2,

@@ -7,6 +7,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../model/Song';
 import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
+import { fileExists } from '../common/FileUtil';
 
 /** 桌面卡片展示所需的当前播放快照，主应用与卡片进程通过沙箱文件共享。 */
 class CardSnapshot {
@@ -226,14 +227,14 @@ export class FormCardService {
 
   /** 默认封面由主应用运行时生成；文件就绪后卡片直接读取，不再回退到图片资源。 */
   private static applyDefaultCover(context: common.Context, snapshot: CardSnapshot): void {
-    if (snapshot.coverPath.length > 0 && FormCardService.imageFileExists(snapshot.coverPath)) {
+    if (snapshot.coverPath.length > 0 && fileExists(snapshot.coverPath)) {
       return;
     }
     // 旧快照可能指向已删除的默认图或失效封面，先清空再回退到当前生成图。
     snapshot.coverPath = '';
     snapshot.coverKey = '';
     const path: string = DefaultCoverService.defaultPngPath(context);
-    if (!FormCardService.imageFileExists(path)) {
+    if (!fileExists(path)) {
       return;
     }
     snapshot.coverPath = path;
@@ -271,7 +272,7 @@ export class FormCardService {
    */
   private static async refreshDefaultCover(context: common.Context): Promise<void> {
     const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
-    if (snapshot.coverPath.length > 0 && FormCardService.imageFileExists(snapshot.coverPath)) {
+    if (snapshot.coverPath.length > 0 && fileExists(snapshot.coverPath)) {
       return;
     }
     FormCardService.applyDefaultCover(context, snapshot);
@@ -457,17 +458,6 @@ export class FormCardService {
       fileIo.closeSync(file);
     } catch (err) {
       // 已关闭时忽略
-    }
-  }
-
-  private static imageFileExists(path: string): boolean {
-    if (path.length === 0) {
-      return false;
-    }
-    try {
-      return fileIo.accessSync(path);
-    } catch (err) {
-      return false;
     }
   }
 

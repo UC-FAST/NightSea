@@ -1,6 +1,6 @@
 import { image } from '@kit.ImageKit';
 import { Theme } from '../common/Theme';
-import { CacheService } from '../service/CacheService';
+import { getCoverAccess } from '../common/CoverAccess';
 import { CoverLoader } from '../common/CoverLoader';
 
 const DECODE_SIZE_MULTIPLIER: number = 2;
@@ -121,8 +121,9 @@ export struct CoverArt {
       return;
     }
     // 列表缩略图按 2 倍尺寸解码，避免把整张原图留在内存
-    const pixelMap: image.PixelMap | undefined =
-      await CacheService.getInstance().loadCover(path, this.targetSize());
+    const access = getCoverAccess();
+    const pixelMap: image.PixelMap | undefined = access !== undefined
+      ? await access.loadCover(path, this.targetSize()) : undefined;
     if (!this.coverLoader.isCurrent(token) || this.path !== path) {
       return;
     }
@@ -154,8 +155,9 @@ export struct CoverArt {
     if (this.path.length === 0 || this.fadeOnPathChange) {
       return;
     }
-    const cached: image.PixelMap | undefined =
-      CacheService.getInstance().getCachedCover(this.path, this.targetSize());
+    const access = getCoverAccess();
+    const cached: image.PixelMap | undefined = access !== undefined
+      ? access.getCachedCover(this.path, this.targetSize()) : undefined;
     if (cached === undefined) {
       return;
     }
@@ -169,8 +171,9 @@ export struct CoverArt {
     if (this.defaultArtwork !== undefined) {
       return;
     }
-    const pixelMap: image.PixelMap | undefined =
-      await CacheService.getInstance().loadDefaultArtwork();
+    const access = getCoverAccess();
+    const pixelMap: image.PixelMap | undefined = access !== undefined
+      ? await access.loadDefaultArtwork() : undefined;
     if (pixelMap !== undefined && this.defaultArtwork === undefined) {
       this.defaultArtwork = pixelMap;
     }
@@ -202,8 +205,9 @@ export struct CoverArt {
       this.startFade(token);
       return;
     }
-    const pixelMap: image.PixelMap | undefined =
-      await CacheService.getInstance().loadCover(targetPath, this.targetSize());
+    const access = getCoverAccess();
+    const pixelMap: image.PixelMap | undefined = access !== undefined
+      ? await access.loadCover(targetPath, this.targetSize()) : undefined;
     if (token !== this.fadeToken || this.path !== targetPath) {
       return;
     }

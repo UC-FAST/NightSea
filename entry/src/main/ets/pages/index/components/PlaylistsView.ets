@@ -6,7 +6,7 @@ import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
 import { PlaylistRow } from '../../../components/PlaylistRow';
 import { CollectionCard } from '../../../components/CollectionCard';
-import { LibrarySelection } from '../LibrarySelection';
+import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
 import { LibraryRootGrid } from './LibraryRootGrid';
 

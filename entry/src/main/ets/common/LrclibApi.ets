@@ -8,6 +8,13 @@
  * 返回 LRC 时优先使用 syncedLyrics（带时间轴），没有则退化为 plainLyrics。
  */
 import { containsText, isUnknownArtist, normalizeText, textOf } from './LyricsQuery';
+import {
+  MATCH_ARTIST_SCORE,
+  MATCH_MIN_SCORE,
+  MATCH_TITLE_SCORE,
+  MATCH_UNMATCHED_SCORE,
+  durationScore
+} from './MatchScoring';
 
 export class LrclibApi {
   static readonly BASE: string = 'https://lrclib.net';
@@ -37,24 +44,16 @@ function scoreRecord(record: LrclibRecord, title: string, artist: string, durati
   let score: number = 0;
   const trackName: string = textOf(record.trackName);
   if (!containsText(normalizeText(trackName), normalizeText(title))) {
-    return -1000;
+    return MATCH_UNMATCHED_SCORE;
   }
-  score += 20;
+  score += MATCH_TITLE_SCORE;
   const artistName: string = textOf(record.artistName);
   if (!isUnknownArtist(artist) && containsText(normalizeText(artistName), normalizeText(artist))) {
-    score += 20;
+    score += MATCH_ARTIST_SCORE;
   }
   if (durationSec > 0 && record.duration !== undefined && record.duration > 0) {
     const diff: number = Math.abs(record.duration - durationSec);
-    if (diff <= 2) {
-      score += 30;
-    } else if (diff <= 5) {
-      score += 15;
-    } else if (diff <= 10) {
-      score += 5;
-    } else if (diff > 30) {
-      score -= 20;
-    }
+    score += durationScore(diff);
   }
   return score;
 }
@@ -77,7 +76,7 @@ export function parseLrclibLyrics(json: string, title: string, artist: string,
         continue;
       }
       const score: number = scoreRecord(record, title, artist, durationSec);
-      if (score < 20) {
+      if (score < MATCH_MIN_SCORE) {
         continue;
       }
       const synced: string = textOf(record.syncedLyrics);

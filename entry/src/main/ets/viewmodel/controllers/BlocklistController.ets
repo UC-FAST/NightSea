@@ -1,11 +1,13 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
 import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
 import { BlockedState } from '../../model/BlockedState';
 import { AudioService } from '../../service/AudioService';
 import { CacheService } from '../../service/CacheService';
+import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
 import { cloudSyncService } from '../../service/CloudSyncService';
 
 /** 屏蔽名单控制器需要宿主提供的观察状态与播放联动口。 */
@@ -67,6 +69,13 @@ export class BlocklistController {
   /** 启动时加载屏蔽状态；把旧版 blockedIds 补齐为状态记录并重建本机名单。 */
   loadBlockedStates(): void {
     const loaded: BlockedState[] = this.cache.loadBlockedStates();
+    const status: LibraryLoadStatus = this.cache.getLoadStatus();
+    const statesOk: boolean = !status.blockedStatesFailed;
+    const idsOk: boolean = !status.blockedIdsFailed;
+    if (!statesOk) {
+      Logger.warn('Cache', 'blocked states load failed; keep current state');
+      return;
+    }
     this.blockedStates.clear();
     for (let i = 0; i < loaded.length; i++) {
       this.blockedStates.set(loaded[i].songKey, loaded[i]);
@@ -85,7 +94,7 @@ export class BlocklistController {
         state.title = song.title;
         state.artist = song.artist;
         state.album = song.album;
-        state.durationSec = Math.round(song.durationMs / 1000);
+        state.durationSec = Math.round(song.durationMs / MS_PER_SECOND);
         state.blocked = true;
         state.updatedAt = Date.now();
         this.blockedStates.set(key, state);
@@ -93,6 +102,10 @@ export class BlocklistController {
       }
     }
     this.rebuildBlockedStateIndex();
+    if (!idsOk) {
+      Logger.warn('Cache', 'blocked ids load failed; skip id rebuild');
+      return;
+    }
     const idsChanged: boolean = this.rebuildBlockedIdsFromStates();
     if (changed || idsChanged) {
       this.saveBlockedStates(false);
@@ -241,7 +254,7 @@ export class BlocklistController {
       state.title = song.title;
       state.artist = song.artist;
       state.album = song.album;
-      state.durationSec = Math.round(song.durationMs / 1000);
+      state.durationSec = Math.round(song.durationMs / MS_PER_SECOND);
       state.blocked = false;
       state.updatedAt = Date.now();
       this.blockedStates.set(key, state);
@@ -339,7 +352,7 @@ export class BlocklistController {
     state.title = song.title;
     state.artist = song.artist;
     state.album = song.album;
-    state.durationSec = Math.round(song.durationMs / 1000);
+    state.durationSec = Math.round(song.durationMs / MS_PER_SECOND);
     state.blocked = blocked;
     state.updatedAt = Date.now();
     this.blockedStates.set(key, state);

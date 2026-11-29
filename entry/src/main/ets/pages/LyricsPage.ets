@@ -11,6 +11,7 @@ import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
 import { ArrayDataSource } from '../common/ArrayDataSource';
 import { LengthMetrics } from '@kit.ArkUI';
+import { LYRIC_RECENTER_DELAY_MS } from '../common/Timing';
 
 const LYRIC_FOCUS_LIFT: number = 96;
 const LYRIC_FOCUS_LIFT_WIDE: number = 48;
@@ -28,7 +29,7 @@ const LYRIC_REFRESH_TEXT_GAP: number = 6;
 const LYRIC_REFRESH_PADDING_X: number = 18;
 const LYRIC_REFRESH_PADDING_Y: number = 11;
 const LYRIC_GRADIENT_ANGLE: number = 160;
-const LYRIC_PRESS_SCALE: number = 0.96;
+
 const LYRIC_HEADER_COVER_SIZE: number = 48;
 const LYRIC_HEADER_COVER_GAP: number = 12;
 const LYRIC_TITLE_GAP: number = 3;
@@ -93,18 +94,34 @@ export struct LyricsPage {
   private autoScrolling: boolean = false;
   private followTimer: number = -1;
   private viewportTimer: number = -1;
+  private initialScrollTimer: number = -1;
+  private lyricsReloadTimer: number = -1;
+  private scrollFrameTimer: number = -1;
+  private scrollSettleTimer: number = -1;
+  private disposed: boolean = false;
 
   aboutToAppear(): void {
+    this.disposed = false;
+    this.userScrolling = false;
+    this.autoScrolling = false;
     this.updateMetrics();
     this.syncLyricsLineSource();
-    setTimeout(() => {
+    this.initialScrollTimer = setTimeout(() => {
+      this.initialScrollTimer = -1;
+      if (this.disposed) {
+        return;
+      }
       this.scrollToCurrent();
     }, LYRIC_INITIAL_SCROLL_DELAY_MS);
   }
 
   aboutToDisappear(): void {
+    this.disposed = true;
+    this.userScrolling = false;
+    this.autoScrolling = false;
     this.cancelFollowTimer();
     this.cancelViewportTimer();
+    this.cancelScrollTimers();
   }
 
   onWideChange(): void {
@@ -136,7 +153,7 @@ export struct LyricsPage {
     this.viewportTimer = setTimeout(() => {
       this.viewportTimer = -1;
       this.scrollToCurrent();
-    }, 80);
+    }, LYRIC_RECENTER_DELAY_MS);
   }
 
   private cancelViewportTimer(): void {
@@ -243,7 +260,11 @@ export struct LyricsPage {
     this.userScrolling = false;
     this.cancelFollowTimer();
     this.autoScrolling = false;
-    setTimeout(() => {
+    this.lyricsReloadTimer = setTimeout(() => {
+      this.lyricsReloadTimer = -1;
+      if (this.disposed) {
+        return;
+      }
       this.scrollToCurrentAfterReload();
     }, LYRIC_LAYOUT_DELAY_MS);
   }
@@ -251,14 +272,41 @@ export struct LyricsPage {
   private scrollToIndex(index: number): void {
     this.autoScrolling = true;
     // 等一帧，确保新歌词已经完成布局再滚动
-    setTimeout(() => {
+    this.scrollFrameTimer = setTimeout(() => {
+      this.scrollFrameTimer = -1;
+      if (this.disposed) {
+        return;
+      }
       this.scroller.scrollToIndex(index, true, ScrollAlign.CENTER, {
         extraOffset: LengthMetrics.vp(this.focusLift())
       });
-      setTimeout(() => {
+      this.scrollSettleTimer = setTimeout(() => {
+        this.scrollSettleTimer = -1;
+        if (this.disposed) {
+          return;
+        }
         this.autoScrolling = false;
       }, LYRIC_SCROLL_SETTLE_MS);
     }, LYRIC_LAYOUT_DELAY_MS);
+  }
+
+  private cancelScrollTimers(): void {
+    if (this.initialScrollTimer >= 0) {
+      clearTimeout(this.initialScrollTimer);
+      this.initialScrollTimer = -1;
+    }
+    if (this.lyricsReloadTimer >= 0) {
+      clearTimeout(this.lyricsReloadTimer);
+      this.lyricsReloadTimer = -1;
+    }
+    if (this.scrollFrameTimer >= 0) {
+      clearTimeout(this.scrollFrameTimer);
+      this.scrollFrameTimer = -1;
+    }
+    if (this.scrollSettleTimer >= 0) {
+      clearTimeout(this.scrollSettleTimer);
+      this.scrollSettleTimer = -1;
+    }
   }
 
   private scrollToCurrent(): void {
@@ -412,7 +460,7 @@ export struct LyricsPage {
             colors: [[Theme.GLASS_L2, 0.0], [Theme.GLASS_L1, 1.0]]
           })
           .border({ width: 1, color: Theme.STROKE })
-          .scale({ x: this.refreshPressed ? LYRIC_PRESS_SCALE : 1, y: this.refreshPressed ? LYRIC_PRESS_SCALE : 1 })
+          .scale({ x: this.refreshPressed ? Theme.PRESS_CONTROL : 1, y: this.refreshPressed ? Theme.PRESS_CONTROL : 1 })
           .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
           .onTouch((event: TouchEvent) => {
             if (event.type === TouchType.Down) {

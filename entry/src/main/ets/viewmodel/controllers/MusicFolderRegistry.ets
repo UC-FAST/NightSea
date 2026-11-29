@@ -4,12 +4,10 @@ import { withTimeout } from '../../common/AsyncTimeout';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS, TOAST_LONG_MS } from '../../common/Timing';
+import { IMPORT_HARD_TIMEOUT_MS, IMPORT_SETUP_TIMEOUT_MS } from '../../common/ImportConstants';
 import { Song } from '../../model/Song';
 import { CacheService } from '../../service/CacheService';
 import { MusicFolderService } from '../../service/MusicFolderService';
-
-const IMPORT_SETUP_TIMEOUT_MS: number = 2000;
-const IMPORT_HARD_TIMEOUT_MS: number = 180000;
 
 /** 文件夹注册表需要宿主提供的观察状态与同步口。 */
 export interface FolderRegistryHost {

@@ -4,6 +4,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { MS_PER_SECOND } from '../../common/Constants';
 import { SongKey } from '../../common/SongKey';
+import { CLOUD_AUDIO_DIR_NAME } from '../../common/CloudConstants';
+import { ensureDir, fileExists, removeFile } from '../../common/FileUtil';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 
@@ -31,8 +33,8 @@ export class CloudAudioStore {
   initDirs(cloudAudioDir: string, cloudLibraryDir: string): void {
     this.cloudAudioDir = cloudAudioDir;
     this.cloudLibraryDir = cloudLibraryDir;
-    this.ensureDir(this.cloudAudioDir);
-    this.ensureDir(this.cloudLibraryDir);
+    ensureDir(this.cloudAudioDir);
+    ensureDir(this.cloudLibraryDir);
   }
 
   /** 删除歌曲后清理其云音频上传副本；云端行由 CloudSyncService 独立处理。 */
@@ -41,15 +43,7 @@ export class CloudAudioStore {
     if (key.length === 0) {
       return;
     }
-    this.removeFile(`${this.cloudAudioDir}/${CloudAudioStore.hash(key)}.${this.extensionOf(song.filePath)}`);
-  }
-
-  /** 删除本机音频副本，保留封面、歌词与统计。 */
-  removeLocalAudioFile(song: Song): void {
-    if (song.filePath.length === 0 || song.filePath.startsWith('cloud://')) {
-      return;
-    }
-    this.removeFile(song.filePath);
+    removeFile(`${this.cloudAudioDir}/${CloudAudioStore.hash(key)}.${this.extensionOf(song.filePath)}`);
   }
 
   /** 删除 files/cloud_library 下按歌曲 id 保存的下载副本。 */
@@ -60,11 +54,11 @@ export class CloudAudioStore {
       return false;
     }
     const target: string = `${context.filesDir}/cloud_library/${songId}.${extension}`;
-    if (!this.fileExists(target)) {
+    if (!fileExists(target)) {
       return false;
     }
-    this.removeFile(target);
-    return !this.fileExists(target);
+    removeFile(target);
+    return !fileExists(target);
   }
 
   /** 清理旧 cacheDir/cloud_audio 临时副本；系统云目录文件由 removeCloudFile 负责。 */
@@ -79,11 +73,11 @@ export class CloudAudioStore {
       return false;
     }
     const target: string = `${context.cacheDir}/cloud_audio/${CloudAudioStore.hash(key)}.${extension}`;
-    if (!this.fileExists(target)) {
+    if (!fileExists(target)) {
       return false;
     }
-    this.removeFile(target);
-    return !this.fileExists(target);
+    removeFile(target);
+    return !fileExists(target);
   }
 
   /** 删除 cloudFileDir 下指定相对路径的云文件。 */
@@ -91,21 +85,21 @@ export class CloudAudioStore {
     if (cloudPath.length === 0 || context.cloudFileDir.length === 0) {
       return;
     }
-    this.removeFile(`${context.cloudFileDir}/${cloudPath}`);
+    removeFile(`${context.cloudFileDir}/${cloudPath}`);
   }
 
   /** 把歌曲音频复制到应用云文件目录，由系统云空间自动同步；失败返回 undefined。 */
   async prepareCloudAudioFile(context: common.UIAbilityContext,
     song: Song): Promise<CloudAudioFile | undefined> {
     const source: string = song.filePath;
-    if (source.length === 0 || !this.fileExists(source)) {
+    if (source.length === 0 || !fileExists(source)) {
       return undefined;
     }
     Logger.info('CloudAudio', `cloudFileDir=${context.cloudFileDir}`);
     const cloudDir: string = context.cloudFileDir.length > 0
-      ? `${context.cloudFileDir}/audio` : `${context.filesDir}/cloud_audio`;
+      ? `${context.cloudFileDir}/${CLOUD_AUDIO_DIR_NAME}` : `${context.filesDir}/cloud_audio`;
     this.cloudAudioDir = cloudDir;
-    this.ensureDir(this.cloudAudioDir);
+    ensureDir(this.cloudAudioDir);
     try {
       const sourceStat: fileIo.Stat = fileIo.statSync(source);
       const sourceMtime: number = Math.floor(sourceStat.mtime * MS_PER_SECOND);
@@ -117,13 +111,13 @@ export class CloudAudioStore {
       const fileName: string = `${CloudAudioStore.hash(songKey)}.${extension}`;
       const target: string = `${this.cloudAudioDir}/${fileName}`;
       let copyNeeded: boolean = true;
-      if (this.fileExists(target)) {
+      if (fileExists(target)) {
         const targetStat: fileIo.Stat = fileIo.statSync(target);
         copyNeeded = targetStat.size !== sourceStat.size ||
           Math.floor(targetStat.mtime * MS_PER_SECOND) !== sourceMtime;
       }
       if (copyNeeded) {
-        this.removeFile(target);
+        removeFile(target);
         await fileIo.copyFile(source, target);
       }
       const result: CloudAudioFile = new CloudAudioFile();
@@ -148,20 +142,20 @@ export class CloudAudioStore {
     }
     if (this.cloudLibraryDir.length === 0) {
       this.cloudLibraryDir = `${context.filesDir}/cloud_library`;
-      this.ensureDir(this.cloudLibraryDir);
+      ensureDir(this.cloudLibraryDir);
     }
     const extension: string = this.extensionOf(row.fileName);
     const target: string = `${this.cloudLibraryDir}/${songId}.${extension}`;
-    if (this.fileExists(target)) {
+    if (fileExists(target)) {
       const existing: fileIo.Stat = fileIo.statSync(target);
       if (row.sizeBytes <= 0 || existing.size === row.sizeBytes) {
         result.path = target;
         return result;
       }
-      this.removeFile(target);
+      removeFile(target);
     }
     const source: string = `${context.cloudFileDir}/${row.cloudPath}`;
-    if (!this.fileExists(source)) {
+    if (!fileExists(source)) {
       Logger.info('CloudAudio', `cloud file not ready: ${source}`);
       return result;
     }
@@ -171,14 +165,14 @@ export class CloudAudioStore {
       if (row.sizeBytes > 0 && copied.size !== row.sizeBytes) {
         Logger.info('CloudAudio',
           `cloud file size mismatch: ${source} source=${copied.size} expected=${row.sizeBytes}`);
-        this.removeFile(target);
+        removeFile(target);
         return result;
       }
       result.path = target;
       return result;
     } catch (error) {
       const err = error as BusinessError;
-      this.removeFile(target);
+      removeFile(target);
       if (err.code === FILE_NO_SPACE_CODE) {
         Logger.warn('CloudAudio', `copy cloud file failed: no space left on device, code=${err.code}`);
         result.storageFull = true;
@@ -219,37 +213,4 @@ export class CloudAudioStore {
     return `${value.toString(16)}_${text.length.toString(16)}`;
   }
 
-  private fileExists(path: string): boolean {
-    if (path.length === 0) {
-      return false;
-    }
-    try {
-      return fileIo.accessSync(path);
-    } catch (err) {
-      return false;
-    }
-  }
-
-  private removeFile(path: string): void {
-    if (path.length === 0) {
-      return;
-    }
-    try {
-      if (fileIo.accessSync(path)) {
-        fileIo.unlinkSync(path);
-      }
-    } catch (err) {
-      Logger.warn('Cache', `remove file failed: ${(err as BusinessError).message}`);
-    }
-  }
-
-  private ensureDir(path: string): void {
-    try {
-      if (!fileIo.accessSync(path)) {
-        fileIo.mkdirSync(path, true);
-      }
-    } catch (err) {
-      Logger.error('Cache', `mkdir failed: ${(err as BusinessError).message}`);
-    }
-  }
 }

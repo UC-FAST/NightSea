@@ -3,12 +3,12 @@ import { preferences, relationalStore } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { fileIo } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
-import { media } from '@kit.MediaKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
 import { nightSeaDatabase } from './NightSeaDatabase';
-import { SongKey } from '../common/SongKey';
+import { isCoverStillReferenced } from '../common/CoverReference';
+import { ensureDir, fileExists, removeFile } from '../common/FileUtil';
 import { Song } from '../model/Song';
 import { SongFileRow } from '../model/SongFileRow';
 import { CoverFileRow } from '../model/CoverFileRow';
@@ -16,6 +16,9 @@ import { Playlist } from '../model/Playlist';
 import { PlaylistMemberRow } from '../model/PlaylistMemberRow';
 import { PlayStat } from '../model/PlayStat';
 import { BlockedState } from '../model/BlockedState';
+import { CoverAccess, setCoverAccess } from '../common/CoverAccess';
+import { PreferenceAccess, setPreferenceAccess } from '../common/PreferenceAccess';
+import { LibraryLoadStatus } from './cache/LoadStatus';
 import { PreferencesStore } from './cache/PreferencesStore';
 import { PlayStatsRepository } from './cache/PlayStatsRepository';
 import { BlockedRepository } from './cache/BlockedRepository';
@@ -47,10 +50,8 @@ export class LyricsSource {
  * - 封面：filesDir/covers/<id>.png，并做内存级 PixelMap 缓存，避免列表滚动反复解码
  * - 音频：导入时复制到 distributedFilesDir/music，避免 picker 临时授权失效导致重启后无法播放
  */
-export class CacheService {
+export class CacheService implements CoverAccess, PreferenceAccess {
   private static readonly instance: CacheService = new CacheService();
-  /** 本地歌词文本上限：正常 .lrc 远小于该值，避免异常文件占用内存。 */
-  private static readonly MAX_LOCAL_TEXT_BYTES: number = 4 * 1024 * 1024;
   static getInstance(): CacheService {
     return CacheService.instance;
   }
@@ -96,6 +97,25 @@ export class CacheService {
     return this.statsRepo !== undefined ? this.statsRepo.didLoadFail() : true;
   }
 
+  didBlockedStatesLoadFail(): boolean {
+    return this.blockedRepo !== undefined ? this.blockedRepo.didStatesLoadFail() : true;
+  }
+
+  didBlockedIdsLoadFail(): boolean {
+    return this.blockedRepo !== undefined ? this.blockedRepo.didIdsLoadFail() : true;
+  }
+
+  getLoadStatus(): LibraryLoadStatus {
+    const status: LibraryLoadStatus = new LibraryLoadStatus();
+    status.songsFailed = this.songRepo.didLoadFail();
+    status.playlistsFailed = this.playlistRepo.didLoadFail();
+    status.membershipsFailed = this.playlistRepo.didMembershipsLoadFail();
+    status.playStatsFailed = this.statsRepo !== undefined ? this.statsRepo.didLoadFail() : true;
+    status.blockedStatesFailed = this.blockedRepo !== undefined ? this.blockedRepo.didStatesLoadFail() : true;
+    status.blockedIdsFailed = this.blockedRepo !== undefined ? this.blockedRepo.didIdsLoadFail() : true;
+    return status;
+  }
+
   init(context: common.UIAbilityContext): void {
     if (this.context !== undefined && this.prefs !== undefined) {
       return;
@@ -115,6 +135,8 @@ export class CacheService {
     this.lyricsDir = `${context.filesDir}/lyrics`;
     this.cloudAudioStore.initDirs(`${context.cacheDir}/cloud_audio`, `${context.filesDir}/cloud_library`);
     this.prefsStore.setPreferences(this.prefs);
+    setCoverAccess(this);
+    setPreferenceAccess(this);
     this.songRepo.setRdbReady(false);
     this.playlistRepo.setRdbReady(false);
     this.statsRepo = new PlayStatsRepository(this.prefsStore, false);
@@ -129,9 +151,9 @@ export class CacheService {
     if (this.blockedRepo !== undefined) {
       this.blockedRepo.setRdbReady(this.rdbReady);
     }
-    this.ensureDir(this.musicDir);
-    this.ensureDir(this.coverDir);
-    this.ensureDir(this.lyricsDir);
+    ensureDir(this.musicDir);
+    ensureDir(this.coverDir);
+    ensureDir(this.lyricsDir);
     if (this.lyricsStore !== undefined) {
       this.lyricsStore.load();
     }
@@ -178,7 +200,8 @@ export class CacheService {
     const playlists: Playlist[] = this.loadPlaylistsFromPrefs();
     const stats: PlayStat[] = this.loadPlayStatsFromPrefs();
     const states: BlockedState[] = this.loadBlockedStatesFromPrefs();
-    if (this.didSongsLoadFail() || this.didPlaylistsLoadFail() || this.didPlayStatsLoadFail()) {
+    const status: LibraryLoadStatus = this.getLoadStatus();
+    if (status.hasCoreFailure()) {
       Logger.warn('Cache', 'RDB migration aborted: legacy data parse failed');
       return false;
     }
@@ -332,11 +355,6 @@ export class CacheService {
     return true;
   }
 
-  /** 损坏数据只备份一次，避免后续启动把原始内容覆盖掉。 */
-  private backupCorruptValue(key: string, raw: string): void {
-    this.prefsStore.backupCorruptValue(key, raw);
-  }
-
   private prefsGet(key: string, defValue: preferences.ValueType): preferences.ValueType {
     return this.prefsStore.get(key, defValue);
   }
@@ -358,16 +376,6 @@ export class CacheService {
       Logger.warn('Cache', `preferences flush failed: ${(err as BusinessError).message}`);
     }
   }
-  private ensureDir(path: string): void {
-    try {
-      if (!fileIo.accessSync(path)) {
-        fileIo.mkdirSync(path, true);
-      }
-    } catch (err) {
-      Logger.error('Cache', `mkdir failed: ${(err as BusinessError).message}`);
-    }
-  }
-
   // ---------------- 歌曲库 ----------------
 
   loadSongsFromPrefs(): Song[] {
@@ -453,39 +461,9 @@ export class CacheService {
     }
   }
 
-  private loadBlockedIdsFromPrefs(): string[] {
-    return this.blockedRepo !== undefined ? this.blockedRepo.loadIdsFromPrefs() : [];
-  }
-
-  private saveBlockedIdsToPrefs(ids: string[]): void {
-    if (this.blockedRepo !== undefined) {
-      this.blockedRepo.saveIdsToPrefs(ids);
-    }
-  }
-
-  private closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
-    if (resultSet === undefined) {
-      return;
-    }
-    try {
-      resultSet.close();
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Cache', `close result set failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private safeRollback(store: relationalStore.RdbStore): void {
-    try {
-      store.rollBack();
-    } catch (error) {
-      Logger.warn('Cache', 'RDB rollback failed');
-    }
-  }
-
   /** 沙箱文件是否仍存在，用于启动时检测被外部删除的音频。 */
   hasFile(path: string): boolean {
-    return this.fileExists(path);
+    return fileExists(path);
   }
 
   // ---------------- 播放统计（迁移兼容入口） ----------------
@@ -524,7 +502,7 @@ export class CacheService {
 
   /** 删除歌曲对应的沙箱音频、封面、歌词与歌词索引。共享封面仅在无其他歌曲引用时删除。 */
   deleteSong(song: Song, songsInUse: Song[] = []): void {
-    this.removeFile(song.filePath);
+    removeFile(song.filePath);
     this.removeCoverIfUnused(song.coverPath, song.id, songsInUse);
     this.deleteLyrics(song.id);
     this.clearCoverMissed(song.id);
@@ -533,35 +511,11 @@ export class CacheService {
 
   /** 封面文件只有不再被任何剩余歌曲引用时才删除，并同步清理内存缓存。 */
   private removeCoverIfUnused(path: string, exceptSongId: string, songsInUse: Song[]): void {
-    if (path.length === 0) {
+    if (path.length === 0 || isCoverStillReferenced(path, exceptSongId, songsInUse)) {
       return;
     }
-    for (let i = 0; i < songsInUse.length; i++) {
-      if (songsInUse[i].id !== exceptSongId && songsInUse[i].coverPath === path) {
-        return;
-      }
-    }
-    this.removeFile(path);
+    removeFile(path);
     this.coverCacheStore.deleteByPath(path);
-  }
-
-  private removeFile(path: string): void {
-    if (path.length === 0) {
-      return;
-    }
-    try {
-      if (fileIo.accessSync(path)) {
-        fileIo.unlinkSync(path);
-      }
-    } catch (err) {
-      Logger.warn('Cache', `remove file failed: ${(err as BusinessError).message}`);
-    }
-  }
-
-  private removeLyricsIndex(id: string): void {
-    if (this.lyricsStore !== undefined) {
-      this.lyricsStore.removeIndex(id);
-    }
   }
 
   // ---------------- 设置 ----------------
@@ -631,11 +585,6 @@ export class CacheService {
     return this.lyricsStore !== undefined ? this.lyricsStore.hasLyrics(id) : false;
   }
 
-  /** 是否已有缓存歌词（走内存索引，不读文件）。 */
-  hasCachedLyrics(id: string): boolean {
-    return this.lyricsStore !== undefined ? this.lyricsStore.hasCached(id) : false;
-  }
-
   /** 记录一次歌词搜索已完成但没有结果。 */
   markLyricsMissed(id: string): void {
     if (this.lyricsStore !== undefined) {
@@ -643,23 +592,9 @@ export class CacheService {
     }
   }
 
-  /** 歌词已写入缓存（API/本地），清除「暂无歌词」标记。 */
-  clearLyricsMissed(id: string): void {
-    if (this.lyricsStore !== undefined) {
-      this.lyricsStore.clearMissed(id);
-    }
-  }
-
   isLyricsMissed(id: string): boolean {
     return this.lyricsStore !== undefined ? this.lyricsStore.isMissed(id) : false;
   }
-
-  clearLyricsMisses(): void {
-    if (this.lyricsStore !== undefined) {
-      this.lyricsStore.clearMisses();
-    }
-  }
-
 
   markCoverMissed(id: string): void {
     this.coverMetadataStore.markMissed(id);
@@ -671,10 +606,6 @@ export class CacheService {
 
   isCoverMissed(id: string): boolean {
     return this.coverMetadataStore.isMissed(id);
-  }
-
-  clearCoverMisses(): void {
-    this.coverMetadataStore.clearMisses();
   }
 
   /** 读取歌词来源。 */
@@ -724,10 +655,6 @@ export class CacheService {
 
   removeCloudAudioCopy(song: Song): void {
     this.cloudAudioStore.removeCloudAudioCopy(song);
-  }
-
-  removeLocalAudioFile(song: Song): void {
-    this.cloudAudioStore.removeLocalAudioFile(song);
   }
 
   removeCloudLibraryAudioCopy(context: common.UIAbilityContext, songId: string,
@@ -828,39 +755,6 @@ export class CacheService {
 
   importLyricsFromUri(uri: string, id: string): boolean {
     return this.audioImportStore.importLyricsFromUri(uri, id);
-  }
-
-  private fileExists(path: string): boolean {
-    if (path.length === 0) {
-      return false;
-    }
-    try {
-      return fileIo.accessSync(path);
-    } catch (err) {
-      return false;
-    }
-  }
-
-
-  /** FNV-1a 字节 hash，用于相同封面内容去重；带长度进一步降低碰撞概率。 */
-  static hashBytes(data: ArrayBuffer): string {
-    const bytes: Uint8Array = new Uint8Array(data);
-    let value: number = 0x811c9dc5;
-    for (let i = 0; i < bytes.length; i++) {
-      value = value ^ bytes[i];
-      value = Math.imul(value, 0x01000193) >>> 0;
-    }
-    return `${value.toString(16)}_${bytes.length.toString(16)}`;
-  }
-
-  /** FNV-1a，用于需要稳定短键的旧逻辑；歌曲主键已改用 UUID。 */
-  static hash(text: string): string {
-    let value: number = 0x811c9dc5;
-    for (let i = 0; i < text.length; i++) {
-      value = value ^ text.charCodeAt(i);
-      value = Math.imul(value, 0x01000193) >>> 0;
-    }
-    return `${value.toString(16)}_${text.length.toString(16)}`;
   }
 
   /** 生成新的 UUID 主键（歌曲、歌单、设备标识等）。 */

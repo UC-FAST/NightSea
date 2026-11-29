@@ -1,6 +1,6 @@
 import { motion } from '@kit.MultimodalAwarenessKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { CacheService } from '../../service/CacheService';
+import { getPreferenceAccess } from '../../common/PreferenceAccess';
 import { I18n } from '../../common/I18n';
 import { Logger } from '../../common/Logger';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../../common/WindowMetrics';
@@ -9,7 +9,7 @@ import { TapButton } from '../TapButton';
 import {
   DOCK_REVEAL_SHIFT_X, LOCATE_BOTTOM_INSET, LOCATE_DRAG_SLOP, LOCATE_LEFT_INSET, LOCATE_POS_KEY_X,
   LOCATE_POS_KEY_Y, LOCATE_POS_SIDE_KEY, LOCATE_RIGHT_INSET
-} from '../../pages/index/LibraryConstants';
+} from '../../common/library/LibraryConstants';
 
 const GRIP_MIRROR_ANIM_MS: number = 260;
 
@@ -110,10 +110,17 @@ export struct LibraryLocateButton {
   }
 
   private loadPosition(): void {
-    const cache: CacheService = CacheService.getInstance();
-    const savedX: number = cache.getNumber(LOCATE_POS_KEY_X, -1);
-    const savedY: number = cache.getNumber(LOCATE_POS_KEY_Y, -1);
-    const savedSide: number = cache.getNumber(LOCATE_POS_SIDE_KEY, LocateSide.UNKNOWN);
+    const store = getPreferenceAccess();
+    if (store === undefined) {
+      this.appliedSide = LocateSide.UNKNOWN;
+      this.hasCustomPosition = false;
+      this.locateX = -1;
+      this.locateY = -1;
+      return;
+    }
+    const savedX: number = store.getNumber(LOCATE_POS_KEY_X, -1);
+    const savedY: number = store.getNumber(LOCATE_POS_KEY_Y, -1);
+    const savedSide: number = store.getNumber(LOCATE_POS_SIDE_KEY, LocateSide.UNKNOWN);
     this.appliedSide = savedSide === LocateSide.LEFT || savedSide === LocateSide.RIGHT
       ? savedSide : LocateSide.UNKNOWN;
     this.hasCustomPosition = savedX >= 0 && savedY >= 0;
@@ -122,18 +129,24 @@ export struct LibraryLocateButton {
   }
 
   private savePosition(): void {
-    const cache: CacheService = CacheService.getInstance();
-    if (!this.hasCustomPosition || this.locateX < 0 || this.locateY < 0) {
-      cache.putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
+    const store = getPreferenceAccess();
+    if (store === undefined) {
       return;
     }
-    cache.putNumber(LOCATE_POS_KEY_X, Math.round(this.locateX));
-    cache.putNumber(LOCATE_POS_KEY_Y, Math.round(this.locateY));
-    cache.putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
+    if (!this.hasCustomPosition || this.locateX < 0 || this.locateY < 0) {
+      store.putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
+      return;
+    }
+    store.putNumber(LOCATE_POS_KEY_X, Math.round(this.locateX));
+    store.putNumber(LOCATE_POS_KEY_Y, Math.round(this.locateY));
+    store.putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
   }
 
   private saveSide(): void {
-    CacheService.getInstance().putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
+    const store = getPreferenceAccess();
+    if (store !== undefined) {
+      store.putNumber(LOCATE_POS_SIDE_KEY, this.appliedSide);
+    }
   }
 
   private startHoldingHandWatch(): void {
@@ -270,7 +283,7 @@ export struct LibraryLocateButton {
     TapButton({
       iconName: 'locate',
       hitSize: Theme.HIT_SIZE_LARGE,
-      visualSize: 36,
+      visualSize: Theme.CONTROL_VISUAL_SIZE,
       bg: Theme.ACCENT,
       iconSize: 22,
       color: Theme.ON_ACCENT,

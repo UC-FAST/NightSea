@@ -83,7 +83,7 @@ export struct EmptyStateView {
           width: this.compact ? 0 : 1,
           color: this.compact ? Theme.STROKE_ACCENT : Theme.STROKE
         })
-        .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
+        .scale({ x: this.pressed ? Theme.PRESS_CONTROL : 1, y: this.pressed ? Theme.PRESS_CONTROL : 1 })
         .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
         .onTouch((event: TouchEvent) => {
           if (event.type === TouchType.Down) {

@@ -1,3 +1,4 @@
+import { MS_PER_SECOND } from './Constants';
 import { Song } from '../model/Song';
 
 const META_PREFIX: string = 'meta:';
@@ -16,7 +17,7 @@ export class SongKey {
 
   /** 元数据键：标题|歌手|专辑|时长秒，全部规范化后拼接。 */
   static meta(title: string, artist: string, album: string, durationMs: number): string {
-    return SongKey.metaSec(title, artist, album, Math.round(durationMs / 1000));
+    return SongKey.metaSec(title, artist, album, Math.round(durationMs / MS_PER_SECOND));
   }
 
   /** 元数据键（已有时长秒），避免调用方重复换算。 */

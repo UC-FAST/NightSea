@@ -98,7 +98,7 @@ export struct PlayControls {
         this.vm.toggle();
       }
     })
-      .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
+      .scale({ x: this.pressed ? Theme.PRESS_CONTROL : 1, y: this.pressed ? Theme.PRESS_CONTROL : 1 })
       .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
       .onTouch((event: TouchEvent) => {
         if (event.type === TouchType.Down) {

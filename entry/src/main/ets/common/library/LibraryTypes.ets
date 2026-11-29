@@ -33,22 +33,6 @@ export enum SongSourceFilter {
   CLOUD = 2
 }
 
-export class SourceFilterOption {
-  value: number;
-  labelKey: string;
-
-  constructor(value: number, labelKey: string) {
-    this.value = value;
-    this.labelKey = labelKey;
-  }
-}
-
-export const SOURCE_FILTER_OPTIONS: SourceFilterOption[] = [
-  new SourceFilterOption(SongSourceFilter.ALL, 'source_all'),
-  new SourceFilterOption(SongSourceFilter.LOCAL, 'source_local'),
-  new SourceFilterOption(SongSourceFilter.CLOUD, 'source_cloud')
-];
-
 export class PlaylistSortOption {
   mode: number;
   labelKey: string;

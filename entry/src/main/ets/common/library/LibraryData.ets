@@ -1,7 +1,7 @@
-import { UNKNOWN_ALBUM, UNKNOWN_ARTIST, ROOT_FOLDER_NAME } from '../../common/Constants';
-import { firstCoverPath } from '../../common/CoverUtil';
-import { I18n } from '../../common/I18n';
-import { PinyinHelper } from '../../common/PinyinHelper';
+import { UNKNOWN_ALBUM, UNKNOWN_ARTIST, ROOT_FOLDER_NAME } from '../Constants';
+import { firstCoverPath } from '../CoverUtil';
+import { I18n } from '../I18n';
+import { PinyinHelper } from '../PinyinHelper';
 import { Song, SongSortMode } from '../../model/Song';
 import { LibraryView, SongGroup } from './LibraryTypes';
 
@@ -34,7 +34,7 @@ export function filterSongs(songs: Song[], searchText: string, blockedIds: strin
 }
 
 /** 歌曲视图：按歌名排序时按拼音首字母分组。 */
-export function songSectionField(mode: number, sortMode: SongSortMode): string {
+function songSectionField(mode: number, sortMode: SongSortMode): string {
   if (mode !== LibraryView.SONGS) {
     return '';
   }

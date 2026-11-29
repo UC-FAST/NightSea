@@ -1,10 +1,10 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
+import { SHEET_HEADER_BOTTOM_GAP } from '../common/LayoutConstants';
 import { TapButton } from './TapButton';
 
 const SHEET_HEADER_ACTION_GAP: number = 8;
 const SHEET_HEADER_TITLE_GAP: number = 2;
-const SHEET_HEADER_BOTTOM_GAP: number = 8;
 
 /** 半模态标题栏：标题、副标题、可选返回/关闭与尾部操作。 */
 @Component

@@ -2,7 +2,7 @@ import { image } from '@kit.ImageKit';
 import { Theme } from '../common/Theme';
 import { VisualLevel } from '../common/VisualLevel';
 import { Song } from '../model/Song';
-import { CacheService } from '../service/CacheService';
+import { getCoverAccess } from '../common/CoverAccess';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { CoverLoader } from '../common/CoverLoader';
 
@@ -32,6 +32,10 @@ export struct Background {
   @ObjectLink vm: PlayerViewModel;
   @Prop @Watch('onSongChanged') songId: string = '';
   @Prop @Watch('onCoverVersionChanged') coverVersion: number = 0;
+  /** 父层运行时选中歌曲版本：songId 参数可能不会自行刷新，读取该版本强制重载背景。 */
+  @Prop @Watch('onCoverReloadRequested') uiVersion: number = 0;
+  /** 内部直接订阅封面版本，确保当前歌曲补全封面时背景必定重新读取 coverPath。 */
+  @StorageProp('coverVersion') @Watch('onCoverVersionChanged') private coverVersionMirror: number = 0;
   @State private pixelMap: image.PixelMap | undefined = undefined;
   @State private hasCover: boolean = false;
   @State private coverOpacity: number = Theme.BG_COVER_OPACITY;
@@ -47,6 +51,10 @@ export struct Background {
 
   onCoverVersionChanged(): void {
     this.loadCover(false);
+  }
+
+  onCoverReloadRequested(): void {
+    this.loadCover(true);
   }
 
   /** songChanged 为 true 时按切歌处理；否则仅在当前歌曲封面路径变化时重载。 */
@@ -65,9 +73,11 @@ export struct Background {
     if (!songChanged && this.hasCover && this.coverLoader.isLoaded(path)) {
       return;
     }
-    const pixelMap: image.PixelMap | undefined = useDefaultArtwork
-      ? await CacheService.getInstance().loadDefaultArtwork()
-      : await CacheService.getInstance().loadCover(path);
+    const access = getCoverAccess();
+    let pixelMap: image.PixelMap | undefined = undefined;
+    if (access !== undefined) {
+      pixelMap = useDefaultArtwork ? await access.loadDefaultArtwork() : await access.loadCover(path);
+    }
     if (!this.coverLoader.isCurrent(token) || this.songId !== song.id) {
       return;
     }

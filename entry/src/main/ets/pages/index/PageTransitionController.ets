@@ -21,6 +21,7 @@ export interface PageTransitionHost {
 }
 
 export class PageTransitionController {
+  private openHeroTimer: number = -1;
   private host: PageTransitionHost = {
     getPageIndex: (): number => 0,
     setPageIndex: (value: number): void => {
@@ -55,6 +56,13 @@ export class PageTransitionController {
 
   bind(host: PageTransitionHost): void {
     this.host = host;
+  }
+
+  dispose(): void {
+    if (this.openHeroTimer >= 0) {
+      clearTimeout(this.openHeroTimer);
+      this.openHeroTimer = -1;
+    }
   }
 
   toPage(index: number): void {
@@ -100,7 +108,8 @@ export class PageTransitionController {
         // 迷你封面立即隐藏，由共享 hero 封面从同一位置接管，避免两层封面重叠渐隐。
         this.host.setMiniCoverHidden(true);
         this.host.setPageIndex(target);
-        setTimeout(() => {
+        this.openHeroTimer = setTimeout(() => {
+          this.openHeroTimer = -1;
           this.host.startOpenHero();
         }, 16);
       } else {

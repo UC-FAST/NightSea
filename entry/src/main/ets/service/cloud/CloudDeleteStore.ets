@@ -3,7 +3,9 @@ import { relationalStore } from '@kit.ArkData';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { closeResultSet } from '../RdbUtils';
 import { cloudFileSyncService } from '../CloudFileSyncService';
+import { CLOUD_AUDIO_PATH_PREFIX } from '../../common/CloudConstants';
 import { TABLE_PLAYLISTS, TABLE_PLAYLIST_MEMBERS, TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_META }
   from './CloudTableDefinitions';
 
@@ -117,7 +119,7 @@ export class CloudDeleteStore {
           }
         }
       } finally {
-        this.closeResultSet(resultSet);
+        closeResultSet(resultSet, 'CloudSync');
       }
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_FILES);
       predicates.in('songKey', songKeys);
@@ -126,7 +128,7 @@ export class CloudDeleteStore {
       const cloudRoot: string = context.cloudFileDir.length > 0
         ? context.cloudFileDir : `${context.filesDir}/cloud_audio`;
       for (const cloudPath of cloudPaths) {
-        if (!cloudPath.startsWith('audio/') || cloudPath.indexOf('..') >= 0) {
+        if (!cloudPath.startsWith(CLOUD_AUDIO_PATH_PREFIX) || cloudPath.indexOf('..') >= 0) {
           continue;
         }
         const target: string = `${cloudRoot}/${cloudPath}`;
@@ -174,7 +176,7 @@ export class CloudDeleteStore {
           }
         }
       } finally {
-        this.closeResultSet(resultSet);
+        closeResultSet(resultSet, 'CloudSync');
       }
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_COVERS);
       predicates.in('songKey', songKeys);
@@ -192,17 +194,6 @@ export class CloudDeleteStore {
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `delete songcovers rows failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
-    if (resultSet === undefined) {
-      return;
-    }
-    try {
-      resultSet.close();
-    } catch (error) {
-      Logger.warn('CloudSync', 'close result set failed');
     }
   }
 }

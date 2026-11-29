@@ -3,11 +3,8 @@ import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { TapButton } from './TapButton';
 
-const TOP_BAR_HEIGHT: number = 48;
 const DOT_SIZE: number = 6;
 const DOT_GAP: number = 5;
-const BACK_VISUAL_SIZE: number = 36;
-const BACK_ICON_SIZE: number = 24;
 
 /**
  * 播放页 / 歌词页共用顶部栏：居中双点页面指示 + 左侧收起按钮。
@@ -53,9 +50,9 @@ export struct PlayerTopBar {
         TapButton({
           iconName: 'chevron-down',
           hitSize: Theme.HIT_SIZE,
-          visualSize: BACK_VISUAL_SIZE,
+            visualSize: Theme.CONTROL_VISUAL_SIZE,
           bg: Theme.WHITE_045,
-          iconSize: BACK_ICON_SIZE,
+          iconSize: Theme.HEADER_ICON_PRIMARY,
           color: Theme.TEXT_1,
           useMaterial: true,
           accessibilityLabel: this.backLabel,
@@ -68,7 +65,7 @@ export struct PlayerTopBar {
           TapButton({
             iconName: 'cast',
             hitSize: Theme.HIT_SIZE,
-            visualSize: BACK_VISUAL_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
             bg: this.castActive ? Theme.ACCENT_LT_GLOW : Theme.WHITE_045,
             iconSize: 22,
             color: this.castActive ? Theme.ACCENT : Theme.TEXT_1,
@@ -85,6 +82,6 @@ export struct PlayerTopBar {
       .justifyContent(FlexAlign.SpaceBetween)
     }
     .width('100%')
-    .height(TOP_BAR_HEIGHT)
+    .height(Theme.TOP_BAR_HEIGHT)
   }
 }

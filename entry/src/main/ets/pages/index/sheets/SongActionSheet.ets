@@ -4,14 +4,13 @@ import { Icon } from '../../../common/Icons';
 import { copyPlainText } from '../../../common/Clipboard';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { CacheService, LyricsSource } from '../../../service/CacheService';
+import { ACTION_ROW_SIDE_PADDING } from '../../../common/library/LibraryConstants';
 import {
-  ACTION_ROW_SIDE_PADDING, SHEET_CONTENT_PADDING, SHEET_HEADER_BOTTOM_GAP
-} from '../LibraryConstants';
+  SHEET_ACTION_TILE_ICON, SHEET_ACTION_TILE_SIZE, SHEET_CONTENT_PADDING, SHEET_HEADER_BOTTOM_GAP,
+  SHEET_SECTION_GAP
+} from '../../../common/LayoutConstants';
 
-const ACTION_TILE_SIZE: number = 64;
-const ACTION_TILE_ICON_SIZE: number = 24;
 const ACTION_TILE_LABEL_GAP: number = 6;
-const ACTION_GRID_BOTTOM_GAP: number = 12;
 
 @Component
 export struct SongActionSheet {
@@ -75,13 +74,13 @@ export struct SongActionSheet {
         Column() {
           Icon({
             name: iconName,
-            iconSize: ACTION_TILE_ICON_SIZE,
+            iconSize: SHEET_ACTION_TILE_ICON,
             color: Theme.TEXT_1,
             strokeWidth: 1.5
           })
         }
-        .width(ACTION_TILE_SIZE)
-        .height(ACTION_TILE_SIZE)
+        .width(SHEET_ACTION_TILE_SIZE)
+        .height(SHEET_ACTION_TILE_SIZE)
         .borderRadius(Theme.R_CARD)
         .backgroundColor(Theme.WHITE_06)
         .justifyContent(FlexAlign.Center)
@@ -129,7 +128,7 @@ export struct SongActionSheet {
     }
     .width('100%')
     .alignItems(VerticalAlign.Top)
-    .margin({ bottom: ACTION_GRID_BOTTOM_GAP })
+    .margin({ bottom: SHEET_SECTION_GAP })
   }
 
   @Builder

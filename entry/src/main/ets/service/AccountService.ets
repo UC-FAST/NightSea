@@ -13,7 +13,7 @@ const KEY_NICKNAME: string = 'nickname';
 const KEY_AVATAR: string = 'avatarUri';
 
 /** 用户主动取消授权，无需提示失败。 */
-export const ACCOUNT_ERROR_USER_CANCEL: number = 1001502012;
+const ACCOUNT_ERROR_USER_CANCEL: number = 1001502012;
 
 /** 登录结果：区分成功、取消与失败，便于界面给出不同提示。 */
 export class AccountLoginResult {

@@ -1,6 +1,11 @@
 import { UNKNOWN_ARTIST, UNKNOWN_SONG } from '../../common/Constants';
+import {
+  WIDGET_ACCENT, WIDGET_ACCENT_SOFT, WIDGET_BG_BOTTOM, WIDGET_BG_GRADIENT_ANGLE, WIDGET_BG_TOP,
+  WIDGET_CONTROL_BG, WIDGET_COVER_PLACEHOLDER, WIDGET_HEART_IDLE, WIDGET_ICON_COLOR, WIDGET_OVERLAY_BOTTOM,
+  WIDGET_OVERLAY_GRADIENT_ANGLE, WIDGET_OVERLAY_MID, WIDGET_OVERLAY_TOP, WIDGET_PLAY_OPTICAL_SHIFT,
+  WIDGET_TEXT_PRIMARY, WIDGET_TEXT_SECONDARY
+} from '../common/WidgetTheme';
 
-const CARD_PLAY_OPTICAL_SHIFT: number = 0.04;
 const CARD_PADDING: number = 12;
 const CARD_COVER_RADIUS: number = 14;
 const CARD_OUTER_RADIUS: number = 22;
@@ -14,12 +19,6 @@ const CARD_NAV_SIZE: number = 36;
 const CARD_PLAY_ICON_SIZE: number = 18;
 const CARD_PLAY_SIZE: number = 40;
 const CARD_CONTROL_HEIGHT: number = 44;
-const CARD_BG_GRADIENT_ANGLE: number = 160;
-const CARD_OVERLAY_GRADIENT_ANGLE: number = 180;
-const CARD_ACCENT: string = '#256A3C';
-const CARD_ICON_COLOR: string = 'rgba(255,255,255,0.90)';
-const CARD_CONTROL_BG: string = 'rgba(0,0,0,0.32)';
-const CARD_TEXT_SECONDARY: string = 'rgba(255,255,255,0.68)';
 
 let controlCardStorage: LocalStorage = new LocalStorage();
 
@@ -80,8 +79,8 @@ struct MusicControlCard {
           .width('100%')
           .height('100%')
           .linearGradient({
-            angle: CARD_BG_GRADIENT_ANGLE,
-            colors: [['#22324A', 0.0], ['#0B1119', 1.0]]
+            angle: WIDGET_BG_GRADIENT_ANGLE,
+            colors: [[WIDGET_BG_TOP, 0.0], [WIDGET_BG_BOTTOM, 1.0]]
           })
       }
 
@@ -89,9 +88,9 @@ struct MusicControlCard {
         .width('100%')
         .height('100%')
         .linearGradient({
-          angle: CARD_OVERLAY_GRADIENT_ANGLE,
-          colors: [['rgba(6,10,16,0.0)', 0.0], ['rgba(6,10,16,0.15)', 0.55],
-            ['rgba(6,10,16,0.45)', 1.0]]
+          angle: WIDGET_OVERLAY_GRADIENT_ANGLE,
+          colors: [[WIDGET_OVERLAY_TOP, 0.0], [WIDGET_OVERLAY_MID, 0.55],
+            [WIDGET_OVERLAY_BOTTOM, 1.0]]
         })
 
       Row() {
@@ -101,7 +100,7 @@ struct MusicControlCard {
             .aspectRatio(1)
             .borderRadius(CARD_COVER_RADIUS)
             .objectFit(ImageFit.Cover)
-            .backgroundColor('#000000')
+            .backgroundColor(WIDGET_COVER_PLACEHOLDER)
             .accessibilityText($r('app.string.open_player_a11y'))
             .onClick(() => {
               this.openApp();
@@ -111,7 +110,7 @@ struct MusicControlCard {
             .height('100%')
             .aspectRatio(1)
             .borderRadius(CARD_COVER_RADIUS)
-            .backgroundColor('#000000')
+            .backgroundColor(WIDGET_COVER_PLACEHOLDER)
             .accessibilityText($r('app.string.open_player_a11y'))
             .onClick(() => {
               this.openApp();
@@ -124,12 +123,12 @@ struct MusicControlCard {
               Text(this.displayTitle())
                 .fontSize(CARD_TITLE_SIZE)
                 .fontWeight(FontWeight.Bold)
-                .fontColor('#FFFFFF')
+                .fontColor(WIDGET_TEXT_PRIMARY)
                 .maxLines(3)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
               Text(this.displayArtist())
                 .fontSize(CARD_ARTIST_SIZE)
-                .fontColor(CARD_TEXT_SECONDARY)
+                .fontColor(WIDGET_TEXT_SECONDARY)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
@@ -142,14 +141,14 @@ struct MusicControlCard {
             Stack() {
               SymbolGlyph(this.isFavorite ? $r('sys.symbol.heart_fill') : $r('sys.symbol.heart'))
                 .fontSize(`${CARD_HEART_SIZE}vp`)
-                .fontColor([this.isFavorite ? '#256A3C' : 'rgba(255,255,255,0.60)'])
+                .fontColor([this.isFavorite ? WIDGET_ACCENT : WIDGET_HEART_IDLE])
                 .width(CARD_HEART_SIZE)
                 .height(CARD_HEART_SIZE)
             }
             .width(CARD_FAVORITE_SIZE)
             .height(CARD_FAVORITE_SIZE)
             .borderRadius(CARD_FAVORITE_SIZE / 2)
-            .backgroundColor(this.isFavorite ? 'rgba(37,106,60,0.12)' : CARD_CONTROL_BG)
+            .backgroundColor(this.isFavorite ? WIDGET_ACCENT_SOFT : WIDGET_CONTROL_BG)
             .margin({ left: 8 })
             .accessibilityText(this.isFavorite
               ? $r('app.string.unfavorite_a11y')
@@ -168,14 +167,14 @@ struct MusicControlCard {
               Stack() {
                 SymbolGlyph($r('sys.symbol.backward_end_fill'))
                   .fontSize(`${CARD_NAV_ICON_SIZE}vp`)
-                  .fontColor([CARD_ICON_COLOR])
+                  .fontColor([WIDGET_ICON_COLOR])
                   .width(CARD_NAV_ICON_SIZE)
                   .height(CARD_NAV_ICON_SIZE)
               }
               .width(CARD_NAV_SIZE)
               .height(CARD_NAV_SIZE)
               .borderRadius(CARD_NAV_SIZE / 2)
-              .backgroundColor(CARD_CONTROL_BG)
+              .backgroundColor(WIDGET_CONTROL_BG)
               .alignContent(Alignment.Center)
             }
             .layoutWeight(1)
@@ -193,12 +192,12 @@ struct MusicControlCard {
                   .fontColor([Color.White])
                   .width(CARD_PLAY_ICON_SIZE)
                   .height(CARD_PLAY_ICON_SIZE)
-                  .translate({ x: this.isPlaying ? 0 : CARD_PLAY_ICON_SIZE * CARD_PLAY_OPTICAL_SHIFT })
+                  .translate({ x: this.isPlaying ? 0 : CARD_PLAY_ICON_SIZE * WIDGET_PLAY_OPTICAL_SHIFT })
               }
               .width(CARD_PLAY_SIZE)
               .height(CARD_PLAY_SIZE)
               .borderRadius(CARD_PLAY_SIZE / 2)
-              .backgroundColor(CARD_ACCENT)
+              .backgroundColor(WIDGET_ACCENT)
               .alignContent(Alignment.Center)
             }
             .layoutWeight(1)
@@ -213,14 +212,14 @@ struct MusicControlCard {
               Stack() {
                 SymbolGlyph($r('sys.symbol.forward_end_fill'))
                   .fontSize(`${CARD_NAV_ICON_SIZE}vp`)
-                  .fontColor([CARD_ICON_COLOR])
+                  .fontColor([WIDGET_ICON_COLOR])
                   .width(CARD_NAV_ICON_SIZE)
                   .height(CARD_NAV_ICON_SIZE)
               }
               .width(CARD_NAV_SIZE)
               .height(CARD_NAV_SIZE)
               .borderRadius(CARD_NAV_SIZE / 2)
-              .backgroundColor(CARD_CONTROL_BG)
+              .backgroundColor(WIDGET_CONTROL_BG)
               .alignContent(Alignment.Center)
             }
             .layoutWeight(1)

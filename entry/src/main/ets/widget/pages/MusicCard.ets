@@ -1,7 +1,10 @@
 import { UNKNOWN_ARTIST, UNKNOWN_SONG } from '../../common/Constants';
-
-/** 播放三角光学补偿比例，与 App 内 Icons 的 PLAY_OPTICAL_SHIFT 保持一致。 */
-const CARD_PLAY_OPTICAL_SHIFT: number = 0.04;
+import {
+  WIDGET_ACCENT, WIDGET_ACCENT_SOFT, WIDGET_BG_BOTTOM, WIDGET_BG_GRADIENT_ANGLE, WIDGET_BG_TOP,
+  WIDGET_CONTROL_BG, WIDGET_COVER_PLACEHOLDER, WIDGET_HEART_IDLE, WIDGET_ICON_COLOR, WIDGET_OVERLAY_BOTTOM,
+  WIDGET_OVERLAY_GRADIENT_ANGLE, WIDGET_OVERLAY_MID, WIDGET_OVERLAY_TOP, WIDGET_PLAY_OPTICAL_SHIFT,
+  WIDGET_TEXT_PRIMARY, WIDGET_TEXT_TERTIARY
+} from '../common/WidgetTheme';
 
 const CARD_PADDING: number = 12;
 const CARD_BOTTOM_PADDING: number = 8;
@@ -17,8 +20,6 @@ const CARD_TITLE_SIZE: number = 14;
 const CARD_ARTIST_SIZE: number = 11;
 const CARD_TITLE_MARGIN_TOP: number = 8;
 const CARD_COVER_WIDTH: string = '40%';
-const CARD_BG_GRADIENT_ANGLE: number = 160;
-const CARD_OVERLAY_GRADIENT_ANGLE: number = 180;
 
 let storage: LocalStorage = new LocalStorage();
 
@@ -79,8 +80,8 @@ struct MusicCard {
           .width('100%')
           .height('100%')
           .linearGradient({
-            angle: CARD_BG_GRADIENT_ANGLE,
-            colors: [['#22324A', 0.0], ['#0B1119', 1.0]]
+            angle: WIDGET_BG_GRADIENT_ANGLE,
+            colors: [[WIDGET_BG_TOP, 0.0], [WIDGET_BG_BOTTOM, 1.0]]
           })
       }
 
@@ -88,9 +89,9 @@ struct MusicCard {
         .width('100%')
         .height('100%')
         .linearGradient({
-          angle: CARD_OVERLAY_GRADIENT_ANGLE,
-          colors: [['rgba(6,10,16,0.0)', 0.0], ['rgba(6,10,16,0.15)', 0.55],
-            ['rgba(6,10,16,0.45)', 1.0]]
+          angle: WIDGET_OVERLAY_GRADIENT_ANGLE,
+          colors: [[WIDGET_OVERLAY_TOP, 0.0], [WIDGET_OVERLAY_MID, 0.55],
+            [WIDGET_OVERLAY_BOTTOM, 1.0]]
         })
 
       Column() {
@@ -101,7 +102,7 @@ struct MusicCard {
               .aspectRatio(1)
               .borderRadius(CARD_COVER_RADIUS)
               .objectFit(ImageFit.Cover)
-              .backgroundColor('#000000')
+              .backgroundColor(WIDGET_COVER_PLACEHOLDER)
               .accessibilityText($r('app.string.open_player_a11y'))
               .onClick(() => {
                 this.openApp();
@@ -111,7 +112,7 @@ struct MusicCard {
               .width(CARD_COVER_WIDTH)
               .aspectRatio(1)
               .borderRadius(CARD_COVER_RADIUS)
-              .backgroundColor('#000000')
+              .backgroundColor(WIDGET_COVER_PLACEHOLDER)
               .accessibilityText($r('app.string.open_player_a11y'))
               .onClick(() => {
                 this.openApp();
@@ -123,14 +124,14 @@ struct MusicCard {
           Stack() {
             SymbolGlyph(this.isFavorite ? $r('sys.symbol.heart_fill') : $r('sys.symbol.heart'))
               .fontSize(`${CARD_HEART_SIZE}vp`)
-              .fontColor([this.isFavorite ? '#256A3C' : 'rgba(255,255,255,0.60)'])
+              .fontColor([this.isFavorite ? WIDGET_ACCENT : WIDGET_HEART_IDLE])
               .width(CARD_HEART_SIZE)
               .height(CARD_HEART_SIZE)
           }
           .width(CARD_FAVORITE_SIZE)
           .height(CARD_FAVORITE_SIZE)
           .borderRadius(CARD_FAVORITE_SIZE / 2)
-          .backgroundColor(this.isFavorite ? 'rgba(37,106,60,0.12)' : 'rgba(0,0,0,0.32)')
+          .backgroundColor(this.isFavorite ? WIDGET_ACCENT_SOFT : WIDGET_CONTROL_BG)
           .accessibilityText(this.isFavorite
             ? $r('app.string.unfavorite_a11y')
             : $r('app.string.favorite'))
@@ -146,19 +147,19 @@ struct MusicCard {
             Marquee({ start: true, step: 6, loop: -1, fromStart: true, src: this.title })
               .fontSize(CARD_TITLE_SIZE)
               .fontWeight(FontWeight.Bold)
-              .fontColor('#FFFFFF')
+              .fontColor(WIDGET_TEXT_PRIMARY)
               .width('100%')
           } else {
             Text(this.displayTitle())
               .fontSize(CARD_TITLE_SIZE)
               .fontWeight(FontWeight.Bold)
-              .fontColor('#FFFFFF')
+              .fontColor(WIDGET_TEXT_PRIMARY)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           Text(this.displayArtist())
             .fontSize(CARD_ARTIST_SIZE)
-            .fontColor('rgba(255,255,255,0.72)')
+            .fontColor(WIDGET_TEXT_TERTIARY)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
@@ -175,7 +176,7 @@ struct MusicCard {
           Stack() {
             SymbolGlyph($r('sys.symbol.backward_end_fill'))
               .fontSize(`${CARD_NAV_ICON_SIZE}vp`)
-              .fontColor(['rgba(255,255,255,0.90)'])
+              .fontColor([WIDGET_ICON_COLOR])
               .width(CARD_NAV_ICON_SIZE)
               .height(CARD_NAV_ICON_SIZE)
           }
@@ -193,12 +194,12 @@ struct MusicCard {
                 .fontColor([Color.White])
                 .width(CARD_PLAY_ICON_SIZE)
                 .height(CARD_PLAY_ICON_SIZE)
-                .translate({ x: this.isPlaying ? 0 : CARD_PLAY_ICON_SIZE * CARD_PLAY_OPTICAL_SHIFT })
+                .translate({ x: this.isPlaying ? 0 : CARD_PLAY_ICON_SIZE * WIDGET_PLAY_OPTICAL_SHIFT })
             }
             .width(CARD_PLAY_SIZE)
             .height(CARD_PLAY_SIZE)
             .borderRadius(CARD_PLAY_SIZE / 2)
-            .backgroundColor('#256A3C')
+            .backgroundColor(WIDGET_ACCENT)
             .alignContent(Alignment.Center)
           }
           .layoutWeight(1)
@@ -211,7 +212,7 @@ struct MusicCard {
           Stack() {
             SymbolGlyph($r('sys.symbol.forward_end_fill'))
               .fontSize(`${CARD_NAV_ICON_SIZE}vp`)
-              .fontColor(['rgba(255,255,255,0.90)'])
+              .fontColor([WIDGET_ICON_COLOR])
               .width(CARD_NAV_ICON_SIZE)
               .height(CARD_NAV_ICON_SIZE)
           }

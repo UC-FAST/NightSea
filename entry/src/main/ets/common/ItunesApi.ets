@@ -7,7 +7,9 @@
  * 只上传「歌名 + 歌手」用于检索，不上传音频或任何用户信息。
  * iTunes 的 artworkUrl100 默认是 100x100，替换尺寸段后可取 600x600。
  */
+import { MS_PER_SECOND } from './Constants';
 import { containsText, isUnknownArtist, normalizeText } from './LyricsQuery';
+import { MATCH_ARTIST_SCORE, MATCH_TITLE_SCORE, durationScore } from './MatchScoring';
 
 export class ItunesApi {
   static readonly BASE: string = 'https://itunes.apple.com';
@@ -49,23 +51,15 @@ export function parseItunesCoverUrl(json: string, title: string, artist: string,
       if (!containsText(normalizeText(trackName), normalizeText(title))) {
         continue;
       }
-      let score: number = 20;
+      let score: number = MATCH_TITLE_SCORE;
       if (result.artistName !== undefined && !isUnknownArtist(artist)) {
         if (containsText(normalizeText(result.artistName), normalizeText(artist))) {
-          score += 20;
+          score += MATCH_ARTIST_SCORE;
         }
       }
       if (durationSec > 0 && result.trackTimeMillis !== undefined && result.trackTimeMillis > 0) {
-        const diff: number = Math.abs(Math.round(result.trackTimeMillis / 1000) - durationSec);
-        if (diff <= 2) {
-          score += 30;
-        } else if (diff <= 5) {
-          score += 15;
-        } else if (diff <= 10) {
-          score += 5;
-        } else if (diff > 30) {
-          score -= 20;
-        }
+        const diff: number = Math.abs(Math.round(result.trackTimeMillis / MS_PER_SECOND) - durationSec);
+        score += durationScore(diff);
       }
       const artwork: string = result.artworkUrl100 !== undefined ? result.artworkUrl100 : '';
       if (artwork.length > 0 && score > bestScore) {

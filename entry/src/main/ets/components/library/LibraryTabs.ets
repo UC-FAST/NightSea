@@ -1,11 +1,12 @@
 import { I18n } from '../../common/I18n';
+import { TAB_REORDER_CLICK_GUARD_MS, TAB_REORDER_IDLE_RESET_MS } from '../../common/Timing';
 import { Theme } from '../../common/Theme';
-import { VIEW_TABS } from '../../pages/index/LibraryTypes';
+import { VIEW_TABS } from '../../common/library/LibraryTypes';
 import {
-  HEADER_CONTROL_SIZE, HEADER_TEXT_SHADOW_OFFSET_Y, HEADER_TEXT_SHADOW_RADIUS,
+  HEADER_CONTROL_SIZE,
   TAB_BAR_TOP_MARGIN, TAB_ITEM_HORIZONTAL_MARGIN, TAB_ITEM_HORIZONTAL_PADDING,
   TAB_ITEM_VERTICAL_PADDING, VIEW_TAB_FADE_WIDTH
-} from '../../pages/index/LibraryConstants';
+} from '../../common/library/LibraryConstants';
 
 @Component
 export struct LibraryTabs {
@@ -48,7 +49,7 @@ export struct LibraryTabs {
       this.suppressClickTimer = -1;
       this.suppressClick = false;
       this.reordering = false;
-    }, 1200);
+    }, TAB_REORDER_IDLE_RESET_MS);
   }
 
   private moveTab(from: number, to: number): void {
@@ -73,7 +74,7 @@ export struct LibraryTabs {
     this.suppressClickTimer = setTimeout(() => {
       this.suppressClickTimer = -1;
       this.suppressClick = false;
-    }, 300);
+    }, TAB_REORDER_CLICK_GUARD_MS);
   }
 
   build() {
@@ -86,10 +87,10 @@ export struct LibraryTabs {
               .fontWeight(this.viewMode === mode ? FontWeight.Medium : FontWeight.Normal)
               .fontColor(Theme.ON_ACCENT)
               .textShadow({
-                radius: HEADER_TEXT_SHADOW_RADIUS,
+                radius: Theme.TEXT_SHADOW_RADIUS,
                 color: Theme.TEXT_SHADOW,
                 offsetX: 0,
-                offsetY: HEADER_TEXT_SHADOW_OFFSET_Y
+                offsetY: Theme.TEXT_SHADOW_OFFSET_Y
               })
               .padding({
                 left: TAB_ITEM_HORIZONTAL_PADDING,

@@ -17,7 +17,6 @@ export class Immersive {
   private static available: boolean = false;
   private static chromeMaterial: uiMaterial.Material | undefined = undefined;
   private static controlMaterial: uiMaterial.Material | undefined = undefined;
-  private static indexMaterial: uiMaterial.Material | undefined = undefined;
   private static cardMaterial: uiMaterial.Material | undefined = undefined;
   private static sheetMaterial: uiMaterial.Material | undefined = undefined;
 
@@ -52,17 +51,6 @@ export class Immersive {
       Immersive.controlMaterial = Immersive.create(uiMaterial.ImmersiveStyle.ULTRA_THIN, false);
     }
     return Immersive.controlMaterial;
-  }
-
-  /** 字母索引条：薄材质，与字母气泡同档；连续拖拽不做形变。 */
-  static index(): uiMaterial.Material | undefined {
-    if (!Immersive.isAvailable()) {
-      return undefined;
-    }
-    if (Immersive.indexMaterial === undefined) {
-      Immersive.indexMaterial = Immersive.create(uiMaterial.ImmersiveStyle.THIN, false);
-    }
-    return Immersive.indexMaterial;
   }
 
   /** 内容卡片：常规厚度，不做交互动效，避免列表滚动时反复重绘。 */

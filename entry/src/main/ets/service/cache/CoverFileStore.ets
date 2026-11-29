@@ -5,6 +5,9 @@ import { media } from '@kit.MediaKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { SongKey } from '../../common/SongKey';
+import { CLOUD_COVER_DIR_NAME, CLOUD_COVER_PATH_PREFIX } from '../../common/CloudConstants';
+import { ensureDir, fileExists, removeFile } from '../../common/FileUtil';
+import { isCompletePngBuffer, isPngBuffer } from '../../common/CoverPng';
 import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { CoverCacheStore } from './CoverCacheStore';
@@ -36,7 +39,7 @@ export class CoverFileStore {
 
   /** 封面有效性：只认歌曲记录的内容 hash 路径。 */
   resolveCoverPath(song: Song): string {
-    if (song.coverPath.length > 0 && this.fileExists(song.coverPath)) {
+    if (song.coverPath.length > 0 && fileExists(song.coverPath)) {
       return song.coverPath;
     }
     return '';
@@ -51,7 +54,7 @@ export class CoverFileStore {
 
   /** 从本地音频文件提取内嵌封面并缓存为 <id>.png；没有内嵌封面时返回空串。 */
   async extractEmbeddedCover(filePath: string, id: string): Promise<string> {
-    if (filePath.length === 0 || !this.fileExists(filePath)) {
+    if (filePath.length === 0 || !fileExists(filePath)) {
       return '';
     }
     let extractor: media.AVMetadataExtractor | undefined = undefined;
@@ -100,15 +103,15 @@ export class CoverFileStore {
         return undefined;
       }
       const png: ArrayBuffer | undefined = await this.decodeImageDataPng(data);
-      if (png === undefined || png.byteLength === 0) {
+      if (png === undefined || !isCompletePngBuffer(png)) {
         return undefined;
       }
       const fileName: string = `${CoverFileStore.hash(songKey)}.png`;
-      const cloudPath: string = `covers/${fileName}`;
-      const dir: string = `${context.cloudFileDir}/covers`;
-      this.ensureDir(dir);
+      const cloudPath: string = `${CLOUD_COVER_PATH_PREFIX}${fileName}`;
+      const dir: string = `${context.cloudFileDir}/${CLOUD_COVER_DIR_NAME}`;
+      ensureDir(dir);
       const target: string = `${dir}/${fileName}`;
-      if (!this.fileExists(target)) {
+      if (!fileExists(target)) {
         if (!this.writeFileBytes(target, png)) {
           return undefined;
         }
@@ -142,7 +145,16 @@ export class CoverFileStore {
     if (data === undefined) {
       return '';
     }
-    if (CoverFileStore.isPng(data)) {
+    const png: boolean = isPngBuffer(data);
+    if (png && !isCompletePngBuffer(data)) {
+      Logger.info('Cover', `cloud cover incomplete, retry later: ${row.cloudPath}`);
+      return '';
+    }
+    if (!png && row.sizeBytes > 0 && data.byteLength < row.sizeBytes) {
+      Logger.info('Cover', `cloud cover size mismatch, retry later: ${row.cloudPath}`);
+      return '';
+    }
+    if (png) {
       return await this.saveCoverBytesAsync(songId, data, 'cloud', row.cloudPath);
     }
     return await this.saveCoverFromData(songId, data, 'cloud', row.cloudPath);
@@ -152,7 +164,7 @@ export class CoverFileStore {
     if (path.length === 0 || !path.startsWith(`${this.coverDir}/`)) {
       return;
     }
-    this.removeFile(path);
+    removeFile(path);
     this.coverCacheStore.deleteByPath(path);
   }
 
@@ -184,7 +196,7 @@ export class CoverFileStore {
         } catch (err) {
           Logger.warn('Cache', `stat cover failed: ${(err as BusinessError).message}`);
         }
-        this.removeFile(path);
+        removeFile(path);
       }
     } catch (err) {
       Logger.warn('Cache', `list covers failed: ${(err as BusinessError).message}`);
@@ -206,9 +218,13 @@ export class CoverFileStore {
       Logger.warn('Cache', 'empty cover data');
       return '';
     }
+    if (!isCompletePngBuffer(buffer)) {
+      Logger.warn('Cache', 'incomplete cover png, skip save');
+      return '';
+    }
     const hash: string = CoverFileStore.hashBytes(buffer);
     const path: string = `${this.coverDir}/${CoverFileStore.COVER_FILE_PREFIX}${hash}.png`;
-    if (this.fileExists(path)) {
+    if (fileExists(path)) {
       this.coverMetadataStore.setSource(id, sourceType, sourceDetail);
       this.coverMetadataStore.clearMissed(id);
       return path;
@@ -223,18 +239,19 @@ export class CoverFileStore {
       } finally {
         fileIo.closeSync(file);
       }
-      if (written <= 0) {
-        this.removeFile(temp);
+      if (written !== buffer.byteLength) {
+        Logger.warn('Cache', `cover write incomplete: ${written}/${buffer.byteLength}`);
+        removeFile(temp);
         return '';
       }
-      if (this.fileExists(path)) {
-        this.removeFile(temp);
+      if (fileExists(path)) {
+        removeFile(temp);
       } else {
         try {
           fileIo.renameSync(temp, path);
         } catch (renameErr) {
-          if (this.fileExists(path)) {
-            this.removeFile(temp);
+          if (fileExists(path)) {
+            removeFile(temp);
           } else {
             throw new Error((renameErr as BusinessError).message);
           }
@@ -242,6 +259,7 @@ export class CoverFileStore {
       }
     } catch (err) {
       Logger.warn('Cache', `save cover failed: ${(err as BusinessError).message}`);
+      removeFile(temp);
       return '';
     }
     this.coverCacheStore.deleteByPath(path);
@@ -256,6 +274,10 @@ export class CoverFileStore {
       Logger.warn('Cache', 'empty cover data');
       return '';
     }
+    if (!isCompletePngBuffer(buffer)) {
+      Logger.warn('Cache', 'incomplete cover png bytes, skip save');
+      return '';
+    }
     const hash: string = CoverFileStore.hashBytes(buffer);
     const path: string = `${this.coverDir}/${CoverFileStore.COVER_FILE_PREFIX}${hash}.png`;
     if (await this.fileExistsAsync(path)) {
@@ -266,29 +288,29 @@ export class CoverFileStore {
     const temp: string = `${path}.${id}.tmp`;
     try {
       if (await this.fileExistsAsync(temp)) {
-        this.removeFile(temp);
+        removeFile(temp);
       }
       if (!(await this.writeFileBytesAsync(temp, buffer))) {
-        this.removeFile(temp);
+        removeFile(temp);
         return '';
       }
       if (await this.fileExistsAsync(path)) {
-        this.removeFile(temp);
+        removeFile(temp);
       } else {
         try {
           await fileIo.rename(temp, path);
         } catch (renameErr) {
           if (await this.fileExistsAsync(path)) {
-            this.removeFile(temp);
+            removeFile(temp);
           } else {
-            this.removeFile(temp);
+            removeFile(temp);
             return '';
           }
         }
       }
     } catch (err) {
       Logger.warn('Cache', `save cover bytes failed: ${(err as BusinessError).message}`);
-      this.removeFile(temp);
+      removeFile(temp);
       return '';
     }
     this.coverCacheStore.deleteByPath(path);
@@ -349,15 +371,6 @@ export class CoverFileStore {
     }
   }
 
-  private static isPng(data: ArrayBuffer): boolean {
-    if (data.byteLength < 8) {
-      return false;
-    }
-    const bytes: Uint8Array = new Uint8Array(data, 0, 8);
-    return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
-      bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A;
-  }
-
   private static hashBytes(data: ArrayBuffer): string {
     const bytes: Uint8Array = new Uint8Array(data);
     let value: number = 0x811c9dc5;
@@ -375,17 +388,6 @@ export class CoverFileStore {
       value = Math.imul(value, 0x01000193) >>> 0;
     }
     return `${value.toString(16)}_${text.length.toString(16)}`;
-  }
-
-  private fileExists(path: string): boolean {
-    if (path.length === 0) {
-      return false;
-    }
-    try {
-      return fileIo.accessSync(path);
-    } catch (err) {
-      return false;
-    }
   }
 
   private async fileExistsAsync(path: string): Promise<boolean> {
@@ -457,14 +459,17 @@ export class CoverFileStore {
 
   private writeFileBytes(path: string, data: ArrayBuffer): boolean {
     let file: fileIo.File | undefined = undefined;
+    let success: boolean = false;
     try {
       file = fileIo.openSync(path,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      return fileIo.writeSync(file.fd, data) > 0;
+      const written: number = fileIo.writeSync(file.fd, data);
+      success = written === data.byteLength;
+      if (!success) {
+        Logger.warn('Cache', `write file bytes incomplete: ${written}/${data.byteLength}`);
+      }
     } catch (err) {
       Logger.warn('Cache', `write file bytes failed: ${(err as BusinessError).message}`);
-      this.removeFile(path);
-      return false;
     } finally {
       if (file !== undefined) {
         try {
@@ -474,18 +479,25 @@ export class CoverFileStore {
         }
       }
     }
+    if (!success) {
+      removeFile(path);
+    }
+    return success;
   }
 
   private async writeFileBytesAsync(path: string, data: ArrayBuffer): Promise<boolean> {
     let file: fileIo.File | undefined = undefined;
+    let success: boolean = false;
     try {
       file = await fileIo.open(path,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
-      return await fileIo.write(file.fd, data) > 0;
+      const written: number = await fileIo.write(file.fd, data);
+      success = written === data.byteLength;
+      if (!success) {
+        Logger.warn('Cache', `write file bytes async incomplete: ${written}/${data.byteLength}`);
+      }
     } catch (err) {
       Logger.warn('Cache', `write file bytes async failed: ${(err as BusinessError).message}`);
-      this.removeFile(path);
-      return false;
     } finally {
       if (file !== undefined) {
         try {
@@ -495,28 +507,10 @@ export class CoverFileStore {
         }
       }
     }
+    if (!success) {
+      removeFile(path);
+    }
+    return success;
   }
 
-  private removeFile(path: string): void {
-    if (path.length === 0) {
-      return;
-    }
-    try {
-      if (fileIo.accessSync(path)) {
-        fileIo.unlinkSync(path);
-      }
-    } catch (err) {
-      Logger.warn('Cache', `remove file failed: ${(err as BusinessError).message}`);
-    }
-  }
-
-  private ensureDir(path: string): void {
-    try {
-      if (!fileIo.accessSync(path)) {
-        fileIo.mkdirSync(path, true);
-      }
-    } catch (err) {
-      Logger.error('Cache', `mkdir failed: ${(err as BusinessError).message}`);
-    }
-  }
 }

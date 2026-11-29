@@ -164,9 +164,16 @@ export class Theme {
   static readonly LIST_END_MINI: number = 104;
   static readonly LIST_END_MANAGE: number = 104;
   static readonly GROUP_HEADER: number = 32;
+  static readonly BADGE_SIZE_SMALL: number = 18;
+  static readonly BADGE_ICON_SMALL: number = 11;
+  static readonly BADGE_SIZE_CARD: number = 27;
+  static readonly BADGE_ICON_CARD: number = 15;
+  static readonly CONTROL_VISUAL_SIZE: number = 36;
+  static readonly TOP_BAR_HEIGHT: number = 48;
 
   // ---- 字号 ----
   static readonly F_PAGE_TITLE: number = 20;
+  static readonly F_PAGE_TITLE_COMPACT: number = 18;
   static readonly F_SONG: number = 20;
   static readonly F_PLAYER_TITLE: number = 22;
   static readonly F_PLAYER_ARTIST: number = 16;
@@ -202,8 +209,21 @@ export class Theme {
   static readonly D_COVER_FADE: number = 220;
   static readonly LONG_PRESS_MS: number = 500;
   static readonly PRESS_ROW: number = 0.985;
+  static readonly PRESS_CONTROL: number = 0.96;
   /** 封面首次出现时的起始缩放，营造轻微「呼吸」收束感。 */
   static readonly REVEAL_SCALE: number = 1.04;
+  static readonly BADGE_APPEAR_MS: number = 150;
+  static readonly BADGE_SETTLE_MS: number = 100;
+  static readonly BADGE_DISAPPEAR_MS: number = 140;
+  static readonly BADGE_OVERSHOOT: number = 1.1;
+  static readonly BADGE_DISAPPEAR_CURVE: curves.ICurve = curves.cubicBezierCurve(0.4, 0, 1, 1);
+  static readonly MINI_COVER_CONTENT_SCALE: number = 1.08;
+
+  // ---- 图标/文字阴影/禁用态 ----
+  static readonly ICON_SIZE_DEFAULT: number = 24;
+  static readonly ICON_STROKE_DEFAULT: number = 1.8;
+  static readonly TEXT_SHADOW_RADIUS: number = 6;
+  static readonly TEXT_SHADOW_OFFSET_Y: number = 1;
 
   static readonly EASE: curves.ICurve = curves.cubicBezierCurve(0.2, 0, 0, 1);
 }

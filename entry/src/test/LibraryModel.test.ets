@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { formatBytes, formatDuration, Song, SongSortMode, sortModeFromNumber } from '../main/ets/model/Song';
 import { modeFromNumber, nextPlayMode, PlayModeType } from '../main/ets/model/PlayMode';
-import { filterSongs, flattenSongGroups } from '../main/ets/pages/index/LibraryData';
-import { SongGroup } from '../main/ets/pages/index/LibraryTypes';
+import { filterSongs, flattenSongGroups } from '../main/ets/common/library/LibraryData';
+import { SongGroup } from '../main/ets/common/library/LibraryTypes';
 import { normalizePathKey } from '../main/ets/common/PathKey';
 
 export default function libraryModelTest() {

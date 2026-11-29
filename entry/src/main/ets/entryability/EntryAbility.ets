@@ -51,6 +51,8 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate('blockedVersion', 0);
     AppStorage.setOrCreate('libraryVersion', 0);
     AppStorage.setOrCreate('playlistVersion', 0);
+    AppStorage.setOrCreate('folderUrisVersion', 0);
+    AppStorage.setOrCreate('folderSyncVersion', 0);
     this.lastLanguage = i18n.System.getSystemLanguage();
     this.applyForcedDarkMode();
     this.registerCardCommands();

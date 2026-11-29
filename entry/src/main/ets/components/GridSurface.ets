@@ -1,6 +1,7 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { Theme } from '../common/Theme';
 import { SURFACE_FADE_LENGTH } from '../common/LayoutConstants';
+import { LAYOUT_RESTORE_DELAY_MS } from '../common/Timing';
 
 /** 保留一个正常的下拉刷新阈值，避免零高度提示导致轻拉即刷新。 */
 const REFRESH_TRIGGER_OFFSET: number = 64;
@@ -67,7 +68,7 @@ export struct GridSurface {
     this.layoutRestoreTimer = setTimeout(() => {
       this.layoutRestoreTimer = -1;
       this.applyPendingLayoutRestore();
-    }, 50);
+    }, LAYOUT_RESTORE_DELAY_MS);
   }
 
   private applyPendingLayoutRestore(): void {

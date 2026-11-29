@@ -1,11 +1,11 @@
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
 import { Song } from '../../model/Song';
 import { SongGroup } from './LibraryTypes';
-import { PinyinHelper } from '../../common/PinyinHelper';
-import { I18n } from '../../common/I18n';
+import { PinyinHelper } from '../PinyinHelper';
+import { I18n } from '../I18n';
 
 /** 去重并按 A–Z 排序，'#' 始终排在最后。 */
-export function sortInitialLetters(letters: Set<string>): string[] {
+function sortInitialLetters(letters: Set<string>): string[] {
   const list: string[] = [];
   letters.forEach((letter: string) => {
     if (letter.length > 0) {
@@ -48,7 +48,7 @@ export function playlistInitialLetters(items: Playlist[]): string[] {
   return sortInitialLetters(letters);
 }
 
-export class DetailIndexResult {
+class DetailIndexResult {
   letters: string[] = [];
   firstIndex: Map<string, number> = new Map<string, number>();
 }

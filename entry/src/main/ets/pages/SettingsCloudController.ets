@@ -1,0 +1,389 @@
+import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '../common/Logger';
+import { I18n } from '../common/I18n';
+import { FORCE_SYNC_ARM_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../common/Timing';
+import { canOfferForceSync, failedSyncTables } from '../common/CloudSyncPresentation';
+import { AccountProfile } from '../model/AccountProfile';
+import { CloudSyncPhase, CloudSyncSnapshot } from '../model/CloudSyncState';
+import { AccountLoginResult, AccountService } from '../service/AccountService';
+import { cloudSyncService } from '../service/CloudSyncService';
+import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
+
+export interface SettingsCloudHost {
+  getContext: () => common.UIAbilityContext;
+  getAccount: () => AccountProfile;
+  setAccount: (account: AccountProfile) => void;
+  isAccountBusy: () => boolean;
+  setAccountBusy: (busy: boolean) => void;
+  getSyncBusy: () => boolean;
+  setSyncBusy: (busy: boolean) => void;
+  isCloudSyncActive: () => boolean;
+  getCloudSyncEnabled: () => boolean;
+  isForceUploadArmed: () => boolean;
+  setForceUploadArmed: (armed: boolean) => void;
+  isSyncFailed: () => boolean;
+  setSyncFailed: (failed: boolean) => void;
+  getSyncFailedAt: () => number;
+  setSyncFailedAt: (at: number) => void;
+  getLastSyncAt: () => number;
+  isSyncToggleBusy: () => boolean;
+  setSyncToggleBusy: (busy: boolean) => void;
+  showToast: (message: string, duration: number) => void;
+  requestForceUploadConfirm: () => void;
+}
+
+export class SettingsCloudController {
+  private vm: PlayerViewModel | undefined = undefined;
+  private host: SettingsCloudHost = {
+    getContext: (): common.UIAbilityContext => {
+      throw new Error('SettingsCloudController is not bound');
+    },
+    getAccount: (): AccountProfile => new AccountProfile(),
+    setAccount: (account: AccountProfile): void => {
+    },
+    isAccountBusy: (): boolean => false,
+    setAccountBusy: (busy: boolean): void => {
+    },
+    getSyncBusy: (): boolean => false,
+    setSyncBusy: (busy: boolean): void => {
+    },
+    isCloudSyncActive: (): boolean => false,
+    getCloudSyncEnabled: (): boolean => false,
+    isForceUploadArmed: (): boolean => false,
+    setForceUploadArmed: (armed: boolean): void => {
+    },
+    isSyncFailed: (): boolean => false,
+    setSyncFailed: (failed: boolean): void => {
+    },
+    getSyncFailedAt: (): number => 0,
+    setSyncFailedAt: (at: number): void => {
+    },
+    getLastSyncAt: (): number => 0,
+    isSyncToggleBusy: (): boolean => false,
+    setSyncToggleBusy: (busy: boolean): void => {
+    },
+    showToast: (message: string, duration: number): void => {
+    },
+    requestForceUploadConfirm: (): void => {
+    }
+  };
+  private forceUploadTimer: number = -1;
+
+  bind(vm: PlayerViewModel, host: SettingsCloudHost): void {
+    this.vm = vm;
+    this.host = host;
+  }
+
+  initialize(): void {
+    if (this.vm === undefined) {
+      return;
+    }
+    AccountService.init(this.host.getContext());
+    this.host.setAccount(AccountService.load());
+    if (!cloudSyncService.isStateLoaded()) {
+      cloudSyncService.ensureCachedStateLoaded(this.host.getContext());
+    }
+    this.vm.cloudLibrary.refreshCloudAudioUsage().catch(() => {
+    });
+    if (this.host.getCloudSyncEnabled() && canOfferForceSync(cloudSyncService.getSnapshot())) {
+      this.armSyncFailure();
+    }
+  }
+
+  onLastSyncAtChanged(): void {
+    if (this.host.isSyncFailed() && this.host.getLastSyncAt() > this.host.getSyncFailedAt()) {
+      this.clearSyncFailure();
+    }
+  }
+
+  async login(): Promise<void> {
+    if (this.vm === undefined || this.host.isAccountBusy()) {
+      return;
+    }
+    this.host.setAccountBusy(true);
+    try {
+      const result: AccountLoginResult = await AccountService.login(this.host.getContext());
+      if (result.ok) {
+        this.host.setAccount(result.profile);
+        await this.vm.cloudLibrary.onAccountLoggedIn();
+        this.host.showToast(I18n.t('account_login_success'), TOAST_DEFAULT_MS);
+        return;
+      }
+      if (result.canceled) {
+        return;
+      }
+      const message: string = result.errorCode > 0
+        ? I18n.t('account_login_failed_code', result.errorCode)
+        : I18n.t('account_login_failed');
+      this.host.showToast(message, TOAST_ERROR_MS);
+    } finally {
+      this.host.setAccountBusy(false);
+    }
+  }
+
+  async logout(): Promise<void> {
+    if (this.vm === undefined || this.host.isAccountBusy()) {
+      return;
+    }
+    this.host.setAccountBusy(true);
+    const context: common.UIAbilityContext = this.host.getContext();
+    try {
+      await cloudSyncService.pauseForLogout(context);
+      await AccountService.logout(context);
+      this.host.setAccount(new AccountProfile());
+      this.vm.cloudLibrary.onAccountLoggedOut();
+      await this.vm.cloudLibrary.purgeCloudOnlySongsForLogout();
+      this.host.showToast(I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
+    } finally {
+      this.host.setAccountBusy(false);
+    }
+  }
+
+  async toggle(enabled: boolean): Promise<void> {
+    if (this.vm === undefined || this.host.isSyncToggleBusy()) {
+      return;
+    }
+    if (!cloudSyncService.isStateLoaded()) {
+      cloudSyncService.ensureCachedStateLoaded(this.host.getContext());
+      if (!cloudSyncService.isStateLoaded()) {
+        Logger.warn('CloudSync', 'toggle ignored: cached state not loaded');
+        return;
+      }
+    }
+    // 程序化/重复回调：与当前真实状态一致时直接忽略，避免重复写盘。
+    if (enabled === cloudSyncService.isEnabled()) {
+      return;
+    }
+    this.host.setSyncToggleBusy(true);
+    // 先同步记录用户意图并更新 UI，再准备数据；实际启停由 applyCloudSyncEnabled 完成，避免重复写审计。
+    cloudSyncService.markCloudSyncEnabled(this.host.getContext(), enabled, 'settings');
+    try {
+      if (!enabled) {
+        this.clearSyncFailure();
+        this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      } else {
+        try {
+          await this.vm.cloudLibrary.prepareLocalPlaylistsForSync();
+        } catch (err) {
+        }
+      }
+      await cloudSyncService.applyCloudSyncEnabled(this.host.getContext(), enabled);
+      if (!enabled) {
+        this.vm.cloudLibrary.onCloudSyncDisabled();
+        this.vm.handleCloudSyncDisabled();
+      }
+      this.vm.cloudLibrary.refreshSourceFilterAvailable();
+    } finally {
+      this.host.setSyncToggleBusy(false);
+    }
+  }
+
+  isSyncRunning(): boolean {
+    return this.host.getSyncBusy() || this.host.isCloudSyncActive();
+  }
+
+  isForceMode(): boolean {
+    return this.host.isSyncFailed() || this.host.isForceUploadArmed();
+  }
+
+  syncRowTitle(): string {
+    return this.host.isSyncFailed() ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_manual');
+  }
+
+  syncRowSubtitle(): string {
+    if (this.isSyncRunning()) {
+      return I18n.t('syncing');
+    }
+    if (this.host.isSyncFailed()) {
+      return I18n.t('cloud_sync_failed_force_hint');
+    }
+    return I18n.t('cloud_sync_last_time', this.formatSyncTime(this.host.getLastSyncAt()));
+  }
+
+  async syncManually(): Promise<void> {
+    const vm = this.vm;
+    if (vm === undefined || this.host.getSyncBusy() || !this.host.getAccount().isLoggedIn()) {
+      return;
+    }
+    if (!this.host.getCloudSyncEnabled()) {
+      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      return;
+    }
+    if (this.isForceMode()) {
+      this.host.requestForceUploadConfirm();
+      return;
+    }
+    this.host.setSyncBusy(true);
+    try {
+      const ready: boolean = await cloudSyncService.init(this.host.getContext());
+      if (!ready || !cloudSyncService.hasTables()) {
+        this.host.showToast(I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
+        return;
+      }
+      const startedAt: number = Date.now();
+      const idle: boolean = await cloudSyncService.syncNowAndWait(this.host.getContext());
+      const snapshot: CloudSyncSnapshot = cloudSyncService.getSnapshot();
+      Logger.warn('CloudSync',
+        `manual sync result idle=${idle} phase=${snapshot.phase} code=${snapshot.code} ` +
+          `message=${snapshot.message} failedTables=${failedSyncTables(snapshot)}`);
+      if (snapshot.phase === CloudSyncPhase.SUCCESS && snapshot.lastSyncAt >= startedAt) {
+        this.clearSyncFailure();
+        await vm.cloudLibrary.reloadPlaylistsFromCloud();
+        await vm.cloudLibrary.refreshCloudAudioUsage();
+        this.armForceUpload();
+        this.host.showToast(this.buildSyncSuccessMessage(snapshot), TOAST_LONG_MS);
+      } else if (!idle) {
+        this.host.showToast(I18n.t('cloud_sync_still_running'), TOAST_ERROR_MS);
+      } else if (snapshot.phase === CloudSyncPhase.SUCCESS) {
+        this.clearSyncFailure();
+        this.host.showToast(I18n.t('cloud_sync_up_to_date'), TOAST_DEFAULT_MS);
+      } else if (snapshot.phase === CloudSyncPhase.NO_TABLES) {
+        this.clearSyncFailure();
+        this.host.showToast(I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
+      } else if (snapshot.phase === CloudSyncPhase.SYNCING) {
+        this.host.showToast(I18n.t('cloud_sync_syncing'), TOAST_DEFAULT_MS);
+      } else if (snapshot.code === 3) {
+        this.clearSyncFailure();
+        this.host.showToast(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
+      } else {
+        if (canOfferForceSync(snapshot)) {
+          this.armSyncFailure();
+        } else {
+          this.clearSyncFailure();
+        }
+        this.host.showToast(this.syncFailureMessage(snapshot), TOAST_LONG_MS);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `manual sync failed: code=${err.code} message=${err.message}`);
+      this.host.showToast(I18n.t('cloud_sync_failed_reason', err.message), TOAST_ERROR_MS);
+    } finally {
+      this.host.setSyncBusy(false);
+    }
+  }
+
+  async forceUpload(): Promise<void> {
+    const vm = this.vm;
+    if (vm === undefined || this.host.getSyncBusy() || !this.host.getAccount().isLoggedIn()) {
+      return;
+    }
+    if (!this.host.getCloudSyncEnabled()) {
+      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      return;
+    }
+    this.host.setSyncBusy(true);
+    try {
+      const count: number = await vm.playlistManager.forceUploadLocalData();
+      Logger.info('CloudSync', `force upload result count=${count}`);
+      if (count > 0) {
+        this.clearSyncFailure();
+        await vm.cloudLibrary.refreshCloudAudioUsage();
+        this.host.showToast(I18n.t('cloud_sync_force_done'), TOAST_LONG_MS);
+      } else if (count === 0) {
+        this.clearSyncFailure();
+        this.host.showToast(I18n.t('cloud_sync_force_empty'), TOAST_DEFAULT_MS);
+      } else {
+        this.armSyncFailure();
+        this.host.showToast(I18n.t('cloud_sync_force_failed'), TOAST_ERROR_MS);
+      }
+    } finally {
+      this.host.setSyncBusy(false);
+    }
+  }
+
+  dispose(): void {
+    this.disarmForceUpload();
+  }
+
+  private formatSyncTime(timestamp: number): string {
+    if (timestamp <= 0) {
+      return I18n.t('cloud_sync_never');
+    }
+    const now: Date = new Date();
+    const diffMs: number = now.getTime() - timestamp;
+    if (diffMs < 60000) {
+      return I18n.t('cloud_sync_time_just_now');
+    }
+    if (diffMs < 3600000) {
+      return I18n.t('cloud_sync_time_minutes_ago', Math.floor(diffMs / 60000));
+    }
+    const date: Date = new Date(timestamp);
+    const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
+    const clock: string = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const todayStart: number = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const dateStart: number = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    if (dateStart === todayStart) {
+      return I18n.t('cloud_sync_time_today', clock);
+    }
+    const yesterdayStart: number =
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+    if (dateStart === yesterdayStart) {
+      return I18n.t('cloud_sync_time_yesterday', clock);
+    }
+    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`;
+  }
+
+  private buildSyncSuccessMessage(snapshot: CloudSyncSnapshot): string {
+    if (snapshot.failed > 0 || snapshot.remained > 0) {
+      return I18n.t('cloud_sync_partial');
+    }
+    if (snapshot.total <= 0) {
+      return I18n.t('cloud_sync_up_to_date');
+    }
+    return I18n.t('cloud_sync_complete');
+  }
+
+  private syncFailureMessage(snapshot: CloudSyncSnapshot): string {
+    if (snapshot.code === 1 && failedSyncTables(snapshot).indexOf('playlists') >= 0) {
+      return I18n.t('cloud_sync_playlist_conflict');
+    }
+    if (snapshot.message.length > 0) {
+      return I18n.t('cloud_sync_failed_reason', snapshot.message);
+    }
+    if (snapshot.code !== 0) {
+      return I18n.t('cloud_sync_failed_code', snapshot.code);
+    }
+    return I18n.t('cloud_sync_incomplete');
+  }
+
+  private cancelForceUploadTimer(): void {
+    if (this.forceUploadTimer >= 0) {
+      clearTimeout(this.forceUploadTimer);
+      this.forceUploadTimer = -1;
+    }
+  }
+
+  private armForceUpload(): void {
+    this.host.setForceUploadArmed(true);
+    this.cancelForceUploadTimer();
+    this.forceUploadTimer = setTimeout(() => {
+      this.forceUploadTimer = -1;
+      this.host.setForceUploadArmed(false);
+    }, FORCE_SYNC_ARM_MS);
+  }
+
+  private armSyncFailure(): void {
+    this.host.setSyncFailed(true);
+    this.host.setSyncFailedAt(Date.now());
+    this.host.setForceUploadArmed(true);
+    this.cancelForceUploadTimer();
+    Logger.info('CloudSync', 'force sync armed after failure');
+  }
+
+  private clearSyncFailure(): void {
+    const wasFailed: boolean = this.host.isSyncFailed();
+    this.host.setSyncFailed(false);
+    this.host.setSyncFailedAt(0);
+    this.host.setForceUploadArmed(false);
+    this.cancelForceUploadTimer();
+    if (wasFailed) {
+      Logger.info('CloudSync', 'force sync state cleared');
+    }
+  }
+
+  private disarmForceUpload(): void {
+    this.host.setForceUploadArmed(false);
+    this.cancelForceUploadTimer();
+  }
+}

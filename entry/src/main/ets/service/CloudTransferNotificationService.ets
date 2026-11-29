@@ -3,9 +3,10 @@ import { notificationManager } from '@kit.NotificationKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
+import { NOTIFICATION_PROGRESS_INTERVAL_MS } from '../common/Timing';
+import { buildBasicTextRequest } from './NotificationRequest';
 
 const CLOUD_TRANSFER_NOTIFICATION_ID: number = 2001;
-const NOTIFICATION_UPDATE_INTERVAL_MS: number = 200;
 const FINISH_NOTIFICATION_LINGER_MS: number = 2500;
 const TRANSFER_NOTIFICATION_SLOT: notificationManager.SlotType =
   notificationManager.SlotType.CONTENT_INFORMATION;
@@ -46,7 +47,7 @@ class CloudTransferNotificationService {
       return;
     }
     const now: number = Date.now();
-    if (completed < total && now - this.lastUpdateAt < NOTIFICATION_UPDATE_INTERVAL_MS) {
+    if (completed < total && now - this.lastUpdateAt < NOTIFICATION_PROGRESS_INTERVAL_MS) {
       return;
     }
     this.lastUpdateAt = now;
@@ -105,18 +106,8 @@ class CloudTransferNotificationService {
     if (!this.enabled) {
       return;
     }
-    const request: notificationManager.NotificationRequest = {
-      id: CLOUD_TRANSFER_NOTIFICATION_ID,
-      notificationSlotType: TRANSFER_NOTIFICATION_SLOT,
-      isAlertOnce: true,
-      content: {
-        notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
-        normal: {
-          title: title,
-          text: text
-        }
-      }
-    };
+    const request: notificationManager.NotificationRequest =
+      buildBasicTextRequest(CLOUD_TRANSFER_NOTIFICATION_ID, TRANSFER_NOTIFICATION_SLOT, title, text);
     try {
       await notificationManager.publish(request);
       Logger.info('Notification', `cloud transfer notification published: ${CLOUD_TRANSFER_NOTIFICATION_ID}`);

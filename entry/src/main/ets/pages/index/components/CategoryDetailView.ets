@@ -9,18 +9,17 @@ import { GridSurface } from '../../../components/GridSurface';
 import { PlayAllHeader } from '../../../components/PlayAllHeader';
 import { SongEntryView } from './SongEntryView';
 import { AlphabetIndexBar } from '../../../components/library/AlphabetIndexBar';
-import { LibrarySelection } from '../LibrarySelection';
-import { PlaylistPickerController } from '../PlaylistPickerController';
+import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { SongActionController } from '../SongActionController';
 import { IndexTouchController } from '../IndexTouchController';
-import { GRID_GAP, GRID_ROW_GAP } from '../LibraryConstants';
-import { sourceFilterIconName } from '../LibraryTypes';
+import { GRID_GAP } from '../../../common/library/LibraryConstants';
+import { EMPTY_STATE_TOP_PADDING } from '../../../common/LayoutConstants';
+import { sourceFilterIconName } from '../../../common/library/LibraryTypes';
 
 @Component
 export struct CategoryDetailView {
   @ObjectLink vm: PlayerViewModel;
   @ObjectLink selection: LibrarySelection;
-  @ObjectLink picker: PlaylistPickerController;
   songActions: SongActionController = new SongActionController();
   indexTouch: IndexTouchController = new IndexTouchController();
   mode: number = 0;
@@ -130,7 +129,7 @@ export struct CategoryDetailView {
     Column() {
       if (!this.selection.manageMode) {
         PlayAllHeader({
-          count: this.songCount,
+          playAllText: I18n.t('play_all_count', this.songCount),
           showSort: true,
           showSource: this.cloudSourceFilterAvailable,
           sourceFilter: this.sourceFilter,
@@ -157,7 +156,7 @@ export struct CategoryDetailView {
               title: I18n.t('no_matching_song_title'),
               actionLabel: I18n.t('clear_search'),
               fill: false,
-              topPadding: 48,
+              topPadding: EMPTY_STATE_TOP_PADDING,
               compact: true,
               onAction: () => {
                 this.onClearSearch();
@@ -170,6 +169,12 @@ export struct CategoryDetailView {
               compact: true
             })
           }
+        } else if (!this.cloudSourceFilterAvailable) {
+          EmptyStateView({
+            iconName: 'cloud-off',
+            title: I18n.t('cloud_sync_turned_off'),
+            compact: true
+          })
         } else if (this.sourceFilter !== 0 && this.hasSongsNoSource) {
           EmptyStateView({
             iconName: sourceFilterIconName(this.sourceFilter),

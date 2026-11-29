@@ -1,15 +1,15 @@
-const CARD_PLAY_OPTICAL_SHIFT: number = 0.04;
+import {
+  WIDGET_ACCENT, WIDGET_BG_BOTTOM, WIDGET_BG_GRADIENT_ANGLE, WIDGET_BG_TOP, WIDGET_CONTROL_BG,
+  WIDGET_COVER_PLACEHOLDER, WIDGET_ICON_COLOR, WIDGET_OVERLAY_BOTTOM, WIDGET_OVERLAY_GRADIENT_ANGLE,
+  WIDGET_OVERLAY_MID, WIDGET_OVERLAY_TOP, WIDGET_PLAY_OPTICAL_SHIFT
+} from '../common/WidgetTheme';
+
 const CARD_PADDING: number = 10;
 const CARD_OUTER_RADIUS: number = 18;
 const CARD_COVER_SIZE: number = 44;
 const CARD_CIRCLE_SIZE: number = 36;
 const CARD_PLAY_ICON_SIZE: number = 16;
 const CARD_NEXT_ICON_SIZE: number = 18;
-const CARD_BG_GRADIENT_ANGLE: number = 160;
-const CARD_OVERLAY_GRADIENT_ANGLE: number = 180;
-const CARD_ACCENT: string = '#256A3C';
-const CARD_ICON_COLOR: string = 'rgba(255,255,255,0.90)';
-const CARD_CONTROL_BG: string = 'rgba(0,0,0,0.32)';
 
 let compactCardStorage: LocalStorage = new LocalStorage();
 
@@ -50,8 +50,8 @@ struct MusicCompactCard {
           .width('100%')
           .height('100%')
           .linearGradient({
-            angle: CARD_BG_GRADIENT_ANGLE,
-            colors: [['#22324A', 0.0], ['#0B1119', 1.0]]
+            angle: WIDGET_BG_GRADIENT_ANGLE,
+            colors: [[WIDGET_BG_TOP, 0.0], [WIDGET_BG_BOTTOM, 1.0]]
           })
       }
 
@@ -59,9 +59,9 @@ struct MusicCompactCard {
         .width('100%')
         .height('100%')
         .linearGradient({
-          angle: CARD_OVERLAY_GRADIENT_ANGLE,
-          colors: [['rgba(6,10,16,0.0)', 0.0], ['rgba(6,10,16,0.15)', 0.55],
-            ['rgba(6,10,16,0.45)', 1.0]]
+          angle: WIDGET_OVERLAY_GRADIENT_ANGLE,
+          colors: [[WIDGET_OVERLAY_TOP, 0.0], [WIDGET_OVERLAY_MID, 0.55],
+            [WIDGET_OVERLAY_BOTTOM, 1.0]]
         })
 
       Row() {
@@ -71,7 +71,7 @@ struct MusicCompactCard {
             .height(CARD_COVER_SIZE)
             .borderRadius(CARD_COVER_SIZE / 2)
             .objectFit(ImageFit.Cover)
-            .backgroundColor('#000000')
+            .backgroundColor(WIDGET_COVER_PLACEHOLDER)
             .accessibilityText($r('app.string.open_player_a11y'))
             .onClick(() => {
               this.openApp();
@@ -81,7 +81,7 @@ struct MusicCompactCard {
             .width(CARD_COVER_SIZE)
             .height(CARD_COVER_SIZE)
             .borderRadius(CARD_COVER_SIZE / 2)
-            .backgroundColor('#000000')
+            .backgroundColor(WIDGET_COVER_PLACEHOLDER)
             .accessibilityText($r('app.string.open_player_a11y'))
             .onClick(() => {
               this.openApp();
@@ -94,12 +94,12 @@ struct MusicCompactCard {
             .fontColor([Color.White])
             .width(CARD_PLAY_ICON_SIZE)
             .height(CARD_PLAY_ICON_SIZE)
-            .translate({ x: this.isPlaying ? 0 : CARD_PLAY_ICON_SIZE * CARD_PLAY_OPTICAL_SHIFT })
+            .translate({ x: this.isPlaying ? 0 : CARD_PLAY_ICON_SIZE * WIDGET_PLAY_OPTICAL_SHIFT })
         }
         .width(CARD_CIRCLE_SIZE)
         .height(CARD_CIRCLE_SIZE)
         .borderRadius(CARD_CIRCLE_SIZE / 2)
-        .backgroundColor(CARD_ACCENT)
+        .backgroundColor(WIDGET_ACCENT)
         .accessibilityText(this.isPlaying ? $r('app.string.pause') : $r('app.string.play'))
         .onClick(() => {
           this.sendCommand('cardToggle');
@@ -108,14 +108,14 @@ struct MusicCompactCard {
         Stack() {
           SymbolGlyph($r('sys.symbol.forward_end_fill'))
             .fontSize(`${CARD_NEXT_ICON_SIZE}vp`)
-            .fontColor([CARD_ICON_COLOR])
+            .fontColor([WIDGET_ICON_COLOR])
             .width(CARD_NEXT_ICON_SIZE)
             .height(CARD_NEXT_ICON_SIZE)
         }
         .width(CARD_CIRCLE_SIZE)
         .height(CARD_CIRCLE_SIZE)
         .borderRadius(CARD_CIRCLE_SIZE / 2)
-        .backgroundColor(CARD_CONTROL_BG)
+        .backgroundColor(WIDGET_CONTROL_BG)
         .accessibilityText($r('app.string.next_track'))
         .onClick(() => {
           this.sendCommand('cardNext');

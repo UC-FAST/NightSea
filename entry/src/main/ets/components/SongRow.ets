@@ -13,10 +13,6 @@ const SELECT_LEADING_GAP: number = 8;
 const MORE_ACTION_GAP: number = 4;
 /** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
 const MORE_ACTION_RIGHT_INSET: number = 4;
-const CLOUD_BADGE_SIZE: number = 18;
-const CLOUD_BADGE_ICON_SIZE: number = 11;
-const CURRENT_BADGE_SIZE: number = 18;
-const CURRENT_BADGE_ICON_SIZE: number = 11;
 
 @Component
 export struct SongRow {
@@ -70,10 +66,10 @@ export struct SongRow {
       PlayingBadge({
         visible: this.isCurrent && !this.selectable,
         playing: this.playing,
-        badgeSize: CURRENT_BADGE_SIZE,
-        iconSize: CURRENT_BADGE_ICON_SIZE,
+        badgeSize: Theme.BADGE_SIZE_SMALL,
+        iconSize: Theme.BADGE_ICON_SMALL,
         left: 0,
-        top: Theme.ROW_COVER - CURRENT_BADGE_SIZE
+        top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
       })
 
       if (this.downloading) {
@@ -99,10 +95,10 @@ export struct SongRow {
 
       CloudStateBadge({
         state: this.cloudState,
-        badgeSize: CLOUD_BADGE_SIZE,
-        iconSize: CLOUD_BADGE_ICON_SIZE,
-        left: Theme.ROW_COVER - CLOUD_BADGE_SIZE,
-        top: Theme.ROW_COVER - CLOUD_BADGE_SIZE
+        badgeSize: Theme.BADGE_SIZE_SMALL,
+        iconSize: Theme.BADGE_ICON_SMALL,
+        left: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL,
+        top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
       })
     }
     .width(Theme.ROW_COVER)

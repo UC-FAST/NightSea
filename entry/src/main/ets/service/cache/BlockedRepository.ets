@@ -1,6 +1,8 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
+import { closeResultSet, safeRollback } from '../RdbUtils';
 import { BlockedState } from '../../model/BlockedState';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
@@ -21,6 +23,8 @@ class LegacyBlockedState {
 export class BlockedRepository {
   private prefs: PreferencesStore;
   private rdbReady: boolean = false;
+  private statesLoadFailed: boolean = false;
+  private idsLoadFailed: boolean = false;
 
   constructor(prefs: PreferencesStore, rdbReady: boolean) {
     this.prefs = prefs;
@@ -31,12 +35,22 @@ export class BlockedRepository {
     this.rdbReady = ready;
   }
 
+  didStatesLoadFail(): boolean {
+    return this.statesLoadFailed;
+  }
+
+  didIdsLoadFail(): boolean {
+    return this.idsLoadFailed;
+  }
+
   loadStates(): BlockedState[] {
     if (!this.rdbReady) {
       return this.loadStatesFromPrefs();
     }
+    this.statesLoadFailed = false;
     const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
     if (store === undefined) {
+      this.statesLoadFailed = true;
       return [];
     }
     const result: BlockedState[] = [];
@@ -70,10 +84,11 @@ export class BlockedRepository {
       return result;
     } catch (error) {
       const err = error as BusinessError;
+      this.statesLoadFailed = true;
       Logger.warn('Cache', `RDB loadBlockedStates failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      BlockedRepository.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'Cache', true);
     }
   }
 
@@ -108,7 +123,7 @@ export class BlockedRepository {
       }
       store.commit();
     } catch (error) {
-      BlockedRepository.safeRollback(store);
+      safeRollback(store);
       const err = error as BusinessError;
       Logger.warn('Cache', `RDB saveBlockedStates failed: ${err.code} ${err.message}`);
       this.saveStatesToPrefs(states);
@@ -119,8 +134,10 @@ export class BlockedRepository {
     if (!this.rdbReady) {
       return this.loadIdsFromPrefs();
     }
+    this.idsLoadFailed = false;
     const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
     if (store === undefined) {
+      this.idsLoadFailed = true;
       return [];
     }
     const result: string[] = [];
@@ -137,10 +154,11 @@ export class BlockedRepository {
       return result;
     } catch (error) {
       const err = error as BusinessError;
+      this.idsLoadFailed = true;
       Logger.warn('Cache', `RDB loadBlockedIds failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      BlockedRepository.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'Cache', true);
     }
   }
 
@@ -167,7 +185,7 @@ export class BlockedRepository {
       }
       store.commit();
     } catch (error) {
-      BlockedRepository.safeRollback(store);
+      safeRollback(store);
       const err = error as BusinessError;
       Logger.warn('Cache', `RDB saveBlockedIds failed: ${err.code} ${err.message}`);
       this.saveIdsToPrefs(ids);
@@ -176,7 +194,9 @@ export class BlockedRepository {
 
   /** 迁移专用：始终从 Preferences 读取。 */
   loadStatesFromPrefs(): BlockedState[] {
+    this.statesLoadFailed = false;
     if (!this.prefs.available()) {
+      this.statesLoadFailed = true;
       return [];
     }
     const raw: string = this.prefs.get('blockedStates', '') as string;
@@ -186,6 +206,7 @@ export class BlockedRepository {
     try {
       const parsed: Object = JSON.parse(raw);
       if (!Array.isArray(parsed)) {
+        this.statesLoadFailed = true;
         this.prefs.backupCorruptValue('blockedStates', raw);
         return [];
       }
@@ -204,13 +225,14 @@ export class BlockedRepository {
         state.durationSec = typeof item.durationSec === 'number' && !Number.isNaN(item.durationSec)
           ? item.durationSec
           : (typeof item.durationMs === 'number' && !Number.isNaN(item.durationMs)
-            ? Math.round(item.durationMs / 1000) : 0);
+            ? Math.round(item.durationMs / MS_PER_SECOND) : 0);
         state.blocked = item.blocked === true;
         state.updatedAt = typeof item.updatedAt === 'number' && !Number.isNaN(item.updatedAt) ? item.updatedAt : 0;
         result.push(state);
       }
       return result;
     } catch (err) {
+      this.statesLoadFailed = true;
       this.prefs.backupCorruptValue('blockedStates', raw);
       return [];
     }
@@ -226,6 +248,11 @@ export class BlockedRepository {
 
   /** 迁移专用：始终从 Preferences 读取。 */
   loadIdsFromPrefs(): string[] {
+    this.idsLoadFailed = false;
+    if (!this.prefs.available()) {
+      this.idsLoadFailed = true;
+      return [];
+    }
     const raw: string = this.prefs.get('blockedIds', '') as string;
     if (raw.length === 0) {
       return [];
@@ -233,6 +260,7 @@ export class BlockedRepository {
     try {
       const parsed: Object = JSON.parse(raw);
       if (!Array.isArray(parsed)) {
+        this.idsLoadFailed = true;
         return [];
       }
       const list: string[] = parsed as string[];
@@ -244,6 +272,7 @@ export class BlockedRepository {
       }
       return result;
     } catch (error) {
+      this.idsLoadFailed = true;
       return [];
     }
   }
@@ -251,25 +280,5 @@ export class BlockedRepository {
   /** 迁移专用：始终写入 Preferences。 */
   saveIdsToPrefs(ids: string[]): void {
     this.prefs.put('blockedIds', JSON.stringify(ids));
-  }
-
-  private static closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
-    if (resultSet === undefined) {
-      return;
-    }
-    try {
-      resultSet.close();
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Cache', `close result set failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private static safeRollback(store: relationalStore.RdbStore): void {
-    try {
-      store.rollBack();
-    } catch (error) {
-      Logger.warn('Cache', 'RDB rollback failed');
-    }
   }
 }

@@ -10,6 +10,7 @@
  * 返回可能是 JSON 或 JSONP，且歌词里含 HTML 实体，解析前统一处理。
  */
 import { containsText, isUnknownArtist, normalizeText, textOf } from './LyricsQuery';
+import { MATCH_ARTIST_SCORE, MATCH_MIN_SCORE, MATCH_TITLE_SCORE, durationScore } from './MatchScoring';
 
 export class QqLyricsApi {
   static readonly BASE: string = 'https://c.y.qq.com';
@@ -139,35 +140,27 @@ function bestQqSong(json: string, title: string, artist: string, durationSec: nu
       if (!containsText(normalizeText(songNameOf(song)), normalizeText(title))) {
         continue;
       }
-      score += 20;
+      score += MATCH_TITLE_SCORE;
       if (song.singer !== undefined && !isUnknownArtist(artist)) {
         for (let j = 0; j < song.singer.length; j++) {
           const singer: QqSinger = song.singer[j];
           const singerName: string = textOf(singer.name);
           if (containsText(normalizeText(singerName), normalizeText(artist))) {
-            score += 20;
+            score += MATCH_ARTIST_SCORE;
             break;
           }
         }
       }
       if (durationSec > 0 && song.interval !== undefined && song.interval > 0) {
         const diff: number = Math.abs(song.interval - durationSec);
-        if (diff <= 2) {
-          score += 30;
-        } else if (diff <= 5) {
-          score += 15;
-        } else if (diff <= 10) {
-          score += 5;
-        } else if (diff > 30) {
-          score -= 20;
-        }
+        score += durationScore(diff);
       }
       if (score > bestScore) {
         bestScore = score;
         bestSong = song;
       }
     }
-    return bestScore >= 20 ? bestSong : undefined;
+    return bestScore >= MATCH_MIN_SCORE ? bestSong : undefined;
   } catch (err) {
     return undefined;
   }

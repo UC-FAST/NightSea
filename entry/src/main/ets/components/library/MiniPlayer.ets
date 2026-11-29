@@ -1,6 +1,7 @@
 import { Theme } from '../../common/Theme';
 import { VisualLevel } from '../../common/VisualLevel';
 import { I18n } from '../../common/I18n';
+import { Logger } from '../../common/Logger';
 import { Song } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { CoverArt } from '../CoverArt';
@@ -10,7 +11,7 @@ import { TapButton } from '../TapButton';
 import {
   MINI_PLAYER_HORIZONTAL_GAP, MINI_PLAYER_LIFT, MINI_PLAYER_TRAILING_GAP, MINI_PLAYER_VERTICAL_PADDING,
   PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
-} from '../../pages/index/LibraryConstants';
+} from '../../common/library/LibraryConstants';
 
 const MINI_RING_OUTSET: number = 2;
 const SWIPE_COMMIT_RATIO: number = 0.39;
@@ -34,6 +35,11 @@ export struct MiniPlayer {
   onOpenPlayer: () => void = () => {};
   onOpenQueue: () => void = () => {};
   onCoverArea: (x: number, y: number, size: number) => void = () => {};
+
+  aboutToAppear(): void {
+    const song: Song | undefined = this.vm.currentSong();
+    Logger.info('MINI_DEBUG', `mini player appeared song=${song !== undefined ? song.id : ''}`);
+  }
 
   private onCurrentSongChanged(): void {
     this.resetSwipe();
@@ -132,6 +138,15 @@ export struct MiniPlayer {
     return song !== undefined ? I18n.displayArtist(song.artist) : this.artist;
   }
 
+  /** 当前歌曲封面路径实时读取：封面补全时 coverVersion 变化会重跑 build 并拿到新路径。 */
+  private currentCoverForUi(): string {
+    if (this.coverVersionMirror < 0) {
+      return '';
+    }
+    const song: Song | undefined = this.vm.currentSong();
+    return song !== undefined ? song.coverPath : this.cover;
+  }
+
   private previousSong(): Song | undefined {
     return this.vm.peekPreviousSong();
   }
@@ -212,11 +227,11 @@ export struct MiniPlayer {
       Row() {
         Stack() {
           CoverArt({
-            path: this.cover,
+            path: this.currentCoverForUi(),
             dimension: Theme.MINI_COVER,
             radius: Theme.MINI_COVER_RADIUS,
             showBorder: false,
-            contentScale: 1.08,
+            contentScale: Theme.MINI_COVER_CONTENT_SCALE,
             version: this.coverVersionMirror,
             clearOnPathChange: true,
             fadeOnPathChange: true
@@ -296,7 +311,7 @@ export struct MiniPlayer {
         })
 
         PlayCircle({
-          diameter: 36,
+          diameter: Theme.CONTROL_VISUAL_SIZE,
           hitSize: Theme.HIT_SIZE,
           playing: this.vm.isPlaying,
           onTap: () => {

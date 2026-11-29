@@ -77,7 +77,7 @@ export class AudioLoudnessController {
     this.syncForSong(song);
   }
 
-  syncForSong(song: Song | undefined): void {
+  private syncForSong(song: Song | undefined): void {
     if (!this.volumeBalance || song === undefined) {
       return;
     }

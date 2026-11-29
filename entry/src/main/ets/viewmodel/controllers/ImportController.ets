@@ -3,18 +3,25 @@ import { UIContext } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { withTimeout } from '../../common/AsyncTimeout';
+import { addToSizeBucket as addSongToSizeBucket, findMissingByHash as findSongMissingByHash } from '../../common/ImportDedupe';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import {
+  EXTERNAL_IMPORT_MAX_RETRIES,
+  EXTERNAL_IMPORT_RETRY_INTERVAL_MS,
+  IMPORT_FILE_TIMEOUT_MS,
+  IMPORT_HARD_TIMEOUT_MS,
+  IMPORT_MAX_FILES,
+  IMPORT_SETUP_TIMEOUT_MS,
+  IMPORT_STALL_TIMEOUT_MS,
+  IMPORT_WATCHDOG_INTERVAL_MS
+} from '../../common/ImportConstants';
 import { Song } from '../../model/Song';
 import { CacheService } from '../../service/CacheService';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../../service/ImportNotificationService';
 import { AudioFingerprint, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
-const IMPORT_SETUP_TIMEOUT_MS: number = 2000;
-const IMPORT_FILE_TIMEOUT_MS: number = 120000;
-const IMPORT_STALL_TIMEOUT_MS: number = 60000;
-const IMPORT_HARD_TIMEOUT_MS: number = 180000;
 
 function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
   failedCount: number): string {
@@ -29,8 +36,6 @@ function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
   }
   return I18n.t('import_no_new_empty');
 }
-const IMPORT_WATCHDOG_INTERVAL_MS: number = 10000;
-const EXTERNAL_IMPORT_MAX_RETRIES: number = 600;
 const FS_ERROR_USER_CANCEL: number = 13900042;
 
 /** 导入控制器需要宿主提供的观察状态与曲库联动口。 */
@@ -51,6 +56,7 @@ export interface ImportHost {
   bumpLibraryVersion: () => void;
   indexOfId: (id: string) => number;
   firstVisibleSongIndex: () => number;
+  selectHighlightedSongIfNeeded: () => void;
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
   playIndex: (index: number) => void;
@@ -95,7 +101,7 @@ export class ImportController {
     try {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options = new picker.DocumentSelectOptions();
-      options.maxSelectNumber = 50;
+      options.maxSelectNumber = IMPORT_MAX_FILES;
       options.fileSuffixFilters = ['音频文件|.mp3,.flac,.wav,.m4a,.aac,.ogg,.opus'];
       const uris: string[] = await documentPicker.select(options);
       if (uris.length === 0) {
@@ -163,15 +169,7 @@ export class ImportController {
 
   /** 按文件大小分桶：同内容文件必然同大小，只需与同桶候选比较指纹。 */
   addToSizeBucket(song: Song, bySize: Map<number, Song[]>): void {
-    if (song.size <= 0) {
-      return;
-    }
-    const list: Song[] | undefined = bySize.get(song.size);
-    if (list === undefined) {
-      bySize.set(song.size, [song]);
-    } else {
-      list.push(song);
-    }
+    addSongToSizeBucket(song, bySize);
   }
 
   /** 只为同大小且尚无指纹的存量歌曲补算指纹，返回是否有写入。 */
@@ -192,13 +190,8 @@ export class ImportController {
 
   /** 在本文件夹扫描不到的歌曲里按内容指纹找改名/移动候选。 */
   findMissingByHash(candidates: Song[], contentHash: string, claimed: Set<string>): Song | undefined {
-    for (let i = 0; i < candidates.length; i++) {
-      const song: Song = candidates[i];
-      if (song.contentHash === contentHash && !claimed.has(song.id) && this.host.indexOfId(song.id) >= 0) {
-        return song;
-      }
-    }
-    return undefined;
+    return findSongMissingByHash(candidates, contentHash, claimed,
+      (id: string): boolean => this.host.indexOfId(id) >= 0);
   }
 
   /** 同路径内容刷新后更新指纹与索引，返回指纹是否发生变化。 */
@@ -281,7 +274,7 @@ export class ImportController {
           this.externalImportRetryTimer = setTimeout(() => {
             this.externalImportRetryTimer = -1;
             this.consumeExternalImports();
-          }, 300);
+          }, EXTERNAL_IMPORT_RETRY_INTERVAL_MS);
         }
         return;
       }
@@ -443,6 +436,7 @@ export class ImportController {
         const currentIndex: number = this.host.getCurrentIndex();
         const currentId: string = currentIndex >= 0 && currentIndex < songs.length
           ? songs[currentIndex].id : '';
+        const wasEmpty: boolean = songs.length === 0;
         this.host.setSongs(songs.concat(added));
         this.host.applySort(false);
         this.host.bumpLibraryVersion();
@@ -453,15 +447,14 @@ export class ImportController {
             if (currentPos >= 0) {
               this.host.setCurrentIndex(currentPos);
             }
-          } else {
-            // 首次导入：选中当前列表显示的第一首，保证背景/迷你播放器与列表首行一致。
-            const firstIndex: number = this.host.firstVisibleSongIndex();
-            if (firstIndex >= 0) {
-              this.host.setCurrentIndex(firstIndex);
-              this.host.setDurationMs(this.host.getSongs()[firstIndex].durationMs);
-              this.host.loadLyricsFromCache(this.host.getSongs()[firstIndex]);
-              this.host.saveProgress();
-            }
+          } else if (wasEmpty) {
+            // 首次导入：选中当前高亮（列表首行）歌曲，保证背景/迷你播放器与列表首行一致。
+            Logger.info('MINI_DEBUG',
+              `first import added=${added.length} songs=${this.host.getSongs().length} ` +
+                `currentIndex=${this.host.getCurrentIndex()}`);
+            this.host.selectHighlightedSongIfNeeded();
+            Logger.info('MINI_DEBUG',
+              `after first import select currentIndex=${this.host.getCurrentIndex()}`);
           }
         }
         this.notifyImport(I18n.plural('imported_song_count', added.length));

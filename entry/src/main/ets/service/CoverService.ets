@@ -1,5 +1,6 @@
 import { http } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { MS_PER_SECOND } from '../common/Constants';
 import { Logger } from '../common/Logger';
 import { delay } from '../common/Delay';
 import { NETWORK_RETRY_DELAY_MS } from '../common/Timing';
@@ -124,7 +125,7 @@ export class CoverService {
     if (title.trim().length === 0) {
       return undefined;
     }
-    const durationSec: number = Math.floor(durationMs / 1000);
+    const durationSec: number = Math.floor(durationMs / MS_PER_SECOND);
     const cacheKey: string = collection.trim().length > 0 ? this.collectionCacheKey(collection, artist) : '';
     if (cacheKey.length > 0) {
       const cached: ArrayBuffer | undefined = this.albumCovers.get(cacheKey);

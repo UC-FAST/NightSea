@@ -3,9 +3,11 @@ import { Icon } from '../../../common/Icons';
 import { SheetHeader } from '../../../components/SheetHeader';
 import {
   CHEVRON_ICON_SIZE, DISABLED_IMPORT_OPACITY, HEADER_CONTROL_SIZE, IMPORT_LABEL_GAP, IMPORT_ROW_GAP,
-  IMPORT_ROW_SIDE_PADDING, SHEET_BOTTOM_PADDING, SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_ROW_HEIGHT,
-  SHEET_SIDE_PADDING, SHEET_TOP_PADDING
-} from '../LibraryConstants';
+  IMPORT_ROW_SIDE_PADDING
+} from '../../../common/library/LibraryConstants';
+import {
+  SHEET_BOTTOM_PADDING, SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_ROW_HEIGHT, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
+} from '../../../common/LayoutConstants';
 
 @Component
 export struct ImportSheet {
@@ -14,6 +16,45 @@ export struct ImportSheet {
   onImportFiles: () => void = () => {};
   onImportFolder: () => void = () => {};
   onSyncFolder: () => void = () => {};
+
+  @Builder
+  ImportRow(iconName: string, title: Resource, subtitle: Resource, showSubtitle: boolean,
+    dimmed: boolean, onTap: () => void) {
+    Row({ space: IMPORT_ROW_GAP }) {
+      Row() {
+        Icon({ name: iconName, iconSize: Theme.ACTION_ICON, color: Theme.TEXT_1, strokeWidth: 1.8 })
+      }
+      .width(HEADER_CONTROL_SIZE)
+      .height(HEADER_CONTROL_SIZE)
+      .borderRadius(Theme.R_FULL)
+      .backgroundColor(Theme.WHITE_08)
+      .justifyContent(FlexAlign.Center)
+
+      Column({ space: IMPORT_LABEL_GAP }) {
+        Text(title)
+          .fontSize(Theme.F_LIST_TITLE)
+          .fontColor(Theme.TEXT_1)
+        if (showSubtitle) {
+          Text(subtitle)
+            .fontSize(Theme.F_AUX)
+            .fontColor(Theme.TEXT_3)
+            .maxLines(2)
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      Icon({ name: 'chevron-right', iconSize: CHEVRON_ICON_SIZE, color: Theme.TEXT_3 })
+    }
+    .width('100%')
+    .height(SHEET_ROW_HEIGHT)
+    .padding({ left: IMPORT_ROW_SIDE_PADDING, right: IMPORT_ROW_SIDE_PADDING })
+    .borderRadius(Theme.R_ROW)
+    .opacity(dimmed ? DISABLED_IMPORT_OPACITY : 1)
+    .onClick(() => {
+      onTap();
+    })
+  }
 
   build() {
     Column() {
@@ -25,96 +66,20 @@ export struct ImportSheet {
         }
       })
 
-      Row({ space: IMPORT_ROW_GAP }) {
-        Row() {
-          Icon({ name: 'music', iconSize: Theme.ACTION_ICON, color: Theme.TEXT_1, strokeWidth: 1.8 })
-        }
-        .width(HEADER_CONTROL_SIZE)
-        .height(HEADER_CONTROL_SIZE)
-        .borderRadius(Theme.R_FULL)
-        .backgroundColor(Theme.WHITE_08)
-        .justifyContent(FlexAlign.Center)
+      this.ImportRow('music', $r('app.string.import_files'), $r('app.string.import_folder'),
+        false, false, () => {
+          this.onImportFiles();
+        })
 
-        Column({ space: IMPORT_LABEL_GAP }) {
-          Text($r('app.string.import_files'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
+      this.ImportRow('folder', $r('app.string.import_folder'), $r('app.string.folder_unsupported'),
+        !this.folderSupported, !this.folderSupported, () => {
+          this.onImportFolder();
+        })
 
-        Icon({ name: 'chevron-right', iconSize: CHEVRON_ICON_SIZE, color: Theme.TEXT_3 })
-      }
-      .width('100%')
-      .height(SHEET_ROW_HEIGHT)
-      .padding({ left: IMPORT_ROW_SIDE_PADDING, right: IMPORT_ROW_SIDE_PADDING })
-      .borderRadius(Theme.R_ROW)
-      .onClick(() => {
-        this.onImportFiles();
-      })
-
-      Row({ space: IMPORT_ROW_GAP }) {
-        Row() {
-          Icon({ name: 'folder', iconSize: Theme.ACTION_ICON, color: Theme.TEXT_1, strokeWidth: 1.8 })
-        }
-        .width(HEADER_CONTROL_SIZE)
-        .height(HEADER_CONTROL_SIZE)
-        .borderRadius(Theme.R_FULL)
-        .backgroundColor(Theme.WHITE_08)
-        .justifyContent(FlexAlign.Center)
-
-        Column({ space: IMPORT_LABEL_GAP }) {
-          Text($r('app.string.import_folder'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-          if (!this.folderSupported) {
-            Text($r('app.string.folder_unsupported'))
-              .fontSize(Theme.F_AUX)
-              .fontColor(Theme.TEXT_3)
-              .maxLines(2)
-          }
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-
-        Icon({ name: 'chevron-right', iconSize: CHEVRON_ICON_SIZE, color: Theme.TEXT_3 })
-      }
-      .width('100%')
-      .height(SHEET_ROW_HEIGHT)
-      .padding({ left: IMPORT_ROW_SIDE_PADDING, right: IMPORT_ROW_SIDE_PADDING })
-      .borderRadius(Theme.R_ROW)
-      .opacity(this.folderSupported ? 1 : DISABLED_IMPORT_OPACITY)
-      .onClick(() => {
-        this.onImportFolder();
-      })
-
-      Row({ space: IMPORT_ROW_GAP }) {
-        Row() {
-          Icon({ name: 'refresh', iconSize: Theme.ACTION_ICON, color: Theme.TEXT_1, strokeWidth: 1.8 })
-        }
-        .width(HEADER_CONTROL_SIZE)
-        .height(HEADER_CONTROL_SIZE)
-        .borderRadius(Theme.R_FULL)
-        .backgroundColor(Theme.WHITE_08)
-        .justifyContent(FlexAlign.Center)
-
-        Column({ space: IMPORT_LABEL_GAP }) {
-          Text($r('app.string.sync_folders'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-
-        Icon({ name: 'chevron-right', iconSize: CHEVRON_ICON_SIZE, color: Theme.TEXT_3 })
-      }
-      .width('100%')
-      .height(SHEET_ROW_HEIGHT)
-      .padding({ left: IMPORT_ROW_SIDE_PADDING, right: IMPORT_ROW_SIDE_PADDING })
-      .borderRadius(Theme.R_ROW)
-      .onClick(() => {
-        this.onSyncFolder();
-      })
+      this.ImportRow('refresh', $r('app.string.sync_folders'), $r('app.string.folder_unsupported'),
+        false, false, () => {
+          this.onSyncFolder();
+        })
     }
     .width('100%')
     .padding({

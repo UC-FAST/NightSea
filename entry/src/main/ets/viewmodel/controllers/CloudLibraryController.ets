@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
@@ -17,6 +18,9 @@ import { PlayStat } from '../../model/PlayStat';
 import { AccountService } from '../../service/AccountService';
 import { CacheService } from '../../service/CacheService';
 import { cloudSyncService } from '../../service/CloudSyncService';
+import {
+  buildCloudOnlySong, mergeCloudPlaylists, PlaylistMergeResult
+} from '../../service/cloud/CloudLibraryMerge';
 import { PlayStatsController } from './PlayStatsController';
 import { PlaylistController } from './PlaylistController';
 import { CloudAudioController } from './CloudAudioController';
@@ -57,6 +61,7 @@ export interface CloudLibraryHost {
   getCloudAudioBytes: () => number;
   setCloudAudioBytes: (bytes: number) => void;
   bumpLibraryVersion: () => void;
+  selectHighlightedSongIfNeeded: () => void;
   bumpPlaylistVersion: () => void;
   songById: (id: string) => Song | undefined;
   currentSong: () => Song | undefined;
@@ -413,7 +418,7 @@ export class CloudLibraryController {
       row.title = song.title;
       row.artist = song.artist;
       row.album = song.album;
-      row.durationSec = Math.round(song.durationMs / 1000);
+      row.durationSec = Math.round(song.durationMs / MS_PER_SECOND);
       row.sizeBytes = Math.max(0, Math.round(song.size));
       row.playCount = stat !== undefined ? stat.count : 0;
       row.contentHash = song.contentHash;
@@ -458,6 +463,7 @@ export class CloudLibraryController {
       }
       const existingKeys: Set<string> = new Set<string>();
       const songs: Song[] = this.host.getSongs();
+      const wasEmpty: boolean = songs.length === 0;
       for (const song of songs) {
         existingKeys.add(SongKey.of(song));
       }
@@ -471,7 +477,7 @@ export class CloudLibraryController {
         if (meta === undefined) {
           continue;
         }
-        const song: Song = this.buildCloudOnlySong(meta, row);
+        const song: Song = buildCloudOnlySong(meta, row, Date.now());
         song.id = CacheService.newSongId();
         if (!this.cloudCovers.hasCoverForSongKey(row.songKey)) {
           addedWithoutCloudCover.push(song);
@@ -487,6 +493,10 @@ export class CloudLibraryController {
       this.host.bumpLibraryVersion();
       this.cache.saveSongs(this.host.getSongs());
       this.playlists.rebuildPlaylistSongIds();
+      if (wasEmpty) {
+        // 首次从云端拉回曲库：选中当前高亮（列表首行）歌曲，迷你播放器随 hasCurrent 出现。
+        this.host.selectHighlightedSongIfNeeded();
+      }
       Logger.info('CloudSync', `added ${added.length} cloud-only song(s)`);
       this.cloudCovers.enqueue(this.host.getSongs());
       if (addedWithoutCloudCover.length > 0) {
@@ -501,31 +511,10 @@ export class CloudLibraryController {
     }
   }
 
-  /** 从云端 meta + file 行构建仅云端歌曲；调用方决定是否分配 id。 */
-  private buildCloudOnlySong(meta: SongMetaRow, row: SongFileRow): Song {
-    const cloudUpdatedAt: number = meta.updatedAt > 0 ? meta.updatedAt
-      : (row.updatedAt > 0 ? row.updatedAt : Date.now());
-    const song: Song = new Song();
-    song.title = meta.title;
-    song.artist = meta.artist;
-    song.album = meta.album;
-    song.durationMs = meta.durationSec * 1000;
-    song.filePath = `cloud://${row.cloudPath}`;
-    song.coverPath = '';
-    song.addedAt = cloudUpdatedAt;
-    song.folder = meta.folder.length > 0 ? meta.folder : 'Music';
-    song.size = row.sizeBytes;
-    song.modifiedAt = cloudUpdatedAt;
-    song.contentHash = row.songKey.startsWith('v1:') ? row.songKey : meta.contentHash;
-    song.cloudOnly = true;
-    song.cloudPath = row.cloudPath;
-    return song;
-  }
-
   /** 接续回退：账号已登录时读取云端候选；云同步开启才先刷新云端表。 */
   async loadContinuationCandidates(): Promise<Song[]> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (context === undefined || !AccountService.load().isLoggedIn()) {
+    if (context === undefined || !AccountService.load().isLoggedIn() || !cloudSyncService.isEnabled()) {
       return [];
     }
     try {
@@ -556,7 +545,7 @@ export class CloudLibraryController {
         if (meta === undefined) {
           continue;
         }
-        candidates.push(this.buildCloudOnlySong(meta, row));
+        candidates.push(buildCloudOnlySong(meta, row, Date.now()));
       }
       Logger.info('Continue', `cloud continuation candidates=${candidates.length}`);
       return candidates;
@@ -676,7 +665,7 @@ export class CloudLibraryController {
         Logger.info('CloudSync', `restored empty cloud playlists: ${locals.length}`);
       }
     }
-    this.mergeCloudPlaylists(rows, previousSyncAt);
+    this.applyCloudPlaylistMerge(rows, previousSyncAt);
     const memberships: PlaylistMemberRow[] = await cloudSyncService.queryPlaylistMemberships();
     await this.playlists.mergePlaylistMemberships(memberships);
   }
@@ -687,7 +676,7 @@ export class CloudLibraryController {
       return;
     }
     const rows: Playlist[] = await cloudSyncService.queryPlaylists();
-    this.mergeCloudPlaylists(rows, cloudSyncService.previousPlaylistSyncAt);
+    this.applyCloudPlaylistMerge(rows, cloudSyncService.previousPlaylistSyncAt);
     const memberships: PlaylistMemberRow[] = await cloudSyncService.queryPlaylistMemberships();
     await this.playlists.mergePlaylistMemberships(memberships);
   }
@@ -842,68 +831,14 @@ export class CloudLibraryController {
     }
   }
 
-  private mergeCloudPlaylists(rows: Playlist[], previousSyncAt: number): void {
-    const cloudById: Map<string, Playlist> = new Map<string, Playlist>();
-    for (let i = 0; i < rows.length; i++) {
-      if (rows[i].id !== FAVORITE_PLAYLIST_ID) {
-        cloudById.set(rows[i].id, rows[i]);
-      }
-    }
-    const merged: Playlist[] = [];
-    let favorite: Playlist | undefined = undefined;
-    const playlists: Playlist[] = this.host.getPlaylists();
-    for (let i = 0; i < playlists.length; i++) {
-      if (playlists[i].id === FAVORITE_PLAYLIST_ID) {
-        favorite = playlists[i];
-        break;
-      }
-    }
-    if (favorite !== undefined) {
-      merged.push(favorite);
-    }
-    for (let i = 0; i < playlists.length; i++) {
-      const local: Playlist = playlists[i];
-      if (local.id === FAVORITE_PLAYLIST_ID) {
-        continue;
-      }
-      const cloud: Playlist | undefined = cloudById.get(local.id);
-      if (cloud !== undefined) {
-        if (cloud.updatedAt > local.updatedAt) {
-          local.name = cloud.name;
-          local.updatedAt = cloud.updatedAt;
-          if (local.createdAt <= 0) {
-            local.createdAt = cloud.createdAt;
-          }
-        }
-        merged.push(local);
-        cloudById.delete(local.id);
-      } else if (previousSyncAt <= 0 || local.updatedAt >= previousSyncAt) {
-        merged.push(local);
-      }
-    }
-    for (let i = 0; i < rows.length; i++) {
-      const row: Playlist = rows[i];
-      if (row.id !== FAVORITE_PLAYLIST_ID && cloudById.has(row.id)) {
-        const created: Playlist = new Playlist();
-        created.id = row.id;
-        created.name = row.name;
-        created.createdAt = row.createdAt;
-        created.updatedAt = row.updatedAt;
-        merged.push(created);
-        cloudById.delete(row.id);
-      }
-    }
-    const cloudKeys: Set<string> = new Set<string>();
-    for (const row of rows) {
-      if (row.id.length > 0 && row.id !== FAVORITE_PLAYLIST_ID) {
-        cloudKeys.add(row.id);
-      }
-    }
-    this.cloudPlaylistKeys = cloudKeys;
+  private applyCloudPlaylistMerge(rows: Playlist[], previousSyncAt: number): void {
+    const result: PlaylistMergeResult =
+      mergeCloudPlaylists(this.host.getPlaylists(), rows, previousSyncAt, FAVORITE_PLAYLIST_ID);
+    this.cloudPlaylistKeys = result.cloudKeys;
     this.cloudPlaylistStatusReady = true;
-    this.host.setPlaylists(merged);
+    this.host.setPlaylists(result.merged);
     this.host.bumpPlaylistVersion();
-    this.cache.savePlaylists(merged);
+    this.cache.savePlaylists(result.merged);
     this.bumpStatus();
   }
 }

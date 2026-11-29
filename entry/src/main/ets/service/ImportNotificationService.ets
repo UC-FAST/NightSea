@@ -3,9 +3,10 @@ import { notificationManager } from '@kit.NotificationKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
+import { NOTIFICATION_PROGRESS_INTERVAL_MS } from '../common/Timing';
+import { buildBasicTextRequest } from './NotificationRequest';
 
 const MEDIA_TASK_NOTIFICATION_ID: number = 1001;
-const NOTIFICATION_UPDATE_INTERVAL_MS: number = 200;
 /** 导入/同步进度通知使用低优先级静默渠道：无横幅、无提示音、无状态栏图标。 */
 const TASK_NOTIFICATION_SLOT: notificationManager.SlotType =
   notificationManager.SlotType.CONTENT_INFORMATION;
@@ -86,7 +87,7 @@ class ImportNotificationService {
       return;
     }
     const now: number = Date.now();
-    if (processed < total && now - this.lastUpdateAt < NOTIFICATION_UPDATE_INTERVAL_MS) {
+    if (processed < total && now - this.lastUpdateAt < NOTIFICATION_PROGRESS_INTERVAL_MS) {
       return;
     }
     this.lastUpdateAt = now;
@@ -132,7 +133,7 @@ class ImportNotificationService {
       return;
     }
     const now: number = Date.now();
-    if (processed < scanned && now - this.lastUpdateAt < NOTIFICATION_UPDATE_INTERVAL_MS) {
+    if (processed < scanned && now - this.lastUpdateAt < NOTIFICATION_PROGRESS_INTERVAL_MS) {
       return;
     }
     this.lastUpdateAt = now;
@@ -199,18 +200,8 @@ class ImportNotificationService {
       return;
     }
     await this.resetStaleNotification();
-    const request: notificationManager.NotificationRequest = {
-      id: MEDIA_TASK_NOTIFICATION_ID,
-      notificationSlotType: TASK_NOTIFICATION_SLOT,
-      isAlertOnce: true,
-      content: {
-        notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
-        normal: {
-          title: title,
-          text: text
-        }
-      }
-    };
+    const request: notificationManager.NotificationRequest =
+      buildBasicTextRequest(MEDIA_TASK_NOTIFICATION_ID, TASK_NOTIFICATION_SLOT, title, text);
     try {
       await notificationManager.publish(request);
       const active: number = await notificationManager.getActiveNotificationCount();

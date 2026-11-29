@@ -1,6 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { closeResultSet, safeRollback } from '../RdbUtils';
 import { Playlist } from '../../model/Playlist';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { nightSeaDatabase } from '../NightSeaDatabase';
@@ -10,6 +11,7 @@ import { PreferencesStore } from './PreferencesStore';
 export class PlaylistRepository {
   private prefsStore: PreferencesStore;
   private playlistsLoadFailed: boolean = false;
+  private membershipsLoadFailed: boolean = false;
   private rdbReady: boolean = false;
 
   constructor(prefsStore: PreferencesStore) {
@@ -22,6 +24,10 @@ export class PlaylistRepository {
 
   didLoadFail(): boolean {
     return this.playlistsLoadFailed;
+  }
+
+  didMembershipsLoadFail(): boolean {
+    return this.membershipsLoadFailed;
   }
 
   loadFromPrefs(): Playlist[] {
@@ -124,7 +130,7 @@ export class PlaylistRepository {
       Logger.warn('Cache', `RDB loadPlaylists failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      this.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'Cache', true);
     }
   }
 
@@ -157,7 +163,7 @@ export class PlaylistRepository {
       }
       store.commit();
     } catch (error) {
-      this.safeRollback(store);
+      safeRollback(store);
       const err = error as BusinessError;
       Logger.warn('Cache', `RDB savePlaylists failed: ${err.code} ${err.message}`);
       this.saveToPrefs(playlists);
@@ -165,8 +171,10 @@ export class PlaylistRepository {
   }
 
   loadMemberships(): PlaylistMemberRow[] {
+    this.membershipsLoadFailed = false;
     const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
     if (store === undefined) {
+      this.membershipsLoadFailed = true;
       return [];
     }
     const result: PlaylistMemberRow[] = [];
@@ -194,10 +202,11 @@ export class PlaylistRepository {
       return result;
     } catch (error) {
       const err = error as BusinessError;
+      this.membershipsLoadFailed = true;
       Logger.warn('Cache', `load playlistmembers failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      this.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'Cache', true);
     }
   }
 
@@ -224,7 +233,7 @@ export class PlaylistRepository {
       }
       store.commit();
     } catch (error) {
-      this.safeRollback(store);
+      safeRollback(store);
       const err = error as BusinessError;
       Logger.warn('Cache', `save playlistmembers failed: ${err.code} ${err.message}`);
     }
@@ -267,26 +276,6 @@ export class PlaylistRepository {
       return result;
     } catch (error) {
       return [];
-    }
-  }
-
-  private closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
-    if (resultSet === undefined) {
-      return;
-    }
-    try {
-      resultSet.close();
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Cache', `close result set failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private safeRollback(store: relationalStore.RdbStore): void {
-    try {
-      store.rollBack();
-    } catch (error) {
-      Logger.warn('Cache', 'RDB rollback failed');
     }
   }
 }

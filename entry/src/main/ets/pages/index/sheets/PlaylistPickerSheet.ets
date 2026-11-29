@@ -6,7 +6,7 @@ import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { SheetHeader } from '../../../components/SheetHeader';
 import {
   SHEET_ACTION_ROW_HEIGHT, SHEET_BOTTOM_PADDING, SHEET_SECTION_GAP, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
-} from '../LibraryConstants';
+} from '../../../common/LayoutConstants';
 
 @Component
 export struct PlaylistPickerSheet {

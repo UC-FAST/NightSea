@@ -10,8 +10,6 @@ const FAVORITE_ICON_SIZE: number = 22;
 const ARROW_ICON_SIZE: number = 16;
 const COVER_TRAILING_GAP: number = 12;
 const TRAILING_ACTION_GAP: number = 4;
-const CLOUD_BADGE_SIZE: number = 18;
-const CLOUD_BADGE_ICON_SIZE: number = 11;
 
 /**
  * 集合行：专辑、文件夹、歌手、歌单共用。
@@ -76,10 +74,10 @@ export struct CollectionRow {
 
         CloudStateBadge({
           state: this.cloudState,
-          badgeSize: CLOUD_BADGE_SIZE,
-          iconSize: CLOUD_BADGE_ICON_SIZE,
-          left: Theme.ROW_COVER - CLOUD_BADGE_SIZE,
-          top: Theme.ROW_COVER - CLOUD_BADGE_SIZE
+          badgeSize: Theme.BADGE_SIZE_SMALL,
+          iconSize: Theme.BADGE_ICON_SMALL,
+          left: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL,
+          top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
         })
       }
       .width(Theme.ROW_COVER)

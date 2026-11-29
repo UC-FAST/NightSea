@@ -4,3 +4,47 @@ export const TOAST_NORMAL_MS: number = 1800;
 export const TOAST_DEFAULT_MS: number = 2000;
 export const TOAST_LONG_MS: number = 2500;
 export const TOAST_ERROR_MS: number = 3000;
+
+/** 云同步启动时应对 CLOUD_DISABLED 配置延迟的重试节奏。 */
+export const CLOUD_SYNC_RETRY_DELAYS_MS: number[] = [0, 800, 2000];
+/** 等待云同步 SYNC_FINISH 回调的最长时间。 */
+export const SYNC_FINISH_TIMEOUT_MS: number = 5000;
+/** 关闭云同步后等待底层同步停止的时间。 */
+export const SYNC_DISABLE_WAIT_MS: number = 5000;
+/** 同步空闲判定后的稳定窗口与轮询间隔。 */
+export const SYNC_IDLE_SETTLE_MS: number = 150;
+export const SYNC_IDLE_POLL_MS: number = 100;
+/** 歌单同步完成后等待空闲的时间。 */
+export const PLAYLIST_SYNC_WAIT_MS: number = 8000;
+/** 云端变更自动拉取的节流与防抖。 */
+export const CLOUD_AUTO_PULL_THROTTLE_MS: number = 1500;
+export const CLOUD_CHANGE_DEBOUNCE_MS: number = 600;
+/** 通知栏进度更新的最小间隔。 */
+export const NOTIFICATION_PROGRESS_INTERVAL_MS: number = 200;
+
+/** 顶部分类标签切换/重排相关延迟。 */
+export const TAB_ANIMATION_DURATION_MS: number = 280;
+export const TAB_RESTORE_DELAY_MS: number = 120;
+export const TAB_REORDER_GUARD_MS: number = 360;
+export const TAB_REORDER_IDLE_RESET_MS: number = 1200;
+export const TAB_REORDER_CLICK_GUARD_MS: number = 300;
+
+/** 列表/详情页交互延迟。 */
+export const LIST_LAYOUT_SETTLE_MS: number = 120;
+export const DETAIL_SCROLL_DELAY_MS: number = 80;
+export const INPUT_FOCUS_DELAY_MS: number = 80;
+export const SEARCH_FOCUS_DELAY_MS: number = 120;
+export const SHEET_INITIAL_SCROLL_DELAY_MS: number = 50;
+export const LAYOUT_RESTORE_DELAY_MS: number = 50;
+
+/** 设置页强制上传的待命窗口。 */
+export const FORCE_SYNC_ARM_MS: number = 10000;
+/** 搜索输入防抖。 */
+export const SEARCH_DEBOUNCE_MS: number = 150;
+/** 云端音频面板静默刷新节流。 */
+export const CLOUD_AUDIO_REFRESH_THROTTLE_MS: number = 300;
+/** 歌词视口变化后的重居中延迟与封面刷新旋转帧间隔。 */
+export const LYRIC_RECENTER_DELAY_MS: number = 80;
+export const COVER_SPIN_FRAME_MS: number = 30;
+/** 隐藏调试入口的连击重置窗口。 */
+export const DEBUG_TAP_RESET_MS: number = 1500;

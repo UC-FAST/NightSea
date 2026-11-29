@@ -1,6 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { closeResultSet } from '../RdbUtils';
 import { Playlist } from '../../model/Playlist';
 import { SongFileRow } from '../../model/SongFileRow';
 import { BlockedState } from '../../model/BlockedState';
@@ -39,7 +40,7 @@ export class CloudQueryStore {
       Logger.warn('CloudSync', `query playlists failed: ${err.code} ${err.message}`);
       return result;
     } finally {
-      CloudQueryStore.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'CloudSync');
     }
   }
 
@@ -72,7 +73,7 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query songfiles failed: ${err.code} ${err.message}`);
     } finally {
-      CloudQueryStore.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'CloudSync');
     }
     return result;
   }
@@ -111,7 +112,7 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query blockedstates failed: ${err.code} ${err.message}`);
     } finally {
-      CloudQueryStore.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'CloudSync');
     }
     return result;
   }
@@ -143,7 +144,7 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query songcovers failed: ${err.code} ${err.message}`);
     } finally {
-      CloudQueryStore.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'CloudSync');
     }
     return result;
   }
@@ -189,7 +190,7 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query songmeta failed: ${err.code} ${err.message}`);
     } finally {
-      CloudQueryStore.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'CloudSync');
     }
     return result;
   }
@@ -224,19 +225,8 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query playlistmembers failed: ${err.code} ${err.message}`);
     } finally {
-      CloudQueryStore.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'CloudSync');
     }
     return result;
-  }
-
-  private static closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
-    if (resultSet === undefined) {
-      return;
-    }
-    try {
-      resultSet.close();
-    } catch (error) {
-      Logger.warn('CloudSync', 'close result set failed');
-    }
   }
 }

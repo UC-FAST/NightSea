@@ -1,7 +1,7 @@
 import { Theme } from '../../common/Theme';
 import {
   ALPHABET_BAR_RADIUS, ALPHABET_BAR_RIGHT, ALPHABET_BAR_TOP, ALPHABET_BAR_WIDTH, ALPHABET_ITEM_SIZE
-} from '../../pages/index/LibraryConstants';
+} from '../../common/library/LibraryConstants';
 
 @Component
 export struct AlphabetIndexBar {

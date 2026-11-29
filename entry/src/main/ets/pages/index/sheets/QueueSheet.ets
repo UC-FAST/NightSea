@@ -8,10 +8,11 @@ import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { SongActionRow } from '../../../components/SongActionRow';
 import { TapButton } from '../../../components/TapButton';
-import { SURFACE_FADE_LENGTH } from '../../../common/LayoutConstants';
 import {
-  QUEUE_ITEM_GAP, SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
-} from '../LibraryConstants';
+  SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
+} from '../../../common/LayoutConstants';
+import { SHEET_INITIAL_SCROLL_DELAY_MS } from '../../../common/Timing';
+import { QUEUE_ITEM_GAP } from '../../../common/library/LibraryConstants';
 
 @Component
 export struct QueueSheet {
@@ -33,9 +34,17 @@ export struct QueueSheet {
   @State private totalCount: number = 0;
   private listScroller: Scroller = new Scroller();
   private didInitialScroll: boolean = false;
+  private initialScrollTimer: number = -1;
 
   aboutToAppear(): void {
     this.onQueueVersionChanged();
+  }
+
+  aboutToDisappear(): void {
+    if (this.initialScrollTimer >= 0) {
+      clearTimeout(this.initialScrollTimer);
+      this.initialScrollTimer = -1;
+    }
   }
 
   onQueueVersionChanged(): void {
@@ -59,12 +68,13 @@ export struct QueueSheet {
       return;
     }
     this.didInitialScroll = true;
-    setTimeout(() => {
+    this.initialScrollTimer = setTimeout(() => {
+      this.initialScrollTimer = -1;
       try {
         this.listScroller.scrollToIndex(index, false, ScrollAlign.CENTER);
       } catch (err) {
       }
-    }, 50);
+    }, SHEET_INITIAL_SCROLL_DELAY_MS);
   }
 
   @Builder

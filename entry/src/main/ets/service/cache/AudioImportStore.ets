@@ -12,11 +12,12 @@ import {
 } from '../../common/Constants';
 import { Song } from '../../model/Song';
 import { LoudnessTagInfo, LoudnessTagService } from '../LoudnessTagService';
+import { fileExists } from '../../common/FileUtil';
 
 const MAX_LOCAL_TEXT_BYTES: number = 4 * 1024 * 1024;
 
 /** 从路径/URI 取去扩展名的文件名，作为无内嵌标题时的歌曲标题。 */
-export function titleFromUri(uri: string): string {
+function titleFromUri(uri: string): string {
   const clean: string = uri.split('?')[0];
   const name: string = clean.substring(clean.lastIndexOf('/') + 1);
   let decoded: string = name;
@@ -305,9 +306,9 @@ export class AudioImportStore {
       if (copyToSandbox) {
         const ext: string = this.extensionOf(sourcePath);
         dest = `${this.musicDir()}/${id}.${ext}`;
-        if (overwrite || !this.fileExists(dest)) {
+        if (overwrite || !fileExists(dest)) {
           const temp: string = `${dest}.tmp`;
-          if (this.fileExists(temp)) {
+          if (fileExists(temp)) {
             fileIo.unlinkSync(temp);
           }
           const src = this.openSourceFile(sourcePath);
@@ -316,7 +317,7 @@ export class AudioImportStore {
           } finally {
             fileIo.closeSync(src);
           }
-          if (this.fileExists(dest)) {
+          if (fileExists(dest)) {
             fileIo.unlinkSync(dest);
           }
           await fileIo.rename(temp, dest);
@@ -413,17 +414,6 @@ export class AudioImportStore {
     } catch (err) {
       Logger.error('Cache', `build song failed: ${(err as BusinessError).message}`);
       return previous;
-    }
-  }
-
-  private fileExists(path: string): boolean {
-    if (path.length === 0) {
-      return false;
-    }
-    try {
-      return fileIo.accessSync(path);
-    } catch (err) {
-      return false;
     }
   }
 

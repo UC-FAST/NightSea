@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { image } from '@kit.ImageKit';
 import { fileIo } from '@kit.CoreFileKit';
+import { fileExists, removeFileQuiet } from '../common/FileUtil';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { LengthMetricsUnit } from '@kit.ArkUI';
 import { Logger } from '../common/Logger';
@@ -51,9 +52,9 @@ export class DefaultCoverService {
   async ensurePngFile(context: common.Context): Promise<string> {
     const path: string = DefaultCoverService.defaultPngPath(context);
     const legacy: string = `${context.filesDir}/${LEGACY_COVER_FILE}`;
-    if (this.fileExists(path)) {
+    if (fileExists(path)) {
       // 新图已就绪后再清理旧版本，避免旧快照短暂指向不存在的文件。
-      this.removeFile(legacy);
+      removeFileQuiet(legacy);
       return path;
     }
     if (this.pngPromise !== undefined) {
@@ -63,7 +64,7 @@ export class DefaultCoverService {
     try {
       const result: string = await this.pngPromise;
       if (result.length > 0) {
-        this.removeFile(legacy);
+        removeFileQuiet(legacy);
       }
       return result;
     } finally {
@@ -134,19 +135,19 @@ export class DefaultCoverService {
       } finally {
         fileIo.closeSync(file);
       }
-      if (written <= 0) {
-        this.removeFile(temp);
-        Logger.warn('DefaultCover', 'empty png write');
+      if (written !== buffer.byteLength) {
+        removeFileQuiet(temp);
+        Logger.warn('DefaultCover', `incomplete png write: ${written}/${buffer.byteLength}`);
         return '';
       }
-      if (this.fileExists(path)) {
-        this.removeFile(temp);
+      if (fileExists(path)) {
+        removeFileQuiet(temp);
       } else {
         try {
           fileIo.renameSync(temp, path);
         } catch (renameErr) {
-          if (this.fileExists(path)) {
-            this.removeFile(temp);
+          if (fileExists(path)) {
+            removeFileQuiet(temp);
           } else {
             throw new Error((renameErr as BusinessError).message);
           }
@@ -154,7 +155,7 @@ export class DefaultCoverService {
       }
       return path;
     } catch (err) {
-      this.removeFile(temp);
+      removeFileQuiet(temp);
       Logger.warn('DefaultCover', `write png failed: ${(err as BusinessError).message}`);
       return '';
     } finally {
@@ -168,21 +169,4 @@ export class DefaultCoverService {
     }
   }
 
-  private fileExists(path: string): boolean {
-    try {
-      return fileIo.accessSync(path);
-    } catch (err) {
-      return false;
-    }
-  }
-
-  private removeFile(path: string): void {
-    try {
-      if (fileIo.accessSync(path)) {
-        fileIo.unlinkSync(path);
-      }
-    } catch (err) {
-      // 临时文件清理失败时忽略
-    }
-  }
 }

@@ -6,6 +6,7 @@ import { I18n } from '../../common/I18n';
 import { NetworkState } from '../../common/NetworkState';
 import { StorageSpace } from '../../common/StorageSpace';
 import { SongKey } from '../../common/SongKey';
+import { CLOUD_AUDIO_PATH_PREFIX, CLOUD_FILE_URI_PREFIX } from '../../common/CloudConstants';
 import { TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
@@ -165,6 +166,10 @@ export class CloudAudioController {
     if (songIds.length === 0) {
       return CloudAudioActionResult.NOTHING_TO_TRANSFER;
     }
+    if (!cloudSyncService.isEnabled()) {
+      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      return CloudAudioActionResult.FAILED;
+    }
     if (!this.host.cloudAccountLoggedIn()) {
       return CloudAudioActionResult.NOT_LOGGED_IN;
     }
@@ -242,7 +247,7 @@ export class CloudAudioController {
       if (song === undefined || song.cloudOnly) {
         continue;
       }
-      if (song.filePath.length === 0 || song.filePath.startsWith('cloud://') ||
+      if (song.filePath.length === 0 || song.filePath.startsWith(CLOUD_FILE_URI_PREFIX) ||
         !this.cache.hasFile(song.filePath)) {
         continue;
       }
@@ -364,7 +369,7 @@ export class CloudAudioController {
       entry.cloudOnly = song.cloudOnly;
       entry.sizeBytes = row !== undefined ? row.sizeBytes : song.size;
       entry.canUpload = !song.cloudOnly && song.filePath.length > 0 &&
-        !song.filePath.startsWith('cloud://') && this.cache.hasFile(song.filePath);
+        !song.filePath.startsWith(CLOUD_FILE_URI_PREFIX) && this.cache.hasFile(song.filePath);
       entries.push(entry);
     }
     const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
@@ -415,6 +420,11 @@ export class CloudAudioController {
     const song: Song = this.host.getSongs()[index];
     if (!song.cloudOnly) {
       return CloudDownloadOutcome.OK;
+    }
+    // 云同步关闭/账号不可用时，cloudOnly 不可下载；快速失败并提示，避免底层文件同步重试。
+    if (!cloudSyncService.isEnabled() || !this.host.cloudAccountLoggedIn()) {
+      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      return CloudDownloadOutcome.FAILED;
     }
     if (!(await this.canTransferCloudAudio(notifyWifiBlocked))) {
       return CloudDownloadOutcome.FAILED;
@@ -540,7 +550,7 @@ export class CloudAudioController {
       row.fileName = file.fileName;
       row.sizeBytes = file.sizeBytes;
       row.updatedAt = file.updatedAt;
-      row.cloudPath = `audio/${file.fileName}`;
+      row.cloudPath = `${CLOUD_AUDIO_PATH_PREFIX}${file.fileName}`;
       rows.push(row);
     }
     this.host.markCloudUploading(rows);

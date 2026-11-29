@@ -1,9 +1,9 @@
 import { Theme } from '../../common/Theme';
-import { LibraryView } from './LibraryTypes';
+import { LibraryView } from '../../common/library/LibraryTypes';
 import {
   COLLECTION_MAX_COLUMNS, COLLECTION_MIN_COLUMNS, COLLECTION_MIN_ITEM_WIDTH, GRID_CARD_MIN_WIDTH,
   GRID_CARD_MIN_WIDTH_NARROW, GRID_GAP, GRID_MAX_COLUMNS, GRID_MIN_AVAILABLE_WIDTH, INDEX_BAR_RESERVED_WIDTH
-} from './LibraryConstants';
+} from '../../common/library/LibraryConstants';
 
 export interface GridMetricsHost {
   contentWidthVp: () => number;

@@ -3,6 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { withTimeout } from '../../common/AsyncTimeout';
 import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
+import { isCompletePngFile } from '../../common/CoverPng';
 import { isUnknownAlbum } from '../../common/LyricsQuery';
 import { ROOT_FOLDER_NAME } from '../../common/Constants';
 import { Song } from '../../model/Song';
@@ -16,6 +17,10 @@ const COVER_REQUEST_INTERVAL_MS: number = 250;
 const COVER_BATCH_PAUSE_MS: number = 1500;
 const IMPORT_COVER_META_WAIT_MS: number = 20000;
 const SAVE_SONGS_DEBOUNCE_MS: number = 800;
+/** 封面完整性扫描版本：升级后只跑一次，清理历史截断文件。 */
+const COVER_INTEGRITY_VERSION: number = 1;
+const COVER_INTEGRITY_KEY: string = 'coverIntegrityVersion';
+const COVER_INTEGRITY_YIELD_INTERVAL: number = 25;
 
 /** 本地封面控制器需要宿主提供的观察状态与云端封面口。 */
 export interface CoverHost {
@@ -204,6 +209,41 @@ export class CoverController {
     const songs: Song[] = this.host.getSongs();
     for (let i = 0; i < songs.length; i++) {
       songs[i].coverPath = this.cache.resolveCoverPath(songs[i]);
+    }
+  }
+
+  /**
+   * 一次性清理历史截断封面：PNG 缺少 IEND 尾块时删除文件并清空路径，
+   * 随后按现有优先级重新补齐（内嵌/云端/联网）。
+   */
+  async repairCorruptCovers(): Promise<void> {
+    if (this.cache.getNumber(COVER_INTEGRITY_KEY, 0) >= COVER_INTEGRITY_VERSION) {
+      return;
+    }
+    const songs: Song[] = this.host.getSongs();
+    let changed: boolean = false;
+    for (let i = 0; i < songs.length; i++) {
+      const song: Song = songs[i];
+      const path: string = song.coverPath;
+      if (path.length === 0 || !path.toLowerCase().endsWith('.png')) {
+        continue;
+      }
+      if (isCompletePngFile(path)) {
+        continue;
+      }
+      Logger.warn('Cover', `repair: incomplete cover removed: ${path}`);
+      this.cache.removeCoverFile(path);
+      song.coverPath = '';
+      changed = true;
+      if ((i + 1) % COVER_INTEGRITY_YIELD_INTERVAL === 0) {
+        await delay(0);
+      }
+    }
+    this.cache.putNumber(COVER_INTEGRITY_KEY, COVER_INTEGRITY_VERSION);
+    if (changed) {
+      this.cache.saveSongs(songs);
+      this.host.bumpCoverVersion();
+      this.refreshMissingCovers(false);
     }
   }
 

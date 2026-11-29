@@ -1,8 +1,11 @@
 import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { taskpool } from '@kit.ArkTS';
 import { Logger } from '../../common/Logger';
 import { fileIo } from '@kit.CoreFileKit';
+import { isCompletePngFile } from '../../common/CoverPng';
 import { DefaultCoverService } from '../DefaultCoverService';
+import { decodeCoverTask } from './CoverDecodeTask';
 
 /** 封面解码队列项：限制并发，避免切标签时同时解码过多封面。 */
 class CoverDecodeRequest {
@@ -25,13 +28,18 @@ export class CoverCacheStore {
     new Map<string, Promise<image.PixelMap | undefined>>();
   private coverDecodeQueue: CoverDecodeRequest[] = [];
   private coverDecodeActive: number = 0;
+  /** TaskPool 基础设施异常后本会话禁用，避免每次解码都抛异常刷日志。 */
+  private taskPoolDecodeDisabled: boolean = false;
   private coverCacheSizes: Map<string, number> = new Map<string, number>();
   private coverCacheBytes: number = 0;
   private coverCacheKeysByPath: Map<string, Set<string>> = new Map<string, Set<string>>();
   private coverCachePathByKey: Map<string, string> = new Map<string, string>();
   private defaultArtwork: image.PixelMap | undefined = undefined;
+  /** 本会话已确认完整的封面文件，避免每次解码都读文件头尾。 */
+  private validatedCoverPaths: Set<string> = new Set<string>();
 
   deleteByPath(path: string): void {
+    this.validatedCoverPaths.delete(path);
     const keys: Set<string> | undefined = this.coverCacheKeysByPath.get(path);
     if (keys === undefined) {
       return;
@@ -207,13 +215,21 @@ export class CoverCacheStore {
 
   private async decodeCover(path: string, key: string,
     decodeSize: number): Promise<image.PixelMap | undefined> {
-    let source: image.ImageSource | undefined = undefined;
     try {
-      source = image.createImageSource(path);
-      const options: image.DecodingOptions = {
-        desiredSize: { width: decodeSize, height: decodeSize }
-      };
-      const pixelMap: image.PixelMap = await source.createPixelMap(options);
+      // 截断 PNG 可能被解码器宽容地解出上半部分，提前剔除避免显示半张封面。
+      if (path.toLowerCase().endsWith('.png') && !this.validatedCoverPaths.has(path)) {
+        if (!isCompletePngFile(path)) {
+          Logger.warn('Cover', `incomplete cover file removed: ${path}`);
+          this.removeFile(path);
+          return undefined;
+        }
+        this.validatedCoverPaths.add(path);
+      }
+      const pixelMap: image.PixelMap | undefined = await this.createCoverPixelMap(path, decodeSize);
+      if (pixelMap === undefined) {
+        this.removeFile(path);
+        return undefined;
+      }
       this.coverCache.set(key, pixelMap);
       this.coverCacheSizes.set(key, pixelMap.getPixelBytesNumber());
       this.trackCoverCacheKey(key, path);
@@ -226,6 +242,37 @@ export class CoverCacheStore {
       return undefined;
     } finally {
       this.coverLoads.delete(key);
+    }
+  }
+
+  /** 封面在 TaskPool 解码后转移 PixelMap 回主线程；解码失败或基础设施异常时回退本地。 */
+  private async createCoverPixelMap(path: string, decodeSize: number): Promise<image.PixelMap | undefined> {
+    if (!this.taskPoolDecodeDisabled) {
+      try {
+        const output: image.PixelMap | undefined =
+          await taskpool.execute<[string, number], image.PixelMap | undefined>(
+            decodeCoverTask, path, decodeSize);
+        if (output !== undefined && output !== null) {
+          return output;
+        }
+      } catch (err) {
+        this.taskPoolDecodeDisabled = true;
+        Logger.warn('Cache', `taskpool cover decode failed: ${(err as BusinessError).message}`);
+      }
+    }
+    return await this.createCoverPixelMapLocal(path, decodeSize);
+  }
+
+  private async createCoverPixelMapLocal(path: string,
+    decodeSize: number): Promise<image.PixelMap | undefined> {
+    let source: image.ImageSource | undefined = undefined;
+    try {
+      source = image.createImageSource(path);
+      const options: image.DecodingOptions = {
+        desiredSize: { width: decodeSize, height: decodeSize }
+      };
+      return await source.createPixelMap(options);
+    } finally {
       if (source !== undefined) {
         try {
           await source.release();
@@ -239,6 +286,7 @@ export class CoverCacheStore {
     if (path.length === 0) {
       return;
     }
+    this.validatedCoverPaths.delete(path);
     try {
       if (fileIo.accessSync(path)) {
         fileIo.unlinkSync(path);

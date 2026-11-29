@@ -290,7 +290,7 @@ export class LyricsCacheStore {
     this.prefs.put('lyricsIndex', JSON.stringify(index));
   }
 
-  removeIndex(id: string): void {
+  private removeIndex(id: string): void {
     this.ids.delete(id);
     if (!this.prefs.available()) {
       return;

@@ -9,7 +9,6 @@ import { PlayerDock, PLAYER_DOCK_HEIGHT } from '../../../components/PlayerDock';
 @Component
 export struct PlayerStageView {
   @ObjectLink vm: PlayerViewModel;
-  @Prop pageIndex: number = 0;
   @Prop sideBySide: boolean = false;
   @Prop showSettings: boolean = false;
   @Prop safeTop: number = 0;
@@ -17,10 +16,6 @@ export struct PlayerStageView {
   @Prop windowWidthVp: number = 0;
   @Prop windowHeightVp: number = 0;
   @Prop compactScreen: boolean = false;
-  @Prop openProgress: number = -1;
-  @Prop coverMorph: number = 0;
-  @Prop morphActive: boolean = false;
-  @Prop clickMorphTarget: number = -1;
   @Prop currentSongId: string = '';
   @Prop edgeFadeHeight: number = 0;
   swiperController: SwiperController = new SwiperController();

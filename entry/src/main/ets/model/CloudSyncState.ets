@@ -12,6 +12,11 @@ export enum CloudSyncPhase {
   STOPPED = 6
 }
 
+/** RDB cloudSync 返回码：成功、歌单可重试失败、云端同步被系统关闭。 */
+export const CLOUD_SYNC_CODE_SUCCESS: number = 0;
+export const CLOUD_SYNC_CODE_PLAYLIST_RETRY: number = 1;
+export const CLOUD_SYNC_CODE_DISABLED: number = 3;
+
 /** 单张同步表的结果，用于 Toast 展示“同步项目与内容”。 */
 export class CloudSyncTableResult {
   table: string = '';
@@ -33,17 +38,4 @@ export class CloudSyncSnapshot {
   message: string = '';
   code: number = 0;
   lastSyncAt: number = 0;
-
-  reset(): void {
-    this.phase = CloudSyncPhase.NOT_INITIALIZED;
-    this.tables = [];
-    this.tableResults = [];
-    this.total = 0;
-    this.successful = 0;
-    this.failed = 0;
-    this.remained = 0;
-    this.message = '';
-    this.code = 0;
-    this.lastSyncAt = 0;
-  }
 }

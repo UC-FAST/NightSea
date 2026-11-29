@@ -12,10 +12,10 @@ import { ImportSheet } from './ImportSheet';
 import { CreatePlaylistSheet } from './CreatePlaylistSheet';
 import { PlaylistPickerSheet } from './PlaylistPickerSheet';
 import { SongActionSheet } from './SongActionSheet';
-import { SheetKind } from '../LibraryTypes';
-import { PlaylistPickerController } from '../PlaylistPickerController';
+import { SheetKind } from '../../../common/library/LibraryTypes';
+import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { SongActionController } from '../SongActionController';
-import { QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE } from '../LibraryConstants';
+import { QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE } from '../../../common/library/LibraryConstants';
 
 @Component
 export struct SheetHostView {

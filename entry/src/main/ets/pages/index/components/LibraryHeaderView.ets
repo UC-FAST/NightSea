@@ -1,8 +1,8 @@
 import { LibraryHeader } from '../../../components/library/LibraryHeader';
 import { LibraryTabs } from '../../../components/library/LibraryTabs';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
-import { LibrarySelection } from '../LibrarySelection';
-import { PlaylistPickerController } from '../PlaylistPickerController';
+import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
+import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 
 @Component
 export struct LibraryHeaderView {

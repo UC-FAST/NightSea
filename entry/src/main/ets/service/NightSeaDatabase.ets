@@ -1,36 +1,15 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { BYTES_PER_MB, MS_PER_SECOND } from '../common/Constants';
 import { Logger } from '../common/Logger';
+import {
+  BLOCKED_STATE_COLUMNS, CREATE_BLOCKED_STATES_SQL, CREATE_PLAYLIST_MEMBERS_SQL, CREATE_SONG_COVERS_SQL,
+  SONG_FILE_COLUMNS, CREATE_SONG_FILES_SQL, SONG_META_COLUMNS, CREATE_SONG_META_SQL
+} from './SchemaSql';
 
 const DB_NAME: string = 'nightsea.db';
 const DB_SECURITY_LEVEL: relationalStore.SecurityLevel = relationalStore.SecurityLevel.S3;
-const SONG_META_COLUMNS: string[] = [
-  'songKey', 'title', 'artist', 'album', 'durationSec', 'sizeBytes',
-  'playCount', 'contentHash', 'folder', 'updatedAt'
-];
-const SONG_META_CREATE_SQL: string =
-  'CREATE TABLE IF NOT EXISTS songmeta (' +
-    'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, durationSec INTEGER, ' +
-    'sizeBytes INTEGER, playCount INTEGER, contentHash TEXT, folder TEXT, ' +
-    'updatedAt INTEGER)';
-const SONG_FILE_COLUMNS: string[] = ['songKey', 'cloudPath', 'fileName', 'sizeBytes', 'updatedAt'];
-const SONG_FILE_CREATE_SQL: string =
-  'CREATE TABLE IF NOT EXISTS songfiles (' +
-    'songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
-const SONG_COVER_CREATE_SQL: string =
-  'CREATE TABLE IF NOT EXISTS songcovers (' +
-    'songKey TEXT PRIMARY KEY, cloudPath TEXT, sizeBytes INTEGER, updatedAt INTEGER)';
-const PLAYLIST_MEMBER_CREATE_SQL: string =
-  'CREATE TABLE IF NOT EXISTS playlistmembers (' +
-    'id TEXT PRIMARY KEY, playlistId TEXT, songKey TEXT, member INTEGER, ' +
-    'updatedAt INTEGER)';
-const BLOCKED_STATE_COLUMNS: string[] =
-  ['songKey', 'title', 'artist', 'album', 'durationSec', 'blocked', 'updatedAt'];
-const BLOCKED_STATE_CREATE_SQL: string =
-  'CREATE TABLE IF NOT EXISTS blockedstates (' +
-    'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
-    'durationSec INTEGER, blocked INTEGER, updatedAt INTEGER)';
 const BLOCKED_LOCAL_CREATE_SQL: string =
   'CREATE TABLE IF NOT EXISTS blocked_states (' +
     'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
@@ -51,11 +30,11 @@ const CREATE_TABLES: string[] = [
     'id TEXT PRIMARY KEY, lastPlayedAt INTEGER, count INTEGER)',
   BLOCKED_LOCAL_CREATE_SQL,
   'CREATE TABLE IF NOT EXISTS blocked_ids (songKey TEXT PRIMARY KEY)',
-  SONG_META_CREATE_SQL,
-  SONG_FILE_CREATE_SQL,
-  SONG_COVER_CREATE_SQL,
-  PLAYLIST_MEMBER_CREATE_SQL,
-  BLOCKED_STATE_CREATE_SQL,
+  CREATE_SONG_META_SQL,
+  CREATE_SONG_FILES_SQL,
+  CREATE_SONG_COVERS_SQL,
+  CREATE_PLAYLIST_MEMBERS_SQL,
+  CREATE_BLOCKED_STATES_SQL,
   // 云同步按歌单删除成员时避免全表扫描（Additive，可安全删除）。
   'CREATE INDEX IF NOT EXISTS nightsea_idx_playlistmembers_playlist ON playlistmembers(playlistId)'
 ];
@@ -210,7 +189,7 @@ export class NightSeaDatabase {
     }
     try {
       store.executeSync(
-        'UPDATE songmeta SET sizeBytes = CAST(sizeMB * 1048576 AS INTEGER) ' +
+        `UPDATE songmeta SET sizeBytes = CAST(sizeMB * ${BYTES_PER_MB} AS INTEGER) ` +
           'WHERE (sizeBytes IS NULL OR sizeBytes = 0) AND sizeMB > 0');
     } catch (error) {
       const err = error as BusinessError;
@@ -272,7 +251,7 @@ export class NightSeaDatabase {
     }
     try {
       store.executeSync('DROP TABLE playlistmembers');
-      store.executeSync(PLAYLIST_MEMBER_CREATE_SQL);
+      store.executeSync(CREATE_PLAYLIST_MEMBERS_SQL);
       Logger.info('NightSeaDb', 'playlistmembers table rebuilt');
     } catch (error) {
       const err = error as BusinessError;
@@ -323,7 +302,7 @@ export class NightSeaDatabase {
     }
     try {
       store.executeSync('DROP TABLE IF EXISTS songcovers');
-      store.executeSync(SONG_COVER_CREATE_SQL);
+      store.executeSync(CREATE_SONG_COVERS_SQL);
       Logger.info('NightSeaDb', 'songcovers table rebuilt');
     } catch (error) {
       const err = error as BusinessError;
@@ -334,7 +313,7 @@ export class NightSeaDatabase {
   /** 屏蔽状态表统一使用 durationSec；旧 durationMs 数据按秒换算迁移。 */
   private rebuildBlockedStatesIfNeeded(store: relationalStore.RdbStore): void {
     this.rebuildBlockedTableIfNeeded(store, 'blocked_states', BLOCKED_LOCAL_CREATE_SQL);
-    this.rebuildBlockedTableIfNeeded(store, 'blockedstates', BLOCKED_STATE_CREATE_SQL);
+    this.rebuildBlockedTableIfNeeded(store, 'blockedstates', CREATE_BLOCKED_STATES_SQL);
   }
 
   private rebuildBlockedTableIfNeeded(store: relationalStore.RdbStore, tableName: string,
@@ -399,7 +378,7 @@ export class NightSeaDatabase {
       while (resultSet.goToNextRow()) {
         let durationSec: number = resultSet.getLong(durationIndex);
         if (durationColumn === 'durationMs') {
-          durationSec = Math.round(durationSec / 1000);
+          durationSec = Math.round(durationSec / MS_PER_SECOND);
         }
         const values: relationalStore.ValuesBucket = {
           'songKey': resultSet.getString(keyIndex),
@@ -510,7 +489,7 @@ export class NightSeaDatabase {
     try {
       store.beginTransaction();
       store.executeSync('DROP TABLE songfiles');
-      store.executeSync(SONG_FILE_CREATE_SQL);
+      store.executeSync(CREATE_SONG_FILES_SQL);
       if (rows.length > 0) {
         store.batchInsertSync('songfiles', rows);
       }
@@ -611,7 +590,7 @@ export class NightSeaDatabase {
     try {
       store.beginTransaction();
       store.executeSync('DROP TABLE songmeta');
-      store.executeSync(SONG_META_CREATE_SQL);
+      store.executeSync(CREATE_SONG_META_SQL);
       if (rows.length > 0) {
         store.batchInsertSync('songmeta', rows);
       }

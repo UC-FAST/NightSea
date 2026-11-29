@@ -11,7 +11,7 @@ import { I18n } from '../common/I18n';
 import { PLAYER_DOCK_HEIGHT, playerDockHeightVp } from '../components/PlayerDock';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE } from '../components/PageEdgeFade';
 
-const HEADER_SPACER_HEIGHT: number = 48;
+
 const COVER_LIFT: number = 24;
 /** 外屏/短屏：缩小顶栏占位与信息区，封面按剩余高度收缩。 */
 const COMPACT_HEADER_SPACER: number = 24;
@@ -35,7 +35,7 @@ const INFO_MARGIN_TOP_COMPACT: number = 8;
 const INFO_MARGIN_TOP_WIDE: number = 16;
 const INFO_MARGIN_TOP: number = 24;
 const TITLE_ARTIST_GAP: number = 6;
-const TEXT_SHADOW_RADIUS: number = 6;
+
 
 /**
  * 播放页内容。
@@ -164,7 +164,7 @@ struct PlayerView {
     }
     // 父级把「封面 + 信息 + 控件」整体垂直居中，上下留白相等；
     // 因此按两侧各预留一个顶栏高度来收缩封面，居中后不会与顶栏重叠。
-    const topBar: number = this.safeTop + HEADER_SPACER_HEIGHT;
+    const topBar: number = this.safeTop + Theme.TOP_BAR_HEIGHT;
     const available: number = height - topBar * 2 - EMBEDDED_INFO_BLOCK - PLAYER_DOCK_HEIGHT;
     const columnWidth: number = this.contentWidth > 0 ? this.contentWidth : width * 0.5;
     const maxByColumn: number = Math.max(MIN_EMBEDDED_COVER, columnWidth - Theme.PAGE_PADDING * 2);
@@ -238,7 +238,7 @@ struct PlayerView {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.MARQUEE })
             .marqueeOptions({ start: true, fadeout: true })
-            .textShadow({ radius: TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: 1 })
+            .textShadow({ radius: Theme.TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: Theme.TEXT_SHADOW_OFFSET_Y })
             .onClick(() => {
               this.onOpenLyrics();
             })
@@ -250,7 +250,7 @@ struct PlayerView {
             .textAlign(TextAlign.Start)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .textShadow({ radius: TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: 1 })
+            .textShadow({ radius: Theme.TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: Theme.TEXT_SHADOW_OFFSET_Y })
             .onClick(() => {
               this.onOpenLyrics();
             })
@@ -278,7 +278,7 @@ struct PlayerView {
           color: Theme.STROKE_ACCENT
         })
         .margin({ left: FAVORITE_BUTTON_GAP })
-        .scale({ x: this.isFavorite() ? 1 : 0.96, y: this.isFavorite() ? 1 : 0.96 })
+        .scale({ x: this.isFavorite() ? 1 : Theme.PRESS_CONTROL, y: this.isFavorite() ? 1 : Theme.PRESS_CONTROL })
         .animation({ duration: Theme.D_HEART, curve: Theme.EASE })
         .onClick(() => {
           this.toggleFavorite();
@@ -320,7 +320,7 @@ struct PlayerView {
         })
 
         Column() {
-          Row().height(this.compactOuter() ? COMPACT_HEADER_SPACER : HEADER_SPACER_HEIGHT)
+          Row().height(this.compactOuter() ? COMPACT_HEADER_SPACER : Theme.TOP_BAR_HEIGHT)
 
           Column() {
             this.CoverAndInfo()

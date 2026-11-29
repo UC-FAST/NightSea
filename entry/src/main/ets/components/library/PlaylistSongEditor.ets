@@ -1,21 +1,21 @@
 import { I18n } from '../../common/I18n';
+import { SEARCH_DEBOUNCE_MS } from '../../common/Timing';
 import { Theme } from '../../common/Theme';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
 import { Song, SongSortMode } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
-import { PlaylistPickerController } from '../../pages/index/PlaylistPickerController';
-import { filterSongs, groupSongs } from '../../pages/index/LibraryData';
-import { LibraryView } from '../../pages/index/LibraryTypes';
+import { PlaylistPickerController } from '../../viewmodel/controllers/PlaylistPickerController';
+import { filterSongs, groupSongs } from '../../common/library/LibraryData';
+import { LibraryView } from '../../common/library/LibraryTypes';
 import { ListSurface } from '../ListSurface';
 import { SongRow } from '../SongRow';
 import { EmptyStateView } from '../EmptyStateView';
 import { AlphabetIndexBar } from './AlphabetIndexBar';
 import {
   HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, PICKER_CONTENT_END_OFFSET,
-  SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SHEET_SECTION_GAP
-} from '../../pages/index/LibraryConstants';
-
-const PICKER_SEARCH_DEBOUNCE_MS: number = 150;
+  SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE
+} from '../../common/library/LibraryConstants';
+import { EMPTY_STATE_TOP_PADDING, SHEET_SECTION_GAP } from '../../common/LayoutConstants';
 
 /** 扁平化选歌行：分组标题与歌曲共用同一个 LazyForEach 数据源。 */
 class NightSeaPickerRow {
@@ -85,7 +85,7 @@ export struct PlaylistSongEditor {
         this.appliedQuery = next;
         this.rebuildRows();
       }
-    }, PICKER_SEARCH_DEBOUNCE_MS);
+    }, SEARCH_DEBOUNCE_MS);
   }
 
   syncSelectionSets(): void {
@@ -110,6 +110,20 @@ export struct PlaylistSongEditor {
     return this.uiVersion >= 0 && this.rows.length === 0;
   }
 
+  /** 云同步关闭时，可选列表可能只剩被隐藏的 cloudOnly 歌曲。 */
+  private cloudOnlyHiddenEmptyForUi(): boolean {
+    if (this.uiVersion < 0 || this.appliedQuery.trim().length > 0 || !this.vm.isCloudSongsHidden()) {
+      return false;
+    }
+    const songs: Song[] = this.vm.songs;
+    for (let i = 0; i < songs.length; i++) {
+      if (songs[i].cloudOnly) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private toggleRow(songId: string): void {
     this.onToggleSong(songId);
     this.syncSelectionSets();
@@ -126,13 +140,18 @@ export struct PlaylistSongEditor {
   }
 
   private rebuildRows(): void {
+    const cloudHidden: boolean = this.vm.isCloudSongsHidden();
     const key: string = `${this.dataVersion}|${this.appliedQuery}|${this.vm.libraryVersion}|` +
-      `${this.vm.blockedVersion}|${this.vm.sortMode}|${this.vm.sortAscending}|${this.languageVersion}`;
+      `${this.vm.blockedVersion}|${this.vm.sortMode}|${this.vm.sortAscending}|${this.languageVersion}|` +
+      `${cloudHidden ? 1 : 0}`;
     if (key === this.rowsKey) {
       return;
     }
     this.rowsKey = key;
-    const filtered: Song[] = filterSongs(this.vm.songs, this.appliedQuery, this.vm.blockedIds);
+    let filtered: Song[] = filterSongs(this.vm.songs, this.appliedQuery, this.vm.blockedIds);
+    if (cloudHidden) {
+      filtered = filtered.filter((song: Song): boolean => !song.cloudOnly);
+    }
     const groups = groupSongs(filtered, LibraryView.SONGS, SongSortMode.TITLE, true);
     const rows: NightSeaPickerRow[] = [];
     const letters: string[] = [];
@@ -259,17 +278,27 @@ export struct PlaylistSongEditor {
         }) {
           if (this.rowsEmptyForUi()) {
             ListItem() {
-              EmptyStateView({
-                iconName: 'search',
-                title: I18n.t('no_matching_songs'),
-                actionLabel: I18n.t('clear_search'),
-                compact: true,
-                fill: false,
-                topPadding: 48,
-                onAction: () => {
-                  this.clearSearch();
-                }
-              })
+              if (this.cloudOnlyHiddenEmptyForUi()) {
+                EmptyStateView({
+                  iconName: 'cloud-off',
+                  title: I18n.t('cloud_sync_turned_off'),
+                  compact: true,
+                  fill: false,
+                  topPadding: EMPTY_STATE_TOP_PADDING
+                })
+              } else {
+                EmptyStateView({
+                  iconName: 'search',
+                  title: I18n.t('no_matching_songs'),
+                  actionLabel: I18n.t('clear_search'),
+                  compact: true,
+                  fill: false,
+                  topPadding: EMPTY_STATE_TOP_PADDING,
+                  onAction: () => {
+                    this.clearSearch();
+                  }
+                })
+              }
             }
           } else {
             LazyForEach(this.rowSource, (row: NightSeaPickerRow) => {

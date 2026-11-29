@@ -9,8 +9,6 @@ import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 const FAVORITE_ICON_SIZE: number = 40;
 const TITLE_GAP: number = 8;
 const SUBTITLE_GAP: number = 2;
-const CLOUD_BADGE_SIZE: number = 27;
-const CLOUD_BADGE_ICON_SIZE: number = 15;
 const CLOUD_BADGE_MARGIN: number = 8;
 
 /**
@@ -95,10 +93,10 @@ export struct CollectionCard {
 
         CloudStateBadge({
           state: this.cloudState,
-          badgeSize: CLOUD_BADGE_SIZE,
-          iconSize: CLOUD_BADGE_ICON_SIZE,
-          left: this.coverSize - CLOUD_BADGE_SIZE - CLOUD_BADGE_MARGIN,
-          top: this.coverSize - CLOUD_BADGE_SIZE - CLOUD_BADGE_MARGIN
+          badgeSize: Theme.BADGE_SIZE_CARD,
+          iconSize: Theme.BADGE_ICON_CARD,
+          left: this.coverSize - Theme.BADGE_SIZE_CARD - CLOUD_BADGE_MARGIN,
+          top: this.coverSize - Theme.BADGE_SIZE_CARD - CLOUD_BADGE_MARGIN
         })
       }
       .width(this.coverSize)

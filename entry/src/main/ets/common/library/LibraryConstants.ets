@@ -39,9 +39,6 @@ export const VIEW_TAB_FADE_WIDTH: number = 24;
 
 /** 顶部/面板控件与输入框的统一高度。 */
 export const HEADER_CONTROL_SIZE: number = 40;
-/** 顶部毛玻璃区域文字阴影：保证彩色封面透过时仍清晰。 */
-export const HEADER_TEXT_SHADOW_RADIUS: number = 6;
-export const HEADER_TEXT_SHADOW_OFFSET_Y: number = 1;
 export const LIST_BOTTOM_PADDING: number = 24;
 export const TRANSITION_OFFSET_Y: number = 24;
 export const DOCK_REVEAL_LIFT: number = 20;
@@ -57,12 +54,6 @@ export const LOCATE_POS_KEY_X: string = 'locateButtonX';
 export const LOCATE_POS_KEY_Y: string = 'locateButtonY';
 export const LOCATE_POS_SIDE_KEY: string = 'locateButtonSide';
 export const MANAGE_TITLE_SIZE: number = 24;
-export const SHEET_SIDE_PADDING: number = 20;
-export const SHEET_TOP_PADDING: number = 18;
-export const SHEET_BOTTOM_PADDING: number = 28;
-export const SHEET_ROW_HEIGHT: number = 64;
-export const SHEET_SORT_ROW_HEIGHT: number = 44;
-export const SHEET_ACTION_ROW_HEIGHT: number = 54;
 /** 字母索引条占用宽度（索引条宽度 + 右侧边距），列表内容与索引条之间不留空隙。 */
 export const INDEX_BAR_RESERVED_WIDTH: number = 28;
 /** 搜索按钮/取消按钮的横向间距。 */
@@ -84,19 +75,10 @@ export const MINI_PLAYER_TRAILING_GAP: number = 8;
 export const MINI_PLAYER_VERTICAL_PADDING: number = 10;
 /** 操作行、队列与面板内容间距。 */
 export const ACTION_ROW_SIDE_PADDING: number = 8;
-export const SHEET_CONTENT_PADDING: number = 24;
-export const SHEET_CONTENT_BOTTOM_PADDING: number = 20;
-export const SHEET_HEADER_BOTTOM_GAP: number = 8;
-export const SHEET_HEADER_BOTTOM_GAP_LARGE: number = 12;
-export const SHEET_SECTION_GAP: number = 12;
 export const QUEUE_ITEM_GAP: number = 4;
 export const IMPORT_ROW_GAP: number = 14;
 export const IMPORT_LABEL_GAP: number = 2;
 export const IMPORT_ROW_SIDE_PADDING: number = 12;
-export const SHEET_SORT_TOP_PADDING: number = 14;
-export const SHEET_FORM_TOP_GAP: number = 16;
-export const SHEET_FIELD_SIDE_PADDING: number = 14;
-export const SHEET_BUTTON_GAP: number = 12;
 export const PICKER_CONTENT_END_OFFSET: number = 24;
 /** 管理栏操作间距与内边距。 */
 export const MANAGE_ACTION_GAP: number = 4;
@@ -107,7 +89,6 @@ export const COMPACT_SHEET_TOP_RESERVE: number = 48;
 /** 队列面板底部预留与列表最小高度。 */
 export const QUEUE_SHEET_BOTTOM_RESERVE: number = 130;
 export const QUEUE_LIST_MIN_HEIGHT: number = 200;
-export const SHEET_BUTTON_HEIGHT: number = 42;
 export const CHIP_WIDTH: number = 56;
 export const CHIP_HEIGHT: number = 32;
 export const ALPHABET_ITEM_SIZE: number = 17;
@@ -116,7 +97,6 @@ export const ALPHABET_BAR_RADIUS: number = 16;
 export const ALPHABET_BAR_TOP: number = 12;
 export const ALPHABET_BAR_RIGHT: number = 4;
 export const CHEVRON_ICON_SIZE: number = 18;
-export const SHEET_INPUT_HEIGHT: number = 44;
 export const SEARCH_ICON_SIZE: number = 17;
 export const SEARCH_CLEAR_ICON_SIZE: number = 12;
 export const SEARCH_CARET_WIDTH: number = 2;

@@ -2,7 +2,7 @@ import { UIContext } from '@kit.ArkUI';
 import { COMPACT_SCREEN_HEIGHT_VP, displayHeightPx, displayWidthPx } from './DisplaySize';
 
 /** 宽屏断点：窗口宽度达到该值后使用宽屏网格与分栏策略。 */
-export const WIDE_BREAKPOINT_VP: number = 600;
+const WIDE_BREAKPOINT_VP: number = 600;
 /** 左右分栏的最小窗口高度，避免矮窗口内容溢出。 */
 export const SIDE_BY_SIDE_MIN_HEIGHT_VP: number = 520;
 

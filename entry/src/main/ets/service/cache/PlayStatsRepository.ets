@@ -1,6 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { closeResultSet, safeRollback } from '../RdbUtils';
 import { PlayStat } from '../../model/PlayStat';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
@@ -59,7 +60,7 @@ export class PlayStatsRepository {
       Logger.warn('Cache', `RDB loadPlayStats failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      PlayStatsRepository.closeResultSet(resultSet);
+      closeResultSet(resultSet, 'Cache', true);
     }
   }
 
@@ -128,7 +129,7 @@ export class PlayStatsRepository {
       }
       store.commit();
     } catch (error) {
-      PlayStatsRepository.safeRollback(store);
+      safeRollback(store);
       const err = error as BusinessError;
       Logger.warn('Cache', `RDB savePlayStats failed: ${err.code} ${err.message}`);
       this.saveToPrefs(stats);
@@ -166,25 +167,5 @@ export class PlayStatsRepository {
       return;
     }
     this.prefs.put('playStats', JSON.stringify(stats));
-  }
-
-  private static closeResultSet(resultSet: relationalStore.ResultSet | undefined): void {
-    if (resultSet === undefined) {
-      return;
-    }
-    try {
-      resultSet.close();
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Cache', `close result set failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private static safeRollback(store: relationalStore.RdbStore): void {
-    try {
-      store.rollBack();
-    } catch (error) {
-      Logger.warn('Cache', 'RDB rollback failed');
-    }
   }
 }

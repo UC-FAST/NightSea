@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { MS_PER_SECOND, SECONDS_PER_MINUTE } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
@@ -389,10 +390,10 @@ export class LyricsController {
     let out: string = '';
     for (let i = 0; i < lines.length; i++) {
       const startMs: number = Math.max(0, lines[i].startTime);
-      const totalSec: number = Math.floor(startMs / 1000);
-      const minute: number = Math.floor(totalSec / 60);
-      const second: number = totalSec % 60;
-      const centi: number = Math.floor((startMs % 1000) / 10);
+      const totalSec: number = Math.floor(startMs / MS_PER_SECOND);
+      const minute: number = Math.floor(totalSec / SECONDS_PER_MINUTE);
+      const second: number = totalSec % SECONDS_PER_MINUTE;
+      const centi: number = Math.floor((startMs % MS_PER_SECOND) / 10);
       out += `[${this.pad2(minute)}:${this.pad2(second)}.${this.pad2(centi)}]${lines[i].text}\r\n`;
     }
     return out;

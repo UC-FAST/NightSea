@@ -15,9 +15,9 @@ const REGULAR_STROKE_THRESHOLD: number = 1.4;
 @Component
 export struct Icon {
   @Prop name: string = '';
-  @Prop iconSize: number = 24;
+  @Prop iconSize: number = Theme.ICON_SIZE_DEFAULT;
   @Prop color: string = Theme.TEXT_1;
-  @Prop strokeWidth: number = 1.8;
+  @Prop strokeWidth: number = Theme.ICON_STROKE_DEFAULT;
 
   private symbol(): Resource {
     if (this.name === 'play') {
@@ -100,6 +100,9 @@ export struct Icon {
     }
     if (this.name === 'cloud-sync') {
       return $r('sys.symbol.icloud_badge_arrow_2_circlepath');
+    }
+    if (this.name === 'cloud-off') {
+      return $r('sys.symbol.icloud_slash');
     }
     if (this.name === 'cloud-uploading') {
       return $r('sys.symbol.arrow_up_icloud_fill');

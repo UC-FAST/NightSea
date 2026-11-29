@@ -1,7 +1,7 @@
 import { Song } from '../../model/Song';
 import { I18n } from '../../common/I18n';
 import { TOAST_SHORT_MS } from '../../common/Timing';
-import { SheetKind } from './LibraryTypes';
+import { SheetKind } from '../../common/library/LibraryTypes';
 
 export interface SongActionHost {
   getSong: () => Song | undefined;

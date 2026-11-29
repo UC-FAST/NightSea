@@ -3,9 +3,9 @@ import { I18n } from '../../common/I18n';
 import { TOAST_NORMAL_MS } from '../../common/Timing';
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
 import { Song } from '../../model/Song';
-import { SheetKind } from './LibraryTypes';
-import { LibrarySelection } from './LibrarySelection';
-import { PlaylistController } from '../../viewmodel/controllers/PlaylistController';
+import { SheetKind } from '../../common/library/LibraryTypes';
+import { LibrarySelection } from '../LibrarySelection';
+import { PlaylistController } from './PlaylistController';
 
 /** 选歌/新建歌单控制器需要宿主提供的 UI 状态口。 */
 export interface PlaylistPickerHost {
@@ -268,8 +268,3 @@ export class PlaylistPickerController {
   }
 }
 
-/** 选择模型的最小接口，避免 Index 与控制器循环依赖。 */
-export interface LibrarySelectionRef {
-  manageMode: boolean;
-  exit: () => void;
-}

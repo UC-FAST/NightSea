@@ -4,6 +4,10 @@ import { SongFileRow } from '../../model/SongFileRow';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 
+const SONG_FILE_SIGNATURE_VERSION: string = 'v9';
+const COVER_FILE_SIGNATURE_VERSION: string = 'v1';
+const SIGNATURE_FIELD_SEPARATOR: string = '\u0001';
+
 /** 云表 ValuesBucket 构造与内容签名比较。 */
 export class CloudSyncRows {
   static playlistMemberValues(row: PlaylistMemberRow): relationalStore.ValuesBucket {
@@ -31,7 +35,8 @@ export class CloudSyncRows {
   }
 
   static songFileSignature(fileName: string, sizeBytes: number, cloudPath: string): string {
-    return ['v9', fileName, `${sizeBytes}`, cloudPath].join('\u0001');
+    return [SONG_FILE_SIGNATURE_VERSION, fileName, `${sizeBytes}`, cloudPath]
+      .join(SIGNATURE_FIELD_SEPARATOR);
   }
 
   static coverFileValues(row: CoverFileRow): relationalStore.ValuesBucket {
@@ -44,7 +49,8 @@ export class CloudSyncRows {
   }
 
   static coverFileSignature(cloudPath: string, sizeBytes: number, updatedAt: number): string {
-    return ['v1', cloudPath, `${sizeBytes}`, `${updatedAt}`].join('\u0001');
+    return [COVER_FILE_SIGNATURE_VERSION, cloudPath, `${sizeBytes}`, `${updatedAt}`]
+      .join(SIGNATURE_FIELD_SEPARATOR);
   }
 
   static songMetaValues(row: SongMetaRow): relationalStore.ValuesBucket {
@@ -71,6 +77,6 @@ export class CloudSyncRows {
     sizeBytes: number, playCount: number, contentHash: string, folder: string,
     updatedAt: number): string {
     return [title, artist, album, `${durationSec}`, `${sizeBytes}`, `${playCount}`,
-      contentHash, folder, `${updatedAt}`].join('\u0001');
+      contentHash, folder, `${updatedAt}`].join(SIGNATURE_FIELD_SEPARATOR);
   }
 }

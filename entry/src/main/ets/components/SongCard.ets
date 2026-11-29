@@ -7,18 +7,13 @@ import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 
-const CURRENT_BADGE_SIZE: number = 27;
-const CURRENT_ICON_SIZE: number = 15;
 const OVERLAY_SIZE: number = 27;
 const OVERLAY_ICON_SIZE: number = 15;
-const ACTION_ICON_SIZE: number = 20;
 const ACTION_SIZE: number = 28;
 const OVERLAY_MARGIN: number = 8;
 const TITLE_GAP: number = 8;
 const SUBTITLE_GAP: number = 2;
 const FAVORITE_ACTION_GAP: number = 4;
-const CLOUD_BADGE_SIZE: number = CURRENT_BADGE_SIZE;
-const CLOUD_BADGE_ICON_SIZE: number = CURRENT_ICON_SIZE;
 
 @Component
 export struct SongCard {
@@ -86,7 +81,7 @@ export struct SongCard {
     Row() {
       Icon({
         name: this.isFavorite ? 'heart-fill' : 'heart',
-        iconSize: ACTION_ICON_SIZE,
+        iconSize: Theme.ACTION_ICON,
         color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
         strokeWidth: 1.5
       })
@@ -146,18 +141,18 @@ export struct SongCard {
         PlayingBadge({
           visible: this.highlightCurrent(),
           playing: this.playing,
-          badgeSize: CURRENT_BADGE_SIZE,
-          iconSize: CURRENT_ICON_SIZE,
+          badgeSize: Theme.BADGE_SIZE_CARD,
+          iconSize: Theme.BADGE_ICON_CARD,
           left: OVERLAY_MARGIN,
-          top: this.coverSize - CURRENT_BADGE_SIZE - OVERLAY_MARGIN
+          top: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN
         })
 
         CloudStateBadge({
           state: this.cloudState,
-          badgeSize: CLOUD_BADGE_SIZE,
-          iconSize: CLOUD_BADGE_ICON_SIZE,
-          left: this.coverSize - CLOUD_BADGE_SIZE - OVERLAY_MARGIN,
-          top: this.coverSize - CLOUD_BADGE_SIZE - OVERLAY_MARGIN
+          badgeSize: Theme.BADGE_SIZE_CARD,
+          iconSize: Theme.BADGE_ICON_CARD,
+          left: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN,
+          top: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN
         })
       }
       .width(this.coverSize)

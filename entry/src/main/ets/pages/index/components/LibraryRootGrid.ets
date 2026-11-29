@@ -2,7 +2,7 @@ import { Theme } from '../../../common/Theme';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { GridSurface } from '../../../components/GridSurface';
 import { AlphabetIndexBar } from '../../../components/library/AlphabetIndexBar';
-import { GRID_GAP, GRID_ROW_GAP } from '../LibraryConstants';
+import { GRID_GAP, GRID_ROW_GAP } from '../../../common/library/LibraryConstants';
 
 @Component
 export struct LibraryRootGrid {

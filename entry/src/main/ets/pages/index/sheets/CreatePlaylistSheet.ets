@@ -1,10 +1,11 @@
 import { Theme } from '../../../common/Theme';
+import { INPUT_FOCUS_DELAY_MS } from '../../../common/Timing';
 import { SheetHeader } from '../../../components/SheetHeader';
-import { PlaylistPickerController } from '../PlaylistPickerController';
+import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import {
   SHEET_BOTTOM_PADDING, SHEET_BUTTON_GAP, SHEET_BUTTON_HEIGHT, SHEET_FIELD_SIDE_PADDING, SHEET_FORM_TOP_GAP,
   SHEET_INPUT_HEIGHT, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
-} from '../LibraryConstants';
+} from '../../../common/LayoutConstants';
 
 @Component
 export struct CreatePlaylistSheet {
@@ -83,7 +84,7 @@ export struct CreatePlaylistSheet {
     .onAppear(() => {
       setTimeout(() => {
         focusControl.requestFocus('createPlaylistInput');
-      }, 80);
+      }, INPUT_FOCUS_DELAY_MS);
     })
   }
 }

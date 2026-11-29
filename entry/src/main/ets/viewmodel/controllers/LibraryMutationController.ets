@@ -1,13 +1,22 @@
 import { common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { Logger } from '../../common/Logger';
+import { isMassMissing } from '../../common/MissingSongs';
 import { SongKey } from '../../common/SongKey';
+import {
+  isRemovingCurrent, nextIndexAfterRemoval, splitSongsByIds, SongRemovalSplit
+} from '../../common/SongRemovalMath';
+import { SongRemovalOptions, SongRemovalReason, songRemovalOptions } from '../../common/SongRemovalOptions';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 import { AudioService } from '../../service/AudioService';
 import { CacheService } from '../../service/CacheService';
-import { cloudFileSyncService } from '../../service/CloudFileSyncService';
-import { cloudSyncService } from '../../service/CloudSyncService';
-import { SongInfoService } from '../../service/SongInfoService';
+import {
+  cleanupCloudRemovedSongs, cleanupLocalRemovedSongs, SongCleanupCloudResult
+} from '../../service/SongCleanupService';
+
+const MASS_MISSING_MIN_COUNT: number = 5;
+const MASS_MISSING_RATIO: number = 0.9;
 
 /** 曲库变更控制器需要宿主提供的观察状态读写口。 */
 export interface LibraryMutationHost {
@@ -33,6 +42,7 @@ export interface LibraryMutationHost {
   removeIdsFromPlaylists: (ids: string[]) => void;
   clearCloudStatusForKeys: (keys: string[]) => void;
   rebuildShuffleOrder: () => void;
+  notifyMissingSongs: (count: number) => void;
   getContext: () => common.UIAbilityContext | undefined;
 }
 
@@ -69,40 +79,20 @@ export class LibraryMutationController {
     const songsBefore: Song[] = this.host.getSongs();
     const currentId: string = oldIndex >= 0 && oldIndex < songsBefore.length
       ? songsBefore[oldIndex].id : '';
-    let removingCurrent: boolean = false;
-    if (currentId.length > 0) {
-      for (let i = 0; i < ids.length; i++) {
-        if (ids[i] === currentId) {
-          removingCurrent = true;
-          break;
-        }
-      }
-    }
-
-    const remaining: Song[] = [];
-    const removed: Song[] = [];
-    for (let i = 0; i < songsBefore.length; i++) {
-      const song: Song = songsBefore[i];
-      if (ids.indexOf(song.id) >= 0) {
-        removed.push(song);
-      } else {
-        remaining.push(song);
-      }
-    }
+    const removingCurrent: boolean = isRemovingCurrent(currentId, ids);
+    const split: SongRemovalSplit = splitSongsByIds(songsBefore, ids);
+    const remaining: Song[] = split.remaining;
+    const removed: Song[] = split.removed;
     if (removed.length === 0) {
       return;
     }
 
+    const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.USER);
     const removedKeys: string[] = [];
     for (const song of removed) {
       removedKeys.push(SongKey.of(song));
     }
     this.host.clearCloudStatusForKeys(removedKeys);
-    const fileRows: SongFileRow[] = await cloudSyncService.querySongFiles();
-    const fileByKey: Map<string, SongFileRow> = new Map<string, SongFileRow>();
-    for (const row of fileRows) {
-      fileByKey.set(row.songKey, row);
-    }
 
     if (removingCurrent) {
       await this.audio.stop();
@@ -118,7 +108,7 @@ export class LibraryMutationController {
     this.host.rebuildSongIndex();
     if (removingCurrent) {
       if (remaining.length > 0) {
-        const nextIndex: number = Math.max(0, Math.min(oldIndex, remaining.length - 1));
+        const nextIndex: number = nextIndexAfterRemoval(oldIndex, remaining.length);
         this.host.setCurrentIndex(nextIndex);
         this.host.setDurationMs(remaining[nextIndex].durationMs);
         this.host.loadLyricsFromCache(remaining[nextIndex]);
@@ -134,38 +124,183 @@ export class LibraryMutationController {
     }
 
     this.cache.saveSongs(remaining);
-    this.host.removeIdsFromPlaylists(ids);
+    if (options.removePlaylistRefs) {
+      this.host.removeIdsFromPlaylists(ids);
+    }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (context !== undefined) {
-      await cloudSyncService.deleteSongMetaRows(context, removedKeys);
-      await cloudSyncService.deleteCoverFiles(context, removedKeys);
-      await cloudSyncService.deleteSongFiles(context, removedKeys);
-      let fileDeleted: boolean = false;
-      for (const key of removedKeys) {
-        const row: SongFileRow | undefined = fileByKey.get(key);
-        if (row !== undefined && row.cloudPath.length > 0) {
-          this.cache.removeCloudFile(context, row.cloudPath);
-          fileDeleted = true;
+    const cloudResult: SongCleanupCloudResult =
+      await cleanupCloudRemovedSongs(this.cache, context, removed, options);
+    cleanupLocalRemovedSongs(this.cache, context, removed, remaining, options, cloudResult.fileRowsByKey);
+    this.host.rebuildShuffleOrder();
+  }
+
+  async removeCloudOnlyEntries(ids: string[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+    this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => ids.indexOf(id) < 0));
+    this.host.bumpQueueVersion();
+    const oldIndex: number = this.host.getCurrentIndex();
+    const songs: Song[] = this.host.getSongs();
+    const currentId: string = oldIndex >= 0 && oldIndex < songs.length ? songs[oldIndex].id : '';
+    const removingCurrent: boolean = isRemovingCurrent(currentId, ids);
+    const split: SongRemovalSplit = splitSongsByIds(songs, ids);
+    const remaining: Song[] = split.remaining;
+    const removed: Song[] = split.removed;
+    if (removed.length === 0) {
+      return;
+    }
+    if (removingCurrent) {
+      await this.audio.stop();
+      this.host.setPlaying(false);
+      this.host.setSeeking(false);
+      this.host.setPositionMs(0);
+      this.host.setDurationMs(0);
+      this.host.resetLyrics();
+    }
+    this.host.setSongs(remaining);
+    this.host.bumpLibraryVersion();
+    this.host.rebuildSongIndex();
+    if (removingCurrent) {
+      if (remaining.length > 0) {
+        const nextIndex: number = nextIndexAfterRemoval(oldIndex, remaining.length);
+        this.host.setCurrentIndex(nextIndex);
+        this.host.setDurationMs(remaining[nextIndex].durationMs);
+        this.host.loadLyricsFromCache(remaining[nextIndex]);
+        this.audio.setDisplaySong(remaining[nextIndex], this.host.isFavorite(remaining[nextIndex].id));
+        this.host.saveProgress();
+      } else {
+        this.host.setCurrentIndex(-1);
+        this.cache.putString('lastSongId', '');
+        this.cache.putNumber('lastPosition', 0);
+      }
+    } else if (currentId.length > 0) {
+      this.host.setCurrentIndex(this.host.indexOfId(currentId));
+    }
+    this.cache.saveSongs(remaining);
+    const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.CLOUD_ONLY);
+    cleanupLocalRemovedSongs(this.cache, this.host.getContext(), removed, remaining, options,
+      new Map<string, SongFileRow>());
+    this.host.rebuildShuffleOrder();
+  }
+
+  async pruneMissingSongs(): Promise<void> {
+    const songsNow: Song[] = this.host.getSongs();
+    if (songsNow.length === 0) {
+      return;
+    }
+    const snapshot: Song[] = songsNow.slice();
+    const paths: string[] = [];
+    for (let i = 0; i < snapshot.length; i++) {
+      const song: Song = snapshot[i];
+      if (song.cloudOnly) {
+        continue;
+      }
+      paths.push(song.filePath);
+    }
+    const flags: boolean[] = [];
+    for (let i = 0; i < paths.length; i += 32) {
+      const end: number = Math.min(i + 32, paths.length);
+      const tasks: Promise<boolean>[] = [];
+      for (let j = i; j < end; j++) {
+        const path: string = paths[j];
+        if (path.length === 0) {
+          tasks.push(Promise.resolve<boolean>(false));
+        } else {
+          tasks.push(this.fileExistsAsync(path));
         }
       }
-      if (fileDeleted) {
-        cloudFileSyncService.start().catch(() => {
-        });
+      const results: boolean[] = await Promise.all(tasks);
+      for (let k = 0; k < results.length; k++) {
+        flags.push(results[k]);
       }
     }
-    for (let i = 0; i < removed.length; i++) {
-      const song: Song = removed[i];
-      SongInfoService.invalidate(song.filePath);
-      this.cache.deleteSong(song, remaining);
-      this.cache.removeCloudAudioCopy(song);
-      if (context !== undefined) {
-        const row: SongFileRow | undefined = fileByKey.get(SongKey.of(song));
-        const fileName: string = row !== undefined && row.fileName.length > 0
-          ? row.fileName : (song.cloudPath.length > 0 ? song.cloudPath : song.filePath);
-        this.cache.removeCloudLibraryAudioCopy(context, song.id, fileName);
-        this.cache.removeLegacyCloudAudioCopy(context, song);
+    const missingIds: Set<string> = new Set<string>();
+    let cursor: number = 0;
+    for (let i = 0; i < snapshot.length; i++) {
+      const song: Song = snapshot[i];
+      if (song.cloudOnly) {
+        continue;
+      }
+      const exists: boolean = flags[cursor];
+      cursor++;
+      if (!exists) {
+        missingIds.add(song.id);
       }
     }
-    this.host.rebuildShuffleOrder();
+    const removed: number = missingIds.size;
+    if (removed === 0) {
+      return;
+    }
+    const total: number = snapshot.length;
+    if (isMassMissing(removed, total, MASS_MISSING_MIN_COUNT, MASS_MISSING_RATIO)) {
+      Logger.warn('LibraryStartup',
+        `mass missing blocked removed=${removed}/${total}, database kept unchanged`);
+      this.host.notifyMissingSongs(removed);
+      return;
+    }
+    Logger.info('LibraryStartup',
+      `async prune removed=${removed} remaining=${total - removed} total=${total}`);
+    const removedSongs: Song[] = [];
+    const alive: Song[] = [];
+    for (let i = 0; i < snapshot.length; i++) {
+      const song: Song = snapshot[i];
+      if (missingIds.has(song.id)) {
+        removedSongs.push(song);
+      }
+    }
+    const liveSongs: Song[] = this.host.getSongs();
+    for (let i = 0; i < liveSongs.length; i++) {
+      const song: Song = liveSongs[i];
+      if (!missingIds.has(song.id)) {
+        alive.push(song);
+      }
+    }
+    const currentIndex: number = this.host.getCurrentIndex();
+    const currentId: string = currentIndex >= 0 && currentIndex < liveSongs.length
+      ? liveSongs[currentIndex].id : '';
+    this.host.setSongs(alive);
+    this.host.bumpLibraryVersion();
+    this.cache.saveSongs(alive);
+    this.host.rebuildSongIndex();
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.MISSING_FILE);
+    cleanupCloudRemovedSongs(this.cache, context, removedSongs, options).catch(() => {
+    });
+    cleanupLocalRemovedSongs(this.cache, context, removedSongs, alive, options,
+      new Map<string, SongFileRow>());
+    let removedCurrent: boolean = false;
+    for (let i = 0; i < removedSongs.length; i++) {
+      if (currentId.length > 0 && removedSongs[i].id === currentId) {
+        removedCurrent = true;
+        break;
+      }
+    }
+    if (removedCurrent) {
+      try {
+        await this.audio.stop();
+      } catch (err) {
+      }
+      this.host.setPlaying(false);
+      this.host.setSeeking(false);
+      this.host.setPositionMs(0);
+      this.host.setDurationMs(0);
+      this.host.setCurrentIndex(-1);
+      this.host.resetLyrics();
+      this.cache.putString('lastSongId', '');
+      this.cache.putNumber('lastPosition', 0);
+    } else if (currentId.length > 0) {
+      this.host.setCurrentIndex(this.host.indexOfId(currentId));
+    }
+    this.host.notifyMissingSongs(removed);
+    Logger.warn('Library', `removed ${removed} missing file(s)`);
+  }
+
+  private async fileExistsAsync(path: string): Promise<boolean> {
+    try {
+      return await fileIo.access(path);
+    } catch (err) {
+      return false;
+    }
   }
 }

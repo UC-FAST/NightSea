@@ -1,3 +1,4 @@
+import { MS_PER_SECOND } from '../../common/Constants';
 import { Song } from '../../model/Song';
 
 export const LOUDNESS_TARGET_PEAK_DB: number = -9;
@@ -47,7 +48,7 @@ export function loudnessRampSteps(delta: number): number {
 
 export function loudnessRampStepMs(delta: number, steps: number): number {
   const targetDurationMs: number = Math.max(LOUDNESS_RAMP_MIN_MS,
-    delta / LOUDNESS_RAMP_DB_PER_SECOND * 1000);
+    delta / LOUDNESS_RAMP_DB_PER_SECOND * MS_PER_SECOND);
   return Math.max(LOUDNESS_RAMP_MIN_STEP_MS,
     Math.min(LOUDNESS_RAMP_MAX_STEP_MS, targetDurationMs / Math.max(1, steps - 1)));
 }

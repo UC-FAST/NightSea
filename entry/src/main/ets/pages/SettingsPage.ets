@@ -1,6 +1,4 @@
 import { common } from '@kit.AbilityKit';
-import { BusinessError } from '@kit.BasicServicesKit';
-import { Logger } from '../common/Logger';
 import { Theme } from '../common/Theme';
 import { Immersive } from '../common/Immersive';
 import { VisualLevel } from '../common/VisualLevel';
@@ -14,23 +12,20 @@ import { SheetHeader } from '../components/SheetHeader';
 import { SongActionRow } from '../components/SongActionRow';
 import { CloudAudioSheet } from './index/sheets/CloudAudioSheet';
 import { showAppToast } from '../common/Toast';
-import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../common/Timing';
+import { TOAST_DEFAULT_MS } from '../common/Timing';
 import { I18n } from '../common/I18n';
 import { AccountProfile } from '../model/AccountProfile';
-import { AccountLoginResult, AccountService } from '../service/AccountService';
 import { MusicFolderService } from '../service/MusicFolderService';
-import { cloudSyncService } from '../service/CloudSyncService';
-import { CloudSyncPhase, CloudSyncSnapshot } from '../model/CloudSyncState';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
+import { SHEET_SIDE_PADDING, SHEET_TOP_PADDING } from '../common/LayoutConstants';
+import { SettingsCloudController, SettingsCloudHost } from './SettingsCloudController';
 
 const BLOCK_SHEET_HEIGHT: number = 460;
 const FOLDER_SHEET_HEIGHT: number = 520;
 const CLOUD_AUDIO_SHEET_HEIGHT: number = 560;
 const BLOCK_SHEET_TOP_RESERVE: number = 48;
-const SHEET_SIDE_PADDING: number = 20;
 /** 底部面板按钮的基础下边距；实际值再叠加系统底部安全区。 */
-const SHEET_BOTTOM_PADDING: number = 12;
-const SHEET_TOP_PADDING: number = 18;
+const SETTINGS_SHEET_BOTTOM_PADDING: number = 12;
 const SETTINGS_HEADER_HEIGHT: number = 40;
 const SETTINGS_BG_SATURATION: number = 1.2;
 const SETTINGS_BG_BRIGHTNESS: number = 1.0;
@@ -51,13 +46,20 @@ const SETTINGS_SECTION_STACK_GAP: number = 10;
 const SETTINGS_BLOCK_LIST_GAP: number = 4;
 const ACCOUNT_AVATAR_SIZE: number = 40;
 const ACCOUNT_TEXT_GAP: number = 12;
+/** 程序化更新 Toggle 也可能触发 onChange；仅接受最近真实触摸产生的切换。 */
+const TOGGLE_TOUCH_GUARD_MS: number = 1500;
 
 @Component
 struct FolderSongCount {
   @ObjectLink vm: PlayerViewModel;
   @Prop uri: string = '';
+  @StorageProp('folderSyncVersion') private folderSyncVersionMirror: number = 0;
+  @StorageProp('libraryVersion') private libraryVersionMirror: number = 0;
 
   private liveCount(): number {
+    if (this.folderSyncVersionMirror < 0 || this.libraryVersionMirror < 0) {
+      return 0;
+    }
     if (this.vm.folderSyncing && this.vm.folderSyncUri === this.uri && this.vm.folderSyncScanned > 0) {
       return this.vm.folderSyncBaseCount + this.vm.folderSyncAddedCount;
     }
@@ -93,6 +95,10 @@ export struct SettingsPage {
   @StorageProp('cloudAudioCount') private cloudAudioCount: number = 0;
   @StorageProp('cloudAudioBytes') private cloudAudioBytes: number = 0;
   @StorageProp('blockedVersion') private blockedVersionMirror: number = 0;
+  /** 文件夹列表版本镜像：添加/移除后建立弹层 UI 依赖。 */
+  @StorageProp('folderUrisVersion') private folderUrisVersionMirror: number = 0;
+  /** 文件夹同步状态版本镜像：开始/结束/进度变化后建立 UI 依赖。 */
+  @StorageProp('folderSyncVersion') private folderSyncVersionMirror: number = 0;
   @StorageProp('coverVersion') private coverVersionMirror: number = 0;
   onBack: () => void = () => {
   };
@@ -109,30 +115,25 @@ export struct SettingsPage {
   /** 手动同步失败后保持强制同步入口，直到同步成功或关闭云同步。 */
   @State private syncFailed: boolean = false;
   private syncFailedAt: number = 0;
-  private forceUploadTimer: number = -1;
   @StorageProp('cloudLastSyncAt') @Watch('onLastSyncAtChanged') private lastSyncAt: number = 0;
-  @StorageLink('cloudSyncEnabled') private cloudSyncEnabled: boolean = false;
+  @StorageProp('cloudSyncEnabled') private cloudSyncEnabled: boolean = false;
+  /** 云同步状态是否已成功读取；未读取时显示 loading，不能把未知当成关闭。 */
+  @StorageProp('cloudSyncStateLoaded') private cloudSyncStateLoaded: boolean = false;
   @State private syncToggleBusy: boolean = false;
+  private toggleTouchedAt: number = 0;
+  private cloudController: SettingsCloudController = new SettingsCloudController();
+
   aboutToAppear(): void {
     this.cacheSize = this.vm.getCacheSize();
-    AccountService.init(this.hostContext());
-    this.account = AccountService.load();
-    // 服务状态在 PlayerViewModel.init 已从持久化恢复；页面不再回读旧偏好，避免覆盖进行中的开关操作。
-    this.cloudSyncEnabled = cloudSyncService.cloudSyncEnabled;
-    this.vm.cloudLibrary.refreshCloudAudioUsage().catch(() => {
-    });
-    if (this.cloudSyncEnabled && this.canOfferForceSync(cloudSyncService.getSnapshot())) {
-      this.armSyncFailure();
-    }
+    this.cloudController.bind(this.vm, this.buildCloudHost());
+    this.cloudController.initialize();
     if (this.initialFolderSheet) {
       this.showFolderSheet = true;
     }
   }
 
   private onLastSyncAtChanged(): void {
-    if (this.syncFailed && this.lastSyncAt > this.syncFailedAt) {
-      this.clearSyncFailure();
-    }
+    this.cloudController.onLastSyncAtChanged();
   }
 
   private onInitialFolderSheetChanged(): void {
@@ -181,6 +182,20 @@ export struct SettingsPage {
     return this.vm.blocklist.blockedSongs();
   }
 
+  /** 文件夹列表；读取版本镜像建立 UI 依赖，添加/移除后立即刷新。 */
+  private folderUrisForUi(): string[] {
+    const version: number = this.folderUrisVersionMirror;
+    return version >= 0 ? this.vm.folderUris : [];
+  }
+
+  /** 文件夹同步状态；读取版本镜像建立 UI 依赖，loading 与摘要同步刷新。 */
+  private isFolderSyncingForUi(): boolean {
+    if (this.folderSyncVersionMirror < 0) {
+      return false;
+    }
+    return this.vm.folderSyncing;
+  }
+
   private onCloudAudioChanged(): void {
     this.vm.cloudLibrary.refreshCloudAudioUsage().catch(() => {
     });
@@ -196,6 +211,49 @@ export struct SettingsPage {
 
   private hostContext(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  private buildCloudHost(): SettingsCloudHost {
+    return {
+      getContext: (): common.UIAbilityContext => this.hostContext(),
+      getAccount: (): AccountProfile => this.account,
+      setAccount: (account: AccountProfile): void => {
+        this.account = account;
+      },
+      isAccountBusy: (): boolean => this.accountBusy,
+      setAccountBusy: (busy: boolean): void => {
+        this.accountBusy = busy;
+      },
+      getSyncBusy: (): boolean => this.syncBusy,
+      setSyncBusy: (busy: boolean): void => {
+        this.syncBusy = busy;
+      },
+      isCloudSyncActive: (): boolean => this.cloudSyncActive,
+      getCloudSyncEnabled: (): boolean => this.cloudSyncEnabled,
+      isForceUploadArmed: (): boolean => this.forceUploadArmed,
+      setForceUploadArmed: (armed: boolean): void => {
+        this.forceUploadArmed = armed;
+      },
+      isSyncFailed: (): boolean => this.syncFailed,
+      setSyncFailed: (failed: boolean): void => {
+        this.syncFailed = failed;
+      },
+      getSyncFailedAt: (): number => this.syncFailedAt,
+      setSyncFailedAt: (at: number): void => {
+        this.syncFailedAt = at;
+      },
+      getLastSyncAt: (): number => this.lastSyncAt,
+      isSyncToggleBusy: (): boolean => this.syncToggleBusy,
+      setSyncToggleBusy: (busy: boolean): void => {
+        this.syncToggleBusy = busy;
+      },
+      showToast: (message: string, duration: number): void => {
+        showAppToast(this.getUIContext(), message, duration);
+      },
+      requestForceUploadConfirm: (): void => {
+        this.confirmForceUploadLocalData();
+      }
+    };
   }
 
   private accountTitle(): string {
@@ -215,34 +273,8 @@ export struct SettingsPage {
       this.confirmLogout();
       return;
     }
-    this.loginAccount().catch(() => {
+    this.cloudController.login().catch(() => {
     });
-  }
-
-  private async loginAccount(): Promise<void> {
-    if (this.accountBusy) {
-      return;
-    }
-    this.accountBusy = true;
-    try {
-      const result: AccountLoginResult = await AccountService.login(this.hostContext());
-      if (result.ok) {
-        this.account = result.profile;
-        await this.vm.cloudLibrary.onAccountLoggedIn();
-        this.cloudSyncEnabled = cloudSyncService.isEnabled();
-        showAppToast(this.getUIContext(), I18n.t('account_login_success'), TOAST_DEFAULT_MS);
-        return;
-      }
-      if (result.canceled) {
-        return;
-      }
-      const message: string = result.errorCode > 0
-        ? I18n.t('account_login_failed_code', result.errorCode)
-        : I18n.t('account_login_failed');
-      showAppToast(this.getUIContext(), message, TOAST_ERROR_MS);
-    } finally {
-      this.accountBusy = false;
-    }
   }
 
   private confirmLogout(): void {
@@ -259,267 +291,15 @@ export struct SettingsPage {
         value: I18n.t('account_logout'),
         fontColor: Theme.DANGER,
         action: () => {
-          this.logoutAccount().catch(() => {
+          this.cloudController.logout().catch(() => {
           });
         }
       }
     });
   }
 
-  private async logoutAccount(): Promise<void> {
-    if (this.accountBusy) {
-      return;
-    }
-    this.accountBusy = true;
-    const context: common.UIAbilityContext = this.hostContext();
-    try {
-      await cloudSyncService.pauseForLogout(context);
-      await AccountService.logout(context);
-      this.account = new AccountProfile();
-      this.vm.cloudLibrary.onAccountLoggedOut();
-      await this.vm.cloudLibrary.purgeCloudOnlySongsForLogout();
-      this.cloudSyncEnabled = false;
-      showAppToast(this.getUIContext(), I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
-    } finally {
-      this.accountBusy = false;
-    }
-  }
-
-  private formatSyncTime(timestamp: number): string {
-    if (timestamp <= 0) {
-      return I18n.t('cloud_sync_never');
-    }
-    const now: Date = new Date();
-    const diffMs: number = now.getTime() - timestamp;
-    if (diffMs < 60000) {
-      return I18n.t('cloud_sync_time_just_now');
-    }
-    if (diffMs < 3600000) {
-      return I18n.t('cloud_sync_time_minutes_ago', Math.floor(diffMs / 60000));
-    }
-    const date: Date = new Date(timestamp);
-    const pad = (value: number): string => value < 10 ? `0${value}` : `${value}`;
-    const clock: string = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-    const todayStart: number = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const dateStart: number = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-    if (dateStart === todayStart) {
-      return I18n.t('cloud_sync_time_today', clock);
-    }
-    const yesterdayStart: number =
-      new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
-    if (dateStart === yesterdayStart) {
-      return I18n.t('cloud_sync_time_yesterday', clock);
-    }
-    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`;
-  }
-
-  private buildSyncSuccessMessage(snapshot: CloudSyncSnapshot): string {
-    if (snapshot.failed > 0 || snapshot.remained > 0) {
-      return I18n.t('cloud_sync_partial');
-    }
-    if (snapshot.total <= 0) {
-      return I18n.t('cloud_sync_up_to_date');
-    }
-    return I18n.t('cloud_sync_complete');
-  }
-
   aboutToDisappear(): void {
-    this.disarmForceUpload();
-  }
-
-  private cancelForceUploadTimer(): void {
-    if (this.forceUploadTimer >= 0) {
-      clearTimeout(this.forceUploadTimer);
-      this.forceUploadTimer = -1;
-    }
-  }
-
-  private armForceUpload(): void {
-    this.forceUploadArmed = true;
-    this.cancelForceUploadTimer();
-    this.forceUploadTimer = setTimeout(() => {
-      this.forceUploadTimer = -1;
-      this.forceUploadArmed = false;
-    }, 10000);
-  }
-
-  private armSyncFailure(): void {
-    this.syncFailed = true;
-    this.syncFailedAt = Date.now();
-    this.forceUploadArmed = true;
-    this.cancelForceUploadTimer();
-    Logger.info('CloudSync', 'force sync armed after failure');
-  }
-
-  private clearSyncFailure(): void {
-    const wasFailed: boolean = this.syncFailed;
-    this.syncFailed = false;
-    this.syncFailedAt = 0;
-    this.forceUploadArmed = false;
-    this.cancelForceUploadTimer();
-    if (wasFailed) {
-      Logger.info('CloudSync', 'force sync state cleared');
-    }
-  }
-
-  private isForceMode(): boolean {
-    return this.syncFailed || this.forceUploadArmed;
-  }
-
-  private canOfferForceSync(snapshot: CloudSyncSnapshot): boolean {
-    if (snapshot.phase !== CloudSyncPhase.FAILED) {
-      return false;
-    }
-    if (snapshot.code === 2 || snapshot.code === 3) {
-      return false;
-    }
-    return snapshot.code === 1 || snapshot.failed > 0;
-  }
-
-  private disarmForceUpload(): void {
-    this.forceUploadArmed = false;
-    this.cancelForceUploadTimer();
-  }
-
-  private async onCloudSyncToggle(enabled: boolean): Promise<void> {
-    if (this.syncToggleBusy) {
-      return;
-    }
-    this.syncToggleBusy = true;
-    this.cloudSyncEnabled = enabled;
-    // 用户意图立即落盘：避免 prepareLocalPlaylistsForSync 期间页面重建/进程退出导致开关回弹。
-    cloudSyncService.markCloudSyncEnabled(this.hostContext(), enabled);
-    try {
-      if (!enabled) {
-        this.clearSyncFailure();
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
-      } else {
-        // 同步关闭期间可能新建/删除了歌单：先把增删写入同步表，再执行首轮同步。
-        try {
-          await this.vm.cloudLibrary.prepareLocalPlaylistsForSync();
-        } catch (err) {
-          // 本地歌单准备失败不阻止开关落盘与后续启用；启动流程会继续补齐。
-        }
-      }
-      // 准备期间若开关已被后续操作取代，丢弃本次旧流程，避免覆盖最新状态。
-      if (cloudSyncService.isEnabled() !== enabled) {
-        return;
-      }
-      await cloudSyncService.setCloudSyncEnabled(this.hostContext(), enabled);
-      if (!enabled) {
-        this.vm.cloudLibrary.onCloudSyncDisabled();
-      }
-      this.vm.cloudLibrary.refreshSourceFilterAvailable();
-    } finally {
-      this.syncToggleBusy = false;
-      // 以服务真实状态回填，避免 UI 与 service 长期不一致。
-      this.cloudSyncEnabled = cloudSyncService.isEnabled();
-    }
-  }
-
-  private isSyncRunning(): boolean {
-    return this.syncBusy || this.cloudSyncActive;
-  }
-
-  private async syncManually(): Promise<void> {
-    if (this.syncBusy || !this.account.isLoggedIn()) {
-      return;
-    }
-    if (!this.cloudSyncEnabled) {
-      showAppToast(this.getUIContext(), I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
-      return;
-    }
-    if (this.isForceMode()) {
-      this.confirmForceUploadLocalData();
-      return;
-    }
-    this.syncBusy = true;
-    try {
-      const ready: boolean = await cloudSyncService.init(this.hostContext());
-      if (!ready || !cloudSyncService.hasTables()) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
-        return;
-      }
-      // 登录/开启同步后常有一轮自动同步在跑：排队并等它真正结束，
-      // 避免首点只读到 SYNCING 后提示“同步中…”就返回。
-      const startedAt: number = Date.now();
-      const idle: boolean = await cloudSyncService.syncNowAndWait(this.hostContext());
-      const snapshot: CloudSyncSnapshot = cloudSyncService.getSnapshot();
-      Logger.warn('CloudSync',
-        `manual sync result idle=${idle} phase=${snapshot.phase} code=${snapshot.code} ` +
-          `message=${snapshot.message} failedTables=${this.failedSyncTables(snapshot)}`);
-      if (snapshot.phase === CloudSyncPhase.SUCCESS && snapshot.lastSyncAt >= startedAt) {
-        this.clearSyncFailure();
-        await this.vm.cloudLibrary.reloadPlaylistsFromCloud();
-        await this.vm.cloudLibrary.refreshCloudAudioUsage();
-        this.armForceUpload();
-        showAppToast(this.getUIContext(), this.buildSyncSuccessMessage(snapshot), TOAST_LONG_MS);
-      } else if (!idle) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_still_running'), TOAST_ERROR_MS);
-      } else if (snapshot.phase === CloudSyncPhase.SUCCESS) {
-        this.clearSyncFailure();
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_up_to_date'), TOAST_DEFAULT_MS);
-      } else if (snapshot.phase === CloudSyncPhase.NO_TABLES) {
-        this.clearSyncFailure();
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
-      } else if (snapshot.phase === CloudSyncPhase.SYNCING) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_syncing'), TOAST_DEFAULT_MS);
-      } else if (snapshot.code === 3) {
-        this.clearSyncFailure();
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
-      } else {
-        if (this.canOfferForceSync(snapshot)) {
-          this.armSyncFailure();
-        } else {
-          this.clearSyncFailure();
-        }
-        showAppToast(this.getUIContext(), this.syncFailureMessage(snapshot), TOAST_LONG_MS);
-      }
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('CloudSync', `manual sync failed: code=${err.code} message=${err.message}`);
-      showAppToast(this.getUIContext(),
-        I18n.t('cloud_sync_failed_reason', err.message), TOAST_ERROR_MS);
-    } finally {
-      this.syncBusy = false;
-    }
-  }
-
-  private failedSyncTables(snapshot: CloudSyncSnapshot): string {
-    const names: string[] = [];
-    for (const result of snapshot.tableResults) {
-      if (result.failed > 0) {
-        names.push(result.table);
-      }
-    }
-    return names.join(',');
-  }
-
-  private syncFailureMessage(snapshot: CloudSyncSnapshot): string {
-    if (snapshot.code === 1 && this.failedSyncTables(snapshot).indexOf('playlists') >= 0) {
-      return I18n.t('cloud_sync_playlist_conflict');
-    }
-    if (snapshot.message.length > 0) {
-      return I18n.t('cloud_sync_failed_reason', snapshot.message);
-    }
-    if (snapshot.code !== 0) {
-      return I18n.t('cloud_sync_failed_code', snapshot.code);
-    }
-    return I18n.t('cloud_sync_incomplete');
-  }
-
-  private syncRowTitle(): string {
-    return this.syncFailed ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_manual');
-  }
-
-  private syncRowSubtitle(): string {
-    if (this.isSyncRunning()) {
-      return I18n.t('syncing');
-    }
-    if (this.syncFailed) {
-      return I18n.t('cloud_sync_failed_force_hint');
-    }
-    return I18n.t('cloud_sync_last_time', this.formatSyncTime(this.lastSyncAt));
+    this.cloudController.dispose();
   }
 
   private confirmForceUploadLocalData(): void {
@@ -536,52 +316,25 @@ export struct SettingsPage {
         value: I18n.t('cloud_sync_force_action'),
         fontColor: Theme.DANGER,
         action: () => {
-          this.performForceUploadLocalData().catch(() => {
+          this.cloudController.forceUpload().catch(() => {
           });
         }
       }
     });
   }
 
-  private async performForceUploadLocalData(): Promise<void> {
-    if (this.syncBusy || !this.account.isLoggedIn()) {
-      return;
-    }
-    if (!this.cloudSyncEnabled) {
-      showAppToast(this.getUIContext(), I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
-      return;
-    }
-    this.syncBusy = true;
-    try {
-      const count: number = await this.vm.playlistManager.forceUploadLocalData();
-      Logger.info('CloudSync', `force upload result count=${count}`);
-      if (count > 0) {
-        this.clearSyncFailure();
-        await this.vm.cloudLibrary.refreshCloudAudioUsage();
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_done'), TOAST_LONG_MS);
-      } else if (count === 0) {
-        this.clearSyncFailure();
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_empty'), TOAST_DEFAULT_MS);
-      } else {
-        this.armSyncFailure();
-        showAppToast(this.getUIContext(), I18n.t('cloud_sync_force_failed'), TOAST_ERROR_MS);
-      }
-    } finally {
-      this.syncBusy = false;
-    }
-  }
-
   private folderSummary(): string {
-    if (this.vm.folderSyncing) {
+    if (this.isFolderSyncingForUi()) {
       if (this.vm.folderSyncScanned > 0) {
         return I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned);
       }
       return I18n.t('syncing');
     }
-    if (this.vm.folderUris.length === 0) {
+    const uris: string[] = this.folderUrisForUi();
+    if (uris.length === 0) {
       return I18n.t('folder_not_selected');
     }
-    return I18n.plural('folder_count', this.vm.folderUris.length);
+    return I18n.plural('folder_count', uris.length);
   }
 
   private confirmClearCache(): void {
@@ -606,15 +359,15 @@ export struct SettingsPage {
   }
 
   private folderActionsEnabled(): boolean {
-    return !this.vm.folderSyncing && !this.vm.isImporting;
+    return !this.isFolderSyncingForUi() && !this.vm.isImporting;
   }
 
   private canSyncAll(): boolean {
-    return this.vm.folderUris.length > 0 && this.folderActionsEnabled();
+    return this.folderUrisForUi().length > 0 && this.folderActionsEnabled();
   }
 
   private syncAllLabel(): string {
-    if (this.vm.folderSyncing) {
+    if (this.isFolderSyncingForUi()) {
       let label: string = this.vm.folderSyncTotal > 1
         ? I18n.t('syncing_progress', this.vm.folderSyncIndex, this.vm.folderSyncTotal)
         : I18n.t('syncing');
@@ -896,13 +649,32 @@ export struct SettingsPage {
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-            Toggle({ type: ToggleType.Switch, isOn: this.cloudSyncEnabled })
-              .selectedColor(Theme.ACCENT)
-              .enabled(!this.syncToggleBusy)
-              .onChange((isOn: boolean) => {
-                this.onCloudSyncToggle(isOn).catch(() => {
-                });
-              })
+            if (this.cloudSyncStateLoaded) {
+              Toggle({ type: ToggleType.Switch, isOn: this.cloudSyncEnabled })
+                .selectedColor(Theme.ACCENT)
+                .enabled(!this.syncToggleBusy)
+                .onTouch((event: TouchEvent) => {
+                  if (event.type === TouchType.Down) {
+                    this.toggleTouchedAt = Date.now();
+                  }
+                })
+                .onChange((isOn: boolean) => {
+                  if (!this.cloudSyncStateLoaded) {
+                    return;
+                  }
+                  // 忽略状态回写/页面重建产生的程序化 onChange，只接受真实触摸。
+                  if (Date.now() - this.toggleTouchedAt > TOGGLE_TOUCH_GUARD_MS) {
+                    return;
+                  }
+                  this.cloudController.toggle(isOn).catch(() => {
+                  });
+                })
+            } else {
+              LoadingProgress()
+                .width(20)
+                .height(20)
+                .color(Theme.ACCENT)
+            }
           }
           .width('100%')
           .height(Theme.ROW_SINGLE)
@@ -911,13 +683,13 @@ export struct SettingsPage {
           Row() {
             this.SettingGlyph('refresh')
             Column({ space: 2 }) {
-              Text(this.syncRowTitle())
+              Text(this.cloudController.syncRowTitle())
                 .fontSize(Theme.F_LIST_TITLE)
                 .fontColor(Theme.TEXT_1)
                 .width('100%')
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(this.syncRowSubtitle())
+              Text(this.cloudController.syncRowSubtitle())
                 .fontSize(Theme.F_AUX)
                 .fontColor(Theme.TEXT_3)
                 .width('100%')
@@ -928,12 +700,12 @@ export struct SettingsPage {
             .alignItems(HorizontalAlign.Start)
 
             Button({ type: ButtonType.Capsule, stateEffect: true }) {
-              if (this.isSyncRunning()) {
+              if (this.cloudController.isSyncRunning()) {
                 LoadingProgress()
                   .width(18)
                   .height(18)
                   .color(Theme.ON_ACCENT)
-              } else if (this.isForceMode()) {
+              } else if (this.cloudController.isForceMode()) {
                 Icon({ name: 'sync-force', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
                   .scale({ x: -1, y: 1 })
               } else {
@@ -944,16 +716,17 @@ export struct SettingsPage {
             .height(36)
             .padding(0)
             .backgroundColor(Theme.ACCENT)
-            .enabled(this.cloudSyncEnabled && !this.isSyncRunning())
-            .accessibilityText(this.isSyncRunning()
+            .enabled(this.cloudSyncEnabled && !this.cloudController.isSyncRunning())
+            .accessibilityText(this.cloudController.isSyncRunning()
               ? I18n.t('syncing')
-              : (this.isForceMode() ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_now')))
+              : (this.cloudController.isForceMode()
+                ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_now')))
             .onClick(() => {
-              if (this.isForceMode()) {
+              if (this.cloudController.isForceMode()) {
                 this.confirmForceUploadLocalData();
                 return;
               }
-              this.syncManually().catch(() => {
+              this.cloudController.syncManually().catch(() => {
               });
             })
           }
@@ -1130,7 +903,7 @@ export struct SettingsPage {
             .fontSize(Theme.F_LIST_TITLE)
             .fontColor(Theme.TEXT_1)
           Blank()
-          if (this.vm.folderSyncing) {
+          if (this.isFolderSyncingForUi()) {
             LoadingProgress()
               .width(16)
               .height(16)
@@ -1223,7 +996,7 @@ export struct SettingsPage {
     CloudAudioSheet({
       vm: this.vm,
       contentWidth: this.cloudAudioContentWidth(),
-      bottomInset: this.safeBottom + SHEET_BOTTOM_PADDING,
+      bottomInset: this.safeBottom + SETTINGS_SHEET_BOTTOM_PADDING,
       languageVersion: this.languageVersion,
       onClose: () => {
         this.showCloudAudioSheet = false;
@@ -1300,7 +1073,7 @@ export struct SettingsPage {
         }
       })
 
-      if (this.vm.folderUris.length === 0) {
+      if (this.folderUrisForUi().length === 0) {
         Column({ space: SETTINGS_SECTION_STACK_GAP }) {
           Icon({ name: 'folder', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
           Text($r('app.string.no_music_folders'))
@@ -1312,7 +1085,7 @@ export struct SettingsPage {
         .justifyContent(FlexAlign.Center)
       } else {
         List({ space: SETTINGS_BLOCK_LIST_GAP }) {
-          ForEach(this.vm.folderUris, (uri: string) => {
+          ForEach(this.folderUrisForUi(), (uri: string) => {
             ListItem() {
               Row() {
                 this.SettingGlyph('folder')
@@ -1323,7 +1096,7 @@ export struct SettingsPage {
                     .width('100%')
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  if (this.vm.folderSyncing && this.vm.folderSyncUri === uri &&
+                  if (this.isFolderSyncingForUi() && this.vm.folderSyncUri === uri &&
                     this.vm.folderSyncScanned > 0) {
                     Text(I18n.t('sync_song_progress',
                       this.vm.folderSyncProcessed, this.vm.folderSyncScanned))
@@ -1346,7 +1119,7 @@ export struct SettingsPage {
 
                 FolderSongCount({ vm: this.vm, uri: uri })
 
-                if (this.vm.folderSyncing && this.vm.folderSyncUri === uri) {
+                if (this.isFolderSyncingForUi() && this.vm.folderSyncUri === uri) {
                   Stack() {
                     LoadingProgress()
                       .width(20)
@@ -1426,7 +1199,7 @@ export struct SettingsPage {
 
       Button({ type: ButtonType.Capsule, stateEffect: true }) {
         Row({ space: 8 }) {
-          if (this.vm.folderSyncing) {
+          if (this.isFolderSyncingForUi()) {
             LoadingProgress()
               .width(18)
               .height(18)
@@ -1443,7 +1216,7 @@ export struct SettingsPage {
       .height(40)
       .backgroundColor(Theme.ACCENT_LT_GLOW)
       .border({ width: 1, color: Theme.STROKE_ACCENT })
-      .opacity(this.vm.folderUris.length > 0 ? 1 : 0.4)
+      .opacity(this.folderUrisForUi().length > 0 ? 1 : 0.4)
       .onClick(() => {
         if (this.canSyncAll()) {
           this.vm.folderSync.syncAllMusicFolders(true);
@@ -1457,7 +1230,7 @@ export struct SettingsPage {
       left: SHEET_SIDE_PADDING,
       right: SHEET_SIDE_PADDING,
       top: SHEET_TOP_PADDING,
-      bottom: SHEET_BOTTOM_PADDING + this.safeBottom
+      bottom: SETTINGS_SHEET_BOTTOM_PADDING + this.safeBottom
     })
     .backgroundColor(Theme.BG_ELEV)
   }

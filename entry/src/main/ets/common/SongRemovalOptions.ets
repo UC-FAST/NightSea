@@ -1,0 +1,52 @@
+export enum SongRemovalReason {
+  USER = 0,
+  CLOUD_ONLY = 1,
+  MISSING_FILE = 2,
+  FOLDER_SYNC = 3,
+  DISCARD_ADDITIONS = 4
+}
+
+export class SongRemovalOptions {
+  deleteSongMetaRows: boolean = false;
+  deleteCoverRows: boolean = false;
+  deleteSongFileRows: boolean = false;
+  deleteCloudAudioBlobs: boolean = false;
+  deleteCloudAudioCopies: boolean = true;
+  deleteCloudLibraryCopies: boolean = false;
+  cloudLibraryCopiesRequireCloudPath: boolean = false;
+  removePlaylistRefs: boolean = false;
+}
+
+export function songRemovalOptions(reason: SongRemovalReason): SongRemovalOptions {
+  const options: SongRemovalOptions = new SongRemovalOptions();
+  switch (reason) {
+    case SongRemovalReason.USER:
+      options.deleteSongMetaRows = true;
+      options.deleteCoverRows = true;
+      options.deleteSongFileRows = true;
+      options.deleteCloudAudioBlobs = true;
+      options.deleteCloudAudioCopies = true;
+      options.deleteCloudLibraryCopies = true;
+      options.cloudLibraryCopiesRequireCloudPath = false;
+      options.removePlaylistRefs = true;
+      break;
+    case SongRemovalReason.CLOUD_ONLY:
+      options.deleteCloudAudioCopies = true;
+      options.deleteCloudLibraryCopies = true;
+      options.cloudLibraryCopiesRequireCloudPath = true;
+      break;
+    case SongRemovalReason.MISSING_FILE:
+      options.deleteCoverRows = true;
+      options.deleteSongFileRows = true;
+      options.deleteCloudAudioCopies = true;
+      break;
+    case SongRemovalReason.FOLDER_SYNC:
+      options.deleteCloudAudioCopies = false;
+      options.removePlaylistRefs = true;
+      break;
+    case SongRemovalReason.DISCARD_ADDITIONS:
+      options.deleteCloudAudioCopies = false;
+      break;
+  }
+  return options;
+}

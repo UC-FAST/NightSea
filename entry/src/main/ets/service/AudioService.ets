@@ -3,31 +3,18 @@ import { audio } from '@kit.AudioKit';
 import { avSession } from '@kit.AVSessionKit';
 import { media } from '@kit.MediaKit';
 import { fileIo } from '@kit.CoreFileKit';
-import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { I18n } from '../common/I18n';
-import { delay } from '../common/Delay';
 import { Song } from '../model/Song';
 import { PlayModeType } from '../model/PlayMode';
-import { CacheService } from './CacheService';
 import { FormCardService } from './FormCardService';
 import { backgroundTaskCoordinator } from './BackgroundTaskCoordinator';
-import { toAvLoopMode, toPlayMode } from './audio/AudioMappings';
+import { toAvLoopMode } from './audio/AudioMappings';
 import { AudioLoudnessController } from './audio/AudioLoudnessController';
 import { AudioMetadataWriter } from './audio/AudioMetadataWriter';
 import { AudioCastController } from './audio/AudioCastController';
-import {
-  computeLoudnessGain,
-  hasLoudnessTagGain,
-  loudnessRampStepMs,
-  loudnessRampSteps,
-  LOUDNESS_MAX_WAIT_MS,
-  LOUDNESS_MIN_PLAY_MS,
-  LOUDNESS_MIN_SAMPLES,
-  LOUDNESS_SAMPLE_LIMIT,
-  LOUDNESS_SILENCE_DB
-} from './audio/AudioLoudnessMath';
+import { hasLoudnessTagGain } from './audio/AudioLoudnessMath';
 
 export interface AudioCallbacks {
   onPlayingChange: (playing: boolean) => void;
@@ -51,11 +38,6 @@ export interface AudioCallbacks {
 
 
 const STATE_UPDATE_THROTTLE_MS: number = 1000;
-/** 无本地封面时承接上一张封面的最长时间；超时仍无封面则落到默认封面。 */
-
-
-const LOUDNESS_RAMP_MAX_STEP_MS: number = 200;
-
 
 /**
  * AVPlayer 封装 + avSession + 长时任务。

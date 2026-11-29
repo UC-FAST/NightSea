@@ -1,19 +1,23 @@
-import { MS_PER_SECOND, ROOT_FOLDER_NAME } from '../common/Constants';
+import { MS_PER_SECOND } from '../common/Constants';
+import { FINGERPRINT_BLOCK, fingerprintKey, sampleOffsets } from '../common/FingerprintSampling';
+import {
+  displayUserPath as displayUserPathPure,
+  ensureTrailingSlash as ensureTrailingSlashPure,
+  folderName as folderNamePure,
+  isAudioPath,
+  joinUri as joinUriPure,
+  normalizeRelative as normalizeRelativePure,
+  stripExtension as stripExtensionPure
+} from '../common/FolderPath';
+import { pathKeyOf } from '../common/PathKey';
 import { common } from '@kit.AbilityKit';
+import { taskpool } from '@kit.ArkTS';
 import { fileIo, fileShare, fileUri, hash, picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
-
-/** 采样指纹的单块读取大小（字节）：5 个采样点合计最多 320KB。 */
-const FINGERPRINT_BLOCK: number = 64 * 1024;
-/** 采样指纹版本前缀：算法或采样点调整时升级，避免与旧值混用。 */
-const FINGERPRINT_VERSION: string = 'v1';
+import { computeFingerprintTask } from './fingerprint/FingerprintTask';
 /** 文件系统 ENOENT：文件确实不存在（区别于权限不足等其它错误）。 */
 const FS_ERROR_NOT_FOUND: number = 13900002;
-/** 用户目录前缀（小写用于匹配）：展示为 ~/ 相对路径。 */
-const USER_STORAGE_FILE_PREFIX: string = 'file://docs/storage/users/currentuser';
-const USER_STORAGE_PATH_PREFIX: string = '/storage/users/currentuser';
-
 /** 音频内容指纹：文件大小 + 多点采样 SHA-256，用于跨路径内容去重。 */
 export class AudioFingerprint {
   size: number = 0;
@@ -40,8 +44,6 @@ export class FolderScanResult {
   items: ScannedAudio[] = [];
   error: string = '';
 }
-
-const AUDIO_SUFFIX: string[] = ['.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg', '.opus'];
 
 /**
  * 音乐文件夹能力封装：
@@ -167,24 +169,23 @@ export class MusicFolderService {
       const lower: string = names[i].toLowerCase();
       if (lower.endsWith('.lrc')) {
         lrcNames.push(names[i]);
-      } else if (MusicFolderService.isAudio(lower)) {
+      } else if (isAudioPath(lower)) {
         audioNames.push(names[i]);
       }
     }
 
     const lrcMap: Map<string, string> = new Map<string, string>();
     for (let i = 0; i < lrcNames.length; i++) {
-      const relative: string = MusicFolderService.normalizeRelative(lrcNames[i]);
-      lrcMap.set(MusicFolderService.stripExtension(relative).toLowerCase(),
-        MusicFolderService.joinUri(uri, relative));
+      const relative: string = normalizeRelativePure(lrcNames[i]);
+      lrcMap.set(stripExtensionPure(relative).toLowerCase(), joinUriPure(uri, relative));
     }
 
     const rootName: string = MusicFolderService.folderName(uri);
     let matched: number = 0;
     for (let i = 0; i < audioNames.length; i++) {
-      const relative: string = MusicFolderService.normalizeRelative(audioNames[i]);
+      const relative: string = normalizeRelativePure(audioNames[i]);
       const item = new ScannedAudio();
-      item.uri = MusicFolderService.joinUri(uri, relative);
+      item.uri = joinUriPure(uri, relative);
       const sourceStat: fileIo.Stat | undefined = await MusicFolderService.statSourceAsync(item.uri);
       if (sourceStat !== undefined) {
         item.sourceSize = sourceStat.size;
@@ -192,7 +193,7 @@ export class MusicFolderService {
       }
       const slash: number = relative.indexOf('/');
       item.folderName = slash > 0 ? relative.substring(0, slash) : rootName;
-      const lrc: string | undefined = lrcMap.get(MusicFolderService.stripExtension(relative).toLowerCase());
+      const lrc: string | undefined = lrcMap.get(stripExtensionPure(relative).toLowerCase());
       item.lrcUri = lrc !== undefined ? lrc : '';
       if (lrc !== undefined) {
         matched++;
@@ -224,8 +225,55 @@ export class MusicFolderService {
   /**
    * 计算音频内容指纹：文件大小 + 头/1/4/1/2/3/4/尾多点采样 SHA-256。
    * 只按需读取最多 5×64KB，用于跨路径内容去重；读取失败时返回空 key。
+   * 优先在 TaskPool 中执行；启动或执行失败时回退到主线程实现。
    */
   static async fingerprint(uri: string): Promise<AudioFingerprint> {
+    const candidates: string[] = MusicFolderService.fingerprintCandidates(uri);
+    try {
+      const output: Object = await taskpool.execute(computeFingerprintTask, candidates);
+      const parsed: AudioFingerprint | undefined =
+        MusicFolderService.parseFingerprintResult(output as string);
+      if (parsed !== undefined) {
+        return parsed;
+      }
+      Logger.warn('Folder', 'fingerprint task returned invalid result');
+    } catch (err) {
+      Logger.warn('Folder', `taskpool fingerprint failed: ${(err as BusinessError).message}`);
+    }
+    return MusicFolderService.fingerprintLocal(uri);
+  }
+
+  private static fingerprintCandidates(uri: string): string[] {
+    const candidates: string[] = [uri];
+    if (uri.startsWith('file://')) {
+      try {
+        const path: string = new fileUri.FileUri(uri).path;
+        if (path.length > 0 && path !== uri) {
+          candidates.push(path);
+        }
+      } catch (err) {
+      }
+    }
+    return candidates;
+  }
+
+  private static parseFingerprintResult(encoded: string): AudioFingerprint | undefined {
+    const separator: number = encoded.indexOf('|');
+    if (separator < 0) {
+      return undefined;
+    }
+    const size: number = Number(encoded.substring(0, separator));
+    if (!Number.isFinite(size) || size < 0) {
+      return undefined;
+    }
+    const result: AudioFingerprint = new AudioFingerprint();
+    result.size = size;
+    result.key = encoded.substring(separator + 1);
+    return result;
+  }
+
+  /** 主线程回退实现：与 TaskPool 版本保持相同采样与编码。 */
+  private static async fingerprintLocal(uri: string): Promise<AudioFingerprint> {
     const result: AudioFingerprint = new AudioFingerprint();
     let file: fileIo.File | undefined = undefined;
     try {
@@ -236,7 +284,7 @@ export class MusicFolderService {
         return result;
       }
       const hasher: hash.HashStream = hash.createHash('sha256');
-      const offsets: number[] = MusicFolderService.sampleOffsets(stat.size);
+      const offsets: number[] = sampleOffsets(stat.size, FINGERPRINT_BLOCK);
       let sampled: boolean = false;
       for (let i = 0; i < offsets.length; i++) {
         const offset: number = offsets[i];
@@ -255,7 +303,7 @@ export class MusicFolderService {
       if (!sampled) {
         return result;
       }
-      result.key = `${FINGERPRINT_VERSION}:${stat.size}:${hasher.digest()}`;
+      result.key = fingerprintKey(stat.size, hasher.digest());
       return result;
     } catch (err) {
       Logger.warn('Folder', `fingerprint failed: ${(err as BusinessError).message}`);
@@ -340,83 +388,19 @@ export class MusicFolderService {
     }
   }
 
-  /** 采样点：头、1/4、1/2、3/4、尾；小文件自动去重为少量偏移。 */
-  private static sampleOffsets(size: number): number[] {
-    const candidates: number[] = [
-      0,
-      Math.floor(size / 4),
-      Math.floor(size / 2),
-      Math.floor(size * 3 / 4),
-      Math.max(0, size - FINGERPRINT_BLOCK)
-    ];
-    const offsets: number[] = [];
-    for (let i = 0; i < candidates.length; i++) {
-      const offset: number = Math.min(Math.max(0, candidates[i]), size - 1);
-      if (offsets.indexOf(offset) < 0) {
-        offsets.push(offset);
-      }
-    }
-    offsets.sort((a: number, b: number) => a - b);
-    return offsets;
-  }
-
   /** 生成跨 Picker 会话稳定的文件身份键，用于导入去重。 */
   static dedupKey(uri: string): string {
-    let key: string = uri;
-    if (uri.startsWith('file://')) {
-      try {
-        const parsed: fileUri.FileUri = new fileUri.FileUri(uri);
-        if (parsed.path.length > 0) {
-          key = parsed.path;
-        }
-      } catch (err) {
-        key = uri;
-      }
-    }
-    if (!key.startsWith('file://')) {
-      const query: number = key.indexOf('?');
-      if (query >= 0) {
-        key = key.substring(0, query);
-      }
-      const fragment: number = key.indexOf('#');
-      if (fragment >= 0) {
-        key = key.substring(0, fragment);
-      }
-      while (key.indexOf('//') >= 0) {
-        key = key.split('//').join('/');
-      }
-      if (key.length > 1 && key.endsWith('/')) {
-        key = key.substring(0, key.length - 1);
-      }
-    }
-    return key;
+    return pathKeyOf(uri);
   }
 
   /** 将用户目录文件 URI/路径转为 ~/ 相对路径；非用户路径原样返回。 */
   static displayUserPath(path: string): string {
-    if (path.length === 0) {
-      return path;
-    }
-    const lower: string = path.toLowerCase();
-    let prefixLength: number = -1;
-    if (lower === USER_STORAGE_FILE_PREFIX || lower.startsWith(`${USER_STORAGE_FILE_PREFIX}/`)) {
-      prefixLength = USER_STORAGE_FILE_PREFIX.length;
-    } else if (lower === USER_STORAGE_PATH_PREFIX || lower.startsWith(`${USER_STORAGE_PATH_PREFIX}/`)) {
-      prefixLength = USER_STORAGE_PATH_PREFIX.length;
-    }
-    if (prefixLength < 0) {
-      return path;
-    }
-    let relative: string = path.substring(prefixLength);
-    while (relative.startsWith('/')) {
-      relative = relative.substring(1);
-    }
-    return relative.length > 0 ? `~/${relative}` : '~/';
+    return displayUserPathPure(path);
   }
 
   /** 目录展示路径补结尾 /；空路径和已有结尾斜杠保持不变。 */
   static ensureTrailingSlash(path: string): string {
-    return path.length === 0 || path.endsWith('/') ? path : `${path}/`;
+    return ensureTrailingSlashPure(path);
   }
 
   /** 设置页副标题：解码后的展示路径；用户目录路径显示为 ~/ 相对路径。 */
@@ -435,31 +419,7 @@ export class MusicFolderService {
 
   /** 取 URI 最后一段作为文件夹显示名。 */
   static folderName(uri: string): string {
-    let clean: string = uri;
-    const query: number = clean.indexOf('?');
-    if (query >= 0) {
-      clean = clean.substring(0, query);
-    }
-    if (clean.endsWith('/')) {
-      clean = clean.substring(0, clean.length - 1);
-    }
-    const slash: number = clean.lastIndexOf('/');
-    let name: string = slash >= 0 ? clean.substring(slash + 1) : clean;
-    try {
-      name = decodeURIComponent(name);
-    } catch (err) {
-      // URI 编码异常时保留原值
-    }
-    return name.length > 0 ? name : ROOT_FOLDER_NAME;
-  }
-
-  private static isAudio(lowerPath: string): boolean {
-    for (let i = 0; i < AUDIO_SUFFIX.length; i++) {
-      if (lowerPath.endsWith(AUDIO_SUFFIX[i])) {
-        return true;
-      }
-    }
-    return false;
+    return folderNamePure(uri);
   }
 
   /** 将文件夹 URI 解析为文件系统路径；解析失败返回空串。 */
@@ -496,27 +456,4 @@ export class MusicFolderService {
     }
   }
 
-  private static normalizeRelative(path: string): string {
-    let result: string = path;
-    while (result.startsWith('/')) {
-      result = result.substring(1);
-    }
-    return result;
-  }
-
-  private static joinUri(base: string, relative: string): string {
-    let rel: string = MusicFolderService.normalizeRelative(relative);
-    if (base.endsWith('/')) {
-      return `${base}${rel}`;
-    }
-    return `${base}/${rel}`;
-  }
-
-  private static stripExtension(path: string): string {
-    const dot: number = path.lastIndexOf('.');
-    if (dot <= 0) {
-      return path;
-    }
-    return path.substring(0, dot);
-  }
 }

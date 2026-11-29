@@ -87,10 +87,6 @@ export class CloudCoverRestoreQueue {
     return this.paused;
   }
 
-  pendingCount(): number {
-    return this.pending.length + this.retry.length;
-  }
-
   /** 退出登录/关闭云同步时清空，避免继续恢复旧账号封面。 */
   clear(): void {
     if (this.timer >= 0) {

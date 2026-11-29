@@ -9,6 +9,7 @@ import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { CacheService } from '../../service/CacheService';
+import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
 import { cloudSyncService } from '../../service/CloudSyncService';
 
 const PLAYLIST_MEMBER_SEPARATOR: string = '\u001F';
@@ -50,6 +51,11 @@ export class PlaylistController {
 
   loadPlaylistMemberships(): void {
     const loaded: PlaylistMemberRow[] = this.cache.loadPlaylistMemberships();
+    const status: LibraryLoadStatus = this.cache.getLoadStatus();
+    if (status.membershipsFailed) {
+      Logger.warn('Cache', 'playlist memberships load failed; keep current state');
+      return;
+    }
     this.playlistMembers.clear();
     for (const row of loaded) {
       this.playlistMembers.set(row.id, row);
