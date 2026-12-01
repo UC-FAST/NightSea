@@ -5,6 +5,7 @@ import { LAYOUT_RESTORE_DELAY_MS } from '../common/Timing';
 
 /** 保留一个正常的下拉刷新阈值，避免零高度提示导致轻拉即刷新。 */
 const REFRESH_TRIGGER_OFFSET: number = 64;
+const PADDING_OFFSET_COMMIT_MS: number = 16;
 
 /** 统一网格容器：下拉刷新、内边距、底部留白与滚动索引。 */
 @ComponentV2
@@ -14,6 +15,7 @@ export struct GridSurface {
   @Param paddingLeft: number = Theme.PAGE_PADDING;
   @Param paddingRight: number = Theme.PAGE_PADDING;
   @Param paddingTop: number = 0;
+  @Param paddingAnimationMs: number = 0;
   @Param columnsTemplate: string = '1fr';
   @Param columnsGap: number = 12;
   @Param rowsGap: number = 0;
@@ -36,22 +38,73 @@ export struct GridSurface {
   @Event onScrollStop: () => void = () => {
   };
   @BuilderParam content: () => void = this.EmptyContent;
+  @Local private paddingLeftValue: number = Theme.PAGE_PADDING;
+  @Local private paddingRightValue: number = Theme.PAGE_PADDING;
+  @Local private offsetX: number = 0;
   private restored: boolean = false;
   /** 冷启动首次布局：把 contentStartOffset 的顶部间距真正滚出来。 */
   private initialStartApplied: boolean = false;
   /** 布局切换后待应用的目标索引；由下一次 onScrollIndex 或兜底定时器消费。 */
   private pendingLayoutRestore: number = -1;
   private layoutRestoreTimer: number = -1;
+  private offsetTimer: number = -1;
 
   @Builder
   EmptyContent() {
   }
 
+  aboutToAppear(): void {
+    this.paddingLeftValue = this.paddingLeft;
+    this.paddingRightValue = this.paddingRight;
+    this.offsetX = 0;
+  }
+
   aboutToDisappear(): void {
+    this.clearOffsetTimer();
     if (this.layoutRestoreTimer >= 0) {
       clearTimeout(this.layoutRestoreTimer);
       this.layoutRestoreTimer = -1;
     }
+  }
+
+  private clearOffsetTimer(): void {
+    if (this.offsetTimer >= 0) {
+      clearTimeout(this.offsetTimer);
+      this.offsetTimer = -1;
+    }
+  }
+
+  @Monitor('paddingLeft')
+  onPaddingLeftChanged(): void {
+    if (this.paddingAnimationMs <= 0) {
+      this.paddingLeftValue = this.paddingLeft;
+      this.paddingRightValue = this.paddingRight;
+      this.offsetX = 0;
+      this.clearOffsetTimer();
+      return;
+    }
+    const delta: number = this.paddingLeft - this.paddingLeftValue;
+    this.paddingLeftValue = this.paddingLeft;
+    this.paddingRightValue = this.paddingRight;
+    if (Math.abs(delta) < 0.5) {
+      return;
+    }
+    this.offsetX = -delta;
+    this.clearOffsetTimer();
+    this.offsetTimer = setTimeout(() => {
+      this.offsetTimer = -1;
+      this.getUIContext().animateTo({
+        duration: this.paddingAnimationMs,
+        curve: Theme.EASE
+      }, () => {
+        this.offsetX = 0;
+      });
+    }, PADDING_OFFSET_COMMIT_MS);
+  }
+
+  @Monitor('paddingRight')
+  onPaddingRightChanged(): void {
+    this.paddingRightValue = this.paddingRight;
   }
 
   /** 布局切换后记录目标索引；等 Grid 完成新列布局后再定位，避免按旧布局计算。 */
@@ -80,7 +133,7 @@ export struct GridSurface {
     this.pendingLayoutRestore = -1;
     try {
       this.scroller.scrollToIndex(target, false, ScrollAlign.START);
-    } catch (err) {
+    } catch (err) { // silent-ok: 列表尚未布局时滚动定位失败可忽略
     }
   }
 
@@ -92,7 +145,7 @@ export struct GridSurface {
     setTimeout(() => {
       try {
         this.scroller.scrollEdge(Edge.Top);
-      } catch (err) {
+      } catch (err) { // silent-ok: 首帧滚到顶部失败时保持默认位置
       }
     }, 0);
   }
@@ -115,7 +168,8 @@ export struct GridSurface {
       .cachedCount(this.cachedCount)
       .width('100%')
       .height('100%')
-      .padding({ left: this.paddingLeft, right: this.paddingRight, top: this.paddingTop })
+      .padding({ left: this.paddingLeftValue, right: this.paddingRightValue, top: this.paddingTop })
+      .translate({ x: this.offsetX })
       .contentStartOffset(this.contentStartOffset)
       .contentEndOffset(this.contentEndOffset)
       .scrollBar(BarState.Off)
@@ -133,7 +187,7 @@ export struct GridSurface {
             setTimeout(() => {
               try {
                 this.scroller.scrollToIndex(target, false, ScrollAlign.START);
-              } catch (err) {
+              } catch (err) { // silent-ok: 恢复位置失败时停在当前可见区域
               }
             }, 0);
             return;

@@ -3,6 +3,7 @@ import { relationalStore } from '@kit.ArkData';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { noteFailure } from '../../common/SafeTask';
 import { closeResultSet } from '../RdbUtils';
 import { cloudFileSyncService } from '../CloudFileSyncService';
 import { CLOUD_AUDIO_PATH_PREFIX } from '../../common/CloudConstants';
@@ -145,7 +146,8 @@ export class CloudDeleteStore {
       Logger.info('CloudSync', `songfiles rows deleted: ${songKeys.length}, files deleted: ${fileDeleted}`);
       this.syncNowFn(context, TABLE_SONG_FILES);
       if (fileDeleted > 0) {
-        cloudFileSyncService.start().catch(() => {
+        cloudFileSyncService.start().catch((err: BusinessError) => {
+          noteFailure('CloudDeleteStore', 'startCloudFileSync', err);
         });
       }
     } catch (error) {

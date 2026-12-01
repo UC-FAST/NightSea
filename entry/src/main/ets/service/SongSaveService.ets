@@ -109,7 +109,7 @@ export class SongSaveService {
     for (let i = 0; i < uris.length; i++) {
       try {
         fileIo.unlinkSync(uris[i]);
-      } catch (err) {
+      } catch (err) { // silent-ok: 失败清理时尽力删除预创建文件，删不掉可忽略
       }
     }
   }
@@ -120,7 +120,7 @@ export class SongSaveService {
     }
     try {
       fileIo.closeSync(file);
-    } catch (err) {
+    } catch (err) { // silent-ok: 关闭文件句柄失败不覆盖原始保存结果
     }
   }
 

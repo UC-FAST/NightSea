@@ -73,7 +73,7 @@ export struct QueueSheet {
       this.initialScrollTimer = -1;
       try {
         this.listScroller.scrollToIndex(index, false, ScrollAlign.CENTER);
-      } catch (err) {
+      } catch (err) { // silent-ok: 首帧定位失败时保持列表默认位置
       }
     }, SHEET_INITIAL_SCROLL_DELAY_MS);
   }

@@ -30,6 +30,8 @@ function buildHost(state: DetailState): IndexDetailHost {
     getSelectedGroupKey: (mode: number): string => mode === LibraryView.ARTISTS ? 'tara' : '',
     getDetailSortMode: (mode: number): number => -1,
     getDetailSortAscending: (mode: number): boolean => true,
+    getLibrarySortMode: (): SongSortMode => SongSortMode.ADDED_AT,
+    getLibrarySortAscending: (): boolean => false,
     getPlaylistVersion: (): number => 1,
     getLibraryVersion: (): number => 1,
     getBlockedIds: (): string[] => [],

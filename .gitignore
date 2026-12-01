@@ -1,19 +1,44 @@
-/node_modules
-/oh_modules
-/local.properties
-/.idea
+# Dependencies
+**/node_modules
+**/oh_modules
+
+# Build outputs and generated files
 **/build
-/.hvigor
-.cxx
+**/.hvigor
+**/.cxx
+**/.test
+**/.preview
+**/.previewConfig
+
+# IDE and local configuration
+/.idea
+/.vscode
+**/local.properties
 /.clangd
 /.clang-format
 /.clang-tidy
-**/.test
+
+# Tooling caches and local artifacts
 /.appanalyzer
-/cer
 /.cache
 /.deveco
 /.refactor-baseline
+/cer
 /post3
 /post4
 /symbols-preview
+
+# Signing files and packaged artifacts
+*.p12
+*.p7b
+*.cer
+*.csr
+*.hap
+*.hsp
+*.app
+*.har
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db

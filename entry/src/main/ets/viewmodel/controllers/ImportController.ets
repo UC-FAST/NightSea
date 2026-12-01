@@ -5,6 +5,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { withTimeout } from '../../common/AsyncTimeout';
 import { addToSizeBucket as addSongToSizeBucket, findMissingByHash as findSongMissingByHash } from '../../common/ImportDedupe';
 import { Logger } from '../../common/Logger';
+import { noteFailure } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import {
@@ -102,7 +103,7 @@ export class ImportController {
       const documentPicker = new picker.DocumentViewPicker(context);
       const options = new picker.DocumentSelectOptions();
       options.maxSelectNumber = IMPORT_MAX_FILES;
-      options.fileSuffixFilters = ['音频文件|.mp3,.flac,.wav,.m4a,.aac,.ogg,.opus'];
+      options.fileSuffixFilters = [`${I18n.t('audio_file_filter')}|.mp3,.flac,.wav,.m4a,.aac,.ogg,.opus`];
       const uris: string[] = await documentPicker.select(options);
       if (uris.length === 0) {
         return;
@@ -463,7 +464,8 @@ export class ImportController {
           }
         }
         this.notifyImport(I18n.plural('imported_song_count', added.length));
-        this.host.uploadSongCoversAfterCoverFetch(added).catch(() => {
+        this.host.uploadSongCoversAfterCoverFetch(added).catch((err: BusinessError) => {
+          noteFailure('Import', 'uploadSongCoversAfterCoverFetch', err);
         });
         this.host.autoUploadImportedSongs(added);
       } else {

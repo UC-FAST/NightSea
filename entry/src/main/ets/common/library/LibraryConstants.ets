@@ -54,8 +54,10 @@ export const LOCATE_POS_KEY_X: string = 'locateButtonX';
 export const LOCATE_POS_KEY_Y: string = 'locateButtonY';
 export const LOCATE_POS_SIDE_KEY: string = 'locateButtonSide';
 export const MANAGE_TITLE_SIZE: number = 24;
-/** 字母索引条占用宽度（索引条宽度 + 右侧边距），列表内容与索引条之间不留空隙。 */
+/** 字母索引条基础占用宽度（索引条 24 + 贴边 4）；歌曲行模式另加 SONG_ROW_INDEX_GAP。 */
 export const INDEX_BAR_RESERVED_WIDTH: number = 28;
+/** 歌曲列表行模式下，列表内容与字母索引条之间的额外间距（vp）。 */
+export const SONG_ROW_INDEX_GAP: number = 13;
 /** 搜索按钮/取消按钮的横向间距。 */
 export const SEARCH_ROW_GAP: number = 8;
 export const SEARCH_CANCEL_LEADING_PADDING: number = 8;
@@ -96,6 +98,11 @@ export const ALPHABET_BAR_WIDTH: number = 24;
 export const ALPHABET_BAR_RADIUS: number = 16;
 export const ALPHABET_BAR_TOP: number = 12;
 export const ALPHABET_BAR_RIGHT: number = 4;
+export const ALPHABET_BAR_LEFT: number = 4;
+/** 索引条从一侧滑出/滑入的时长（每段）。 */
+export const INDEX_SLIDE_MS: number = 250;
+export const INDEX_SLIDE_SETTLE_MS: number = 16;
+export const INDEX_SLIDE_GAP: number = 8;
 export const CHEVRON_ICON_SIZE: number = 18;
 export const SEARCH_ICON_SIZE: number = 17;
 export const SEARCH_CLEAR_ICON_SIZE: number = 12;

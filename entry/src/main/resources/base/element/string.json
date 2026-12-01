@@ -1158,10 +1158,14 @@
                        "name":  "sync_no_changes",
                        "value":  "没有需要同步的更改"
                    },
-                   {
-                       "name":  "lyrics_file_filter",
-                       "value":  "歌词文件 (.lrc)"
-                   },
+                    {
+                        "name":  "lyrics_file_filter",
+                        "value":  "歌词文件 (.lrc)"
+                    },
+                    {
+                        "name":  "audio_file_filter",
+                        "value":  "音频文件"
+                    },
                    {
                        "name":  "choose_lrc",
                        "value":  "请选择 .lrc 歌词文件"
@@ -1211,8 +1215,12 @@
                         "value":  "音量自动增益控制"
                     },
                     {
-                        "name":  "blocked_section",
-                        "value":  "屏蔽"
+                        "name":  "interaction_section",
+                        "value":  "交互"
+                    },
+                    {
+                        "name":  "grip_smart_title",
+                        "value":  "智感握姿"
                     },
                    {
                        "name":  "blocked_songs",
@@ -1303,16 +1311,12 @@
                        "name":  "collapse",
                        "value":  "收起"
                    },
-                   {
-                       "name":  "close",
-                       "value":  "关闭"
-                   },
-                   {
-                       "name":  "account_section",
-                       "value":  "账号"
-                   },
-                   {
-                       "name":  "account_login",
+                    {
+                        "name":  "close",
+                        "value":  "关闭"
+                    },
+                    {
+                        "name":  "account_login",
                        "value":  "登录华为账号"
                    },
                    

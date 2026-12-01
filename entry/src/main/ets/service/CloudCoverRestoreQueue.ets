@@ -1,4 +1,5 @@
 import { Logger } from '../common/Logger';
+import { settleBackground } from '../common/SafeTask';
 
 /** 一张待恢复的云端封面。 */
 export class CloudCoverRestoreItem {
@@ -114,8 +115,7 @@ export class CloudCoverRestoreQueue {
     }
     this.timer = setTimeout(() => {
       this.timer = -1;
-      this.pump().catch(() => {
-      });
+      settleBackground('CloudCoverRestoreQueue', 'pump', this.pump());
     }, delayMs);
   }
 

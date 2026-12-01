@@ -1,5 +1,7 @@
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { SongKey } from '../common/SongKey';
+import { noteFailure } from '../common/SafeTask';
 import { SongRemovalOptions } from '../common/SongRemovalOptions';
 import { Song } from '../model/Song';
 import { SongFileRow } from '../model/SongFileRow';
@@ -48,7 +50,8 @@ export async function cleanupCloudRemovedSongs(cache: CacheService,
       }
     }
     if (deleted) {
-      cloudFileSyncService.start().catch(() => {
+      cloudFileSyncService.start().catch((err: BusinessError) => {
+        noteFailure('SongCleanup', 'startCloudFileSync', err);
       });
     }
   }

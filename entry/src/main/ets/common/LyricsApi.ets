@@ -8,6 +8,8 @@
  *
  * 只上传「歌名 + 歌手」用于检索，不上传音频或任何用户信息。
  * 若该接口后续不可用，只需替换本文件与 LyricsService 的解析逻辑。
+ *
+ * 解析失败一律返回空值；调用方通过 onParseError 区分「无匹配」与「接口返回结构变化」。
  */
 import { MS_PER_SECOND } from './Constants';
 import { containsText, isUnknownArtist, normalizeAlbumName, normalizeText } from './LyricsQuery';
@@ -72,7 +74,10 @@ class DetailRoot {
   songs?: DetailSong[];
 }
 
-/** 歌词源对高频请求返回 HTTP 200 + {"code":405,"msg":"操作频繁"}，需与「无匹配」区分。 */
+/**
+ * 歌词源对高频请求返回 HTTP 200 + {"code":405,"msg":"操作频繁"}，需与「无匹配」区分。
+ * 两个字符串是接口协议关键字，属于数据判定，不做 i18n。
+ */
 export function isApiRejected(json: string): boolean {
   return json.includes('"code":405') || json.includes('操作频繁');
 }
@@ -88,7 +93,8 @@ export function buildLyricUrl(id: string): string {
 }
 
 /** 从搜索结果中挑最匹配的一首，返回歌曲 id；找不到返回空串。 */
-export function parseSongId(json: string, title: string, artist: string, durationSec: number): string {
+export function parseSongId(json: string, title: string, artist: string, durationSec: number,
+  onParseError?: (detail: string) => void): string {
   try {
     const root: SearchRoot = JSON.parse(json) as SearchRoot;
     let songs: SearchSong[] = [];
@@ -135,6 +141,9 @@ export function parseSongId(json: string, title: string, artist: string, duratio
     }
     return bestScore >= MATCH_MIN_SCORE ? bestId : '';
   } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
     return '';
   }
 }
@@ -143,7 +152,8 @@ export function parseSongId(json: string, title: string, artist: string, duratio
  * 封面兜底：按专辑名在搜索结果里找同一张专辑，返回其中一首的 id。
  * 只认专辑名归一化后的包含关系，宁可放弃也不乱配。
  */
-export function parseAlbumSongId(json: string, album: string, artist: string = ''): string {
+export function parseAlbumSongId(json: string, album: string, artist: string = '',
+  onParseError?: (detail: string) => void): string {
   const target: string = normalizeAlbumName(album);
   if (target.length < 4) {
     return '';
@@ -183,12 +193,15 @@ export function parseAlbumSongId(json: string, album: string, artist: string = '
     }
     return '';
   } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
     return '';
   }
 }
 
 /** 解析歌词接口返回，取出带时间轴的 LRC 文本。 */
-export function parseLyricText(json: string): string {
+export function parseLyricText(json: string, onParseError?: (detail: string) => void): string {
   try {
     const root: LyricRoot = JSON.parse(json) as LyricRoot;
     if (root.nolyric === true || root.uncollected === true) {
@@ -200,6 +213,9 @@ export function parseLyricText(json: string): string {
     const text: string = root.lrc.lyric;
     return text.trim().length > 0 ? text : '';
   } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
     return '';
   }
 }
@@ -210,7 +226,7 @@ export function buildSongDetailUrl(id: string): string {
 }
 
 /** 从歌曲详情返回中取出专辑封面地址；没有封面返回空串。 */
-export function parseSongCoverUrl(json: string): string {
+export function parseSongCoverUrl(json: string, onParseError?: (detail: string) => void): string {
   try {
     const root: DetailRoot = JSON.parse(json) as DetailRoot;
     if (root.songs === undefined || root.songs.length === 0) {
@@ -222,6 +238,9 @@ export function parseSongCoverUrl(json: string): string {
     }
     return album.picUrl.trim();
   } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
     return '';
   }
 }

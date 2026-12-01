@@ -1,7 +1,9 @@
 import { AppUiState, appUiState } from '../viewmodel/AppUiState';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { showAppToast } from '../common/Toast';
+import { noteFailure } from '../common/SafeTask';
 import {
   DETAIL_SCROLL_DELAY_MS,
   LIST_LAYOUT_SETTLE_MS,
@@ -23,6 +25,7 @@ import { CoverFrame } from '../model/CoverFrame';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { PinyinHelper } from '../common/PinyinHelper';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
+import { gripState } from '../viewmodel/GripState';
 import { CacheService } from '../service/CacheService';
 import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
 import { LAYOUT_EPSILON, PLAY_ALL_BLOCK_HEIGHT } from '../common/LayoutConstants';
@@ -342,6 +345,8 @@ struct Index {
       getSelectedGroupKey: (mode: number): string => this.state.selectedGroupKeys[mode],
       getDetailSortMode: (mode: number): number => this.state.detailSortModes[mode],
       getDetailSortAscending: (mode: number): boolean => this.state.detailSortAscending[mode],
+      getLibrarySortMode: (): SongSortMode => this.vm.sortMode,
+      getLibrarySortAscending: (): boolean => this.vm.sortAscending,
       getAppliedSearchText: (): string => this.state.appliedSearchText,
       getPlaylists: (): Playlist[] => this.vm.playlists,
       getPlaylistSongs: (playlistId: string): Song[] => this.vm.playlistSongs(playlistId),
@@ -811,13 +816,15 @@ struct Index {
       contentWidthVp: (): number => this.layoutWidthVp(),
       isWide: (): boolean => this.isWide,
       manageMode: (): boolean => this.selection.manageMode,
-      hasIndexLetters: (mode: number): boolean => this.indexLetters(mode).length > 0
+      hasIndexLetters: (mode: number): boolean => this.indexLetters(mode).length > 0,
+      detailPaddingRight: (): number => this.detailPaddingRight(this.state.viewMode)
     });
     this.applyThemeMode();
     this.vm.setUIContext(this.getUIContext());
     const host: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.vm.init(host);
-    CacheService.getInstance().loadDefaultArtwork().catch(() => {
+    CacheService.getInstance().loadDefaultArtwork().catch((err: BusinessError) => {
+      noteFailure('Index', 'loadDefaultArtwork', err);
     });
     // 卡片冷启动可能在无 UI 时先完成 init，这里把音频回调重新绑定到 @Local 代理。
     this.vm.attachUI(this.getUIContext());
@@ -1349,6 +1356,12 @@ struct Index {
     return this.detailPresenter.detailIndexLetters(mode);
   }
 
+  /** 二级页索引侧基础预留：索引可见时为索引槽宽度，否则为页面留白。 */
+  private detailPaddingRight(mode: number): number {
+    return this.detailIndexLetters(mode).length > 0 && !this.selection.manageMode
+      ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
+  }
+
   /** 二级页点击字母：使用首字母下标缓存，避免每次拖动都扫描全列表。*/
   private jumpToDetailLetterNow(mode: number, letter: string): void {
     const target: number = this.detailPresenter.detailLetterFirstIndex(mode, letter);
@@ -1357,7 +1370,7 @@ struct Index {
     }
     try {
       this.detailScrollers[mode].scrollToIndex(target, false, ScrollAlign.START);
-    } catch (err) {
+    } catch (err) { // silent-ok: 字母定位失败时保持当前滚动位置
     }
   }
 
@@ -1442,7 +1455,7 @@ struct Index {
     }
     try {
       this.pageScrollers[LibraryView.SONGS].scrollToIndex(songIndex, smooth, ScrollAlign.START);
-    } catch (err) {
+    } catch (err) { // silent-ok: 分组定位失败时保持当前滚动位置
     }
   }
 
@@ -1572,7 +1585,7 @@ struct Index {
     }
     try {
       this.pageScrollers[mode].scrollToIndex(itemIndex, smooth, ScrollAlign.START);
-    } catch (err) {
+    } catch (err) { // silent-ok: 条目定位失败时保持当前滚动位置
     }
   }
 
@@ -1597,7 +1610,7 @@ struct Index {
       if (flatIndex >= 0) {
         try {
           this.pageScrollers[mode].scrollToIndex(flatIndex, true, ScrollAlign.CENTER);
-        } catch (err) {
+        } catch (err) { // silent-ok: 定位当前歌曲失败时提示文案已覆盖
         }
         return;
       }
@@ -1683,7 +1696,7 @@ struct Index {
   private scrollDetailToSong(mode: number, index: number): void {
     try {
       this.detailScrollers[mode].scrollToIndex(index, true, ScrollAlign.CENTER);
-    } catch (err) {
+    } catch (err) { // silent-ok: 二级页定位失败时保持当前滚动位置
     }
   }
 
@@ -1691,7 +1704,7 @@ struct Index {
   private resetDetailScroll(mode: number): void {
     try {
       this.detailScrollers[mode].scrollToIndex(0, false);
-    } catch (err) {
+    } catch (err) { // silent-ok: 二级页重置滚动失败不影响内容展示
     }
   }
 
@@ -2120,7 +2133,7 @@ struct Index {
       try {
         // AUTO：标签已完整可见时不滚动，被屏幕边缘裁切时只移动到刚好完整显示。
         this.viewTabsScroller.scrollToIndex(index, true, ScrollAlign.AUTO);
-      } catch (err) {
+      } catch (err) { // silent-ok: 标签已可见时无需滚动，失败可忽略
       }
     }
   }
@@ -2414,6 +2427,7 @@ struct Index {
           safeTop: this.safeTop,
           windowWidthVp: this.layoutWidthVp(),
           windowHeightVp: this.layoutHeightVp(),
+          holdingSide: gripState.holdingSide,
           onLocate: () => {
             this.locateCurrentSong();
           }
@@ -2822,7 +2836,7 @@ struct Index {
       this.delayedUiTasks.schedule(() => {
         try {
           scroller.scrollEdge(Edge.Top);
-        } catch (err) {
+        } catch (err) { // silent-ok: 进入管理态回顶失败时保持原位置
         }
       }, 0);
     }
@@ -2860,7 +2874,7 @@ struct Index {
       } catch (err) {
         try {
           scroller.scrollToIndex(first, false, ScrollAlign.START);
-        } catch (err2) {
+        } catch (err2) { // silent-ok: 恢复管理前位置失败时放弃回滚
         }
       }
     }, 0);

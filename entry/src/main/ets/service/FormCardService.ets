@@ -386,29 +386,25 @@ export class FormCardService {
       if (packer !== undefined) {
         try {
           await packer.release();
-        } catch (err) {
-          // 忽略释放失败
+        } catch (err) { // silent-ok: 释放图片打包器失败不影响已生成文件
         }
       }
       if (blurred !== undefined) {
         try {
           await blurred.release();
-        } catch (err) {
-          // 忽略释放失败
+        } catch (err) { // silent-ok: 释放模糊位图失败不影响已生成文件
         }
       }
       if (pixelMap !== undefined) {
         try {
           await pixelMap.release();
-        } catch (err) {
-          // 忽略释放失败
+        } catch (err) { // silent-ok: 释放封面位图失败不影响已生成文件
         }
       }
       if (source !== undefined) {
         try {
           await source.release();
-        } catch (err) {
-          // 忽略释放失败
+        } catch (err) { // silent-ok: 释放图像源失败不影响已生成文件
         }
       }
     }
@@ -441,12 +437,10 @@ export class FormCardService {
         }
         try {
           fileIo.unlinkSync(full);
-        } catch (err) {
-          // 文件被占用时下次再清理
+        } catch (err) { // silent-ok: 旧卡片背景被占用时下次再清理
         }
       }
-    } catch (err) {
-      // 目录不可读时忽略
+    } catch (err) { // silent-ok: 卡片目录不可读时跳过清理
     }
   }
 
@@ -456,8 +450,7 @@ export class FormCardService {
     }
     try {
       fileIo.closeSync(file);
-    } catch (err) {
-      // 已关闭时忽略
+    } catch (err) { // silent-ok: 文件已关闭时忽略重复关闭
     }
   }
 
@@ -501,8 +494,7 @@ export class FormCardService {
     } catch (err) {
       try {
         fileIo.unlinkSync(temp);
-      } catch (removeErr) {
-        // 临时文件不存在时忽略
+      } catch (removeErr) { // silent-ok: 临时文件不存在时无需清理
       }
       Logger.warn('Form', `write ${name} failed: ${(err as BusinessError).message}`);
     }

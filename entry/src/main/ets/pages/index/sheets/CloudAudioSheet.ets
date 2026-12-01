@@ -1,7 +1,9 @@
 import { LengthMetrics } from '@kit.ArkUI';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Theme } from '../../../common/Theme';
 import { I18n } from '../../../common/I18n';
 import { showAppToast } from '../../../common/Toast';
+import { noteFailure } from '../../../common/SafeTask';
 import { CLOUD_AUDIO_REFRESH_THROTTLE_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../../common/Timing';
 import { formatBytes } from '../../../model/Song';
 import { CloudAudioEntry } from '../../../model/CloudAudioEntry';
@@ -38,7 +40,8 @@ export struct CloudAudioSheet {
   private refreshing: boolean = false;
 
   aboutToAppear(): void {
-    this.refresh(true).catch(() => {
+    this.refresh(true).catch((err: BusinessError) => {
+      noteFailure('CloudAudioSheet', 'initial refresh', err);
     });
   }
 
@@ -108,7 +111,8 @@ export struct CloudAudioSheet {
       if (this.refreshing || this.loading || this.busy) {
         return;
       }
-      this.refresh(false, true).catch(() => {
+      this.refresh(false, true).catch((err: BusinessError) => {
+        noteFailure('CloudAudioSheet', 'throttled refresh', err);
       });
     }, CLOUD_AUDIO_REFRESH_THROTTLE_MS);
   }
@@ -310,7 +314,8 @@ export struct CloudAudioSheet {
         value: I18n.t('clear'),
         fontColor: Theme.DANGER,
         action: () => {
-          this.performRemoveSelected(ids).catch(() => {
+          this.performRemoveSelected(ids).catch((err: BusinessError) => {
+            noteFailure('CloudAudioSheet', 'remove selected', err);
           });
         }
       }
@@ -420,7 +425,8 @@ export struct CloudAudioSheet {
       .opacity(this.uploadableIds().length > 0 && !this.busy ? 1 : 0.45)
       .accessibilityText(I18n.t('cloud_audio_upload_selected'))
       .onClick(() => {
-        this.uploadSelected().catch(() => {
+        this.uploadSelected().catch((err: BusinessError) => {
+          noteFailure('CloudAudioSheet', 'upload selected', err);
         });
       })
 
@@ -435,7 +441,8 @@ export struct CloudAudioSheet {
       .opacity(this.downloadableIds().length > 0 && !this.busy ? 1 : 0.45)
       .accessibilityText(I18n.t('cloud_audio_download_selected'))
       .onClick(() => {
-        this.downloadSelected().catch(() => {
+        this.downloadSelected().catch((err: BusinessError) => {
+          noteFailure('CloudAudioSheet', 'download selected', err);
         });
       })
 

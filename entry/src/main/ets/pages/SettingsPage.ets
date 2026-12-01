@@ -1,10 +1,13 @@
 import { AppUiState } from '../viewmodel/AppUiState';
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Theme } from '../common/Theme';
+import { noteFailure } from '../common/SafeTask';
 import { Immersive } from '../common/Immersive';
 import { VisualLevel } from '../common/VisualLevel';
 import { formatBytes } from '../model/Song';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
+import { gripState } from '../viewmodel/GripState';
 import { HeaderActionButton } from '../components/HeaderActionButton';
 import { showAppToast } from '../common/Toast';
 import { TOAST_DEFAULT_MS } from '../common/Timing';
@@ -14,7 +17,7 @@ import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMet
 import { SHEET_SIDE_PADDING } from '../common/LayoutConstants';
 import { SettingsCloudController, SettingsCloudHost } from './SettingsCloudController';
 import {
-  AccountSection, BlockedSection, CloudSyncSection, PlaybackSection, StorageSection
+  CloudSyncSection, GripSection, PlaybackSection, SettingsSectionTitle, StorageSection
 } from './settings/SettingsSections';
 import {
   SettingsBlockSheet, SettingsCloudAudioSheet, SettingsFolderSheet
@@ -74,6 +77,7 @@ export struct SettingsPage {
   private cloudController: SettingsCloudController = new SettingsCloudController();
 
   aboutToAppear(): void {
+    gripState.ensureSupport();
     this.cacheSize = this.vm.getCacheSize();
     this.cloudController.bind(this.vm, this.buildCloudHost());
     this.cloudController.initialize();
@@ -126,7 +130,8 @@ export struct SettingsPage {
   }
 
   private onCloudAudioChanged(): void {
-    this.vm.cloudLibrary.refreshCloudAudioUsage().catch(() => {
+    this.vm.cloudLibrary.refreshCloudAudioUsage().catch((err: BusinessError) => {
+      noteFailure('SettingsPage', 'refreshCloudAudioUsage', err);
     });
   }
 
@@ -202,7 +207,8 @@ export struct SettingsPage {
       this.confirmLogout();
       return;
     }
-    this.cloudController.login().catch(() => {
+    this.cloudController.login().catch((err: BusinessError) => {
+      noteFailure('SettingsPage', 'login', err);
     });
   }
 
@@ -220,7 +226,8 @@ export struct SettingsPage {
         value: I18n.t('account_logout'),
         fontColor: Theme.DANGER,
         action: () => {
-          this.cloudController.logout().catch(() => {
+          this.cloudController.logout().catch((err: BusinessError) => {
+            noteFailure('SettingsPage', 'logout', err);
           });
         }
       }
@@ -245,7 +252,8 @@ export struct SettingsPage {
         value: I18n.t('cloud_sync_force_action'),
         fontColor: Theme.DANGER,
         action: () => {
-          this.cloudController.forceUpload().catch(() => {
+          this.cloudController.forceUpload().catch((err: BusinessError) => {
+            noteFailure('SettingsPage', 'forceUpload', err);
           });
         }
       }
@@ -380,37 +388,47 @@ export struct SettingsPage {
   }
 
   @Builder
-  SettingsSingleColumn() {
+  CloudSection() {
     Column() {
-      AccountSection({
-        title: this.accountTitle(),
+      SettingsSectionTitle({ title: $r('app.string.cloud_sync_section') })
+
+      CloudSyncSection({
+        vm: this.vm,
+        appState: this.appState,
+        controller: this.cloudController,
+        syncToggleBusy: this.syncToggleBusy,
+        accountTitle: this.accountTitle(),
         avatarUri: this.account.avatarUri,
-        busy: this.accountBusy,
-        onTap: () => {
+        accountBusy: this.accountBusy,
+        loggedIn: this.account.isLoggedIn(),
+        onAccountTap: () => {
           this.onAccountTap();
+        },
+        onForceUpload: () => {
+          this.confirmForceUploadLocalData();
+        },
+        onOpenCloudAudio: () => {
+          this.showCloudAudioSheet = true;
         }
       })
-      if (this.account.isLoggedIn()) {
-        CloudSyncSection({
-          vm: this.vm,
-          appState: this.appState,
-          controller: this.cloudController,
-          syncToggleBusy: this.syncToggleBusy,
-          onForceUpload: () => {
-            this.confirmForceUploadLocalData();
-          },
-          onOpenCloudAudio: () => {
-            this.showCloudAudioSheet = true;
-          }
-        })
-      }
-      PlaybackSection({ vm: this.vm })
-      BlockedSection({
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  SettingsSingleColumn() {
+    Column() {
+      this.CloudSection()
+      PlaybackSection({
         vm: this.vm,
-        onOpen: () => {
+        onOpenBlocked: () => {
           this.showBlockSheet = true;
         }
       })
+      if (gripState.supported) {
+        GripSection()
+      }
       StorageSection({
         vm: this.vm,
         cacheSize: this.cacheSize,
@@ -432,41 +450,22 @@ export struct SettingsPage {
   SettingsTwoColumn() {
     Row({ space: SETTINGS_COLUMN_GAP }) {
       Column() {
-        AccountSection({
-          title: this.accountTitle(),
-          avatarUri: this.account.avatarUri,
-          busy: this.accountBusy,
-          onTap: () => {
-            this.onAccountTap();
-          }
-        })
-        if (this.account.isLoggedIn()) {
-          CloudSyncSection({
-            vm: this.vm,
-            appState: this.appState,
-            controller: this.cloudController,
-            syncToggleBusy: this.syncToggleBusy,
-            onForceUpload: () => {
-              this.confirmForceUploadLocalData();
-            },
-            onOpenCloudAudio: () => {
-              this.showCloudAudioSheet = true;
-            }
-          })
-        }
+        this.CloudSection()
         Row().height(SETTINGS_HEADER_HEIGHT)
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
       Column() {
-        PlaybackSection({ vm: this.vm })
-        BlockedSection({
+        PlaybackSection({
           vm: this.vm,
-          onOpen: () => {
+          onOpenBlocked: () => {
             this.showBlockSheet = true;
           }
         })
+        if (gripState.supported) {
+          GripSection()
+        }
         StorageSection({
           vm: this.vm,
           cacheSize: this.cacheSize,

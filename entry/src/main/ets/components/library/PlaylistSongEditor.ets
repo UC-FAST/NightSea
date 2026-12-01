@@ -4,15 +4,16 @@ import { Theme } from '../../common/Theme';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
 import { Song, SongSortMode } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
+import { GripState, gripState } from '../../viewmodel/GripState';
 import { PlaylistPickerController } from '../../viewmodel/controllers/PlaylistPickerController';
 import { filterSongs, groupSongs } from '../../common/library/LibraryData';
 import { LibraryView } from '../../common/library/LibraryTypes';
 import { ListSurface } from '../ListSurface';
 import { SongRow } from '../SongRow';
 import { EmptyStateView } from '../EmptyStateView';
-import { AlphabetIndexBar } from './AlphabetIndexBar';
+import { AlphabetIndexHost } from './AlphabetIndexHost';
 import {
-  HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, PICKER_CONTENT_END_OFFSET,
+  HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, INDEX_SLIDE_MS, PICKER_CONTENT_END_OFFSET,
   SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE
 } from '../../common/library/LibraryConstants';
 import { EMPTY_STATE_TOP_PADDING, SHEET_SECTION_GAP } from '../../common/LayoutConstants';
@@ -43,6 +44,19 @@ export struct PlaylistSongEditor {
   private groupRowIndex: Map<string, number> = new Map<string, number>();
   /** 每一行对应的当前分组字母：歌曲行继承最近的分组标题。 */
   private rowLetters: string[] = [];
+  @Local private grip: GripState = gripState;
+  @Local private indexDisplayOnLeft: boolean = gripState.isLeft();
+
+  @Monitor('grip.holdingSide')
+  onGripSideChanged(): void {
+    if (!this.indexBarVisible()) {
+      this.indexDisplayOnLeft = this.grip.isLeft();
+    }
+  }
+
+  private indexBarVisible(): boolean {
+    return this.letters.length > 0 && this.picker.pickerSearch.trim().length === 0;
+  }
 
   aboutToAppear(): void {
     this.rebuildRows();
@@ -175,7 +189,7 @@ export struct PlaylistSongEditor {
   private scrollToRow(index: number): void {
     try {
       this.listScroller.scrollToIndex(index, false, ScrollAlign.START);
-    } catch (err) {
+    } catch (err) { // silent-ok: 字母跳转时列表尚未布局可忽略
     }
   }
 
@@ -224,12 +238,16 @@ export struct PlaylistSongEditor {
       .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
       .margin({ top: SHEET_SECTION_GAP })
 
-      Stack({ alignContent: Alignment.TopEnd }) {
+      Stack({ alignContent: this.indexDisplayOnLeft ? Alignment.TopStart : Alignment.TopEnd }) {
         ListSurface({
           scroller: this.listScroller,
           pullToRefresh: false,
           contentEndOffset: PICKER_CONTENT_END_OFFSET,
-          paddingRight: this.letters.length > 0 ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING,
+          paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
+          paddingLeft: this.letters.length > 0 && this.indexDisplayOnLeft
+            ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING,
+          paddingRight: this.letters.length > 0 && !this.indexDisplayOnLeft
+            ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING,
           refreshing: this.refreshing,
           onScrollIndex: (start: number) => {
             if (this.indexTouching) {
@@ -292,8 +310,10 @@ export struct PlaylistSongEditor {
           }
         }
 
-        if (this.letters.length > 0 && this.picker.pickerSearch.trim().length === 0) {
-          AlphabetIndexBar({
+        if (this.indexBarVisible()) {
+          AlphabetIndexHost({
+            targetOnLeft: this.grip.isLeft(),
+            contextKey: 'picker',
             letters: this.letters,
             selectedLetter: this.picker.pickerActiveLetter,
             onSelect: (letter: string) => {
@@ -306,6 +326,9 @@ export struct PlaylistSongEditor {
                 this.indexTouching = false;
               }
               this.onIndexTouch(event);
+            },
+            onDisplaySideChange: (onLeft: boolean) => {
+              this.indexDisplayOnLeft = onLeft;
             }
           })
         }

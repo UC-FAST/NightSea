@@ -5,7 +5,7 @@ import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { isCompletePngFile } from '../../common/CoverPng';
 import { isUnknownAlbum } from '../../common/LyricsQuery';
-import { ROOT_FOLDER_NAME } from '../../common/Constants';
+import { GENERIC_FOLDER_ALIASES, ROOT_FOLDER_NAME } from '../../common/Constants';
 import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { AudioService } from '../../service/AudioService';
@@ -313,8 +313,7 @@ export class CoverController {
 
   private isGenericCollection(name: string): boolean {
     const key: string = name.trim().toLowerCase();
-    return key === 'music' || key === ROOT_FOLDER_NAME || key === 'download' || key === 'downloads' ||
-      key === 'misc' || key === 'other' || key === '其他' || key === '其它' || key === 'unknown';
+    return key === 'music' || key === ROOT_FOLDER_NAME || GENERIC_FOLDER_ALIASES.indexOf(key) >= 0;
   }
 
   async ensureCover(song: Song, respectMissed: boolean = false): Promise<boolean> {

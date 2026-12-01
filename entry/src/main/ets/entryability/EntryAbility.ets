@@ -387,7 +387,7 @@ export default class EntryAbility extends UIAbility {
     if (listener !== undefined) {
       try {
         display.off('foldStatusChange', listener);
-      } catch (err) {
+      } catch (err) { // silent-ok: Ability 销毁阶段取消监听失败无需处理
       }
       this.foldStatusListener = undefined;
     }

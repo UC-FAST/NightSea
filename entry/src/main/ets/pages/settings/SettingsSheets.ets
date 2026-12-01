@@ -1,5 +1,7 @@
+import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
+import { noteFailure } from '../../common/SafeTask';
 import { Icon } from '../../common/Icons';
 import { showAppToast } from '../../common/Toast';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
@@ -267,7 +269,8 @@ export struct SettingsFolderSheet {
   private removeFolder(uri: string, name: string, deleteSongs: boolean): void {
     this.vm.musicFolders.removeMusicFolder(uri, deleteSongs).then(() => {
       showAppToast(this.getUIContext(), I18n.t('folder_removed', name), TOAST_DEFAULT_MS);
-    }).catch(() => {
+    }).catch((err: BusinessError) => {
+      noteFailure('SettingsSheets', 'removeMusicFolder', err);
     });
   }
 

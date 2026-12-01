@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import { noteFailure } from '../common/SafeTask';
 import { delay } from '../common/Delay';
 import {
   CLOUD_SYNC_RETRY_DELAYS_MS,
@@ -156,8 +157,10 @@ export class CloudSyncService {
     () => this.hasCoverTable(),
     () => this.hasPlaylistMemberTable(),
     (context: common.UIAbilityContext, table: string) => {
-      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table]).catch(() => {
-      });
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
+        .catch((err: BusinessError) => {
+          noteFailure('CloudSync', 'syncNow from delete store', err);
+        });
     },
     (context: common.UIAbilityContext, table: string) => this.scheduleSync(context, table));
   private uploadStore: CloudUploadStore = new CloudUploadStore(
@@ -193,8 +196,10 @@ export class CloudSyncService {
       rows: PlaylistMemberRow[]): Promise<boolean> =>
       this.memberCoverStore.applyPlaylistMembers(context, rows),
     requestSync: (context: common.UIAbilityContext, table: string): void => {
-      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table]).catch(() => {
-      });
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
+        .catch((err: BusinessError) => {
+          noteFailure('CloudSync', 'uploadQueue requestSync', err);
+        });
     }
   });
   private context: common.UIAbilityContext | undefined = undefined;
@@ -220,7 +225,8 @@ export class CloudSyncService {
     getContext: () => this.context,
     autoPull: (context: common.UIAbilityContext): void => {
       Logger.info('CloudSync', 'auto pull from cloud');
-      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST).catch(() => {
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST).catch((err: BusinessError) => {
+        noteFailure('CloudSync', 'autoPull', err);
       });
     }
   });
@@ -706,7 +712,8 @@ export class CloudSyncService {
       }
     }
     await this.syncNow(context);
-    cloudFileSyncService.start().catch(() => {
+    cloudFileSyncService.start().catch((err: BusinessError) => {
+      noteFailure('CloudSync', 'startCloudFileSync after enable', err);
     });
     return this.phase === CloudSyncPhase.SUCCESS;
   }
@@ -747,7 +754,8 @@ export class CloudSyncService {
     }
     this.configStore.setResumeSyncOnLogin(context, false);
     this.configStore.appendStateAudit(context, 'restore ok');
-    cloudFileSyncService.start().catch(() => {
+    cloudFileSyncService.start().catch((err: BusinessError) => {
+      noteFailure('CloudSync', 'startCloudFileSync after restore', err);
     });
     return true;
   }
@@ -829,7 +837,8 @@ export class CloudSyncService {
         this.publishSyncActive();
         if (this.pendingSync) {
           this.pendingSync = false;
-          this.syncNow(context, mode).catch(() => {
+          this.syncNow(context, mode).catch((err: BusinessError) => {
+            noteFailure('CloudSync', 'pending sync retry', err);
           });
         }
       }
@@ -898,7 +907,8 @@ export class CloudSyncService {
         this.publishSyncActive();
         if (this.pendingSync) {
           this.pendingSync = false;
-          this.syncNow(context).catch(() => {
+          this.syncNow(context).catch((err: BusinessError) => {
+            noteFailure('CloudSync', 'pending songfiles sync retry', err);
           });
         }
       }
@@ -1290,12 +1300,15 @@ export class CloudSyncService {
       this.scheduledTables.clear();
       this.scheduledFullSync = false;
       if (full || tables.length === 0) {
-        this.syncNow(context).catch(() => {
+        this.syncNow(context).catch((err: BusinessError) => {
+          noteFailure('CloudSync', 'scheduled full sync', err);
         });
         return;
       }
-      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST, tables).catch(() => {
-      });
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST, tables)
+        .catch((err: BusinessError) => {
+          noteFailure('CloudSync', 'scheduled table sync', err);
+        });
     }, SYNC_DEBOUNCE_MS);
   }
 

@@ -8,6 +8,8 @@
  *
  * 只上传「歌名 + 歌手」，不上传音频或用户信息。
  * 返回可能是 JSON 或 JSONP，且歌词里含 HTML 实体，解析前统一处理。
+ *
+ * 解析失败一律返回空值；调用方通过 onParseError 区分「无匹配」与「接口返回结构变化」。
  */
 import { containsText, isUnknownArtist, normalizeText, textOf } from './LyricsQuery';
 import { MATCH_ARTIST_SCORE, MATCH_MIN_SCORE, MATCH_TITLE_SCORE, durationScore } from './MatchScoring';
@@ -120,7 +122,8 @@ export function buildQqLyricUrl(songMid: string): string {
 }
 
 /** 从搜索结果中挑最匹配的一首；找不到返回 undefined。 */
-function bestQqSong(json: string, title: string, artist: string, durationSec: number): QqSong | undefined {
+function bestQqSong(json: string, title: string, artist: string, durationSec: number,
+  onParseError?: (detail: string) => void): QqSong | undefined {
   try {
     const root: QqSearchRoot = JSON.parse(unwrapJson(json)) as QqSearchRoot;
     const data: QqSearchData | undefined = root.data;
@@ -162,19 +165,24 @@ function bestQqSong(json: string, title: string, artist: string, durationSec: nu
     }
     return bestScore >= MATCH_MIN_SCORE ? bestSong : undefined;
   } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
     return undefined;
   }
 }
 
 /** 从搜索结果中挑最匹配的一首，返回 songmid；找不到返回空串。 */
-export function parseQqSongMid(json: string, title: string, artist: string, durationSec: number): string {
-  const song: QqSong | undefined = bestQqSong(json, title, artist, durationSec);
+export function parseQqSongMid(json: string, title: string, artist: string, durationSec: number,
+  onParseError?: (detail: string) => void): string {
+  const song: QqSong | undefined = bestQqSong(json, title, artist, durationSec, onParseError);
   return song !== undefined ? songMidOf(song) : '';
 }
 
 /** 从搜索结果中挑最匹配的一首，返回 albummid；找不到返回空串。 */
-export function parseQqAlbumMid(json: string, title: string, artist: string, durationSec: number): string {
-  const song: QqSong | undefined = bestQqSong(json, title, artist, durationSec);
+export function parseQqAlbumMid(json: string, title: string, artist: string, durationSec: number,
+  onParseError?: (detail: string) => void): string {
+  const song: QqSong | undefined = bestQqSong(json, title, artist, durationSec, onParseError);
   return song !== undefined ? textOf(song.albummid) : '';
 }
 
@@ -184,12 +192,15 @@ export function buildQqCoverUrl(albumMid: string): string {
 }
 
 /** 解析 QQ 歌词接口返回，取出 LRC 文本；无歌词返回空串。 */
-export function parseQqLyricText(json: string): string {
+export function parseQqLyricText(json: string, onParseError?: (detail: string) => void): string {
   try {
     const root: QqLyricRoot = JSON.parse(unwrapJson(json)) as QqLyricRoot;
     const text: string = decodeHtmlEntities(textOf(root.lyric));
     return text.length > 0 ? text : '';
   } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
     return '';
   }
 }

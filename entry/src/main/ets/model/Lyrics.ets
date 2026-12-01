@@ -34,7 +34,7 @@ function isNoiseText(text: string): boolean {
   return false;
 }
 
-/** 纯音乐占位行常见写法；只用于判断整段歌词是否没有有效内容。 */
+/** 纯音乐占位行常见写法；只用于判断整段歌词是否没有有效内容，属于协议常量，不做 i18n。 */
 const PURE_MUSIC_MARKERS: string[] = [
   '纯音乐', '请欣赏', 'puremusic', 'instrumental', 'nomusic', 'nolyrics',
   '暂无歌词', '无歌词', '没有填词', '间奏'

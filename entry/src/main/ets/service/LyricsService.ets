@@ -308,7 +308,10 @@ export class LyricsService {
         failed = true;
         continue;
       }
-      songId = parseSongId(search.text, queries[i].title, queries[i].artist, durationSec);
+      songId = parseSongId(search.text, queries[i].title, queries[i].artist, durationSec,
+        (detail: string) => {
+          Logger.warn('Lyrics', `netease search parse failed: ${detail}`);
+        });
       if (songId.length > 0) {
         break;
       }
@@ -330,7 +333,9 @@ export class LyricsService {
     if (lyric.failed) {
       return new SourceResult('', true, false);
     }
-    const text: string = parseLyricText(lyric.text);
+    const text: string = parseLyricText(lyric.text, (detail: string) => {
+      Logger.warn('Lyrics', `netease lyric parse failed: ${detail}`);
+    });
     Logger.info('Lyrics', `netease ${text.length > 0 ? 'hit' : 'miss'}`);
     return new SourceResult(text, false, text.length === 0);
   }
@@ -360,7 +365,10 @@ export class LyricsService {
         failed = true;
         continue;
       }
-      const text: string = parseLrclibLyrics(response.text, queries[i].title, queries[i].artist, durationSec);
+      const text: string = parseLrclibLyrics(response.text, queries[i].title, queries[i].artist, durationSec,
+        (detail: string) => {
+          Logger.warn('Lyrics', `lrclib parse failed: ${detail}`);
+        });
       if (text.length > 0) {
         Logger.info('Lyrics', 'lrclib hit');
         return new SourceResult(text, false, true);
@@ -398,7 +406,10 @@ export class LyricsService {
         failed = true;
         continue;
       }
-      const songMid: string = parseQqSongMid(search.text, queries[i].title, queries[i].artist, durationSec);
+      const songMid: string = parseQqSongMid(search.text, queries[i].title, queries[i].artist, durationSec,
+        (detail: string) => {
+          Logger.warn('Lyrics', `qq search parse failed: ${detail}`);
+        });
       if (songMid.length === 0) {
         definitive = true;
         continue;
@@ -417,7 +428,9 @@ export class LyricsService {
         failed = true;
         continue;
       }
-      const text: string = parseQqLyricText(lyric.text);
+      const text: string = parseQqLyricText(lyric.text, (detail: string) => {
+        Logger.warn('Lyrics', `qq lyric parse failed: ${detail}`);
+      });
       if (text.length > 0) {
         Logger.info('Lyrics', 'qq hit');
         return new SourceResult(text, false, true);

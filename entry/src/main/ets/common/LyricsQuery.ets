@@ -31,6 +31,7 @@ export function containsText(a: string, b: string): boolean {
   return a.includes(b) || b.includes(a);
 }
 
+/** 第三方数据与中文标签的未知歌手别名，属于协议常量，不做 i18n。 */
 export function isUnknownArtist(artist: string): boolean {
   const name: string = normalizeText(artist);
   return name.length === 0 || name === UNKNOWN_ARTIST || name === 'unknown' || name === '未知' ||

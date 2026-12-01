@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
+import { noteFailure } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
 import { NetworkState } from '../../common/NetworkState';
 import { StorageSpace } from '../../common/StorageSpace';
@@ -159,7 +160,8 @@ export class CloudAudioController {
     for (const song of songs) {
       ids.push(song.id);
     }
-    this.uploadSongsToCloud(ids).catch(() => {
+    this.uploadSongsToCloud(ids).catch((err: BusinessError) => {
+      noteFailure('CloudAudio', 'autoUploadImportedSongs', err);
     });
   }
 
@@ -604,7 +606,8 @@ export class CloudAudioController {
           this.cache.removeCloudFile(context, rows[i].cloudPath);
         }
       }
-      cloudFileSyncService.start().catch(() => {
+      cloudFileSyncService.start().catch((err: BusinessError) => {
+        noteFailure('CloudAudio', 'startCloudFileSync after rollback', err);
       });
       await cloudSyncService.syncNow(context);
     } catch (error) {
@@ -667,7 +670,8 @@ export class CloudAudioController {
         for (let i = 0; i < paths.length; i++) {
           this.cache.removeCloudFile(context, paths[i]);
         }
-        cloudFileSyncService.start().catch(() => {
+        cloudFileSyncService.start().catch((err: BusinessError) => {
+          noteFailure('CloudAudio', 'startCloudFileSync after recovery', err);
         });
         await cloudSyncService.syncNow(context);
       }
@@ -752,7 +756,8 @@ export class CloudAudioController {
       await cloudSyncService.deleteSongMetaRows(context, removeKeys);
       await cloudSyncService.deleteSongFiles(context, removeKeys);
       await cloudSyncService.syncNow(context);
-      cloudFileSyncService.start().catch(() => {
+      cloudFileSyncService.start().catch((err: BusinessError) => {
+        noteFailure('CloudAudio', 'startCloudFileSync after removal', err);
       });
       await this.applyCloudAudioRemoval(removeKeys);
       await this.host.refreshCloudFileStatusFromDb();
@@ -838,7 +843,8 @@ export class CloudAudioController {
     this.host.setCloudAudioDownloadingIds(downloading);
     this.host.showToast(I18n.t('cloud_song_downloading'), TOAST_DEFAULT_MS);
     try {
-      cloudFileSyncService.start().catch(() => {
+      cloudFileSyncService.start().catch((err: BusinessError) => {
+        noteFailure('CloudAudio', 'startCloudFileSync before download', err);
       });
       const row: SongFileRow = new SongFileRow();
       row.songKey = SongKey.of(song);
@@ -868,7 +874,8 @@ export class CloudAudioController {
           }
         }
         if (attempt % 10 === 9) {
-          cloudFileSyncService.start().catch(() => {
+          cloudFileSyncService.start().catch((err: BusinessError) => {
+            noteFailure('CloudAudio', 'startCloudFileSync download retry', err);
           });
         }
         await delay(1000);

@@ -27,6 +27,13 @@ import detailPresenterModeTest from './DetailPresenterMode.test';
 import indexListPresenterTest from './IndexListPresenter.test';
 import indexSheetPresenterTest from './IndexSheetPresenter.test';
 import playerQueriesTest from './PlayerQueries.test';
+import apiParseTest from './ApiParse.test';
+import sentinelContractTest from './SentinelContract.test';
+import schemaVersionTest from './SchemaVersion.test';
+import schemaMigrationTest from './SchemaMigration.test';
+import libraryLocateGeometryTest from './LibraryLocateGeometry.test';
+import alphabetIndexGeometryTest from './AlphabetIndexGeometry.test';
+import gripSideTest from './GripSide.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -58,4 +65,11 @@ export default function testsuite() {
   indexListPresenterTest();
   indexSheetPresenterTest();
   playerQueriesTest();
+  apiParseTest();
+  sentinelContractTest();
+  schemaVersionTest();
+  schemaMigrationTest();
+  libraryLocateGeometryTest();
+  alphabetIndexGeometryTest();
+  gripSideTest();
 }

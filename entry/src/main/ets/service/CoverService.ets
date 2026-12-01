@@ -211,7 +211,9 @@ export class CoverService {
     await this.waitNetease();
     const searchText: string = await this.searchNetease(title, artist);
     if (searchText.length > 0) {
-      const songId: string = parseSongId(searchText, title, artist, durationSec);
+      const songId: string = parseSongId(searchText, title, artist, durationSec, (detail: string) => {
+        Logger.warn('Cover', `netease search parse failed: ${detail}`);
+      });
       if (songId.length > 0) {
         const data: ArrayBuffer | undefined = await this.coverOfSong(songId);
         if (data !== undefined) {
@@ -246,7 +248,9 @@ export class CoverService {
     if (detailText.length === 0) {
       return undefined;
     }
-    const coverUrl: string = parseSongCoverUrl(detailText);
+    const coverUrl: string = parseSongCoverUrl(detailText, (detail: string) => {
+      Logger.warn('Cover', `netease detail parse failed: ${detail}`);
+    });
     if (coverUrl.length === 0) {
       return undefined;
     }
@@ -271,7 +275,9 @@ export class CoverService {
     if (searchText.length === 0) {
       return undefined;
     }
-    const albumSongId: string = parseAlbumSongId(searchText, collection, artist);
+    const albumSongId: string = parseAlbumSongId(searchText, collection, artist, (detail: string) => {
+      Logger.warn('Cover', `netease album parse failed: ${detail}`);
+    });
     if (albumSongId.length === 0) {
       Logger.info('Cover', `album miss: ${collection}`);
       this.albumMisses.add(key);
@@ -298,7 +304,9 @@ export class CoverService {
       Logger.warn('Cover', 'qq unavailable, cooling down');
       return undefined;
     }
-    const albumMid: string = parseQqAlbumMid(searchText, title, artist, durationSec);
+    const albumMid: string = parseQqAlbumMid(searchText, title, artist, durationSec, (detail: string) => {
+      Logger.warn('Cover', `qq search parse failed: ${detail}`);
+    });
     if (albumMid.length === 0) {
       return undefined;
     }
@@ -316,7 +324,10 @@ export class CoverService {
       Logger.warn('Cover', 'itunes unavailable, cooling down');
       return undefined;
     }
-    const coverUrl: string = parseItunesCoverUrl(searchText, title, artist, durationSec);
+    const coverUrl: string = parseItunesCoverUrl(searchText, title, artist, durationSec,
+      (detail: string) => {
+        Logger.warn('Cover', `itunes search parse failed: ${detail}`);
+      });
     if (coverUrl.length === 0) {
       return undefined;
     }

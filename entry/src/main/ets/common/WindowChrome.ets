@@ -12,8 +12,8 @@ export function applySystemBars(mainWindow: window.Window | undefined, dark: boo
       navigationBarColor: '#00000000',
       statusBarContentColor: dark ? '#FFFFFF' : '#000000',
       navigationBarContentColor: dark ? '#FFFFFF' : '#000000'
-    }).catch((err: BusinessError) => {
+    }).catch((err: BusinessError) => { // silent-ok: 系统栏配色失败不影响内容展示
     });
-  } catch (err) {
+  } catch (err) { // silent-ok: 系统栏配色失败不影响内容展示
   }
 }

@@ -228,8 +228,7 @@ export struct SongInfoSheet {
     }
     try {
       controller.close();
-    } catch (err) {
-      // 对话框可能已被外部点击关闭，忽略重复关闭
+    } catch (err) { // silent-ok: 对话框可能已被外部点击关闭，忽略重复关闭
     }
   }
 

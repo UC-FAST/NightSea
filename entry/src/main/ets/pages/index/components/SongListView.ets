@@ -9,6 +9,7 @@ import { CollectionCard } from '../../../components/CollectionCard';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
 import { LibraryRootGrid } from './LibraryRootGrid';
+import { SONG_ROW_INDEX_GAP } from '../../../common/library/LibraryConstants';
 
 @ComponentV2
 export struct SongListView {
@@ -81,6 +82,7 @@ export struct SongListView {
       selectable: this.selection.manageMode,
       isFavorite: this.isFavoriteForUi(song.id),
       showActions: this.listRowsLayout || !this.selection.manageMode,
+      moreAlignRight: this.listRowsLayout,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
       selected: this.selection.isSelected(song.id),
@@ -139,10 +141,13 @@ export struct SongListView {
     LibraryRootGrid({
       vm: this.vm,
       scroller: this.scroller,
+      contextKey: 'song-' + this.mode,
       restoreIndex: this.restoreIndex,
       layoutVersion: this.mode === LibraryView.SONGS ? this.layoutVersion : 0,
       topInset: this.topInset,
       paddingRight: this.paddingRight,
+      indexListGap: this.mode === LibraryView.SONGS || !this.listRowsLayout
+        ? SONG_ROW_INDEX_GAP : 0,
       columnsTemplate: this.columnsTemplate,
       contentEndOffset: this.contentEndOffset,
       letters: this.letters,

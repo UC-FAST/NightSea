@@ -1,5 +1,7 @@
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { noteFailure } from '../../common/SafeTask';
 import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
@@ -83,7 +85,8 @@ export class CloudCoverController {
     if (context === undefined || !this.host.cloudAccountLoggedIn() || this.cache.didSongsLoadFail()) {
       return;
     }
-    this.pushSongCoversAsync(context, force).catch(() => {
+    this.pushSongCoversAsync(context, force).catch((err: BusinessError) => {
+      noteFailure('CloudCover', 'pushSongCovers', err);
     });
   }
 
@@ -306,7 +309,8 @@ export class CloudCoverController {
     if (song === undefined || !song.cloudOnly || song.coverPath.length > 0) {
       return;
     }
-    this.covers.fetchMissingCovers([song]).catch(() => {
+    this.covers.fetchMissingCovers([song]).catch((err: BusinessError) => {
+      noteFailure('CloudCover', 'refetchMissingCovers', err);
     });
   }
 
@@ -317,8 +321,9 @@ export class CloudCoverController {
     this.cloudCoverFileSyncPending = true;
     cloudFileSyncService.start().then(() => {
       this.cloudCoverFileSyncPending = false;
-    }).catch(() => {
+    }).catch((err: BusinessError) => {
       this.cloudCoverFileSyncPending = false;
+      noteFailure('CloudCover', 'startCloudFileSync', err);
     });
   }
 }

@@ -54,7 +54,7 @@ export class SongInfoPresenter {
     let path: string = sourcePath;
     try {
       path = decodeURIComponent(path);
-    } catch (err) {
+    } catch (err) { // silent-ok: 路径编码异常时保留原值
     }
     path = MusicFolderService.displayUserPath(path);
     const slash: number = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));

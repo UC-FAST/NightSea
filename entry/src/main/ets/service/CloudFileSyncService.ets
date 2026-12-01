@@ -1,6 +1,7 @@
 import { cloudSync } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import { noteFailure } from '../common/SafeTask';
 
 export enum CloudFileSyncOutcome {
   SUCCESS = 0,
@@ -26,7 +27,8 @@ export class CloudFileSyncService {
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (!enabled) {
-      this.stop().catch(() => {
+      this.stop().catch((err: BusinessError) => {
+        noteFailure('CloudFileSync', 'stop', err);
       });
     }
   }

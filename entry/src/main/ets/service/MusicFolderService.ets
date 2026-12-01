@@ -216,7 +216,7 @@ export class MusicFolderService {
       if (file !== undefined) {
         try {
           await fileIo.close(file);
-        } catch (err) {
+        } catch (err) { // silent-ok: 关闭只读文件句柄失败不影响 stat 结果
         }
       }
     }
@@ -251,7 +251,7 @@ export class MusicFolderService {
         if (path.length > 0 && path !== uri) {
           candidates.push(path);
         }
-      } catch (err) {
+      } catch (err) { // silent-ok: FileUri 解析失败时只用原始 URI 候选
       }
     }
     return candidates;
@@ -313,7 +313,7 @@ export class MusicFolderService {
       if (file !== undefined) {
         try {
           fileIo.closeSync(file);
-        } catch (err) {
+        } catch (err) { // silent-ok: 关闭指纹采样文件句柄失败不影响结果
         }
       }
     }
@@ -372,7 +372,7 @@ export class MusicFolderService {
           if (fallback !== undefined) {
             try {
               fileIo.closeSync(fallback);
-            } catch (closeErr) {
+            } catch (closeErr) { // silent-ok: 关闭探测句柄失败不影响存在性判断
             }
           }
         }
@@ -382,7 +382,7 @@ export class MusicFolderService {
       if (file !== undefined) {
         try {
           fileIo.closeSync(file);
-        } catch (closeErr) {
+        } catch (closeErr) { // silent-ok: 关闭探测句柄失败不影响存在性判断
         }
       }
     }
@@ -408,8 +408,7 @@ export class MusicFolderService {
     let key: string = MusicFolderService.dedupKey(uri);
     try {
       key = decodeURIComponent(key);
-    } catch (err) {
-      // 编码异常时保留原值
+    } catch (err) { // silent-ok: 编码异常时保留原值
     }
     const display: string = MusicFolderService.displayUserPath(key);
     return display.length > 0

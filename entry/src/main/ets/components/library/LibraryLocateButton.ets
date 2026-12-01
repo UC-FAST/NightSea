@@ -1,17 +1,15 @@
-import { motion } from '@kit.MultimodalAwarenessKit';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { getPreferenceAccess } from '../../common/PreferenceAccess';
 import { I18n } from '../../common/I18n';
-import { Logger } from '../../common/Logger';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../../common/WindowMetrics';
 import { Theme } from '../../common/Theme';
 import { TapButton } from '../TapButton';
+import { locateFadeGeometry, LocateFadeGeometry } from '../../common/library/LibraryLocateGeometry';
 import {
   DOCK_REVEAL_SHIFT_X, LOCATE_BOTTOM_INSET, LOCATE_DRAG_SLOP, LOCATE_LEFT_INSET, LOCATE_POS_KEY_X,
   LOCATE_POS_KEY_Y, LOCATE_POS_SIDE_KEY, LOCATE_RIGHT_INSET
 } from '../../common/library/LibraryConstants';
 
-const GRIP_MIRROR_ANIM_MS: number = 260;
+const GRIP_CROSSFADE_MS: number = 250;
 
 enum LocateSide {
   UNKNOWN = 0,
@@ -28,12 +26,18 @@ export struct LibraryLocateButton {
   /** 当前窗口宽高（vp）：持久化坐标需要限制在当前窗口内。 */
   @Prop windowWidthVp: number = 0;
   @Prop windowHeightVp: number = 0;
+  @Prop @Watch('onHoldingSideChanged') holdingSide: number = 0;
   onLocate: () => void = () => {};
 
   @State private locateX: number = -1;
   @State private locateY: number = -1;
   @State private locateDragging: boolean = false;
   @State private appliedSide: number = LocateSide.UNKNOWN;
+  @State private gripFadeActive: boolean = false;
+  @State private gripFade: number = 0;
+  @State private gripGhostX: number = 0;
+  @State private gripGhostY: number = 0;
+  private gripFadeToken: number = 0;
   private locateSuppressTap: boolean = false;
   private locateLongPressTimer: number = -1;
   private locateDownX: number = 0;
@@ -42,20 +46,17 @@ export struct LibraryLocateButton {
   private locateStartY: number = 0;
   private locateMoved: boolean = false;
   private hasCustomPosition: boolean = false;
-  private holdingHandWatching: boolean = false;
-  private holdingHandCallback: (status: motion.HoldingHandStatus) => void =
-    (status: motion.HoldingHandStatus): void => {
-      this.onHoldingHandChanged(status);
-    };
 
   aboutToAppear(): void {
     this.loadPosition();
-    this.startHoldingHandWatch();
+    this.syncInitialHoldingSide();
   }
 
   aboutToDisappear(): void {
     this.clearTimer();
-    this.stopHoldingHandWatch();
+    this.gripFadeToken++;
+    this.gripFadeActive = false;
+    this.gripFade = 0;
   }
 
   private layoutWidthVp(): number {
@@ -109,6 +110,19 @@ export struct LibraryLocateButton {
     return this.hasCustomPosition ? this.clampY(this.locateY) : this.defaultY();
   }
 
+  private fadeFromX(): number {
+    return this.gripFadeActive ? this.gripGhostX : this.displayX();
+  }
+
+  private fadeFromY(): number {
+    return this.gripFadeActive ? this.gripGhostY : this.displayY();
+  }
+
+  private fadeGeometry(): LocateFadeGeometry {
+    return locateFadeGeometry(this.fadeFromX(), this.fadeFromY(),
+      this.displayX(), this.displayY(), Theme.HIT_SIZE_LARGE);
+  }
+
   private loadPosition(): void {
     const store = getPreferenceAccess();
     if (store === undefined) {
@@ -149,70 +163,83 @@ export struct LibraryLocateButton {
     }
   }
 
-  private startHoldingHandWatch(): void {
-    if (this.holdingHandWatching) {
+  private syncInitialHoldingSide(): void {
+    const side: number = this.holdingSide;
+    if (side !== LocateSide.LEFT && side !== LocateSide.RIGHT) {
       return;
     }
-    if (!canIUse('SystemCapability.MultimodalAwareness.Motion')) {
-      return;
-    }
-    try {
-      motion.on('holdingHandChanged', this.holdingHandCallback);
-      this.holdingHandWatching = true;
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Motion', `holding hand watch failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private stopHoldingHandWatch(): void {
-    if (!this.holdingHandWatching) {
-      return;
-    }
-    this.holdingHandWatching = false;
-    try {
-      motion.off('holdingHandChanged', this.holdingHandCallback);
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Motion', `holding hand unwatch failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private onHoldingHandChanged(status: motion.HoldingHandStatus): void {
-    if (status !== motion.HoldingHandStatus.LEFT_HAND_HELD &&
-      status !== motion.HoldingHandStatus.RIGHT_HAND_HELD) {
-      return;
-    }
-    const nextSide: number = status === motion.HoldingHandStatus.LEFT_HAND_HELD
-      ? LocateSide.LEFT : LocateSide.RIGHT;
     if (this.appliedSide === LocateSide.UNKNOWN) {
-      this.appliedSide = nextSide;
+      this.appliedSide = side;
+      this.saveSide();
+    }
+  }
+
+  private onHoldingSideChanged(): void {
+    const side: number = this.holdingSide;
+    if (side !== LocateSide.LEFT && side !== LocateSide.RIGHT) {
+      return;
+    }
+    if (this.appliedSide === LocateSide.UNKNOWN) {
+      this.appliedSide = side;
       this.saveSide();
       return;
     }
-    if (nextSide === this.appliedSide) {
+    if (side === this.appliedSide) {
       return;
     }
-    this.mirrorTo(nextSide);
+    if (this.locateDragging || this.gripFadeActive) {
+      return;
+    }
+    this.mirrorTo(side);
   }
 
-  /** 左右手切换：以可移动范围中心线为轴镜像当前 X，Y 保持不变。 */
+  /** 左右手切换：旧位置幽灵淡出、新位置主按钮淡入，不再横穿屏幕滑动。 */
   private mirrorTo(nextSide: number): void {
-    const mirroredX: number = this.clampX(this.minX() + this.maxX() - this.displayX());
-    this.getUIContext().animateTo({
-      duration: GRIP_MIRROR_ANIM_MS,
-      curve: Theme.EASE
-    }, () => {
+    const oldX: number = this.displayX();
+    const oldY: number = this.displayY();
+    const mirroredX: number = this.clampX(this.minX() + this.maxX() - oldX);
+
+    if (Math.abs(mirroredX - oldX) < 0.5) {
       if (this.hasCustomPosition) {
         this.locateX = mirroredX;
       }
       this.appliedSide = nextSide;
-    });
+      if (this.hasCustomPosition) {
+        this.savePosition();
+      } else {
+        this.saveSide();
+      }
+      return;
+    }
+
+    this.gripGhostX = oldX;
+    this.gripGhostY = oldY;
+    this.gripFadeActive = true;
+    this.gripFade = 0;
+    if (this.hasCustomPosition) {
+      this.locateX = mirroredX;
+    }
+    this.appliedSide = nextSide;
     if (this.hasCustomPosition) {
       this.savePosition();
     } else {
       this.saveSide();
     }
+
+    const token: number = ++this.gripFadeToken;
+    this.getUIContext().animateTo({
+      duration: GRIP_CROSSFADE_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.gripFadeToken) {
+          return;
+        }
+        this.gripFadeActive = false;
+        this.gripFade = 0;
+      }
+    }, () => {
+      this.gripFade = 1;
+    });
   }
 
   private clearTimer(): void {
@@ -279,7 +306,8 @@ export struct LibraryLocateButton {
     }
   }
 
-  build() {
+  @Builder
+  MainButton() {
     TapButton({
       iconName: 'locate',
       hitSize: Theme.HIT_SIZE_LARGE,
@@ -298,15 +326,51 @@ export struct LibraryLocateButton {
         this.onLocate();
       }
     })
-      .position({ x: this.displayX(), y: this.displayY() })
+      .position({ x: this.fadeGeometry().mainX, y: this.fadeGeometry().mainY })
       .scale({ x: this.locateDragging ? 1.1 : 1, y: this.locateDragging ? 1.1 : 1 })
-      .zIndex(3)
+      .opacity(this.gripFadeActive ? this.gripFade : 1)
+      .hitTestBehavior(this.gripFadeActive ? HitTestMode.None : HitTestMode.Default)
+      .accessibilityLevel(this.gripFadeActive ? 'no' : 'yes')
+      .onTouch((event: TouchEvent) => {
+        this.handleTouch(event);
+      })
+  }
+
+  @Builder
+  GhostButton() {
+    TapButton({
+      iconName: 'locate',
+      hitSize: Theme.HIT_SIZE_LARGE,
+      visualSize: Theme.CONTROL_VISUAL_SIZE,
+      bg: Theme.ACCENT,
+      iconSize: 22,
+      color: Theme.ON_ACCENT,
+      strokeWidth: 1.5,
+      useMaterial: false,
+      blurBackdrop: false,
+      onTap: () => {
+      }
+    })
+      .position({ x: this.fadeGeometry().ghostX, y: this.fadeGeometry().ghostY })
+      .opacity(1 - this.gripFade)
+      .hitTestBehavior(HitTestMode.None)
+      .accessibilityLevel('no')
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      if (this.gripFadeActive) {
+        this.GhostButton()
+      }
+      this.MainButton()
+    }
+      .width(this.fadeGeometry().width)
+      .height(this.fadeGeometry().height)
+      .position({ x: this.fadeGeometry().rootX, y: this.fadeGeometry().rootY })
       .translate({ x: -this.dockReveal * DOCK_REVEAL_SHIFT_X })
       .opacity(1 - this.dockReveal)
       .visibility(this.dockReveal < 0.999 ? Visibility.Visible : Visibility.Hidden)
       .hitTestBehavior(this.dockReveal < 0.1 ? HitTestMode.Default : HitTestMode.None)
-      .onTouch((event: TouchEvent) => {
-        this.handleTouch(event);
-      })
+      .zIndex(3)
   }
 }

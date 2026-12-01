@@ -1,7 +1,9 @@
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
+import { noteFailure } from '../../common/SafeTask';
 import {
   TABLE_PLAYLIST_MEMBERS, TABLE_SONG_COVERS, TABLE_SONG_META
 } from './CloudTableDefinitions';
@@ -54,7 +56,8 @@ export class CloudUploadQueue {
         if (changed) {
           this.deps.requestSync(context, TABLE_SONG_META);
         }
-      }).catch(() => {
+      }).catch((err: BusinessError) => {
+        noteFailure('CloudUploadQueue', 'applySongMeta', err);
       });
     }, SONG_META_DEBOUNCE_MS);
   }
@@ -79,7 +82,8 @@ export class CloudUploadQueue {
         if (changed) {
           this.deps.requestSync(context, TABLE_SONG_COVERS);
         }
-      }).catch(() => {
+      }).catch((err: BusinessError) => {
+        noteFailure('CloudUploadQueue', 'applyCoverFiles', err);
       });
     }, SONG_META_DEBOUNCE_MS);
   }
@@ -117,7 +121,8 @@ export class CloudUploadQueue {
         if (changed) {
           this.deps.requestSync(context, TABLE_PLAYLIST_MEMBERS);
         }
-      }).catch(() => {
+      }).catch((err: BusinessError) => {
+        noteFailure('CloudUploadQueue', 'applyPlaylistMembers', err);
       });
     }, SYNC_DEBOUNCE_MS);
   }

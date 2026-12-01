@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import { noteFailure } from '../common/SafeTask';
 import { I18n } from '../common/I18n';
 import { FORCE_SYNC_ARM_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../common/Timing';
 import { canOfferForceSync, failedSyncTables } from '../common/CloudSyncPresentation';
@@ -84,7 +85,8 @@ export class SettingsCloudController {
     if (!cloudSyncService.isStateLoaded()) {
       cloudSyncService.ensureCachedStateLoaded(this.host.getContext());
     }
-    this.vm.cloudLibrary.refreshCloudAudioUsage().catch(() => {
+    this.vm.cloudLibrary.refreshCloudAudioUsage().catch((err: BusinessError) => {
+      noteFailure('SettingsCloud', 'refreshCloudAudioUsage', err);
     });
     if (this.host.getCloudSyncEnabled() && canOfferForceSync(cloudSyncService.getSnapshot())) {
       this.armSyncFailure();
@@ -179,6 +181,8 @@ export class SettingsCloudController {
         try {
           await this.vm.cloudLibrary.prepareLocalPlaylistsForSync();
         } catch (err) {
+          const error: BusinessError = err as BusinessError;
+          noteFailure('SettingsCloud', 'prepareLocalPlaylistsForSync', error);
         }
       }
       await cloudSyncService.applyCloudSyncEnabled(this.host.getContext(), enabled);

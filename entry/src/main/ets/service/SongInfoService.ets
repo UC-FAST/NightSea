@@ -91,13 +91,13 @@ export class SongInfoService {
       if (file !== undefined) {
         try {
           fileIo.closeSync(file);
-        } catch (error) {
+        } catch (error) { // silent-ok: 关闭只读文件句柄失败不影响元数据读取
         }
       }
       if (extractor !== undefined) {
         try {
           await extractor.release();
-        } catch (error) {
+        } catch (error) { // silent-ok: 释放元数据解析器失败不影响元数据读取
         }
       }
     }
@@ -142,7 +142,7 @@ export class SongInfoService {
       if (file !== undefined) {
         try {
           fileIo.closeSync(file);
-        } catch (error) {
+        } catch (error) { // silent-ok: 关闭只读文件句柄失败不影响字节读取
         }
       }
     }

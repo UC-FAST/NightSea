@@ -70,7 +70,7 @@ export class CoverFileStore {
         } finally {
           try {
             await pixelMap.release();
-          } catch (err) {
+          } catch (err) { // silent-ok: 释放封面 PixelMap 失败不影响已保存结果
           }
         }
       } finally {

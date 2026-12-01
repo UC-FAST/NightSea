@@ -1,6 +1,8 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { noteFailure } from '../../common/SafeTask';
 import { isMassMissing } from '../../common/MissingSongs';
 import { SongKey } from '../../common/SongKey';
 import {
@@ -265,7 +267,8 @@ export class LibraryMutationController {
     this.host.rebuildSongIndex();
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.MISSING_FILE);
-    cleanupCloudRemovedSongs(this.cache, context, removedSongs, options).catch(() => {
+    cleanupCloudRemovedSongs(this.cache, context, removedSongs, options).catch((err: BusinessError) => {
+      noteFailure('LibraryMutation', 'cleanupCloudRemovedSongs', err);
     });
     cleanupLocalRemovedSongs(this.cache, context, removedSongs, alive, options,
       new Map<string, SongFileRow>());
@@ -280,6 +283,8 @@ export class LibraryMutationController {
       try {
         await this.audio.stop();
       } catch (err) {
+        const error: BusinessError = err as BusinessError;
+        noteFailure('LibraryMutation', 'stopAudioAfterRemove', error);
       }
       this.host.setPlaying(false);
       this.host.setSeeking(false);

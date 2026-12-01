@@ -6,6 +6,8 @@
  *
  * 只上传「歌名 + 歌手」用于检索，不上传音频或任何用户信息。
  * iTunes 的 artworkUrl100 默认是 100x100，替换尺寸段后可取 600x600。
+ *
+ * 解析失败一律返回空串；调用方通过 onParseError 区分「无匹配」与「接口返回结构变化」。
  */
 import { MS_PER_SECOND } from './Constants';
 import { containsText, isUnknownArtist, normalizeText } from './LyricsQuery';
@@ -39,7 +41,8 @@ export function buildItunesSearchUrl(title: string, artist: string): string {
 }
 
 /** 从 iTunes 搜索结果中挑最匹配的一首，返回 600x600 封面地址；找不到返回空串。 */
-export function parseItunesCoverUrl(json: string, title: string, artist: string, durationSec: number): string {
+export function parseItunesCoverUrl(json: string, title: string, artist: string, durationSec: number,
+  onParseError?: (detail: string) => void): string {
   try {
     const root: ItunesRoot = JSON.parse(json) as ItunesRoot;
     const results: ItunesResult[] = root.results !== undefined ? root.results : [];
@@ -72,6 +75,9 @@ export function parseItunesCoverUrl(json: string, title: string, artist: string,
     }
     return bestUrl.split('100x100bb').join('600x600bb');
   } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
     return '';
   }
 }

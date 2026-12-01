@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { noteFailure } from '../../common/SafeTask';
 import { withTimeout } from '../../common/AsyncTimeout';
 import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
@@ -790,7 +791,8 @@ export class MusicFolderSyncController {
           this.host.selectHighlightedSongIfNeeded();
         }
         if (added.length > 0) {
-          this.host.uploadSongCoversAfterCoverFetch(added).catch(() => {
+          this.host.uploadSongCoversAfterCoverFetch(added).catch((err: BusinessError) => {
+            noteFailure('MusicFolderSync', 'uploadSongCoversAfterCoverFetch', err);
           });
           this.host.autoUploadImportedSongs(added);
         }

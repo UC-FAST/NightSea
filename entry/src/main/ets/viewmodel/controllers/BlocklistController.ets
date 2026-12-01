@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
+import { noteFailure } from '../../common/SafeTask';
 import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
 import { BlockedState } from '../../model/BlockedState';
@@ -121,7 +122,8 @@ export class BlocklistController {
     if (!syncCloud || context === undefined || !this.host.cloudAccountLoggedIn()) {
       return;
     }
-    cloudSyncService.upsertBlockedStates(context, states).catch(() => {
+    cloudSyncService.upsertBlockedStates(context, states).catch((err: BusinessError) => {
+      noteFailure('Blocklist', 'upsertBlockedStates', err);
     });
   }
 
@@ -167,7 +169,8 @@ export class BlocklistController {
         Logger.info('CloudSync', `blockedstates merged from cloud: ${cloudRows.length}`);
       }
       if (toPush.length > 0) {
-        cloudSyncService.upsertBlockedStates(context, toPush).catch(() => {
+        cloudSyncService.upsertBlockedStates(context, toPush).catch((err: BusinessError) => {
+          noteFailure('Blocklist', 'pushMergedBlockedStates', err);
         });
       }
     } catch (error) {

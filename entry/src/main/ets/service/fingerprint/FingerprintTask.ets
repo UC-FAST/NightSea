@@ -17,7 +17,7 @@ export function computeFingerprintTask(candidates: string[]): string {
         const file: fileIo.File = fileIo.openSync(candidates[i], fileIo.OpenMode.READ_ONLY);
         fd = file.fd;
         break;
-      } catch (err) {
+      } catch (err) { // silent-ok: 候选路径打不开时继续尝试下一个
       }
     }
     if (fd < 0) {
@@ -55,7 +55,7 @@ export function computeFingerprintTask(candidates: string[]): string {
     if (fd >= 0) {
       try {
         fileIo.closeSync(fd);
-      } catch (err) {
+      } catch (err) { // silent-ok: 工作线程关闭文件句柄失败不影响返回结果
       }
     }
   }

@@ -18,6 +18,10 @@ Write-Host '== schema sync gate =='
 node scripts/check-schema-sync.mjs
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
+Write-Host '== silent catch gate =='
+node scripts/check-silent-catch.mjs --check
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
 Write-Host ''
 Write-Host 'Static gates passed.'
 Write-Host 'Unit tests: run entry/src/test/List.test.ets via DevEco Test Runner (devecocli has no test subcommand).'

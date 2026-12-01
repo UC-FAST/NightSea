@@ -6,6 +6,8 @@
  *
  * 开放接口、无需登录和密钥；只上传「歌名 + 歌手」，不上传音频或用户信息。
  * 返回 LRC 时优先使用 syncedLyrics（带时间轴），没有则退化为 plainLyrics。
+ *
+ * 解析失败一律返回空串；调用方通过 onParseError 区分「无匹配」与「接口返回结构变化」。
  */
 import { containsText, isUnknownArtist, normalizeText, textOf } from './LyricsQuery';
 import {
@@ -60,7 +62,7 @@ function scoreRecord(record: LrclibRecord, title: string, artist: string, durati
 
 /** 从搜索结果中挑最匹配的一条：优先带时间轴的 syncedLyrics，其次 plainLyrics。 */
 export function parseLrclibLyrics(json: string, title: string, artist: string,
-  durationSec: number): string {
+  durationSec: number, onParseError?: (detail: string) => void): string {
   try {
     const records: LrclibRecord[] = JSON.parse(json) as LrclibRecord[];
     if (records.length === 0) {
@@ -95,6 +97,9 @@ export function parseLrclibLyrics(json: string, title: string, artist: string,
     }
     return bestPlain;
   } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
     return '';
   }
 }

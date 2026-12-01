@@ -14,6 +14,8 @@ export interface IndexDetailHost {
   getSelectedGroupKey: (mode: number) => string;
   getDetailSortMode: (mode: number) => number;
   getDetailSortAscending: (mode: number) => boolean;
+  getLibrarySortMode: () => SongSortMode;
+  getLibrarySortAscending: () => boolean;
   getAppliedSearchText: () => string;
   getPlaylists: () => Playlist[];
   getPlaylistSongs: (playlistId: string) => Song[];
@@ -63,12 +65,8 @@ export class IndexDetailPresenter {
     if (applySource) {
       songs = this.host.applySourceFilter(songs);
     }
-    const sortMode: number = this.host.getDetailSortMode(mode);
-    if (sortMode >= 0) {
-      return this.host.sortSongList(songs, sortModeFromNumber(sortMode),
-        this.host.getDetailSortAscending(mode));
-    }
-    return songs;
+    return this.host.sortSongList(songs, this.effectiveSortMode(mode),
+      this.effectiveSortAscending(mode));
   }
 
   detailSongCountForUi(mode: number): number {
@@ -85,13 +83,12 @@ export class IndexDetailPresenter {
     return this.detailSongs(mode, false).length > 0;
   }
 
-  /** 二级页首字母：仅在详情页显式按歌名排序时显示，避免同字母歌曲不连续。*/
+  /** 二级页首字母：按当前有效排序（局部优先，否则曲库）；仅歌名排序时显示，避免同字母歌曲不连续。*/
   detailIndexLetters(mode: number): string[] {
     if (!this.isDetailView(mode) || this.isSearching() || this.host.isManageMode()) {
       return [];
     }
-    const localMode: number = this.host.getDetailSortMode(mode);
-    if (localMode < 0 || sortModeFromNumber(localMode) !== SongSortMode.TITLE) {
+    if (this.effectiveSortMode(mode) !== SongSortMode.TITLE) {
       return [];
     }
     return computeDetailIndex(this.detailSongs(mode, true), INDEX_MIN_GROUPS).letters;
@@ -101,13 +98,22 @@ export class IndexDetailPresenter {
     if (!this.isDetailView(mode) || this.isSearching() || this.host.isManageMode()) {
       return -1;
     }
-    const localMode: number = this.host.getDetailSortMode(mode);
-    if (localMode < 0 || sortModeFromNumber(localMode) !== SongSortMode.TITLE) {
+    if (this.effectiveSortMode(mode) !== SongSortMode.TITLE) {
       return -1;
     }
     const result = computeDetailIndex(this.detailSongs(mode, true), INDEX_MIN_GROUPS);
     const target: number | undefined = result.firstIndex.get(letter);
     return target !== undefined ? target : -1;
+  }
+
+  private effectiveSortMode(mode: number): SongSortMode {
+    const local: number = this.host.getDetailSortMode(mode);
+    return local >= 0 ? sortModeFromNumber(local) : this.host.getLibrarySortMode();
+  }
+
+  private effectiveSortAscending(mode: number): boolean {
+    const local: number = this.host.getDetailSortMode(mode);
+    return local >= 0 ? this.host.getDetailSortAscending(mode) : this.host.getLibrarySortAscending();
   }
 
   /** 我的收藏固定第一，其余按名称拼音升序；仅改变显示顺序，不影响持久化。*/

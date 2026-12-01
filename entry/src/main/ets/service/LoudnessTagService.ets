@@ -87,7 +87,7 @@ export class LoudnessTagService {
       if (file !== undefined) {
         try {
           fileIo.closeSync(file);
-        } catch (closeErr) {
+        } catch (closeErr) { // silent-ok: 关闭只读文件句柄失败不影响标签解析
         }
       }
     }

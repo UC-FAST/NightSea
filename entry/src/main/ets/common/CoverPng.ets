@@ -64,7 +64,7 @@ export function isCompletePngFile(path: string): boolean {
     if (file !== undefined) {
       try {
         fileIo.closeSync(file);
-      } catch (err) {
+      } catch (err) { // silent-ok: 关闭探测句柄失败不影响结果
       }
     }
   }

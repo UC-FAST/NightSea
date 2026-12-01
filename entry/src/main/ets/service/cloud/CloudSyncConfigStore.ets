@@ -154,7 +154,7 @@ export class CloudSyncConfigStore {
             latestMtime = mtime;
             latest = path;
           }
-        } catch (error) {
+        } catch (error) { // silent-ok: 备份文件不可读时跳过该候选
         }
       }
       return latest;

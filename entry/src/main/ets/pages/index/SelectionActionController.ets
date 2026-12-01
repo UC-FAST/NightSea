@@ -1,8 +1,10 @@
 import { UIContext } from '@kit.ArkUI';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../../model/Song';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
+import { noteFailure } from '../../common/SafeTask';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/Timing';
 
 export interface SelectionActionHost {
@@ -107,6 +109,8 @@ export class SelectionActionController {
         this.performDelete(ids);
       }
     } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      noteFailure('SelectionAction', 'show delete dialog', error);
     }
   }
 
@@ -188,7 +192,8 @@ export class SelectionActionController {
     this.host.exitSelection();
     this.host.removeSongs(ids).then(() => {
       this.host.ensureGroupDetailValid();
-    }).catch(() => {
+    }).catch((err: BusinessError) => {
+      noteFailure('SelectionAction', 'removeSongs', err);
     });
   }
 }

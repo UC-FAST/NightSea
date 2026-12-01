@@ -3,16 +3,17 @@ import { Theme } from '../../../common/Theme';
 import { PinyinHelper } from '../../../common/PinyinHelper';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
+import { GripState, gripState } from '../../../viewmodel/GripState';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { EmptyStateView } from '../../../components/EmptyStateView';
 import { GridSurface } from '../../../components/GridSurface';
 import { PlayAllHeader } from '../../../components/PlayAllHeader';
 import { SongEntryView } from './SongEntryView';
-import { AlphabetIndexBar } from '../../../components/library/AlphabetIndexBar';
+import { AlphabetIndexHost } from '../../../components/library/AlphabetIndexHost';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { SongActionController } from '../SongActionController';
 import { IndexTouchController } from '../IndexTouchController';
-import { GRID_GAP } from '../../../common/library/LibraryConstants';
+import { GRID_GAP, INDEX_SLIDE_MS, SONG_ROW_INDEX_GAP } from '../../../common/library/LibraryConstants';
 import { EMPTY_STATE_TOP_PADDING } from '../../../common/LayoutConstants';
 import { sourceFilterIconName } from '../../../common/library/LibraryTypes';
 
@@ -69,6 +70,23 @@ export struct CategoryDetailView {
   };
   @Event onLongPressSong: (song: Song) => void = () => {
   };
+  @Local private grip: GripState = gripState;
+  @Local private indexDisplayOnLeft: boolean = gripState.isLeft();
+
+  @Monitor('grip.holdingSide')
+  onGripSideChanged(): void {
+    if (!this.indexBarVisible()) {
+      this.indexDisplayOnLeft = this.grip.isLeft();
+    }
+  }
+
+  private indexBarVisible(): boolean {
+    return !this.selection.manageMode && this.letters.length > 0;
+  }
+
+  private indexSidePadding(): number {
+    return this.paddingRight + (this.indexBarVisible() ? SONG_ROW_INDEX_GAP : 0);
+  }
 
   private isFavoriteForUi(songId: string): boolean {
     return this.vm.isFavoriteForUi(songId);
@@ -95,6 +113,7 @@ export struct CategoryDetailView {
       selectable: this.selection.manageMode,
       isFavorite: this.isFavoriteForUi(song.id),
       showActions: true,
+      moreAlignRight: this.listRowsLayout,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
       selected: this.selection.isSelected(song.id),
@@ -197,13 +216,15 @@ export struct CategoryDetailView {
           })
         }
       } else {
-        Stack({ alignContent: Alignment.TopEnd }) {
+        Stack({ alignContent: this.indexDisplayOnLeft ? Alignment.TopStart : Alignment.TopEnd }) {
           GridSurface({
             scroller: this.detailScroller,
             restoreIndex: this.restoreIndex,
             pullToRefresh: true,
             paddingTop: this.selection.manageMode && !this.listRowsLayout ? Theme.PAGE_PADDING : 0,
-            paddingRight: this.paddingRight,
+            paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
+            paddingLeft: this.indexDisplayOnLeft ? this.indexSidePadding() : Theme.PAGE_PADDING,
+            paddingRight: this.indexDisplayOnLeft ? Theme.PAGE_PADDING : this.indexSidePadding(),
             columnsTemplate: this.columnsTemplate,
             columnsGap: GRID_GAP,
             rowsGap: this.rowsGap,
@@ -242,8 +263,10 @@ export struct CategoryDetailView {
               `${this.mode}-${song.id}-${index}-${this.languageVersion}-${this.layoutEpoch}`)
           }
 
-          if (!this.selection.manageMode && this.letters.length > 0) {
-            AlphabetIndexBar({
+          if (this.indexBarVisible()) {
+            AlphabetIndexHost({
+              targetOnLeft: this.grip.isLeft(),
+              contextKey: 'detail-' + this.mode,
               letters: this.letters,
               selectedLetter: this.selectedLetter,
               onSelect: (letter: string) => {
@@ -251,6 +274,9 @@ export struct CategoryDetailView {
               },
               onIndexTouch: (event: TouchEvent) => {
                 this.indexTouch.onTouch(event);
+              },
+              onDisplaySideChange: (onLeft: boolean) => {
+                this.indexDisplayOnLeft = onLeft;
               }
             })
           }

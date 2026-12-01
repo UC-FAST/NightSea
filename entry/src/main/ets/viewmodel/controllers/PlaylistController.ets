@@ -1,10 +1,12 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { I18n } from '../../common/I18n';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { noteFailure } from '../../common/SafeTask';
 import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
-import { FAVORITE_PLAYLIST_ID, FAVORITE_PLAYLIST_NAME, Playlist } from '../../model/Playlist';
+import { FAVORITE_PLAYLIST_DEFAULT_NAME, FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
@@ -272,7 +274,8 @@ export class PlaylistController {
     this.host.setPlaylists(playlists.concat([playlist]));
     this.host.bumpPlaylistVersion();
     this.cache.savePlaylists(this.host.getPlaylists());
-    this.host.pushPlaylistToCloud(playlist).catch(() => {
+    this.host.pushPlaylistToCloud(playlist).catch((err: BusinessError) => {
+      noteFailure('Playlist', 'pushNewPlaylist', err);
     });
     return playlist;
   }
@@ -307,7 +310,8 @@ export class PlaylistController {
     this.host.setPlaylists(playlists.slice());
     this.host.bumpPlaylistVersion();
     this.cache.savePlaylists(this.host.getPlaylists());
-    this.host.pushPlaylistToCloud(target).catch(() => {
+    this.host.pushPlaylistToCloud(target).catch((err: BusinessError) => {
+      noteFailure('Playlist', 'pushRenamedPlaylist', err);
     });
     return true;
   }
@@ -330,7 +334,8 @@ export class PlaylistController {
       this.cache.savePlaylists(this.host.getPlaylists());
       this.cache.deletePlaylistMemberships(id);
       if (this.host.cloudAccountLoggedIn()) {
-        this.host.removePlaylistFromCloud(id).catch(() => {
+        this.host.removePlaylistFromCloud(id).catch((err: BusinessError) => {
+          noteFailure('Playlist', 'removePlaylistFromCloud', err);
         });
       } else {
         // 同步关闭或未登录：先记录待删除，避免重新开启同步时被云端拉回。
@@ -361,7 +366,7 @@ export class PlaylistController {
     if (favorite === undefined) {
       const created: Playlist = new Playlist();
       created.id = FAVORITE_PLAYLIST_ID;
-      created.name = FAVORITE_PLAYLIST_NAME;
+      created.name = FAVORITE_PLAYLIST_DEFAULT_NAME;
       const now: number = Date.now();
       created.createdAt = now;
       created.updatedAt = now;
@@ -381,8 +386,8 @@ export class PlaylistController {
       favorite.updatedAt = favorite.createdAt;
       changed = true;
     }
-    if (favorite.name !== FAVORITE_PLAYLIST_NAME) {
-      favorite.name = FAVORITE_PLAYLIST_NAME;
+    if (favorite.name !== FAVORITE_PLAYLIST_DEFAULT_NAME) {
+      favorite.name = FAVORITE_PLAYLIST_DEFAULT_NAME;
       changed = true;
     }
     if (this.host.getPlaylists().length === 0 || this.host.getPlaylists()[0].id !== FAVORITE_PLAYLIST_ID) {
@@ -452,7 +457,8 @@ export class PlaylistController {
       for (const addedId of addedIds) {
         this.setPlaylistMembership(id, addedId, 1);
       }
-      this.host.pushPlaylistToCloud(playlist).catch(() => {
+      this.host.pushPlaylistToCloud(playlist).catch((err: BusinessError) => {
+        noteFailure('Playlist', 'pushPlaylistAfterAddSongs', err);
       });
       if (id === FAVORITE_PLAYLIST_ID) {
         const current: Song | undefined = this.host.getCurrentSong();
@@ -482,7 +488,8 @@ export class PlaylistController {
       for (const removedId of removedIds) {
         this.setPlaylistMembership(playlistId, removedId, 0);
       }
-      this.host.pushPlaylistToCloud(playlist).catch(() => {
+      this.host.pushPlaylistToCloud(playlist).catch((err: BusinessError) => {
+        noteFailure('Playlist', 'pushPlaylistAfterRemoveSongs', err);
       });
       const songs: Song[] = this.host.getSongs();
       const currentIndex: number = this.host.getCurrentIndex();
@@ -509,7 +516,8 @@ export class PlaylistController {
         playlist.songIds = next;
         playlist.updatedAt = Date.now();
         changed = true;
-        this.host.pushPlaylistToCloud(playlist).catch(() => {
+        this.host.pushPlaylistToCloud(playlist).catch((err: BusinessError) => {
+          noteFailure('Playlist', 'pushPlaylistAfterRemoveIds', err);
         });
       }
     }

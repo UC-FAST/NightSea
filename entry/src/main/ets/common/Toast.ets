@@ -8,6 +8,6 @@ export function showAppToast(ui: UIContext | undefined, message: string, duratio
   }
   try {
     ui.getPromptAction().showToast({ message, duration });
-  } catch (err) {
+  } catch (err) { // silent-ok: Toast 本身失败时无法再提示用户
   }
 }

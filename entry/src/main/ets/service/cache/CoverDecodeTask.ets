@@ -29,19 +29,19 @@ export async function decodeCoverTask(path: string,
     if (pixelMap !== undefined) {
       try {
         await pixelMap.release();
-      } catch (err) {
+      } catch (err) { // silent-ok: 工作线程释放 PixelMap 失败不影响返回结果
       }
     }
     if (source !== undefined) {
       try {
         await source.release();
-      } catch (err) {
+      } catch (err) { // silent-ok: 工作线程释放图像源失败不影响返回结果
       }
     }
     if (file !== undefined) {
       try {
         fileIo.closeSync(file.fd);
-      } catch (err) {
+      } catch (err) { // silent-ok: 工作线程关闭文件句柄失败不影响返回结果
       }
     }
   }

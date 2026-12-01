@@ -28,6 +28,7 @@ export struct SongRow {
   @Prop selected: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = false;
+  @Prop moreAlignRight: boolean = false;
   @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Prop downloading: boolean = false;
 
@@ -150,7 +151,7 @@ export struct SongRow {
       }
       .width(Theme.HIT_SIZE)
       .height('100%')
-      .justifyContent(FlexAlign.Center)
+      .justifyContent(this.moreAlignRight ? FlexAlign.End : FlexAlign.Center)
       .margin({ left: MORE_ACTION_GAP, right: MORE_ACTION_RIGHT_INSET })
       .accessibilityText(I18n.t('more_actions_a11y'))
       .accessibilityRole(AccessibilityRoleType.BUTTON)

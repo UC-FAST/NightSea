@@ -20,6 +20,7 @@ export struct SongEntryView {
   @Prop highlighted: boolean = false;
   @Prop isFavorite: boolean = false;
   @Prop showActions: boolean = true;
+  @Prop moreAlignRight: boolean = false;
   @Prop cloudState: number = 0;
   @Prop downloading: boolean = false;
   @StorageProp('cloudAudioDownloadingIds') private cloudDownloadingIdsMirror: string[] = [];
@@ -92,6 +93,7 @@ export struct SongEntryView {
         selected: this.selected,
         isFavorite: this.isFavorite,
         showActions: this.showActions,
+        moreAlignRight: this.moreAlignRight,
         cloudState: this.effectiveCloudState(),
         downloading: this.isDownloading(),
         onTap: () => {

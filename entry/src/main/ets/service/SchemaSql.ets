@@ -9,12 +9,20 @@ export const SONG_FILE_COLUMNS: string[] = ['songKey', 'cloudPath', 'fileName', 
 export const CREATE_SONG_FILES_SQL: string =
   'CREATE TABLE IF NOT EXISTS songfiles (songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, ' +
     'sizeBytes INTEGER, updatedAt INTEGER)';
+export const SONG_COVER_COLUMNS: string[] = ['songKey', 'cloudPath', 'sizeBytes', 'updatedAt'];
 export const CREATE_SONG_COVERS_SQL: string =
   'CREATE TABLE IF NOT EXISTS songcovers (songKey TEXT PRIMARY KEY, cloudPath TEXT, sizeBytes INTEGER, ' +
     'updatedAt INTEGER)';
+export const CREATE_SONG_COVERS_MIGRATE_SQL: string =
+  'CREATE TABLE IF NOT EXISTS songcovers_migrate (songKey TEXT PRIMARY KEY, cloudPath TEXT, ' +
+    'sizeBytes INTEGER, updatedAt INTEGER)';
+export const PLAYLIST_MEMBER_COLUMNS: string[] = ['id', 'playlistId', 'songKey', 'member', 'updatedAt'];
 export const CREATE_PLAYLIST_MEMBERS_SQL: string =
   'CREATE TABLE IF NOT EXISTS playlistmembers (id TEXT PRIMARY KEY, playlistId TEXT, songKey TEXT, ' +
     'member INTEGER, updatedAt INTEGER)';
+export const CREATE_PLAYLIST_MEMBERS_MIGRATE_SQL: string =
+  'CREATE TABLE IF NOT EXISTS playlistmembers_migrate (id TEXT PRIMARY KEY, playlistId TEXT, ' +
+    'songKey TEXT, member INTEGER, updatedAt INTEGER)';
 export const BLOCKED_STATE_COLUMNS: string[] =
   ['songKey', 'title', 'artist', 'album', 'durationSec', 'blocked', 'updatedAt'];
 export const CREATE_BLOCKED_STATES_SQL: string =

@@ -1,11 +1,14 @@
+import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
+import { noteFailure } from '../../common/SafeTask';
 import { Icon } from '../../common/Icons';
 import { formatBytes } from '../../model/Song';
 import { GlassCard } from '../../components/GlassCard';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { AppUiState } from '../../viewmodel/AppUiState';
 import { SettingsCloudController } from '../SettingsCloudController';
+import { gripState } from '../../viewmodel/GripState';
 
 const SECTION_GAP: number = 24;
 const SECTION_BOTTOM_GAP: number = 8;
@@ -34,21 +37,39 @@ export struct SettingsSectionTitle {
 @ComponentV2
 export struct SettingGlyph {
   @Param name: string = '';
+  @Param symbol: Resource | undefined = undefined;
 
   build() {
-    Icon({ name: this.name, iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
-      .margin({ right: ACTION_GAP })
+    if (this.symbol !== undefined) {
+      SymbolGlyph(this.symbol)
+        .fontSize(24)
+        .fontColor([Theme.TEXT_2])
+        .margin({ right: ACTION_GAP })
+    } else {
+      Icon({ name: this.name, iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
+        .margin({ right: ACTION_GAP })
+    }
   }
 }
 
-/** 账号卡片：头像、昵称与登录状态。 */
+/** 云同步分组：账号、开关、手动同步、云端音频设置入口。 */
 @ComponentV2
-export struct AccountSection {
-  @Param title: string = '';
-  @Param avatarUri: string = '';
-  @Param busy: boolean = false;
-  @Event onTap: () => void = () => {
+export struct CloudSyncSection {
+  @Require @Param vm: PlayerViewModel;
+  @Require @Param appState: AppUiState;
+  @Require @Param controller: SettingsCloudController;
+  @Param syncToggleBusy: boolean = false;
+  @Event onForceUpload: () => void = () => {
   };
+  @Event onOpenCloudAudio: () => void = () => {
+  };
+  @Param accountTitle: string = '';
+  @Param avatarUri: string = '';
+  @Param accountBusy: boolean = false;
+  @Param loggedIn: boolean = false;
+  @Event onAccountTap: () => void = () => {
+  };
+  @Local private toggleTouchedAt: number = 0;
 
   @Builder
   Avatar() {
@@ -70,23 +91,18 @@ export struct AccountSection {
 
   build() {
     Column() {
-      SettingsSectionTitle({ title: $r('app.string.account_section') })
-
       GlassCard() {
         Row({ space: ACCOUNT_TEXT_GAP }) {
           this.Avatar()
-          Column() {
-            Text(this.title)
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(Theme.TEXT_1)
-              .width('100%')
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
+          Text(this.accountTitle)
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+            .width('100%')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
 
-          if (this.busy) {
+          if (this.accountBusy) {
             LoadingProgress()
               .width(20)
               .height(20)
@@ -97,35 +113,12 @@ export struct AccountSection {
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
         .onClick(() => {
-          this.onTap();
+          this.onAccountTap();
         })
-      }
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-}
 
-/** 云同步分组：开关、手动同步、云端音频设置入口。 */
-@ComponentV2
-export struct CloudSyncSection {
-  @Require @Param vm: PlayerViewModel;
-  @Require @Param appState: AppUiState;
-  @Require @Param controller: SettingsCloudController;
-  @Param syncToggleBusy: boolean = false;
-  @Event onForceUpload: () => void = () => {
-  };
-  @Event onOpenCloudAudio: () => void = () => {
-  };
-  @Local private toggleTouchedAt: number = 0;
-
-  build() {
-    Column() {
-      SettingsSectionTitle({ title: $r('app.string.cloud_sync_section') })
-
-      GlassCard() {
-        Row() {
-          SettingGlyph({ name: 'cloud-sync' })
+        if (this.loggedIn) {
+          Row() {
+            SettingGlyph({ name: 'cloud-sync' })
           Text($r('app.string.cloud_sync_enable'))
             .fontSize(Theme.F_LIST_TITLE)
             .fontColor(Theme.TEXT_1)
@@ -150,7 +143,8 @@ export struct CloudSyncSection {
                 if (Date.now() - this.toggleTouchedAt > TOGGLE_TOUCH_GUARD_MS) {
                   return;
                 }
-                this.controller.toggle(isOn).catch(() => {
+                this.controller.toggle(isOn).catch((err: BusinessError) => {
+                  noteFailure('SettingsSections', 'toggleCloudSync', err);
                 });
               })
           } else {
@@ -213,7 +207,8 @@ export struct CloudSyncSection {
               this.onForceUpload();
               return;
             }
-            this.controller.syncManually().catch(() => {
+            this.controller.syncManually().catch((err: BusinessError) => {
+              noteFailure('SettingsSections', 'syncManually', err);
             });
           })
         }
@@ -294,6 +289,7 @@ export struct CloudSyncSection {
         .onClick(() => {
           this.onOpenCloudAudio();
         })
+        }
       }
     }
     .width('100%')
@@ -301,10 +297,16 @@ export struct CloudSyncSection {
   }
 }
 
-/** 播放设置：音量自动增益。 */
+/** 播放设置：音量自动增益与屏蔽名单。 */
 @ComponentV2
 export struct PlaybackSection {
   @Require @Param vm: PlayerViewModel;
+  @Event onOpenBlocked: () => void = () => {
+  };
+
+  private blockedCount(): number {
+    return this.vm.blocklist.blockedSongs().length;
+  }
 
   build() {
     Column() {
@@ -329,29 +331,7 @@ export struct PlaybackSection {
         .width('100%')
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-      }
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
-  }
-}
 
-/** 屏蔽设置：屏蔽名单入口。 */
-@ComponentV2
-export struct BlockedSection {
-  @Require @Param vm: PlayerViewModel;
-  @Event onOpen: () => void = () => {
-  };
-
-  private blockedCount(): number {
-    return this.vm.blocklist.blockedSongs().length;
-  }
-
-  build() {
-    Column() {
-      SettingsSectionTitle({ title: $r('app.string.blocked_section') })
-
-      GlassCard() {
         Row() {
           SettingGlyph({ name: 'block' })
           Text($r('app.string.blocked_songs'))
@@ -370,8 +350,41 @@ export struct BlockedSection {
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
         .onClick(() => {
-          this.onOpen();
+          this.onOpenBlocked();
         })
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+}
+
+/** 交互设置：智感握姿。 */
+@ComponentV2
+export struct GripSection {
+  build() {
+    Column() {
+      SettingsSectionTitle({ title: $r('app.string.interaction_section') })
+
+      GlassCard() {
+        Row() {
+          SettingGlyph({ symbol: $r('sys.symbol.phone_and_hand') })
+          Text($r('app.string.grip_smart_title'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+          Toggle({ type: ToggleType.Switch, isOn: gripState.enabled })
+            .selectedColor(Theme.ACCENT)
+            .onChange((isOn: boolean) => {
+              gripState.setEnabled(isOn);
+            })
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
       }
     }
     .width('100%')

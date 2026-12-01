@@ -162,8 +162,7 @@ export class DefaultCoverService {
       if (packer !== undefined) {
         try {
           await packer.release();
-        } catch (err) {
-          // 释放失败不影响已生成的图片
+        } catch (err) { // silent-ok: 释放失败不影响已生成的图片
         }
       }
     }

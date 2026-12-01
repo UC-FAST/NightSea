@@ -1,4 +1,5 @@
 import { appUiState } from './AppUiState';
+import { gripState } from './GripState';
 import { RevisionDomain } from './state/RevisionDomain';
 import { UNKNOWN_ARTIST, UNKNOWN_ALBUM } from '../common/Constants';
 import { collectAlbums, collectArtists } from '../common/SongCollections';
@@ -6,13 +7,14 @@ import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import { noteFailure } from '../common/SafeTask';
 import { withTimeout } from '../common/AsyncTimeout';
 import { showAppToast } from '../common/Toast';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
 import { ContinuationSnapshot } from '../model/ContinuationSnapshot';
 import { PlayStat } from '../model/PlayStat';
 import { BlockedState } from '../model/BlockedState';
-import { FAVORITE_PLAYLIST_ID, FAVORITE_PLAYLIST_NAME, Playlist } from '../model/Playlist';
+import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { sortSongsWith } from '../common/SongSorting';
 import { modeFromNumber, nextPlayMode, PlayModeType, playModeKey } from '../model/PlayMode';
 import { LyricsLine } from '../model/Lyrics';
@@ -732,6 +734,7 @@ export class PlayerViewModel {
     cloudSyncService.loadCachedState(context);
     try {
       this.cache.init(context);
+      gripState.start();
       ShareService.cleanup(context);
       this.songs = this.cache.loadSongs();
       const songsOk: boolean = !this.cache.didSongsLoadFail();
@@ -770,7 +773,8 @@ export class PlayerViewModel {
           // 首轮读取失败后重试成功：补跑启动云同步，避免开关恢复但本轮不拉取�?
           this.cloudLibrary.pullPlaylistsFromCloud()
             .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
-            .catch(() => {
+            .catch((err: BusinessError) => {
+              noteFailure('PlayerVM', 'restore cloud library after state reload', err);
             });
         }
       });
@@ -778,7 +782,8 @@ export class PlayerViewModel {
       this.autoUploadImportedEnabled = cloudSyncService.autoUploadImportedEnabled;
       this.cloudLibrary.refreshSourceFilterAvailable();
       if (this.cloudAccountLoggedIn()) {
-        this.cloudLibrary.refreshCloudFileStatusFromDb().catch(() => {
+        this.cloudLibrary.refreshCloudFileStatusFromDb().catch((err: BusinessError) => {
+          noteFailure('PlayerVM', 'refreshCloudFileStatusFromDb', err);
         });
       }
       this.cache.setSongsChangedListener(() => {
@@ -790,7 +795,8 @@ export class PlayerViewModel {
       });
       this.cloudLibrary.pullPlaylistsFromCloud()
         .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
-        .catch(() => {
+        .catch((err: BusinessError) => {
+          noteFailure('PlayerVM', 'initial cloud library pull', err);
         });
       this.cloudCovers.pushSongCovers(true);
       this.loadPlayStats();
@@ -1189,7 +1195,8 @@ export class PlayerViewModel {
       const song: Song = this.songs[this.currentIndex];
       if (song.cloudOnly) {
         const requestId: number = ++this.cloudPlayRequestId;
-        this.downloadCloudOnlySong(song, requestId).catch(() => {
+        this.downloadCloudOnlySong(song, requestId).catch((err: BusinessError) => {
+          noteFailure('PlayerVM', 'downloadCloudOnlySong on play', err);
         });
         return;
       }
@@ -1213,7 +1220,8 @@ export class PlayerViewModel {
       const song: Song = this.songs[this.currentIndex];
       if (song.cloudOnly) {
         const requestId: number = ++this.cloudPlayRequestId;
-        this.downloadCloudOnlySong(song, requestId).catch(() => {
+        this.downloadCloudOnlySong(song, requestId).catch((err: BusinessError) => {
+          noteFailure('PlayerVM', 'downloadCloudOnlySong on resume', err);
         });
         return;
       }
@@ -1281,7 +1289,8 @@ export class PlayerViewModel {
     const target: Song = this.songs[index];
     if (target.cloudOnly) {
       const requestId: number = ++this.cloudPlayRequestId;
-      this.downloadCloudOnlySong(target, requestId).catch(() => {
+      this.downloadCloudOnlySong(target, requestId).catch((err: BusinessError) => {
+        noteFailure('PlayerVM', 'downloadCloudOnlySong on playIndex', err);
       });
       return;
     }
@@ -2035,6 +2044,7 @@ export class PlayerViewModel {
       this.saveProgress();
     }
     cloudSyncService.setSyncStatusListener(undefined);
+    gripState.stop();
     this.covers.flushPendingSave();
     this.cloudCovers.dispose();
     this.cloudLibrary.dispose();

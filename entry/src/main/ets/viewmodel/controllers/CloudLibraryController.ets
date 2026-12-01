@@ -3,6 +3,7 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
+import { noteFailure, settleBackground } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
@@ -384,8 +385,10 @@ export class CloudLibraryController {
       }).then(() => {
         this.scheduleCloudSyncChanged();
         return this.refreshCloudFileStatusFromDb();
-      }).catch(() => {
-        this.refreshCloudFileStatusFromDb().catch(() => {
+      }).catch((err: BusinessError) => {
+        noteFailure('CloudLibrary', 'enable sync chain', err);
+        this.refreshCloudFileStatusFromDb().catch((refreshErr: BusinessError) => {
+          noteFailure('CloudLibrary', 'refreshCloudFileStatusFromDb after failure', refreshErr);
         });
       });
     }
@@ -446,7 +449,8 @@ export class CloudLibraryController {
         clearTimeout(this.songMetaPushTimer);
         this.songMetaPushTimer = -1;
       }
-      this.pushSongMetaAsync(context, token, true).catch(() => {
+      this.pushSongMetaAsync(context, token, true).catch((err: BusinessError) => {
+        noteFailure('CloudLibrary', 'pushSongMeta full', err);
       });
       return;
     }
@@ -456,7 +460,8 @@ export class CloudLibraryController {
     this.songMetaPushTimer = setTimeout(() => {
       this.songMetaPushTimer = -1;
       const flushToken: number = ++this.songMetaPushToken;
-      this.pushSongMetaAsync(context, flushToken, false).catch(() => {
+      this.pushSongMetaAsync(context, flushToken, false).catch((err: BusinessError) => {
+        noteFailure('CloudLibrary', 'pushSongMeta debounced', err);
       });
     }, SONG_META_PUSH_DEBOUNCE_MS);
   }
@@ -495,7 +500,8 @@ export class CloudLibraryController {
     }
     this.cloudSyncReloadTimer = setTimeout(() => {
       this.cloudSyncReloadTimer = -1;
-      this.handleCloudSyncChanged().catch(() => {
+      this.handleCloudSyncChanged().catch((err: BusinessError) => {
+        noteFailure('CloudLibrary', 'handleCloudSyncChanged', err);
       });
     }, CLOUD_SYNC_RELOAD_DEBOUNCE_MS);
   }
@@ -558,7 +564,8 @@ export class CloudLibraryController {
       Logger.info('CloudSync', `added ${added.length} cloud-only song(s)`);
       this.cloudCovers.enqueue(this.host.getSongs());
       if (addedWithoutCloudCover.length > 0) {
-        this.covers.fetchMissingCovers(addedWithoutCloudCover).catch(() => {
+        this.covers.fetchMissingCovers(addedWithoutCloudCover).catch((err: BusinessError) => {
+          noteFailure('CloudLibrary', 'fetchMissingCloudCovers', err);
         });
       }
     } catch (error) {
@@ -825,16 +832,14 @@ export class CloudLibraryController {
   }
 
   private async handleCloudSyncChanged(): Promise<void> {
-    await this.reloadPlaylistsFromCloud().catch(() => {
-    });
-    await this.blocklist.reloadBlockedStatesFromCloud().catch(() => {
-    });
-    await this.reconcileDeletedSongsFromCloud().catch(() => {
-    });
-    await this.reconcileCloudAudioEntriesFromCloud().catch(() => {
-    });
-    await this.reloadCloudLibrary().catch(() => {
-    });
+    await settleBackground('CloudLibrary', 'reloadPlaylistsFromCloud', this.reloadPlaylistsFromCloud());
+    await settleBackground('CloudLibrary', 'reloadBlockedStatesFromCloud',
+      this.blocklist.reloadBlockedStatesFromCloud());
+    await settleBackground('CloudLibrary', 'reconcileDeletedSongsFromCloud',
+      this.reconcileDeletedSongsFromCloud());
+    await settleBackground('CloudLibrary', 'reconcileCloudAudioEntriesFromCloud',
+      this.reconcileCloudAudioEntriesFromCloud());
+    await settleBackground('CloudLibrary', 'reloadCloudLibrary', this.reloadCloudLibrary());
   }
 
   private async reconcileDeletedSongsFromCloud(): Promise<void> {

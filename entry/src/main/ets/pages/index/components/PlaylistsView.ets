@@ -9,6 +9,7 @@ import { CollectionCard } from '../../../components/CollectionCard';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
 import { LibraryRootGrid } from './LibraryRootGrid';
+import { SONG_ROW_INDEX_GAP } from '../../../common/library/LibraryConstants';
 
 @ComponentV2
 export struct PlaylistsView {
@@ -56,9 +57,11 @@ export struct PlaylistsView {
     LibraryRootGrid({
       vm: this.vm,
       scroller: this.pageScroller,
+      contextKey: 'playlists',
       restoreIndex: this.restoreIndex,
       topInset: this.topInset,
       paddingRight: this.paddingRight,
+      indexListGap: !this.listRowsLayout ? SONG_ROW_INDEX_GAP : 0,
       columnsTemplate: this.columnsTemplate,
       contentEndOffset: this.contentEndOffset,
       letters: this.letters,

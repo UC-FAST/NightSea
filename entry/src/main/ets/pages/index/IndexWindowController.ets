@@ -109,9 +109,9 @@ export class IndexWindowController {
             this.updateSafeTop(win);
             this.updateWindowMetricsFallback(win);
           });
-        }).catch(() => {
+        }).catch(() => { // silent-ok: 拿不到窗口时保持默认安全区
         });
-    } catch (err) {
+    } catch (err) { // silent-ok: 拿不到窗口时保持默认安全区
     }
   }
 
@@ -134,7 +134,7 @@ export class IndexWindowController {
       try {
         this.mainWindow.off('keyboardHeightChange');
         this.mainWindow.off('windowSizeChange');
-      } catch (err) {
+      } catch (err) { // silent-ok: 页面销毁阶段取消窗口监听失败无需处理
       }
     }
     this.host.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.OFFSET);
@@ -152,7 +152,7 @@ export class IndexWindowController {
       const heightVp: number = this.host.getWindowHeightVp() > 0
         ? this.host.getWindowHeightVp() : this.toVp(rect.height);
       this.applyWindowSize(widthVp, heightVp);
-    } catch (err) {
+    } catch (err) { // silent-ok: 窗口矩形兜底失败时等 onAreaChange 实测值
     }
   }
 
@@ -166,13 +166,13 @@ export class IndexWindowController {
       const area: window.AvoidArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
       this.host.setSafeTop(this.toVp(area.topRect.height));
       this.host.setSafeBottom(this.toVp(area.bottomRect.height));
-    } catch (err) {
+    } catch (err) { // silent-ok: 避让区读取失败时保持默认安全区
     }
     try {
       const indicator: window.AvoidArea =
         win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
       this.host.setSafeBottom(Math.max(this.host.getSafeBottom(), this.toVp(indicator.bottomRect.height)));
-    } catch (err) {
+    } catch (err) { // silent-ok: 导航条避让区读取失败时保持默认安全区
     }
   }
 

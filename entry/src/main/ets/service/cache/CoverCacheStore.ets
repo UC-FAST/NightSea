@@ -276,7 +276,7 @@ export class CoverCacheStore {
       if (source !== undefined) {
         try {
           await source.release();
-        } catch (err) {
+        } catch (err) { // silent-ok: 释放图像源失败不影响已解码结果
         }
       }
     }

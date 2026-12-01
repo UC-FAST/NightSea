@@ -142,7 +142,7 @@ export class AudioImportStore {
           } finally {
             try {
               await pixelMap.release();
-            } catch (releaseErr) {
+            } catch (releaseErr) { // silent-ok: 释放封面 PixelMap 失败不影响主流程
             }
           }
         } catch (coverErr) {
@@ -156,13 +156,13 @@ export class AudioImportStore {
       if (extractor !== undefined) {
         try {
           await extractor.release();
-        } catch (releaseErr) {
+        } catch (releaseErr) { // silent-ok: 释放元数据解析器失败不影响主流程
         }
       }
       if (file !== undefined) {
         try {
           fileIo.closeSync(file);
-        } catch (closeErr) {
+        } catch (closeErr) { // silent-ok: 关闭已处理文件句柄失败不影响主流程
         }
       }
     }
@@ -370,7 +370,7 @@ export class AudioImportStore {
               } finally {
                 try {
                   await pixelMap.release();
-                } catch (err) {
+                } catch (err) { // silent-ok: 释放封面 PixelMap 失败不影响主流程
                 }
               }
             } catch (err) {

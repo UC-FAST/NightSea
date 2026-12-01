@@ -1154,10 +1154,14 @@
                        "name":  "sync_no_changes",
                        "value":  "No changes to sync"
                    },
-                   {
-                       "name":  "lyrics_file_filter",
-                       "value":  "Lyrics files (.lrc)"
-                   },
+                    {
+                        "name":  "lyrics_file_filter",
+                        "value":  "Lyrics files (.lrc)"
+                    },
+                    {
+                        "name":  "audio_file_filter",
+                        "value":  "Audio files"
+                    },
                    {
                        "name":  "choose_lrc",
                        "value":  "Select an .lrc lyrics file"
@@ -1207,8 +1211,12 @@
                         "value":  "Automatic gain control"
                     },
                     {
-                        "name":  "blocked_section",
-                        "value":  "Blocked"
+                        "name":  "interaction_section",
+                        "value":  "Interaction"
+                    },
+                    {
+                        "name":  "grip_smart_title",
+                        "value":  "Smart Grip"
                     },
                    {
                        "name":  "blocked_songs",
@@ -1299,16 +1307,12 @@
                        "name":  "collapse",
                        "value":  "Collapse"
                    },
-                   {
-                       "name":  "close",
-                       "value":  "Close"
-                   },
-                   {
-                       "name":  "account_section",
-                       "value":  "Account"
-                   },
-                   {
-                       "name":  "account_login",
+                    {
+                        "name":  "close",
+                        "value":  "Close"
+                    },
+                    {
+                        "name":  "account_login",
                        "value":  "Sign in with HUAWEI ID"
                    },
                    

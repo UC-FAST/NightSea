@@ -46,8 +46,7 @@ export function folderName(uri: string): string {
   let name: string = slash >= 0 ? clean.substring(slash + 1) : clean;
   try {
     name = decodeURIComponent(name);
-  } catch (err) {
-    // URI 编码异常时保留原值
+  } catch (err) { // silent-ok: URI 编码异常时保留原值
   }
   return name.length > 0 ? name : ROOT_FOLDER_NAME;
 }
