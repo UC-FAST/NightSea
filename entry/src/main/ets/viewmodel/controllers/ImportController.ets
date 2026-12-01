@@ -157,6 +157,11 @@ export class ImportController {
     }
   }
 
+  /** 分享 Want 解析失败或没有可导入 URI 时，确保用户能看到失败提示。 */
+  reportExternalImportFailure(): void {
+    this.notifyImport(I18n.t('import_failed'));
+  }
+
   dispose(): void {
     this.stopImportWatchdog();
     if (this.externalImportRetryTimer >= 0) {

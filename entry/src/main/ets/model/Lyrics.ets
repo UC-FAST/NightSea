@@ -188,8 +188,15 @@ export function estimateTimeline(lines: LyricsLine[], durationMs: number): Lyric
   return lines;
 }
 
-/** 二分查找当前行，避免每 100ms 线性扫描。 */
-export function findLineIndex(lines: LyricsLine[], timeMs: number): number {
+/** 同一时间戳最多允许锁定的行数；超过视为无时间轴歌词，不做锁定。 */
+const MAX_PINNED_DUP_GROUP: number = 8;
+
+/**
+ * 二分查找当前行，避免每 100ms 线性扫描。
+ * preferred 为点击/已选中的行：各歌词源会把作词/作曲/翻译行放在同一时间戳，
+ * 此时保持 preferred 所指的行，避免点击后被拉到该时间戳的最后一行。
+ */
+export function findLineIndex(lines: LyricsLine[], timeMs: number, preferred: number = -1): number {
   if (lines.length === 0) {
     return -1;
   }
@@ -205,5 +212,24 @@ export function findLineIndex(lines: LyricsLine[], timeMs: number): number {
       high = mid - 1;
     }
   }
-  return answer;
+  if (answer < 0 || preferred < 0 || preferred >= lines.length) {
+    return answer;
+  }
+  const groupTime: number = lines[answer].startTime;
+  if (lines[preferred].startTime !== groupTime) {
+    return answer;
+  }
+  // 从组末行向前回溯该时间戳的组首，统计连续行数。
+  let groupStart: number = answer;
+  while (groupStart > 0 && lines[groupStart - 1].startTime === groupTime) {
+    groupStart--;
+  }
+  // 整段都是同一时间戳（无时间轴兜底失败）：不锁定，避免高亮永久停在被点行。
+  if (answer - groupStart + 1 > MAX_PINNED_DUP_GROUP) {
+    return answer;
+  }
+  if (preferred < groupStart || preferred > answer) {
+    return answer;
+  }
+  return preferred;
 }

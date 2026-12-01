@@ -16,74 +16,66 @@ import { GRID_GAP } from '../../../common/library/LibraryConstants';
 import { EMPTY_STATE_TOP_PADDING } from '../../../common/LayoutConstants';
 import { sourceFilterIconName } from '../../../common/library/LibraryTypes';
 
-@Component
+@ComponentV2
 export struct CategoryDetailView {
-  @ObjectLink vm: PlayerViewModel;
-  @ObjectLink selection: LibrarySelection;
-  songActions: SongActionController = new SongActionController();
-  indexTouch: IndexTouchController = new IndexTouchController();
-  mode: number = 0;
-  detailSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
-  detailScroller: ListScroller = new ListScroller();
-  restoreIndex: number = 0;
-  @Prop listRowsLayout: boolean = true;
-  @Prop paddingRight: number = Theme.PAGE_PADDING;
-  @Prop columnsTemplate: string = '1fr';
-  @Prop rowsGap: number = 0;
-  @Prop contentEndOffset: number = 0;
-  @Link refreshing: boolean;
-  @Prop songCount: number = 0;
-  @Prop hasSongsNoSource: boolean = false;
-  @Prop sourceFilter: number = 0;
-  @Prop cloudSourceFilterAvailable: boolean = false;
-  @Prop searching: boolean = false;
-  @Prop playlistDetail: boolean = false;
-  @Prop letters: string[] = [];
-  @Prop selectedLetter: string = '';
-  @Prop coverSize: number = 160;
-  @Prop languageVersion: number = 0;
-  @Prop layoutEpoch: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Require @Param selection: LibrarySelection;
+  @Param songActions: SongActionController = new SongActionController();
+  @Param indexTouch: IndexTouchController = new IndexTouchController();
+  @Param mode: number = 0;
+  @Param detailSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
+  @Param detailScroller: ListScroller = new ListScroller();
+  @Param restoreIndex: number = 0;
+  @Param listRowsLayout: boolean = true;
+  @Param paddingRight: number = Theme.PAGE_PADDING;
+  @Param columnsTemplate: string = '1fr';
+  @Param rowsGap: number = 0;
+  @Param contentEndOffset: number = 0;
+  @Param refreshing: boolean = false;
+  @Param songCount: number = 0;
+  @Param hasSongsNoSource: boolean = false;
+  @Param sourceFilter: number = 0;
+  @Param cloudSourceFilterAvailable: boolean = false;
+  @Param searching: boolean = false;
+  @Param playlistDetail: boolean = false;
+  @Param letters: string[] = [];
+  @Param selectedLetter: string = '';
+  @Param coverSize: number = 160;
+  @Param languageVersion: number = 0;
+  @Param layoutEpoch: number = 0;
   /** 收藏歌单版本：收藏切换后驱动详情歌曲行心形重建。 */
-  @StorageProp('playlistVersion') private playlistVersionMirror: number = 0;
   /** 封面版本：云端/联网封面落盘后驱动详情歌曲行重建。 */
-  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
-  isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
-  isHighlightedSong: (song: Song) => boolean = (song: Song): boolean => false;
-  onCycleSource: () => void = () => {
+  @Event isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
+  @Event isHighlightedSong: (song: Song) => boolean = (song: Song): boolean => false;
+  @Event onCycleSource: () => void = () => {
   };
-  onPlayAll: () => void = () => {
+  @Event onPlayAll: () => void = () => {
   };
-  onSort: () => void = () => {
+  @Event onSort: () => void = () => {
   };
-  onManage: () => void = () => {
+  @Event onManage: () => void = () => {
   };
-  onClearSearch: () => void = () => {
+  @Event onClearSearch: () => void = () => {
   };
-  onShowAllSource: () => void = () => {
+  @Event onShowAllSource: () => void = () => {
   };
-  onAddSongs: () => void = () => {
+  @Event onAddSongs: () => void = () => {
   };
-  onRefresh: () => void = () => {
+  @Event onRefresh: () => void = () => {
   };
-  onVisibleRange: (first: number, last: number) => void = () => {
+  @Event onVisibleRange: (first: number, last: number) => void = () => {
   };
-  onPlaySong: (song: Song) => void = () => {
+  @Event onPlaySong: (song: Song) => void = () => {
   };
-  onLongPressSong: (song: Song) => void = () => {
+  @Event onLongPressSong: (song: Song) => void = () => {
   };
 
   private isFavoriteForUi(songId: string): boolean {
-    if (this.playlistVersionMirror < 0) {
-      return false;
-    }
-    return this.vm.isFavorite(songId);
+    return this.vm.isFavoriteForUi(songId);
   }
 
   private coverVersionForUi(): number {
-    if (this.coverVersionMirror < 0) {
-      return 0;
-    }
-    return this.coverVersionMirror;
+    return this.vm.coverVersion;
   }
 
   @Builder
@@ -103,7 +95,7 @@ export struct CategoryDetailView {
       selectable: this.selection.manageMode,
       isFavorite: this.isFavoriteForUi(song.id),
       showActions: true,
-      cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song),
+      cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
       selected: this.selection.isSelected(song.id),
       onFavorite: () => {

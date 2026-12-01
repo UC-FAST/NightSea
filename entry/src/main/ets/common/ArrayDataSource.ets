@@ -10,6 +10,27 @@ export class ArrayDataSource<T> implements IDataSource {
     }
   }
 
+  /**
+   * 内容未变化时跳过 reload，避免每次 @Monitor 都整表重建。
+   * 只做引用比较：派生数组会新建，但元素对象复用。
+   */
+  setItemsIfChanged(items: T[]): boolean {
+    if (this.items.length === items.length) {
+      let same: boolean = true;
+      for (let i = 0; i < items.length; i++) {
+        if (this.items[i] !== items[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) {
+        return false;
+      }
+    }
+    this.setItems(items);
+    return true;
+  }
+
   notifyRange(first: number, last: number): void {
     if (this.items.length === 0) {
       return;

@@ -1,9 +1,10 @@
 /** 曲库管理态选择模型：管理开关、选中 id 与快速判定集合。 */
-@Observed
+@ObservedV2
 export class LibrarySelection {
-  manageMode: boolean = false;
-  selectedIds: string[] = [];
-  private selectedSet: Set<string> = new Set<string>();
+  @Trace manageMode: boolean = false;
+  @Trace selectedIds: string[] = [];
+  /** 必须是 @Trace：行组件在 build 中读取它，选中变化才能触发重渲染。 */
+  @Trace selectedSet: Set<string> = new Set<string>();
   private onChanged: () => void;
 
   constructor(onChanged: () => void) {
@@ -12,10 +13,8 @@ export class LibrarySelection {
 
   replace(ids: string[]): void {
     this.selectedIds = ids;
-    this.selectedSet.clear();
-    for (let i = 0; i < ids.length; i++) {
-      this.selectedSet.add(ids[i]);
-    }
+    // 替换整个 Set 引用，保证 @Trace 通知与 Set 内容一致。
+    this.selectedSet = new Set<string>(ids);
     this.onChanged();
   }
 

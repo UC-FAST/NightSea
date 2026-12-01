@@ -3,7 +3,7 @@ export class PlaybackQueue {
   clearedByUser: boolean = false;
   removedAt: number = -1;
   shuffleOrder: string[] = [];
-  shuffleVersion: number = -1;
+  shuffleVersion: string = '';
 
   clear(): void {
     this.ids = [];
@@ -109,7 +109,7 @@ export class PlaybackQueue {
     return undefined;
   }
 
-  prefetchNextId(currentId: string, sequenceMode: boolean, shuffle: boolean, version: number,
+  prefetchNextId(currentId: string, sequenceMode: boolean, shuffle: boolean, version: string,
     isPlayable: (id: string) => boolean): string | undefined {
     if (this.ids.length === 0) {
       return undefined;
@@ -149,7 +149,7 @@ export class PlaybackQueue {
     return undefined;
   }
 
-  nextShuffleId(step: number, currentId: string, version: number,
+  nextShuffleId(step: number, currentId: string, version: string,
     isPlayable: (id: string) => boolean): string | undefined {
     if (this.ids.length === 0) {
       return undefined;
@@ -172,11 +172,11 @@ export class PlaybackQueue {
     return undefined;
   }
 
-  shuffleReady(version: number): boolean {
+  shuffleReady(version: string): boolean {
     return this.shuffleVersion === version && this.shuffleOrder.length === this.ids.length;
   }
 
-  rebuildShuffle(version: number): void {
+  rebuildShuffle(version: string): void {
     const order: string[] = this.ids.slice();
     for (let i = order.length - 1; i > 0; i--) {
       const j: number = Math.floor(Math.random() * (i + 1));

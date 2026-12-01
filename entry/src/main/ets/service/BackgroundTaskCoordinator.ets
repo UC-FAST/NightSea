@@ -15,6 +15,8 @@ class BackgroundTaskCoordinator {
   private importActive: boolean = false;
   private syncActive: boolean = false;
   private cloudTransferActive: boolean = false;
+  /** 单曲按需下载的并发计数：多个下载同时存在时只释放最后一个任务。 */
+  private onDemandTransferCount: number = 0;
   private activeMode: backgroundTaskManager.BackgroundMode | undefined = undefined;
   private queue: Promise<void> = Promise.resolve();
 
@@ -42,6 +44,25 @@ class BackgroundTaskCoordinator {
     return this.requestSync();
   }
 
+  /** 单曲按需下载：持有期间保持 DATA_TRANSFER，可并发。 */
+  retainOnDemandTransfer(): Promise<void> {
+    this.onDemandTransferCount++;
+    return this.requestSync();
+  }
+
+  releaseOnDemandTransfer(): Promise<void> {
+    if (this.onDemandTransferCount > 0) {
+      this.onDemandTransferCount--;
+    }
+    return this.requestSync();
+  }
+
+  /** 退出/释放时清空所有按需下载计数。 */
+  resetOnDemandTransfers(): Promise<void> {
+    this.onDemandTransferCount = 0;
+    return this.requestSync();
+  }
+
   private requestSync(): Promise<void> {
     this.queue = this.queue.then(() => this.apply()).catch((err: BusinessError) => {
       Logger.warn('Background', `task sync failed: ${err.message}`);
@@ -56,7 +77,8 @@ class BackgroundTaskCoordinator {
     }
     const desired: backgroundTaskManager.BackgroundMode | undefined = this.audioActive
       ? backgroundTaskManager.BackgroundMode.AUDIO_PLAYBACK
-      : ((this.importActive || this.syncActive || this.cloudTransferActive)
+      : ((this.importActive || this.syncActive || this.cloudTransferActive ||
+        this.onDemandTransferCount > 0)
         ? backgroundTaskManager.BackgroundMode.DATA_TRANSFER : undefined);
     if (desired === this.activeMode) {
       return;

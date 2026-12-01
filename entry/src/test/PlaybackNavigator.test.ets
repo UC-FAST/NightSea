@@ -12,7 +12,7 @@ class NavigatorState {
   positionMs: number = 0;
   playedIndex: number = -1;
   seekedMs: number = -1;
-  queueVersion: number = 0;
+  queueSignature: string = '';
   blockedIds: Set<string> = new Set<string>();
 }
 
@@ -39,9 +39,9 @@ function buildHost(state: NavigatorState): PlaybackNavigatorHost {
     getPlayMode: (): PlayModeType => state.playMode,
     getPositionMs: (): number => state.positionMs,
     indexOfId: (id: string): number => indexOfSong(state.songs, id),
-    getQueueVersion: (): number => state.queueVersion,
+    getQueueSignature: (): string => state.queueSignature,
     bumpQueueVersion: (): void => {
-      state.queueVersion++;
+      state.queueSignature = state.queueSignature + 'x';
     },
     playIndex: (index: number): void => {
       state.playedIndex = index;

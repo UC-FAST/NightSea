@@ -14,14 +14,14 @@ const DURATION_ROW_HEIGHT_COMPACT: number = 14;
 const DURATION_FONT_COMPACT: number = 13;
 
 /** 播放控件层进度块：独立 @ObjectLink，避免整个 dock 随进度重建。 */
-@Component
+@ComponentV2
 export struct DockProgress {
-  @ObjectLink vm: PlayerViewModel;
+  @Require @Param vm: PlayerViewModel;
   /** 外屏/短屏：压缩时间行高度与字号。 */
-  @Prop compact: boolean = false;
-  @State private previewMs: number = -1;
+  @Param compact: boolean = false;
+  @Local private previewMs: number = -1;
   /** 进度条强调态：按住或拖动时高亮并放大两侧时间文字。 */
-  @State private progressActive: boolean = false;
+  @Local private progressActive: boolean = false;
 
   private durationFontSize(): number {
     if (!this.progressActive) {

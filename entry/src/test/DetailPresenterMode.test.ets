@@ -26,20 +26,15 @@ function makeGroup(): SongGroup {
 
 function buildHost(state: DetailState): IndexDetailHost {
   const host: IndexDetailHost = {
-    getSourceDataKey: (mode: number): string => `${mode}|${state.sourceFilter}|${state.sourceKey}`,
     getSelectedPlaylistId: (): string => '',
     getSelectedGroupKey: (mode: number): string => mode === LibraryView.ARTISTS ? 'tara' : '',
     getDetailSortMode: (mode: number): number => -1,
     getDetailSortAscending: (mode: number): boolean => true,
     getPlaylistVersion: (): number => 1,
-    getPlaylistVersionMirror: (): number => 1,
     getLibraryVersion: (): number => 1,
-    getLibraryVersionMirror: (): number => 1,
-    getBlockedVersion: (): number => 0,
-    getBlockedVersionMirror: (): number => 0,
+    getBlockedIds: (): string[] => [],
     getCoverVersion: (): number => 0,
     getLanguageVersion: (): number => 0,
-    getPlaylistCoverVersion: (): number => 0,
     getAppliedSearchText: (): string => '',
     getPlaylists: (): Playlist[] => [],
     getPlaylistSongs: (playlistId: string): Song[] => [],
@@ -94,13 +89,12 @@ export default function detailPresenterModeTest() {
       expect(presenter.detailHasSongsNoSourceForUi(LibraryView.ARTISTS)).assertTrue();
     });
 
-    it('invalidate_clears_derived_counts', 0, () => {
+    it('reads_latest_source_without_cache', 0, () => {
       const state: DetailState = new DetailState();
       state.artistSongs = [makeSong('a'), makeSong('b'), makeSong('c')];
       const presenter: IndexDetailPresenter = new IndexDetailPresenter(buildHost(state));
       expect(presenter.detailSongCountForUi(LibraryView.ARTISTS)).assertEqual(3);
       state.artistSongs = [makeSong('a')];
-      presenter.invalidateDetails();
       expect(presenter.detailSongCountForUi(LibraryView.ARTISTS)).assertEqual(1);
     });
   });

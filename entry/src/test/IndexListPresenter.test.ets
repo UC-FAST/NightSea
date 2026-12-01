@@ -1,0 +1,140 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { Song, SongSortMode } from '../main/ets/model/Song';
+import { Playlist } from '../main/ets/model/Playlist';
+import { LibraryView, SongSourceFilter } from '../main/ets/common/library/LibraryTypes';
+import { IndexListHost, IndexListPresenter } from '../main/ets/pages/index/IndexListPresenter';
+
+class ListPresenterState {
+  songs: Song[] = [];
+  blockedIds: string[] = [];
+  searchText: string = '';
+  viewMode: number = LibraryView.SONGS;
+  sourceFilter: number = SongSourceFilter.ALL;
+  cloudAvailable: boolean = false;
+  sortMode: SongSortMode = SongSortMode.ADDED_AT;
+  sortAscending: boolean = true;
+  groupSortAscending: boolean = true;
+  coverCalls: number = 0;
+  detail: boolean = false;
+  groupDetail: boolean = false;
+  playlists: Playlist[] = [];
+  playlistSongs: Map<string, Song[]> = new Map<string, Song[]>();
+}
+
+function makeSong(id: string, title: string, artist: string, album: string, cloudOnly: boolean): Song {
+  const song: Song = new Song();
+  song.id = id;
+  song.title = title;
+  song.artist = artist;
+  song.album = album;
+  song.cloudOnly = cloudOnly;
+  return song;
+}
+
+function buildHost(state: ListPresenterState): IndexListHost {
+  const host: IndexListHost = {
+    getSongs: (): Song[] => state.songs,
+    getBlockedIds: (): string[] => state.blockedIds,
+    getVisiblePlaylists: (): Playlist[] => state.playlists,
+    getPlaylistSongs: (playlistId: string): Song[] => {
+      const songs: Song[] | undefined = state.playlistSongs.get(playlistId);
+      return songs !== undefined ? songs : [];
+    },
+    getAppliedSearchText: (): string => state.searchText,
+    getViewMode: (): number => state.viewMode,
+    getSourceFilter: (): number => state.sourceFilter,
+    isCloudSourceFilterAvailable: (): boolean => state.cloudAvailable,
+    getSortMode: (): SongSortMode => state.sortMode,
+    getSortAscending: (): boolean => state.sortAscending,
+    getGroupSortAscending: (): boolean => state.groupSortAscending,
+    getCoverVersion: (): number => {
+      state.coverCalls++;
+      return 0;
+    },
+    isDetailView: (mode: number): boolean => state.detail,
+    isGroupDetail: (mode: number): boolean => state.groupDetail
+  };
+  return host;
+}
+
+function idsOf(songs: Song[]): string[] {
+  const ids: string[] = [];
+  for (let i = 0; i < songs.length; i++) {
+    ids.push(songs[i].id);
+  }
+  return ids;
+}
+
+export default function indexListPresenterTest() {
+  describe('IndexListPresenter', () => {
+    it('hides_blocked_and_cloud_songs_when_cloud_unavailable', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('s1', 'Alpha', 'A', 'Album', false),
+        makeSong('s2', 'Beta', 'B', 'Album', false),
+        makeSong('s3', 'Alpha Cloud', 'A', 'Album', true),
+        makeSong('s4', 'Blocked', 'C', 'Album', false)
+      ];
+      state.blockedIds = ['s4'];
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      const result: Song[] = presenter.filteredSongs(LibraryView.SONGS);
+      expect(idsOf(result)).assertDeepEquals(['s1', 's2']);
+    });
+
+    it('applies_source_filter_only_on_song_root', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('s1', 'Alpha', 'A', 'Album', false),
+        makeSong('s2', 'Beta', 'B', 'Album', false),
+        makeSong('s3', 'Alpha Cloud', 'A', 'Album', true)
+      ];
+      state.cloudAvailable = true;
+      state.sourceFilter = SongSourceFilter.CLOUD;
+      state.searchText = 'Alpha';
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      expect(idsOf(presenter.filteredSongs(LibraryView.SONGS))).assertDeepEquals(['s3']);
+      expect(idsOf(presenter.filteredSongs(LibraryView.ARTISTS))).assertDeepEquals(['s1', 's3']);
+    });
+
+    it('group_cover_dependency_skips_song_root', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('s1', 'Alpha', 'A', 'Album', false),
+        makeSong('s2', 'Beta', 'B', 'Album', false)
+      ];
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      state.coverCalls = 0;
+      presenter.buildGroups(LibraryView.SONGS);
+      expect(state.coverCalls).assertEqual(0);
+      presenter.buildGroups(LibraryView.ARTISTS);
+      expect(state.coverCalls).assertLarger(0);
+    });
+
+    it('grid_songs_flattens_and_indexes', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('s1', 'Alpha', 'A', 'Album', false),
+        makeSong('s2', 'Beta', 'B', 'Album', false),
+        makeSong('s3', 'Gamma', 'C', 'Album', false)
+      ];
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      expect(idsOf(presenter.gridSongs())).assertDeepEquals(['s1', 's2', 's3']);
+      expect(presenter.flattenedIndexOf('s2')).assertEqual(1);
+      expect(presenter.flattenedIndexOf('missing')).assertEqual(-1);
+    });
+
+    it('index_letters_empty_when_searching_detail_or_too_few_groups', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [makeSong('s1', 'Alpha', 'A', 'Album', false)];
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      expect(presenter.indexLetters(LibraryView.SONGS).length).assertEqual(0);
+      state.detail = true;
+      expect(presenter.indexLetters(LibraryView.ARTISTS).length).assertEqual(0);
+      state.detail = false;
+      state.searchText = 'Alpha';
+      expect(presenter.indexLetters(LibraryView.ARTISTS).length).assertEqual(0);
+      state.searchText = '';
+      expect(presenter.indexLetters(LibraryView.ARTISTS).length).assertEqual(0);
+    });
+  });
+}

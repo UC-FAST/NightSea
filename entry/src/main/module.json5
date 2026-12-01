@@ -75,7 +75,8 @@
           "floating"
         ],
         "backgroundModes": [
-          "audioPlayback"
+          "audioPlayback",
+          "dataTransfer"
         ],
         "continuable": true,
         "skills": [
@@ -247,6 +248,25 @@
                 "maxFileSupported": 50
               }
             ]
+          },
+          {
+            "actions": [
+              "ohos.want.action.sendData",
+              "ohos.want.action.sendMultipleData"
+            ],
+            "entities": [],
+            "uris": [
+              {
+                "scheme": "file",
+                "utd": "general.audio",
+                "maxFileSupported": 50
+              },
+              {
+                "scheme": "content",
+                "utd": "general.audio",
+                "maxFileSupported": 50
+              }
+            ]
           }
         ]
       }
@@ -274,36 +294,6 @@
           {
             "name": "ohos.extension.form",
             "resource": "$profile:form_config"
-          }
-        ]
-      },
-      {
-        "name": "ShareExtAbility",
-        "srcEntry": "./ets/shareextension/ShareExtAbility.ets",
-        "label": "$string:app_name",
-        "description": "$string:EntryAbility_desc",
-        "icon": "$media:layered_image",
-        "type": "share",
-        "exported": true,
-        "skills": [
-          {
-            "actions": [
-              "ohos.want.action.sendData",
-              "ohos.want.action.sendMultipleData"
-            ],
-            "entities": [],
-            "uris": [
-              {
-                "scheme": "file",
-                "utd": "general.audio",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "content",
-                "utd": "general.audio",
-                "maxFileSupported": 50
-              }
-            ]
           }
         ]
       }

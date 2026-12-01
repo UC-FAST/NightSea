@@ -14,24 +14,18 @@ import {
 import { SHEET_INITIAL_SCROLL_DELAY_MS } from '../../../common/Timing';
 import { QUEUE_ITEM_GAP } from '../../../common/library/LibraryConstants';
 
-@Component
+@ComponentV2
 export struct QueueSheet {
-  @ObjectLink vm: PlayerViewModel;
-  /** 队列版本：变化时从 VM 重新同步数据源，避免 @Prop 拷贝整个歌曲数组。 */
-  @Prop @Watch('onQueueVersionChanged') queueVersion: number = 0;
-  @Prop @Watch('onQueueVersionChanged') libraryVersion: number = 0;
-  @Prop @Watch('onQueueVersionChanged') blockedVersion: number = 0;
-  @Prop currentSongId: string = '';
-  @Prop coverVersion: number = 0;
-  @Prop listHeight: number = 200;
-  @Prop languageVersion: number = 0;
-  onClose: () => void = () => {};
-  onClear: () => void = () => {};
-  onSaveToPlaylist: () => void = () => {};
-  onPlay: (songId: string) => void = () => {};
-  onRemove: (song: Song) => void = () => {};
+  @Require @Param vm: PlayerViewModel;
+  @Param currentSongId: string = '';
+  @Param listHeight: number = 200;
+  @Param languageVersion: number = 0;
+  @Event onClose: () => void = () => {};
+  @Event onClear: () => void = () => {};
+  @Event onSaveToPlaylist: () => void = () => {};
+  @Event onPlay: (songId: string) => void = () => {};
+  @Event onRemove: (song: Song) => void = () => {};
   private source: ArrayDataSource<Song> = new ArrayDataSource<Song>();
-  @State private totalCount: number = 0;
   private listScroller: Scroller = new Scroller();
   private didInitialScroll: boolean = false;
   private initialScrollTimer: number = -1;
@@ -47,9 +41,16 @@ export struct QueueSheet {
     }
   }
 
-  onQueueVersionChanged(): void {
-    this.source.setItems(this.vm.currentQueueSongs());
-    this.totalCount = this.source.totalCount();
+  @Monitor('vm.queueIds', 'vm.libraryVersion', 'vm.blockedIds', 'vm.cloudBadge',
+    'vm.cloudAudioDownloadingIds', 'vm.cloudSourceFilterAvailable')
+  onQueueVersionChanged(mon?: IMonitor): void {
+    this.source.setItemsIfChanged(this.vm.currentQueueSongs());
+  }
+
+  /** 空态与计数直读队列，避免 @Monitor 漏触发时镜像 totalCount 过期。 */
+  private queueCount(): number {
+    this.vm.queueIds;
+    return this.vm.currentQueueSongs().length;
   }
 
   private scrollToCurrentOnOpen(): void {
@@ -80,7 +81,7 @@ export struct QueueSheet {
   @Builder
   SaveAction() {
     TapButton({
-      iconName: 'save',
+      iconName: 'add-songlist',
       hitSize: Theme.HIT_SIZE,
       bg: Theme.WHITE_05,
       iconSize: 18,
@@ -90,6 +91,27 @@ export struct QueueSheet {
         this.onSaveToPlaylist();
       }
     })
+  }
+
+  /** 清空队列前二次确认，避免垃圾桶单击直接清空。 */
+  private confirmClearQueue(): void {
+    this.getUIContext().showAlertDialog({
+      title: I18n.t('clear_queue'),
+      message: I18n.t('clear_queue_confirm_message'),
+      autoCancel: true,
+      primaryButton: {
+        value: I18n.t('cancel'),
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: I18n.t('clear_queue_confirm_action'),
+        fontColor: Theme.DANGER,
+        action: () => {
+          this.onClear();
+        }
+      }
+    });
   }
 
   @Builder
@@ -102,7 +124,7 @@ export struct QueueSheet {
       color: Theme.TEXT_2,
       accessibilityLabel: I18n.t('clear_queue'),
       onTap: () => {
-        this.onClear();
+        this.confirmClearQueue();
       }
     })
   }
@@ -110,7 +132,7 @@ export struct QueueSheet {
   @Builder
   HeaderActions() {
     Row({ space: 8 }) {
-      if (this.totalCount > 0) {
+      if (this.queueCount() > 0) {
         this.SaveAction()
       }
       this.ClearAction()
@@ -121,7 +143,7 @@ export struct QueueSheet {
     Column() {
       SheetHeader({
         title: $r('app.string.play_queue_title'),
-        subtitle: I18n.plural('queue_count', this.totalCount),
+        subtitle: I18n.plural('queue_count', this.queueCount()),
         bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
         onClose: () => {
           this.onClose();
@@ -131,7 +153,7 @@ export struct QueueSheet {
         }
       })
 
-      if (this.totalCount === 0) {
+      if (this.queueCount() === 0) {
         Column({ space: 10 }) {
           Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
           Text($r('app.string.queue_empty'))
@@ -150,7 +172,7 @@ export struct QueueSheet {
                 artist: song.artist,
                 album: song.album,
                 coverPath: song.coverPath,
-                coverVersion: this.coverVersion,
+                coverVersion: this.vm.coverVersion,
                 isCurrent: song.id === this.currentSongId,
                 playing: this.vm.isPlaying,
                 actionIcon: 'close',

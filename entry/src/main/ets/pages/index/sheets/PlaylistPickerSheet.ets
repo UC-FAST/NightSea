@@ -8,19 +8,18 @@ import {
   SHEET_ACTION_ROW_HEIGHT, SHEET_BOTTOM_PADDING, SHEET_SECTION_GAP, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
 } from '../../../common/LayoutConstants';
 
-@Component
+@ComponentV2
 export struct PlaylistPickerSheet {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop selectedCount: number = 0;
-  @Prop showBack: boolean = false;
-  @Prop languageVersion: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Param selectedCount: number = 0;
+  @Param showBack: boolean = false;
+  @Param languageVersion: number = 0;
   /** 歌单结构/改名版本：云端或本机变化时重建行文本与计数。 */
-  @StorageProp('playlistVersion') @Watch('onPlaylistVersionChanged') private playlistVersionMirror: number = 0;
-  @State private playlistDataVersion: number = 0;
-  onBack: () => void = () => {};
-  onClose: () => void = () => {};
-  onNewPlaylist: () => void = () => {};
-  onPick: (playlistId: string) => void = () => {};
+  @Local private playlistDataVersion: number = 0;
+  @Event onBack: () => void = () => {};
+  @Event onClose: () => void = () => {};
+  @Event onNewPlaylist: () => void = () => {};
+  @Event onPick: (playlistId: string) => void = () => {};
 
   private onPlaylistVersionChanged(): void {
     this.playlistDataVersion++;

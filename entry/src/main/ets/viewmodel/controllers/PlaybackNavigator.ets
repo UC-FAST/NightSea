@@ -11,14 +11,14 @@ export interface PlaybackNavigatorHost {
   getPlayMode: () => PlayModeType;
   getPositionMs: () => number;
   indexOfId: (id: string) => number;
-  getQueueVersion: () => number;
+  getQueueSignature: () => string;
   bumpQueueVersion: () => void;
   playIndex: (index: number) => void;
   seekTo: (positionMs: number) => void;
   isBlocked: (id: string) => boolean;
 }
 
-/** 播放导航：队列优先、随机步进、上一首/下一首与预览。 */
+/** 播放导航：队列优先、随机步进、上一�?下一首与预览�?*/
 export class PlaybackNavigator {
   private host: PlaybackNavigatorHost;
   private queue: PlaybackQueue;
@@ -54,7 +54,7 @@ export class PlaybackNavigator {
     this.host.playIndex(this.nextPlayableIndex(index, 1));
   }
 
-  /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头。 */
+  /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头�?*/
   previousTrack(): void {
     const songs: Song[] = this.host.getSongs();
     if (songs.length === 0) {
@@ -90,12 +90,12 @@ export class PlaybackNavigator {
     this.previousTrack();
   }
 
-  /** 预览下一首，不改变当前播放、队列或随机游标。 */
+  /** 预览下一首，不改变当前播放、队列或随机游标�?*/
   peekNextSong(): Song | undefined {
     return this.peekRelativeSong(1);
   }
 
-  /** 预览上一首，不改变当前播放、队列或随机游标。 */
+  /** 预览上一首，不改变当前播放、队列或随机游标�?*/
   peekPreviousSong(): Song | undefined {
     return this.peekRelativeSong(-1);
   }
@@ -154,7 +154,7 @@ export class PlaybackNavigator {
       return target >= 0 && !this.host.isBlocked(id) && !songs[target].cloudOnly;
     };
     const id: string | undefined =
-      this.queue.nextShuffleId(step, currentId, this.host.getQueueVersion(), isPlayable);
+      this.queue.nextShuffleId(step, currentId, this.host.getQueueSignature(), isPlayable);
     if (id === undefined) {
       return undefined;
     }
@@ -172,7 +172,7 @@ export class PlaybackNavigator {
     return index >= 0 ? songs[index] : undefined;
   }
 
-  /** 用户清空队列后回落到音乐库顺序时，让队列面板显示真实顺序。 */
+  /** 用户清空队列后回落到音乐库顺序时，让队列面板显示真实顺序�?*/
   private releaseClearedQueueFlag(): void {
     if (this.queue.releaseCleared()) {
       this.host.bumpQueueVersion();
@@ -201,7 +201,7 @@ export class PlaybackNavigator {
     return -1;
   }
 
-  /** 在歌单队列内前后切换；跳过已被删除/屏蔽的歌曲。 */
+  /** 在歌单队列内前后切换；跳过已被删�?屏蔽的歌曲�?*/
   playQueueStep(step: number): void {
     const songs: Song[] = this.host.getSongs();
     if (this.queue.ids.length === 0) {
@@ -215,7 +215,7 @@ export class PlaybackNavigator {
       return target >= 0 && !songs[target].cloudOnly;
     };
     if (this.host.getPlayMode() === PlayModeType.SHUFFLE) {
-      const id: string | undefined = this.queue.nextShuffleId(step, currentId, this.host.getQueueVersion(),
+      const id: string | undefined = this.queue.nextShuffleId(step, currentId, this.host.getQueueSignature(),
         (id: string): boolean => isPlayable(id) && !this.host.isBlocked(id));
       if (id !== undefined) {
         this.host.playIndex(this.host.indexOfId(id));

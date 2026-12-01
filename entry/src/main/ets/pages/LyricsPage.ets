@@ -9,7 +9,6 @@ import { COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
-import { ArrayDataSource } from '../common/ArrayDataSource';
 import { LengthMetrics } from '@kit.ArkUI';
 import { LYRIC_RECENTER_DELAY_MS } from '../common/Timing';
 
@@ -50,46 +49,39 @@ const LYRIC_MENU_DOCK_CLEARANCE: number = 2;
  * 同步策略：timeUpdate -> 二分查找 -> 索引变化才滚动；
  * 手动滑动暂停跟随，松手 3 秒后回到当前行。
  */
-@Component
+@ComponentV2
 export struct LyricsPage {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop @Watch('onLyricIndexChange') currentLyricIndex: number = -1;
-  @Prop @Watch('onSongChanged') songId: string = '';
-  /** 歌词内容版本：VM 替换/清空歌词行时自增，用于刷新 LazyForEach 数据源。 */
-  @StorageProp('lyricsVersion') @Watch('onLyricsVersionChanged')
-  private lyricsVersionMirror: number = 0;
-  @Prop safeTop: number = 44;
+  @Require @Param vm: PlayerViewModel;
+  @Param currentLyricIndex: number = -1;
+  @Param songId: string = '';
+  @Param safeTop: number = 44;
   /** 宽屏：右侧让出播放控件竖栏。 */
-  @Prop @Watch('onWideChange') wide: boolean = false;
+  @Param wide: boolean = false;
   /** 横屏单页分栏：作为右栏只显示歌词，隐藏顶部歌曲信息。 */
-  @Prop @Watch('onWideChange') embedded: boolean = false;
+  @Param embedded: boolean = false;
   /** 由 Index 根据歌词页顶部歌曲信息计算的统一渐隐高度。 */
-  @Prop edgeFadeHeight: number = 0;
+  @Param edgeFadeHeight: number = 0;
   /** 外屏/短屏：隐藏头部，顶栏与控件层之间全部显示歌词。 */
-  @Prop @Watch('onCompactScreenChange') compactScreen: boolean = false;
+  @Param compactScreen: boolean = false;
   /** 当前窗口宽度（vp）：歌词文本留白与嵌入分栏按窗口计算。 */
-  @Prop @Watch('onViewportChanged') windowWidthVp: number = 0;
+  @Param windowWidthVp: number = 0;
   /** 当前窗口高度（vp）：歌词空白区、聚焦位置与 Dock 预留按窗口计算。 */
-  @Prop @Watch('onViewportChanged') windowHeightVp: number = 0;
-  onHeaderInfoBottom: (bottom: number) => void = () => {
+  @Param windowHeightVp: number = 0;
+  @Event onHeaderInfoBottom: (bottom: number) => void = () => {
   };
-  onOpenLyricsMenu: () => void = () => {
+  @Event onOpenLyricsMenu: () => void = () => {
   };
-  @StorageProp('languageVersion') private languageVersion: number = 0;
-  @State private blankHeight: number = 240;
+  @Local private blankHeight: number = 240;
   /** 紧凑模式可视区：顶栏下缘到控件层上缘，供歌词聚焦与空态居中。 */
-  @State private compactBandTop: number = 0;
-  @State private compactBandHeight: number = 0;
-  @State private compactTopBlank: number = 0;
-  @State private compactBottomBlank: number = 0;
-  @State private textSidePadding: number = Theme.LYRIC_SIDE_PADDING;
-  @State private refreshPressed: boolean = false;
-  /** 与 lineSource 同步的实际歌词行数，避免 VM 行状态与列表数据源短暂不一致导致空白。 */
-  @State private lyricsLineCount: number = 0;
+  @Local private compactBandTop: number = 0;
+  @Local private compactBandHeight: number = 0;
+  @Local private compactTopBlank: number = 0;
+  @Local private compactBottomBlank: number = 0;
+  @Local private textSidePadding: number = Theme.LYRIC_SIDE_PADDING;
+  @Local private refreshPressed: boolean = false;
   /** 顶部歌曲信息（封面 + 歌名/歌手）的底部，用于延长顶部渐隐。 */
-  @State private headerInfoBottomVp: number = 0;
+  @Local private headerInfoBottomVp: number = 0;
   private scroller: Scroller = new Scroller();
-  private lineSource: ArrayDataSource<LyricsLine> = new ArrayDataSource<LyricsLine>();
   private userScrolling: boolean = false;
   private autoScrolling: boolean = false;
   private followTimer: number = -1;
@@ -105,7 +97,6 @@ export struct LyricsPage {
     this.userScrolling = false;
     this.autoScrolling = false;
     this.updateMetrics();
-    this.syncLyricsLineSource();
     this.initialScrollTimer = setTimeout(() => {
       this.initialScrollTimer = -1;
       if (this.disposed) {
@@ -124,17 +115,20 @@ export struct LyricsPage {
     this.cancelScrollTimers();
   }
 
-  onWideChange(): void {
+  @Monitor('wide', 'embedded')
+  onWideChange(mon?: IMonitor): void {
     this.updateMetrics();
     this.scheduleRecenter();
   }
 
-  onCompactScreenChange(): void {
+  @Monitor('compactScreen')
+  onCompactScreenChange(mon?: IMonitor): void {
     this.updateMetrics();
     this.scheduleRecenter();
   }
 
-  onViewportChanged(): void {
+  @Monitor('windowWidthVp', 'windowHeightVp')
+  onViewportChanged(mon?: IMonitor): void {
     this.updateMetrics();
     this.scheduleRecenter();
   }
@@ -237,26 +231,25 @@ export struct LyricsPage {
     return height < COMPACT_SCREEN_HEIGHT_VP ? LYRIC_FOCUS_LIFT / 2 : LYRIC_FOCUS_LIFT;
   }
 
-  onLyricIndexChange(): void {
+  @Monitor('currentLyricIndex')
+  onLyricIndexChange(mon?: IMonitor): void {
     if (this.userScrolling) {
       return;
     }
     this.scrollToCurrent();
   }
 
-  onSongChanged(): void {
+  @Monitor('songId')
+  onSongChanged(mon?: IMonitor): void {
     this.userScrolling = false;
     this.cancelFollowTimer();
     this.scroller.scrollToIndex(0, false);
   }
 
-  private syncLyricsLineSource(): void {
-    this.lineSource.setItems(this.vm.lyricsLines);
-    this.lyricsLineCount = this.vm.lyricsLines.length;
-  }
-
-  onLyricsVersionChanged(): void {
-    this.syncLyricsLineSource();
+  /** 歌词行替换/清空（换歌、切换歌词源）后按当前播放位置重新定位。 */
+  @Monitor('vm.lyricsLines')
+  onLyricsContentChanged(mon?: IMonitor): void {
+    this.cancelScrollTimers();
     this.userScrolling = false;
     this.cancelFollowTimer();
     this.autoScrolling = false;
@@ -274,7 +267,8 @@ export struct LyricsPage {
     // 等一帧，确保新歌词已经完成布局再滚动
     this.scrollFrameTimer = setTimeout(() => {
       this.scrollFrameTimer = -1;
-      if (this.disposed) {
+      if (this.disposed || index < 0 || index >= this.vm.lyricsLines.length) {
+        this.autoScrolling = false;
         return;
       }
       this.scroller.scrollToIndex(index, true, ScrollAlign.CENTER, {
@@ -355,10 +349,14 @@ export struct LyricsPage {
     return Theme.TEXT_3;
   }
 
-  private onLineTap(line: LyricsLine): void {
+  private onLineTap(index: number): void {
+    const lines: LyricsLine[] = this.vm.lyricsLines;
+    if (index < 0 || index >= lines.length) {
+      return;
+    }
     this.userScrolling = false;
     this.cancelFollowTimer();
-    this.vm.seekTo(line.startTime);
+    this.vm.seekToLyricLine(index, lines[index].startTime);
     if (!this.vm.isPlaying) {
       this.vm.resume();
     }
@@ -367,46 +365,49 @@ export struct LyricsPage {
 
   build() {
     Stack() {
-      List({ scroller: this.scroller }) {
-        LazyForEach(this.lineSource, (line: LyricsLine, index: number) => {
-          ListItem() {
-            Text(line.text)
-              .width('100%')
-              .fontSize(this.lineSize(index))
-              .fontWeight(index === this.currentLyricIndex ? FontWeight.Bold : FontWeight.Regular)
-              .fontColor(this.lineColor(index))
-              .textAlign(TextAlign.Center)
-              .padding({
-                left: this.textSidePadding,
-                right: this.textSidePadding,
-                top: Theme.LYRIC_LINE_GAP,
-                bottom: Theme.LYRIC_LINE_GAP
-              })
-              .onClick(() => {
-                this.onLineTap(line);
-              })
+      // 歌词为空时卸载列表，确保清除歌词后不残留已渲染行。
+      if (this.vm.lyricsLines.length > 0) {
+        List({ scroller: this.scroller }) {
+          ForEach(this.vm.lyricsLines, (line: LyricsLine, index: number) => {
+            ListItem() {
+              Text(line.text)
+                .width('100%')
+                .fontSize(this.lineSize(index))
+                .fontWeight(index === this.currentLyricIndex ? FontWeight.Bold : FontWeight.Regular)
+                .fontColor(this.lineColor(index))
+                .textAlign(TextAlign.Center)
+                .padding({
+                  left: this.textSidePadding,
+                  right: this.textSidePadding,
+                  top: Theme.LYRIC_LINE_GAP,
+                  bottom: Theme.LYRIC_LINE_GAP
+                })
+                .onClick(() => {
+                  this.onLineTap(index);
+                })
+            }
+          }, (line: LyricsLine, index: number) =>
+            `${this.songId}_${index}_${line.startTime}_${line.text}`)
+        }
+        .width('100%')
+        .height('100%')
+        .position({ x: 0, y: 0 })
+        .contentStartOffset(this.compactLyrics() ? this.compactTopBlank : this.blankHeight)
+        .contentEndOffset(this.compactLyrics() ? this.compactBottomBlank : this.blankHeight)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        .onScrollStart(() => {
+          if (!this.autoScrolling) {
+            this.userScrolling = true;
+            this.cancelFollowTimer();
           }
-        }, (line: LyricsLine, index: number) =>
-          `${this.songId}_${this.lyricsVersionMirror}_${index}_${line.startTime}_${line.text.length}`)
+        })
+        .onScrollStop(() => {
+          if (!this.autoScrolling) {
+            this.startFollowTimer();
+          }
+        })
       }
-      .width('100%')
-      .height('100%')
-      .position({ x: 0, y: 0 })
-      .contentStartOffset(this.compactLyrics() ? this.compactTopBlank : this.blankHeight)
-      .contentEndOffset(this.compactLyrics() ? this.compactBottomBlank : this.blankHeight)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
-      .onScrollStart(() => {
-        if (!this.autoScrolling) {
-          this.userScrolling = true;
-          this.cancelFollowTimer();
-        }
-      })
-      .onScrollStop(() => {
-        if (!this.autoScrolling) {
-          this.startFollowTimer();
-        }
-      })
 
       // 歌词在渐隐下层；顶部信息、加载/空状态在渐隐上层
       PageEdgeFade({
@@ -414,7 +415,7 @@ export struct LyricsPage {
         bottomHeight: this.bottomFadeHeight()
       })
 
-      if (this.vm.lyricsLoading && !this.vm.lyricsCleared && this.lyricsLineCount === 0) {
+      if (this.vm.lyricsLoading && !this.vm.lyricsCleared && this.vm.lyricsLines.length === 0) {
         Column() {
           LoadingProgress()
             .width(34)
@@ -428,7 +429,7 @@ export struct LyricsPage {
         .alignItems(HorizontalAlign.Center)
       }
 
-      if ((!this.vm.lyricsLoading || this.vm.lyricsCleared) && this.lyricsLineCount === 0) {
+      if ((!this.vm.lyricsLoading || this.vm.lyricsCleared) && this.vm.lyricsLines.length === 0) {
         Column({ space: this.compactLyrics() ? COMPACT_EMPTY_GAP : LYRIC_EMPTY_GAP }) {
           SymbolGlyph($r('sys.symbol.music_slash_fill'))
             .fontSize(`${this.compactLyrics() ? COMPACT_EMPTY_ICON : LYRIC_EMPTY_ICON_SIZE}vp`)

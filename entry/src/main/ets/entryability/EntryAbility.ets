@@ -1,3 +1,4 @@
+import { appUiState } from '../viewmodel/AppUiState';
 import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want, wantConstant } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { display, window } from '@kit.ArkUI';
@@ -12,6 +13,8 @@ import {
 } from '../model/ContinuationSnapshot';
 
 const DOMAIN = 0x0000;
+const SHARE_ACTION_SEND_DATA = 'ohos.want.action.sendData';
+const SHARE_ACTION_SEND_MULTIPLE_DATA = 'ohos.want.action.sendMultipleData';
 
 /** call 事件需要返回一个 Parcelable，卡片侧不关心具体内容。 */
 class CardReply implements rpc.Parcelable {
@@ -47,12 +50,6 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onCreate');
     I18n.init(this.context);
-    AppStorage.setOrCreate('languageVersion', 0);
-    AppStorage.setOrCreate('blockedVersion', 0);
-    AppStorage.setOrCreate('libraryVersion', 0);
-    AppStorage.setOrCreate('playlistVersion', 0);
-    AppStorage.setOrCreate('folderUrisVersion', 0);
-    AppStorage.setOrCreate('folderSyncVersion', 0);
     this.lastLanguage = i18n.System.getSystemLanguage();
     this.applyForcedDarkMode();
     this.registerCardCommands();
@@ -143,9 +140,18 @@ export default class EntryAbility extends UIAbility {
     const uris: string[] = this.collectImportUris(want);
     const action: string = want.action !== undefined ? want.action : '';
     const type: string = want.type !== undefined ? want.type : '';
+    const isShareAction: boolean =
+      action === SHARE_ACTION_SEND_DATA || action === SHARE_ACTION_SEND_MULTIPLE_DATA;
     hilog.info(DOMAIN, 'NightSea', 'import want action=%{public}s type=%{public}s count=%{public}d',
       action, type, uris.length);
+    for (let i = 0; i < uris.length; i++) {
+      hilog.info(DOMAIN, 'NightSea', 'import uri[%{public}d] scheme=%{public}s',
+        i, this.uriScheme(uris[i]));
+    }
     if (uris.length === 0) {
+      if (isShareAction) {
+        this.reportImportFailure();
+      }
       return;
     }
     try {
@@ -156,7 +162,24 @@ export default class EntryAbility extends UIAbility {
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'external audio import failed: %{public}s',
         (err as BusinessError).message);
+      this.reportImportFailure();
     }
+  }
+
+  private reportImportFailure(): void {
+    try {
+      const vm: PlayerViewModel = PlayerViewModel.getInstance();
+      vm.init(this.context);
+      vm.importer.reportExternalImportFailure();
+    } catch (err) {
+      hilog.warn(DOMAIN, 'NightSea', 'report import failure failed: %{public}s',
+        (err as BusinessError).message);
+    }
+  }
+
+  private uriScheme(uri: string): string {
+    const index: number = uri.indexOf(':');
+    return index > 0 ? uri.substring(0, index) : '';
   }
 
   /** Want 可能通过 uri 或 ability.params.stream（字符串/字符串数组）传文件。 */
@@ -191,13 +214,13 @@ export default class EntryAbility extends UIAbility {
 
   onConfigurationUpdate(config: Configuration): void {
     // 应用固定深色：系统切换浅色时不跟随，只保持 UI 的深色令牌。
-    AppStorage.setOrCreate('appColorMode', ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+    appUiState.appColorMode = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
     const language: string = config.language !== undefined
       ? config.language : i18n.System.getSystemLanguage();
     if (language.length > 0 && language !== this.lastLanguage) {
       this.lastLanguage = language;
       I18n.clearCache();
-      AppStorage.setOrCreate('languageVersion', Date.now());
+      appUiState.bumpLanguage();
       PlayerViewModel.getInstance().onLocaleChanged();
     }
   }
@@ -206,7 +229,7 @@ export default class EntryAbility extends UIAbility {
   private applyForcedDarkMode(): void {
     try {
       this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
-      AppStorage.setOrCreate('appColorMode', ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+      appUiState.appColorMode = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'force dark mode failed: %{public}s',
         (err as BusinessError).message);
@@ -326,9 +349,9 @@ export default class EntryAbility extends UIAbility {
    */
   private applyPreferredOrientation(expanded: boolean): void {
     const foldable: boolean = this.isFoldableDevice();
-    AppStorage.setOrCreate('foldableDevice', foldable);
+    appUiState.foldableDevice = foldable;
     const foldExpanded: boolean = foldable && expanded;
-    AppStorage.setOrCreate('foldExpanded', foldExpanded);
+    appUiState.foldExpanded = foldExpanded;
     const win: window.Window | undefined = this.mainWindow;
     if (win === undefined) {
       return;

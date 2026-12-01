@@ -24,6 +24,9 @@ import folderSyncResultTest from './FolderSyncResult.test';
 import folderSyncGuardTest from './FolderSyncGuard.test';
 import fingerprintSamplingTest from './FingerprintSampling.test';
 import detailPresenterModeTest from './DetailPresenterMode.test';
+import indexListPresenterTest from './IndexListPresenter.test';
+import indexSheetPresenterTest from './IndexSheetPresenter.test';
+import playerQueriesTest from './PlayerQueries.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -52,4 +55,7 @@ export default function testsuite() {
   folderSyncGuardTest();
   fingerprintSamplingTest();
   detailPresenterModeTest();
+  indexListPresenterTest();
+  indexSheetPresenterTest();
+  playerQueriesTest();
 }

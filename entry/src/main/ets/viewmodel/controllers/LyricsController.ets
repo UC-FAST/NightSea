@@ -115,6 +115,8 @@ export class LyricsController {
   /** 清除指定歌曲的歌词缓存；正在播放时同步清空歌词页。 */
   clearLyricsForSong(songId: string): void {
     this.cache.deleteLyrics(songId);
+    // 先删缓存再打标：deleteForSong 会清掉旧清除态。
+    this.cache.markLyricsUserCleared(songId);
     this.host.bumpLyricsSourceVersion();
     const index: number = this.host.indexOfId(songId);
     if (index >= 0 && index === this.host.getCurrentIndex()) {
@@ -190,6 +192,8 @@ export class LyricsController {
     const cached: string = this.cache.loadLyrics(song.id);
     if (cached.length > 0) {
       this.applyLyrics(cached, song);
+    } else if (this.cache.isLyricsUserCleared(song.id)) {
+      this.host.setLyricsCleared(true);
     }
   }
 
@@ -206,9 +210,21 @@ export class LyricsController {
     this.audio.setLyrics('', '');
 
     const cached: string = this.cache.loadLyrics(song.id);
-    if (!force && cached.length > 0) {
-      this.applyLyrics(cached, song);
-      return;
+    if (!force) {
+      if (cached.length > 0) {
+        this.applyLyrics(cached, song);
+        return;
+      }
+      if (this.cache.isLyricsUserCleared(song.id)) {
+        this.host.setLyricsCleared(true);
+        Logger.info('Lyrics', `${song.title}: skip auto search (user cleared)`);
+        return;
+      }
+      if (this.cache.isLyricsMissed(song.id)) {
+        // 已知无歌词：不再每次播放都发起三源检索；显式重搜/选源仍可强制检索。
+        Logger.info('Lyrics', `${song.title}: skip auto search (missed)`);
+        return;
+      }
     }
 
     this.host.setLyricsLoading(true);
@@ -245,11 +261,14 @@ export class LyricsController {
     this.applyLyrics(result.content, song);
   }
 
-  /** 另存为前确保有歌词；本地无缓存时在线拉取。 */
+  /** 另存为前确保有歌词；本地无缓存时在线拉取。用户已清除时不回填。 */
   async ensureLyricsForSave(song: Song): Promise<string> {
     const cached: string = this.cache.loadLyrics(song.id);
     if (cached.length > 0) {
       return cached;
+    }
+    if (this.cache.isLyricsUserCleared(song.id)) {
+      return '';
     }
     this.host.setSaveAsPreparingLyrics(true);
     try {
@@ -282,11 +301,25 @@ export class LyricsController {
     if (lines.length === 0) {
       return;
     }
-    const index: number = findLineIndex(lines, positionMs);
+    // 传入当前行作为优先项：同一时间戳多行时保持点击选中的行，不被拉到组末行
+    const index: number = findLineIndex(lines, positionMs, this.host.getCurrentLyricIndex());
     if (index !== this.host.getCurrentLyricIndex()) {
       this.host.setCurrentLyricIndex(index);
       this.audio.updateLyricLine(this.currentLyricText());
     }
+  }
+
+  /** 点击歌词行后把高亮锁定到该行；同一时间戳多行时不再被二分查找拉到组末行。 */
+  selectLine(index: number): void {
+    const lines: LyricsLine[] = this.currentLines();
+    if (index < 0 || index >= lines.length) {
+      return;
+    }
+    if (this.host.getCurrentLyricIndex() === index) {
+      return;
+    }
+    this.host.setCurrentLyricIndex(index);
+    this.audio.updateLyricLine(this.currentLyricText());
   }
 
   /** 时长就绪后为无时间轴歌词补估算时间。 */
@@ -364,14 +397,17 @@ export class LyricsController {
   private applyLyrics(content: string, song: Song): void {
     const parsed = parseLrc(content);
     if (parsed.lines.length === 0) {
+      this.host.setLyricsLines([]);
+      this.host.setCurrentLyricIndex(-1);
+      this.host.setLyricsNoTimeline(false);
       this.audio.setLyrics('', '');
       return;
     }
     let lines: LyricsLine[] = parsed.lines;
+    this.host.setLyricsNoTimeline(!parsed.hasTimeline);
     if (!parsed.hasTimeline) {
       const duration: number = this.host.getDurationMs() > 0 ? this.host.getDurationMs() : song.durationMs;
       lines = estimateTimeline(lines, duration);
-      this.host.setLyricsNoTimeline(true);
     }
     this.host.setLyricsLines(lines);
     this.host.setLyricsCleared(false);

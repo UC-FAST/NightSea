@@ -6,19 +6,19 @@ import { REFRESH_HINT_MIN_HEIGHT, SURFACE_FADE_LENGTH } from '../common/LayoutCo
  * 统一列表容器：下拉刷新、List 内边距、底部留白、边缘渐隐和滚动回调。
  * 索引条由调用方作为 Stack 的兄弟节点叠加。
  */
-@Component
+@ComponentV2
 export struct ListSurface {
-  scroller: Scroller = new Scroller();
-  @Prop pullToRefresh: boolean = false;
-  @Prop hintText: string = '';
-  @Prop paddingLeft: number = Theme.PAGE_PADDING;
-  @Prop paddingRight: number = Theme.PAGE_PADDING;
-  @Prop paddingTop: number = 0;
-  @Prop contentEndOffset: number = 0;
-  @Link refreshing: boolean;
-  onRefresh: () => void = () => {
+  @Param scroller: Scroller = new Scroller();
+  @Param pullToRefresh: boolean = false;
+  @Param hintText: string = '';
+  @Param paddingLeft: number = Theme.PAGE_PADDING;
+  @Param paddingRight: number = Theme.PAGE_PADDING;
+  @Param paddingTop: number = 0;
+  @Param contentEndOffset: number = 0;
+  @Param refreshing: boolean = false;
+  @Event onRefresh: () => void = () => {
   };
-  onScrollIndex: (start: number) => void = () => {
+  @Event onScrollIndex: (start: number) => void = () => {
   };
 
   @BuilderParam content: () => void = this.EmptyContent;
@@ -41,7 +41,7 @@ export struct ListSurface {
   }
 
   build() {
-    Refresh({ refreshing: $$this.refreshing, builder: this.RefreshHint() }) {
+    Refresh({ refreshing: this.refreshing, builder: this.RefreshHint() }) {
       List({ space: 0, scroller: this.scroller }) {
         this.content()
       }

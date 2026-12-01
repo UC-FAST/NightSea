@@ -5,7 +5,7 @@ import { I18n } from '../common/I18n';
 import { FORCE_SYNC_ARM_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../common/Timing';
 import { canOfferForceSync, failedSyncTables } from '../common/CloudSyncPresentation';
 import { AccountProfile } from '../model/AccountProfile';
-import { CloudSyncPhase, CloudSyncSnapshot } from '../model/CloudSyncState';
+import { CloudSyncPhase, CloudSyncSnapshot, CLOUD_SYNC_CODE_DISABLED } from '../model/CloudSyncState';
 import { AccountLoginResult, AccountService } from '../service/AccountService';
 import { cloudSyncService } from '../service/CloudSyncService';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
@@ -140,6 +140,19 @@ export class SettingsCloudController {
     }
   }
 
+  private async disableAfterCloudRejected(): Promise<void> {
+    const context: common.UIAbilityContext = this.host.getContext();
+    this.clearSyncFailure();
+    await cloudSyncService.setCloudSyncEnabled(context, false, 'cloud-disabled');
+    const vm: PlayerViewModel | undefined = this.vm;
+    if (vm !== undefined) {
+      vm.cloudLibrary.onCloudSyncDisabled();
+      vm.handleCloudSyncDisabled();
+      vm.cloudLibrary.refreshSourceFilterAvailable();
+    }
+    this.host.showToast(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
+  }
+
   async toggle(enabled: boolean): Promise<void> {
     if (this.vm === undefined || this.host.isSyncToggleBusy()) {
       return;
@@ -169,6 +182,10 @@ export class SettingsCloudController {
         }
       }
       await cloudSyncService.applyCloudSyncEnabled(this.host.getContext(), enabled);
+      if (enabled && cloudSyncService.getSnapshot().code === CLOUD_SYNC_CODE_DISABLED) {
+        await this.disableAfterCloudRejected();
+        return;
+      }
       if (!enabled) {
         this.vm.cloudLibrary.onCloudSyncDisabled();
         this.vm.handleCloudSyncDisabled();
@@ -191,14 +208,47 @@ export class SettingsCloudController {
     return this.host.isSyncFailed() ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_manual');
   }
 
-  syncRowSubtitle(): string {
+  syncRowSubtitle(progressTable: string = '', progressDone: number = 0,
+    progressTotal: number = 0): string {
     if (this.isSyncRunning()) {
+      if (progressTable.length > 0) {
+        if (progressTotal > 0) {
+          const progress: string = `${Math.min(progressDone, progressTotal)}/${progressTotal}`;
+          return I18n.t('cloud_sync_progress', this.syncTableName(progressTable), progress);
+        }
+        return I18n.t('cloud_sync_progress_table', this.syncTableName(progressTable));
+      }
       return I18n.t('syncing');
     }
     if (this.host.isSyncFailed()) {
       return I18n.t('cloud_sync_failed_force_hint');
     }
     return I18n.t('cloud_sync_last_time', this.formatSyncTime(this.host.getLastSyncAt()));
+  }
+
+  private syncTableName(table: string): string {
+    if (table === 'playlists') {
+      return I18n.t('cloud_sync_table_playlists');
+    }
+    if (table === 'songmeta') {
+      return I18n.t('cloud_sync_table_songmeta');
+    }
+    if (table === 'songfiles') {
+      return I18n.t('cloud_sync_table_songfiles');
+    }
+    if (table === 'songcovers') {
+      return I18n.t('cloud_sync_table_songcovers');
+    }
+    if (table === 'blockedstates') {
+      return I18n.t('cloud_sync_table_blockedstates');
+    }
+    if (table === 'playlists_migrate') {
+      return I18n.t('cloud_sync_table_playlists_migrate');
+    }
+    if (table === 'playlistmembers') {
+      return I18n.t('cloud_sync_table_playlistmembers');
+    }
+    return table;
   }
 
   async syncManually(): Promise<void> {

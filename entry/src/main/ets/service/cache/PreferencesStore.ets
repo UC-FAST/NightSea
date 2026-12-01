@@ -45,6 +45,20 @@ export class PreferencesStore {
     }
   }
 
+  /** 关键状态写入后同步落盘，缩小进程被强杀时的丢失窗口；仅用于小体量键。 */
+  putAndFlush(key: string, value: preferences.ValueType): void {
+    const prefs: preferences.Preferences | undefined = this.prefs;
+    if (prefs === undefined) {
+      return;
+    }
+    try {
+      prefs.putSync(key, value);
+      prefs.flushSync();
+    } catch (err) {
+      Logger.warn('Cache', `preferences putAndFlush failed: ${(err as BusinessError).message}`);
+    }
+  }
+
   /** 损坏数据只备份一次，避免后续启动把原始内容覆盖掉。 */
   backupCorruptValue(key: string, raw: string): void {
     if (raw.length === 0) {

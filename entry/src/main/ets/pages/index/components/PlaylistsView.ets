@@ -10,47 +10,46 @@ import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
 import { LibraryRootGrid } from './LibraryRootGrid';
 
-@Component
+@ComponentV2
 export struct PlaylistsView {
-  @ObjectLink vm: PlayerViewModel;
-  @ObjectLink selection: LibrarySelection;
-  playlistsSource: ArrayDataSource<Playlist> = new ArrayDataSource<Playlist>();
-  pageScroller: ListScroller = new ListScroller();
-  restoreIndex: number = 0;
-  @Prop listRowsLayout: boolean = true;
-  @Prop topInset: number = 0;
-  @Prop paddingRight: number = Theme.PAGE_PADDING;
-  @Prop columnsTemplate: string = '1fr';
-  @Prop contentEndOffset: number = 0;
-  @Prop coverSize: number = 160;
-  @Prop layoutEpoch: number = 0;
-  @Link refreshing: boolean;
-  @Prop languageVersion: number = 0;
-  @Prop searching: boolean = false;
-  @Prop letters: string[] = [];
-  @Prop selectedLetter: string = '';
-  /** 歌单结构/屏蔽/曲库版本：卡片摘要计数变化时重建行。 */
-  @Prop dataVersion: string = '';
+  @Require @Param vm: PlayerViewModel;
+  @Require @Param selection: LibrarySelection;
+  @Param playlistsSource: ArrayDataSource<Playlist> = new ArrayDataSource<Playlist>();
+  @Param pageScroller: ListScroller = new ListScroller();
+  @Param restoreIndex: number = 0;
+  @Param listRowsLayout: boolean = true;
+  @Param topInset: number = 0;
+  @Param paddingRight: number = Theme.PAGE_PADDING;
+  @Param columnsTemplate: string = '1fr';
+  @Param contentEndOffset: number = 0;
+  @Param coverSize: number = 160;
+  @Param layoutEpoch: number = 0;
+  @Param refreshing: boolean = false;
+  @Param languageVersion: number = 0;
+  @Param searching: boolean = false;
+  @Param letters: string[] = [];
+  @Param selectedLetter: string = '';
+  /** 数据变更刷新信号：触发父组件重建；不参与 LazyForEach key，封面/摘要靠 notifyRange 原位更新。 */
+  @Param dataVersion: string = '';
   /** 封面版本：云端/联网封面落盘后驱动歌单卡片封面重建。 */
-  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
-  getSummary: (playlist: Playlist) => NightSeaPlaylistSummary =
+  @Event getSummary: (playlist: Playlist) => NightSeaPlaylistSummary =
     (playlist: Playlist): NightSeaPlaylistSummary => new NightSeaPlaylistSummary();
-  onNewPlaylist: () => void = () => {
+  @Event onNewPlaylist: () => void = () => {
   };
-  onRefresh: () => void = () => {
+  @Event onRefresh: () => void = () => {
   };
-  onScrollIndex: (first: number) => void = () => {
+  @Event onScrollIndex: (first: number, last: number) => void = () => {
   };
-  isPlaylistDetail: boolean = false;
-  onOpenPlaylist: (playlistId: string) => void = () => {
+  @Param isPlaylistDetail: boolean = false;
+  @Event onOpenPlaylist: (playlistId: string) => void = () => {
   };
-  onEnterManage: () => void = () => {
+  @Event onEnterManage: () => void = () => {
   };
-  onFavoritesBlocked: () => void = () => {
+  @Event onFavoritesBlocked: () => void = () => {
   };
-  onIndexSelect: (letter: string) => void = () => {
+  @Event onIndexSelect: (letter: string) => void = () => {
   };
-  onIndexTouch: (event: TouchEvent) => void = () => {
+  @Event onIndexTouch: (event: TouchEvent) => void = () => {
   };
 
   build() {
@@ -71,7 +70,7 @@ export struct PlaylistsView {
         this.onRefresh();
       },
       onScrollIndex: (first: number, last: number) => {
-        this.onScrollIndex(first);
+        this.onScrollIndex(first, last);
       },
       onIndexSelect: (letter: string) => {
         this.onIndexSelect(letter);
@@ -87,11 +86,12 @@ export struct PlaylistsView {
               name: I18n.displayPlaylistName(playlist),
               songCount: this.getSummary(playlist).count,
               coverPath: this.getSummary(playlist).cover,
-              coverVersion: this.coverVersionMirror,
+              coverVersion: this.vm.coverVersion,
               favorite: playlist.id === FAVORITE_PLAYLIST_ID,
               selectable: this.selection.manageMode,
               selected: this.selection.isSelected(playlist.id),
-              cloudState: this.vm.cloudLibrary.playlistCloudState(playlist),
+              cloudState: this.vm.cloudLibrary.playlistCloudState(playlist, this.vm.cloudBadge),
+              revealAnimation: false,
               onTap: () => {
                 if (this.selection.manageMode) {
                   if (playlist.id === FAVORITE_PLAYLIST_ID) {
@@ -118,12 +118,13 @@ export struct PlaylistsView {
               title: I18n.displayPlaylistName(playlist),
               countText: I18n.plural('song_count_short', this.getSummary(playlist).count),
               coverPath: this.getSummary(playlist).cover,
-              coverVersion: this.coverVersionMirror,
+              coverVersion: this.vm.coverVersion,
               coverSize: this.coverSize,
               favorite: playlist.id === FAVORITE_PLAYLIST_ID,
               selectable: this.selection.manageMode,
               selected: this.selection.isSelected(playlist.id),
-              cloudState: this.vm.cloudLibrary.playlistCloudState(playlist),
+              cloudState: this.vm.cloudLibrary.playlistCloudState(playlist, this.vm.cloudBadge),
+              revealAnimation: false,
               onTap: () => {
                 if (this.selection.manageMode) {
                   if (playlist.id === FAVORITE_PLAYLIST_ID) {
@@ -148,7 +149,7 @@ export struct PlaylistsView {
           }
         }
       }, (playlist: Playlist) =>
-        `${playlist.id}-${playlist.songIds.length}-${this.languageVersion}-${this.dataVersion}-${this.layoutEpoch}`)
+        `${playlist.id}-${playlist.name}-${playlist.songIds.length}-${this.languageVersion}-${this.layoutEpoch}`)
 
       if (!this.selection.manageMode && !this.searching) {
         GridItem() {

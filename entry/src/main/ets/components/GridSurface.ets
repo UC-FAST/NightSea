@@ -7,33 +7,33 @@ import { LAYOUT_RESTORE_DELAY_MS } from '../common/Timing';
 const REFRESH_TRIGGER_OFFSET: number = 64;
 
 /** 统一网格容器：下拉刷新、内边距、底部留白与滚动索引。 */
-@Component
+@ComponentV2
 export struct GridSurface {
-  scroller: Scroller = new Scroller();
-  @Prop pullToRefresh: boolean = false;
-  @Prop paddingLeft: number = Theme.PAGE_PADDING;
-  @Prop paddingRight: number = Theme.PAGE_PADDING;
-  @Prop paddingTop: number = 0;
-  @Prop columnsTemplate: string = '1fr';
-  @Prop columnsGap: number = 12;
-  @Prop rowsGap: number = 0;
-  @Prop cachedCount: number = 4;
-  @Prop contentEndOffset: number = 0;
+  @Param scroller: Scroller = new Scroller();
+  @Param pullToRefresh: boolean = false;
+  @Param paddingLeft: number = Theme.PAGE_PADDING;
+  @Param paddingRight: number = Theme.PAGE_PADDING;
+  @Param paddingTop: number = 0;
+  @Param columnsTemplate: string = '1fr';
+  @Param columnsGap: number = 12;
+  @Param rowsGap: number = 0;
+  @Param cachedCount: number = 4;
+  @Param contentEndOffset: number = 0;
   /** 顶部滚动内边距：内容初始位于页头下方，滚动时可穿过页头。 */
-  @Prop contentStartOffset: number = 0;
-  @Prop edgeEffectMode: EdgeEffect = EdgeEffect.Spring;
+  @Param contentStartOffset: number = 0;
+  @Param edgeEffectMode: EdgeEffect = EdgeEffect.Spring;
   /** 首次挂载时要恢复的首个可见项索引；0 表示从顶部开始。 */
-  @Prop restoreIndex: number = 0;
+  @Param restoreIndex: number = 0;
   /** 布局模式版本；变化时按切换前保存的首个可见项重新定位。 */
-  @Prop @Watch('onLayoutVersionChanged') layoutVersion: number = 0;
-  @Link refreshing: boolean;
-  onRefresh: () => void = () => {
+  @Param layoutVersion: number = 0;
+  @Param refreshing: boolean = false;
+  @Event onRefresh: () => void = () => {
   };
-  onScrollIndex: (first: number, last: number) => void = () => {
+  @Event onScrollIndex: (first: number, last: number) => void = () => {
   };
-  onScrollStart: () => void = () => {
+  @Event onScrollStart: () => void = () => {
   };
-  onScrollStop: () => void = () => {
+  @Event onScrollStop: () => void = () => {
   };
   @BuilderParam content: () => void = this.EmptyContent;
   private restored: boolean = false;
@@ -55,7 +55,8 @@ export struct GridSurface {
   }
 
   /** 布局切换后记录目标索引；等 Grid 完成新列布局后再定位，避免按旧布局计算。 */
-  private onLayoutVersionChanged(): void {
+  @Monitor('layoutVersion')
+  onLayoutVersionChanged(mon?: IMonitor): void {
     const target: number = this.restoreIndex;
     if (target <= 0) {
       return;
@@ -104,7 +105,7 @@ export struct GridSurface {
   }
 
   build() {
-    Refresh({ refreshing: $$this.refreshing, builder: this.RefreshHint() }) {
+    Refresh({ refreshing: this.refreshing, builder: this.RefreshHint() }) {
       Grid(this.scroller) {
         this.content()
       }

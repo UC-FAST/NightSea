@@ -1,0 +1,126 @@
+import { COMPACT_SHEET_MIN_HEIGHT, COMPACT_SHEET_TOP_RESERVE } from '../../common/library/LibraryConstants';
+import { SheetKind } from '../../common/library/LibraryTypes';
+import { Theme } from '../../common/Theme';
+import { SheetSession } from './sheets/SheetSession';
+
+export interface IndexSheetPresenterHost {
+  getSheet: () => SheetSession;
+  getPickerRenamingId: () => string;
+  setPickerRenamingId: (id: string) => void;
+  getPickerCreateParent: () => SheetKind;
+  setPickerCreateParent: (kind: SheetKind) => void;
+  getPickerPendingAddSongs: () => boolean;
+  setPickerPendingAddSongs: (value: boolean) => void;
+  getPickerCreateName: () => string;
+  setPickerCreateName: (name: string) => void;
+  cancelCreateSheet: () => void;
+  isLandscape: () => boolean;
+  isCompactScreen: () => boolean;
+  isCompactWide: () => boolean;
+  getLayoutWidthVp: () => number;
+  getLayoutHeightVp: () => number;
+  getSafeTop: () => number;
+  resetKeyboard: () => void;
+}
+
+/**
+ * Index 底部弹层的尺寸/关闭/返回手势策略。
+ *
+ * 只读取 SheetSession 与 PlaylistPickerController，不持有 UI 状态；
+ * 把“弹层打开时怎么算高度、返回键退到哪一级”从 Index 的 build 里拆出来。
+ */
+export class IndexSheetPresenter {
+  private host: IndexSheetPresenterHost;
+
+  constructor(host: IndexSheetPresenterHost) {
+    this.host = host;
+  }
+
+  isAnySheetOpen(): boolean {
+    return this.host.getSheet().active !== SheetKind.NONE;
+  }
+
+  sheetWidth(): Dimension {
+    if (!this.host.isLandscape()) {
+      return '100%';
+    }
+    const width: number = this.host.getLayoutWidthVp();
+    return Math.min(Theme.SHEET_MAX_WIDTH, Math.max(0, width - Theme.SHEET_SIDE_GAP * 2));
+  }
+
+  sheetDetents(): [(SheetSize | Length), (SheetSize | Length)?, (SheetSize | Length)?] {
+    return [this.sheetHeight()];
+  }
+
+  sheetHeight(): SheetSize | Length {
+    const sheet: SheetSession = this.host.getSheet();
+    if (this.host.isCompactWide() &&
+      (sheet.active === SheetKind.SONG_ACTIONS || sheet.active === SheetKind.SONG_INFO)) {
+      return Math.max(COMPACT_SHEET_MIN_HEIGHT,
+        this.host.getLayoutHeightVp() - this.host.getSafeTop() - COMPACT_SHEET_TOP_RESERVE);
+    }
+    if (this.host.isCompactWide() && sheet.active === SheetKind.PLAYLIST_PICKER) {
+      return SheetSize.LARGE;
+    }
+    if (this.host.isCompactScreen()) {
+      if (sheet.active === SheetKind.PLAYLIST_PICKER || sheet.active === SheetKind.QUEUE) {
+        return SheetSize.LARGE;
+      }
+      if (sheet.active === SheetKind.SONG_ACTIONS || sheet.active === SheetKind.SONG_INFO) {
+        return Math.max(200, this.host.getLayoutHeightVp() - this.host.getSafeTop() - 8);
+      }
+      return SheetSize.FIT_CONTENT;
+    }
+    if (sheet.active === SheetKind.QUEUE || sheet.active === SheetKind.CREATE ||
+      sheet.active === SheetKind.IMPORT || sheet.active === SheetKind.SONG_ACTIONS ||
+      sheet.active === SheetKind.SONG_INFO || sheet.active === SheetKind.SORT ||
+      sheet.active === SheetKind.PLAYLIST_SORT) {
+      return SheetSize.FIT_CONTENT;
+    }
+    return SheetSize.MEDIUM;
+  }
+
+  closeAllSheets(): void {
+    const sheet: SheetSession = this.host.getSheet();
+    sheet.active = SheetKind.NONE;
+    this.host.setPickerRenamingId('');
+    sheet.lyricsMenu = false;
+    sheet.lyricsMenuStandalone = false;
+    sheet.lyricsSourceLoading = '';
+    sheet.parent = SheetKind.NONE;
+    this.host.setPickerCreateParent(SheetKind.NONE);
+    this.host.setPickerPendingAddSongs(false);
+    this.host.setPickerCreateName('');
+    this.host.resetKeyboard();
+  }
+
+  /** 返回手势/下拉关闭：先处理二级弹层回退，再真正 dismiss。 */
+  handleWillDismiss(action: DismissSheetAction): void {
+    const sheet: SheetSession = this.host.getSheet();
+    // 从「添加到歌单」进入新建面板：关闭时先回到选择面板。
+    if (sheet.active === SheetKind.CREATE && this.host.getPickerCreateParent() !== SheetKind.NONE) {
+      this.host.cancelCreateSheet();
+      return;
+    }
+    // 返回手势：歌词二级菜单回到歌曲操作面板；歌单选择/歌曲信息回到上一级菜单。
+    if (action.reason === DismissReason.PRESS_BACK) {
+      if (sheet.active === SheetKind.SONG_ACTIONS && sheet.lyricsMenu) {
+        if (sheet.lyricsMenuStandalone) {
+          action.dismiss();
+          return;
+        }
+        sheet.lyricsMenu = false;
+        sheet.lyricsSourceLoading = '';
+        return;
+      }
+      if (sheet.parent === SheetKind.SONG_ACTIONS &&
+        (sheet.active === SheetKind.SONG_INFO || sheet.active === SheetKind.PLAYLIST_PICKER)) {
+        sheet.parent = SheetKind.NONE;
+        sheet.lyricsMenu = false;
+        sheet.active = SheetKind.SONG_ACTIONS;
+        return;
+      }
+    }
+    action.dismiss();
+  }
+}

@@ -17,6 +17,8 @@ const GRADIENT_ANGLE_VERTICAL: number = 180;
 const TOP_SHADE_MID_STOP: number = 0.22;
 const VEIL_MID_STOP: number = 0.38;
 const VEIL_DEEP_STOP: number = 0.68;
+const BACKGROUND_FADE_PHASE_MS: number = 50;
+const BACKGROUND_FADE_GAP_MS: number = 16;
 
 /**
  * 四页共用背景，只渲染一次。
@@ -27,33 +29,42 @@ const VEIL_DEEP_STOP: number = 0.68;
  * 3) 竖向暗遮罩，底部沉回 Theme.BG_BASE，保证文字对比度。
  * 切歌时只淡入新封面（450ms），蓝光与暗遮罩不重建。
  */
-@Component
+@ComponentV2
 export struct Background {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop @Watch('onSongChanged') songId: string = '';
-  @Prop @Watch('onCoverVersionChanged') coverVersion: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Param songId: string = '';
+  @Param coverVersion: number = 0;
   /** 父层运行时选中歌曲版本：songId 参数可能不会自行刷新，读取该版本强制重载背景。 */
-  @Prop @Watch('onCoverReloadRequested') uiVersion: number = 0;
-  /** 内部直接订阅封面版本，确保当前歌曲补全封面时背景必定重新读取 coverPath。 */
-  @StorageProp('coverVersion') @Watch('onCoverVersionChanged') private coverVersionMirror: number = 0;
-  @State private pixelMap: image.PixelMap | undefined = undefined;
-  @State private hasCover: boolean = false;
-  @State private coverOpacity: number = Theme.BG_COVER_OPACITY;
+  @Param uiVersion: number = 0;
+  @Local private pixelMap: image.PixelMap | undefined = undefined;
+  @Local private hasCover: boolean = false;
+  @Local private coverOpacity: number = Theme.BG_COVER_OPACITY;
+  @Local private currentOpacity: number = 1;
+  private pendingPixelMap: image.PixelMap | undefined = undefined;
   private coverLoader: CoverLoader = new CoverLoader();
+  private fadeToken: number = 0;
+  private fadeTimer: number = -1;
 
   aboutToAppear(): void {
     this.loadCover(false);
   }
 
-  onSongChanged(): void {
+  aboutToDisappear(): void {
+    this.cancelFade();
+  }
+
+  @Monitor('songId')
+  onSongChanged(mon?: IMonitor): void {
     this.loadCover(true);
   }
 
-  onCoverVersionChanged(): void {
+  @Monitor('coverVersion')
+  onCoverVersionChanged(mon?: IMonitor): void {
     this.loadCover(false);
   }
 
-  onCoverReloadRequested(): void {
+  @Monitor('uiVersion')
+  onCoverReloadRequested(mon?: IMonitor): void {
     this.loadCover(true);
   }
 
@@ -87,24 +98,75 @@ export struct Background {
       }
       return;
     }
-    const hadCover: boolean = this.hasCover;
-    this.pixelMap = pixelMap;
-    this.hasCover = true;
+    const hadCover: boolean = this.hasCover && this.pixelMap !== undefined;
     this.coverLoader.markLoaded(path);
     if (!songChanged && hadCover) {
       // 同一首歌封面补全（如在线封面下载完成）：直接替换，不重置透明度
+      this.cancelFade();
+      this.pixelMap = pixelMap;
+      this.hasCover = true;
       this.coverOpacity = Theme.BG_COVER_OPACITY;
+      this.currentOpacity = 1;
       return;
     }
+    if (hadCover) {
+      // 切歌：旧图先淡出，完全透明后再换图淡入。
+      this.startSequentialCoverFade(pixelMap, token);
+      return;
+    }
+    this.cancelFade();
+    this.pixelMap = pixelMap;
+    this.hasCover = true;
+    this.currentOpacity = 1;
     this.coverOpacity = 0;
     this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
       this.coverOpacity = Theme.BG_COVER_OPACITY;
     });
   }
 
+  private startSequentialCoverFade(pixelMap: image.PixelMap, token: number): void {
+    this.cancelFade();
+    const fadeToken: number = this.fadeToken;
+    this.pendingPixelMap = pixelMap;
+    this.getUIContext().animateTo({ duration: BACKGROUND_FADE_PHASE_MS, curve: Theme.EASE }, () => {
+      this.currentOpacity = 0;
+    });
+    this.fadeTimer = setTimeout(() => {
+      this.fadeTimer = -1;
+      if (fadeToken !== this.fadeToken || !this.coverLoader.isCurrent(token)) {
+        return;
+      }
+      this.pixelMap = this.pendingPixelMap;
+      this.hasCover = true;
+      this.currentOpacity = 0;
+      this.pendingPixelMap = undefined;
+      this.fadeTimer = setTimeout(() => {
+        this.fadeTimer = -1;
+        if (fadeToken !== this.fadeToken || !this.coverLoader.isCurrent(token)) {
+          return;
+        }
+        this.getUIContext().animateTo({ duration: BACKGROUND_FADE_PHASE_MS, curve: Theme.EASE }, () => {
+          this.currentOpacity = 1;
+        });
+      }, BACKGROUND_FADE_GAP_MS);
+    }, BACKGROUND_FADE_PHASE_MS + BACKGROUND_FADE_GAP_MS);
+  }
+
+  private cancelFade(): void {
+    this.fadeToken++;
+    if (this.fadeTimer >= 0) {
+      clearTimeout(this.fadeTimer);
+      this.fadeTimer = -1;
+    }
+    this.pendingPixelMap = undefined;
+  }
+
   private clearCover(): void {
+    this.cancelFade();
     this.hasCover = false;
     this.pixelMap = undefined;
+    this.coverOpacity = Theme.BG_COVER_OPACITY;
+    this.currentOpacity = 1;
     this.coverLoader.reset();
   }
 
@@ -114,15 +176,21 @@ export struct Background {
 
   build() {
     Stack() {
-      if (this.hasCover && this.pixelMap !== undefined) {
-        Image(this.pixelMap)
-          .width('100%')
-          .height('100%')
-          .objectFit(ImageFit.Cover)
-          .blur(VisualLevel.backgroundBlur())
-          .scale({ x: COVER_BLUR_SCALE, y: COVER_BLUR_SCALE })
-          .opacity(this.coverOpacity)
+      Stack() {
+        if (this.hasCover && this.pixelMap !== undefined) {
+          Image(this.pixelMap)
+            .width('100%')
+            .height('100%')
+            .objectFit(ImageFit.Cover)
+            .blur(VisualLevel.backgroundBlur())
+            .scale({ x: COVER_BLUR_SCALE, y: COVER_BLUR_SCALE })
+            .opacity(this.currentOpacity)
+        }
       }
+      .width('100%')
+      .height('100%')
+      // 先淡出旧图，再换图淡入；整体透明度仍只作用一次。
+      .opacity(this.coverOpacity)
 
       // 封面竖向遮罩：只做轻微压暗，让模糊封面一直延伸到屏幕底部，避免底部出现纯黑色块
       Column()

@@ -105,7 +105,7 @@ export struct Icon {
       return $r('sys.symbol.icloud_slash');
     }
     if (this.name === 'cloud-uploading') {
-      return $r('sys.symbol.arrow_up_icloud_fill');
+      return $r('sys.symbol.cloud_and_arrow_up');
     }
     if (this.name === 'cloud-uploaded') {
       return $r('sys.symbol.checkmark_icloud_fill');
@@ -181,6 +181,9 @@ export struct Icon {
     }
     if (this.name === 'add-songlist') {
       return $r('sys.symbol.add_songlist');
+    }
+    if (this.name === 'remove-songlist') {
+      return $r('sys.symbol.remove_songlist');
     }
     if (this.name === 'remove') {
       return $r('sys.symbol.minus_circle');

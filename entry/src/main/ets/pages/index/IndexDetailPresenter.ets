@@ -6,23 +6,14 @@ import { computeDetailIndex } from '../../common/library/LibraryIndexLetters';
 import { INDEX_MIN_GROUPS } from '../../common/library/LibraryConstants';
 import { I18n } from '../../common/I18n';
 import { PinyinHelper } from '../../common/PinyinHelper';
-import { NightSeaPlaylistSummary, PlaylistSummaryCache } from './PlaylistSummaryCache';
+import { firstCoverPath } from '../../common/CoverUtil';
+import { NightSeaPlaylistSummary } from './PlaylistSummaryCache';
 
 export interface IndexDetailHost {
-  getSourceDataKey: (mode: number) => string;
   getSelectedPlaylistId: () => string;
   getSelectedGroupKey: (mode: number) => string;
   getDetailSortMode: (mode: number) => number;
   getDetailSortAscending: (mode: number) => boolean;
-  getPlaylistVersion: () => number;
-  getPlaylistVersionMirror: () => number;
-  getLibraryVersion: () => number;
-  getLibraryVersionMirror: () => number;
-  getBlockedVersion: () => number;
-  getBlockedVersionMirror: () => number;
-  getCoverVersion: () => number;
-  getLanguageVersion: () => number;
-  getPlaylistCoverVersion: () => number;
   getAppliedSearchText: () => string;
   getPlaylists: () => Playlist[];
   getPlaylistSongs: (playlistId: string) => Song[];
@@ -31,53 +22,34 @@ export interface IndexDetailHost {
   getPlaylistSortMode: () => number;
   getPlaylistSortAscending: () => boolean;
   isManageMode: () => boolean;
+  getPlaylistVersion: () => number;
+  getLibraryVersion: () => number;
+  getBlockedIds: () => string[];
+  getCoverVersion: () => number;
+  getLanguageVersion: () => number;
   applySourceFilter: (songs: Song[]) => Song[];
   sortSongList: (songs: Song[], mode: SongSortMode, ascending: boolean) => Song[];
 }
 
-/** 二级页歌曲派生与歌单列表派生缓存。 */
+/**
+ * 二级页歌曲派生与歌单列表派生。
+ *
+ * 不再持有任何字符串缓存键与摘要缓存：每次即时计算，
+ * 由 Index 的 @Computed 负责缓存计算结果。
+ */
 export class IndexDetailPresenter {
   private host: IndexDetailHost;
-  private detailSourceKeys: string[] = ['', '', '', '', ''];
-  private detailIndexKeys: string[] = ['', '', '', '', ''];
-  private detailIndexCache: string[][] = [[], [], [], [], []];
-  private detailLetterFirstIndexes: Map<string, number>[] = [
-    new Map<string, number>(), new Map<string, number>(), new Map<string, number>(),
-    new Map<string, number>(), new Map<string, number>()
-  ];
-  private detailCountKeys: string[] = ['', '', '', '', ''];
-  private detailCounts: number[] = [0, 0, 0, 0, 0];
-  private detailNoSourceCountKeys: string[] = ['', '', '', '', ''];
-  private detailNoSourceCounts: number[] = [0, 0, 0, 0, 0];
-  private visiblePlaylistsCache: Playlist[] = [];
-  private visiblePlaylistsKey: string = '';
-  private playlistSummaries: PlaylistSummaryCache = new PlaylistSummaryCache();
 
   constructor(host: IndexDetailHost) {
     this.host = host;
   }
 
-  detailSourceDataKey(mode: number): string {
-    let key: string = this.host.getSourceDataKey(mode) + '|' + this.host.getSelectedPlaylistId() + '|' +
-      this.host.getSelectedGroupKey(mode) + '|' + this.host.getDetailSortMode(mode) + '|' +
-      this.host.getDetailSortAscending(mode);
-    if (this.host.isPlaylistDetail(mode)) {
-      key += '|' + this.host.getPlaylistVersion();
-    }
-    return key;
-  }
-
-  shouldRefreshDetailSource(mode: number): boolean {
-    const key: string = this.detailSourceDataKey(mode);
-    if (key === this.detailSourceKeys[mode]) {
-      return false;
-    }
-    this.detailSourceKeys[mode] = key;
-    return true;
-  }
-
   /** 二级页歌曲：必须按页面 mode 计算，避免非激活页用当前 viewMode 取到错误分组。*/
   detailSongs(mode: number, applySource: boolean): Song[] {
+    // 读取歌单/曲库/屏蔽版本建立 UI 依赖：成员变化、删除歌曲后详情立即重算。
+    this.host.getPlaylistVersion();
+    this.host.getLibraryVersion();
+    this.host.getBlockedIds();
     let songs: Song[] = [];
     if (this.host.isPlaylistDetail(mode)) {
       songs = this.host.getPlaylistSongs(this.host.getSelectedPlaylistId());
@@ -100,33 +72,17 @@ export class IndexDetailPresenter {
   }
 
   detailSongCountForUi(mode: number): number {
-    if (mode < 0 || this.host.getPlaylistVersionMirror() < 0 ||
-      this.host.getLibraryVersionMirror() < 0 || this.host.getBlockedVersionMirror() < 0) {
+    if (mode < 0) {
       return 0;
     }
-    const key: string = this.detailSourceDataKey(mode);
-    if (key === this.detailCountKeys[mode]) {
-      return this.detailCounts[mode];
-    }
-    const count: number = this.detailSongs(mode, true).length;
-    this.detailCountKeys[mode] = key;
-    this.detailCounts[mode] = count;
-    return count;
+    return this.detailSongs(mode, true).length;
   }
 
   detailHasSongsNoSourceForUi(mode: number): boolean {
-    if (mode < 0 || this.host.getPlaylistVersionMirror() < 0 ||
-      this.host.getLibraryVersionMirror() < 0 || this.host.getBlockedVersionMirror() < 0) {
+    if (mode < 0) {
       return false;
     }
-    const key: string = this.detailSourceDataKey(mode);
-    if (key === this.detailNoSourceCountKeys[mode]) {
-      return this.detailNoSourceCounts[mode] > 0;
-    }
-    const count: number = this.detailSongs(mode, false).length;
-    this.detailNoSourceCountKeys[mode] = key;
-    this.detailNoSourceCounts[mode] = count;
-    return count > 0;
+    return this.detailSongs(mode, false).length > 0;
   }
 
   /** 二级页首字母：仅在详情页显式按歌名排序时显示，避免同字母歌曲不连续。*/
@@ -138,27 +94,19 @@ export class IndexDetailPresenter {
     if (localMode < 0 || sortModeFromNumber(localMode) !== SongSortMode.TITLE) {
       return [];
     }
-    const key: string = this.detailSourceDataKey(mode);
-    if (this.detailIndexKeys[mode] === key) {
-      return this.detailIndexCache[mode];
-    }
-    this.detailIndexKeys[mode] = key;
-    const result = computeDetailIndex(this.detailSongs(mode, true), INDEX_MIN_GROUPS);
-    const firstIndex: Map<string, number> = this.detailLetterFirstIndexes[mode];
-    firstIndex.clear();
-    result.firstIndex.forEach((index: number, letter: string) => {
-      firstIndex.set(letter, index);
-    });
-    this.detailIndexCache[mode] = result.letters;
-    return result.letters;
+    return computeDetailIndex(this.detailSongs(mode, true), INDEX_MIN_GROUPS).letters;
   }
 
   detailLetterFirstIndex(mode: number, letter: string): number {
-    const key: string = this.detailSourceDataKey(mode);
-    if (this.detailIndexKeys[mode] !== key) {
-      this.detailIndexLetters(mode);
+    if (!this.isDetailView(mode) || this.isSearching() || this.host.isManageMode()) {
+      return -1;
     }
-    const target: number | undefined = this.detailLetterFirstIndexes[mode].get(letter);
+    const localMode: number = this.host.getDetailSortMode(mode);
+    if (localMode < 0 || sortModeFromNumber(localMode) !== SongSortMode.TITLE) {
+      return -1;
+    }
+    const result = computeDetailIndex(this.detailSongs(mode, true), INDEX_MIN_GROUPS);
+    const target: number | undefined = result.firstIndex.get(letter);
     return target !== undefined ? target : -1;
   }
 
@@ -189,77 +137,45 @@ export class IndexDetailPresenter {
   }
 
   visiblePlaylists(): Playlist[] {
-    const key: string =
-      `${this.host.getPlaylistVersion()}|${this.host.getLanguageVersion()}|` +
-      `${this.host.getAppliedSearchText()}|${this.host.getPlaylistSortMode()}|` +
-      `${this.host.getPlaylistSortAscending() ? 1 : 0}`;
-    if (key === this.visiblePlaylistsKey) {
-      return this.visiblePlaylistsCache;
-    }
-    let result: Playlist[] = [];
+    // 歌单改名/排序/语言变化时重建；读取版本建立 UI 依赖。
+    this.host.getPlaylistVersion();
+    this.host.getLanguageVersion();
     const all: Playlist[] = this.host.getPlaylists();
     if (!this.isSearching()) {
-      result = this.sortPlaylistsForDisplay(all);
-    } else {
-      const query: string = this.host.getAppliedSearchText().trim();
-      result = this.sortPlaylistsForDisplay(all.filter((playlist: Playlist) =>
-        PinyinHelper.matches(I18n.displayPlaylistName(playlist), query) ||
-        PinyinHelper.matches(playlist.name, query)));
+      return this.sortPlaylistsForDisplay(all);
     }
-    this.visiblePlaylistsKey = key;
-    this.visiblePlaylistsCache = result;
-    return result;
+    const query: string = this.host.getAppliedSearchText().trim();
+    return this.sortPlaylistsForDisplay(all.filter((playlist: Playlist) =>
+      PinyinHelper.matches(I18n.displayPlaylistName(playlist), query) ||
+      PinyinHelper.matches(playlist.name, query)));
   }
 
   playlistsEmptyForUi(): boolean {
-    return this.host.getPlaylistVersionMirror() >= 0 && this.host.getPlaylists().length === 0;
+    return this.host.getPlaylists().length === 0;
   }
 
   visiblePlaylistsEmptyForUi(): boolean {
-    return this.host.getPlaylistVersionMirror() >= 0 && this.visiblePlaylists().length === 0;
+    return this.visiblePlaylists().length === 0;
   }
 
-  playlistsViewDataVersion(): string {
-    if (this.host.getPlaylistVersionMirror() < 0) {
-      return '';
+  /** 歌单行数量与封面摘要：一次性按全部歌单计算，供 Index 的 @Computed 缓存。*/
+  playlistSummaries(): Map<string, NightSeaPlaylistSummary> {
+    // 成员/屏蔽/曲库/封面版本变化时重建摘要。
+    this.host.getPlaylistVersion();
+    this.host.getBlockedIds();
+    this.host.getLibraryVersion();
+    this.host.getCoverVersion();
+    const result: Map<string, NightSeaPlaylistSummary> = new Map<string, NightSeaPlaylistSummary>();
+    const playlists: Playlist[] = this.host.getPlaylists();
+    for (let i = 0; i < playlists.length; i++) {
+      const playlist: Playlist = playlists[i];
+      const songs: Song[] = this.host.getPlaylistSongs(playlist.id);
+      const summary: NightSeaPlaylistSummary = new NightSeaPlaylistSummary();
+      summary.count = songs.length;
+      summary.cover = playlist.id === FAVORITE_PLAYLIST_ID ? '' : firstCoverPath(songs);
+      result.set(playlist.id, summary);
     }
-    return `${this.host.getPlaylistVersionMirror()}|${this.host.getBlockedVersionMirror()}|` +
-      `${this.host.getLibraryVersionMirror()}|${this.host.getPlaylistCoverVersion()}`;
-  }
-
-  /** 歌单行数量与封面：按歌单/曲库/屏蔽/封面版本批量重算，避免逐行扫描。*/
-  private ensurePlaylistSummaries(): void {
-    const key: string = `${this.host.getPlaylistVersion()}|${this.host.getBlockedVersion()}|` +
-      `${this.host.getLibraryVersion()}|${this.host.getCoverVersion()}`;
-    this.playlistSummaries.ensure(key, this.host.getPlaylists(),
-      (playlistId: string) => this.host.getPlaylistSongs(playlistId));
-  }
-
-  playlistSummary(playlist: Playlist): NightSeaPlaylistSummary {
-    this.ensurePlaylistSummaries();
-    return this.playlistSummaries.get(playlist);
-  }
-
-  invalidateDetails(): void {
-    for (let i = 0; i < this.detailSourceKeys.length; i++) {
-      this.detailSourceKeys[i] = '';
-      this.detailIndexKeys[i] = '';
-      this.detailIndexCache[i] = [];
-      this.detailCountKeys[i] = '';
-      this.detailNoSourceCountKeys[i] = '';
-    }
-  }
-
-  invalidateDetail(mode: number): void {
-    this.detailSourceKeys[mode] = '';
-    this.detailIndexKeys[mode] = '';
-    this.detailIndexCache[mode] = [];
-    this.detailCountKeys[mode] = '';
-    this.detailNoSourceCountKeys[mode] = '';
-  }
-
-  invalidateVisiblePlaylists(): void {
-    this.visiblePlaylistsKey = '';
+    return result;
   }
 
   private isGroupDetail(mode: number): boolean {

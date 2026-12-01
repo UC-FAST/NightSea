@@ -23,8 +23,6 @@ export interface BlocklistHost {
   setDurationMs: (durationMs: number) => void;
   getBlockedIds: () => string[];
   setBlockedIds: (ids: string[]) => void;
-  getBlockedVersion: () => number;
-  bumpBlockedVersion: () => void;
   getLibraryVersion: () => number;
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
@@ -46,8 +44,6 @@ export class BlocklistController {
   private blockedSet: Set<string> = new Set<string>();
   private blockedStates: Map<string, BlockedState> = new Map<string, BlockedState>();
   private blockedMetaStates: Map<string, BlockedState> = new Map<string, BlockedState>();
-  private blockedSongsCache: Song[] = [];
-  private blockedSongsKey: string = '';
 
   constructor(cache: CacheService, audio: AudioService, host: BlocklistHost) {
     this.cache = cache;
@@ -165,7 +161,6 @@ export class BlocklistController {
         if (idsChanged) {
           this.saveBlockedIds();
         }
-        this.host.bumpBlockedVersion();
         if (!wasBlocked && current !== undefined && this.isBlocked(current.id)) {
           this.handleCurrentBlocked(current.id);
         }
@@ -194,7 +189,6 @@ export class BlocklistController {
       return;
     }
     this.saveBlockedIds();
-    this.host.bumpBlockedVersion();
     if (!wasBlocked && current !== undefined && this.isBlocked(current.id)) {
       this.handleCurrentBlocked(current.id);
     }
@@ -215,7 +209,6 @@ export class BlocklistController {
       this.updateBlockedState(song, true);
     }
     this.handleCurrentBlocked(songId);
-    this.host.bumpBlockedVersion();
     return true;
   }
 
@@ -234,7 +227,6 @@ export class BlocklistController {
     if (song !== undefined) {
       this.updateBlockedState(song, false);
     }
-    this.host.bumpBlockedVersion();
   }
 
   unblockAll(): void {
@@ -265,15 +257,10 @@ export class BlocklistController {
     this.host.setBlockedIds([]);
     this.rebuildSet();
     this.saveBlockedIds();
-    this.host.bumpBlockedVersion();
   }
 
   /** 屏蔽名单中的歌曲（按音乐库顺序，已删除的自动忽略）。返回的数组只读。 */
   blockedSongs(): Song[] {
-    const cacheKey: string = `${this.host.getBlockedVersion()}|${this.host.getLibraryVersion()}`;
-    if (cacheKey === this.blockedSongsKey) {
-      return this.blockedSongsCache;
-    }
     const result: Song[] = [];
     const blockedIds: string[] = this.host.getBlockedIds();
     for (let i = 0; i < blockedIds.length; i++) {
@@ -282,8 +269,6 @@ export class BlocklistController {
         result.push(song);
       }
     }
-    this.blockedSongsCache = result;
-    this.blockedSongsKey = cacheKey;
     return result;
   }
 

@@ -1,0 +1,165 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { Theme } from '../main/ets/common/Theme';
+import { COMPACT_SHEET_MIN_HEIGHT, COMPACT_SHEET_TOP_RESERVE } from '../main/ets/common/library/LibraryConstants';
+import { SheetKind } from '../main/ets/common/library/LibraryTypes';
+import { IndexSheetPresenter, IndexSheetPresenterHost } from '../main/ets/pages/index/IndexSheetPresenter';
+import { SheetSession } from '../main/ets/pages/index/sheets/SheetSession';
+
+class SheetPresenterState {
+  sheet: SheetSession = new SheetSession();
+  renamingId: string = '';
+  createParent: SheetKind = SheetKind.NONE;
+  pendingAddSongs: boolean = false;
+  createName: string = '';
+  landscape: boolean = false;
+  compactScreen: boolean = false;
+  compactWide: boolean = false;
+  width: number = 1000;
+  height: number = 600;
+  safeTop: number = 44;
+  resetKeyboardCalls: number = 0;
+  cancelCalls: number = 0;
+}
+
+function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
+  const host: IndexSheetPresenterHost = {
+    getSheet: (): SheetSession => state.sheet,
+    getPickerRenamingId: (): string => state.renamingId,
+    setPickerRenamingId: (id: string): void => {
+      state.renamingId = id;
+    },
+    getPickerCreateParent: (): SheetKind => state.createParent,
+    setPickerCreateParent: (kind: SheetKind): void => {
+      state.createParent = kind;
+    },
+    getPickerPendingAddSongs: (): boolean => state.pendingAddSongs,
+    setPickerPendingAddSongs: (value: boolean): void => {
+      state.pendingAddSongs = value;
+    },
+    getPickerCreateName: (): string => state.createName,
+    setPickerCreateName: (name: string): void => {
+      state.createName = name;
+    },
+    cancelCreateSheet: (): void => {
+      state.cancelCalls++;
+    },
+    isLandscape: (): boolean => state.landscape,
+    isCompactScreen: (): boolean => state.compactScreen,
+    isCompactWide: (): boolean => state.compactWide,
+    getLayoutWidthVp: (): number => state.width,
+    getLayoutHeightVp: (): number => state.height,
+    getSafeTop: (): number => state.safeTop,
+    resetKeyboard: (): void => {
+      state.resetKeyboardCalls++;
+    }
+  };
+  return host;
+}
+
+function makeAction(reason: DismissReason, dismissed: boolean[]): DismissSheetAction {
+  const action: DismissSheetAction = {
+    reason: reason,
+    dismiss: (): void => {
+      dismissed[0] = true;
+    }
+  };
+  return action;
+}
+
+export default function indexSheetPresenterTest() {
+  describe('IndexSheetPresenter', () => {
+    it('detects_open_sheet', 0, () => {
+      const state: SheetPresenterState = new SheetPresenterState();
+      const presenter: IndexSheetPresenter = new IndexSheetPresenter(buildHost(state));
+      expect(presenter.isAnySheetOpen()).assertFalse();
+      state.sheet.active = SheetKind.QUEUE;
+      expect(presenter.isAnySheetOpen()).assertTrue();
+    });
+
+    it('computes_width_and_height_branches', 0, () => {
+      const state: SheetPresenterState = new SheetPresenterState();
+      const presenter: IndexSheetPresenter = new IndexSheetPresenter(buildHost(state));
+      expect(presenter.sheetWidth()).assertEqual('100%');
+      state.landscape = true;
+      expect(presenter.sheetWidth()).assertEqual(Theme.SHEET_MAX_WIDTH);
+
+      state.compactWide = true;
+      state.sheet.active = SheetKind.SONG_ACTIONS;
+      expect(presenter.sheetHeight()).assertEqual(
+        Math.max(COMPACT_SHEET_MIN_HEIGHT, state.height - state.safeTop - COMPACT_SHEET_TOP_RESERVE));
+      state.sheet.active = SheetKind.PLAYLIST_PICKER;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.LARGE);
+
+      state.compactWide = false;
+      state.compactScreen = true;
+      state.sheet.active = SheetKind.QUEUE;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.LARGE);
+      state.sheet.active = SheetKind.SONG_INFO;
+      expect(presenter.sheetHeight()).assertEqual(Math.max(200, state.height - state.safeTop - 8));
+      state.sheet.active = SheetKind.IMPORT;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
+
+      state.compactScreen = false;
+      state.sheet.active = SheetKind.QUEUE;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
+      state.sheet.active = SheetKind.PLAYLIST_PICKER;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.MEDIUM);
+      expect(presenter.sheetDetents().length).assertEqual(1);
+    });
+
+    it('closes_all_sheets_and_clears_picker', 0, () => {
+      const state: SheetPresenterState = new SheetPresenterState();
+      const presenter: IndexSheetPresenter = new IndexSheetPresenter(buildHost(state));
+      state.sheet.active = SheetKind.SONG_INFO;
+      state.sheet.parent = SheetKind.SONG_ACTIONS;
+      state.sheet.lyricsMenu = true;
+      state.renamingId = 'p1';
+      state.createParent = SheetKind.PLAYLIST_PICKER;
+      state.pendingAddSongs = true;
+      state.createName = 'name';
+      presenter.closeAllSheets();
+      expect(state.sheet.active).assertEqual(SheetKind.NONE);
+      expect(state.sheet.parent).assertEqual(SheetKind.NONE);
+      expect(state.sheet.lyricsMenu).assertFalse();
+      expect(state.renamingId).assertEqual('');
+      expect(state.createParent).assertEqual(SheetKind.NONE);
+      expect(state.pendingAddSongs).assertFalse();
+      expect(state.createName).assertEqual('');
+      expect(state.resetKeyboardCalls).assertEqual(1);
+    });
+
+    it('handles_back_navigation_and_dismiss', 0, () => {
+      const state: SheetPresenterState = new SheetPresenterState();
+      const presenter: IndexSheetPresenter = new IndexSheetPresenter(buildHost(state));
+      const dismissed: boolean[] = [false];
+
+      state.sheet.active = SheetKind.CREATE;
+      state.createParent = SheetKind.PLAYLIST_PICKER;
+      presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
+      expect(state.cancelCalls).assertEqual(1);
+      expect(dismissed[0]).assertFalse();
+
+      dismissed[0] = false;
+      state.sheet.active = SheetKind.SONG_ACTIONS;
+      state.sheet.lyricsMenu = true;
+      state.sheet.lyricsMenuStandalone = false;
+      presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
+      expect(state.sheet.lyricsMenu).assertFalse();
+      expect(dismissed[0]).assertFalse();
+
+      dismissed[0] = false;
+      state.sheet.active = SheetKind.SONG_INFO;
+      state.sheet.parent = SheetKind.SONG_ACTIONS;
+      presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
+      expect(state.sheet.active).assertEqual(SheetKind.SONG_ACTIONS);
+      expect(state.sheet.parent).assertEqual(SheetKind.NONE);
+      expect(dismissed[0]).assertFalse();
+
+      dismissed[0] = false;
+      state.sheet.active = SheetKind.QUEUE;
+      state.sheet.parent = SheetKind.NONE;
+      presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
+      expect(dismissed[0]).assertTrue();
+    });
+  });
+}

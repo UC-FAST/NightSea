@@ -22,8 +22,7 @@ export interface CloudCoverHost {
   getSongs: () => Song[];
   songById: (id: string) => Song | undefined;
   getCurrentSong: () => Song | undefined;
-  getCoverVersion: () => number;
-  setCoverVersion: (version: number) => void;
+  bumpCoverVersionNow: () => void;
   cloudAccountLoggedIn: () => boolean;
 }
 
@@ -158,9 +157,7 @@ export class CloudCoverController {
       clearTimeout(this.coverVersionBumpTimer);
       this.coverVersionBumpTimer = -1;
     }
-    const next: number = this.host.getCoverVersion() + 1;
-    this.host.setCoverVersion(next);
-    AppStorage.setOrCreate('coverVersion', next);
+    this.host.bumpCoverVersionNow();
   }
 
   /** 合并写回封面路径并通知可见行；不触发全量歌曲表重写。 */
@@ -197,10 +194,22 @@ export class CloudCoverController {
     for (const row of existingRows) {
       existingByKey.set(row.songKey, row);
     }
+    const fileRows = await cloudSyncService.querySongFiles();
+    const audioKeys: Set<string> = new Set<string>();
+    for (let i = 0; i < fileRows.length; i++) {
+      if (fileRows[i].songKey.length > 0) {
+        audioKeys.add(fileRows[i].songKey);
+      }
+    }
     const uploads: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
     const songs: Song[] = this.host.getSongs();
     for (const song of songs) {
       if (song.cloudOnly || song.coverPath.length === 0) {
+        continue;
+      }
+      const songKey: string = SongKey.of(song);
+      // 云端音频是云端封面的存在前提；尚未发布音频的本地歌曲不自动上传封面。
+      if (songKey.length === 0 || !audioKeys.has(songKey)) {
         continue;
       }
       const source: CoverSource = this.cache.getCoverSource(song.id);

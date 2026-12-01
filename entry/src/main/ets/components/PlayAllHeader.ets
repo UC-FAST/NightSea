@@ -68,7 +68,7 @@ export struct PlayAllHeader {
           visualSize: Theme.CONTROL_VISUAL_SIZE,
           bg: Theme.TRANSPARENT,
           iconSize: HEADER_ACTION_ICON_SIZE,
-          color: Theme.TEXT_2,
+          color: Theme.TEXT_1,
           accessibilityLabel: I18n.t('source_filter'),
           onTap: () => {
             this.onSource();
@@ -83,7 +83,7 @@ export struct PlayAllHeader {
           visualSize: Theme.CONTROL_VISUAL_SIZE,
           bg: Theme.TRANSPARENT,
           iconSize: HEADER_ACTION_ICON_SIZE,
-          color: Theme.TEXT_2,
+          color: Theme.TEXT_1,
           accessibilityLabel: I18n.t('sort'),
           onTap: () => {
             this.onSort();
@@ -98,7 +98,7 @@ export struct PlayAllHeader {
           visualSize: Theme.CONTROL_VISUAL_SIZE,
           bg: Theme.TRANSPARENT,
           iconSize: HEADER_ACTION_ICON_SIZE,
-          color: Theme.TEXT_2,
+          color: Theme.TEXT_1,
           accessibilityLabel: I18n.t('manage'),
           onTap: () => {
             this.onManage();

@@ -29,8 +29,6 @@ export class MusicFolderRegistry {
   private host: FolderRegistryHost;
   private folderAdding: boolean = false;
   private folderAddingStartedAt: number = 0;
-  private folderCounts: Map<string, number> = new Map<string, number>();
-  private folderCountsKey: string = '';
 
   constructor(cache: CacheService, host: FolderRegistryHost) {
     this.cache = cache;
@@ -135,22 +133,17 @@ export class MusicFolderRegistry {
     await MusicFolderService.revokePermission(uri);
   }
 
-  /** 某个文件夹当前导入的歌曲数。结果按曲库版本缓存，避免设置页逐行全库扫描。 */
+  /** 某个文件夹当前导入的歌曲数；按当前曲库即时统计。 */
   folderSongCount(uri: string): number {
-    const libraryVersion: number = this.host.getLibraryVersion();
-    if (this.folderCountsKey !== `${libraryVersion}`) {
-      this.folderCounts.clear();
-      const songs: Song[] = this.host.getSongs();
-      for (let i = 0; i < songs.length; i++) {
-        const key: string = MusicFolderService.dedupKey(songs[i].sourceFolder);
-        const current: number | undefined = this.folderCounts.get(key);
-        this.folderCounts.set(key, current !== undefined ? current + 1 : 1);
-      }
-      this.folderCountsKey = `${libraryVersion}`;
-    }
     const key: string = MusicFolderService.dedupKey(uri);
-    const count: number | undefined = this.folderCounts.get(key);
-    return count !== undefined ? count : 0;
+    const songs: Song[] = this.host.getSongs();
+    let count: number = 0;
+    for (let i = 0; i < songs.length; i++) {
+      if (MusicFolderService.dedupKey(songs[i].sourceFolder) === key) {
+        count++;
+      }
+    }
+    return count;
   }
 
   /** 回前台时修复卡死的文件夹选择状态。 */

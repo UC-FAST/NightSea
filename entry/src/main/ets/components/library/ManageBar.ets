@@ -100,7 +100,7 @@ export struct ManageBar {
 
           Column({ space: MANAGE_ACTION_GAP }) {
             Icon({
-              name: 'trash',
+              name: this.managePlaylists ? 'remove-songlist' : 'trash',
               iconSize: 24,
               color: Theme.DANGER,
               strokeWidth: 1.5

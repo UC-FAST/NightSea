@@ -27,6 +27,8 @@ export struct CollectionCard {
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
   @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
+  /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
+  @Prop revealAnimation: boolean = true;
 
   onTap: () => void = () => {
   };
@@ -69,14 +71,17 @@ export struct CollectionCard {
       .scale({ x: this.heartScale, y: this.heartScale })
       .accessibilityLevel('no')
       .onAppear(() => {
-        this.revealFavorite();
+        if (this.revealAnimation) {
+          this.revealFavorite();
+        }
       })
     } else {
       CoverArt({
         path: this.coverPath,
         dimension: this.coverSize,
         radius: this.coverRadius(),
-        version: this.coverVersion
+        version: this.coverVersion,
+        revealAnimation: this.revealAnimation
       })
         .accessibilityLevel('no')
     }

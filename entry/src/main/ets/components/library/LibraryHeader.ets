@@ -10,39 +10,39 @@ import {
   SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
 } from '../../common/library/LibraryConstants';
 
-@Component
+@ComponentV2
 export struct LibraryHeader {
-  @ObjectLink vm: PlayerViewModel;
-  @Link searchText: string;
-  @Prop languageVersion: number = 0;
-  @Prop title: string = '';
+  @Require @Param vm: PlayerViewModel;
+  @Param searchText: string = '';
+  @Param languageVersion: number = 0;
+  @Param title: string = '';
   /** 外屏/短屏：收紧标题字号与页头占用。 */
-  @Prop compact: boolean = false;
-  @Prop showSearchBar: boolean = false;
-  @Prop showSongPicker: boolean = false;
-  @Prop manageMode: boolean = false;
-  @Prop viewMode: number = 0;
-  @Prop listRowsLayout: boolean = true;
-  @Prop allSelected: boolean = false;
-  @Prop detailView: boolean = false;
-  @Prop playlistDetail: boolean = false;
-  @Prop groupDetail: boolean = false;
-  @Prop canRenamePlaylist: boolean = false;
-  onCloseSongPicker: () => void = () => {};
-  onExitManage: () => void = () => {};
-  onConfirmSongPicker: () => void = () => {};
-  onToggleSelectAll: () => void = () => {};
-  onOpenSongPicker: () => void = () => {};
-  onOpenRenameSheet: () => void = () => {};
-  onToggleSearch: () => void = () => {};
-  onCloseSearch: () => void = () => {};
-  onOpenImport: () => void = () => {};
-  onToggleListLayout: () => void = () => {};
-  onOpenSettings: () => void = () => {};
-  onCloseDetailView: () => void = () => {};
-  onSearchChange: (value: string) => void = () => {};
+  @Param compact: boolean = false;
+  @Param showSearchBar: boolean = false;
+  @Param showSongPicker: boolean = false;
+  @Param manageMode: boolean = false;
+  @Param viewMode: number = 0;
+  @Param listRowsLayout: boolean = true;
+  @Param allSelected: boolean = false;
+  @Param detailView: boolean = false;
+  @Param playlistDetail: boolean = false;
+  @Param groupDetail: boolean = false;
+  @Param canRenamePlaylist: boolean = false;
+  @Event onCloseSongPicker: () => void = () => {};
+  @Event onExitManage: () => void = () => {};
+  @Event onConfirmSongPicker: () => void = () => {};
+  @Event onToggleSelectAll: () => void = () => {};
+  @Event onOpenSongPicker: () => void = () => {};
+  @Event onOpenRenameSheet: () => void = () => {};
+  @Event onToggleSearch: () => void = () => {};
+  @Event onCloseSearch: () => void = () => {};
+  @Event onOpenImport: () => void = () => {};
+  @Event onToggleListLayout: () => void = () => {};
+  @Event onOpenSettings: () => void = () => {};
+  @Event onCloseDetailView: () => void = () => {};
+  @Event onSearchChange: (value: string) => void = () => {};
 
-  /** 直接从 @ObjectLink vm 计算，避免父组件未重渲染时仍显示加号。 */
+  /** 直接从 @Param vm 计算，避免父组件未重渲染时仍显示加号。 */
   private importingState(): boolean {
     return this.vm.isImporting || this.vm.folderSyncing;
   }

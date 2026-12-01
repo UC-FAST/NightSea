@@ -11,6 +11,7 @@ import {
 } from '../viewmodel/SongInfoPresenter';
 import { SheetHeader } from './SheetHeader';
 import { SongDebugDialog } from './SongDebugDialog';
+import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 
 const INFO_LABEL_WIDTH_ZH: number = 76;
 const INFO_LABEL_WIDTH_EN: number = 104;
@@ -25,48 +26,41 @@ const TITLE_TAP_COUNT: number = 5;
 
 
 /** 歌曲信息窗口：文件和音频技术信息在组件内部异步读取，避免外层 Sheet 不随状态刷新。 */
-@Component
+@ComponentV2
 export struct SongInfoSheet {
-  @Prop @Watch('onSongChanged') songId: string = '';
-  @Prop title: string = '';
-  @Prop artist: string = '';
-  @Prop album: string = '';
-  @Prop contentHash: string = '';
-  @Prop filePath: string = '';
-  @Prop sourcePath: string = '';
-  @Prop coverPath: string = '';
-  @Prop initialDurationMs: number = 0;
-  @Prop initialFileSize: number = 0;
-  @Prop playCount: number = 0;
-  @Prop cloudOnly: boolean = false;
-  @Prop @Watch('onSourceVersionChanged') sourceVersion: number = 0;
-  @Prop @Watch('onCoverVersionChanged') coverVersion: number = 0;
-  /** 曲库版本：同步/导入/删除后重新校验并加载面板数据。 */
-  @Prop @Watch('onLibraryVersionChanged') libraryVersion: number = 0;
-  @Prop loudnessGainDb: number = 0;
-  @Prop loudnessReady: boolean = false;
-  @Prop loudnessSource: string = '';
-  @Prop volumeBalance: boolean = false;
-  /** 仅作为刷新触发器：自适应增益学习完成后父组件会重新传值。 */
-  @Prop loudnessVersion: number = 0;
-  @Prop showBack: boolean = false;
-  @StorageProp('languageVersion') @Watch('onLanguageChanged') private languageVersion: number = 0;
-  onClose: () => void = () => {
+  @Require @Param vm: PlayerViewModel;
+  @Param songId: string = '';
+  @Param title: string = '';
+  @Param artist: string = '';
+  @Param album: string = '';
+  @Param contentHash: string = '';
+  @Param filePath: string = '';
+  @Param sourcePath: string = '';
+  @Param coverPath: string = '';
+  @Param initialDurationMs: number = 0;
+  @Param initialFileSize: number = 0;
+  @Param playCount: number = 0;
+  @Param cloudOnly: boolean = false;
+  @Param loudnessGainDb: number = 0;
+  @Param loudnessReady: boolean = false;
+  @Param loudnessSource: string = '';
+  @Param showBack: boolean = false;
+  @Event onClose: () => void = () => {
   };
-  onBack: () => void = () => {
+  @Event onBack: () => void = () => {
   };
   /** “暂无封面”右侧的刷新按钮：手动重试在线封面。 */
-  onRefreshCover: () => Promise<boolean> = () => Promise.resolve(false);
-  @State private durationMs: number = 0;
-  @State private fileSize: number = 0;
-  @State private sampleRateLabel: string = '';
-  @State private mimeType: string = '';
-  @State private lyricsSourceLabel: string = '';
-  @State private lyricsPath: string = '';
-  @State private coverSourceLabel: string = '';
-  @State private coverMissing: boolean = false;
-  @State private coverRefreshing: boolean = false;
-  @State private coverSpin: number = 0;
+  @Event onRefreshCover: () => Promise<boolean> = () => Promise.resolve(false);
+  @Local private durationMs: number = 0;
+  @Local private fileSize: number = 0;
+  @Local private sampleRateLabel: string = '';
+  @Local private mimeType: string = '';
+  @Local private lyricsSourceLabel: string = '';
+  @Local private lyricsPath: string = '';
+  @Local private coverSourceLabel: string = '';
+  @Local private coverMissing: boolean = false;
+  @Local private coverRefreshing: boolean = false;
+  @Local private coverSpin: number = 0;
   private coverSpinTimer: number = -1;
   private coverRefreshToken: number = 0;
   private loadToken: number = 0;
@@ -89,7 +83,8 @@ export struct SongInfoSheet {
     this.closeDebugDialog();
   }
 
-  onSongChanged(): void {
+  @Monitor('songId')
+  onSongChanged(mon?: IMonitor): void {
     if (this.songId === this.lastSongId) {
       return;
     }
@@ -99,19 +94,18 @@ export struct SongInfoSheet {
     this.resetAndLoad();
   }
 
-  onSourceVersionChanged(): void {
+  @Monitor('vm.lyricsSourceSignature')
+  onSourceVersionChanged(mon?: IMonitor): void {
     this.loadLyricsSource();
   }
 
-  onCoverVersionChanged(): void {
+  @Monitor('vm.coverVersion')
+  onCoverVersionChanged(mon?: IMonitor): void {
     this.loadCoverSource();
   }
 
-  onLibraryVersionChanged(): void {
-    this.resetAndLoad();
-  }
-
-  onLanguageChanged(): void {
+  @Monitor('vm.libraryVersion')
+  onLibraryVersionChanged(mon?: IMonitor): void {
     this.resetAndLoad();
   }
 
@@ -275,7 +269,7 @@ export struct SongInfoSheet {
     const value: string = `${sign}${this.loudnessGainDb.toFixed(1)} dB`;
     const source: string = this.gainSourceText();
     let text: string = I18n.isEnglish() ? `${value} (${source})` : `${value}（${source}）`;
-    if (!this.volumeBalance) {
+    if (!this.vm.volumeBalance) {
       text += I18n.t('gain_disabled_suffix');
     }
     return text;

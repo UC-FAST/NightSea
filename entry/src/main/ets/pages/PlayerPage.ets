@@ -41,24 +41,24 @@ const TITLE_ARTIST_GAP: number = 6;
  * 播放页内容。
  * 播放控件由 Index 中的 PlayerDock 固定承载，本页只保留封面、歌曲信息与底部占位。
  */
-@Component
+@ComponentV2
 export struct PlayerPage {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop safeTop: number = 44;
-  @Prop wide: boolean = false;
+  @Require @Param vm: PlayerViewModel;
+  @Param safeTop: number = 44;
+  @Param wide: boolean = false;
   /** 横屏单页分栏：嵌入左栏，播放控件由父级放在下方。 */
-  @Prop embedded: boolean = false;
+  @Param embedded: boolean = false;
   /** 由 Index 根据歌词页顶部信息计算的统一渐隐高度。 */
-  @Prop edgeFadeHeight: number = 0;
+  @Param edgeFadeHeight: number = 0;
   /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
-  @Prop compactScreen: boolean = false;
+  @Param compactScreen: boolean = false;
   /** 当前窗口宽度（vp）：封面与右侧 Dock 预留按窗口计算。 */
-  @Prop windowWidthVp: number = 0;
+  @Param windowWidthVp: number = 0;
   /** 当前窗口高度（vp）：封面按窗口高度收缩。 */
-  @Prop windowHeightVp: number = 0;
-  onOpenLyrics: () => void = () => {
+  @Param windowHeightVp: number = 0;
+  @Event onOpenLyrics: () => void = () => {
   };
-  onCoverFrame: (frame: CoverFrame) => void = () => {
+  @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
 
   build() {
@@ -79,32 +79,30 @@ export struct PlayerPage {
 
 /**
  * 播放页内容。
- * 独立成 @Component 并直接 @ObjectLink vm，确保 Swiper 内的内容
+ * 独立成 @Component 并直接 @Param vm，确保 Swiper 内的内容
  * 在 positionMs / currentIndex 等属性变化时能独立刷新（@Builder 会被 Swiper 缓存）。
  */
-@Component
+@ComponentV2
 struct PlayerView {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop safeTop: number = 44;
-  @Prop wide: boolean = false;
+  @Require @Param vm: PlayerViewModel;
+  @Param safeTop: number = 44;
+  @Param wide: boolean = false;
   /** 横屏单页分栏：嵌入左栏，播放控件由父级放在下方。 */
-  @Prop embedded: boolean = false;
+  @Param embedded: boolean = false;
   /** 由 Index 根据歌词页顶部信息计算的统一渐隐高度。 */
-  @Prop edgeFadeHeight: number = 0;
+  @Param edgeFadeHeight: number = 0;
   /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
-  @Prop compactScreen: boolean = false;
+  @Param compactScreen: boolean = false;
   /** 当前窗口宽度（vp）：封面与右侧 Dock 预留按窗口计算。 */
-  @Prop windowWidthVp: number = 0;
+  @Param windowWidthVp: number = 0;
   /** 当前窗口高度（vp）：封面按窗口高度收缩。 */
-  @Prop windowHeightVp: number = 0;
-  @StorageProp('languageVersion') private languageVersion: number = 0;
+  @Param windowHeightVp: number = 0;
   /** 收藏歌单版本：播放页收藏切换后心形立即重建。 */
-  @StorageProp('playlistVersion') private playlistVersionMirror: number = 0;
-  onOpenLyrics: () => void = () => {
+  @Event onOpenLyrics: () => void = () => {
   };
-  onCoverFrame: (frame: CoverFrame) => void = () => {
+  @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
-  @State private contentWidth: number = 0;
+  @Local private contentWidth: number = 0;
 
   private viewportWidth(): number {
     return resolveWindowWidthVp(this.windowWidthVp, this.getUIContext());
@@ -189,11 +187,8 @@ struct PlayerView {
   }
 
   private isFavorite(): boolean {
-    if (this.playlistVersionMirror < 0) {
-      return false;
-    }
     const song: Song | undefined = this.vm.currentSong();
-    return song !== undefined && this.vm.isFavorite(song.id);
+    return song !== undefined && this.vm.isFavoriteForUi(song.id);
   }
 
   private toggleFavorite(): void {

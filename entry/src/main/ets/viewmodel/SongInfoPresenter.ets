@@ -85,6 +85,11 @@ export class SongInfoPresenter {
   lyricsSource(songId: string): SongInfoLyricsView {
     const view: SongInfoLyricsView = new SongInfoLyricsView();
     const cache: CacheService = CacheService.getInstance();
+    if (cache.isLyricsUserCleared(songId)) {
+      view.label = I18n.t('lyrics_source_cleared');
+      view.path = '';
+      return view;
+    }
     const source: LyricsSource = cache.getLyricsSource(songId);
     if (source.type === 'local') {
       view.label = I18n.t('source_local_lyrics');

@@ -14,6 +14,7 @@ export struct PlaylistRow {
   @Prop selectable: boolean = false;
   @Prop selected: boolean = false;
   @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
+  @Prop revealAnimation: boolean = true;
 
   onTap: () => void = () => {
   };
@@ -30,6 +31,7 @@ export struct PlaylistRow {
       selectable: this.selectable,
       selected: this.selected,
       cloudState: this.cloudState,
+      revealAnimation: this.revealAnimation,
       trailingInset: Theme.PAGE_PADDING,
       onTap: () => {
         this.onTap();

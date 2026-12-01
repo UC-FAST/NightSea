@@ -19,29 +19,28 @@ const SWIPE_MIN_THRESHOLD: number = 24;
 const SWIPE_ANIM_MS: number = 180;
 const SWIPE_SETTLE_MS: number = 160;
 
-@Component
+@ComponentV2
 export struct MiniPlayer {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop title: string = '';
-  @Prop artist: string = '';
-  @Prop cover: string = '';
-  @Prop miniCoverHidden: boolean = false;
-  @Prop @Watch('onCurrentSongChanged') currentSongId: string = '';
-  /** 封面版本：云端/联网封面落盘后驱动迷你封面重建。 */
-  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
-  @State private textWidth: number = 0;
-  @State private swipeOffsetX: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Param title: string = '';
+  @Param artist: string = '';
+  @Param cover: string = '';
+  @Param miniCoverHidden: boolean = false;
+  @Param currentSongId: string = '';
+  @Local private textWidth: number = 0;
+  @Local private swipeOffsetX: number = 0;
   private swipeAnimating: boolean = false;
-  onOpenPlayer: () => void = () => {};
-  onOpenQueue: () => void = () => {};
-  onCoverArea: (x: number, y: number, size: number) => void = () => {};
+  @Event onOpenPlayer: () => void = () => {};
+  @Event onOpenQueue: () => void = () => {};
+  @Event onCoverArea: (x: number, y: number, size: number) => void = () => {};
 
   aboutToAppear(): void {
     const song: Song | undefined = this.vm.currentSong();
     Logger.info('MINI_DEBUG', `mini player appeared song=${song !== undefined ? song.id : ''}`);
   }
 
-  private onCurrentSongChanged(): void {
+  @Monitor('currentSongId')
+  onCurrentSongChanged(mon?: IMonitor): void {
     this.resetSwipe();
   }
 
@@ -140,9 +139,6 @@ export struct MiniPlayer {
 
   /** 当前歌曲封面路径实时读取：封面补全时 coverVersion 变化会重跑 build 并拿到新路径。 */
   private currentCoverForUi(): string {
-    if (this.coverVersionMirror < 0) {
-      return '';
-    }
     const song: Song | undefined = this.vm.currentSong();
     return song !== undefined ? song.coverPath : this.cover;
   }
@@ -232,7 +228,7 @@ export struct MiniPlayer {
             radius: Theme.MINI_COVER_RADIUS,
             showBorder: false,
             contentScale: Theme.MINI_COVER_CONTENT_SCALE,
-            version: this.coverVersionMirror,
+            version: this.vm.coverVersion,
             clearOnPathChange: true,
             fadeOnPathChange: true
           })

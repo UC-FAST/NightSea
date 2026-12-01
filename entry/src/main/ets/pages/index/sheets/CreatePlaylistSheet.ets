@@ -7,14 +7,14 @@ import {
   SHEET_INPUT_HEIGHT, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
 } from '../../../common/LayoutConstants';
 
-@Component
+@ComponentV2
 export struct CreatePlaylistSheet {
-  @ObjectLink picker: PlaylistPickerController;
-  @Prop renaming: boolean = false;
-  @Prop subtitle: string = '';
-  @Prop keyboardHeight: number = 0;
-  onCancel: () => void = () => {};
-  onConfirm: () => void = () => {};
+  @Require @Param picker: PlaylistPickerController;
+  @Param renaming: boolean = false;
+  @Param subtitle: string = '';
+  @Param keyboardHeight: number = 0;
+  @Event onCancel: () => void = () => {};
+  @Event onConfirm: () => void = () => {};
 
   build() {
     Column() {

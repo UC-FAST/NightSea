@@ -70,14 +70,14 @@ export default function playbackQueueTest() {
     it('rebuilds_shuffle_for_current_version', 0, () => {
       const queue: PlaybackQueue = new PlaybackQueue();
       queue.setIds(['a', 'b', 'c']);
-      expect(queue.shuffleReady(1)).assertFalse();
-      queue.rebuildShuffle(1);
+      expect(queue.shuffleReady('sig')).assertFalse();
+      queue.rebuildShuffle('sig');
       expect(queue.shuffleOrder.length).assertEqual(3);
       expect(queue.shuffleOrder.sort().join(',')).assertEqual('a,b,c');
-      expect(queue.shuffleReady(1)).assertTrue();
-      expect(queue.shuffleReady(2)).assertFalse();
+      expect(queue.shuffleReady('sig')).assertTrue();
+      expect(queue.shuffleReady('other')).assertFalse();
       queue.setIds(['a', 'b']);
-      expect(queue.shuffleReady(1)).assertFalse();
+      expect(queue.shuffleReady('sig')).assertFalse();
     });
 
     it('steps_sequential_ids_with_wrap_and_sequence_start', 0, () => {
@@ -102,29 +102,29 @@ export default function playbackQueueTest() {
       const queue: PlaybackQueue = new PlaybackQueue();
       queue.setIds(['a', 'b', 'c']);
       queue.shuffleOrder = ['b', 'c', 'a'];
-      queue.shuffleVersion = 1;
+      queue.shuffleVersion = 'sig';
       const allPlayable = (id: string): boolean => true;
-      expect(queue.nextShuffleId(1, 'b', 1, allPlayable)).assertEqual('c');
-      expect(queue.nextShuffleId(-1, 'b', 1, allPlayable)).assertEqual('a');
-      expect(queue.nextShuffleId(1, 'b', 1, (id: string): boolean => id !== 'c')).assertEqual('a');
+      expect(queue.nextShuffleId(1, 'b', 'sig', allPlayable)).assertEqual('c');
+      expect(queue.nextShuffleId(-1, 'b', 'sig', allPlayable)).assertEqual('a');
+      expect(queue.nextShuffleId(1, 'b', 'sig', (id: string): boolean => id !== 'c')).assertEqual('a');
     });
 
     it('prefetches_sequential_next', 0, () => {
       const queue: PlaybackQueue = new PlaybackQueue();
       queue.setIds(['a', 'b', 'c']);
       const allPlayable = (id: string): boolean => true;
-      expect(queue.prefetchNextId('b', false, false, 0, allPlayable)).assertEqual('c');
-      expect(queue.prefetchNextId('c', false, false, 0, allPlayable)).assertEqual('a');
-      expect(queue.prefetchNextId('c', true, false, 0, allPlayable) === undefined).assertTrue();
+      expect(queue.prefetchNextId('b', false, false, '', allPlayable)).assertEqual('c');
+      expect(queue.prefetchNextId('c', false, false, '', allPlayable)).assertEqual('a');
+      expect(queue.prefetchNextId('c', true, false, '', allPlayable) === undefined).assertTrue();
     });
 
     it('prefetches_shuffle_next_and_skips', 0, () => {
       const queue: PlaybackQueue = new PlaybackQueue();
       queue.setIds(['a', 'b', 'c']);
       queue.shuffleOrder = ['b', 'a', 'c'];
-      queue.shuffleVersion = 1;
-      expect(queue.prefetchNextId('b', false, true, 1, (id: string): boolean => true)).assertEqual('a');
-      expect(queue.prefetchNextId('b', false, true, 1, (id: string): boolean => id !== 'a'))
+      queue.shuffleVersion = 'sig';
+      expect(queue.prefetchNextId('b', false, true, 'sig', (id: string): boolean => true)).assertEqual('a');
+      expect(queue.prefetchNextId('b', false, true, 'sig', (id: string): boolean => id !== 'a'))
         .assertEqual('c');
     });
   });

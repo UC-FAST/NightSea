@@ -2,10 +2,10 @@ import { Theme } from '../../common/Theme';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 
 /** 迷你播放器进度圆环：独立 @ObjectLink，避免迷你播放器整体随进度重建。 */
-@Component
+@ComponentV2
 export struct MiniProgressRing {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop ringSize: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Param ringSize: number = 0;
 
   build() {
     Progress({

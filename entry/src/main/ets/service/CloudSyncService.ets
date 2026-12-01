@@ -1,3 +1,4 @@
+import { appUiState } from '../viewmodel/AppUiState';
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -211,6 +212,7 @@ export class CloudSyncService {
   private syncFinished: Promise<void> | undefined = undefined;
   private syncFinishedResolve: (() => void) | undefined = undefined;
   private syncListener: (() => void) | undefined = undefined;
+  private statusListener: (() => void) | undefined = undefined;
   private cloudChangeWatcher: CloudChangeWatcher = new CloudChangeWatcher({
     getStore: () => this.store,
     isSyncing: () => this.syncing,
@@ -237,6 +239,11 @@ export class CloudSyncService {
     this.syncListener = listener;
   }
 
+  /** 注册同步进行中/结束状态监听（仅用于刷新云角标快照）。 */
+  setSyncStatusListener(listener: (() => void) | undefined): void {
+    this.statusListener = listener;
+  }
+
   /** 注册云同步开关/缓存状态变化监听（供 UI 刷新账号缓存与来源筛选）。 */
   setStateListener(listener: ((recovered: boolean) => void) | undefined): void {
     this.stateListener = listener;
@@ -260,7 +267,21 @@ export class CloudSyncService {
       return;
     }
     this.syncActivePublished = active;
-    AppStorage.setOrCreate('cloudSyncActive', active);
+    appUiState.cloudSyncActive = active;
+    this.notifyStatusListener();
+  }
+
+  private notifyStatusListener(): void {
+    const listener: (() => void) | undefined = this.statusListener;
+    if (listener === undefined) {
+      return;
+    }
+    try {
+      listener();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `status listener failed: ${err.code} ${err.message}`);
+    }
   }
 
   /** 只读取上次同步时间等缓存状态，不打开同步库；读取失败时保留当前状态并重试。 */
@@ -305,9 +326,9 @@ export class CloudSyncService {
     this.cloudSyncEnabled = cached.cloudSyncEnabled;
     this.playlistDeleteQueue.load(cached.pendingPlaylistDeletes);
     this.stateLoaded = true;
-    AppStorage.setOrCreate('cloudSyncEnabled', this.cloudSyncEnabled);
-    AppStorage.setOrCreate('cloudSyncStateLoaded', true);
-    AppStorage.setOrCreate('cloudLastSyncAt', this.lastSyncAt);
+    appUiState.cloudSyncEnabled = this.cloudSyncEnabled;
+    appUiState.cloudSyncStateLoaded = true;
+    appUiState.cloudLastSyncAt = this.lastSyncAt;
     cloudFileSyncService.setEnabled(this.cloudSyncEnabled);
     const recoveredNote: string = cached.recovered ? ` recovered=${cached.recoveredFrom}` : '';
     this.configStore.appendStateAudit(context,
@@ -613,8 +634,8 @@ export class CloudSyncService {
     this.configStore.appendStateAudit(context,
       `intent enabled=${enabled} persisted=${persisted} source=${source}`);
     cloudFileSyncService.setEnabled(enabled);
-    AppStorage.setOrCreate('cloudSyncEnabled', enabled);
-    AppStorage.setOrCreate('cloudSyncStateLoaded', true);
+    appUiState.cloudSyncEnabled = enabled;
+    appUiState.cloudSyncStateLoaded = true;
     if (changed) {
       this.notifyStateChanged(false);
     }
@@ -908,6 +929,9 @@ export class CloudSyncService {
     this.remained = 0;
     this.message = '';
     this.code = 0;
+    appUiState.cloudSyncProgressTable = '';
+    appUiState.cloudSyncProgressDone = 0;
+    appUiState.cloudSyncProgressTotal = 0;
     let firstFailureCode: number = 0;
     let firstFailureMessage: string = '';
     // 单表失败不阻断后续表；保留首个失败信息用于整体状态。
@@ -915,6 +939,9 @@ export class CloudSyncService {
       if (generation !== this.syncGeneration) {
         return;
       }
+      appUiState.cloudSyncProgressTable = table;
+      appUiState.cloudSyncProgressDone = 0;
+      appUiState.cloudSyncProgressTotal = 0;
       const maxAttempts: number = table === TABLE_PLAYLISTS ? PLAYLIST_SYNC_RETRY_COUNT : 1;
       let tableCode: number = 0;
       let tableMessage: string = '';
@@ -1004,7 +1031,7 @@ export class CloudSyncService {
       this.phase = CloudSyncPhase.SUCCESS;
       this.code = 0;
       this.lastSyncAt = Date.now();
-      AppStorage.setOrCreate('cloudLastSyncAt', this.lastSyncAt);
+      appUiState.cloudLastSyncAt = this.lastSyncAt;
       if (tables.indexOf(TABLE_PLAYLISTS) >= 0) {
         this.previousPlaylistSyncAt = this.lastPlaylistSyncAt;
         this.lastPlaylistSyncAt = this.lastSyncAt;
@@ -1310,6 +1337,16 @@ export class CloudSyncService {
         resolve();
       }
       return;
+    }
+    if (tableNames.length > 0) {
+      const tableName: string = tableNames[tableNames.length - 1];
+      const table: relationalStore.TableDetails = details.details[tableName];
+      const tableTotal: number = table.upload.total + table.download.total;
+      const tableDone: number = table.upload.successful + table.upload.failed +
+        table.download.successful + table.download.failed;
+      appUiState.cloudSyncProgressTable = tableName;
+      appUiState.cloudSyncProgressDone = Math.min(tableDone, tableTotal);
+      appUiState.cloudSyncProgressTotal = tableTotal;
     }
     this.phase = CloudSyncPhase.SYNCING;
     this.publishSyncActive();

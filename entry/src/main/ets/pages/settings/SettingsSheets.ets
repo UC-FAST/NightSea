@@ -1,0 +1,449 @@
+import { I18n } from '../../common/I18n';
+import { Theme } from '../../common/Theme';
+import { Icon } from '../../common/Icons';
+import { showAppToast } from '../../common/Toast';
+import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { Song } from '../../model/Song';
+import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
+import { SheetHeader } from '../../components/SheetHeader';
+import { SongActionRow } from '../../components/SongActionRow';
+import { TapButton } from '../../components/TapButton';
+import { CloudAudioSheet } from '../index/sheets/CloudAudioSheet';
+import { MusicFolderService } from '../../service/MusicFolderService';
+import { SHEET_SIDE_PADDING, SHEET_TOP_PADDING } from '../../common/LayoutConstants';
+
+const SHEET_HEADER_GAP: number = 12;
+const SECTION_STACK_GAP: number = 10;
+const BLOCK_LIST_GAP: number = 4;
+const ROW_SIDE_PADDING: number = 12;
+const SHEET_BOTTOM_PADDING: number = 12;
+
+/** 设置页内某个文件夹当前导入的歌曲数。 */
+@ComponentV2
+struct SettingsFolderSongCount {
+  @Require @Param vm: PlayerViewModel;
+  @Param uri: string = '';
+
+  private liveCount(): number {
+    if (this.vm.folderSyncing && this.vm.folderSyncUri === this.uri && this.vm.folderSyncScanned > 0) {
+      return this.vm.folderSyncBaseCount + this.vm.folderSyncAddedCount;
+    }
+    return this.vm.musicFolders.folderSongCount(this.uri);
+  }
+
+  build() {
+    Text(I18n.plural('song_count_short', this.liveCount()))
+      .fontSize(Theme.F_AUX)
+      .fontColor(Theme.TEXT_3)
+      .margin({ left: 8, right: 4 })
+  }
+}
+
+/** 云端音频管理面板。 */
+@ComponentV2
+export struct SettingsCloudAudioSheet {
+  @Require @Param vm: PlayerViewModel;
+  @Param contentWidth: number = 0;
+  @Param bottomInset: number = 0;
+  @Param languageVersion: number = 0;
+  @Event onClose: () => void = () => {
+  };
+  @Event onChanged: () => void = () => {
+  };
+
+  build() {
+    CloudAudioSheet({
+      vm: this.vm,
+      contentWidth: this.contentWidth,
+      bottomInset: this.bottomInset,
+      languageVersion: this.languageVersion,
+      onClose: () => {
+        this.onClose();
+      },
+      onChanged: () => {
+        this.onChanged();
+      }
+    })
+  }
+}
+
+/** 屏蔽名单面板。 */
+@ComponentV2
+export struct SettingsBlockSheet {
+  @Require @Param vm: PlayerViewModel;
+  @Param languageVersion: number = 0;
+  @Event onClose: () => void = () => {
+  };
+
+  private blockedSongs(): Song[] {
+    return this.vm.blocklist.blockedSongs();
+  }
+
+  private confirmUnblockAll(): void {
+    const count: number = this.blockedSongs().length;
+    if (count === 0) {
+      return;
+    }
+    this.getUIContext().showAlertDialog({
+      title: I18n.t('restore_all'),
+      message: I18n.t('restore_all_confirm_message', count),
+      autoCancel: true,
+      primaryButton: {
+        value: I18n.t('cancel'),
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: I18n.t('restore_all'),
+        fontColor: Theme.DANGER,
+        action: () => {
+          this.vm.blocklist.unblockAll();
+        }
+      }
+    });
+  }
+
+  @Builder
+  RestoreAllAction() {
+    if (this.blockedSongs().length > 0) {
+      Text($r('app.string.restore_all'))
+        .fontSize(Theme.F_SECONDARY)
+        .fontColor(Theme.ACCENT)
+        .padding({
+          left: ROW_SIDE_PADDING,
+          right: ROW_SIDE_PADDING,
+          top: 6,
+          bottom: 6
+        })
+        .borderRadius(Theme.R_FULL)
+        .backgroundColor(Theme.WHITE_05)
+        .onClick(() => {
+          this.confirmUnblockAll();
+        })
+    }
+  }
+
+  build() {
+    Column() {
+      SheetHeader({
+        title: $r('app.string.blocked_songs'),
+        bottomGap: SHEET_HEADER_GAP,
+        onClose: () => {
+          this.onClose();
+        },
+        trailing: (): void => {
+          this.RestoreAllAction()
+        }
+      })
+
+      if (this.blockedSongs().length === 0) {
+        Column({ space: SECTION_STACK_GAP }) {
+          Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
+          Text($r('app.string.blocked_empty'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_2)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+      } else {
+        List({ space: BLOCK_LIST_GAP }) {
+          ForEach(this.blockedSongs(), (song: Song) => {
+            ListItem() {
+              SongActionRow({
+                title: song.title,
+                artist: song.artist,
+                album: song.album,
+                coverPath: song.coverPath,
+                coverVersion: this.vm.coverVersion,
+                actionIcon: 'close',
+                actionAccessibility: I18n.t('restore_playback'),
+                onAction: () => {
+                  this.vm.blocklist.unblockSong(song.id);
+                }
+              })
+            }
+          }, (song: Song) => `${song.id}-${this.languageVersion}`)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: SHEET_SIDE_PADDING, right: SHEET_SIDE_PADDING, top: SHEET_TOP_PADDING, bottom: 0 })
+    .backgroundColor(Theme.BG_ELEV)
+  }
+}
+
+/** 音乐文件夹面板：列表、逐项同步/移除、全部同步。 */
+@ComponentV2
+export struct SettingsFolderSheet {
+  @Require @Param vm: PlayerViewModel;
+  @Param safeBottom: number = 0;
+  @Param languageVersion: number = 0;
+  @Event onClose: () => void = () => {
+  };
+
+  private folderUris(): string[] {
+    return this.vm.folderUris;
+  }
+
+  private folderActionsEnabled(): boolean {
+    return !this.vm.folderSyncing && !this.vm.isImporting;
+  }
+
+  private canSyncAll(): boolean {
+    return this.vm.folderUris.length > 0 && this.folderActionsEnabled();
+  }
+
+  private syncAllLabel(): string {
+    if (this.vm.folderSyncing) {
+      let label: string = this.vm.folderSyncTotal > 1
+        ? I18n.t('syncing_progress', this.vm.folderSyncIndex, this.vm.folderSyncTotal)
+        : I18n.t('syncing');
+      if (this.vm.folderSyncScanned > 0) {
+        label += `${I18n.t('sync_progress_separator')}` +
+          `${I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned)}`;
+      }
+      return label;
+    }
+    return I18n.t('sync_all_folders');
+  }
+
+  private confirmRemoveFolder(uri: string): void {
+    const name: string = MusicFolderService.folderName(uri);
+    const count: number = this.vm.musicFolders.folderSongCount(uri);
+    if (count === 0) {
+      this.getUIContext().showAlertDialog({
+        title: I18n.t('remove_music_folder'),
+        message: I18n.t('remove_folder_message', name),
+        autoCancel: true,
+        primaryButton: {
+          value: I18n.t('cancel'),
+          action: () => {
+          }
+        },
+        secondaryButton: {
+          value: I18n.t('remove'),
+          fontColor: Theme.DANGER,
+          action: () => {
+            this.removeFolder(uri, name, false);
+          }
+        }
+      });
+      return;
+    }
+    const buttons: AlertDialogButtonOptions[] = [
+      {
+        value: I18n.t('cancel'),
+        action: () => {
+        }
+      },
+      {
+        value: I18n.t('remove_from_sync_only'),
+        action: () => {
+          this.removeFolder(uri, name, false);
+        }
+      },
+      {
+        value: I18n.t('remove_folder_and_songs', count),
+        fontColor: Theme.DANGER,
+        action: () => {
+          this.removeFolder(uri, name, true);
+        }
+      }
+    ];
+    this.getUIContext().showAlertDialog({
+      title: I18n.t('remove_music_folder'),
+      message: I18n.t('remove_folder_message_with_songs', name, count),
+      autoCancel: true,
+      buttons: buttons
+    });
+  }
+
+  private removeFolder(uri: string, name: string, deleteSongs: boolean): void {
+    this.vm.musicFolders.removeMusicFolder(uri, deleteSongs).then(() => {
+      showAppToast(this.getUIContext(), I18n.t('folder_removed', name), TOAST_DEFAULT_MS);
+    }).catch(() => {
+    });
+  }
+
+  @Builder
+  FolderRow(uri: string) {
+    Row() {
+      Icon({ name: 'folder', iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
+        .margin({ right: 12 })
+      Column({ space: 2 }) {
+        Text(MusicFolderService.folderName(uri))
+          .fontSize(Theme.F_LIST_TITLE)
+          .fontColor(Theme.TEXT_1)
+          .width('100%')
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        if (this.vm.folderSyncing && this.vm.folderSyncUri === uri && this.vm.folderSyncScanned > 0) {
+          Text(I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned))
+            .fontSize(Theme.F_AUX)
+            .fontColor(Theme.ACCENT)
+            .width('100%')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        } else {
+          Text(MusicFolderService.folderPathLabel(uri))
+            .fontSize(Theme.F_AUX)
+            .fontColor(Theme.TEXT_3)
+            .width('100%')
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      SettingsFolderSongCount({ vm: this.vm, uri: uri })
+
+      if (this.vm.folderSyncing && this.vm.folderSyncUri === uri) {
+        Stack() {
+          LoadingProgress()
+            .width(20)
+            .height(20)
+            .color(Theme.ACCENT)
+        }
+        .width(Theme.HIT_SIZE)
+        .height(Theme.HIT_SIZE)
+      } else {
+        TapButton({
+          iconName: 'refresh',
+          hitSize: Theme.HIT_SIZE,
+          visualSize: 28,
+          bg: Theme.TRANSPARENT,
+          useMaterial: false,
+          blurBackdrop: false,
+          iconSize: 20,
+          color: Theme.TEXT_2,
+          accessibilityLabel: I18n.t('sync_this_folder'),
+          onTap: () => {
+            if (this.folderActionsEnabled()) {
+              this.vm.folderSync.syncMusicFolder(uri, true);
+            }
+          }
+        })
+          .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+      }
+
+      TapButton({
+        iconName: 'close',
+        hitSize: Theme.HIT_SIZE,
+        visualSize: 28,
+        bg: Theme.TRANSPARENT,
+        useMaterial: false,
+        blurBackdrop: false,
+        iconSize: 18,
+        color: Theme.TEXT_3,
+        accessibilityLabel: I18n.t('remove_music_folder'),
+        onTap: () => {
+          if (this.folderActionsEnabled()) {
+            this.confirmRemoveFolder(uri);
+          }
+        }
+      })
+        .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+    }
+    .width('100%')
+    .height(Theme.ROW_TWO_LINE)
+    .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
+  }
+
+  build() {
+    Column() {
+      SheetHeader({
+        title: $r('app.string.music_folders'),
+        bottomGap: SHEET_HEADER_GAP,
+        onClose: () => {
+          this.onClose();
+        }
+      })
+
+      if (this.folderUris().length === 0) {
+        Column({ space: SECTION_STACK_GAP }) {
+          Icon({ name: 'folder', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
+          Text($r('app.string.no_music_folders'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_2)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+      } else {
+        List({ space: BLOCK_LIST_GAP }) {
+          ForEach(this.folderUris(), (uri: string) => {
+            ListItem() {
+              this.FolderRow(uri)
+            }
+          }, (uri: string) => MusicFolderService.dedupKey(uri))
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+      }
+
+      Row() {
+        Icon({ name: 'plus', iconSize: 20, color: Theme.ACCENT, strokeWidth: 2 })
+          .margin({ right: 12 })
+        Text($r('app.string.add_music_folder'))
+          .fontSize(Theme.F_LIST_TITLE)
+          .fontColor(Theme.ACCENT)
+        Blank()
+      }
+      .width('100%')
+      .height(Theme.ROW_SINGLE)
+      .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
+      .borderRadius(Theme.R_THUMB)
+      .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+      .onClick(() => {
+        if (this.folderActionsEnabled()) {
+          this.vm.musicFolders.addMusicFolder();
+        }
+      })
+
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
+        Row({ space: 8 }) {
+          if (this.vm.folderSyncing) {
+            LoadingProgress()
+              .width(18)
+              .height(18)
+              .color(Theme.ACCENT)
+          } else {
+            Icon({ name: 'refresh', iconSize: 18, color: Theme.ACCENT, strokeWidth: 2 })
+          }
+          Text(this.syncAllLabel())
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(Theme.ACCENT)
+        }
+      }
+      .width('100%')
+      .height(40)
+      .backgroundColor(Theme.ACCENT_LT_GLOW)
+      .border({ width: 1, color: Theme.STROKE_ACCENT })
+      .opacity(this.folderUris().length > 0 ? 1 : 0.4)
+      .onClick(() => {
+        if (this.canSyncAll()) {
+          this.vm.folderSync.syncAllMusicFolders(true);
+        }
+      })
+      .margin({ top: 2 })
+    }
+    .width('100%')
+    .height('100%')
+    .padding({
+      left: SHEET_SIDE_PADDING,
+      right: SHEET_SIDE_PADDING,
+      top: SHEET_TOP_PADDING,
+      bottom: SHEET_BOTTOM_PADDING + this.safeBottom
+    })
+    .backgroundColor(Theme.BG_ELEV)
+  }
+}

@@ -6,34 +6,33 @@ import { LyricsPage } from '../../LyricsPage';
 import { PageEdgeFade } from '../../../components/PageEdgeFade';
 import { PlayerDock, PLAYER_DOCK_HEIGHT } from '../../../components/PlayerDock';
 
-@Component
+@ComponentV2
 export struct PlayerStageView {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop sideBySide: boolean = false;
-  @Prop showSettings: boolean = false;
-  @Prop safeTop: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Param sideBySide: boolean = false;
+  @Param showSettings: boolean = false;
+  @Param safeTop: number = 0;
   /** 当前窗口宽高（vp）：播放页与歌词页按窗口而非整块屏幕计算。 */
-  @Prop windowWidthVp: number = 0;
-  @Prop windowHeightVp: number = 0;
-  @Prop compactScreen: boolean = false;
-  @Prop currentSongId: string = '';
-  @Prop edgeFadeHeight: number = 0;
-  swiperController: SwiperController = new SwiperController();
-  pageDotsController: IndicatorComponentController = new IndicatorComponentController();
-  onOpenLyrics: () => void = () => {
+  @Param windowWidthVp: number = 0;
+  @Param windowHeightVp: number = 0;
+  @Param compactScreen: boolean = false;
+  @Param currentSongId: string = '';
+  @Param edgeFadeHeight: number = 0;
+  @Param swiperController: SwiperController = new SwiperController();
+  @Param pageDotsController: IndicatorComponentController = new IndicatorComponentController();
+  @Event onOpenLyrics: () => void = () => {
   };
-  onCoverFrame: (frame: CoverFrame) => void = () => {
+  @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
-  onHeaderInfoBottom: (bottom: number) => void = () => {
+  @Event onHeaderInfoBottom: (bottom: number) => void = () => {
   };
-  onOpenLyricsMenu: () => void = () => {
+  @Event onOpenLyricsMenu: () => void = () => {
   };
-  onPageIndexChange: (index: number) => void = () => {
+  @Event onPageIndexChange: (index: number) => void = () => {
   };
-  onContentScroll: (selectedIndex: number, index: number, position: number,
-    mainAxisLength: number) => void = () => {
+  @Event onContentScroll: (selectedIndex: number, index: number, position: number, mainAxisLength: number) => void = () => {
   };
-  onShowQueue: () => void = () => {
+  @Event onShowQueue: () => void = () => {
   };
 
   build() {

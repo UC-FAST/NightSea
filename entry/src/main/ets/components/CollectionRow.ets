@@ -29,6 +29,8 @@ export struct CollectionRow {
   @Prop expanded: boolean = false;
   @Prop trailingInset: number = 0;
   @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
+  /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
+  @Prop revealAnimation: boolean = true;
 
   onTap: () => void = () => {
   };
@@ -59,7 +61,9 @@ export struct CollectionRow {
       .margin({ right: COVER_TRAILING_GAP })
       .accessibilityLevel('no')
       .onAppear(() => {
-        this.revealFavorite();
+        if (this.revealAnimation) {
+          this.revealFavorite();
+        }
       })
     } else {
       Stack({ alignContent: Alignment.BottomEnd }) {
@@ -67,7 +71,8 @@ export struct CollectionRow {
           path: this.coverPath,
           dimension: Theme.ROW_COVER,
           radius: Theme.ROW_COVER / 2,
-          version: this.coverVersion
+          version: this.coverVersion,
+          revealAnimation: this.revealAnimation
         })
           .hitTestBehavior(HitTestMode.None)
           .accessibilityLevel('no')

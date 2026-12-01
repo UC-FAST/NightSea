@@ -41,18 +41,18 @@ export function playerDockHeightVp(screenHeightVp: number, compact: boolean = fa
  * 窄屏贴在底部；宽屏时变成右侧竖栏，播放页/歌词页在右侧留出同样宽度。
  * 横屏单页分栏时以 embedded 紧凑模式嵌入播放页左栏底部。
  */
-@Component
+@ComponentV2
 export struct PlayerDock {
-  @ObjectLink vm: PlayerViewModel;
+  @Require @Param vm: PlayerViewModel;
   /** 宽屏：改为右侧竖栏布局。 */
-  @Prop wide: boolean = false;
+  @Param wide: boolean = false;
   /** 横屏单页：嵌入播放页左栏底部，去掉浮层抬升。 */
-  @Prop embedded: boolean = false;
+  @Param embedded: boolean = false;
   /** 外屏/短屏：压缩进度与按钮尺寸，避免控件层占满屏幕。 */
-  @Prop compact: boolean = false;
+  @Param compact: boolean = false;
   /** 当前窗口高度（vp）：Dock 留白按窗口而非整块屏幕计算。 */
-  @Prop windowHeightVp: number = 0;
-  onShowList: () => void = () => {
+  @Param windowHeightVp: number = 0;
+  @Event onShowList: () => void = () => {
   };
 
   private screenHeightVp(): number {

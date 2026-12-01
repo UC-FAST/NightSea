@@ -1,5 +1,4 @@
 import { I18n } from '../../../common/I18n';
-import { Theme } from '../../../common/Theme';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
 import { Song, SongSortMode } from '../../../model/Song';
 import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
@@ -16,60 +15,38 @@ import { SheetKind } from '../../../common/library/LibraryTypes';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { SongActionController } from '../SongActionController';
 import { QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE } from '../../../common/library/LibraryConstants';
+import { SheetSession } from './SheetSession';
 
-@Component
+/** 弹层路由壳：按 SheetSession.active 选择内容，所有弹层共享同一份会话状态。 */
+@ComponentV2
 export struct SheetHostView {
-  @ObjectLink vm: PlayerViewModel;
-  @ObjectLink picker: PlaylistPickerController;
-  songActions: SongActionController = new SongActionController();
-  @Link activeSheet: SheetKind;
-  @Link lyricsMenu: boolean;
-  @Prop lyricsMenuStandalone: boolean = false;
-  @Link lyricsSourceLoading: string;
-  @Link sheetParent: SheetKind;
-  @Prop keyboardHeight: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Require @Param picker: PlaylistPickerController;
+  @Param songActions: SongActionController = new SongActionController();
+  @Require @Param session: SheetSession;
+  @Param keyboardHeight: number = 0;
   /** 当前窗口高度（vp）：队列面板按窗口而非整块屏幕限高。 */
-  @Prop windowHeightVp: number = 0;
-  @Prop languageVersion: number = 0;
-  @Prop compactWide: boolean = false;
-  @Prop compactScreen: boolean = false;
-  @Prop safeTop: number = 0;
-  @Prop currentSongId: string = '';
-  @Prop sortMode: number = 0;
-  @Prop sortAscending: boolean = true;
-  @Prop playlistSortMode: number = 0;
-  @Prop playlistSortAscending: boolean = true;
-  @Prop actionSongId: string = '';
-  @Prop actionSongTitle: string = '';
-  @Prop actionSongArtist: string = '';
-  @Prop actionSongCloudOnly: boolean = false;
-  @Prop infoSongId: string = '';
-  @Prop infoSongTitle: string = '';
-  @Prop infoSongArtist: string = '';
-  @Prop infoSongAlbum: string = '';
-  @Prop infoSongContentHash: string = '';
-  @Prop infoSongFilePath: string = '';
-  @Prop infoSongSourcePath: string = '';
-  @Prop infoSongCoverPath: string = '';
-  /** 封面版本：云端/联网封面落盘后驱动信息/队列面板封面重建。 */
-  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
-  @Prop infoSongDurationMs: number = 0;
-  @Prop infoSongSize: number = 0;
-  @Prop infoSongCloudOnly: boolean = false;
-  @Prop infoSongLoudnessGainDb: number = 0;
-  @Prop infoSongLoudnessReady: boolean = false;
-  @Prop infoSongLoudnessSource: string = '';
-  onToggleSortDirection: () => void = () => {
+  @Param windowHeightVp: number = 0;
+  @Param languageVersion: number = 0;
+  @Param compactWide: boolean = false;
+  @Param compactScreen: boolean = false;
+  @Param safeTop: number = 0;
+  @Param currentSongId: string = '';
+  @Param sortMode: number = 0;
+  @Param sortAscending: boolean = true;
+  @Param playlistSortMode: number = 0;
+  @Param playlistSortAscending: boolean = true;
+  @Event onToggleSortDirection: () => void = () => {
   };
-  onSortSelect: (mode: SongSortMode, ascending: boolean) => void = () => {
+  @Event onSortSelect: (mode: SongSortMode, ascending: boolean) => void = () => {
   };
-  onPlaylistSortToggle: () => void = () => {
+  @Event onPlaylistSortToggle: () => void = () => {
   };
-  onPlaylistSortSelect: (mode: number, ascending: boolean) => void = () => {
+  @Event onPlaylistSortSelect: (mode: number, ascending: boolean) => void = () => {
   };
-  onSyncFolder: () => void = () => {
+  @Event onSyncFolder: () => void = () => {
   };
-  onToast: (message: string, duration: number) => void = () => {
+  @Event onToast: (message: string, duration: number) => void = () => {
   };
 
   private queueListHeight(): number {
@@ -78,22 +55,43 @@ export struct SheetHostView {
         this.safeTop - QUEUE_SHEET_BOTTOM_RESERVE;
     return Math.max(QUEUE_LIST_MIN_HEIGHT, maxHeight);
   }
+
+  private actionSongId(): string {
+    const song: Song | undefined = this.session.actionSong;
+    return song !== undefined ? song.id : '';
+  }
+
+  private actionSongTitle(): string {
+    const song: Song | undefined = this.session.actionSong;
+    return song !== undefined ? I18n.displaySongTitle(song.title) : '';
+  }
+
+  private actionSongArtist(): string {
+    const song: Song | undefined = this.session.actionSong;
+    return song !== undefined ? I18n.displayArtist(song.artist) : '';
+  }
+
+  private actionSongCloudOnly(): boolean {
+    const song: Song | undefined = this.session.actionSong;
+    return song !== undefined ? song.cloudOnly : false;
+  }
+
   @Builder
   SongActionsBody() {
     SongActionSheet({
-      songId: this.actionSongId,
-      title: this.actionSongTitle,
-      artist: this.actionSongArtist,
-      lyricsMenu: this.lyricsMenu,
-      lyricsMenuStandalone: this.lyricsMenuStandalone,
-      lyricsSourceLoading: this.lyricsSourceLoading,
-      lyricsSourceVersion: this.vm.lyricsSourceVersion,
-      cloudOnly: this.actionSongCloudOnly,
+      songId: this.actionSongId(),
+      title: this.actionSongTitle(),
+      artist: this.actionSongArtist(),
+      lyricsMenu: this.session.lyricsMenu,
+      lyricsMenuStandalone: this.session.lyricsMenuStandalone,
+      lyricsSourceLoading: this.session.lyricsSourceLoading,
+      lyricsSourceSignature: this.vm.lyricsSourceSignature,
+      cloudOnly: this.actionSongCloudOnly(),
       onClose: () => {
-        this.activeSheet = SheetKind.NONE;
+        this.session.active = SheetKind.NONE;
       },
       onBackLyrics: () => {
-        this.lyricsMenu = false;
+        this.session.lyricsMenu = false;
       },
       onNext: () => {
         this.songActions.next();
@@ -109,9 +107,6 @@ export struct SheetHostView {
       },
       onSaveAs: () => {
         this.songActions.saveAs();
-      },
-      onOpenLyricsMenu: () => {
-        this.lyricsMenu = true;
       },
       onOpenInfo: () => {
         this.songActions.info();
@@ -137,61 +132,60 @@ export struct SheetHostView {
   @Builder
   SongInfoBody() {
     SongInfoSheet({
-      songId: this.infoSongId,
-      title: this.infoSongTitle,
-      artist: this.infoSongArtist,
-      album: this.infoSongAlbum,
-      contentHash: this.infoSongContentHash,
-      filePath: this.infoSongFilePath,
-      sourcePath: this.infoSongSourcePath,
-      coverPath: this.infoSongCoverPath,
-      initialDurationMs: this.infoSongDurationMs,
-      initialFileSize: this.infoSongSize,
-      playCount: this.vm.playCount(this.infoSongId),
-      cloudOnly: this.infoSongCloudOnly,
-      sourceVersion: this.vm.lyricsSourceVersion,
-      coverVersion: this.coverVersionMirror,
-      libraryVersion: this.vm.libraryVersion,
-      loudnessGainDb: this.infoSongLoudnessGainDb,
-      loudnessReady: this.infoSongLoudnessReady,
-      loudnessSource: this.infoSongLoudnessSource,
-      volumeBalance: this.vm.volumeBalance,
-      loudnessVersion: this.vm.loudnessVersion,
-      showBack: this.sheetParent === SheetKind.SONG_ACTIONS,
+      vm: this.vm,
+      songId: this.session.infoSong.id,
+      title: this.session.infoSong.title,
+      artist: this.session.infoSong.artist,
+      album: this.session.infoSong.album,
+      contentHash: this.session.infoSong.contentHash,
+      filePath: this.session.infoSong.filePath,
+      sourcePath: this.session.infoSong.sourcePath,
+      coverPath: this.session.infoSong.coverPath,
+      initialDurationMs: this.session.infoSong.durationMs,
+      initialFileSize: this.session.infoSong.size,
+      playCount: this.vm.playCount(this.session.infoSong.id),
+      cloudOnly: this.session.infoSong.cloudOnly,
+      loudnessGainDb: this.session.infoSong.id === this.vm.currentLoudnessSongId
+        ? this.vm.currentLoudnessGainDb : this.session.infoSong.loudnessGainDb,
+      loudnessReady: this.session.infoSong.id === this.vm.currentLoudnessSongId
+        ? this.vm.currentLoudnessReady : this.session.infoSong.loudnessReady,
+      loudnessSource: this.session.infoSong.id === this.vm.currentLoudnessSongId
+        ? this.vm.currentLoudnessSource : this.session.infoSong.loudnessSource,
+      showBack: this.session.parent === SheetKind.SONG_ACTIONS,
       onBack: () => {
-        this.sheetParent = SheetKind.NONE;
-        this.lyricsMenu = false;
-        this.activeSheet = SheetKind.SONG_ACTIONS;
+        this.session.parent = SheetKind.NONE;
+        this.session.lyricsMenu = false;
+        this.session.active = SheetKind.SONG_ACTIONS;
       },
-      onRefreshCover: () => this.vm.covers.refreshCover(this.infoSongId),
+      onRefreshCover: () => this.vm.covers.refreshCover(this.session.infoSong.id),
       onClose: () => {
-        this.activeSheet = SheetKind.NONE;
+        this.session.active = SheetKind.NONE;
       }
     })
   }
 
   build() {
-    if (this.activeSheet === SheetKind.SORT) {
+    if (this.session.active === SheetKind.SORT) {
       SortSheet({
         sortMode: this.sortMode,
         ascending: this.sortAscending,
         onClose: () => {
-          this.activeSheet = SheetKind.NONE;
+          this.session.active = SheetKind.NONE;
         },
         onToggleDirection: () => {
           this.onToggleSortDirection();
         },
         onSelect: (mode: SongSortMode, ascending: boolean) => {
           this.onSortSelect(mode, ascending);
-          this.activeSheet = SheetKind.NONE;
+          this.session.active = SheetKind.NONE;
         }
       })
-    } else if (this.activeSheet === SheetKind.PLAYLIST_SORT) {
+    } else if (this.session.active === SheetKind.PLAYLIST_SORT) {
       PlaylistSortSheet({
         sortMode: this.playlistSortMode,
         ascending: this.playlistSortAscending,
         onClose: () => {
-          this.activeSheet = SheetKind.NONE;
+          this.session.active = SheetKind.NONE;
         },
         onToggleDirection: () => {
           this.onPlaylistSortToggle();
@@ -200,18 +194,14 @@ export struct SheetHostView {
           this.onPlaylistSortSelect(mode, ascending);
         }
       })
-    } else if (this.activeSheet === SheetKind.QUEUE) {
+    } else if (this.session.active === SheetKind.QUEUE) {
       QueueSheet({
         vm: this.vm,
-        queueVersion: this.vm.queueVersion,
-        libraryVersion: this.vm.libraryVersion,
-        blockedVersion: this.vm.blockedVersion,
         currentSongId: this.currentSongId,
-        coverVersion: this.coverVersionMirror,
         listHeight: this.queueListHeight(),
         languageVersion: this.languageVersion,
         onClose: () => {
-          this.activeSheet = SheetKind.NONE;
+          this.session.active = SheetKind.NONE;
         },
         onClear: () => {
           this.vm.clearPlayQueueByUser();
@@ -227,18 +217,18 @@ export struct SheetHostView {
           this.vm.removeFromQueue(song.id);
         }
       })
-    } else if (this.activeSheet === SheetKind.IMPORT) {
+    } else if (this.session.active === SheetKind.IMPORT) {
       ImportSheet({
         folderSupported: this.vm.musicFolders.canPickMusicFolder(),
         onClose: () => {
-          this.activeSheet = SheetKind.NONE;
+          this.session.active = SheetKind.NONE;
         },
         onImportFiles: () => {
           if (this.vm.isImporting || this.vm.folderSyncing) {
             this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
             return;
           }
-          this.activeSheet = SheetKind.NONE;
+          this.session.active = SheetKind.NONE;
           this.vm.importer.importSongs();
         },
         onImportFolder: () => {
@@ -250,14 +240,14 @@ export struct SheetHostView {
             this.onToast(I18n.t('folder_unsupported'), TOAST_DEFAULT_MS);
             return;
           }
-          this.activeSheet = SheetKind.NONE;
+          this.session.active = SheetKind.NONE;
           this.vm.musicFolders.addMusicFolder();
         },
         onSyncFolder: () => {
           this.onSyncFolder();
         }
       })
-    } else if (this.activeSheet === SheetKind.CREATE) {
+    } else if (this.session.active === SheetKind.CREATE) {
       CreatePlaylistSheet({
         picker: this.picker,
         renaming: this.picker.renamingPlaylistId.length > 0,
@@ -271,22 +261,23 @@ export struct SheetHostView {
           this.picker.confirmCreatePlaylist();
         }
       })
-    } else if (this.activeSheet === SheetKind.PLAYLIST_PICKER) {
+    } else if (this.session.active === SheetKind.PLAYLIST_PICKER) {
       PlaylistPickerSheet({
         vm: this.vm,
         selectedCount: this.picker.pickerSongIds.length,
-        showBack: this.sheetParent === SheetKind.SONG_ACTIONS || this.sheetParent === SheetKind.QUEUE,
+        showBack: this.session.parent === SheetKind.SONG_ACTIONS ||
+          this.session.parent === SheetKind.QUEUE,
         languageVersion: this.languageVersion,
         onBack: () => {
-          const parent: SheetKind = this.sheetParent;
-          this.sheetParent = SheetKind.NONE;
+          const parent: SheetKind = this.session.parent;
+          this.session.parent = SheetKind.NONE;
           this.picker.pickerSongIds = [];
-          this.lyricsMenu = false;
-          this.activeSheet = parent === SheetKind.QUEUE ? SheetKind.QUEUE : SheetKind.SONG_ACTIONS;
+          this.session.lyricsMenu = false;
+          this.session.active = parent === SheetKind.QUEUE ? SheetKind.QUEUE : SheetKind.SONG_ACTIONS;
         },
         onClose: () => {
           this.picker.pickerSongIds = [];
-          this.activeSheet = SheetKind.NONE;
+          this.session.active = SheetKind.NONE;
         },
         onNewPlaylist: () => {
           this.picker.openCreateSheet(true);
@@ -295,7 +286,7 @@ export struct SheetHostView {
           this.picker.addSelectedToPlaylist(playlistId);
         }
       })
-    } else if (this.activeSheet === SheetKind.SONG_ACTIONS) {
+    } else if (this.session.active === SheetKind.SONG_ACTIONS) {
       if (this.compactWide || this.compactScreen) {
         Scroll() {
           this.SongActionsBody()
@@ -306,7 +297,7 @@ export struct SheetHostView {
       } else {
         this.SongActionsBody()
       }
-    } else if (this.activeSheet === SheetKind.SONG_INFO) {
+    } else if (this.session.active === SheetKind.SONG_INFO) {
       if (this.compactWide || this.compactScreen) {
         Scroll() {
           this.SongInfoBody()

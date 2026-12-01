@@ -496,10 +496,14 @@
                        "name":  "clear_cache",
                        "value":  "Clear cache"
                    },
-                   {
-                       "name":  "restore_all",
-                       "value":  "Restore all"
-                   },
+                    {
+                        "name":  "restore_all",
+                        "value":  "Restore all"
+                    },
+                    {
+                        "name":  "restore_all_confirm_message",
+                        "value":  "Restore all %d blocked songs?"
+                    },
                    {
                        "name":  "import_files",
                        "value":  "Import files"
@@ -536,6 +540,14 @@
                    {
                        "name":  "clear_queue",
                        "value":  "Clear play queue"
+                   },
+                   {
+                       "name":  "clear_queue_confirm_message",
+                       "value":  "This will remove all songs from the play queue. Continue?"
+                   },
+                   {
+                       "name":  "clear_queue_confirm_action",
+                       "value":  "Clear"
                    },
                    {
                        "name":  "remove_from_queue",
@@ -803,10 +815,14 @@
                        "name":  "source_cached_unknown",
                        "value":  "Cached (source unknown)"
                    },
-                   {
-                       "name":  "source_not_loaded",
-                       "value":  "Not loaded"
-                   },
+                    {
+                        "name":  "source_not_loaded",
+                        "value":  "Not loaded"
+                    },
+                    {
+                        "name":  "lyrics_source_cleared",
+                        "value":  "Cleared"
+                    },
                    {
                        "name":  "source_netease",
                        "value":  "NetEase Cloud Music"
@@ -1376,6 +1392,42 @@
                    {
                        "name":  "cloud_sync_syncing",
                        "value":  "Syncing…"
+                   },
+                   {
+                       "name":  "cloud_sync_progress",
+                       "value":  "Syncing: %s (%s)"
+                   },
+                   {
+                       "name":  "cloud_sync_progress_table",
+                       "value":  "Syncing: %s"
+                   },
+                   {
+                       "name":  "cloud_sync_table_playlists",
+                       "value":  "Playlists"
+                   },
+                   {
+                       "name":  "cloud_sync_table_songmeta",
+                       "value":  "Song info"
+                   },
+                   {
+                       "name":  "cloud_sync_table_songfiles",
+                       "value":  "Cloud audio"
+                   },
+                   {
+                       "name":  "cloud_sync_table_songcovers",
+                       "value":  "Song covers"
+                   },
+                   {
+                       "name":  "cloud_sync_table_blockedstates",
+                       "value":  "Blocked songs"
+                   },
+                   {
+                       "name":  "cloud_sync_table_playlists_migrate",
+                       "value":  "Playlist migration"
+                   },
+                   {
+                       "name":  "cloud_sync_table_playlistmembers",
+                       "value":  "Playlist songs"
                    },
                    {
                        "name":  "cloud_sync_last_time",

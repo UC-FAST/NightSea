@@ -1,28 +1,16 @@
 import { Song, SongSortMode } from '../../model/Song';
 import { Playlist } from '../../model/Playlist';
 import { LibraryView, SongGroup, SongSourceFilter } from '../../common/library/LibraryTypes';
-import {
-  filterSongs,
-  groupSongs
-} from '../../common/library/LibraryData';
-import {
-  initialLettersFromGroups,
-  playlistInitialLetters
-} from '../../common/library/LibraryIndexLetters';
+import { filterSongs, groupSongs } from '../../common/library/LibraryData';
+import { initialLettersFromGroups, playlistInitialLetters } from '../../common/library/LibraryIndexLetters';
 import { INDEX_MIN_GROUPS } from '../../common/library/LibraryConstants';
 import { songMatchesSource } from './LibrarySourceFilter';
-import { LibraryListModel } from './LibraryListModel';
 
 export interface IndexListHost {
-  getLanguageVersion: () => number;
-  getLibraryVersion: () => number;
-  getLibraryVersionMirror: () => number;
-  getBlockedVersion: () => number;
-  getBlockedVersionMirror: () => number;
-  getStatsVersion: () => number;
-  getPlaylistVersion: () => number;
-  getCoverVersion: () => number;
-  getSongCount: () => number;
+  getSongs: () => Song[];
+  getBlockedIds: () => string[];
+  getVisiblePlaylists: () => Playlist[];
+  getPlaylistSongs: (playlistId: string) => Song[];
   getAppliedSearchText: () => string;
   getViewMode: () => number;
   getSourceFilter: () => number;
@@ -30,65 +18,26 @@ export interface IndexListHost {
   getSortMode: () => SongSortMode;
   getSortAscending: () => boolean;
   getGroupSortAscending: () => boolean;
-  getSongs: () => Song[];
-  getBlockedIds: () => string[];
-  getVisiblePlaylists: () => Playlist[];
-  getDisplayedSongs: () => Song[];
-  getPlaylistSongs: (playlistId: string) => Song[];
+  getCoverVersion: () => number;
   isDetailView: (mode: number) => boolean;
   isGroupDetail: (mode: number) => boolean;
 }
 
-/** 歌曲/分组列表的筛选、分组、索引与播放全部派生缓存。 */
+/**
+ * 歌曲/分组列表的筛选、分组、索引与播放全部派生。
+ *
+ * 不再持有任何字符串缓存键：每次从 @Trace 数据即时计算，
+ * 由 Index 的 @Computed 负责缓存计算结果。
+ */
 export class IndexListPresenter {
   private host: IndexListHost;
-  private listModel: LibraryListModel = new LibraryListModel();
-  private indexLettersCache: string[][] = [[], [], [], [], []];
-  private indexLettersKeys: string[] = ['', '', '', '', ''];
-  private flattenedSongs: Song[] = [];
-  private flattenedSongsKey: string = '';
   private songFlatIndex: Map<string, number> = new Map<string, number>();
-  private playAllCountKey: string = '';
-  private playAllCount: number = 0;
 
   constructor(host: IndexListHost) {
     this.host = host;
   }
 
-  /** 列表缓存键：只有影响筛选/分组/封面的状态变化时才重算。*/
-  listCacheKey(mode: number): string {
-    return LibraryListModel.buildKey(this.host.getLanguageVersion(), this.host.getLibraryVersion(),
-      this.host.getSongCount(), this.host.getAppliedSearchText(), mode,
-      this.host.getSourceFilter(), this.host.isCloudSourceFilterAvailable(),
-      this.host.getSortMode(), this.host.getSortAscending(), this.host.getStatsVersion(),
-      this.host.getBlockedVersion(), this.host.getPlaylistVersion(), this.host.getCoverVersion(),
-      this.cacheKeyNeedsCover(mode)) +
-      `|${this.host.getGroupSortAscending()}`;
-  }
-
-  /** 分类根列表（文件夹/歌手/专辑）的分组封面依赖 coverVersion；歌曲页与详情页不依赖。*/
-  private cacheKeyNeedsCover(mode: number): boolean {
-    return LibraryListModel.needsCoverInKey(mode, this.host.isDetailView(mode));
-  }
-
-  sourceDataKey(mode: number): string {
-    return `${this.host.getLanguageVersion()}|${this.host.getLibraryVersion()}|` +
-      `${this.host.getSongCount()}|${this.host.getAppliedSearchText()}|${mode}|` +
-      `${this.host.getSourceFilter()}|${this.host.isCloudSourceFilterAvailable()}|` +
-      `${this.host.getSortMode()}|${this.host.getSortAscending()}|` +
-      `${this.host.getStatsVersion()}|${this.host.getBlockedVersion()}|` +
-      `${this.host.getGroupSortAscending()}`;
-  }
-
   filteredSongs(mode: number): Song[] {
-    // 读取曲库/屏蔽版本镜像建立 UI 依赖：同步、屏蔽、恢复后空态、计数与列表需要跟随重建。
-    if (this.host.getLibraryVersionMirror() < 0 || this.host.getBlockedVersionMirror() < 0) {
-      return [];
-    }
-    return this.listModel.songs(mode, this.listCacheKey(mode), () => this.computeFilteredSongs(mode));
-  }
-
-  private computeFilteredSongs(mode: number): Song[] {
     const base: Song[] = filterSongs(this.host.getSongs(), this.host.getAppliedSearchText(),
       this.host.getBlockedIds());
     // 云同步关闭/未登录时按本地模式统一隐藏 cloudOnly（含分组根列表）。
@@ -109,14 +58,19 @@ export class IndexListPresenter {
   }
 
   buildGroups(mode: number): SongGroup[] {
-    return this.listModel.groups(mode, this.listCacheKey(mode), () => this.computeGroups(mode));
-  }
-
-  private computeGroups(mode: number): SongGroup[] {
+    this.noteGroupCoverDependency(mode);
     const ascending: boolean = this.isGroupListMode(mode) && !this.host.isGroupDetail(mode)
       ? this.host.getGroupSortAscending()
       : this.host.getSortAscending();
     return groupSongs(this.filteredSongs(mode), mode, this.host.getSortMode(), ascending);
+  }
+
+  /** 分类根列表的分组封面来自歌曲；歌曲页不依赖封面版本（云封面分批恢复不触发全库重算）。 */
+  private noteGroupCoverDependency(mode: number): void {
+    if (!this.isGroupListMode(mode)) {
+      return;
+    }
+    this.host.getCoverVersion();
   }
 
   private isGroupListMode(mode: number): boolean {
@@ -128,26 +82,25 @@ export class IndexListPresenter {
     return this.host.getAppliedSearchText().trim().length > 0;
   }
 
+  /** 歌曲页按分组顺序铺平后的完整列表，同时重建 id→下标索引。 */
   gridSongs(): Song[] {
-    const key: string = this.listCacheKey(LibraryView.SONGS);
-    if (key !== this.flattenedSongsKey) {
-      this.flattenedSongsKey = key;
-      const groups: SongGroup[] = this.buildGroups(LibraryView.SONGS);
-      const songs: Song[] = [];
-      this.songFlatIndex.clear();
-      for (let i = 0; i < groups.length; i++) {
-        const groupSongs: Song[] = groups[i].songs;
-        for (let j = 0; j < groupSongs.length; j++) {
-          this.songFlatIndex.set(groupSongs[j].id, songs.length);
-          songs.push(groupSongs[j]);
-        }
+    const groups: SongGroup[] = this.buildGroups(LibraryView.SONGS);
+    const songs: Song[] = [];
+    this.songFlatIndex.clear();
+    for (let i = 0; i < groups.length; i++) {
+      const groupSongsOfGroup: Song[] = groups[i].songs;
+      for (let j = 0; j < groupSongsOfGroup.length; j++) {
+        this.songFlatIndex.set(groupSongsOfGroup[j].id, songs.length);
+        songs.push(groupSongsOfGroup[j]);
       }
-      this.flattenedSongs = songs;
     }
-    return this.flattenedSongs;
+    return songs;
   }
 
   flattenedIndexOf(songId: string): number {
+    if (this.songFlatIndex.size === 0) {
+      this.gridSongs();
+    }
     const index: number | undefined = this.songFlatIndex.get(songId);
     return index !== undefined ? index : -1;
   }
@@ -156,17 +109,6 @@ export class IndexListPresenter {
     if (this.isSearching() || this.host.isDetailView(mode)) {
       return [];
     }
-    const cacheKey: string = this.listCacheKey(mode);
-    if (cacheKey === this.indexLettersKeys[mode]) {
-      return this.indexLettersCache[mode];
-    }
-    const letters: string[] = this.computeIndexLetters(mode);
-    this.indexLettersKeys[mode] = cacheKey;
-    this.indexLettersCache[mode] = letters;
-    return letters;
-  }
-
-  private computeIndexLetters(mode: number): string[] {
     if (mode === LibraryView.PLAYLISTS) {
       const lists: Playlist[] = this.host.getVisiblePlaylists();
       if (lists.length < INDEX_MIN_GROUPS) {
@@ -190,8 +132,7 @@ export class IndexListPresenter {
   playAllSongsForView(): Song[] {
     const mode: number = this.host.getViewMode();
     if (mode === LibraryView.SONGS) {
-      const displayed: Song[] = this.host.getDisplayedSongs();
-      return displayed.length > 0 ? displayed : this.gridSongs();
+      return this.gridSongs();
     }
     if (mode === LibraryView.PLAYLISTS) {
       return this.playAllSongsForPlaylists();
@@ -223,18 +164,6 @@ export class IndexListPresenter {
   }
 
   playAllCountForView(): number {
-    // 读取曲库/屏蔽版本镜像建立 UI 依赖：导入、同步、屏蔽、恢复后「播放全部」计数必定重算。
-    const key: string = `${this.host.getViewMode()}|${this.host.getLibraryVersionMirror()}|` +
-      `${this.host.getBlockedVersionMirror()}|${this.listCacheKey(this.host.getViewMode())}`;
-    if (key === this.playAllCountKey) {
-      return this.playAllCount;
-    }
-    this.playAllCountKey = key;
-    this.playAllCount = this.playAllSongsForView().length;
-    return this.playAllCount;
-  }
-
-  invalidate(): void {
-    this.listModel.invalidate();
+    return this.playAllSongsForView().length;
   }
 }

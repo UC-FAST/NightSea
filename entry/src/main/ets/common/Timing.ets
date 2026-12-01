@@ -37,6 +37,10 @@ export const SEARCH_FOCUS_DELAY_MS: number = 120;
 export const SHEET_INITIAL_SCROLL_DELAY_MS: number = 50;
 export const LAYOUT_RESTORE_DELAY_MS: number = 50;
 
+/** 下拉刷新指示器最短保持时长：确保 V2 批量刷新能观察到 true→false，
+ *  刷新头才会回弹；builder 高度为 0，不会产生可见闪烁。 */
+export const REFRESH_INDICATOR_MIN_MS: number = 50;
+
 /** 设置页强制上传的待命窗口。 */
 export const FORCE_SYNC_ARM_MS: number = 10000;
 /** 搜索输入防抖。 */

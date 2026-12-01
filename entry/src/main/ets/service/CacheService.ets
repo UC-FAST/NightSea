@@ -573,7 +573,7 @@ export class CacheService implements CoverAccess, PreferenceAccess {
       ? this.lyricsStore.saveLyrics(id, content, sourceType, sourceDetail) : false;
   }
 
-  /** 删除单曲歌词文件、索引记录与「暂无歌词」标记。 */
+  /** 删除单曲歌词文件、索引记录、「暂无歌词」标记与用户清除标记。 */
   deleteLyrics(id: string): void {
     if (this.lyricsStore !== undefined) {
       this.lyricsStore.deleteForSong(id);
@@ -594,6 +594,17 @@ export class CacheService implements CoverAccess, PreferenceAccess {
 
   isLyricsMissed(id: string): boolean {
     return this.lyricsStore !== undefined ? this.lyricsStore.isMissed(id) : false;
+  }
+
+  /** 记录用户主动清除歌词；自动加载会跳过该歌曲，直到写入新歌词或显式重搜。 */
+  markLyricsUserCleared(id: string): void {
+    if (this.lyricsStore !== undefined) {
+      this.lyricsStore.markUserCleared(id);
+    }
+  }
+
+  isLyricsUserCleared(id: string): boolean {
+    return this.lyricsStore !== undefined ? this.lyricsStore.isUserCleared(id) : false;
   }
 
   markCoverMissed(id: string): void {

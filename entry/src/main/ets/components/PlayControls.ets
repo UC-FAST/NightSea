@@ -22,14 +22,14 @@ const COMPACT_MODE_ICON_SIZE: number = 18;
  * 五个控件尺寸层级：主播放 74 > 上一首/下一首 26 图标 > 模式/列表 20 图标，
  * 视觉重量约 1 : 0.35 : 0.27，避免所有按钮一样重。
  */
-@Component
+@ComponentV2
 export struct PlayControls {
-  @ObjectLink vm: PlayerViewModel;
+  @Require @Param vm: PlayerViewModel;
   /** 外屏/短屏：缩小按钮尺寸。 */
-  @Prop compact: boolean = false;
-  onShowList: () => void = () => {
+  @Param compact: boolean = false;
+  @Event onShowList: () => void = () => {
   };
-  @State private pressed: boolean = false;
+  @Local private pressed: boolean = false;
 
   build() {
     Row() {

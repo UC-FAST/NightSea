@@ -500,10 +500,14 @@
                        "name":  "clear_cache",
                        "value":  "清除缓存"
                    },
-                   {
-                       "name":  "restore_all",
-                       "value":  "全部恢复"
-                   },
+                    {
+                        "name":  "restore_all",
+                        "value":  "全部恢复"
+                    },
+                    {
+                        "name":  "restore_all_confirm_message",
+                        "value":  "确定恢复全部 %d 首被屏蔽歌曲？"
+                    },
                    {
                        "name":  "import_files",
                        "value":  "选择文件导入"
@@ -540,6 +544,14 @@
                    {
                        "name":  "clear_queue",
                        "value":  "清空播放列表"
+                   },
+                   {
+                       "name":  "clear_queue_confirm_message",
+                       "value":  "将移除播放列表中的所有歌曲，确定清空吗？"
+                   },
+                   {
+                       "name":  "clear_queue_confirm_action",
+                       "value":  "清空"
                    },
                    {
                        "name":  "remove_from_queue",
@@ -807,10 +819,14 @@
                        "name":  "source_cached_unknown",
                        "value":  "已缓存（来源未知）"
                    },
-                   {
-                       "name":  "source_not_loaded",
-                       "value":  "未加载"
-                   },
+                    {
+                        "name":  "source_not_loaded",
+                        "value":  "未加载"
+                    },
+                    {
+                        "name":  "lyrics_source_cleared",
+                        "value":  "已清除"
+                    },
                    {
                        "name":  "source_netease",
                        "value":  "网易云音乐"
@@ -1380,6 +1396,42 @@
                    {
                        "name":  "cloud_sync_syncing",
                        "value":  "同步中…"
+                   },
+                   {
+                       "name":  "cloud_sync_progress",
+                       "value":  "正在同步：%s（%s）"
+                   },
+                   {
+                       "name":  "cloud_sync_progress_table",
+                       "value":  "正在同步：%s"
+                   },
+                   {
+                       "name":  "cloud_sync_table_playlists",
+                       "value":  "歌单"
+                   },
+                   {
+                       "name":  "cloud_sync_table_songmeta",
+                       "value":  "歌曲信息"
+                   },
+                   {
+                       "name":  "cloud_sync_table_songfiles",
+                       "value":  "云端音频"
+                   },
+                   {
+                       "name":  "cloud_sync_table_songcovers",
+                       "value":  "歌曲封面"
+                   },
+                   {
+                       "name":  "cloud_sync_table_blockedstates",
+                       "value":  "屏蔽名单"
+                   },
+                   {
+                       "name":  "cloud_sync_table_playlists_migrate",
+                       "value":  "歌单迁移"
+                   },
+                   {
+                       "name":  "cloud_sync_table_playlistmembers",
+                       "value":  "歌单歌曲"
                    },
                    {
                        "name":  "cloud_sync_last_time",

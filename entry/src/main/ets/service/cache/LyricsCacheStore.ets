@@ -27,6 +27,7 @@ export class LyricsCacheStore {
   private prefs: PreferencesStore;
   private lyricsDir: string;
   private misses: Set<string> = new Set<string>();
+  private userCleared: Set<string> = new Set<string>();
   private sourcePrefs: Map<string, LyricsSourcePreference> | undefined = undefined;
   private ids: Set<string> = new Set<string>();
 
@@ -39,6 +40,7 @@ export class LyricsCacheStore {
   load(): void {
     this.loadIds();
     this.loadMisses();
+    this.loadUserCleared();
   }
 
   private path(id: string): string {
@@ -71,6 +73,7 @@ export class LyricsCacheStore {
       this.updateIndex(id, content.length, sourceType, sourceDetail);
       this.ids.add(id);
       this.clearMissed(id);
+      this.clearUserCleared(id);
       return true;
     } catch (err) {
       Logger.warn('Cache', `write lyrics failed: ${(err as BusinessError).message}`);
@@ -84,12 +87,17 @@ export class LyricsCacheStore {
       return;
     }
     try {
-      fileIo.unlinkSync(this.path(id));
+      const path: string = this.path(id);
+      if (fileIo.accessSync(path)) {
+        fileIo.unlinkSync(path);
+      }
     } catch (err) {
       Logger.warn('Cache', `unlink lyrics failed: ${(err as BusinessError).message}`);
     }
     this.removeIndex(id);
     this.clearMissed(id);
+    // 用户主动清除时调用方会在 deleteForSong 之后重新 markUserCleared。
+    this.clearUserCleared(id);
   }
 
   hasLyrics(id: string): boolean {
@@ -162,6 +170,61 @@ export class LyricsCacheStore {
   clearMisses(): void {
     this.misses.clear();
     this.prefs.put('lyricsMisses', '');
+  }
+
+  private loadUserCleared(): void {
+    this.userCleared.clear();
+    const raw: string = this.prefs.get('lyricsUserCleared', '') as string;
+    if (raw.length === 0) {
+      return;
+    }
+    try {
+      const ids: string[] = JSON.parse(raw) as string[];
+      if (!Array.isArray(ids)) {
+        return;
+      }
+      for (let i = 0; i < ids.length; i++) {
+        if (typeof ids[i] === 'string' && ids[i].length > 0) {
+          this.userCleared.add(ids[i]);
+        }
+      }
+    } catch (err) {
+      Logger.warn('Cache', `read user-cleared lyrics failed: ${(err as BusinessError).message}`);
+    }
+  }
+
+  private persistUserCleared(): void {
+    const ids: string[] = [];
+    this.userCleared.forEach((id: string) => {
+      ids.push(id);
+    });
+    this.prefs.putAndFlush('lyricsUserCleared', JSON.stringify(ids));
+  }
+
+  /** 用户主动清除歌词：持久化标记，自动加载不再回填，直到显式检索或新歌词写入。 */
+  markUserCleared(id: string): void {
+    if (id.length === 0 || this.userCleared.has(id)) {
+      return;
+    }
+    this.userCleared.add(id);
+    this.persistUserCleared();
+  }
+
+  clearUserCleared(id: string): void {
+    if (!this.userCleared.has(id)) {
+      return;
+    }
+    this.userCleared.delete(id);
+    this.persistUserCleared();
+  }
+
+  isUserCleared(id: string): boolean {
+    return this.userCleared.has(id);
+  }
+
+  clearUserClearedAll(): void {
+    this.userCleared.clear();
+    this.prefs.putAndFlush('lyricsUserCleared', '');
   }
 
   /** 读取歌词来源。 */
@@ -337,6 +400,7 @@ export class LyricsCacheStore {
     }
     this.ids.clear();
     this.clearMisses();
+    this.clearUserClearedAll();
     return freed;
   }
 }

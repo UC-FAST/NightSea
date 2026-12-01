@@ -127,6 +127,38 @@ export default function lyricsParseTest() {
     });
   });
 
+  describe('findLineIndex preferred', () => {
+    /** 同一时间戳多行：0/0/0 后再接一行 1000，模拟作词/作曲/编曲共用时间码。 */
+    const dup: LyricsLine[] = buildLines([0, 0, 0, 1000]);
+
+    it('keeps_selected_line_inside_same_timestamp', 0, () => {
+      expect(findLineIndex(dup, 0, 1)).assertEqual(1);
+      expect(findLineIndex(dup, 0, 0)).assertEqual(0);
+    });
+
+    it('falls_back_to_group_end_when_preferred_time_differs', 0, () => {
+      expect(findLineIndex(dup, 0, 3)).assertEqual(2);
+    });
+
+    it('keeps_default_behavior_without_preferred', 0, () => {
+      expect(findLineIndex(dup, 0)).assertEqual(2);
+    });
+
+    it('advances_to_next_group', 0, () => {
+      expect(findLineIndex(dup, 1000, 1)).assertEqual(3);
+    });
+
+    it('ignores_preferred_for_large_untimed_group', 0, () => {
+      const untimed: LyricsLine[] = buildLines([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      expect(findLineIndex(untimed, 0, 1)).assertEqual(9);
+    });
+
+    it('ignores_out_of_range_preferred', 0, () => {
+      expect(findLineIndex(dup, 0, -1)).assertEqual(2);
+      expect(findLineIndex(dup, 0, 99)).assertEqual(2);
+    });
+  });
+
   describe('estimateTimeline', () => {
     it('spreads_lines_evenly', 0, () => {
       const lines: LyricsLine[] = buildLines([0, 0, 0]);

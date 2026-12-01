@@ -19,7 +19,7 @@ export struct RootOverlayView {
   @Prop coverY: number = 0;
   @Prop coverHiddenOnCompactLyrics: boolean = false;
   /** 封面版本：云端/联网封面落盘后驱动共享封面重建。 */
-  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
+  @Prop coverVersion: number = 0;
   onCoverClick: () => void = () => {
   };
 
@@ -34,7 +34,7 @@ export struct RootOverlayView {
           decodeDimension: this.coverDecodeDimension,
           radius: this.coverRadius,
           contentScale: this.coverScale,
-          version: this.coverVersionMirror
+          version: this.coverVersion
         })
           .position({ x: this.coverX, y: this.coverY })
           .visibility(!this.showSettings && !this.coverHiddenOnCompactLyrics &&

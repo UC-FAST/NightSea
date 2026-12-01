@@ -4,7 +4,7 @@ import { I18n } from '../../../common/I18n';
 import { showAppToast } from '../../../common/Toast';
 import { CLOUD_AUDIO_REFRESH_THROTTLE_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../../common/Timing';
 import { formatBytes } from '../../../model/Song';
-import { CloudAudioEntry, CloudAudioUsage } from '../../../model/CloudAudioEntry';
+import { CloudAudioEntry } from '../../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../../model/CloudAudioActionResult';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
@@ -21,24 +21,21 @@ const CLOUD_AUDIO_GRID_GAP: number = 8;
 const CLOUD_AUDIO_TWO_COLUMN_MIN_WIDTH: number = 440;
 const CLOUD_AUDIO_THREE_COLUMN_MIN_WIDTH: number = 760;
 
-@Component
+@ComponentV2
 export struct CloudAudioSheet {
-  @ObjectLink vm: PlayerViewModel;
-  @Prop contentWidth: number = 0;
-  @Prop bottomInset: number = 0;
-  @Prop languageVersion: number = 0;
-  onClose: () => void = () => {};
-  onChanged: () => void = () => {};
-  @State private entries: CloudAudioEntry[] = [];
-  @State private usage: CloudAudioUsage = new CloudAudioUsage();
-  @State private selectedIds: string[] = [];
-  @State private loading: boolean = true;
-  @State private busy: boolean = false;
-  @StorageProp('cloudAudioCount') @Watch('onCloudAudioUsageChanged') private cloudAudioCountMirror: number = 0;
-  @StorageProp('cloudAudioBytes') @Watch('onCloudAudioUsageChanged') private cloudAudioBytesMirror: number = 0;
-  @StorageProp('coverVersion') @Watch('onCloudAudioUsageChanged') private coverVersionMirror: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Param contentWidth: number = 0;
+  @Param bottomInset: number = 0;
+  @Param languageVersion: number = 0;
+  @Event onClose: () => void = () => {};
+  @Event onChanged: () => void = () => {};
+  @Local private entries: CloudAudioEntry[] = [];
+  @Local private selectedIds: string[] = [];
+  @Local private loading: boolean = true;
+  @Local private busy: boolean = false;
   private entrySource: ArrayDataSource<CloudAudioEntry> = new ArrayDataSource<CloudAudioEntry>();
   private usageRefreshTimer: number = -1;
+  private refreshing: boolean = false;
 
   aboutToAppear(): void {
     this.refresh(true).catch(() => {
@@ -72,19 +69,26 @@ export struct CloudAudioSheet {
     return template;
   }
 
+  @Monitor('vm.cloudAudioCount', 'vm.cloudAudioBytes')
+  onCloudAudioCountChanged(): void {
+    this.onCloudAudioUsageChanged();
+  }
+
   private async refresh(syncFirst: boolean = false, silent: boolean = false): Promise<void> {
     if (!silent) {
       this.loading = true;
     }
+    this.refreshing = true;
     try {
       if (syncFirst) {
         await this.vm.cloudLibrary.pullCloudAudioFromCloud();
       }
       this.entries = await this.vm.cloudAudio.getCloudAudioEntries();
       this.entrySource.setItems(this.entries);
-      this.usage = await this.vm.cloudAudio.getCloudAudioUsage();
+      await this.vm.cloudLibrary.refreshCloudAudioUsage();
       this.pruneSelection();
     } finally {
+      this.refreshing = false;
       if (!silent) {
         this.loading = false;
       }
@@ -93,12 +97,15 @@ export struct CloudAudioSheet {
 
   /** 云端音频行变化（同步/他端上传清理）时节流静默刷新，避免打断当前操作。 */
   private onCloudAudioUsageChanged(): void {
+    if (this.refreshing || this.busy || this.loading) {
+      return;
+    }
     if (this.usageRefreshTimer >= 0) {
       return;
     }
     this.usageRefreshTimer = setTimeout(() => {
       this.usageRefreshTimer = -1;
-      if (this.loading || this.busy) {
+      if (this.refreshing || this.loading || this.busy) {
         return;
       }
       this.refresh(false, true).catch(() => {
@@ -140,7 +147,7 @@ export struct CloudAudioSheet {
         path: entry.coverPath,
         dimension: Theme.ROW_COVER,
         radius: Theme.ROW_COVER / 2,
-        version: this.coverVersionMirror
+        version: this.vm.coverVersion
       })
 
       if (this.isTransferring(entry)) {
@@ -454,7 +461,8 @@ export struct CloudAudioSheet {
     Column() {
       SheetHeader({
         title: $r('app.string.cloud_audio_title'),
-        subtitle: I18n.t('cloud_audio_usage', this.usage.count, formatBytes(this.usage.bytes)),
+        subtitle: I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
+          formatBytes(this.vm.cloudAudioBytes)),
         bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
         onClose: () => {
           this.onClose();

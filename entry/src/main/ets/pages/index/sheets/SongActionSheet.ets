@@ -21,8 +21,8 @@ export struct SongActionSheet {
   @Prop lyricsMenuStandalone: boolean = false;
   @Prop cloudOnly: boolean = false;
   @Prop lyricsSourceLoading: string = '';
-  /** 歌词来源版本：父组件变化时刷新来源勾选/高亮。 */
-  @Prop @Watch('onLyricsSourceInputChanged') lyricsSourceVersion: number = 0;
+  /** 歌词来源签名：父组件变化时刷新来源勾选/高亮。 */
+  @Prop @Watch('onLyricsSourceInputChanged') lyricsSourceSignature: string = '';
   onClose: () => void = () => {};
   onBackLyrics: () => void = () => {};
   onNext: () => void = () => {};
@@ -30,7 +30,6 @@ export struct SongActionSheet {
   onAddToPlaylist: () => void = () => {};
   onShare: () => void = () => {};
   onSaveAs: () => void = () => {};
-  onOpenLyricsMenu: () => void = () => {};
   onOpenInfo: () => void = () => {};
   onBlock: () => void = () => {};
   onDelete: () => void = () => {};

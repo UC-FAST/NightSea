@@ -24,41 +24,27 @@ class NightSeaPickerRow {
   song: Song = new Song();
 }
 
-@Component
+@ComponentV2
 export struct PlaylistSongEditor {
-  @ObjectLink vm: PlayerViewModel;
-  @ObjectLink @Watch('syncSelectionSets') picker: PlaylistPickerController;
-  @Link refreshing: boolean;
-  /** 曲库/屏蔽/排序/语言版本组合：变化时重建分组行。 */
-  @Prop @Watch('onDataVersionChanged') dataVersion: string = '';
+  @Require @Param vm: PlayerViewModel;
+  @Require @Param picker: PlaylistPickerController;
+  @Param refreshing: boolean = false;
+  @Param languageVersion: number = 0;
 
-  @Prop languageVersion: number = 0;
-  @Prop @Watch('syncSelectionSets') existingIds: string[] = [];
-
-
-  onToggleSong: (songId: string) => void = () => {};
-  onIndexTouch: (event: TouchEvent) => void = () => {};
-  /** 选择/行内容版本：普通 Set/rows 变化后驱动 LazyForEach 行与空态重建。 */
-  @State private uiVersion: number = 0;
-  /** 封面版本：云端/联网封面落盘后驱动选歌行封面重建。 */
-  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
+  @Event onToggleSong: (songId: string) => void = () => {};
+  @Event onIndexTouch: (event: TouchEvent) => void = () => {};
   /** 索引拖动期间忽略列表滚动回写，避免 activeLetter 反复更新。 */
   private indexTouching: boolean = false;
   private appliedQuery: string = '';
   private searchTimer: number = -1;
-  private rowsKey: string = '';
-  private rows: NightSeaPickerRow[] = [];
+  @Local private rows: NightSeaPickerRow[] = [];
   private rowSource: ArrayDataSource<NightSeaPickerRow> = new ArrayDataSource<NightSeaPickerRow>();
-  private letters: string[] = [];
+  @Local private letters: string[] = [];
   private groupRowIndex: Map<string, number> = new Map<string, number>();
   /** 每一行对应的当前分组字母：歌曲行继承最近的分组标题。 */
   private rowLetters: string[] = [];
-  private existingSet: Set<string> = new Set<string>();
-  private selectedSet: Set<string> = new Set<string>();
-  private removedSet: Set<string> = new Set<string>();
 
   aboutToAppear(): void {
-    this.syncSelectionSets();
     this.rebuildRows();
   }
 
@@ -69,7 +55,10 @@ export struct PlaylistSongEditor {
     }
   }
 
-  onDataVersionChanged(): void {
+  /** 曲库/屏蔽/排序/云端可用性/语言变化：直接重建分组行，不再维护字符串缓存键。 */
+  @Monitor('vm.libraryVersion', 'vm.blockedIds', 'vm.sortMode', 'vm.sortAscending',
+    'vm.cloudSourceFilterAvailable', 'languageVersion')
+  onRowsInputChanged(mon?: IMonitor): void {
     this.rebuildRows();
   }
 
@@ -88,31 +77,18 @@ export struct PlaylistSongEditor {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  syncSelectionSets(): void {
-    this.existingSet = new Set<string>(this.existingIds);
-    this.selectedSet = new Set<string>(this.picker.pickerSelectedIds);
-    this.removedSet = new Set<string>(this.picker.pickerRemovedIds);
-    this.uiVersion++;
-  }
-
   /** 歌单内歌曲默认勾选，取消勾选即待移出；歌单外歌曲按本次勾选显示。 */
   private isChecked(id: string): boolean {
-    if (this.uiVersion < 0) {
-      return false;
-    }
-    if (this.existingSet.has(id)) {
-      return !this.removedSet.has(id);
-    }
-    return this.selectedSet.has(id);
+    return this.picker.isPickerChecked(id);
   }
 
   private rowsEmptyForUi(): boolean {
-    return this.uiVersion >= 0 && this.rows.length === 0;
+    return this.rows.length === 0;
   }
 
   /** 云同步关闭时，可选列表可能只剩被隐藏的 cloudOnly 歌曲。 */
   private cloudOnlyHiddenEmptyForUi(): boolean {
-    if (this.uiVersion < 0 || this.appliedQuery.trim().length > 0 || !this.vm.isCloudSongsHidden()) {
+    if (this.appliedQuery.trim().length > 0 || !this.vm.isCloudSongsHidden()) {
       return false;
     }
     const songs: Song[] = this.vm.songs;
@@ -126,7 +102,6 @@ export struct PlaylistSongEditor {
 
   private toggleRow(songId: string): void {
     this.onToggleSong(songId);
-    this.syncSelectionSets();
   }
 
   private clearSearch(): void {
@@ -141,13 +116,6 @@ export struct PlaylistSongEditor {
 
   private rebuildRows(): void {
     const cloudHidden: boolean = this.vm.isCloudSongsHidden();
-    const key: string = `${this.dataVersion}|${this.appliedQuery}|${this.vm.libraryVersion}|` +
-      `${this.vm.blockedVersion}|${this.vm.sortMode}|${this.vm.sortAscending}|${this.languageVersion}|` +
-      `${cloudHidden ? 1 : 0}`;
-    if (key === this.rowsKey) {
-      return;
-    }
-    this.rowsKey = key;
     let filtered: Song[] = filterSongs(this.vm.songs, this.appliedQuery, this.vm.blockedIds);
     if (cloudHidden) {
       filtered = filtered.filter((song: Song): boolean => !song.cloudOnly);
@@ -193,7 +161,6 @@ export struct PlaylistSongEditor {
     } else if (this.picker.pickerActiveLetter.length === 0 || this.letters.indexOf(this.picker.pickerActiveLetter) < 0) {
       this.picker.pickerActiveLetter = this.letters[0];
     }
-    this.uiVersion++;
   }
 
   private jumpToLetter(letter: string): void {
@@ -311,7 +278,7 @@ export struct PlaylistSongEditor {
                     artist: row.song.artist,
                     album: row.song.album,
                     coverPath: row.song.coverPath,
-                    coverVersion: this.coverVersionMirror,
+                    coverVersion: this.vm.coverVersion,
                     selectable: true,
                     selected: this.isChecked(row.song.id),
                     showActions: false,

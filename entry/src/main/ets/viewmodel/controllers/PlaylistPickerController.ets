@@ -24,27 +24,30 @@ export interface PlaylistPickerHost {
   setKeyboardAvoidMode: (mode: KeyboardAvoidMode) => void;
   getLanguageVersion: () => number;
   getLibraryVersion: () => number;
-  getBlockedVersion: () => number;
   getSortMode: () => number;
   getSortAscending: () => boolean;
 }
 
 /** 新建/重命名歌单与选歌面板状态机。 */
-@Observed
+@ObservedV2
 export class PlaylistPickerController {
-  showSongPicker: boolean = false;
-  pickerSongIds: string[] = [];
-  pickerSelectedIds: string[] = [];
-  pickerExistingIds: string[] = [];
-  pickerRemovedIds: string[] = [];
-  pickerSearch: string = '';
-  pickerActiveLetter: string = '';
-  createName: string = '';
-  renamingPlaylistId: string = '';
-  pendingAddSongs: boolean = false;
-  createParent: SheetKind = SheetKind.NONE;
-  pickerIndexTouching: boolean = false;
-  pickerPendingLetter: string = '';
+  @Trace showSongPicker: boolean = false;
+  @Trace pickerSongIds: string[] = [];
+  @Trace pickerSelectedIds: string[] = [];
+  @Trace pickerExistingIds: string[] = [];
+  @Trace pickerRemovedIds: string[] = [];
+  /** 选歌勾选态集合：整体替换引用以驱动 @Trace 通知，选歌行在 build 中读取。 */
+  @Trace pickerExistingSet: Set<string> = new Set<string>();
+  @Trace pickerSelectedSet: Set<string> = new Set<string>();
+  @Trace pickerRemovedSet: Set<string> = new Set<string>();
+  @Trace pickerSearch: string = '';
+  @Trace pickerActiveLetter: string = '';
+  @Trace createName: string = '';
+  @Trace renamingPlaylistId: string = '';
+  @Trace pendingAddSongs: boolean = false;
+  @Trace createParent: SheetKind = SheetKind.NONE;
+  @Trace pickerIndexTouching: boolean = false;
+  @Trace pickerPendingLetter: string = '';
 
   private host: PlaylistPickerHost;
   private playlists: PlaylistController;
@@ -167,6 +170,20 @@ export class PlaylistPickerController {
     return this.pickerSelectedIds.indexOf(id) >= 0;
   }
 
+  /** 歌单内歌曲默认勾选，取消勾选即待移出；歌单外歌曲按本次勾选显示。 */
+  isPickerChecked(id: string): boolean {
+    if (this.pickerExistingSet.has(id)) {
+      return !this.pickerRemovedSet.has(id);
+    }
+    return this.pickerSelectedSet.has(id);
+  }
+
+  private syncPickerSets(): void {
+    this.pickerExistingSet = new Set<string>(this.pickerExistingIds);
+    this.pickerSelectedSet = new Set<string>(this.pickerSelectedIds);
+    this.pickerRemovedSet = new Set<string>(this.pickerRemovedIds);
+  }
+
   isPickerExisting(id: string): boolean {
     return this.pickerExistingIds.indexOf(id) >= 0;
   }
@@ -181,6 +198,7 @@ export class PlaylistPickerController {
     } else {
       this.pickerRemovedIds = this.pickerRemovedIds.concat([id]);
     }
+    this.pickerRemovedSet = new Set<string>(this.pickerRemovedIds);
   }
 
   togglePickerSong(id: string): void {
@@ -193,6 +211,7 @@ export class PlaylistPickerController {
     } else {
       this.pickerSelectedIds = this.pickerSelectedIds.concat([id]);
     }
+    this.pickerSelectedSet = new Set<string>(this.pickerSelectedIds);
   }
 
   openSongPicker(): void {
@@ -211,6 +230,7 @@ export class PlaylistPickerController {
     this.pickerActiveLetter = '';
     this.host.clearSearch();
     this.host.setShowSearchBar(false);
+    this.syncPickerSets();
     this.showSongPicker = true;
   }
 
@@ -224,6 +244,7 @@ export class PlaylistPickerController {
     this.pickerActiveLetter = '';
     this.pickerIndexTouching = false;
     this.pickerPendingLetter = '';
+    this.syncPickerSets();
   }
 
   confirmSongPicker(): void {
@@ -243,11 +264,6 @@ export class PlaylistPickerController {
       parts.push(I18n.t('applied_removed', removed));
     }
     this.host.toast(I18n.t('applied_changes', parts.join(I18n.t('list_separator'))), TOAST_NORMAL_MS);
-  }
-
-  pickerDataVersion(): string {
-    return `${this.host.getLibraryVersion()}|${this.host.getBlockedVersion()}|${this.host.getSortMode()}|` +
-      `${this.host.getSortAscending()}|${this.host.getLanguageVersion()}`;
   }
 
   onPickerIndexTouch(event: TouchEvent): void {

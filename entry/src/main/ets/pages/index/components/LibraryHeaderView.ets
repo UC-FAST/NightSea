@@ -4,45 +4,45 @@ import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 
-@Component
+@ComponentV2
 export struct LibraryHeaderView {
-  @ObjectLink vm: PlayerViewModel;
-  @ObjectLink selection: LibrarySelection;
-  @ObjectLink picker: PlaylistPickerController;
-  @Prop allSelected: boolean = false;
-  @Prop searchText: string = '';
-  @Prop languageVersion: number = 0;
-  @Prop title: string = '';
-  @Prop compact: boolean = false;
-  @Prop hideHeader: boolean = false;
-  @Prop showSearchBar: boolean = false;
-  @Prop viewMode: number = 0;
-  @Prop listRowsLayout: boolean = true;
-  @Prop detailView: boolean = false;
-  @Prop playlistDetail: boolean = false;
-  @Prop groupDetail: boolean = false;
-  @Prop canRenamePlaylist: boolean = false;
-  tabOrder: number[] = [];
-  tabScroller: ListScroller = new ListScroller();
-  onToggleSearch: () => void = () => {
+  @Require @Param vm: PlayerViewModel;
+  @Require @Param selection: LibrarySelection;
+  @Require @Param picker: PlaylistPickerController;
+  @Param allSelected: boolean = false;
+  @Param searchText: string = '';
+  @Param languageVersion: number = 0;
+  @Param title: string = '';
+  @Param compact: boolean = false;
+  @Param hideHeader: boolean = false;
+  @Param showSearchBar: boolean = false;
+  @Param viewMode: number = 0;
+  @Param listRowsLayout: boolean = true;
+  @Param detailView: boolean = false;
+  @Param playlistDetail: boolean = false;
+  @Param groupDetail: boolean = false;
+  @Param canRenamePlaylist: boolean = false;
+  @Param tabOrder: number[] = [];
+  @Param tabScroller: ListScroller = new ListScroller();
+  @Event onToggleSearch: () => void = () => {
   };
-  onCloseSearch: () => void = () => {
+  @Event onCloseSearch: () => void = () => {
   };
-  onOpenImport: () => void = () => {
+  @Event onOpenImport: () => void = () => {
   };
-  onToggleListLayout: () => void = () => {
+  @Event onToggleListLayout: () => void = () => {
   };
-  onOpenSettings: () => void = () => {
+  @Event onOpenSettings: () => void = () => {
   };
-  onCloseDetailView: () => void = () => {
+  @Event onCloseDetailView: () => void = () => {
   };
-  onSearchChange: (value: string) => void = () => {
+  @Event onSearchChange: (value: string) => void = () => {
   };
-  onSelectTab: (mode: number) => void = () => {
+  @Event onSelectTab: (mode: number) => void = () => {
   };
-  onReorderTabs: (order: number[]) => void = () => {
+  @Event onReorderTabs: (order: number[]) => void = () => {
   };
-  onToggleSelectAll: () => void = () => {
+  @Event onToggleSelectAll: () => void = () => {
   };
 
   build() {

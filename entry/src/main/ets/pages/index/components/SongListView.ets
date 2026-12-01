@@ -10,66 +10,58 @@ import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
 import { LibraryRootGrid } from './LibraryRootGrid';
 
-@Component
+@ComponentV2
 export struct SongListView {
-  @ObjectLink vm: PlayerViewModel;
-  @ObjectLink selection: LibrarySelection;
-  mode: number = 0;
-  songsSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
-  groupSource: ArrayDataSource<SongGroup> = new ArrayDataSource<SongGroup>();
-  scroller: ListScroller = new ListScroller();
-  @Prop restoreIndex: number = 0;
-  @Prop listRowsLayout: boolean = true;
-  @Prop topInset: number = 0;
-  @Prop paddingRight: number = Theme.PAGE_PADDING;
-  @Prop columnsTemplate: string = '1fr';
-  contentEndOffset: number = 0;
-  @Prop layoutVersion: number = 0;
-  @Prop layoutSwitching: boolean = false;
-  @Prop layoutEpoch: number = 0;
-  @Link refreshing: boolean;
-  @Prop letters: string[] = [];
-  @Prop selectedLetter: string = '';
-  @Prop coverSize: number = 160;
-  @Prop languageVersion: number = 0;
+  @Require @Param vm: PlayerViewModel;
+  @Require @Param selection: LibrarySelection;
+  @Param mode: number = 0;
+  @Param songsSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
+  @Param groupSource: ArrayDataSource<SongGroup> = new ArrayDataSource<SongGroup>();
+  @Param scroller: ListScroller = new ListScroller();
+  @Param restoreIndex: number = 0;
+  @Param listRowsLayout: boolean = true;
+  @Param topInset: number = 0;
+  @Param paddingRight: number = Theme.PAGE_PADDING;
+  @Param columnsTemplate: string = '1fr';
+  @Param contentEndOffset: number = 0;
+  @Param layoutVersion: number = 0;
+  @Param layoutSwitching: boolean = false;
+  @Param layoutEpoch: number = 0;
+  @Param refreshing: boolean = false;
+  @Param letters: string[] = [];
+  @Param selectedLetter: string = '';
+  @Param coverSize: number = 160;
+  @Param languageVersion: number = 0;
   /** 收藏歌单版本：收藏切换后驱动行/网格卡片的心形重建。 */
-  @StorageProp('playlistVersion') private playlistVersionMirror: number = 0;
   /** 封面版本：云端/联网封面落盘后驱动行/网格卡片重建。 */
-  @StorageProp('coverVersion') private coverVersionMirror: number = 0;
-  isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
-  isHighlightedSong: (song: Song) => boolean = (song: Song): boolean => false;
-  getGroupKey: (group: SongGroup) => string = (group: SongGroup): string => group.key;
-  onPullRefresh: () => void = () => {
+  @Event isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
+  @Event isHighlightedSong: (song: Song) => boolean = (song: Song): boolean => false;
+  @Event getGroupKey: (group: SongGroup) => string = (group: SongGroup): string => group.key;
+  @Event onPullRefresh: () => void = () => {
   };
-  onVisibleRange: (first: number, last: number) => void = () => {
+  @Event onVisibleRange: (first: number, last: number) => void = () => {
   };
-  onTapSong: (song: Song) => void = () => {
+  @Event onTapSong: (song: Song) => void = () => {
   };
-  onLongPressSong: (song: Song) => void = () => {
+  @Event onLongPressSong: (song: Song) => void = () => {
   };
-  onFavoriteSong: (song: Song) => void = () => {
+  @Event onFavoriteSong: (song: Song) => void = () => {
   };
-  onMoreSong: (song: Song) => void = () => {
+  @Event onMoreSong: (song: Song) => void = () => {
   };
-  onTapGroup: (group: SongGroup) => void = () => {
+  @Event onTapGroup: (group: SongGroup) => void = () => {
   };
-  onIndexSelect: (letter: string) => void = () => {
+  @Event onIndexSelect: (letter: string) => void = () => {
   };
-  onIndexTouch: (event: TouchEvent) => void = () => {
+  @Event onIndexTouch: (event: TouchEvent) => void = () => {
   };
 
   private isFavoriteForUi(songId: string): boolean {
-    if (this.playlistVersionMirror < 0) {
-      return false;
-    }
-    return this.vm.isFavorite(songId);
+    return this.vm.isFavoriteForUi(songId);
   }
 
   private coverVersionForUi(): number {
-    if (this.coverVersionMirror < 0) {
-      return 0;
-    }
-    return this.coverVersionMirror;
+    return this.vm.coverVersion;
   }
 
   @Builder
@@ -89,7 +81,7 @@ export struct SongListView {
       selectable: this.selection.manageMode,
       isFavorite: this.isFavoriteForUi(song.id),
       showActions: this.listRowsLayout || !this.selection.manageMode,
-      cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song),
+      cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
       selected: this.selection.isSelected(song.id),
       onFavorite: () => {
@@ -116,6 +108,7 @@ export struct SongListView {
         countText: I18n.plural('song_count_short', group.songs.length),
         coverPath: group.coverPath,
         coverVersion: this.coverVersionForUi(),
+        revealAnimation: false,
         onTap: () => {
           if (this.selection.manageMode) {
             return;
@@ -131,6 +124,7 @@ export struct SongListView {
         coverPath: group.coverPath,
         coverVersion: this.coverVersionForUi(),
         coverSize: this.coverSize,
+        revealAnimation: false,
         onTap: () => {
           if (this.selection.manageMode) {
             return;
