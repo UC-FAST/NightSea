@@ -96,6 +96,13 @@ export enum SheetKind {
   PLAYLIST_SORT = 8
 }
 
+/** 歌词菜单内部子页；歌词源与偏移只在 SONG_ACTIONS 的歌词模式内切换。 */
+export enum LyricsSubmenu {
+  NONE = 0,
+  SOURCES = 1,
+  OFFSET = 2
+}
+
 /** 列表分组：歌曲视图按首字母，文件夹/歌手/专辑按名称。 */
 export class SongGroup {
   key: string = '';

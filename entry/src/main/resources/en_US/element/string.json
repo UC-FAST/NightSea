@@ -49,6 +49,14 @@
                        "value":  "Cover and playback controls in one row"
                    },
                    {
+                       "name":  "widget_controls_display_name",
+                       "value":  "Playback Controls"
+                   },
+                   {
+                       "name":  "widget_controls_desc",
+                       "value":  "Previous, play/pause, and next"
+                   },
+                   {
                        "name":  "EntryFormAbility_label",
                        "value":  "Now Playing Card"
                    },
@@ -284,8 +292,20 @@
                        "value":  "Not now"
                    },
                    {
-                       "name":  "notification_permission_enable",
-                       "value":  "Enable"
+                        "name":  "notification_permission_enable",
+                        "value":  "Enable"
+                   },
+                   {
+                        "name":  "notification_section",
+                        "value":  "Notifications"
+                   },
+                   {
+                        "name":  "notification_management",
+                        "value":  "Notification management"
+                   },
+                   {
+                        "name":  "notification_management_failed",
+                        "value":  "Couldn't open notification settings"
                    },
                    {
                        "name":  "sync_notification_title",
@@ -443,6 +463,42 @@
                    {
                        "name":  "lyrics_menu",
                        "value":  "Lyrics"
+                   },
+                   {
+                       "name":  "lyrics_change",
+                       "value":  "Change lyrics"
+                   },
+                   {
+                       "name":  "lyrics_offset",
+                       "value":  "Lyrics offset"
+                   },
+                   {
+                       "name":  "lyrics_offset_current",
+                       "value":  "Current offset"
+                   },
+                   {
+                       "name":  "lyrics_offset_unavailable",
+                       "value":  "Current lyrics have no timeline; offset is unavailable"
+                   },
+                   {
+                       "name":  "lyrics_offset_write_failed",
+                       "value":  "Failed to save lyrics offset"
+                   },
+                   {
+                       "name":  "lyrics_offset_earlier",
+                       "value":  "0.5 s earlier"
+                   },
+                   {
+                       "name":  "lyrics_offset_later",
+                       "value":  "0.5 s later"
+                   },
+                   {
+                       "name":  "lyrics_offset_reset",
+                       "value":  "Reset"
+                   },
+                   {
+                       "name":  "lyrics_offset_slider",
+                       "value":  "Lyrics offset adjustment"
                    },
                    {
                        "name":  "lyrics_applied_online",
@@ -1202,13 +1258,17 @@
                        "name":  "playback_error",
                        "value":  "Playback error. Try again."
                    },
+                     {
+                         "name":  "playback_section",
+                         "value":  "Playback"
+                     },
+                     {
+                         "name":  "volume_balance",
+                         "value":  "Automatic gain control"
+                     },
                     {
-                        "name":  "playback_section",
-                        "value":  "Playback"
-                    },
-                    {
-                        "name":  "volume_balance",
-                        "value":  "Automatic gain control"
+                        "name":  "desktop_lyrics",
+                        "value":  "Desktop lyrics"
                     },
                     {
                         "name":  "interaction_section",

@@ -15,6 +15,48 @@ export class Lyrics {
 
 const TIME_TAG: RegExp = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
 const OFFSET_TAG: RegExp = /\[offset:\s*([+-]?\d+)\s*\]/i;
+const OFFSET_TAG_GLOBAL: RegExp = /\[offset:\s*[+-]?\d+\s*\]/gi;
+
+/** 歌词偏移范围与步进：滑杆 ±10s、步进 100ms；微调按钮每次 0.5s。 */
+export const LRC_OFFSET_MIN_MS: number = -10 * MS_PER_SECOND;
+export const LRC_OFFSET_MAX_MS: number = 10 * MS_PER_SECOND;
+export const LRC_OFFSET_SLIDER_STEP_MS: number = 100;
+export const LRC_OFFSET_BUTTON_STEP_MS: number = 500;
+
+/** 把偏移限制在滑杆支持范围内并取整毫秒。 */
+export function clampLrcOffset(offsetMs: number): number {
+  return Math.min(LRC_OFFSET_MAX_MS, Math.max(LRC_OFFSET_MIN_MS, Math.round(offsetMs)));
+}
+
+/** 读取 LRC 头部 offset 标签（毫秒）；无标签或非法值返回 0。 */
+export function readLrcOffset(content: string): number {
+  const match: RegExpExecArray | null = OFFSET_TAG.exec(content);
+  if (match === null) {
+    return 0;
+  }
+  const value: number = Number(match[1]);
+  return Number.isNaN(value) ? 0 : value;
+}
+
+/** 把偏移写入歌词内容：删除全部旧标签，只在文件头保留一条规范标签。 */
+export function writeLrcOffset(content: string, offsetMs: number): string {
+  if (content.length === 0) {
+    return content;
+  }
+  const value: number = clampLrcOffset(offsetMs);
+  const withoutTags: string = content.replace(OFFSET_TAG_GLOBAL, '')
+    .replace(/^(?:[ \t]*\r?\n)+/, '');
+  return `[offset:${value}]\n${withoutTags}`;
+}
+
+/** 展示用偏移文案：正数延后、负数提前，如 +0.5s / -0.1s / 0.0s。 */
+export function formatLrcOffset(offsetMs: number): string {
+  const value: number = Math.round(offsetMs);
+  const sign: string = value > 0 ? '+' : (value < 0 ? '-' : '');
+  const absMs: number = Math.abs(value);
+  const decimals: number = absMs % 100 === 0 ? 1 : 2;
+  return `${sign}${(absMs / MS_PER_SECOND).toFixed(decimals)}s`;
+}
 
 /** 过滤 LRC 元数据与纯音乐占位行，避免把 (*music*) 当成歌词显示。 */
 function isNoiseText(text: string): boolean {
@@ -99,14 +141,7 @@ export function parseLrc(content: string): Lyrics {
   const rawLines: string[] = content.split('\n');
   const timed: LyricsLine[] = [];
   const plain: string[] = [];
-  let offsetMs: number = 0;
-  const offsetMatch: RegExpExecArray | null = OFFSET_TAG.exec(content);
-  if (offsetMatch !== null) {
-    const parsedOffset: number = Number(offsetMatch[1]);
-    if (!Number.isNaN(parsedOffset)) {
-      offsetMs = parsedOffset;
-    }
-  }
+  const offsetMs: number = readLrcOffset(content);
 
   for (let i = 0; i < rawLines.length; i++) {
     const raw: string = rawLines[i].trim();

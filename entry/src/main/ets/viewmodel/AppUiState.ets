@@ -5,7 +5,7 @@
  * 使用 @ObservedV2 单例而不是 AppStorageV2：服务层（CloudSyncService / 文件夹同步 /
  * EntryAbility）不是组件，需要直接写这些字段；@ObservedV2 的观测挂在对象自身。
  *
- * 迁移期 AppStorage 仍保留同名键，供尚未迁移的 V1 组件读取（单一写入点，两处投影）。
+ * 所有跨页面读取方直接读取本单例，不再向 AppStorage 投影。
  */
 @ObservedV2
 export class AppUiState {

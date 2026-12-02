@@ -17,20 +17,20 @@ const EMPTY_STATE_BOTTOM_PADDING: number = 24;
  * 统一空状态：图标 + 标题 + 副标题 + 可选操作。
  * compact 用于搜索无结果等次级空态；普通模式用于整页空库/空歌单。
  */
-@Component
+@ComponentV2
 export struct EmptyStateView {
-  @Prop iconName: string = 'music';
-  @Prop title: string = '';
-  @Prop actionLabel: string = '';
-  @Prop actionIcon: string = '';
-  @Prop compact: boolean = false;
-  @Prop fill: boolean = true;
-  @Prop topPadding: number = 0;
+  @Param iconName: string = 'music';
+  @Param title: string = '';
+  @Param actionLabel: string = '';
+  @Param actionIcon: string = '';
+  @Param compact: boolean = false;
+  @Param fill: boolean = true;
+  @Param topPadding: number = 0;
 
-  onAction: () => void = () => {
+  @Event onAction: () => void = () => {
   };
 
-  @State private pressed: boolean = false;
+  @Local private pressed: boolean = false;
 
   build() {
     Column({ space: this.compact ? COMPACT_GAP : REGULAR_GAP }) {

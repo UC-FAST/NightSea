@@ -5,7 +5,7 @@ import { curves } from '@kit.ArkUI';
  *
  * 颜色对齐 HarmonyOS Design：
  * - 深色：页面纯黑 #000000，卡片 10% 白，主文字 90% 白，次文字 60% 白，三级文字 40% 白；
- * - 浅色：页面 #F1F3F5，卡片纯白，文字按黑色透明度换算；
+ * - 浅色：页面 #F6F7F9，卡片纯白，实色黑/灰文字，控件白色细边框；
  * - 唯一主色 #256A3C，按下态 #1B4C2B，警示色 #E84026。
  *
  * 颜色是可变静态字段：切换主题时调用 applyMode()，调用方负责重建视图树。
@@ -17,6 +17,8 @@ export class Theme {
   static BG_BASE: string = '#000000';
   static BG_ELEV: string = '#1A1A1A';
   static CARD_BG: string = 'rgba(255,255,255,0.10)';
+  static CONTROL_BG: string = 'rgba(255,255,255,0.05)';
+  static CONTROL_BORDER: string = 'rgba(0,0,0,0)';
   static ACCENT: string = '#256A3C';
   static ON_ACCENT: string = '#FFFFFF';
   static ACCENT_LT_GLOW: string = 'rgba(37,106,60,0.12)';
@@ -45,6 +47,7 @@ export class Theme {
 
   // ---- 背景专用：封面模糊层与压暗/雾化 ----
   static BG_COVER_OPACITY: number = 0.34;
+  static BG_GLOW: string = 'rgba(37,106,60,0)';
   static BG_TOP_STRONG: string = 'rgba(0,0,0,0.56)';
   static BG_TOP_SOFT: string = 'rgba(0,0,0,0.22)';
   static BG_HIGHLIGHT: string = 'rgba(255,255,255,0.04)';
@@ -62,6 +65,8 @@ export class Theme {
       Theme.BG_BASE = '#000000';
       Theme.BG_ELEV = '#1A1A1A';
       Theme.CARD_BG = 'rgba(255,255,255,0.10)';
+      Theme.CONTROL_BG = 'rgba(255,255,255,0.05)';
+      Theme.CONTROL_BORDER = 'rgba(0,0,0,0)';
       Theme.ACCENT_LT_GLOW = 'rgba(37,106,60,0.12)';
 
       Theme.GLASS_L1 = 'rgba(255,255,255,0.10)';
@@ -89,6 +94,7 @@ export class Theme {
       Theme.PLACEHOLDER_2 = 'rgba(16,16,16,1)';
       Theme.PLACEHOLDER_ICON = 'rgba(255,255,255,0.28)';
       Theme.BG_COVER_OPACITY = 0.34;
+      Theme.BG_GLOW = 'rgba(37,106,60,0)';
       Theme.BG_TOP_STRONG = 'rgba(0,0,0,0.56)';
       Theme.BG_TOP_SOFT = 'rgba(0,0,0,0.22)';
       Theme.BG_HIGHLIGHT = 'rgba(255,255,255,0.04)';
@@ -96,27 +102,29 @@ export class Theme {
       Theme.BG_VEIL_2 = 'rgba(0,0,0,0.16)';
       Theme.BG_VEIL_3 = 'rgba(0,0,0,0.42)';
     } else {
-      Theme.BG_BASE = '#F1F3F5';
+      Theme.BG_BASE = '#F6F7F9';
       Theme.BG_ELEV = '#FFFFFF';
       Theme.CARD_BG = '#FFFFFF';
+      Theme.CONTROL_BG = '#FFFFFF';
+      Theme.CONTROL_BORDER = 'rgba(15,23,42,0.08)';
       Theme.ACCENT_LT_GLOW = 'rgba(37,106,60,0.10)';
 
       Theme.GLASS_L1 = '#FFFFFF';
       Theme.GLASS_L2 = '#FFFFFF';
-      Theme.STROKE = 'rgba(0,0,0,0.10)';
+      Theme.STROKE = 'rgba(15,23,42,0.08)';
       Theme.STROKE_ACCENT = 'rgba(37,106,60,0.30)';
 
-      Theme.TEXT_1 = 'rgba(0,0,0,0.90)';
-      Theme.TEXT_2 = 'rgba(0,0,0,0.60)';
-      Theme.TEXT_3 = 'rgba(0,0,0,0.40)';
-      Theme.TEXT_SHADOW = 'rgba(255,255,255,0.75)';
-      Theme.SHADOW_CARD = 'rgba(28,38,66,0.12)';
+      Theme.TEXT_1 = '#171A1C';
+      Theme.TEXT_2 = '#5F656B';
+      Theme.TEXT_3 = '#8F969C';
+      Theme.TEXT_SHADOW = 'rgba(255,255,255,0)';
+      Theme.SHADOW_CARD = 'rgba(15,23,42,0.06)';
 
       Theme.WHITE_06 = 'rgba(0,0,0,0.06)';
       Theme.WHITE_05 = 'rgba(0,0,0,0.05)';
       Theme.WHITE_045 = 'rgba(0,0,0,0.045)';
       Theme.WHITE_08 = 'rgba(0,0,0,0.08)';
-      Theme.TRACK_UNPLAYED = 'rgba(0,0,0,0.20)';
+      Theme.TRACK_UNPLAYED = 'rgba(15,23,42,0.16)';
 
       Theme.MASK_52 = 'rgba(255,255,255,0.55)';
       Theme.MASK_92 = 'rgba(255,255,255,0.88)';
@@ -125,10 +133,11 @@ export class Theme {
       Theme.PLACEHOLDER_1 = '#E7EAF3';
       Theme.PLACEHOLDER_2 = '#D6DBE8';
       Theme.PLACEHOLDER_ICON = 'rgba(0,0,0,0.26)';
-      Theme.BG_COVER_OPACITY = 0.32;
-      Theme.BG_TOP_STRONG = 'rgba(255,255,255,0.86)';
-      Theme.BG_TOP_SOFT = 'rgba(255,255,255,0.42)';
-      Theme.BG_HIGHLIGHT = 'rgba(255,255,255,0.55)';
+      Theme.BG_COVER_OPACITY = 0;
+      Theme.BG_GLOW = 'rgba(37,106,60,0.06)';
+      Theme.BG_TOP_STRONG = 'rgba(246,247,249,0.94)';
+      Theme.BG_TOP_SOFT = 'rgba(246,247,249,0.60)';
+      Theme.BG_HIGHLIGHT = 'rgba(255,255,255,0.70)';
       Theme.BG_VEIL_1 = 'rgba(255,255,255,0.08)';
       Theme.BG_VEIL_2 = 'rgba(255,255,255,0.22)';
       Theme.BG_VEIL_3 = 'rgba(255,255,255,0.48)';

@@ -10,11 +10,11 @@ const RING_WIDTH: number = 1.5;
  * 卡片右上角勾选遮罩，与更多按钮同位置、同尺寸。
  * 遮罩自身不响应事件，选中切换由卡片点击统一处理。
  */
-@Component
+@ComponentV2
 export struct SelectOverlay {
-  @Prop selected: boolean = false;
+  @Param selected: boolean = false;
   /** 封面边长，用于把遮罩定位到封面右上角。 */
-  @Prop coverSize: number = 0;
+  @Param coverSize: number = 0;
 
   private overlayX(): number {
     return Math.max(OVERLAY_MARGIN, this.coverSize - OVERLAY_SIZE - OVERLAY_MARGIN);

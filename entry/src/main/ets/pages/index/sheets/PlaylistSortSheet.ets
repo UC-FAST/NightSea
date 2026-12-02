@@ -7,15 +7,15 @@ import {
 } from '../../../common/LayoutConstants';
 
 /** 歌单根列表排序面板：名称/创建时间与升降序。 */
-@Component
+@ComponentV2
 export struct PlaylistSortSheet {
-  @Prop sortMode: number = 0;
-  @Prop ascending: boolean = true;
-  onClose: () => void = () => {
+  @Param sortMode: number = 0;
+  @Param ascending: boolean = true;
+  @Event onClose: () => void = () => {
   };
-  onToggleDirection: () => void = () => {
+  @Event onToggleDirection: () => void = () => {
   };
-  onSelect: (mode: number, ascending: boolean) => void = () => {
+  @Event onSelect: (mode: number, ascending: boolean) => void = () => {
   };
 
   @Builder

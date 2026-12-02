@@ -56,7 +56,7 @@ export struct LibraryHeader {
               .id('headerSearchInput')
               .layoutWeight(1)
               .height(HEADER_CONTROL_SIZE)
-              .backgroundColor(Theme.WHITE_06)
+              .backgroundColor(Theme.isDark ? Theme.WHITE_06 : Theme.BG_ELEV)
               .borderRadius(Theme.R_FULL)
               .border({ width: 1, color: Theme.STROKE })
               .fontColor(Theme.TEXT_1)

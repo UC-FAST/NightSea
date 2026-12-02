@@ -8,16 +8,16 @@ import {
   TAB_ITEM_VERTICAL_PADDING, VIEW_TAB_FADE_WIDTH
 } from '../../common/library/LibraryConstants';
 
-@Component
+@ComponentV2
 export struct LibraryTabs {
-  @Prop @Watch('onTabOrderChanged') tabOrder: number[] = [];
-  @Prop viewMode: number = 0;
-  @Prop languageVersion: number = 0;
-  scroller: ListScroller = new ListScroller();
-  onSelect: (mode: number) => void = () => {};
-  onReorder: (order: number[]) => void = () => {};
-  @State private displayOrder: number[] = [];
-  @State private reordering: boolean = false;
+  @Param tabOrder: number[] = [];
+  @Param viewMode: number = 0;
+  @Param languageVersion: number = 0;
+  @Param scroller: ListScroller = new ListScroller();
+  @Event onSelect: (mode: number) => void = () => {};
+  @Event onReorder: (order: number[]) => void = () => {};
+  @Local private displayOrder: number[] = [];
+  @Local private reordering: boolean = false;
   private suppressClick: boolean = false;
   private suppressClickTimer: number = -1;
 
@@ -32,7 +32,8 @@ export struct LibraryTabs {
     }
   }
 
-  private onTabOrderChanged(): void {
+  @Monitor('tabOrder')
+  onTabOrderChanged(mon?: IMonitor): void {
     if (!this.reordering) {
       this.displayOrder = this.tabOrder.slice();
     }
@@ -85,7 +86,7 @@ export struct LibraryTabs {
             Text(I18n.t(VIEW_TABS[mode]))
               .fontSize(Theme.F_TAB)
               .fontWeight(this.viewMode === mode ? FontWeight.Medium : FontWeight.Normal)
-              .fontColor(Theme.ON_ACCENT)
+              .fontColor(this.viewMode === mode ? Theme.ON_ACCENT : Theme.TEXT_1)
               .textShadow({
                 radius: Theme.TEXT_SHADOW_RADIUS,
                 color: Theme.TEXT_SHADOW,
@@ -99,7 +100,12 @@ export struct LibraryTabs {
                 bottom: TAB_ITEM_VERTICAL_PADDING
               })
               .borderRadius(Theme.R_FULL)
-              .backgroundColor(this.viewMode === mode ? Theme.ACCENT : Theme.WHITE_05)
+              .backgroundColor(this.viewMode === mode ? Theme.ACCENT : Theme.CONTROL_BG)
+              .border({
+                width: this.viewMode === mode || Theme.isDark ? 0 : 1,
+                color: Theme.CONTROL_BORDER,
+                radius: Theme.R_FULL
+              })
               .onClick(() => {
                 if (!this.suppressClick && !this.reordering) {
                   this.onSelect(mode);

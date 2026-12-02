@@ -9,13 +9,13 @@ import {
   SHEET_BOTTOM_PADDING, SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_ROW_HEIGHT, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
 } from '../../../common/LayoutConstants';
 
-@Component
+@ComponentV2
 export struct ImportSheet {
-  @Prop folderSupported: boolean = true;
-  onClose: () => void = () => {};
-  onImportFiles: () => void = () => {};
-  onImportFolder: () => void = () => {};
-  onSyncFolder: () => void = () => {};
+  @Param folderSupported: boolean = true;
+  @Event onClose: () => void = () => {};
+  @Event onImportFiles: () => void = () => {};
+  @Event onImportFolder: () => void = () => {};
+  @Event onSyncFolder: () => void = () => {};
 
   @Builder
   ImportRow(iconName: string, title: Resource, subtitle: Resource, showSubtitle: boolean,

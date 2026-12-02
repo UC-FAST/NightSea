@@ -17,7 +17,8 @@ import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMet
 import { SHEET_SIDE_PADDING } from '../common/LayoutConstants';
 import { SettingsCloudController, SettingsCloudHost } from './SettingsCloudController';
 import {
-  CloudSyncSection, GripSection, PlaybackSection, SettingsSectionTitle, StorageSection
+  CloudSyncSection, GripSection, NotificationSection, PlaybackSection, SettingsSectionTitle,
+  StorageSection
 } from './settings/SettingsSections';
 import {
   SettingsBlockSheet, SettingsCloudAudioSheet, SettingsFolderSheet
@@ -78,6 +79,7 @@ export struct SettingsPage {
 
   aboutToAppear(): void {
     gripState.ensureSupport();
+    this.vm.ensureDesktopLyricSupport();
     this.cacheSize = this.vm.getCacheSize();
     this.cloudController.bind(this.vm, this.buildCloudHost());
     this.cloudController.initialize();
@@ -343,10 +345,10 @@ export struct SettingsPage {
     .padding({ top: this.safeTop })
     // 整页毛玻璃：模糊并提亮底下的封面背景，与播放页/迷你播放器保持同一材质
     .backgroundEffect({
-      radius: VisualLevel.backgroundBlur(),
-      saturation: SETTINGS_BG_SATURATION,
+      radius: Theme.isDark ? VisualLevel.backgroundBlur() : 0,
+      saturation: Theme.isDark ? SETTINGS_BG_SATURATION : 1,
       brightness: SETTINGS_BG_BRIGHTNESS,
-      color: Theme.WHITE_08
+      color: Theme.isDark ? Theme.WHITE_08 : Color.Transparent
     })
   }
 
@@ -426,6 +428,11 @@ export struct SettingsPage {
           this.showBlockSheet = true;
         }
       })
+      NotificationSection({
+        onOpen: () => {
+          this.vm.openNotificationSettings();
+        }
+      })
       if (gripState.supported) {
         GripSection()
       }
@@ -461,6 +468,11 @@ export struct SettingsPage {
           vm: this.vm,
           onOpenBlocked: () => {
             this.showBlockSheet = true;
+          }
+        })
+        NotificationSection({
+          onOpen: () => {
+            this.vm.openNotificationSettings();
           }
         })
         if (gripState.supported) {

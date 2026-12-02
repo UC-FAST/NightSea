@@ -11,7 +11,8 @@ const CARD_BOTTOM_PADDING: number = 8;
 const CARD_COVER_RADIUS: number = 10;
 const CARD_HEART_SIZE: number = 15;
 const CARD_FAVORITE_SIZE: number = 30;
-const CARD_NAV_ICON_SIZE: number = 22;
+const CARD_NAV_ICON_SIZE: number = 18;
+const CARD_NAV_SIZE: number = 32;
 const CARD_NAV_HEIGHT: number = 34;
 const CARD_PLAY_ICON_SIZE: number = 16;
 const CARD_PLAY_SIZE: number = 34;
@@ -21,20 +22,18 @@ const CARD_ARTIST_SIZE: number = 11;
 const CARD_TITLE_MARGIN_TOP: number = 8;
 const CARD_COVER_WIDTH: string = '40%';
 
-let storage: LocalStorage = new LocalStorage();
-
-@Entry(storage)
-@Component
+@Entry
+@ComponentV2
 struct MusicCard {
-  @LocalStorageProp('title') title: string = '';
-  @LocalStorageProp('artist') artist: string = '';
-  @LocalStorageProp('isPlaying') isPlaying: boolean = false;
-  @LocalStorageProp('isFavorite') isFavorite: boolean = false;
-  @LocalStorageProp('hasCover') hasCover: boolean = false;
-  @LocalStorageProp('hasBackdrop') hasBackdrop: boolean = false;
-  @LocalStorageProp('hasSong') hasSong: boolean = false;
-  @LocalStorageProp('coverKey') coverKey: string = '';
-  @LocalStorageProp('backdropKey') backdropKey: string = '';
+  @Local title: string = '';
+  @Local artist: string = '';
+  @Local isPlaying: boolean = false;
+  @Local isFavorite: boolean = false;
+  @Local hasCover: boolean = false;
+  @Local hasBackdrop: boolean = false;
+  @Local hasSong: boolean = false;
+  @Local coverKey: string = '';
+  @Local backdropKey: string = '';
 
   private displayTitle(): ResourceStr {
     if (!this.hasSong) {
@@ -174,14 +173,22 @@ struct MusicCard {
 
         Row() {
           Stack() {
-            SymbolGlyph($r('sys.symbol.backward_end_fill'))
-              .fontSize(`${CARD_NAV_ICON_SIZE}vp`)
-              .fontColor([WIDGET_ICON_COLOR])
-              .width(CARD_NAV_ICON_SIZE)
-              .height(CARD_NAV_ICON_SIZE)
+            Stack() {
+              SymbolGlyph($r('sys.symbol.backward_end_fill'))
+                .fontSize(`${CARD_NAV_ICON_SIZE}vp`)
+                .fontColor([WIDGET_ICON_COLOR])
+                .width(CARD_NAV_ICON_SIZE)
+                .height(CARD_NAV_ICON_SIZE)
+            }
+            .width(CARD_NAV_SIZE)
+            .height(CARD_NAV_SIZE)
+            .borderRadius(CARD_NAV_SIZE / 2)
+            .backgroundColor(WIDGET_CONTROL_BG)
+            .alignContent(Alignment.Center)
           }
           .layoutWeight(1)
           .height(CARD_NAV_HEIGHT)
+          .alignContent(Alignment.Center)
           .accessibilityText($r('app.string.previous_track'))
           .onClick(() => {
             this.sendCommand('cardPrevious');
@@ -210,14 +217,22 @@ struct MusicCard {
           })
 
           Stack() {
-            SymbolGlyph($r('sys.symbol.forward_end_fill'))
-              .fontSize(`${CARD_NAV_ICON_SIZE}vp`)
-              .fontColor([WIDGET_ICON_COLOR])
-              .width(CARD_NAV_ICON_SIZE)
-              .height(CARD_NAV_ICON_SIZE)
+            Stack() {
+              SymbolGlyph($r('sys.symbol.forward_end_fill'))
+                .fontSize(`${CARD_NAV_ICON_SIZE}vp`)
+                .fontColor([WIDGET_ICON_COLOR])
+                .width(CARD_NAV_ICON_SIZE)
+                .height(CARD_NAV_ICON_SIZE)
+            }
+            .width(CARD_NAV_SIZE)
+            .height(CARD_NAV_SIZE)
+            .borderRadius(CARD_NAV_SIZE / 2)
+            .backgroundColor(WIDGET_CONTROL_BG)
+            .alignContent(Alignment.Center)
           }
           .layoutWeight(1)
           .height(CARD_NAV_HEIGHT)
+          .alignContent(Alignment.Center)
           .accessibilityText($r('app.string.next_track'))
           .onClick(() => {
             this.sendCommand('cardNext');

@@ -12,10 +12,10 @@ const BANNER_FONT_SIZE: number = 10;
 const BANNER_COLOR: string = '#FFD400';
 const BANNER_TEXT_COLOR: string = '#1A1400';
 
-@Component
+@ComponentV2
 export struct DebugBadge {
   /** 是否为可调试（Debug）包；Release 包不渲染横幅。 */
-  @State private debugBuild: boolean = false;
+  @Local private debugBuild: boolean = false;
 
   aboutToAppear(): void {
     try {

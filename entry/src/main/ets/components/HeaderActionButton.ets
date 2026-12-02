@@ -8,10 +8,10 @@ import { TapButton } from './TapButton';
  * 热区、背景、颜色和图标尺寸统一在此收敛，调用点只传图标与点击行为，
  * 避免同款按钮在不同页面各自传 22/24 导致视觉不一致。
  */
-@Component
+@ComponentV2
 export struct HeaderActionButton {
-  @Prop iconName: string = '';
-  onTap: () => void = () => {
+  @Param iconName: string = '';
+  @Event onTap: () => void = () => {
   };
 
   /** 图标路径在 24 网格中的占比不同，按语义分配两档尺寸做视觉平衡。 */
@@ -51,7 +51,8 @@ export struct HeaderActionButton {
     TapButton({
       iconName: this.iconName,
       hitSize: Theme.HEADER_HIT,
-      bg: Theme.WHITE_045,
+      bg: Theme.CONTROL_BG,
+      edgeColor: Theme.CONTROL_BORDER,
       iconSize: this.iconSize(),
       color: Theme.TEXT_1,
       useMaterial: true,

@@ -12,12 +12,12 @@ const REGULAR_STROKE_THRESHOLD: number = 1.4;
  * 图标全部使用系统 SymbolGlyph 资源，由系统按字体权重渲染；
  * strokeWidth 仅作为视觉粗细档位映射到 SymbolGlyph 的 fontWeight。
  */
-@Component
+@ComponentV2
 export struct Icon {
-  @Prop name: string = '';
-  @Prop iconSize: number = Theme.ICON_SIZE_DEFAULT;
-  @Prop color: string = Theme.TEXT_1;
-  @Prop strokeWidth: number = Theme.ICON_STROKE_DEFAULT;
+  @Param name: string = '';
+  @Param iconSize: number = Theme.ICON_SIZE_DEFAULT;
+  @Param color: string = Theme.TEXT_1;
+  @Param strokeWidth: number = Theme.ICON_STROKE_DEFAULT;
 
   private symbol(): Resource {
     if (this.name === 'play') {
@@ -46,6 +46,9 @@ export struct Icon {
     }
     if (this.name === 'plus') {
       return $r('sys.symbol.plus');
+    }
+    if (this.name === 'plus-circle') {
+      return $r('sys.symbol.plus_circle');
     }
     if (this.name === 'settings') {
       return $r('sys.symbol.gearshape');
@@ -154,6 +157,9 @@ export struct Icon {
     }
     if (this.name === 'average_pace') {
       return $r('sys.symbol.average_pace');
+    }
+    if (this.name === 'lyrics-offset') {
+      return $r('sys.symbol.arrow_up_and_down_square_portrait');
     }
     if (this.name === 'sort') {
       return $r('sys.symbol.sort');

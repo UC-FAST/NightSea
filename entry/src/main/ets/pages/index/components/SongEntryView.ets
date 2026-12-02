@@ -1,32 +1,32 @@
 import { SongRow } from '../../../components/SongRow';
 import { SongCard } from '../../../components/SongCard';
 import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
+import { appUiState } from '../../../viewmodel/AppUiState';
 
 /** 曲库行/卡片统一入口：列表布局复用 SongRow，网格布局复用 SongCard。 */
-@Component
+@ComponentV2
 export struct SongEntryView {
-  @Prop songId: string = '';
-  @Prop title: string = '';
-  @Prop artist: string = '';
-  @Prop album: string = '';
-  @Prop coverPath: string = '';
-  @Prop coverVersion: number = 0;
-  @Prop coverSize: number = 160;
-  @Prop grid: boolean = false;
-  @Prop selectable: boolean = false;
-  @Prop selected: boolean = false;
-  @Prop isCurrent: boolean = false;
-  @Prop playing: boolean = false;
-  @Prop highlighted: boolean = false;
-  @Prop isFavorite: boolean = false;
-  @Prop showActions: boolean = true;
-  @Prop moreAlignRight: boolean = false;
-  @Prop cloudState: number = 0;
-  @Prop downloading: boolean = false;
-  @StorageProp('cloudAudioDownloadingIds') private cloudDownloadingIdsMirror: string[] = [];
+  @Param songId: string = '';
+  @Param title: string = '';
+  @Param artist: string = '';
+  @Param album: string = '';
+  @Param coverPath: string = '';
+  @Param coverVersion: number = 0;
+  @Param coverSize: number = 160;
+  @Param grid: boolean = false;
+  @Param selectable: boolean = false;
+  @Param selected: boolean = false;
+  @Param isCurrent: boolean = false;
+  @Param playing: boolean = false;
+  @Param highlighted: boolean = false;
+  @Param isFavorite: boolean = false;
+  @Param showActions: boolean = true;
+  @Param moreAlignRight: boolean = false;
+  @Param cloudState: number = 0;
+  @Param downloading: boolean = false;
 
   private isDownloading(): boolean {
-    return this.downloading || this.cloudDownloadingIdsMirror.indexOf(this.songId) >= 0;
+    return this.downloading || appUiState.cloudAudioDownloadingIds.indexOf(this.songId) >= 0;
   }
 
   private effectiveCloudState(): number {
@@ -39,13 +39,13 @@ export struct SongEntryView {
     return CloudSyncBadgeState.DOWNLOADING;
   }
 
-  onTap: () => void = () => {
+  @Event onTap: () => void = () => {
   };
-  onLongPress: () => void = () => {
+  @Event onLongPress: () => void = () => {
   };
-  onFavorite: () => void = () => {
+  @Event onFavorite: () => void = () => {
   };
-  onMore: () => void = () => {
+  @Event onMore: () => void = () => {
   };
 
   build() {

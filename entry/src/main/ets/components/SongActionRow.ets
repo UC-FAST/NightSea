@@ -5,21 +5,21 @@ import { SongRow } from './SongRow';
 const ACTION_ICON_SIZE: number = 16;
 
 /** 歌曲 + 右侧单个操作按钮，供播放列表与屏蔽名单共用。 */
-@Component
+@ComponentV2
 export struct SongActionRow {
-  @Prop title: string = '';
-  @Prop artist: string = '';
-  @Prop album: string = '';
-  @Prop coverPath: string = '';
-  @Prop coverVersion: number = 0;
-  @Prop isCurrent: boolean = false;
-  @Prop playing: boolean = false;
-  @Prop actionIcon: string = 'close';
-  @Prop actionAccessibility: string = '';
+  @Param title: string = '';
+  @Param artist: string = '';
+  @Param album: string = '';
+  @Param coverPath: string = '';
+  @Param coverVersion: number = 0;
+  @Param isCurrent: boolean = false;
+  @Param playing: boolean = false;
+  @Param actionIcon: string = 'close';
+  @Param actionAccessibility: string = '';
 
-  onTap: () => void = () => {
+  @Event onTap: () => void = () => {
   };
-  onAction: () => void = () => {
+  @Event onAction: () => void = () => {
   };
 
   build() {

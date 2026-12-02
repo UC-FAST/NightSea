@@ -8,24 +8,24 @@ import {
 } from '../common/LayoutConstants';
 
 /** 歌曲列表和歌单详情共用的「播放全部 + 多选」标题栏。 */
-@Component
+@ComponentV2
 export struct PlayAllHeader {
   /** 已本地化的「播放全部 N」文案：由调用方用 I18n.t 解析，Text 才能随计数变化刷新。 */
-  @Prop playAllText: string = '';
-  @Prop showSort: boolean = false;
-  @Prop showSource: boolean = true;
-  @Prop showManage: boolean = true;
-  @Prop title: string = '';
-  @Prop sortIconName: string = 'sort';
-  @Prop sourceFilter: number = 0;
-  @Prop textShadow: boolean = false;
-  onPlayAll: () => void = () => {
+  @Param playAllText: string = '';
+  @Param showSort: boolean = false;
+  @Param showSource: boolean = true;
+  @Param showManage: boolean = true;
+  @Param title: string = '';
+  @Param sortIconName: string = 'sort';
+  @Param sourceFilter: number = 0;
+  @Param textShadow: boolean = false;
+  @Event onPlayAll: () => void = () => {
   };
-  onSource: () => void = () => {
+  @Event onSource: () => void = () => {
   };
-  onSort: () => void = () => {
+  @Event onSort: () => void = () => {
   };
-  onManage: () => void = () => {
+  @Event onManage: () => void = () => {
   };
 
   build() {

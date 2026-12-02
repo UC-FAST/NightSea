@@ -7,20 +7,20 @@ const SHEET_HEADER_ACTION_GAP: number = 8;
 const SHEET_HEADER_TITLE_GAP: number = 2;
 
 /** 半模态标题栏：标题、副标题、可选返回/关闭与尾部操作。 */
-@Component
+@ComponentV2
 export struct SheetHeader {
-  @Prop title: ResourceStr = '';
-  @Prop subtitle: string = '';
-  @Prop showBack: boolean = false;
-  @Prop showClose: boolean = true;
+  @Param title: ResourceStr = '';
+  @Param subtitle: string = '';
+  @Param showBack: boolean = false;
+  @Param showClose: boolean = true;
   /** 标题过长时是否跑马灯展示（歌曲操作页等动态标题使用）。 */
-  @Prop titleMarquee: boolean = false;
-  @Prop bottomGap: number = SHEET_HEADER_BOTTOM_GAP;
-  onBack: () => void = () => {
+  @Param titleMarquee: boolean = false;
+  @Param bottomGap: number = SHEET_HEADER_BOTTOM_GAP;
+  @Event onBack: () => void = () => {
   };
-  onClose: () => void = () => {
+  @Event onClose: () => void = () => {
   };
-  onTitleLongPress: () => void = () => {
+  @Event onTitleLongPress: () => void = () => {
   };
   @BuilderParam trailing: () => void = this.Empty;
 

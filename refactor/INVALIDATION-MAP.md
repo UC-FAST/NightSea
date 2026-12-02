@@ -10,7 +10,7 @@
 2. 不允许在其它文件/方法里写 `xxxVersion++`、`xxxVersion += 1` 或 `xxxVersion = ...`。
 3. `AppUiState.languageVersion` 只能通过 `appUiState.bumpLanguage()` 写入。
 4. `LibraryViewState.playlistCoverVersion` 只能通过 `state.bumpPlaylistCover()` 写入。
-5. `AppStorage` 禁止新增 `*Version` 键；`@StorageProp` 只允许 `pages/index/components/SongEntryView.ets` 的 `cloudAudioDownloadingIds` 例外。
+5. `AppStorage` 禁止新增任何状态键；`@StorageProp` 已清零，下载中集合统一读取 `appUiState.cloudAudioDownloadingIds`。
 6. 本文件与 `scripts/check-invalidation.mjs` 必须同步更新；脚本失败即视为回归。
 
 ## 域映射

@@ -10,11 +10,11 @@ const PLUS_ICON_SIZE: number = 20;
 const GRID_TITLE_GAP: number = 8;
 
 /** 歌单列表/网格末尾的「新建歌单」入口。 */
-@Component
+@ComponentV2
 export struct AddPlaylistTile {
-  @Prop grid: boolean = false;
-  @Prop coverSize: number = 150;
-  onTap: () => void = () => {
+  @Param grid: boolean = false;
+  @Param coverSize: number = 150;
+  @Event onTap: () => void = () => {
   };
 
   @Builder

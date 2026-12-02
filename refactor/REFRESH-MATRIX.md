@@ -112,8 +112,8 @@ Spike 第一版就是因此显示了 5 个 `?`；改成内联 `Row()` 后全部�
 | 检查 | 方法 | 结果 |
 |---|---|---|
 | 版本号写入侧 | `rg "AppStorage.*Version"` | 0 处 |
-| 版本号读取侧 | `rg "@StorageProp\\('\\*Version'\\)"` | 0 处（仅 `cloudAudioDownloadingIds` 旧键保留给 V1 叶子） |
-| 翻转完整性 | V2 组件内 `@ObjectLink/@Watch/@StorageProp` | 0 处（V1 叶子 `SongEntryView`/`SongActionSheet` 按方案保留） |
+| 版本号读取侧 | `rg "@StorageProp\\('\\*Version'\\)"` | 0 处 |
+| V1/V2 混用 | `node scripts/check-v1-v2.mjs --check` | 0 violation（App UI + Widget 全部 V2） |
 | 字符串缓存键 | `IndexListPresenter` / `IndexDetailPresenter` / `LibraryListModel` / `PlaylistSummaryCache` | 缓存键与 `LibraryListModel` 已删除 |
 | 编译 | `devecocli check arkts` + `devecocli build` | PASS |
 | 启动冒烟 | `devecocli run --skip-build` | PASS，无应用级崩溃日志 |

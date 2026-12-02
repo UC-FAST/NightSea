@@ -4,21 +4,21 @@ import { CollectionRow } from './CollectionRow';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 
 /** 歌单行：直接复用专辑/文件夹共用的集合行布局。 */
-@Component
+@ComponentV2
 export struct PlaylistRow {
-  @Prop name: string = '';
-  @Prop songCount: number = 0;
-  @Prop coverPath: string = '';
-  @Prop coverVersion: number = 0;
-  @Prop favorite: boolean = false;
-  @Prop selectable: boolean = false;
-  @Prop selected: boolean = false;
-  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
-  @Prop revealAnimation: boolean = true;
+  @Param name: string = '';
+  @Param songCount: number = 0;
+  @Param coverPath: string = '';
+  @Param coverVersion: number = 0;
+  @Param favorite: boolean = false;
+  @Param selectable: boolean = false;
+  @Param selected: boolean = false;
+  @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
+  @Param revealAnimation: boolean = true;
 
-  onTap: () => void = () => {
+  @Event onTap: () => void = () => {
   };
-  onLongPress: () => void = () => {
+  @Event onLongPress: () => void = () => {
   };
 
   build() {

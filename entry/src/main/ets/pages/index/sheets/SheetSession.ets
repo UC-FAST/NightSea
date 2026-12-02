@@ -1,5 +1,5 @@
 import { Song } from '../../../model/Song';
-import { SheetKind } from '../../../common/library/LibraryTypes';
+import { LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 
 /**
  * 底部弹层的统一会话状态。
@@ -13,12 +13,14 @@ export class SheetSession {
   @Trace parent: SheetKind = SheetKind.NONE;
   @Trace lyricsMenu: boolean = false;
   @Trace lyricsMenuStandalone: boolean = false;
+  @Trace lyricsSubmenu: LyricsSubmenu = LyricsSubmenu.NONE;
   @Trace lyricsSourceLoading: string = '';
   @Trace actionSong: Song | undefined = undefined;
   @Trace infoSong: Song = new Song();
 
   open(kind: SheetKind, parent: SheetKind = SheetKind.NONE): void {
     this.parent = parent;
+    this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.active = kind;
   }
 
@@ -28,6 +30,7 @@ export class SheetSession {
     this.parent = SheetKind.NONE;
     this.lyricsMenu = false;
     this.lyricsMenuStandalone = false;
+    this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.lyricsSourceLoading = '';
   }
 
@@ -37,6 +40,7 @@ export class SheetSession {
     this.parent = SheetKind.NONE;
     this.lyricsMenu = false;
     this.lyricsMenuStandalone = false;
+    this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.lyricsSourceLoading = '';
     this.active = target;
   }

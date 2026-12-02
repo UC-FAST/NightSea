@@ -14,31 +14,31 @@ const MORE_ACTION_GAP: number = 4;
 /** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
 const MORE_ACTION_RIGHT_INSET: number = 4;
 
-@Component
+@ComponentV2
 export struct SongRow {
-  @Prop title: string = '';
-  @Prop artist: string = '';
-  @Prop album: string = '';
-  @Prop coverPath: string = '';
-  @Prop coverVersion: number = 0;
-  @Prop isCurrent: boolean = false;
-  @Prop playing: boolean = false;
-  @Prop highlighted: boolean = false;
-  @Prop selectable: boolean = false;
-  @Prop selected: boolean = false;
-  @Prop isFavorite: boolean = false;
-  @Prop showActions: boolean = false;
-  @Prop moreAlignRight: boolean = false;
-  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
-  @Prop downloading: boolean = false;
+  @Param title: string = '';
+  @Param artist: string = '';
+  @Param album: string = '';
+  @Param coverPath: string = '';
+  @Param coverVersion: number = 0;
+  @Param isCurrent: boolean = false;
+  @Param playing: boolean = false;
+  @Param highlighted: boolean = false;
+  @Param selectable: boolean = false;
+  @Param selected: boolean = false;
+  @Param isFavorite: boolean = false;
+  @Param showActions: boolean = false;
+  @Param moreAlignRight: boolean = false;
+  @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
+  @Param downloading: boolean = false;
 
-  onTap: () => void = () => {
+  @Event onTap: () => void = () => {
   };
-  onLongPress: () => void = () => {
+  @Event onLongPress: () => void = () => {
   };
-  onFavorite: () => void = () => {
+  @Event onFavorite: () => void = () => {
   };
-  onMore: () => void = () => {
+  @Event onMore: () => void = () => {
   };
 
   private highlightCurrent(): boolean {

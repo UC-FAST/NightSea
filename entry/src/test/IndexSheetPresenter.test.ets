@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Theme } from '../main/ets/common/Theme';
 import { COMPACT_SHEET_MIN_HEIGHT, COMPACT_SHEET_TOP_RESERVE } from '../main/ets/common/library/LibraryConstants';
-import { SheetKind } from '../main/ets/common/library/LibraryTypes';
+import { LyricsSubmenu, SheetKind } from '../main/ets/common/library/LibraryTypes';
 import { IndexSheetPresenter, IndexSheetPresenterHost } from '../main/ets/pages/index/IndexSheetPresenter';
 import { SheetSession } from '../main/ets/pages/index/sheets/SheetSession';
 
@@ -113,6 +113,7 @@ export default function indexSheetPresenterTest() {
       state.sheet.active = SheetKind.SONG_INFO;
       state.sheet.parent = SheetKind.SONG_ACTIONS;
       state.sheet.lyricsMenu = true;
+      state.sheet.lyricsSubmenu = LyricsSubmenu.SOURCES;
       state.renamingId = 'p1';
       state.createParent = SheetKind.PLAYLIST_PICKER;
       state.pendingAddSongs = true;
@@ -121,6 +122,7 @@ export default function indexSheetPresenterTest() {
       expect(state.sheet.active).assertEqual(SheetKind.NONE);
       expect(state.sheet.parent).assertEqual(SheetKind.NONE);
       expect(state.sheet.lyricsMenu).assertFalse();
+      expect(state.sheet.lyricsSubmenu).assertEqual(LyricsSubmenu.NONE);
       expect(state.renamingId).assertEqual('');
       expect(state.createParent).assertEqual(SheetKind.NONE);
       expect(state.pendingAddSongs).assertFalse();
@@ -143,6 +145,13 @@ export default function indexSheetPresenterTest() {
       state.sheet.active = SheetKind.SONG_ACTIONS;
       state.sheet.lyricsMenu = true;
       state.sheet.lyricsMenuStandalone = false;
+      state.sheet.lyricsSubmenu = LyricsSubmenu.OFFSET;
+      presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
+      expect(state.sheet.lyricsSubmenu).assertEqual(LyricsSubmenu.NONE);
+      expect(state.sheet.lyricsMenu).assertTrue();
+      expect(dismissed[0]).assertFalse();
+
+      dismissed[0] = false;
       presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
       expect(state.sheet.lyricsMenu).assertFalse();
       expect(dismissed[0]).assertFalse();

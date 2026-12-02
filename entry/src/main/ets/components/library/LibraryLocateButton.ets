@@ -17,26 +17,26 @@ enum LocateSide {
   RIGHT = 2
 }
 
-@Component
+@ComponentV2
 export struct LibraryLocateButton {
-  @Prop dockReveal: number = 0;
-  @Prop rootOriginX: number = 0;
-  @Prop rootOriginY: number = 0;
-  @Prop safeTop: number = 44;
+  @Param dockReveal: number = 0;
+  @Param rootOriginX: number = 0;
+  @Param rootOriginY: number = 0;
+  @Param safeTop: number = 44;
   /** 当前窗口宽高（vp）：持久化坐标需要限制在当前窗口内。 */
-  @Prop windowWidthVp: number = 0;
-  @Prop windowHeightVp: number = 0;
-  @Prop @Watch('onHoldingSideChanged') holdingSide: number = 0;
-  onLocate: () => void = () => {};
+  @Param windowWidthVp: number = 0;
+  @Param windowHeightVp: number = 0;
+  @Param holdingSide: number = 0;
+  @Event onLocate: () => void = () => {};
 
-  @State private locateX: number = -1;
-  @State private locateY: number = -1;
-  @State private locateDragging: boolean = false;
-  @State private appliedSide: number = LocateSide.UNKNOWN;
-  @State private gripFadeActive: boolean = false;
-  @State private gripFade: number = 0;
-  @State private gripGhostX: number = 0;
-  @State private gripGhostY: number = 0;
+  @Local private locateX: number = -1;
+  @Local private locateY: number = -1;
+  @Local private locateDragging: boolean = false;
+  @Local private appliedSide: number = LocateSide.UNKNOWN;
+  @Local private gripFadeActive: boolean = false;
+  @Local private gripFade: number = 0;
+  @Local private gripGhostX: number = 0;
+  @Local private gripGhostY: number = 0;
   private gripFadeToken: number = 0;
   private locateSuppressTap: boolean = false;
   private locateLongPressTimer: number = -1;
@@ -174,7 +174,8 @@ export struct LibraryLocateButton {
     }
   }
 
-  private onHoldingSideChanged(): void {
+  @Monitor('holdingSide')
+  onHoldingSideChanged(mon?: IMonitor): void {
     const side: number = this.holdingSide;
     if (side !== LocateSide.LEFT && side !== LocateSide.RIGHT) {
       return;

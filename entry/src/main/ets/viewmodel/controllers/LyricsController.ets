@@ -7,9 +7,10 @@ import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
-import { estimateTimeline, findLineIndex, LyricsLine, parseLrc } from '../../model/Lyrics';
+import { estimateTimeline, findLineIndex, hasTimedLyrics, LyricsLine, parseLrc, readLrcOffset,
+  writeLrcOffset } from '../../model/Lyrics';
 import { AudioService } from '../../service/AudioService';
-import { CacheService } from '../../service/CacheService';
+import { CacheService, LyricsSource } from '../../service/CacheService';
 import { LyricsResult, LyricsService } from '../../service/LyricsService';
 import { MusicFolderService } from '../../service/MusicFolderService';
 
@@ -132,6 +133,44 @@ export class LyricsController {
       this.audio.setLyrics('', '');
     }
     this.host.showToast(I18n.t('lyrics_cleared'), TOAST_DEFAULT_MS);
+  }
+
+  /** 读取指定歌曲缓存歌词的文件级偏移；无歌词返回 0。 */
+  readLyricsOffset(songId: string): number {
+    const content: string = this.cache.loadLyrics(songId);
+    return content.length > 0 ? readLrcOffset(content) : 0;
+  }
+
+  /** 偏移只对带时间码的歌词有意义。 */
+  isLyricsOffsetAvailable(songId: string): boolean {
+    const content: string = this.cache.loadLyrics(songId);
+    return content.length > 0 && hasTimedLyrics(content);
+  }
+
+  /**
+   * 把新的偏移写入缓存歌词文件并立即重载当前曲。
+   * 写入前统一清理旧 [offset] 标签，避免重复叠加。
+   */
+  setLyricsOffset(songId: string, offsetMs: number): boolean {
+    const index: number = this.host.indexOfId(songId);
+    if (index < 0) {
+      return false;
+    }
+    const content: string = this.cache.loadLyrics(songId);
+    if (content.length === 0 || !hasTimedLyrics(content)) {
+      this.host.showToast(I18n.t('lyrics_offset_unavailable'), TOAST_DEFAULT_MS);
+      return false;
+    }
+    const updated: string = writeLrcOffset(content, offsetMs);
+    const source: LyricsSource = this.cache.getLyricsSource(songId);
+    if (!this.cache.saveLyrics(songId, updated, source.type, source.detail)) {
+      this.host.showToast(I18n.t('lyrics_offset_write_failed'), TOAST_DEFAULT_MS);
+      return false;
+    }
+    if (this.host.getCurrentIndex() === index) {
+      this.loadLyricsFromCache(this.host.getSongs()[index]);
+    }
+    return true;
   }
 
   /** 手动选择本地 .lrc，覆盖该歌曲当前歌词并记录来源路径。 */

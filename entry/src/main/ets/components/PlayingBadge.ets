@@ -4,18 +4,18 @@ import { Icon } from '../common/Icons';
 const ICON_SWITCH_MS: number = 160;
 const ICON_SWITCH_SCALE: number = 0.72;
 
-@Component
+@ComponentV2
 export struct PlayingBadge {
-  @Prop @Watch('onVisibleChanged') visible: boolean = false;
-  @Prop @Watch('onPlayingChanged') playing: boolean = false;
-  @Prop badgeSize: number = Theme.BADGE_SIZE_SMALL;
-  @Prop iconSize: number = Theme.BADGE_ICON_SMALL;
-  @Prop left: number = 0;
-  @Prop top: number = 0;
+  @Param visible: boolean = false;
+  @Param playing: boolean = false;
+  @Param badgeSize: number = Theme.BADGE_SIZE_SMALL;
+  @Param iconSize: number = Theme.BADGE_ICON_SMALL;
+  @Param left: number = 0;
+  @Param top: number = 0;
 
-  @State private badgeScale: number = 0;
-  @State private badgeOpacity: number = 0;
-  @State private showPause: boolean = false;
+  @Local private badgeScale: number = 0;
+  @Local private badgeOpacity: number = 0;
+  @Local private showPause: boolean = false;
 
   aboutToAppear(): void {
     this.badgeScale = this.visible ? 1 : 0;
@@ -23,11 +23,13 @@ export struct PlayingBadge {
     this.showPause = this.playing;
   }
 
-  private onPlayingChanged(): void {
+  @Monitor('playing')
+  private onPlayingChanged(mon?: IMonitor): void {
     this.showPause = this.playing;
   }
 
-  private onVisibleChanged(): void {
+  @Monitor('visible')
+  private onVisibleChanged(mon?: IMonitor): void {
     if (this.visible) {
       this.showPause = this.playing;
       this.playAppear();

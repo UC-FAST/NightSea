@@ -11,7 +11,7 @@ import { ImportSheet } from './ImportSheet';
 import { CreatePlaylistSheet } from './CreatePlaylistSheet';
 import { PlaylistPickerSheet } from './PlaylistPickerSheet';
 import { SongActionSheet } from './SongActionSheet';
-import { SheetKind } from '../../../common/library/LibraryTypes';
+import { LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { SongActionController } from '../SongActionController';
 import { QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE } from '../../../common/library/LibraryConstants';
@@ -84,6 +84,7 @@ export struct SheetHostView {
       artist: this.actionSongArtist(),
       lyricsMenu: this.session.lyricsMenu,
       lyricsMenuStandalone: this.session.lyricsMenuStandalone,
+      lyricsSubmenu: this.session.lyricsSubmenu,
       lyricsSourceLoading: this.session.lyricsSourceLoading,
       lyricsSourceSignature: this.vm.lyricsSourceSignature,
       cloudOnly: this.actionSongCloudOnly(),
@@ -125,6 +126,13 @@ export struct SheetHostView {
       },
       onClearLyrics: () => {
         this.songActions.clearLyrics();
+      },
+      onLyricsSubmenuChange: (submenu: LyricsSubmenu) => {
+        this.session.lyricsSubmenu = submenu;
+      },
+      onSetLyricsOffset: (offsetMs: number): boolean => this.songActions.setLyricsOffset(offsetMs),
+      onToast: (message: string) => {
+        this.onToast(message, TOAST_DEFAULT_MS);
       }
     })
   }

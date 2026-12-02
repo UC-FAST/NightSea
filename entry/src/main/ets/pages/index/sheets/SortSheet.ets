@@ -7,13 +7,13 @@ import {
   SHEET_CONTENT_BOTTOM_PADDING, SHEET_SIDE_PADDING, SHEET_SORT_TOP_PADDING
 } from '../../../common/LayoutConstants';
 
-@Component
+@ComponentV2
 export struct SortSheet {
-  @Prop sortMode: number = 0;
-  @Prop ascending: boolean = true;
-  onClose: () => void = () => {};
-  onToggleDirection: () => void = () => {};
-  onSelect: (mode: SongSortMode, ascending: boolean) => void = () => {};
+  @Param sortMode: number = 0;
+  @Param ascending: boolean = true;
+  @Event onClose: () => void = () => {};
+  @Event onToggleDirection: () => void = () => {};
+  @Event onSelect: (mode: SongSortMode, ascending: boolean) => void = () => {};
 
   @Builder
   DirectionToggle() {

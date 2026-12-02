@@ -1,5 +1,5 @@
 import { AppUiState, appUiState } from '../viewmodel/AppUiState';
-import { common, ConfigurationConstant } from '@kit.AbilityKit';
+import { common } from '@kit.AbilityKit';
 import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { showAppToast } from '../common/Toast';
@@ -40,7 +40,7 @@ import { ArrayDataSource } from '../common/ArrayDataSource';
 import { Debouncer } from '../common/Debouncer';
 import { DebugBadge } from '../components/DebugBadge';
 import {
-  DEFAULT_TAB_ORDER, LibraryView, SheetKind, SongGroup, SongSourceFilter,
+  DEFAULT_TAB_ORDER, LibraryView, LyricsSubmenu, SheetKind, SongGroup, SongSourceFilter,
   sourceFilterToastKey, VIEW_TABS
 } from '../common/library/LibraryTypes';
 import { modeAtTabIndex, normalizeTabOrder, tabIndexForMode } from './index/LibraryTabs';
@@ -212,8 +212,6 @@ struct Index {
   @Local private isCompactScreen: boolean = false;
   /** 当前窗口高度（vp），供短屏弹窗高度计算。*/
   @Local private windowHeightVp: number = 0;
-  /** 外观固定深色；浅色实现保留在 Theme 中，后续需要时再接入口。*/
-  private colorMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
 
   private buildWindowHost(): IndexWindowHost {
     const host: IndexWindowHost = {
@@ -750,6 +748,8 @@ struct Index {
       },
       searchLyricsFromSource: (songId: string, source: string): Promise<boolean> =>
         this.vm.lyrics.searchLyricsFromSource(songId, source),
+      setLyricsOffset: (songId: string, offsetMs: number): boolean =>
+        this.vm.lyrics.setLyricsOffset(songId, offsetMs),
       clearLyrics: (songId: string): void => {
         this.vm.lyrics.clearLyricsForSong(songId);
       },
@@ -961,7 +961,6 @@ struct Index {
 
   @Monitor('appState.appColorMode')
   onColorModeChange(mon?: IMonitor): void {
-    this.colorMode = this.appState.appColorMode;
     this.applyThemeMode();
   }
 
@@ -979,11 +978,16 @@ struct Index {
     }
     if (this.sheet.active === SheetKind.SONG_ACTIONS) {
       if (this.sheet.lyricsMenu) {
+        if (this.sheet.lyricsSubmenu !== LyricsSubmenu.NONE) {
+          this.sheet.lyricsSubmenu = LyricsSubmenu.NONE;
+          return true;
+        }
         if (this.sheet.lyricsMenuStandalone) {
           this.sheet.active = SheetKind.NONE;
         }
         this.sheet.lyricsMenuStandalone = false;
         this.sheet.lyricsMenu = false;
+        this.sheet.lyricsSubmenu = LyricsSubmenu.NONE;
         this.sheet.lyricsSourceLoading = '';
         return true;
       }
@@ -2001,6 +2005,7 @@ struct Index {
     if (song === undefined) {
       return;
     }
+    this.sheet.lyricsSubmenu = LyricsSubmenu.NONE;
     this.sheet.lyricsMenuStandalone = true;
     this.songActions.openLyricsMenu(song);
   }

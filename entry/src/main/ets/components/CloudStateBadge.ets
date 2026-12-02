@@ -3,17 +3,17 @@ import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CloudSyncBadgeState, cloudSyncBadgeIconName } from '../model/CloudSyncBadgeState';
 
-@Component
+@ComponentV2
 export struct CloudStateBadge {
-  @Prop @Watch('onStateChanged') state: number = CloudSyncBadgeState.HIDDEN;
-  @Prop badgeSize: number = Theme.BADGE_SIZE_SMALL;
-  @Prop iconSize: number = Theme.BADGE_ICON_SMALL;
-  @Prop left: number = 0;
-  @Prop top: number = 0;
+  @Param state: number = CloudSyncBadgeState.HIDDEN;
+  @Param badgeSize: number = Theme.BADGE_SIZE_SMALL;
+  @Param iconSize: number = Theme.BADGE_ICON_SMALL;
+  @Param left: number = 0;
+  @Param top: number = 0;
 
-  @State private displayState: number = CloudSyncBadgeState.HIDDEN;
-  @State private badgeScale: number = 0;
-  @State private badgeOpacity: number = 0;
+  @Local private displayState: number = CloudSyncBadgeState.HIDDEN;
+  @Local private badgeScale: number = 0;
+  @Local private badgeOpacity: number = 0;
   private disappearing: boolean = false;
 
   aboutToAppear(): void {
@@ -24,7 +24,8 @@ export struct CloudStateBadge {
     }
   }
 
-  private onStateChanged(): void {
+  @Monitor('state')
+  private onStateChanged(mon?: IMonitor): void {
     if (this.state === CloudSyncBadgeState.HIDDEN) {
       if (this.displayState === CloudSyncBadgeState.HIDDEN) {
         return;

@@ -9,30 +9,30 @@ const FADE_SETTLE_DELAY_MS: number = 20;
 const LOAD_DEFER_MS: number = 90;
 
 /** 封面：有图显示图，无图显示渐变占位，绝不留空白。 */
-@Component
+@ComponentV2
 export struct CoverArt {
-  @Prop @Watch('onPathChanged') path: string = '';
-  @Prop @Watch('onVersionChanged') version: number = 0;
-  @Prop clearOnPathChange: boolean = false;
-  @Prop fadeOnPathChange: boolean = false;
+  @Param path: string = '';
+  @Param version: number = 0;
+  @Param clearOnPathChange: boolean = false;
+  @Param fadeOnPathChange: boolean = false;
   /** 列表场景关闭入场缩放动画，避免切标签/批量补封面时大量动画叠加。 */
-  @Prop revealAnimation: boolean = true;
+  @Param revealAnimation: boolean = true;
   /** 列表场景延迟加载封面，快速滑动时被回收的行不会占用解码队列。 */
-  @Prop deferLoad: boolean = false;
-  @Prop dimension: number = 200;
+  @Param deferLoad: boolean = false;
+  @Param dimension: number = 200;
   /** 解码目标尺寸（vp）；共享封面动画中用固定的大尺寸解码，避免放大后模糊。 */
-  @Prop decodeDimension: number = 0;
-  @Prop radius: number = Theme.R_COVER;
-  @Prop showBorder: boolean = true;
-  @Prop contentScale: number = 1;
-  @State private pixelMap: image.PixelMap | undefined = undefined;
-  @State private defaultArtwork: image.PixelMap | undefined = undefined;
-  @State private hasCover: boolean = false;
-  @State private coverScale: number = 1;
-  @State private nextPixelMap: image.PixelMap | undefined = undefined;
-  @State private nextHasCover: boolean = false;
-  @State private nextOpacity: number = 0;
-  @State private fading: boolean = false;
+  @Param decodeDimension: number = 0;
+  @Param radius: number = Theme.R_COVER;
+  @Param showBorder: boolean = true;
+  @Param contentScale: number = 1;
+  @Local private pixelMap: image.PixelMap | undefined = undefined;
+  @Local private defaultArtwork: image.PixelMap | undefined = undefined;
+  @Local private hasCover: boolean = false;
+  @Local private coverScale: number = 1;
+  @Local private nextPixelMap: image.PixelMap | undefined = undefined;
+  @Local private nextHasCover: boolean = false;
+  @Local private nextOpacity: number = 0;
+  @Local private fading: boolean = false;
   private coverLoader: CoverLoader = new CoverLoader();
   private fadeToken: number = 0;
   private currentPath: string = '';
@@ -70,7 +70,8 @@ export struct CoverArt {
     }
   }
 
-  onPathChanged(): void {
+  @Monitor('path')
+  onPathChanged(mon?: IMonitor): void {
     if (!this.fadeOnPathChange) {
       if (this.clearOnPathChange) {
         this.hasCover = false;
@@ -91,7 +92,8 @@ export struct CoverArt {
     this.crossfadeToPath();
   }
 
-  onVersionChanged(): void {
+  @Monitor('version')
+  onVersionChanged(mon?: IMonitor): void {
     if (this.fadeOnPathChange) {
       return;
     }

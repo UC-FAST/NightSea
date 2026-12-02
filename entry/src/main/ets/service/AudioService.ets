@@ -34,6 +34,8 @@ export interface AudioCallbacks {
   onOutputDeviceChanged: (deviceName: string, isRemote: boolean) => void;
   /** 播放采样得到歌曲响度增益后回调，由 ViewModel 持久化到歌曲。 */
   onLoudnessLearned: (songId: string, gainDb: number) => void;
+  /** 系统侧桌面歌词 enabled 状态变化，由 ViewModel 同步开关。 */
+  onDesktopLyricEnabledChanged: (enabled: boolean) => void;
 }
 
 
@@ -79,6 +81,19 @@ export class AudioService {
   private sessionReady: boolean = false;
   private sessionInitializing: boolean = false;
   private sessionToken: number = 0;
+  private desktopLyricEnabled: boolean = false;
+  private desktopLyricApplied: boolean = false;
+  private desktopLyricVisible: boolean = false;
+  private desktopLyricQueue: Promise<void> = Promise.resolve();
+  private desktopLyricController: avSession.AVSessionController | undefined = undefined;
+  private desktopLyricEnabledCallback: (enabled: boolean) => void =
+    (enabled: boolean): void => {
+      this.onDesktopLyricEnabledFromSystem(enabled);
+    };
+  private desktopLyricVisibilityCallback: (visible: boolean) => void =
+    (visible: boolean): void => {
+      this.onDesktopLyricVisibilityChanged(visible);
+    };
   private interruptedBySystem: boolean = false;
   private currentLoopMode: avSession.LoopMode = avSession.LoopMode.LOOP_MODE_LIST;
   private currentFavorite: boolean = false;
@@ -124,6 +139,9 @@ export class AudioService {
   }
 
   private async initSession(): Promise<void> {
+    this.unbindDesktopLyricController();
+    this.desktopLyricApplied = false;
+    this.desktopLyricVisible = false;
     const context: common.UIAbilityContext | undefined = this.context;
     if (context === undefined) {
       this.sessionInitializing = false;
@@ -199,6 +217,16 @@ export class AudioService {
       this.metadataWriter.updateMetadata();
       this.updateSessionState();
       this.installOutputDeviceWatcher(session);
+      void this.bindDesktopLyricController(session);
+      try {
+        session.onDesktopLyricVisibilityChanged(this.desktopLyricVisibilityCallback);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Audio', `desktop lyric visibility watch failed: ${err.code} ${err.message}`);
+      }
+      if (this.desktopLyricEnabled) {
+        this.scheduleDesktopLyricApply();
+      }
     } catch (err) {
       this.sessionReady = false;
       this.session = undefined;
@@ -211,6 +239,181 @@ export class AudioService {
   /** 当前设备是否支持 AVSession 投播能力。 */
   isCastSupported(): boolean {
     return this.cast.isCastSupported();
+  }
+
+  /** 当前设备是否支持系统桌面歌词；undefined 表示查询失败。 */
+  async isDesktopLyricSupported(): Promise<boolean | undefined> {
+    try {
+      return await avSession.isDesktopLyricSupported();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `desktop lyric support check failed: ${err.code} ${err.message}`);
+      return undefined;
+    }
+  }
+
+  /** 设置桌面歌词开关；会话未就绪时先记录，initSession 完成后应用。 */
+  setDesktopLyricEnabled(enabled: boolean): void {
+    if (this.desktopLyricEnabled === enabled) {
+      return;
+    }
+    this.desktopLyricEnabled = enabled;
+    this.scheduleDesktopLyricApply();
+  }
+
+  private scheduleDesktopLyricApply(): void {
+    this.desktopLyricQueue = this.desktopLyricQueue
+      .then(() => this.applyDesktopLyricEnabled())
+      .catch((err: BusinessError) => {
+        Logger.warn('Audio', `desktop lyric apply failed: ${err.code} ${err.message}`);
+      });
+  }
+
+  private async applyDesktopLyricEnabled(): Promise<void> {
+    const session: avSession.AVSession | undefined = this.session;
+    if (!this.sessionReady || session === undefined) {
+      return;
+    }
+    if (this.desktopLyricEnabled === this.desktopLyricApplied) {
+      this.syncDesktopLyricVisibility();
+      return;
+    }
+    if (this.desktopLyricEnabled) {
+      try {
+        await session.enableDesktopLyric(true);
+        if (this.session !== session || !this.sessionReady) {
+          return;
+        }
+        this.desktopLyricApplied = true;
+        if (!this.desktopLyricEnabled) {
+          this.scheduleDesktopLyricApply();
+          return;
+        }
+        this.syncDesktopLyricVisibility();
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Audio', `desktop lyric enable failed: ${err.code} ${err.message}`);
+      }
+      return;
+    }
+    const wasVisible: boolean = this.desktopLyricVisible;
+    this.desktopLyricApplied = false;
+    this.desktopLyricVisible = false;
+    if (wasVisible) {
+      try {
+        await session.setDesktopLyricVisible(false);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Audio', `desktop lyric hide failed: ${err.code} ${err.message}`);
+      }
+    }
+    try {
+      await session.enableDesktopLyric(false);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `desktop lyric disable failed: ${err.code} ${err.message}`);
+    }
+    this.desktopLyricApplied = false;
+    if (this.desktopLyricEnabled) {
+      this.scheduleDesktopLyricApply();
+    }
+  }
+
+  private syncDesktopLyricVisibility(): void {
+    if (!this.desktopLyricEnabled || !this.desktopLyricApplied || !this.sessionReady) {
+      return;
+    }
+    const session: avSession.AVSession | undefined = this.session;
+    if (session === undefined) {
+      return;
+    }
+    const visible: boolean = this.currentSong !== undefined &&
+      (this.state === 'playing' || this.state === 'paused');
+    if (visible === this.desktopLyricVisible) {
+      return;
+    }
+    this.desktopLyricVisible = visible;
+    session.setDesktopLyricVisible(visible).catch((err: BusinessError) => {
+      Logger.warn('Audio', `desktop lyric visible failed: ${err.code} ${err.message}`);
+    });
+  }
+
+  private async bindDesktopLyricController(session: avSession.AVSession): Promise<void> {
+    try {
+      const controller: avSession.AVSessionController = await session.getController();
+      if (this.session !== session || !this.sessionReady) {
+        await controller.destroy();
+        return;
+      }
+      this.unbindDesktopLyricController();
+      this.desktopLyricController = controller;
+      controller.onDesktopLyricEnabled(this.desktopLyricEnabledCallback);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `desktop lyric controller bind failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  private unbindDesktopLyricController(): void {
+    const controller: avSession.AVSessionController | undefined = this.desktopLyricController;
+    this.desktopLyricController = undefined;
+    if (controller === undefined) {
+      return;
+    }
+    try {
+      controller.offDesktopLyricEnabled(this.desktopLyricEnabledCallback);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `desktop lyric controller off failed: ${err.code} ${err.message}`);
+    }
+    controller.destroy().catch((err: BusinessError) => {
+      Logger.warn('Audio', `desktop lyric controller destroy failed: ${err.code} ${err.message}`);
+    });
+  }
+
+  private onDesktopLyricEnabledFromSystem(enabled: boolean): void {
+    if (this.desktopLyricEnabled === enabled && this.desktopLyricApplied === enabled) {
+      return;
+    }
+    this.desktopLyricEnabled = enabled;
+    this.desktopLyricApplied = enabled;
+    if (!enabled) {
+      const wasVisible: boolean = this.desktopLyricVisible;
+      this.desktopLyricVisible = false;
+      const session: avSession.AVSession | undefined = this.session;
+      if (wasVisible && session !== undefined) {
+        session.setDesktopLyricVisible(false).catch((err: BusinessError) => {
+          Logger.warn('Audio', `desktop lyric hide failed: ${err.code} ${err.message}`);
+        });
+      }
+    } else {
+      this.syncDesktopLyricVisibility();
+    }
+    if (this.callbacks !== undefined) {
+      this.callbacks.onDesktopLyricEnabledChanged(enabled);
+    }
+  }
+
+  private onDesktopLyricVisibilityChanged(visible: boolean): void {
+    if (visible === this.desktopLyricVisible) {
+      return;
+    }
+    if (!visible && this.desktopLyricEnabled && this.desktopLyricApplied &&
+      this.desktopLyricVisible && this.currentSong !== undefined &&
+      (this.state === 'playing' || this.state === 'paused')) {
+      this.desktopLyricEnabled = false;
+      this.desktopLyricApplied = false;
+      this.desktopLyricVisible = false;
+      const session: avSession.AVSession | undefined = this.session;
+      if (session !== undefined) {
+        session.enableDesktopLyric(false).catch((err: BusinessError) => {
+          Logger.warn('Audio', `desktop lyric disable after close failed: ${err.code} ${err.message}`);
+        });
+      }
+      if (this.callbacks !== undefined) {
+        this.callbacks.onDesktopLyricEnabledChanged(false);
+      }
+    }
   }
 
   /** 拉起系统投播选择器；由系统负责设备发现与音频输出切换。 */
@@ -603,6 +806,7 @@ export class AudioService {
     };
     session.setAVPlaybackState(playbackState)
       .catch((err: BusinessError) => Logger.warn('Audio', `state failed: ${err.message}`));
+    this.syncDesktopLyricVisibility();
   }
 
   private syncFormCard(force: boolean): void {
@@ -708,6 +912,18 @@ export class AudioService {
   async release(): Promise<void> {
     this.token++;
     this.sessionToken++;
+    this.unbindDesktopLyricController();
+    const lyricSession: avSession.AVSession | undefined = this.session;
+    if (lyricSession !== undefined) {
+      try {
+        lyricSession.offDesktopLyricVisibilityChanged(this.desktopLyricVisibilityCallback);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Audio', `desktop lyric visibility unwatch failed: ${err.code} ${err.message}`);
+      }
+    }
+    this.desktopLyricApplied = false;
+    this.desktopLyricVisible = false;
     this.metadataWriter.destroy();
     this.sessionReady = false;
     this.interruptedBySystem = false;

@@ -81,7 +81,6 @@ const CLOUD_STATE_RESTORE_DELAY_MS: number = 1500;
  *
  * 当前同步 playlists 表的歌单列表元数据；库为 nightsea.db，懒初始化。
  */
-@Observed
 export class CloudSyncService {
   private static readonly instance: CloudSyncService = new CloudSyncService();
 

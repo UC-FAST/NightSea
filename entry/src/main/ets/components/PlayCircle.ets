@@ -8,15 +8,15 @@ const GLYPH_MIN_SIZE: number = 12;
 /**
  * 统一播放按钮：主色实心圆底 + 白色播放/暂停三角，仅通过 diameter 改变尺寸。
  */
-@Component
+@ComponentV2
 export struct PlayCircle {
-  @Prop diameter: number = 44;
+  @Param diameter: number = 44;
   /** 触控热区，默认与视觉尺寸一致；大于 diameter 时只扩大热区。 */
-  @Prop hitSize: number = 0;
-  @Prop playing: boolean = false;
+  @Param hitSize: number = 0;
+  @Param playing: boolean = false;
   /** 无障碍朗读文本；为空时沿用播放/暂停文案。 */
-  @Prop accessibilityLabel: string = '';
-  onTap: () => void = () => {
+  @Param accessibilityLabel: string = '';
+  @Event onTap: () => void = () => {
   };
 
   private hit(): number {

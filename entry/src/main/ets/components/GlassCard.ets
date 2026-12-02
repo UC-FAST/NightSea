@@ -16,13 +16,17 @@ const GLASS_SHADOW_OFFSET_Y: number = 10;
  * 否则会重复采样。系统材质不可用时退回自绘方案：
  * 一层渐变 + 1vp 描边 + 一层外阴影 + 背板模糊，24vp 模糊让底下的蓝色光晕透上来。
  */
-@Component
+@ComponentV2
 export struct GlassCard {
   @BuilderParam content: () => void;
-  @Prop radius: number = Theme.R_CARD;
+  @Param radius: number = Theme.R_CARD;
 
   private hasMaterial(): boolean {
     return Immersive.isAvailable();
+  }
+
+  private lightMode(): boolean {
+    return !Theme.isDark;
   }
 
   build() {
@@ -33,20 +37,21 @@ export struct GlassCard {
     .borderRadius(this.radius)
     .clip(true)
     .systemMaterial(Immersive.card())
-    .backgroundColor(this.hasMaterial() ? Theme.CARD_BG : Color.Transparent)
-    .linearGradient(this.hasMaterial()
+    .backgroundColor(this.hasMaterial() || this.lightMode() ? Theme.CARD_BG : Color.Transparent)
+    .linearGradient(this.hasMaterial() || this.lightMode()
       ? { angle: GLASS_GRADIENT_ANGLE, colors: [[Color.Transparent, 0.0], [Color.Transparent, 1.0]] }
       : { angle: GLASS_GRADIENT_ANGLE, colors: [[Theme.GLASS_L2, 0.0], [Theme.GLASS_L1, 1.0]] })
     .border({
       width: this.hasMaterial() ? GLASS_BORDER_WIDTH_MATERIAL : GLASS_BORDER_WIDTH,
-      color: Theme.STROKE
+      color: Theme.STROKE,
+      radius: this.radius
     })
     .shadow({
-      radius: this.hasMaterial() ? 0 : GLASS_SHADOW_RADIUS,
+      radius: this.hasMaterial() ? 0 : (this.lightMode() ? 14 : GLASS_SHADOW_RADIUS),
       color: Theme.SHADOW_CARD,
       offsetX: 0,
-      offsetY: GLASS_SHADOW_OFFSET_Y
+      offsetY: this.lightMode() ? 4 : GLASS_SHADOW_OFFSET_Y
     })
-    .backdropBlur(this.hasMaterial() ? 0 : VisualLevel.glassBlur())
+    .backdropBlur(this.hasMaterial() || this.lightMode() ? 0 : VisualLevel.glassBlur())
   }
 }

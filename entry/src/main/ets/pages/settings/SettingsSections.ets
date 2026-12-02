@@ -332,6 +332,27 @@ export struct PlaybackSection {
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
 
+        if (this.vm.desktopLyricSupported) {
+          Row() {
+            SettingGlyph({ name: 'lyrics' })
+            Text($r('app.string.desktop_lyrics'))
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontColor(Theme.TEXT_1)
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+            Toggle({ type: ToggleType.Switch, isOn: this.vm.desktopLyricEnabled })
+              .selectedColor(Theme.ACCENT)
+              .onChange((isOn: boolean) => {
+                this.vm.setDesktopLyricEnabled(isOn);
+              })
+          }
+          .width('100%')
+          .height(Theme.ROW_SINGLE)
+          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        }
+
         Row() {
           SettingGlyph({ name: 'block' })
           Text($r('app.string.blocked_songs'))
@@ -351,6 +372,41 @@ export struct PlaybackSection {
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
         .onClick(() => {
           this.onOpenBlocked();
+        })
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+  }
+}
+
+/** 通知设置：跳转系统应用通知管理。 */
+@ComponentV2
+export struct NotificationSection {
+  @Event onOpen: () => void = () => {
+  };
+
+  build() {
+    Column() {
+      SettingsSectionTitle({ title: $r('app.string.notification_section') })
+
+      GlassCard() {
+        Row() {
+          SettingGlyph({ symbol: $r('sys.symbol.bell') })
+          Text($r('app.string.notification_management'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+          Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .onClick(() => {
+          this.onOpen();
         })
       }
     }

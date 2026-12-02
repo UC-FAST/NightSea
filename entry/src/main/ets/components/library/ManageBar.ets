@@ -8,16 +8,16 @@ import {
   PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
 } from '../../common/library/LibraryConstants';
 
-@Component
+@ComponentV2
 export struct ManageBar {
-  @Prop selectedCount: number = 0;
-  @Prop managePlaylists: boolean = false;
-  @Prop removeFromPlaylist: boolean = false;
-  onFavorite: () => void = () => {};
-  onAddToPlaylist: () => void = () => {};
-  onRemoveFromPlaylist: () => void = () => {};
-  onBlock: () => void = () => {};
-  onDelete: () => void = () => {};
+  @Param selectedCount: number = 0;
+  @Param managePlaylists: boolean = false;
+  @Param removeFromPlaylist: boolean = false;
+  @Event onFavorite: () => void = () => {};
+  @Event onAddToPlaylist: () => void = () => {};
+  @Event onRemoveFromPlaylist: () => void = () => {};
+  @Event onBlock: () => void = () => {};
+  @Event onDelete: () => void = () => {};
 
   build() {
     Column() {

@@ -15,35 +15,35 @@ const TITLE_GAP: number = 8;
 const SUBTITLE_GAP: number = 2;
 const FAVORITE_ACTION_GAP: number = 4;
 
-@Component
+@ComponentV2
 export struct SongCard {
-  @Prop title: string = '';
-  @Prop artist: string = '';
-  @Prop album: string = '';
-  @Prop coverPath: string = '';
-  @Prop coverVersion: number = 0;
-  @Prop coverSize: number = 160;
-  @Prop isCurrent: boolean = false;
-  @Prop playing: boolean = false;
-  @Prop highlighted: boolean = false;
-  @Prop selectable: boolean = false;
-  @Prop selected: boolean = false;
-  @Prop isFavorite: boolean = false;
-  @Prop showActions: boolean = false;
-  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
-  @Prop downloading: boolean = false;
+  @Param title: string = '';
+  @Param artist: string = '';
+  @Param album: string = '';
+  @Param coverPath: string = '';
+  @Param coverVersion: number = 0;
+  @Param coverSize: number = 160;
+  @Param isCurrent: boolean = false;
+  @Param playing: boolean = false;
+  @Param highlighted: boolean = false;
+  @Param selectable: boolean = false;
+  @Param selected: boolean = false;
+  @Param isFavorite: boolean = false;
+  @Param showActions: boolean = false;
+  @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
+  @Param downloading: boolean = false;
 
-  onTap: () => void = () => {
+  @Event onTap: () => void = () => {
   };
-  onLongPress: () => void = () => {
+  @Event onLongPress: () => void = () => {
   };
-  onFavorite: () => void = () => {
+  @Event onFavorite: () => void = () => {
   };
-  onMore: () => void = () => {
+  @Event onMore: () => void = () => {
   };
 
-  @State private pressed: boolean = false;
-  @State private longPressed: boolean = false;
+  @Local private pressed: boolean = false;
+  @Local private longPressed: boolean = false;
 
   private highlightCurrent(): boolean {
     return this.isCurrent && !this.selectable;
@@ -124,7 +124,7 @@ export struct SongCard {
             LoadingProgress()
               .width(32)
               .height(32)
-              .color(Theme.ON_ACCENT)
+              .color(Theme.TEXT_1)
           }
           .width(this.coverSize)
           .height(this.coverSize)

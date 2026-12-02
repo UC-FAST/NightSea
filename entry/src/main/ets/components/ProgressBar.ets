@@ -16,22 +16,22 @@ const HIT_EXPAND_Y: number = 8;
  * 可见轨道由上层自绘，因此能以纵向中心为基准增粗，并让已播放段前端为圆头。
  * 拖动期间只更新本地值，松手时才 seek，避免高频 seek 造成卡顿。
  */
-@Component
+@ComponentV2
 export struct ProgressBar {
-  @Prop positionMs: number = 0;
-  @Prop durationMs: number = 0;
-  onSeekStart: () => void = () => {
+  @Param positionMs: number = 0;
+  @Param durationMs: number = 0;
+  @Event onSeekStart: () => void = () => {
   };
-  onSeek: (timeMs: number) => void = () => {
+  @Event onSeek: (timeMs: number) => void = () => {
   };
-  onSeekPreview: (timeMs: number) => void = () => {
+  @Event onSeekPreview: (timeMs: number) => void = () => {
   };
   /** 强调态（按住或拖动中），用于同步下方时间文字的高亮与字号。 */
-  onActiveChange: (active: boolean) => void = () => {
+  @Event onActiveChange: (active: boolean) => void = () => {
   };
-  @State private dragging: boolean = false;
-  @State private dragValue: number = 0;
-  @State private active: boolean = false;
+  @Local private dragging: boolean = false;
+  @Local private dragValue: number = 0;
+  @Local private active: boolean = false;
 
   private setActive(next: boolean): void {
     if (this.active === next) {

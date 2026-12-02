@@ -10,23 +10,23 @@ const DOT_GAP: number = 5;
  * 播放页 / 歌词页共用顶部栏：居中双点页面指示 + 左侧收起按钮。
  * 指示点使用官方 IndicatorComponent，与 Swiper 共享控制器自动同步。
  */
-@Component
+@ComponentV2
 export struct PlayerTopBar {
   /** true 表示当前展示歌词页（第二个点激活）。 */
-  @Prop lyricsActive: boolean = false;
-  @Prop backLabel: string = I18n.t('collapse');
+  @Param lyricsActive: boolean = false;
+  @Param backLabel: string = I18n.t('collapse');
   /** 横屏单页分栏没有翻页，隐藏双点指示器。 */
-  @Prop showDots: boolean = true;
+  @Param showDots: boolean = true;
   /** 与 Swiper 共享的外部导航点控制器，普通成员按引用传入，不能加 @Prop。 */
-  dotsController: IndicatorComponentController = new IndicatorComponentController();
+  @Param dotsController: IndicatorComponentController = new IndicatorComponentController();
   /** 投播入口：能力可用时显示，投播中高亮。 */
-  @Prop castVisible: boolean = false;
-  @Prop castActive: boolean = false;
+  @Param castVisible: boolean = false;
+  @Param castActive: boolean = false;
 
-  onBack: () => void = () => {
+  @Event onBack: () => void = () => {
   };
 
-  onCast: () => void = () => {
+  @Event onCast: () => void = () => {
   };
 
   build() {
@@ -51,7 +51,8 @@ export struct PlayerTopBar {
           iconName: 'chevron-down',
           hitSize: Theme.HIT_SIZE,
             visualSize: Theme.CONTROL_VISUAL_SIZE,
-          bg: Theme.WHITE_045,
+          bg: Theme.CONTROL_BG,
+          edgeColor: Theme.CONTROL_BORDER,
           iconSize: Theme.HEADER_ICON_PRIMARY,
           color: Theme.TEXT_1,
           useMaterial: true,
@@ -66,7 +67,8 @@ export struct PlayerTopBar {
             iconName: 'cast',
             hitSize: Theme.HIT_SIZE,
           visualSize: Theme.CONTROL_VISUAL_SIZE,
-            bg: this.castActive ? Theme.ACCENT_LT_GLOW : Theme.WHITE_045,
+            bg: this.castActive ? Theme.ACCENT_LT_GLOW : Theme.CONTROL_BG,
+            edgeColor: Theme.CONTROL_BORDER,
             iconSize: 22,
             color: this.castActive ? Theme.ACCENT : Theme.TEXT_1,
             useMaterial: true,

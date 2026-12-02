@@ -1,5 +1,5 @@
 import { COMPACT_SHEET_MIN_HEIGHT, COMPACT_SHEET_TOP_RESERVE } from '../../common/library/LibraryConstants';
-import { SheetKind } from '../../common/library/LibraryTypes';
+import { LyricsSubmenu, SheetKind } from '../../common/library/LibraryTypes';
 import { Theme } from '../../common/Theme';
 import { SheetSession } from './sheets/SheetSession';
 
@@ -86,6 +86,7 @@ export class IndexSheetPresenter {
     this.host.setPickerRenamingId('');
     sheet.lyricsMenu = false;
     sheet.lyricsMenuStandalone = false;
+    sheet.lyricsSubmenu = LyricsSubmenu.NONE;
     sheet.lyricsSourceLoading = '';
     sheet.parent = SheetKind.NONE;
     this.host.setPickerCreateParent(SheetKind.NONE);
@@ -105,6 +106,10 @@ export class IndexSheetPresenter {
     // 返回手势：歌词二级菜单回到歌曲操作面板；歌单选择/歌曲信息回到上一级菜单。
     if (action.reason === DismissReason.PRESS_BACK) {
       if (sheet.active === SheetKind.SONG_ACTIONS && sheet.lyricsMenu) {
+        if (sheet.lyricsSubmenu !== LyricsSubmenu.NONE) {
+          sheet.lyricsSubmenu = LyricsSubmenu.NONE;
+          return;
+        }
         if (sheet.lyricsMenuStandalone) {
           action.dismiss();
           return;

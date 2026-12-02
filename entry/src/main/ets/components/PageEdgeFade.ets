@@ -10,11 +10,11 @@ export const EDGE_FADE_INFO_TAIL: number = 24;
  * 仅负责视觉遮罩，命中测试穿透，放在歌词/背景之上、标题/封面/控件之下。
  * 调用方通常传入相同的顶部/底部高度；默认值仅作为无参兜底。
  */
-@Component
+@ComponentV2
 export struct PageEdgeFade {
-  @Prop topHeight: number = EDGE_FADE_TOP_BASE;
-  @Prop bottomHeight: number = EDGE_FADE_TOP_BASE;
-  @Prop color: string = Theme.BG_BASE;
+  @Param topHeight: number = EDGE_FADE_TOP_BASE;
+  @Param bottomHeight: number = EDGE_FADE_TOP_BASE;
+  @Param color: string = Theme.BG_BASE;
 
   build() {
     Column() {

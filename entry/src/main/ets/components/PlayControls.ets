@@ -36,7 +36,8 @@ export struct PlayControls {
       TapButton({
         iconName: playModeIcon(this.vm.playMode),
         hitSize: this.compact ? COMPACT_MODE_HIT_SIZE : MODE_HIT_SIZE,
-        bg: Theme.WHITE_05,
+        bg: Theme.CONTROL_BG,
+        edgeColor: Theme.CONTROL_BORDER,
         iconSize: this.compact ? COMPACT_MODE_ICON_SIZE : MODE_ICON_SIZE,
         color: Theme.TEXT_2,
         accessibilityLabel: I18n.t('cycle_play_mode'),
@@ -74,7 +75,8 @@ export struct PlayControls {
       TapButton({
         iconName: 'play-queue',
         hitSize: this.compact ? COMPACT_MODE_HIT_SIZE : MODE_HIT_SIZE,
-        bg: Theme.WHITE_05,
+        bg: Theme.CONTROL_BG,
+        edgeColor: Theme.CONTROL_BORDER,
         iconSize: this.compact ? COMPACT_MODE_ICON_SIZE : MODE_ICON_SIZE,
         color: Theme.TEXT_2,
         accessibilityLabel: I18n.t('play_queue_title'),

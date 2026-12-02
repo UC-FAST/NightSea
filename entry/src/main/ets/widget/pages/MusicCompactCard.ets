@@ -11,16 +11,14 @@ const CARD_CIRCLE_SIZE: number = 36;
 const CARD_PLAY_ICON_SIZE: number = 16;
 const CARD_NEXT_ICON_SIZE: number = 18;
 
-let compactCardStorage: LocalStorage = new LocalStorage();
-
-@Entry(compactCardStorage)
-@Component
+@Entry
+@ComponentV2
 struct MusicCompactCard {
-  @LocalStorageProp('isPlaying') isPlaying: boolean = false;
-  @LocalStorageProp('hasCover') hasCover: boolean = false;
-  @LocalStorageProp('hasBackdrop') hasBackdrop: boolean = false;
-  @LocalStorageProp('coverKey') coverKey: string = '';
-  @LocalStorageProp('backdropKey') backdropKey: string = '';
+  @Local isPlaying: boolean = false;
+  @Local hasCover: boolean = false;
+  @Local hasBackdrop: boolean = false;
+  @Local coverKey: string = '';
+  @Local backdropKey: string = '';
 
   private openApp(): void {
     postCardAction(this, {

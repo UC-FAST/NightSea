@@ -70,6 +70,10 @@ export struct Background {
 
   /** songChanged 为 true 时按切歌处理；否则仅在当前歌曲封面路径变化时重载。 */
   private async loadCover(songChanged: boolean): Promise<void> {
+    // 浅色模式使用纯色背景，不需要解码/模糊封面。
+    if (!Theme.isDark) {
+      return;
+    }
     const song: Song | undefined = this.findSong();
     const token: number = this.coverLoader.begin();
     if (song === undefined) {
@@ -176,73 +180,106 @@ export struct Background {
 
   build() {
     Stack() {
-      Stack() {
-        if (this.hasCover && this.pixelMap !== undefined) {
-          Image(this.pixelMap)
-            .width('100%')
-            .height('100%')
-            .objectFit(ImageFit.Cover)
-            .blur(VisualLevel.backgroundBlur())
-            .scale({ x: COVER_BLUR_SCALE, y: COVER_BLUR_SCALE })
-            .opacity(this.currentOpacity)
+      if (Theme.isDark) {
+        Stack() {
+          if (this.hasCover && this.pixelMap !== undefined) {
+            Image(this.pixelMap)
+              .width('100%')
+              .height('100%')
+              .objectFit(ImageFit.Cover)
+              .blur(VisualLevel.backgroundBlur())
+              .scale({ x: COVER_BLUR_SCALE, y: COVER_BLUR_SCALE })
+              .opacity(this.currentOpacity)
+          }
         }
+        .width('100%')
+        .height('100%')
+        // 先淡出旧图，再换图淡入；整体透明度仍只作用一次。
+        .opacity(this.coverOpacity)
+
+        // 封面竖向遮罩：只做轻微压暗，让模糊封面一直延伸到屏幕底部，避免底部出现纯黑色块
+        Column()
+          .width('100%')
+          .height('100%')
+          .linearGradient({
+            angle: GRADIENT_ANGLE_VERTICAL,
+            colors: [
+              [Theme.TRANSPARENT, 0.0],
+              [Theme.TRANSPARENT, COVER_FADE_START],
+              [Theme.BG_VEIL_2, COVER_FADE_END],
+              [Theme.BG_VEIL_2, 1.0]
+            ]
+          })
+
+        // 顶部柔光，让毛玻璃有轻微的高光层次
+        Column()
+          .width('100%')
+          .height(HIGHLIGHT_HEIGHT)
+          .linearGradient({
+            angle: GRADIENT_ANGLE_VERTICAL,
+            colors: [[Theme.BG_HIGHLIGHT, 0.0], [Theme.TRANSPARENT, 1.0]]
+          })
+          .position({ x: 0, y: 0 })
+
+        // 顶部压暗，保证标题与按钮在亮色封面上依然清晰
+        Column()
+          .width('100%')
+          .height(TOP_SHADE_HEIGHT)
+          .linearGradient({
+            angle: GRADIENT_ANGLE_VERTICAL,
+            colors: [
+              [Theme.BG_TOP_STRONG, 0.0],
+              [Theme.BG_TOP_SOFT, TOP_SHADE_MID_STOP],
+              [Theme.TRANSPARENT, 1.0]
+            ]
+          })
+          .position({ x: 0, y: 0 })
+
+        // 中性暗遮罩：底部保留封面色，只压暗不再沉成纯黑
+        Column()
+          .width('100%')
+          .height('100%')
+          .linearGradient({
+            angle: GRADIENT_ANGLE_VERTICAL,
+            colors: [
+              [Theme.BG_VEIL_1, 0.0],
+              [Theme.BG_VEIL_2, VEIL_MID_STOP],
+              [Theme.BG_VEIL_3, VEIL_DEEP_STOP],
+              [Theme.MASK_52, 1.0]
+            ]
+          })
+      } else {
+        // 浅色：干净的浅灰白底，不铺封面模糊图。
+        Column()
+          .width('100%')
+          .height('100%')
+          .linearGradient({
+            angle: GRADIENT_ANGLE_VERTICAL,
+            colors: [
+              [Theme.BG_ELEV, 0.0],
+              [Theme.BG_BASE, 0.55],
+              [Theme.BG_BASE, 1.0]
+            ]
+          })
+
+        // 左上淡绿光晕
+        Column()
+          .width('100%')
+          .height('100%')
+          .linearGradient({
+            angle: 135,
+            colors: [[Theme.BG_GLOW, 0.0], [Theme.TRANSPARENT, 0.42]]
+          })
+
+        // 右下淡绿光晕
+        Column()
+          .width('100%')
+          .height('100%')
+          .linearGradient({
+            angle: 315,
+            colors: [[Theme.TRANSPARENT, 0.58], [Theme.BG_GLOW, 1.0]]
+          })
       }
-      .width('100%')
-      .height('100%')
-      // 先淡出旧图，再换图淡入；整体透明度仍只作用一次。
-      .opacity(this.coverOpacity)
-
-      // 封面竖向遮罩：只做轻微压暗，让模糊封面一直延伸到屏幕底部，避免底部出现纯黑色块
-      Column()
-        .width('100%')
-        .height('100%')
-        .linearGradient({
-          angle: GRADIENT_ANGLE_VERTICAL,
-          colors: [
-            [Theme.TRANSPARENT, 0.0],
-            [Theme.TRANSPARENT, COVER_FADE_START],
-            [Theme.BG_VEIL_2, COVER_FADE_END],
-            [Theme.BG_VEIL_2, 1.0]
-          ]
-        })
-
-      // 顶部柔光，让毛玻璃有轻微的高光层次
-      Column()
-        .width('100%')
-        .height(HIGHLIGHT_HEIGHT)
-        .linearGradient({
-          angle: GRADIENT_ANGLE_VERTICAL,
-          colors: [[Theme.BG_HIGHLIGHT, 0.0], [Theme.TRANSPARENT, 1.0]]
-        })
-        .position({ x: 0, y: 0 })
-
-      // 顶部压暗，保证标题与按钮在亮色封面上依然清晰
-      Column()
-        .width('100%')
-        .height(TOP_SHADE_HEIGHT)
-        .linearGradient({
-          angle: GRADIENT_ANGLE_VERTICAL,
-          colors: [
-            [Theme.BG_TOP_STRONG, 0.0],
-            [Theme.BG_TOP_SOFT, TOP_SHADE_MID_STOP],
-            [Theme.TRANSPARENT, 1.0]
-          ]
-        })
-        .position({ x: 0, y: 0 })
-
-      // 中性暗遮罩：底部保留封面色，只压暗不再沉成纯黑
-      Column()
-        .width('100%')
-        .height('100%')
-        .linearGradient({
-          angle: GRADIENT_ANGLE_VERTICAL,
-          colors: [
-            [Theme.BG_VEIL_1, 0.0],
-            [Theme.BG_VEIL_2, VEIL_MID_STOP],
-            [Theme.BG_VEIL_3, VEIL_DEEP_STOP],
-            [Theme.MASK_52, 1.0]
-          ]
-        })
     }
     .width('100%')
     .height('100%')

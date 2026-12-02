@@ -20,20 +20,18 @@ const CARD_PLAY_ICON_SIZE: number = 18;
 const CARD_PLAY_SIZE: number = 40;
 const CARD_CONTROL_HEIGHT: number = 44;
 
-let controlCardStorage: LocalStorage = new LocalStorage();
-
-@Entry(controlCardStorage)
-@Component
+@Entry
+@ComponentV2
 struct MusicControlCard {
-  @LocalStorageProp('title') title: string = '';
-  @LocalStorageProp('artist') artist: string = '';
-  @LocalStorageProp('isPlaying') isPlaying: boolean = false;
-  @LocalStorageProp('isFavorite') isFavorite: boolean = false;
-  @LocalStorageProp('hasCover') hasCover: boolean = false;
-  @LocalStorageProp('hasBackdrop') hasBackdrop: boolean = false;
-  @LocalStorageProp('hasSong') hasSong: boolean = false;
-  @LocalStorageProp('coverKey') coverKey: string = '';
-  @LocalStorageProp('backdropKey') backdropKey: string = '';
+  @Local title: string = '';
+  @Local artist: string = '';
+  @Local isPlaying: boolean = false;
+  @Local isFavorite: boolean = false;
+  @Local hasCover: boolean = false;
+  @Local hasBackdrop: boolean = false;
+  @Local hasSong: boolean = false;
+  @Local coverKey: string = '';
+  @Local backdropKey: string = '';
 
   private displayTitle(): ResourceStr {
     if (!this.hasSong) {

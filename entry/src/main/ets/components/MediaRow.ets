@@ -4,19 +4,19 @@ const TEXT_STACK_GAP: number = 4;
 const TITLE_ROW_GAP: number = 6;
 
 /** 歌曲行/歌单行共用的列表行骨架：统一行高、标题层级、按压反馈和长按行为。 */
-@Component
+@ComponentV2
 export struct MediaRow {
-  @Prop title: string = '';
-  @Prop subtitle: string = '';
-  @Prop highlight: boolean = false;
+  @Param title: string = '';
+  @Param subtitle: string = '';
+  @Param highlight: boolean = false;
   /** 标题最大行数：歌曲行默认 2 行，集合行传 1 保持单行省略。 */
-  @Prop maxTitleLines: number = 2;
+  @Param maxTitleLines: number = 2;
   /** 无障碍自定义操作，由调用方注入；默认不添加。 */
-  customActions: AccessibilityCustomAction[] = [];
+  @Param customActions: AccessibilityCustomAction[] = [];
 
-  onTap: () => void = () => {
+  @Event onTap: () => void = () => {
   };
-  onLongPress: () => void = () => {
+  @Event onLongPress: () => void = () => {
   };
 
   @BuilderParam leading: () => void = this.Empty;
@@ -24,10 +24,10 @@ export struct MediaRow {
   @BuilderParam subtitleLeading: () => void = this.Empty;
   @BuilderParam trailing: () => void = this.Empty;
 
-  @State private pressed: boolean = false;
-  @State private longPressed: boolean = false;
+  @Local private pressed: boolean = false;
+  @Local private longPressed: boolean = false;
   /** 与标题/副标题文字列同步的实际高度，用于右侧操作区等高。 */
-  @State private trailingHeight: number = Theme.HIT_SIZE;
+  @Local private trailingHeight: number = Theme.HIT_SIZE;
 
   @Builder
   Empty() {

@@ -53,6 +53,14 @@
                        "value":  "一行显示封面和播放控制"
                    },
                    {
+                       "name":  "widget_controls_display_name",
+                       "value":  "播放控制"
+                   },
+                   {
+                       "name":  "widget_controls_desc",
+                       "value":  "上一首、播放/暂停、下一首"
+                   },
+                   {
                        "name":  "EntryFormAbility_label",
                        "value":  "正在播放卡片"
                    },
@@ -288,8 +296,20 @@
                        "value":  "暂不"
                    },
                    {
-                       "name":  "notification_permission_enable",
-                       "value":  "去开启"
+                        "name":  "notification_permission_enable",
+                        "value":  "去开启"
+                   },
+                   {
+                        "name":  "notification_section",
+                        "value":  "通知"
+                   },
+                   {
+                        "name":  "notification_management",
+                        "value":  "通知管理"
+                   },
+                   {
+                        "name":  "notification_management_failed",
+                        "value":  "无法打开通知设置"
                    },
                    {
                        "name":  "sync_notification_title",
@@ -447,6 +467,42 @@
                    {
                        "name":  "lyrics_menu",
                        "value":  "歌词"
+                   },
+                   {
+                       "name":  "lyrics_change",
+                       "value":  "更换歌词"
+                   },
+                   {
+                       "name":  "lyrics_offset",
+                       "value":  "歌词偏移"
+                   },
+                   {
+                       "name":  "lyrics_offset_current",
+                       "value":  "当前偏移"
+                   },
+                   {
+                       "name":  "lyrics_offset_unavailable",
+                       "value":  "当前歌词没有时间轴，无法调整偏移"
+                   },
+                   {
+                       "name":  "lyrics_offset_write_failed",
+                       "value":  "歌词偏移保存失败"
+                   },
+                   {
+                       "name":  "lyrics_offset_earlier",
+                       "value":  "提前 0.5 秒"
+                   },
+                   {
+                       "name":  "lyrics_offset_later",
+                       "value":  "延后 0.5 秒"
+                   },
+                   {
+                       "name":  "lyrics_offset_reset",
+                       "value":  "重置"
+                   },
+                   {
+                       "name":  "lyrics_offset_slider",
+                       "value":  "歌词偏移调节"
                    },
                    {
                        "name":  "lyrics_applied_online",
@@ -1206,13 +1262,17 @@
                        "name":  "playback_error",
                        "value":  "播放出错，请重试"
                    },
+                     {
+                         "name":  "playback_section",
+                         "value":  "播放"
+                     },
+                     {
+                         "name":  "volume_balance",
+                         "value":  "音量自动增益控制"
+                     },
                     {
-                        "name":  "playback_section",
-                        "value":  "播放"
-                    },
-                    {
-                        "name":  "volume_balance",
-                        "value":  "音量自动增益控制"
+                        "name":  "desktop_lyrics",
+                        "value":  "桌面歌词"
                     },
                     {
                         "name":  "interaction_section",

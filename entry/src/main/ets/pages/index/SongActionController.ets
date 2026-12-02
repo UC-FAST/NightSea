@@ -21,6 +21,7 @@ export interface SongActionHost {
   saveSongAs: (song: Song) => void;
   pickLocalLyrics: (songId: string) => void;
   searchLyricsFromSource: (songId: string, source: string) => Promise<boolean>;
+  setLyricsOffset: (songId: string, offsetMs: number) => boolean;
   clearLyrics: (songId: string) => void;
   deleteSong: (songId: string) => void;
   toast: (message: string, duration: number) => void;
@@ -57,6 +58,7 @@ export class SongActionController {
     pickLocalLyrics: (songId: string): void => {
     },
     searchLyricsFromSource: (songId: string, source: string): Promise<boolean> => Promise.resolve(false),
+    setLyricsOffset: (songId: string, offsetMs: number): boolean => false,
     clearLyrics: (songId: string): void => {
     },
     deleteSong: (songId: string): void => {
@@ -182,6 +184,15 @@ export class SongActionController {
       return;
     }
     this.host.setLyricsSourceLoading('');
+  }
+
+  /** 调整当前操作歌曲的歌词文件偏移；不关闭菜单，便于连续微调。 */
+  setLyricsOffset(offsetMs: number): boolean {
+    const song: Song | undefined = this.host.getSong();
+    if (song === undefined) {
+      return false;
+    }
+    return this.host.setLyricsOffset(song.id, offsetMs);
   }
 
   clearLyrics(): void {

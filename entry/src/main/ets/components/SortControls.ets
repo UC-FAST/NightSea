@@ -4,10 +4,10 @@ import { Icon } from '../common/Icons';
 import { ACTION_ROW_SIDE_PADDING, CHIP_HEIGHT, CHIP_WIDTH } from '../common/library/LibraryConstants';
 import { SHEET_SORT_ROW_HEIGHT } from '../common/LayoutConstants';
 
-@Component
+@ComponentV2
 export struct SortDirectionToggle {
-  @Prop ascending: boolean = true;
-  onToggle: () => void = () => {
+  @Param ascending: boolean = true;
+  @Event onToggle: () => void = () => {
   };
 
   build() {
@@ -31,11 +31,11 @@ export struct SortDirectionToggle {
   }
 }
 
-@Component
+@ComponentV2
 export struct SortOptionRow {
-  @Prop label: string = '';
-  @Prop selected: boolean = false;
-  onTap: () => void = () => {
+  @Param label: string = '';
+  @Param selected: boolean = false;
+  @Event onTap: () => void = () => {
   };
 
   build() {

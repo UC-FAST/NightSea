@@ -156,8 +156,8 @@ export const appUiState: AppUiState = AppUiState.getInstance();
 
 > **V1 完成后，`AppStorage` 里的版本键已全部删除**（`libraryVersion` / `playlistVersion` /
 > `blockedVersion` / `coverVersion` / `folderSyncVersion` / `languageVersion` / ……）。
-> 唯一保留的旧键是 `cloudAudioDownloadingIds`，仅供尚未翻 V2 的叶子组件 `SongEntryView`
-> 以 `@StorageProp` 读取；新增代码禁止再写任何 `AppStorage` 版本键。
+> 当前 `AppStorage` 已无应用状态键；下载中集合由 `AppUiState.cloudAudioDownloadingIds` 提供，
+> `SongEntryView` 直接读取该 V2 单例。新增代码禁止再写任何 `AppStorage` 状态键。
 
 ### 8. 不要给渲染缓存加 `@Observed`
 
@@ -245,6 +245,7 @@ V1 装饰器不能接收 `@ObservedV2` 实例（编译错），因此 `PlayerVie
 | V2 派生层 | 完成（按当前契约） | Index 的 filtered/groups/indexLetters/playAll/visiblePlaylists/detail 改为 build 内即时派生；presenter 的字符串键缓存与 `LibraryListModel` 删除。**实际代码 0 个 `@Computed`**，勿按旧描述新增 |
 | V3 弹层/设置页 | 完成 | `SheetSession` + `SheetHostView` 路由壳；`QueueSheet`/`PlaylistSongEditor` 去版本参数；`SongInfoSheet` 去扁平化版本入参；`SettingsPage` 1215→529 行，5 Section + 3 Sheet 拆到 `pages/settings/` |
 | V4 单体拆分 | 部分 | 已抽出 `LibraryActionRowView`、`LibraryRootView`、`LibraryFloatingHeaderView`、`LibraryPageView`（Tabs+悬浮页头+ManageBar+二级页/选歌面板）与 `LibraryViewState`（19 个视图 @Local 收敛为 `@ObservedV2`）；`Index` 3439→约 2860 行。剩余 `RootContent` 内页与 `PlayerViewModel` 的 PlayerState/PlayerServices 拆分待后续。 |
+| V5 全量 V2 迁移 | 完成 | App UI 与 Widget 全部 `@ComponentV2`；`@StorageProp`/`AppStorage`/`@Watch`/`@Observed` 清零；V1/V2 门禁接入 `scripts/gate.ps1`；check/build + 模拟器 smoke 通过。 |
 
 **当前失效机制（以此为准）**：`@Trace` 字段仍是真值；版本号保留为 `@Trace` 失效信号。所有领域版本号只能通过 `PlayerViewModel.bumpRevision(RevisionDomain.X)` 自增；语言版本走 `appUiState.bumpLanguage()`，歌单封面版本走 `state.bumpPlaylistCover()`。完整的域→字段→触发动作→消费方映射见 [INVALIDATION-MAP.md](INVALIDATION-MAP.md)。`scripts/check-invalidation.mjs` 会禁止任何绕过入口的直接写入。
 
@@ -253,6 +254,6 @@ V1 装饰器不能接收 `@ObservedV2` 实例（编译错），因此 `PlayerVie
 1. `devecocli check arkts` 无新增错误
 2. `devecocli build` 通过
 3. `git grep -n "AppStorage.*Version"` 为空
-4. `git grep -n "@StorageProp" -- <已翻 V2 的文件>` 为空（`SongEntryView` 是 V1 叶子例外）
+4. `git grep -n "@StorageProp"` 为空（全部 App UI + Widget 已迁 V2）
 5. `git grep -n "@Monitor('" -- <已翻 V2 的文件>` 全部出现在方法上，不在属性行
 6. 若改动涉及列表/计数/空态，跑 `refactor/REFRESH-MATRIX.md` 对应项

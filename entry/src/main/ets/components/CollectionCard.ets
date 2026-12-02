@@ -15,28 +15,28 @@ const CLOUD_BADGE_MARGIN: number = 8;
  * 集合网格卡片：歌单、文件夹、歌手、专辑的封面网格布局。
  * 与歌曲网格共用同一套列宽与圆角语言，所有分类统一圆角矩形封面。
  */
-@Component
+@ComponentV2
 export struct CollectionCard {
-  @Prop title: string = '';
-  @Prop subtitle: string = '';
-  @Prop countText: string = '';
-  @Prop coverPath: string = '';
-  @Prop coverVersion: number = 0;
-  @Prop coverSize: number = 150;
-  @Prop favorite: boolean = false;
-  @Prop selectable: boolean = false;
-  @Prop selected: boolean = false;
-  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
+  @Param title: string = '';
+  @Param subtitle: string = '';
+  @Param countText: string = '';
+  @Param coverPath: string = '';
+  @Param coverVersion: number = 0;
+  @Param coverSize: number = 150;
+  @Param favorite: boolean = false;
+  @Param selectable: boolean = false;
+  @Param selected: boolean = false;
+  @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
-  @Prop revealAnimation: boolean = true;
+  @Param revealAnimation: boolean = true;
 
-  onTap: () => void = () => {
+  @Event onTap: () => void = () => {
   };
-  onLongPress: () => void = () => {
+  @Event onLongPress: () => void = () => {
   };
 
-  @State private longPressed: boolean = false;
-  @State private heartScale: number = 1;
+  @Local private longPressed: boolean = false;
+  @Local private heartScale: number = 1;
 
   private coverRadius(): number {
     return Theme.R_CARD;

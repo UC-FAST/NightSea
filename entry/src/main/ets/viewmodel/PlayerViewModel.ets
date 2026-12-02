@@ -73,6 +73,7 @@ const SEEK_IDLE_TIMEOUT_MS: number = 2000;
 const SEEK_RESUME_DEBOUNCE_MS: number = 400;
 const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
+const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
 /** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）�?*/
 /** 文件选择器用户取消时返回的错误码，不提示失败�?*/
 
@@ -213,6 +214,17 @@ export class PlayerViewModel {
     return await importNotificationService.requestEnable();
   }
 
+  /** 打开本应用的系统通知管理页；失败时提示。 */
+  openNotificationSettings(): void {
+    importNotificationService.openSettings().then((opened: boolean) => {
+      if (!opened) {
+        this.showToast(I18n.t('notification_management_failed'));
+      }
+    }).catch((err: BusinessError) => {
+      noteFailure('PlayerVM', 'openNotificationSettings', err);
+    });
+  }
+
   static getInstance(): PlayerViewModel {
     if (PlayerViewModel.instance === undefined) {
       PlayerViewModel.instance = new PlayerViewModel();
@@ -232,6 +244,8 @@ export class PlayerViewModel {
   @Trace sortAscending: boolean = false;
   /** 设置页“平衡歌曲音量”开关；默认关闭�?*/
   @Trace volumeBalance: boolean = false;
+  @Trace desktopLyricEnabled: boolean = false;
+  @Trace desktopLyricSupported: boolean = false;
   /** 当前歌曲响度增益的响应式状态，供歌曲信息面板直接刷新�?*/
   @Trace currentLoudnessSongId: string = '';
   @Trace currentLoudnessGainDb: number = 0;
@@ -304,6 +318,7 @@ export class PlayerViewModel {
   private cache: CacheService = CacheService.getInstance();
   private lyricsService: LyricsService = LyricsService.getInstance();
   private lastSaveTime: number = 0;
+  private desktopLyricSupportChecked: boolean = false;
   private seekTimer: number = -1;
   private libraryShuffle: LibraryShuffle = new LibraryShuffle();
   private songIndex: Map<string, number> = new Map<string, number>();
@@ -583,7 +598,6 @@ export class PlayerViewModel {
       getCloudAudioDownloadingIds: (): string[] => this.cloudAudioDownloadingIds,
       setCloudAudioDownloadingIds: (ids: string[]): void => {
         this.cloudAudioDownloadingIds = ids;
-        AppStorage.setOrCreate('cloudAudioDownloadingIds', ids.slice());
         appUiState.cloudAudioDownloadingIds = ids.slice();
       },
       getAudioWifiOnlyEnabled: (): boolean => this.audioWifiOnlyEnabled,
@@ -803,6 +817,7 @@ export class PlayerViewModel {
       this.sortMode = sortModeFromNumber(this.cache.getNumber('sortMode', SongSortMode.ADDED_AT));
       this.sortAscending = this.cache.getBoolean('sortAsc', false);
       this.volumeBalance = this.cache.getBoolean('volumeBalance', false);
+      this.desktopLyricEnabled = this.cache.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
       if (!this.cache.getBoolean('sortNewestFirstMigrated', false)) {
         this.sortAscending = false;
         this.cache.putBoolean('sortAsc', false);
@@ -837,6 +852,8 @@ export class PlayerViewModel {
         }
       }
       this.audio.init(context, this.buildCallbacks());
+      this.audio.setDesktopLyricEnabled(this.desktopLyricEnabled);
+      this.ensureDesktopLyricSupport();
       if (this.currentIndex >= 0) {
         const restoredSong: Song = this.songs[this.currentIndex];
         this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id));
@@ -1094,6 +1111,9 @@ export class PlayerViewModel {
         if (!this.cache.updateSongLoudness(song.id, gainDb, true, 'measured')) {
           this.covers.scheduleSaveSongs();
         }
+      },
+      onDesktopLyricEnabledChanged: (enabled: boolean): void => {
+        this.syncDesktopLyricEnabledFromSystem(enabled);
       }
     };
     return callbacks;
@@ -1201,9 +1221,10 @@ export class PlayerViewModel {
         return;
       }
       this.resetPlayTracking(song.id);
-      this.lyrics.loadLyrics(song, false);
+      // 先 load：AudioService.load 会同步 resetForLoad 清空旧歌词，再写新歌词。
       this.audio.load(song, true, this.positionMs);
       this.audio.setFavoriteState(this.isFavorite(song.id));
+      this.lyrics.loadLyrics(song, false);
       return;
     }
     this.audio.toggle();
@@ -1225,10 +1246,10 @@ export class PlayerViewModel {
         });
         return;
       }
-      this.lyrics.loadLyrics(song, false);
       this.resetPlayTracking(song.id);
       this.audio.load(song, true, this.positionMs);
       this.audio.setFavoriteState(this.isFavorite(song.id));
+      this.lyrics.loadLyrics(song, false);
       return;
     }
     this.audio.play();
@@ -1957,6 +1978,47 @@ export class PlayerViewModel {
     this.audio.setVolumeBalance(enabled, this.currentSong());
   }
 
+  /** 查询系统桌面歌词支持；不支持时关闭并隐藏设置项；失败下次设置页重试。 */
+  ensureDesktopLyricSupport(): void {
+    if (this.desktopLyricSupportChecked) {
+      return;
+    }
+    this.audio.isDesktopLyricSupported().then((supported: boolean | undefined) => {
+      if (supported === undefined) {
+        return;
+      }
+      this.desktopLyricSupported = supported;
+      this.desktopLyricSupportChecked = supported;
+      if (!supported && this.desktopLyricEnabled) {
+        this.setDesktopLyricEnabled(false);
+      }
+    }).catch((err: BusinessError) => {
+      noteFailure('PlayerVM', 'desktop lyric support', err);
+    });
+  }
+
+  setDesktopLyricEnabled(enabled: boolean): void {
+    if (this.desktopLyricEnabled === enabled) {
+      return;
+    }
+    this.desktopLyricEnabled = enabled;
+    this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
+    this.audio.setDesktopLyricEnabled(enabled);
+  }
+
+  /** 系统侧 enabled 变化：同步开关并持久化；AudioService 已更新自身状态。 */
+  private syncDesktopLyricEnabledFromSystem(enabled: boolean): void {
+    if (this.desktopLyricEnabled === enabled) {
+      return;
+    }
+    this.desktopLyricEnabled = enabled;
+    this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
+    if (enabled) {
+      this.desktopLyricSupported = true;
+      this.desktopLyricSupportChecked = true;
+    }
+  }
+
   private applySort(persist: boolean): void {
     const currentId: string = this.currentIndex >= 0 && this.currentIndex < this.songs.length
       ? this.songs[this.currentIndex].id : '';
@@ -2004,6 +2066,7 @@ export class PlayerViewModel {
   }
 
   onBackground(): void {
+    gripState.stop();
     if (!this.initialized) {
       return;
     }
@@ -2016,6 +2079,7 @@ export class PlayerViewModel {
     if (!this.initialized) {
       return;
     }
+    gripState.start();
     this.audio.syncState();
   }
 

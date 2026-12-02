@@ -355,15 +355,24 @@ export struct MiniPlayer {
     }
     .width('100%')
     .height(Theme.MINI_PLAYER_HEIGHT)
-    // 背景模糊交给系统 backgroundEffect 渲染，不再自绘渐变/描边/阴影
+    // 深色用系统背景模糊；浅色用白色胶囊 + 细边框 + 轻阴影。
+    .backgroundColor(Theme.isDark ? Color.Transparent : Theme.BG_ELEV)
     .backgroundEffect({
-      radius: VisualLevel.glassBlur(),
-      saturation: PLAYER_GLASS_SATURATION,
+      radius: Theme.isDark ? VisualLevel.glassBlur() : 0,
+      saturation: Theme.isDark ? PLAYER_GLASS_SATURATION : 1,
       brightness: PLAYER_GLASS_BRIGHTNESS,
-      color: Theme.WHITE_08
+      color: Theme.isDark ? Theme.WHITE_08 : Color.Transparent
     })
     .borderRadius(Theme.MINI_PLAYER_RADIUS)
+    .border({
+      width: Theme.isDark ? 0 : 1,
+      color: Theme.CONTROL_BORDER,
+      radius: Theme.MINI_PLAYER_RADIUS
+    })
     .clip(true)
+    .shadow(Theme.isDark
+      ? { radius: 0, color: Color.Transparent, offsetX: 0, offsetY: 0 }
+      : { radius: 12, color: Theme.SHADOW_CARD, offsetX: 0, offsetY: 4 })
     .gesture(
       GestureGroup(GestureMode.Exclusive,
         PanGesture({ fingers: 1, direction: PanDirection.Left, distance: 24 })

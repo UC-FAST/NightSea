@@ -4,6 +4,10 @@ import { Icon } from '../../../common/Icons';
 import { copyPlainText } from '../../../common/Clipboard';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { CacheService, LyricsSource } from '../../../service/CacheService';
+import { LyricsSubmenu } from '../../../common/library/LibraryTypes';
+import { clampLrcOffset, formatLrcOffset, hasTimedLyrics, LRC_OFFSET_BUTTON_STEP_MS,
+  LRC_OFFSET_MAX_MS, LRC_OFFSET_MIN_MS, LRC_OFFSET_SLIDER_STEP_MS, readLrcOffset }
+  from '../../../model/Lyrics';
 import { ACTION_ROW_SIDE_PADDING } from '../../../common/library/LibraryConstants';
 import {
   SHEET_ACTION_TILE_ICON, SHEET_ACTION_TILE_SIZE, SHEET_CONTENT_PADDING, SHEET_HEADER_BOTTOM_GAP,
@@ -12,39 +16,62 @@ import {
 
 const ACTION_TILE_LABEL_GAP: number = 6;
 
-@Component
+@ComponentV2
 export struct SongActionSheet {
-  @Prop @Watch('onLyricsSourceInputChanged') songId: string = '';
-  @Prop title: string = '';
-  @Prop artist: string = '';
-  @Prop lyricsMenu: boolean = false;
-  @Prop lyricsMenuStandalone: boolean = false;
-  @Prop cloudOnly: boolean = false;
-  @Prop lyricsSourceLoading: string = '';
+  @Param songId: string = '';
+  @Param title: string = '';
+  @Param artist: string = '';
+  @Param lyricsMenu: boolean = false;
+  @Param lyricsMenuStandalone: boolean = false;
+  @Param lyricsSubmenu: LyricsSubmenu = LyricsSubmenu.NONE;
+  @Param cloudOnly: boolean = false;
+  @Param lyricsSourceLoading: string = '';
   /** 歌词来源签名：父组件变化时刷新来源勾选/高亮。 */
-  @Prop @Watch('onLyricsSourceInputChanged') lyricsSourceSignature: string = '';
-  onClose: () => void = () => {};
-  onBackLyrics: () => void = () => {};
-  onNext: () => void = () => {};
-  onAddToQueue: () => void = () => {};
-  onAddToPlaylist: () => void = () => {};
-  onShare: () => void = () => {};
-  onSaveAs: () => void = () => {};
-  onOpenInfo: () => void = () => {};
-  onBlock: () => void = () => {};
-  onDelete: () => void = () => {};
-  onPickLocalLyrics: () => void = () => {};
-  onPickLyricsSource: (source: string) => void = () => {};
-  onClearLyrics: () => void = () => {};
+  @Param lyricsSourceSignature: string = '';
+  @Event onClose: () => void = () => {};
+  @Event onBackLyrics: () => void = () => {};
+  @Event onNext: () => void = () => {};
+  @Event onAddToQueue: () => void = () => {};
+  @Event onAddToPlaylist: () => void = () => {};
+  @Event onShare: () => void = () => {};
+  @Event onSaveAs: () => void = () => {};
+  @Event onOpenInfo: () => void = () => {};
+  @Event onBlock: () => void = () => {};
+  @Event onDelete: () => void = () => {};
+  @Event onPickLocalLyrics: () => void = () => {};
+  @Event onPickLyricsSource: (source: string) => void = () => {};
+  @Event onClearLyrics: () => void = () => {};
+  @Event onLyricsSubmenuChange: (submenu: LyricsSubmenu) => void = () => {};
+  @Event onSetLyricsOffset: (offsetMs: number) => boolean = (offsetMs: number): boolean => false;
+  @Event onToast: (message: string) => void = () => {};
   /** 当前歌曲已命中的在线歌词源；必须是可观测状态，任一行的高亮才会随来源切换刷新。 */
-  @State private activeLyricsSource: string = '';
+  @Local private activeLyricsSource: string = '';
+  @Local private lyricsOffsetMs: number = 0;
+  @Local private lyricsOffsetAvailable: boolean = false;
 
   aboutToAppear(): void {
     this.syncActiveLyricsSource();
+    this.syncLyricsOffsetState();
   }
 
-  onLyricsSourceInputChanged(): void {
+  @Monitor('songId')
+  onSongIdChanged(mon?: IMonitor): void {
     this.syncActiveLyricsSource();
+    this.syncLyricsOffsetState();
+  }
+
+  @Monitor('lyricsSourceSignature')
+  onLyricsSourceSignatureChanged(mon?: IMonitor): void {
+    this.syncActiveLyricsSource();
+    this.syncLyricsOffsetState();
+  }
+
+  /** 进入偏移页时始终按缓存文件重算，确保无 offset 时滑杆回到 0。 */
+  @Monitor('lyricsSubmenu')
+  onLyricsSubmenuChanged(mon?: IMonitor): void {
+    if (this.lyricsSubmenu === LyricsSubmenu.OFFSET) {
+      this.syncLyricsOffsetState();
+    }
   }
 
   private syncActiveLyricsSource(): void {
@@ -54,6 +81,44 @@ export struct SongActionSheet {
     }
     const origin: LyricsSource = CacheService.getInstance().getLyricsSource(this.songId);
     this.activeLyricsSource = origin.type === 'api' ? origin.detail : '';
+  }
+
+  /** 从缓存歌词文件读取当前偏移，并判断是否具备时间轴。 */
+  private syncLyricsOffsetState(): void {
+    if (this.songId.length === 0) {
+      this.lyricsOffsetMs = 0;
+      this.lyricsOffsetAvailable = false;
+      return;
+    }
+    const content: string = CacheService.getInstance().loadLyrics(this.songId);
+    this.lyricsOffsetMs = content.length > 0 ? clampLrcOffset(readLrcOffset(content)) : 0;
+    this.lyricsOffsetAvailable = content.length > 0 && hasTimedLyrics(content);
+  }
+
+  private openLyricsOffset(): void {
+    this.syncLyricsOffsetState();
+    if (!this.lyricsOffsetAvailable) {
+      this.onToast(I18n.t('lyrics_offset_unavailable'));
+      return;
+    }
+    this.onLyricsSubmenuChange(LyricsSubmenu.OFFSET);
+  }
+
+  private offsetText(): string {
+    return formatLrcOffset(this.lyricsOffsetMs);
+  }
+
+  private commitLyricsOffset(value: number): void {
+    const next: number = clampLrcOffset(value);
+    if (this.onSetLyricsOffset(next)) {
+      this.lyricsOffsetMs = next;
+      return;
+    }
+    this.syncLyricsOffsetState();
+  }
+
+  private stepLyricsOffset(deltaMs: number): void {
+    this.commitLyricsOffset(this.lyricsOffsetMs + deltaMs);
   }
 
   private isSourceActive(source: string): boolean {
@@ -198,26 +263,131 @@ export struct SongActionSheet {
     })
   }
 
+  @Builder
+  OffsetStepButton(iconName: string, label: string, deltaMs: number) {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Icon({ name: iconName, iconSize: 20, color: Theme.TEXT_1, strokeWidth: 1.8 })
+    }
+    .width(Theme.HIT_SIZE_LARGE)
+    .height(Theme.HIT_SIZE_LARGE)
+    .padding(0)
+    .borderRadius(Theme.R_FULL)
+    .backgroundColor(Theme.WHITE_06)
+    .accessibilityText(label)
+    .onClick(() => {
+      this.stepLyricsOffset(deltaMs);
+    })
+  }
+
+  @Builder
+  LyricsOffsetPanel() {
+    Column({ space: 10 }) {
+      Text($r('app.string.lyrics_offset_current'))
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.TEXT_3)
+      Text(this.offsetText())
+        .fontSize(Theme.F_PAGE_TITLE)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(Theme.TEXT_1)
+      Slider({
+        value: this.lyricsOffsetMs,
+        min: LRC_OFFSET_MIN_MS,
+        max: LRC_OFFSET_MAX_MS,
+        step: LRC_OFFSET_SLIDER_STEP_MS
+      })
+        .width('100%')
+        .selectedColor(Theme.ACCENT)
+        .trackColor(Theme.TRACK_UNPLAYED)
+        .blockColor(Theme.ACCENT)
+        .accessibilityText(I18n.t('lyrics_offset_slider'))
+        .accessibilityDescription(this.offsetText())
+        .onChange((value: number, mode: SliderChangeMode) => {
+          this.lyricsOffsetMs = Math.round(value);
+          if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+            this.commitLyricsOffset(this.lyricsOffsetMs);
+          }
+        })
+      Row({ space: 12 }) {
+        this.OffsetStepButton('remove', I18n.t('lyrics_offset_earlier'), -LRC_OFFSET_BUTTON_STEP_MS)
+        Button({ type: ButtonType.Normal, stateEffect: true }) {
+          Text($r('app.string.lyrics_offset_reset'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(Theme.TEXT_1)
+        }
+        .height(Theme.HIT_SIZE)
+        .padding({ left: 18, right: 18 })
+        .borderRadius(Theme.R_FULL)
+        .backgroundColor(Theme.WHITE_06)
+        .accessibilityText(I18n.t('lyrics_offset_reset'))
+        .onClick(() => {
+          this.commitLyricsOffset(0);
+        })
+        this.OffsetStepButton('plus-circle', I18n.t('lyrics_offset_later'), LRC_OFFSET_BUTTON_STEP_MS)
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.Center)
+      .margin({ top: 4 })
+    }
+    .width('100%')
+    .padding({ top: 4, bottom: 8 })
+    .alignItems(HorizontalAlign.Center)
+  }
+
   build() {
     Column() {
       if (this.lyricsMenu) {
-        SheetHeader({
-          title: $r('app.string.lyrics_menu'),
-          showBack: !this.lyricsMenuStandalone,
-          bottomGap: SHEET_HEADER_BOTTOM_GAP,
-          onBack: () => {
-            this.onBackLyrics();
-          },
-          onClose: () => {
-            this.onClose();
-          }
-        })
+        if (this.lyricsSubmenu === LyricsSubmenu.SOURCES) {
+          SheetHeader({
+            title: $r('app.string.lyrics_change'),
+            showBack: true,
+            bottomGap: SHEET_HEADER_BOTTOM_GAP,
+            onBack: () => {
+              this.onLyricsSubmenuChange(LyricsSubmenu.NONE);
+            },
+            onClose: () => {
+              this.onClose();
+            }
+          })
 
-        this.LyricsSourceItem('folder', $r('app.string.choose_local_lyrics'), '', false)
-        this.LyricsSourceItem('lyrics', $r('app.string.source_netease'), 'netease', false)
-        this.LyricsSourceItem('lyrics', $r('app.string.source_qq'), 'qq', false)
-        this.LyricsSourceItem('lyrics', $r('app.string.source_lrclib'), 'lrclib', false)
-        this.LyricsSourceItem('trash', $r('app.string.clear'), 'clear', true)
+          this.LyricsSourceItem('folder', $r('app.string.choose_local_lyrics'), '', false)
+          this.LyricsSourceItem('lyrics', $r('app.string.source_netease'), 'netease', false)
+          this.LyricsSourceItem('lyrics', $r('app.string.source_qq'), 'qq', false)
+          this.LyricsSourceItem('lyrics', $r('app.string.source_lrclib'), 'lrclib', false)
+          this.LyricsSourceItem('trash', $r('app.string.clear'), 'clear', true)
+        } else if (this.lyricsSubmenu === LyricsSubmenu.OFFSET) {
+          SheetHeader({
+            title: $r('app.string.lyrics_offset'),
+            showBack: true,
+            bottomGap: SHEET_HEADER_BOTTOM_GAP,
+            onBack: () => {
+              this.onLyricsSubmenuChange(LyricsSubmenu.NONE);
+            },
+            onClose: () => {
+              this.onClose();
+            }
+          })
+
+          this.LyricsOffsetPanel()
+        } else {
+          SheetHeader({
+            title: $r('app.string.lyrics_menu'),
+            showBack: !this.lyricsMenuStandalone,
+            bottomGap: SHEET_HEADER_BOTTOM_GAP,
+            onBack: () => {
+              this.onBackLyrics();
+            },
+            onClose: () => {
+              this.onClose();
+            }
+          })
+
+          this.ActionRow('lyrics', $r('app.string.lyrics_change'), false, true, () => {
+            this.onLyricsSubmenuChange(LyricsSubmenu.SOURCES);
+          })
+          this.ActionRow('lyrics-offset', $r('app.string.lyrics_offset'), false, true, () => {
+            this.openLyricsOffset();
+          })
+        }
       } else {
         SheetHeader({
           title: this.title,

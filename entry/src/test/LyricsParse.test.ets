@@ -1,11 +1,17 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
+  clampLrcOffset,
   estimateTimeline,
   findLineIndex,
+  formatLrcOffset,
   hasTimedLyrics,
   isInstrumentalLyrics,
+  LRC_OFFSET_MAX_MS,
+  LRC_OFFSET_MIN_MS,
   LyricsLine,
-  parseLrc
+  parseLrc,
+  readLrcOffset,
+  writeLrcOffset
 } from '../main/ets/model/Lyrics';
 
 /** 常见 LRC：头部元数据 + 三行时间码。 */
@@ -85,6 +91,54 @@ export default function lyricsParseTest() {
     it('detects_timed_lyrics', 0, () => {
       expect(hasTimedLyrics(BASIC_LRC)).assertTrue();
       expect(hasTimedLyrics(PLAIN_LYRICS)).assertFalse();
+    });
+  });
+
+  describe('lrcOffset', () => {
+    it('reads_existing_offset_tag', 0, () => {
+      expect(readLrcOffset('[ti:Test]\n[OFFSET: +1200]\n')).assertEqual(1200);
+      expect(readLrcOffset('[offset:-500]\n')).assertEqual(-500);
+    });
+
+    it('returns_zero_without_or_with_invalid_tag', 0, () => {
+      expect(readLrcOffset('[ti:Test]\n')).assertEqual(0);
+      expect(readLrcOffset('[offset:abc]\n')).assertEqual(0);
+    });
+
+    it('defaults_missing_offset_to_zero', 0, () => {
+      expect(readLrcOffset('[00:01.00]a\n')).assertEqual(0);
+      expect(clampLrcOffset(0)).assertEqual(0);
+    });
+
+    it('writes_single_canonical_tag_and_shifts_times', 0, () => {
+      const next: string = writeLrcOffset(
+        '[ti:Test]\n[offset:500]\n[offset:300]\n[00:01.00]a\n', 1000);
+      expect(next.startsWith('[offset:1000]\n')).assertTrue();
+      expect(next.split('[offset:').length - 1).assertEqual(1);
+      const lyrics = parseLrc(next);
+      expect(lyrics.lines.length).assertEqual(1);
+      expect(lyrics.lines[0].startTime).assertEqual(2000);
+    });
+
+    it('resets_offset_to_zero', 0, () => {
+      const next: string = writeLrcOffset('[offset:1000]\n[00:01.00]a\n', 0);
+      expect(readLrcOffset(next)).assertEqual(0);
+      const lyrics = parseLrc(next);
+      expect(lyrics.lines[0].startTime).assertEqual(1000);
+    });
+
+    it('clamps_offset_to_supported_range', 0, () => {
+      const high: string = writeLrcOffset('[00:01.00]a\n', 999999);
+      expect(readLrcOffset(high)).assertEqual(LRC_OFFSET_MAX_MS);
+      const low: string = writeLrcOffset('[00:01.00]a\n', -999999);
+      expect(readLrcOffset(low)).assertEqual(LRC_OFFSET_MIN_MS);
+    });
+
+    it('formats_offset_for_display', 0, () => {
+      expect(formatLrcOffset(500)).assertEqual('+0.5s');
+      expect(formatLrcOffset(-100)).assertEqual('-0.1s');
+      expect(formatLrcOffset(0)).assertEqual('0.0s');
+      expect(formatLrcOffset(333)).assertEqual('+0.33s');
     });
   });
 

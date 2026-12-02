@@ -16,28 +16,28 @@ const TRAILING_ACTION_GAP: number = 4;
  * 与歌曲行共用 MediaRow 骨架：48vp 圆形封面、16vp 标题、14vp 副标题、72vp 行高；
  * 右侧显示数量与箭头，管理模式下箭头换成勾选圈。
  */
-@Component
+@ComponentV2
 export struct CollectionRow {
-  @Prop title: string = '';
-  @Prop subtitle: string = '';
-  @Prop countText: string = '';
-  @Prop coverPath: string = '';
-  @Prop coverVersion: number = 0;
-  @Prop favorite: boolean = false;
-  @Prop selectable: boolean = false;
-  @Prop selected: boolean = false;
-  @Prop expanded: boolean = false;
-  @Prop trailingInset: number = 0;
-  @Prop cloudState: number = CloudSyncBadgeState.HIDDEN;
+  @Param title: string = '';
+  @Param subtitle: string = '';
+  @Param countText: string = '';
+  @Param coverPath: string = '';
+  @Param coverVersion: number = 0;
+  @Param favorite: boolean = false;
+  @Param selectable: boolean = false;
+  @Param selected: boolean = false;
+  @Param expanded: boolean = false;
+  @Param trailingInset: number = 0;
+  @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
-  @Prop revealAnimation: boolean = true;
+  @Param revealAnimation: boolean = true;
 
-  onTap: () => void = () => {
+  @Event onTap: () => void = () => {
   };
-  onLongPress: () => void = () => {
+  @Event onLongPress: () => void = () => {
   };
 
-  @State private heartScale: number = 1;
+  @Local private heartScale: number = 1;
 
   /** 「我的收藏」是固定心形封面，挂载时与图片封面保持同样的收束动效。 */
   private revealFavorite(): void {
