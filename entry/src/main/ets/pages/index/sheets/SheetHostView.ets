@@ -49,6 +49,24 @@ export struct SheetHostView {
   @Event onToast: (message: string, duration: number) => void = () => {
   };
 
+  /** 自动切歌后歌词菜单跟随当前曲；普通歌曲操作面板仍保持打开时的歌曲。 */
+  @Monitor('currentSongId')
+  onCurrentSongIdChanged(): void {
+    if (!this.session.lyricsMenu) {
+      return;
+    }
+    const song: Song | undefined = this.vm.currentSong();
+    if (song === undefined) {
+      this.session.close();
+      return;
+    }
+    if (this.session.actionSong !== undefined && this.session.actionSong.id === song.id) {
+      return;
+    }
+    this.session.actionSong = song;
+    this.session.lyricsSourceLoading = '';
+  }
+
   private queueListHeight(): number {
     const maxHeight: number =
       resolveWindowHeightVp(this.windowHeightVp, this.getUIContext()) -
@@ -79,6 +97,7 @@ export struct SheetHostView {
   @Builder
   SongActionsBody() {
     SongActionSheet({
+      vm: this.vm,
       songId: this.actionSongId(),
       title: this.actionSongTitle(),
       artist: this.actionSongArtist(),
@@ -88,6 +107,8 @@ export struct SheetHostView {
       lyricsSourceLoading: this.session.lyricsSourceLoading,
       lyricsSourceSignature: this.vm.lyricsSourceSignature,
       cloudOnly: this.actionSongCloudOnly(),
+      removeFromPlaylist: this.session.actionPlaylistId.length > 0,
+      desktopLyricSupported: this.vm.desktopLyricSupported,
       onClose: () => {
         this.session.active = SheetKind.NONE;
       },
@@ -102,6 +123,9 @@ export struct SheetHostView {
       },
       onAddToPlaylist: () => {
         this.songActions.addToPlaylist();
+      },
+      onRemoveFromPlaylist: () => {
+        this.songActions.removeFromPlaylist();
       },
       onShare: () => {
         this.songActions.share();
@@ -129,6 +153,9 @@ export struct SheetHostView {
       },
       onLyricsSubmenuChange: (submenu: LyricsSubmenu) => {
         this.session.lyricsSubmenu = submenu;
+      },
+      onSetDesktopLyricEnabled: (enabled: boolean): void => {
+        this.vm.setDesktopLyricEnabled(enabled);
       },
       onSetLyricsOffset: (offsetMs: number): boolean => this.songActions.setLyricsOffset(offsetMs),
       onToast: (message: string) => {

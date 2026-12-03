@@ -18,6 +18,7 @@ export interface BlocklistHost {
   setCurrentIndex: (index: number) => void;
   getSongById: (id: string) => Song | undefined;
   getCurrentSong: () => Song | undefined;
+  isFavorite: (id: string) => boolean;
   isPlaying: () => boolean;
   setPlaying: (playing: boolean) => void;
   setPositionMs: (positionMs: number) => void;
@@ -371,7 +372,6 @@ export class BlocklistController {
         if (nextIndex >= 0) {
           this.host.setCurrentIndex(nextIndex);
           this.host.setDurationMs(songs[nextIndex].durationMs);
-          this.host.loadLyricsFromCache(songs[nextIndex]);
           this.host.saveProgress();
         } else {
           this.host.setCurrentIndex(-1);
@@ -379,7 +379,20 @@ export class BlocklistController {
           this.cache.putString('lastSongId', '');
           this.cache.putNumber('lastPosition', 0);
         }
-        this.audio.stop().catch((err: BusinessError) => {
+        this.audio.stop().then(() => {
+          if (nextIndex < 0) {
+            return;
+          }
+          const nextSong: Song = songs[nextIndex];
+          const currentSong: Song | undefined = this.host.getCurrentSong();
+          if (this.host.getCurrentIndex() !== nextIndex || currentSong === undefined ||
+            currentSong.id !== nextSong.id) {
+            return;
+          }
+          // stop 会清空音频侧当前曲；先恢复展示歌，再把歌词写到新 assetId。
+          this.audio.setDisplaySong(nextSong, this.host.isFavorite(nextSong.id));
+          this.host.loadLyricsFromCache(nextSong);
+        }).catch((err: BusinessError) => {
           Logger.warn('Player', `stop blocked song failed: ${err.message}`);
         });
       }

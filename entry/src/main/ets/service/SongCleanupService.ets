@@ -37,6 +37,9 @@ export async function cleanupCloudRemovedSongs(cache: CacheService,
   if (options.deleteCoverRows) {
     await cloudSyncService.deleteCoverFiles(context, keys);
   }
+  if (options.deleteSongLyricRows) {
+    await cloudSyncService.deleteSongLyricRows(context, keys);
+  }
   if (options.deleteSongFileRows) {
     await cloudSyncService.deleteSongFiles(context, keys);
   }

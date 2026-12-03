@@ -11,7 +11,10 @@ import { estimateTimeline, findLineIndex, hasTimedLyrics, LyricsLine, parseLrc, 
   writeLrcOffset } from '../../model/Lyrics';
 import { AudioService } from '../../service/AudioService';
 import { CacheService, LyricsSource } from '../../service/CacheService';
+import { cloudSyncService } from '../../service/CloudSyncService';
+import { TABLE_SONG_LYRICS } from '../../service/cloud/CloudTableDefinitions';
 import { LyricsResult, LyricsService } from '../../service/LyricsService';
+import { lyricsCloudSyncService } from '../../service/LyricsCloudSyncService';
 import { MusicFolderService } from '../../service/MusicFolderService';
 
 /** 歌词控制器需要宿主提供的观察状态读写口。 */
@@ -32,6 +35,9 @@ export interface LyricsHost {
   setLyricsCleared: (cleared: boolean) => void;
   setSaveAsPreparingLyrics: (value: boolean) => void;
   bumpLyricsSourceVersion: () => void;
+  markCloudLyricsApplied: (songId: string) => void;
+  clearCloudLyricsApplied: (songId: string) => void;
+  isCloudLyricsApplied: (songId: string) => boolean;
   showToast: (message: string, durationMs?: number) => void;
 }
 
@@ -47,6 +53,12 @@ export class LyricsController {
   private lyricsToken: number = 0;
   private lyricsLoadingToken: number = -1;
   private lyricsRaw: string = '';
+  /** 首次歌词云同步后做一次本地回填；失败时下次同步重试。 */
+  private cloudReconciled: boolean = false;
+  private cloudMergeRunning: boolean = false;
+  /** 歌词页打开时的静默云补拉节流，避免重复查询同一首歌。 */
+  private lastCloudAutoPullSongId: string = '';
+  private lastCloudAutoPullAt: number = 0;
 
   constructor(cache: CacheService, service: LyricsService, audio: AudioService, host: LyricsHost) {
     this.cache = cache;
@@ -70,6 +82,9 @@ export class LyricsController {
     if (index < 0) {
       return false;
     }
+    if (source === 'cloud') {
+      return this.pullCloudLyrics(songId);
+    }
     const song: Song = this.host.getSongs()[index];
     const isCurrent: boolean = this.host.getCurrentIndex() === index;
     let token: number = -1;
@@ -80,7 +95,19 @@ export class LyricsController {
       this.host.setLyricsLoading(true);
       this.host.setLyricsFailed(false);
     }
-    const result: LyricsResult = await this.service.searchSource(source, song.title, song.artist, song.durationMs);
+    let result: LyricsResult = new LyricsResult('', true);
+    try {
+      result = await this.service.searchSource(source, song.title, song.artist, song.durationMs);
+    } catch (err) {
+      Logger.warn('Lyrics', `search source failed: ${(err as BusinessError).message}`);
+      if (isCurrent && token === this.lyricsToken) {
+        this.host.setLyricsLoading(false);
+        this.lyricsLoadingToken = -1;
+        this.host.setLyricsFailed(true);
+      }
+      this.host.showToast(I18n.t('lyrics_search_failed'), TOAST_DEFAULT_MS);
+      return false;
+    }
     if (isCurrent) {
       if (token !== this.lyricsToken) {
         return false;
@@ -100,7 +127,9 @@ export class LyricsController {
     }
     this.cache.setLyricsSourcePreference(SongKey.of(song), result.source);
     if (this.cache.saveLyrics(song.id, result.content, 'api', result.source)) {
+      this.host.clearCloudLyricsApplied(song.id);
       this.host.bumpLyricsSourceVersion();
+      this.saveLyricsToCloud(song, result.content, 'api', result.source);
     }
     if (isCurrent) {
       this.applyLyrics(result.content, song);
@@ -115,11 +144,15 @@ export class LyricsController {
 
   /** 清除指定歌曲的歌词缓存；正在播放时同步清空歌词页。 */
   clearLyricsForSong(songId: string): void {
+    const index: number = this.host.indexOfId(songId);
+    this.host.clearCloudLyricsApplied(songId);
     this.cache.deleteLyrics(songId);
     // 先删缓存再打标：deleteForSong 会清掉旧清除态。
     this.cache.markLyricsUserCleared(songId);
+    if (index >= 0) {
+      lyricsCloudSyncService.queueClear(this.host.getContext(), this.host.getSongs()[index]);
+    }
     this.host.bumpLyricsSourceVersion();
-    const index: number = this.host.indexOfId(songId);
     if (index >= 0 && index === this.host.getCurrentIndex()) {
       this.lyricsToken++;
       this.lyricsLoadingToken = -1;
@@ -153,9 +186,6 @@ export class LyricsController {
    */
   setLyricsOffset(songId: string, offsetMs: number): boolean {
     const index: number = this.host.indexOfId(songId);
-    if (index < 0) {
-      return false;
-    }
     const content: string = this.cache.loadLyrics(songId);
     if (content.length === 0 || !hasTimedLyrics(content)) {
       this.host.showToast(I18n.t('lyrics_offset_unavailable'), TOAST_DEFAULT_MS);
@@ -167,7 +197,10 @@ export class LyricsController {
       this.host.showToast(I18n.t('lyrics_offset_write_failed'), TOAST_DEFAULT_MS);
       return false;
     }
-    if (this.host.getCurrentIndex() === index) {
+    if (index >= 0) {
+      this.saveLyricsToCloud(this.host.getSongs()[index], updated, source.type, source.detail);
+    }
+    if (index >= 0 && this.host.getCurrentIndex() === index) {
       this.loadLyricsFromCache(this.host.getSongs()[index]);
     }
     return true;
@@ -202,6 +235,12 @@ export class LyricsController {
       if (!this.cache.importLyricsFromUri(uri, song.id)) {
         this.host.showToast(I18n.t('lyrics_read_failed'), TOAST_DEFAULT_MS);
         return;
+      }
+      const imported: string = this.cache.loadLyrics(song.id);
+      const importedSource: LyricsSource = this.cache.getLyricsSource(song.id);
+      if (imported.length > 0) {
+        this.host.clearCloudLyricsApplied(song.id);
+        this.saveLyricsToCloud(song, imported, importedSource.type, importedSource.detail);
       }
       this.host.bumpLyricsSourceVersion();
       const currentIndex: number = this.host.getCurrentIndex();
@@ -254,6 +293,10 @@ export class LyricsController {
         this.applyLyrics(cached, song);
         return;
       }
+      const fromCloud: boolean = await this.loadLyricsFromCloud(song, token);
+      if (fromCloud || token !== this.lyricsToken) {
+        return;
+      }
       if (this.cache.isLyricsUserCleared(song.id)) {
         this.host.setLyricsCleared(true);
         Logger.info('Lyrics', `${song.title}: skip auto search (user cleared)`);
@@ -295,16 +338,33 @@ export class LyricsController {
     }
     Logger.info('Lyrics', `${song.title}: hit from ${result.source.length > 0 ? result.source : 'unknown'}`);
     if (this.cache.saveLyrics(song.id, result.content, 'api', result.source)) {
+      this.host.clearCloudLyricsApplied(song.id);
       this.host.bumpLyricsSourceVersion();
+      this.saveLyricsToCloud(song, result.content, 'api', result.source);
     }
     this.applyLyrics(result.content, song);
   }
 
-  /** 另存为前确保有歌词；本地无缓存时在线拉取。用户已清除时不回填。 */
+  /** 另存为前确保有歌词；本地无缓存时先查云端，再在线拉取。用户已清除时不回填。 */
   async ensureLyricsForSave(song: Song): Promise<string> {
     const cached: string = this.cache.loadLyrics(song.id);
     if (cached.length > 0) {
       return cached;
+    }
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context !== undefined) {
+      const fromCloud: boolean = await lyricsCloudSyncService.pull(context, song, this.cache);
+      if (fromCloud) {
+        const cloudContent: string = this.cache.loadLyrics(song.id);
+        if (cloudContent.length > 0) {
+          this.host.markCloudLyricsApplied(song.id);
+          return cloudContent;
+        }
+        if (this.cache.isLyricsUserCleared(song.id)) {
+          this.host.clearCloudLyricsApplied(song.id);
+          return '';
+        }
+      }
     }
     if (this.cache.isLyricsUserCleared(song.id)) {
       return '';
@@ -317,7 +377,9 @@ export class LyricsController {
       }
       Logger.info('Save', `fetched lyrics before save: ${song.title}`);
       if (this.cache.saveLyrics(song.id, result.content, 'api', result.source)) {
+        this.host.clearCloudLyricsApplied(song.id);
         this.host.bumpLyricsSourceVersion();
+        this.saveLyricsToCloud(song, result.content, 'api', result.source);
       }
       const songs: Song[] = this.host.getSongs();
       const currentIndex: number = this.host.getCurrentIndex();
@@ -334,6 +396,210 @@ export class LyricsController {
     }
   }
 
+  /** 云同步完成：首次回填旧歌词，随后把云端变更合并到已有本地歌词。 */
+  onCloudSyncCompleted(): void {
+    if (!cloudSyncService.didLastSyncInclude(TABLE_SONG_LYRICS)) {
+      return;
+    }
+    if (this.cloudMergeRunning) {
+      return;
+    }
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      return;
+    }
+    this.cloudMergeRunning = true;
+    this.runCloudLyricsMerge(context)
+      .catch((err: BusinessError) => {
+        Logger.warn('LyricsCloud', `merge cloud lyrics failed: ${err.code} ${err.message}`);
+      })
+      .finally(() => {
+        this.cloudMergeRunning = false;
+      });
+  }
+
+  /** 云同步后：当前来源为云同步且云端正文变化时，立即刷新当前歌词页。 */
+  private async refreshCloudSourcedCurrent(context: common.UIAbilityContext): Promise<void> {
+    const songs: Song[] = this.host.getSongs();
+    const index: number = this.host.getCurrentIndex();
+    if (index < 0 || index >= songs.length) {
+      return;
+    }
+    const song: Song = songs[index];
+    if (!this.host.isCloudLyricsApplied(song.id)) {
+      return;
+    }
+    let refreshed: boolean = false;
+    try {
+      refreshed = await lyricsCloudSyncService.refreshIfCloudDiffers(context, song, this.cache,
+        (): boolean => this.host.isCloudLyricsApplied(song.id));
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('LyricsCloud', `refresh cloud lyrics failed: ${err.code} ${err.message}`);
+      return;
+    }
+    if (!refreshed) {
+      return;
+    }
+    // 异步查询期间可能切歌或切换来源，重新校验后再刷 UI。
+    const nowIndex: number = this.host.getCurrentIndex();
+    const nowSongs: Song[] = this.host.getSongs();
+    if (nowIndex < 0 || nowIndex >= nowSongs.length ||
+      nowSongs[nowIndex].id !== song.id || !this.host.isCloudLyricsApplied(song.id)) {
+      return;
+    }
+    this.host.bumpLyricsSourceVersion();
+    this.host.markCloudLyricsApplied(song.id);
+    this.loadLyricsFromCache(nowSongs[nowIndex]);
+  }
+
+  private async runCloudLyricsMerge(context: common.UIAbilityContext): Promise<void> {
+    const songs: Song[] = this.host.getSongs();
+    if (songs.length === 0) {
+      return;
+    }
+    // 当前来源是云同步：先按云端正文即时刷新，避免时间戳冲突导致旧歌词留在页面。
+    await this.refreshCloudSourcedCurrent(context);
+    if (!this.cloudReconciled) {
+      try {
+        const written: number =
+          await lyricsCloudSyncService.reconcileLocal(context, songs, this.cache);
+        this.cloudReconciled = true;
+        Logger.info('LyricsCloud', `initial cloud reconcile rows=${written}`);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('LyricsCloud', `reconcile local lyrics failed: ${err.code} ${err.message}`);
+      }
+    }
+    const changed: string[] =
+      await lyricsCloudSyncService.materialize(this.host.getSongs(), this.cache);
+    if (changed.length === 0) {
+      return;
+    }
+    const currentIndex: number = this.host.getCurrentIndex();
+    const currentSongs: Song[] = this.host.getSongs();
+    if (currentIndex >= 0 && currentIndex < currentSongs.length &&
+      changed.indexOf(currentSongs[currentIndex].id) >= 0) {
+      this.loadLyricsFromCache(currentSongs[currentIndex]);
+    }
+  }
+
+  /** 本地无歌词时按需查云端行；返回是否由云端处理。 */
+  private async loadLyricsFromCloud(song: Song, token: number): Promise<boolean> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      return false;
+    }
+    try {
+      const handled: boolean = await lyricsCloudSyncService.pull(context, song, this.cache);
+      if (token !== this.lyricsToken) {
+        return true;
+      }
+      if (!handled) {
+        return false;
+      }
+      const cached: string = this.cache.loadLyrics(song.id);
+      if (cached.length > 0) {
+        this.applyLyrics(cached, song);
+        this.host.markCloudLyricsApplied(song.id);
+      } else if (this.cache.isLyricsUserCleared(song.id)) {
+        this.host.setLyricsCleared(true);
+        this.host.clearCloudLyricsApplied(song.id);
+      }
+      this.host.bumpLyricsSourceVersion();
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('LyricsCloud', `pull cloud lyrics failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  private saveLyricsToCloud(song: Song, content: string, sourceType: string,
+    sourceDetail: string): void {
+    lyricsCloudSyncService.queueSave(this.host.getContext(), song, content, sourceType, sourceDetail);
+  }
+
+  /** 歌词页打开时静默补拉：仅当前歌曲无本地歌词且无在线加载时查询云行。 */
+  ensureCloudLyricsForCurrent(): void {
+    const songs: Song[] = this.host.getSongs();
+    const index: number = this.host.getCurrentIndex();
+    if (index < 0 || index >= songs.length) {
+      return;
+    }
+    const song: Song = songs[index];
+    if (this.cache.hasLyrics(song.id) || this.cache.isLyricsUserCleared(song.id)) {
+      return;
+    }
+    if (this.lyricsLoadingToken >= 0) {
+      return;
+    }
+    const now: number = Date.now();
+    if (song.id === this.lastCloudAutoPullSongId && now - this.lastCloudAutoPullAt < 1000) {
+      return;
+    }
+    this.lastCloudAutoPullSongId = song.id;
+    this.lastCloudAutoPullAt = now;
+    this.loadLyricsFromCloud(song, this.lyricsToken)
+      .catch((err: BusinessError) => {
+        Logger.warn('LyricsCloud', `auto pull cloud lyrics failed: ${err.code} ${err.message}`);
+      });
+  }
+
+  /** 来源菜单“云同步”：按当前歌曲手动拉取云端歌词。 */
+  private async pullCloudLyrics(songId: string): Promise<boolean> {
+    const index: number = this.host.indexOfId(songId);
+    if (index < 0) {
+      return false;
+    }
+    const song: Song = this.host.getSongs()[index];
+    const isCurrent: boolean = this.host.getCurrentIndex() === index;
+    let token: number = -1;
+    if (isCurrent) {
+      token = ++this.lyricsToken;
+      this.lyricsLoadingToken = token;
+      this.host.setLyricsCleared(false);
+      this.host.setLyricsLoading(true);
+      this.host.setLyricsFailed(false);
+    }
+    let handled: boolean = false;
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context !== undefined) {
+      try {
+        handled = await lyricsCloudSyncService.pull(context, song, this.cache, true);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('LyricsCloud', `manual pull cloud lyrics failed: ${err.code} ${err.message}`);
+      }
+    }
+    if (isCurrent) {
+      if (token !== this.lyricsToken) {
+        return false;
+      }
+      this.host.setLyricsLoading(false);
+      this.lyricsLoadingToken = -1;
+      if (handled) {
+        this.loadLyricsFromCache(song);
+        this.host.bumpLyricsSourceVersion();
+      }
+    } else if (handled) {
+      this.host.bumpLyricsSourceVersion();
+    }
+    if (handled) {
+      const cleared: boolean = this.cache.isLyricsUserCleared(song.id);
+      if (cleared) {
+        this.host.clearCloudLyricsApplied(song.id);
+      } else {
+        this.host.markCloudLyricsApplied(song.id);
+      }
+      this.host.showToast(I18n.t(cleared ? 'lyrics_cleared' : 'lyrics_applied_cloud'),
+        TOAST_DEFAULT_MS);
+    } else {
+      this.host.showToast(I18n.t('cloud_lyrics_unavailable'), TOAST_DEFAULT_MS);
+    }
+    return handled;
+  }
+
   /** 播放进度推进时同步当前歌词行；无歌词时无操作。 */
   syncLineIndex(positionMs: number): void {
     const lines: LyricsLine[] = this.currentLines();
@@ -344,7 +610,7 @@ export class LyricsController {
     const index: number = findLineIndex(lines, positionMs, this.host.getCurrentLyricIndex());
     if (index !== this.host.getCurrentLyricIndex()) {
       this.host.setCurrentLyricIndex(index);
-      this.audio.updateLyricLine(this.currentLyricText());
+      this.audio.updateLyricLine(this.currentLyricText(), this.nextLyricText());
     }
   }
 
@@ -358,10 +624,10 @@ export class LyricsController {
       return;
     }
     this.host.setCurrentLyricIndex(index);
-    this.audio.updateLyricLine(this.currentLyricText());
+    this.audio.updateLyricLine(this.currentLyricText(), this.nextLyricText());
   }
 
-  /** 时长就绪后为无时间轴歌词补估算时间。 */
+  /** 时长就绪后为无时间轴歌词补估算时间，并同步播控中心/桌面歌词。 */
   retimeForDuration(durationMs: number): void {
     const lines: LyricsLine[] = this.currentLines();
     if (lines.length === 0) {
@@ -369,6 +635,9 @@ export class LyricsController {
     }
     const estimated: LyricsLine[] = estimateTimeline(lines, durationMs);
     this.host.setLyricsLines(estimated.slice());
+    this.host.setCurrentLyricIndex(findLineIndex(estimated, this.host.getPositionMs()));
+    this.lyricsRaw = this.buildStandardLrc(estimated);
+    this.audio.setLyrics(this.lyricsRaw, this.currentLyricText(), this.nextLyricText());
   }
 
   /** 清空当前歌词与请求代际；clearAudio 为 true 时同时清空播控中心歌词。 */
@@ -414,6 +683,24 @@ export class LyricsController {
     return '';
   }
 
+  /** 当前行之后第一条非空且不重复的歌词，用于卡片第二行预览。 */
+  private nextLyricText(): string {
+    const index: number = this.host.getCurrentLyricIndex();
+    const lines: LyricsLine[] = this.currentLines();
+    if (index < 0 || index >= lines.length) {
+      return '';
+    }
+    const current: string = lines[index].text.trim();
+    for (let i = index + 1; i < lines.length; i++) {
+      const text: string = lines[i].text.trim();
+      if (text.length === 0 || text === current) {
+        continue;
+      }
+      return text;
+    }
+    return '';
+  }
+
   private currentLines(): LyricsLine[] {
     return this.host.getLyricsLines();
   }
@@ -453,7 +740,7 @@ export class LyricsController {
     this.host.setLyricsFailed(false);
     this.host.setCurrentLyricIndex(findLineIndex(lines, this.host.getPositionMs()));
     this.lyricsRaw = this.buildStandardLrc(lines);
-    this.audio.setLyrics(this.lyricsRaw, this.currentLyricText());
+      this.audio.setLyrics(this.lyricsRaw, this.currentLyricText(), this.nextLyricText());
   }
 
   private pad2(value: number): string {

@@ -1,5 +1,5 @@
 /** 本地 nightsea.db 的 schema 版本。每次结构性变更 +1。 */
-export const LOCAL_SCHEMA_VERSION: number = 1;
+export const LOCAL_SCHEMA_VERSION: number = 2;
 
 export enum SchemaAction {
   CURRENT = 0,

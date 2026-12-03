@@ -30,15 +30,15 @@
                    },
                    {
                        "name":  "widget_desc",
-                       "value":  "See the currently playing song on your home screen"
+                       "value":  "Cover, track info, and playback controls"
                    },
                    {
                        "name":  "widget_control_display_name",
-                       "value":  "Now Playing"
+                       "value":  "Wide Player"
                    },
                    {
                        "name":  "widget_control_desc",
-                       "value":  "See the currently playing song on your home screen"
+                       "value":  "Large cover with full playback controls"
                    },
                    {
                        "name":  "widget_compact_display_name",
@@ -55,6 +55,22 @@
                    {
                        "name":  "widget_controls_desc",
                        "value":  "Previous, play/pause, and next"
+                   },
+                   {
+                       "name":  "widget_large_display_name",
+                       "value":  "Immersive Player"
+                   },
+                   {
+                       "name":  "widget_large_desc",
+                       "value":  "4x4 cover, full controls, and desktop lyrics toggle"
+                   },
+                   {
+                       "name":  "widget_lyric_display_name",
+                       "value":  "Lyrics Player"
+                   },
+                   {
+                       "name":  "widget_lyric_desc",
+                       "value":  "Two-line lyrics with full playback controls"
                    },
                    {
                        "name":  "EntryFormAbility_label",
@@ -464,10 +480,10 @@
                        "name":  "lyrics_menu",
                        "value":  "Lyrics"
                    },
-                   {
-                       "name":  "lyrics_change",
-                       "value":  "Change lyrics"
-                   },
+                    {
+                        "name":  "lyrics_change",
+                        "value":  "Lyrics source"
+                    },
                    {
                        "name":  "lyrics_offset",
                        "value":  "Lyrics offset"
@@ -500,10 +516,18 @@
                        "name":  "lyrics_offset_slider",
                        "value":  "Lyrics offset adjustment"
                    },
-                   {
-                       "name":  "lyrics_applied_online",
-                       "value":  "Online lyrics applied"
-                   },
+                    {
+                        "name":  "lyrics_applied_online",
+                        "value":  "Online lyrics applied"
+                    },
+                    {
+                        "name":  "lyrics_applied_cloud",
+                        "value":  "Cloud lyrics applied"
+                    },
+                    {
+                        "name":  "cloud_lyrics_unavailable",
+                        "value":  "No cloud lyrics available, or cloud sync is off"
+                    },
                    {
                        "name":  "lyrics_cleared",
                        "value":  "Lyrics cleared"
@@ -1271,6 +1295,10 @@
                         "value":  "Desktop lyrics"
                     },
                     {
+                        "name":  "desktop_lyrics_toggle_failed",
+                        "value":  "Couldn't sync desktop lyrics. Try again."
+                    },
+                    {
                         "name":  "interaction_section",
                         "value":  "Interaction"
                     },
@@ -1299,10 +1327,14 @@
                        "name":  "widget_no_playing",
                        "value":  "Nothing playing"
                    },
-                   {
-                       "name":  "widget_no_song",
-                       "value":  "No song"
-                   },
+                    {
+                        "name":  "widget_no_song",
+                        "value":  "No song"
+                    },
+                    {
+                        "name":  "widget_no_lyrics",
+                        "value":  "(No lyrics)"
+                    },
                    {
                        "name":  "cycle_play_mode",
                        "value":  "Change play mode"
@@ -1477,10 +1509,14 @@
                        "name":  "cloud_sync_table_songfiles",
                        "value":  "Cloud audio"
                    },
-                   {
-                       "name":  "cloud_sync_table_songcovers",
-                       "value":  "Song covers"
-                   },
+                    {
+                        "name":  "cloud_sync_table_songcovers",
+                        "value":  "Song covers"
+                    },
+                    {
+                        "name":  "cloud_sync_table_songlyrics",
+                        "value":  "Lyrics"
+                    },
                    {
                        "name":  "cloud_sync_table_blockedstates",
                        "value":  "Blocked songs"

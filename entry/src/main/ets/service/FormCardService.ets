@@ -15,6 +15,10 @@ class CardSnapshot {
   artist: string = '';
   isPlaying: boolean = false;
   isFavorite: boolean = false;
+  desktopLyricEnabled: boolean = false;
+  loopMode: number = 2;
+  lyric: string = '';
+  nextLyric: string = '';
   hasSong: boolean = false;
   coverPath: string = '';
   coverKey: string = '';
@@ -27,6 +31,10 @@ class CardBinding {
   artist: string = '';
   isPlaying: boolean = false;
   isFavorite: boolean = false;
+  desktopLyricEnabled: boolean = false;
+  loopMode: number = 2;
+  lyric: string = '';
+  nextLyric: string = '';
   hasSong: boolean = false;
   hasCover: boolean = false;
   hasBackdrop: boolean = false;
@@ -35,7 +43,14 @@ class CardBinding {
   formImages: Record<string, number> = {};
 }
 
+/** 表单 id 与卡片模板名，用于把歌词更新定向到 4×4 卡片。 */
+class FormTypeEntry {
+  formId: string = '';
+  formName: string = '';
+}
+
 const IDS_FILE: string = 'form-card-ids.json';
+const TYPES_FILE: string = 'form-card-types.json';
 const SNAPSHOT_FILE: string = 'form-card-state.json';
 const BACKDROP_PREFIX: string = 'form-card-backdrop-';
 /** 无封面歌曲使用固定的默认封面背景；更换默认图时递增版本。 */
@@ -78,6 +93,100 @@ export class FormCardService {
       }
     }
     FormCardService.writeText(context, IDS_FILE, JSON.stringify(remain));
+    FormCardService.removeFormType(context, formId);
+  }
+
+  static recordFormType(context: common.Context, formId: string, formName: string): void {
+    if (formId.length === 0 || formName.length === 0) {
+      return;
+    }
+    const entries: FormTypeEntry[] = FormCardService.readFormTypes(context);
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].formId === formId) {
+        entries[i].formName = formName;
+        FormCardService.writeText(context, TYPES_FILE, JSON.stringify(entries));
+        return;
+      }
+    }
+    const entry: FormTypeEntry = new FormTypeEntry();
+    entry.formId = formId;
+    entry.formName = formName;
+    entries.push(entry);
+    FormCardService.writeText(context, TYPES_FILE, JSON.stringify(entries));
+  }
+
+  static removeFormType(context: common.Context, formId: string): void {
+    const entries: FormTypeEntry[] = FormCardService.readFormTypes(context);
+    const remain: FormTypeEntry[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].formId !== formId) {
+        remain.push(entries[i]);
+      }
+    }
+    FormCardService.writeText(context, TYPES_FILE, JSON.stringify(remain));
+  }
+
+  private static readFormTypes(context: common.Context): FormTypeEntry[] {
+    const raw: string = FormCardService.readText(context, TYPES_FILE);
+    if (raw.length === 0) {
+      return [];
+    }
+    try {
+      const parsed: FormTypeEntry[] = JSON.parse(raw) as FormTypeEntry[];
+      const result: FormTypeEntry[] = [];
+      for (let i = 0; i < parsed.length; i++) {
+        if (typeof parsed[i].formId === 'string' && typeof parsed[i].formName === 'string' &&
+          parsed[i].formId.length > 0 && parsed[i].formName.length > 0) {
+          const entry: FormTypeEntry = new FormTypeEntry();
+          entry.formId = parsed[i].formId;
+          entry.formName = parsed[i].formName;
+          result.push(entry);
+        }
+      }
+      return result;
+    } catch (err) {
+      return [];
+    }
+  }
+
+  /** 只更新歌词文本，不重发封面/背景图片，避免逐句刷新时的图片 IO。 */
+  static updateLyric(context: common.Context | undefined, lyric: string, nextLyric: string): void {
+    if (context === undefined) {
+      return;
+    }
+    const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
+    snapshot.lyric = lyric;
+    snapshot.nextLyric = nextLyric;
+    FormCardService.writeText(context, SNAPSHOT_FILE, JSON.stringify(snapshot));
+    const ids: string[] = FormCardService.readFormIds(context);
+    if (ids.length === 0) {
+      return;
+    }
+    const types: FormTypeEntry[] = FormCardService.readFormTypes(context);
+    const targets: string[] = [];
+    for (let i = 0; i < types.length; i++) {
+      const isLyricCard: boolean = types[i].formName === 'music_large_card' ||
+        types[i].formName === 'music_lyric_card';
+      if (isLyricCard && ids.indexOf(types[i].formId) >= 0) {
+        targets.push(types[i].formId);
+      }
+    }
+    // 旧版本添加的 4×4 卡片没有类型记录，退化为全部卡片文本更新。
+    const updateIds: string[] = targets.length > 0 ? targets : ids;
+    const binding: CardBinding = FormCardService.buildBinding(snapshot);
+    binding.hasCover = snapshot.coverKey.length > 0;
+    binding.hasBackdrop = snapshot.backdropKey.length > 0;
+    try {
+      const data: formBindingData.FormBindingData = formBindingData.createFormBindingData(binding);
+      for (let i = 0; i < updateIds.length; i++) {
+        formProvider.updateForm(updateIds[i], data).catch((err: BusinessError) => {
+          Logger.warn('Form', `lyric update ${updateIds[i]} failed: ${err.message}`);
+        });
+      }
+    } catch (err) {
+      const error = err as BusinessError;
+      Logger.warn('Form', `lyric update failed: ${error.message}`);
+    }
   }
 
   static readFormIds(context: common.Context): string[] {
@@ -101,11 +210,14 @@ export class FormCardService {
 
   /** 播放歌曲、播放状态或收藏状态变化时调用。 */
   static sync(context: common.Context | undefined, song: Song | undefined, isPlaying: boolean,
-    isFavorite: boolean): void {
+    isFavorite: boolean, desktopLyricEnabled: boolean, loopMode: number, lyric: string,
+    nextLyric: string): void {
     if (context === undefined) {
       return;
     }
-    const snapshot: CardSnapshot = FormCardService.buildSnapshot(context, song, isPlaying, isFavorite);
+    const snapshot: CardSnapshot =
+      FormCardService.buildSnapshot(context, song, isPlaying, isFavorite, desktopLyricEnabled, loopMode,
+        lyric, nextLyric);
     FormCardService.writeText(context, SNAPSHOT_FILE, JSON.stringify(snapshot));
     if (snapshot.coverPath.length === 0) {
       FormCardService.prepareDefaultCover(context);
@@ -119,7 +231,7 @@ export class FormCardService {
     const needBackdrop: boolean = backdropKey.length > 0 &&
       (backdropKey !== FormCardService.lastBackdropKey || !FormCardService.lastBackdropReady);
     if (!needBackdrop) {
-      FormCardService.push(context, ids, snapshot, FormCardService.lastBackdropReady)
+      FormCardService.push(context, ids, snapshot, FormCardService.lastBackdropReady, version)
         .catch((err: BusinessError) => {
           Logger.warn('Form', `update failed: ${err.message}`);
         });
@@ -134,7 +246,7 @@ export class FormCardService {
         if (version !== FormCardService.syncVersion) {
           return;
         }
-        FormCardService.push(context, ids, snapshot, hasBackdrop).then(() => {
+        FormCardService.push(context, ids, snapshot, hasBackdrop, version).then(() => {
           if (!hasBackdrop || version !== FormCardService.syncVersion || backdropKey.length === 0) {
             return;
           }
@@ -171,6 +283,30 @@ export class FormCardService {
     return formBindingData.createFormBindingData(binding);
   }
 
+  /** 卡片添加时若背景尚未生成，异步补齐并只推送到新卡片。 */
+  static repairBackdrop(context: common.Context, formId: string): void {
+    const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
+    FormCardService.applyDefaultCover(context, snapshot);
+    const key: string = snapshot.backdropKey;
+    if (key.length === 0 || snapshot.coverPath.length === 0 ||
+      fileExists(FormCardService.backdropPath(context, key))) {
+      return;
+    }
+    FormCardService.refreshBackdrop(context, snapshot.coverPath, key)
+      .then((hasBackdrop: boolean) => {
+        if (!hasBackdrop) {
+          return;
+        }
+        FormCardService.push(context, [formId], snapshot, true, ++FormCardService.syncVersion)
+          .catch((err: BusinessError) => {
+            Logger.warn('Form', `backdrop repair push failed: ${err.message}`);
+          });
+      })
+      .catch((err: BusinessError) => {
+        Logger.warn('Form', `backdrop repair failed: ${err.message}`);
+      });
+  }
+
   private static readSnapshot(context: common.Context): CardSnapshot {
     const raw: string = FormCardService.readText(context, SNAPSHOT_FILE);
     if (raw.length === 0) {
@@ -197,6 +333,14 @@ export class FormCardService {
       snapshot.hasSong = parsed.hasSong === true;
       snapshot.isPlaying = parsed.isPlaying === true;
       snapshot.isFavorite = parsed.isFavorite === true;
+      snapshot.desktopLyricEnabled = parsed.desktopLyricEnabled === true;
+      snapshot.loopMode = typeof parsed.loopMode === 'number' ? parsed.loopMode : 2;
+      if (typeof parsed.lyric === 'string') {
+        snapshot.lyric = parsed.lyric;
+      }
+      if (typeof parsed.nextLyric === 'string') {
+        snapshot.nextLyric = parsed.nextLyric;
+      }
       return snapshot;
     } catch (err) {
       return new CardSnapshot();
@@ -204,7 +348,8 @@ export class FormCardService {
   }
 
   private static buildSnapshot(context: common.Context, song: Song | undefined, isPlaying: boolean,
-    isFavorite: boolean): CardSnapshot {
+    isFavorite: boolean, desktopLyricEnabled: boolean, loopMode: number, lyric: string,
+    nextLyric: string): CardSnapshot {
     const snapshot: CardSnapshot = new CardSnapshot();
     if (song !== undefined) {
       snapshot.title = song.title;
@@ -221,6 +366,10 @@ export class FormCardService {
     }
     snapshot.isPlaying = isPlaying;
     snapshot.isFavorite = isFavorite;
+    snapshot.desktopLyricEnabled = desktopLyricEnabled;
+    snapshot.loopMode = loopMode;
+    snapshot.lyric = lyric;
+    snapshot.nextLyric = nextLyric;
     FormCardService.applyDefaultCover(context, snapshot);
     return snapshot;
   }
@@ -293,7 +442,7 @@ export class FormCardService {
     }
     FormCardService.lastBackdropKey = backdropKey;
     FormCardService.lastBackdropReady = hasBackdrop;
-    await FormCardService.push(context, ids, snapshot, hasBackdrop);
+    await FormCardService.push(context, ids, snapshot, hasBackdrop, version);
     if (hasBackdrop && version === FormCardService.syncVersion && backdropKey.length > 0) {
       FormCardService.cleanupBackdrops(context,
         FormCardService.backdropPath(context, backdropKey));
@@ -306,6 +455,10 @@ export class FormCardService {
     binding.artist = snapshot.artist;
     binding.isPlaying = snapshot.isPlaying;
     binding.isFavorite = snapshot.isFavorite;
+    binding.desktopLyricEnabled = snapshot.desktopLyricEnabled;
+    binding.loopMode = snapshot.loopMode;
+    binding.lyric = snapshot.lyric;
+    binding.nextLyric = snapshot.nextLyric;
     binding.hasSong = snapshot.hasSong;
     binding.coverKey = snapshot.coverKey;
     binding.backdropKey = snapshot.backdropKey;
@@ -313,7 +466,10 @@ export class FormCardService {
   }
 
   private static async push(context: common.Context, ids: string[], snapshot: CardSnapshot,
-    hasBackdrop: boolean): Promise<void> {
+    hasBackdrop: boolean, version: number): Promise<void> {
+    if (version !== FormCardService.syncVersion) {
+      return;
+    }
     let cover: fileIo.File | undefined = undefined;
     let backdrop: fileIo.File | undefined = undefined;
     try {
@@ -334,6 +490,9 @@ export class FormCardService {
       }
       const data: formBindingData.FormBindingData = formBindingData.createFormBindingData(binding);
       for (let i = 0; i < ids.length; i++) {
+        if (version !== FormCardService.syncVersion) {
+          return;
+        }
         try {
           await formProvider.updateForm(ids[i], data);
         } catch (err) {

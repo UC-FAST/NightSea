@@ -6,8 +6,8 @@ import { Logger } from '../common/Logger';
 import {
   BLOCKED_STATE_COLUMNS, CREATE_BLOCKED_STATES_SQL, CREATE_PLAYLIST_MEMBERS_MIGRATE_SQL,
   CREATE_PLAYLIST_MEMBERS_SQL, CREATE_SONG_COVERS_MIGRATE_SQL, CREATE_SONG_COVERS_SQL,
-  CREATE_SONG_FILES_SQL, CREATE_SONG_META_SQL, PLAYLIST_MEMBER_COLUMNS, SONG_COVER_COLUMNS,
-  SONG_FILE_COLUMNS, SONG_META_COLUMNS
+  CREATE_SONG_FILES_SQL, CREATE_SONG_LYRICS_SQL, CREATE_SONG_META_SQL, PLAYLIST_MEMBER_COLUMNS,
+  SONG_COVER_COLUMNS, SONG_FILE_COLUMNS, SONG_META_COLUMNS
 } from './SchemaSql';
 import { buildColumnCopyPlan, ColumnCopyPlan, columnsMatch } from './SchemaMigration';
 import { LOCAL_SCHEMA_VERSION, SchemaAction, schemaAction } from './SchemaVersion';
@@ -43,6 +43,7 @@ const CREATE_TABLES: string[] = [
   CREATE_SONG_META_SQL,
   CREATE_SONG_FILES_SQL,
   CREATE_SONG_COVERS_SQL,
+  CREATE_SONG_LYRICS_SQL,
   CREATE_PLAYLIST_MEMBERS_SQL,
   CREATE_BLOCKED_STATES_SQL,
   // 云同步按歌单删除成员时避免全表扫描（Additive，可安全删除）。
@@ -113,6 +114,7 @@ export class NightSeaDatabase {
         ok = false;
       }
     }
+    // v1 -> v2：songlyrics 为纯新增表，由 createBaseTables 幂等创建；不 ALTER/DROP 任何旧表字段。
     return ok;
   }
 

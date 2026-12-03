@@ -8,6 +8,7 @@ import {
   CREATE_PLAYLIST_MEMBERS_SQL,
   CREATE_SONG_COVERS_SQL,
   CREATE_SONG_FILES_SQL,
+  CREATE_SONG_LYRICS_SQL,
   CREATE_SONG_META_SQL,
   PLAYLIST_COLUMNS,
   TABLE_PLAYLISTS,
@@ -25,9 +26,11 @@ export class CloudTableRegistry {
     await store.executeSql(CREATE_SONG_META_SQL);
     await store.executeSql(CREATE_SONG_FILES_SQL);
     await store.executeSql(CREATE_SONG_COVERS_SQL);
+    await store.executeSql(CREATE_SONG_LYRICS_SQL);
     await store.executeSql(CREATE_PLAYLIST_MEMBERS_SQL);
     await store.executeSql(CREATE_BLOCKED_STATES_SQL);
-    Logger.info('CloudSync', 'playlists/songmeta/songfiles/songcovers/playlistmembers/blockedstates tables ready');
+    Logger.info('CloudSync',
+      'playlists/songmeta/songfiles/songcovers/songlyrics/playlistmembers/blockedstates tables ready');
   }
 
   static async registerCore(store: relationalStore.RdbStore,

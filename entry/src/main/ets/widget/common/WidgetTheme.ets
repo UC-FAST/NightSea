@@ -22,5 +22,7 @@ export const WIDGET_CONTROL_BG: string = 'rgba(0,0,0,0.32)';
 export const WIDGET_TEXT_PRIMARY: string = '#FFFFFF';
 export const WIDGET_TEXT_SECONDARY: string = 'rgba(255,255,255,0.68)';
 export const WIDGET_TEXT_TERTIARY: string = 'rgba(255,255,255,0.72)';
+/** 卡片歌词当前行高亮色。 */
+export const WIDGET_LYRIC_ACTIVE: string = '#7FE0A7';
 export const WIDGET_HEART_IDLE: string = 'rgba(255,255,255,0.60)';
 export const WIDGET_COVER_PLACEHOLDER: string = '#000000';

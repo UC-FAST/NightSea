@@ -10,6 +10,7 @@ export class SongRemovalOptions {
   deleteSongMetaRows: boolean = false;
   deleteCoverRows: boolean = false;
   deleteSongFileRows: boolean = false;
+  deleteSongLyricRows: boolean = false;
   deleteCloudAudioBlobs: boolean = false;
   deleteCloudAudioCopies: boolean = true;
   deleteCloudLibraryCopies: boolean = false;
@@ -24,6 +25,7 @@ export function songRemovalOptions(reason: SongRemovalReason): SongRemovalOption
       options.deleteSongMetaRows = true;
       options.deleteCoverRows = true;
       options.deleteSongFileRows = true;
+      options.deleteSongLyricRows = true;
       options.deleteCloudAudioBlobs = true;
       options.deleteCloudAudioCopies = true;
       options.deleteCloudLibraryCopies = true;

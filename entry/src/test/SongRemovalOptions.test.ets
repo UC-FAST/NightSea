@@ -10,6 +10,7 @@ export default function songRemovalOptionsTest() {
       expect(options.deleteSongMetaRows).assertTrue();
       expect(options.deleteCoverRows).assertTrue();
       expect(options.deleteSongFileRows).assertTrue();
+      expect(options.deleteSongLyricRows).assertTrue();
       expect(options.deleteCloudAudioBlobs).assertTrue();
       expect(options.deleteCloudAudioCopies).assertTrue();
       expect(options.deleteCloudLibraryCopies).assertTrue();
@@ -22,6 +23,7 @@ export default function songRemovalOptionsTest() {
       expect(options.deleteSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertFalse();
       expect(options.deleteSongFileRows).assertFalse();
+      expect(options.deleteSongLyricRows).assertFalse();
       expect(options.deleteCloudAudioBlobs).assertFalse();
       expect(options.deleteCloudAudioCopies).assertTrue();
       expect(options.deleteCloudLibraryCopies).assertTrue();
@@ -34,6 +36,7 @@ export default function songRemovalOptionsTest() {
       expect(options.deleteSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertTrue();
       expect(options.deleteSongFileRows).assertTrue();
+      expect(options.deleteSongLyricRows).assertFalse();
       expect(options.deleteCloudAudioBlobs).assertFalse();
       expect(options.deleteCloudAudioCopies).assertTrue();
       expect(options.deleteCloudLibraryCopies).assertFalse();
@@ -45,6 +48,7 @@ export default function songRemovalOptionsTest() {
       expect(options.deleteSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertFalse();
       expect(options.deleteSongFileRows).assertFalse();
+      expect(options.deleteSongLyricRows).assertFalse();
       expect(options.deleteCloudAudioBlobs).assertFalse();
       expect(options.deleteCloudAudioCopies).assertFalse();
       expect(options.deleteCloudLibraryCopies).assertFalse();
@@ -56,6 +60,7 @@ export default function songRemovalOptionsTest() {
       expect(options.deleteSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertFalse();
       expect(options.deleteSongFileRows).assertFalse();
+      expect(options.deleteSongLyricRows).assertFalse();
       expect(options.deleteCloudAudioBlobs).assertFalse();
       expect(options.deleteCloudAudioCopies).assertFalse();
       expect(options.deleteCloudLibraryCopies).assertFalse();

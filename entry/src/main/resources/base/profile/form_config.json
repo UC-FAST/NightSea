@@ -79,6 +79,44 @@
       "supportDimensions": [
         "2*4"
       ]
+    },
+    {
+      "name": "music_lyric_card",
+      "displayName": "$string:widget_lyric_display_name",
+      "description": "$string:widget_lyric_desc",
+      "src": "./ets/widget/pages/MusicLyricCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": false,
+      "defaultDimension": "2*4",
+      "supportDimensions": [
+        "2*4"
+      ]
+    },
+    {
+      "name": "music_large_card",
+      "displayName": "$string:widget_large_display_name",
+      "description": "$string:widget_large_desc",
+      "src": "./ets/widget/pages/MusicLargeCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": false,
+      "defaultDimension": "4*4",
+      "supportDimensions": [
+        "4*4"
+      ]
     }
   ]
 }

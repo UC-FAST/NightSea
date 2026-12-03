@@ -291,6 +291,7 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     setCurrentIndex: (index: number): void => ctx.setCurrentIndex(index),
     getSongById: (id: string): Song | undefined => ctx.getSongById(id),
     getCurrentSong: (): Song | undefined => ctx.getCurrentSong(),
+    isFavorite: (id: string): boolean => ctx.isFavorite(id),
     isPlaying: (): boolean => ctx.isPlaying(),
     setPlaying: (playing: boolean): void => ctx.setPlaying(playing),
     setPositionMs: (positionMs: number): void => ctx.setPositionMs(positionMs),
@@ -354,6 +355,9 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     setLyricsCleared: (cleared: boolean): void => ctx.setLyricsCleared(cleared),
     setSaveAsPreparingLyrics: (value: boolean): void => ctx.setSaveAsPreparingLyrics(value),
     bumpLyricsSourceVersion: (): void => ctx.bumpLyricsSourceVersion(),
+    markCloudLyricsApplied: (songId: string): void => ctx.markCloudLyricsApplied(songId),
+    clearCloudLyricsApplied: (songId: string): void => ctx.clearCloudLyricsApplied(songId),
+    isCloudLyricsApplied: (songId: string): boolean => ctx.isCloudLyricsApplied(songId),
     showToast: (message: string, durationMs?: number): void => toast(ctx, message, durationMs)
   };
 

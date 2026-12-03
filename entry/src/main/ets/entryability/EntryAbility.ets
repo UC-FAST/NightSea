@@ -255,6 +255,14 @@ export default class EntryAbility extends UIAbility {
         this.runCardCommand('favorite');
         return new CardReply();
       });
+      this.callee.on('cardToggleDesktopLyric', (data: rpc.MessageSequence) => {
+        this.runCardCommand('desktopLyric');
+        return new CardReply();
+      });
+      this.callee.on('cardCycleLoop', (data: rpc.MessageSequence) => {
+        this.runCardCommand('cycleLoop');
+        return new CardReply();
+      });
     } catch (err) {
       hilog.error(DOMAIN, 'NightSea', 'register card commands failed: %{public}s',
         (err as BusinessError).message);

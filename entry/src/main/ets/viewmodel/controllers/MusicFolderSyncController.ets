@@ -12,6 +12,7 @@ import {
   IMPORT_SETUP_TIMEOUT_MS
 } from '../../common/ImportConstants';
 import { Song } from '../../model/Song';
+import { readLrcOffset } from '../../model/Lyrics';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongRemovalOptions, SongRemovalReason, songRemovalOptions } from '../../common/SongRemovalOptions';
 import { FolderSyncResult, FolderSyncSnapshot } from '../../common/FolderSyncResult';
@@ -23,6 +24,7 @@ import { importNotificationService } from '../../service/ImportNotificationServi
 import { AudioFingerprint, FolderScanResult, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
 import { SongInfoService } from '../../service/SongInfoService';
 import { LyricsSource } from '../../service/CacheService';
+import { lyricsCloudSyncService } from '../../service/LyricsCloudSyncService';
 import { ImportController } from './ImportController';
 
 const FOLDER_SYNC_PROGRESS_INTERVAL_MS: number = 100;
@@ -579,7 +581,7 @@ export class MusicFolderSyncController {
             skipped++;
           }
           if (item.lrcUri.length > 0 && this.shouldImportSidecarLyrics(existing.id, item.lrcUri) &&
-            this.cache.importLyricsFromUri(item.lrcUri, existing.id)) {
+            this.importSidecarLyrics(item.lrcUri, existing.id)) {
             lyricsImported++;
           }
           continue;
@@ -614,7 +616,7 @@ export class MusicFolderSyncController {
             scannedKeys.add(sourceKey);
             moved++;
             if (item.lrcUri.length > 0 && this.shouldImportSidecarLyrics(localMoved.id, item.lrcUri) &&
-              this.cache.importLyricsFromUri(item.lrcUri, localMoved.id)) {
+              this.importSidecarLyrics(item.lrcUri, localMoved.id)) {
               lyricsImported++;
             }
             continue;
@@ -648,7 +650,7 @@ export class MusicFolderSyncController {
             scannedKeys.add(sourceKey);
             moved++;
             if (item.lrcUri.length > 0 && this.shouldImportSidecarLyrics(contentMatch.id, item.lrcUri) &&
-              this.cache.importLyricsFromUri(item.lrcUri, contentMatch.id)) {
+              this.importSidecarLyrics(item.lrcUri, contentMatch.id)) {
               lyricsImported++;
             }
             continue;
@@ -678,7 +680,7 @@ export class MusicFolderSyncController {
             scannedKeys.add(sourceKey);
             moved++;
             if (item.lrcUri.length > 0 && this.shouldImportSidecarLyrics(movedSong.id, item.lrcUri) &&
-              this.cache.importLyricsFromUri(item.lrcUri, movedSong.id)) {
+              this.importSidecarLyrics(item.lrcUri, movedSong.id)) {
               lyricsImported++;
             }
             continue;
@@ -701,7 +703,7 @@ export class MusicFolderSyncController {
           continue;
         }
         song.contentHash = fingerprint.key;
-        if (item.lrcUri.length > 0 && this.cache.importLyricsFromUri(item.lrcUri, song.id)) {
+        if (item.lrcUri.length > 0 && this.importSidecarLyrics(item.lrcUri, song.id)) {
           lyricsImported++;
         }
         if (sourceKey.length > 0) {
@@ -849,6 +851,33 @@ export class MusicFolderSyncController {
 
   private folderStatsKey(size: number, modifiedAt: number): string {
     return `${size}|${modifiedAt}`;
+  }
+
+  /** 重导侧车歌词时保留应用内偏移；新歌沿用文件自带 offset。 */
+  private importSidecarLyrics(lrcUri: string, songId: string): boolean {
+    const preserveOffsetMs: number = this.cache.hasLyrics(songId)
+      ? readLrcOffset(this.cache.loadLyrics(songId)) : -1;
+    const saved: boolean = this.cache.importLyricsFromUri(lrcUri, songId, preserveOffsetMs);
+    if (saved) {
+      this.pushLyricsToCloud(songId);
+    }
+    return saved;
+  }
+
+  /** 文件夹同步导入歌词后异步补写云端行；失败不影响本地导入。 */
+  private pushLyricsToCloud(songId: string): void {
+    const context = this.host.getContext();
+    const index: number = this.host.indexOfId(songId);
+    if (context === undefined || index < 0) {
+      return;
+    }
+    const content: string = this.cache.loadLyrics(songId);
+    if (content.length === 0) {
+      return;
+    }
+    const source: LyricsSource = this.cache.getLyricsSource(songId);
+    lyricsCloudSyncService.queueSave(context, this.host.getSongs()[index], content,
+      source.type, source.detail);
   }
 
   /** 手动歌词/在线歌词优先；只有没有歌词或来源就是同一个 .lrc 时才允许侧车歌词覆盖。 */

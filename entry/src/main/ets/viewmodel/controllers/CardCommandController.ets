@@ -8,6 +8,9 @@ export class CardCommandController {
   private toggleFn: () => void;
   private currentSongFn: () => Song | undefined;
   private toggleFavoriteFn: (id: string) => void;
+  private desktopLyricEnabledFn: () => boolean;
+  private setDesktopLyricEnabledFn: (enabled: boolean) => void;
+  private cycleLoopModeFn: () => void;
   private pending: string[] = [];
 
   constructor(initializedFn: () => boolean,
@@ -15,13 +18,19 @@ export class CardCommandController {
     nextFn: () => void,
     toggleFn: () => void,
     currentSongFn: () => Song | undefined,
-    toggleFavoriteFn: (id: string) => void) {
+    toggleFavoriteFn: (id: string) => void,
+    desktopLyricEnabledFn: () => boolean,
+    setDesktopLyricEnabledFn: (enabled: boolean) => void,
+    cycleLoopModeFn: () => void) {
     this.initializedFn = initializedFn;
     this.previousFn = previousFn;
     this.nextFn = nextFn;
     this.toggleFn = toggleFn;
     this.currentSongFn = currentSongFn;
     this.toggleFavoriteFn = toggleFavoriteFn;
+    this.desktopLyricEnabledFn = desktopLyricEnabledFn;
+    this.setDesktopLyricEnabledFn = setDesktopLyricEnabledFn;
+    this.cycleLoopModeFn = cycleLoopModeFn;
   }
 
   handle(command: string): void {
@@ -61,6 +70,14 @@ export class CardCommandController {
       if (song !== undefined) {
         this.toggleFavoriteFn(song.id);
       }
+      return;
+    }
+    if (command === 'desktopLyric') {
+      this.setDesktopLyricEnabledFn(!this.desktopLyricEnabledFn());
+      return;
+    }
+    if (command === 'cycleLoop') {
+      this.cycleLoopModeFn();
     }
   }
 }

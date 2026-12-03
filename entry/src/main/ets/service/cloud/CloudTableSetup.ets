@@ -4,7 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import {
   AUDIO_SYNC_CONFIG, PLAYLIST_TABLE_VERSION, TABLE_BLOCKED_STATES, TABLE_PLAYLIST_MEMBERS,
-  TABLE_SONG_COVERS, TABLE_SONG_FILES
+  TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_LYRICS
 } from './CloudTableDefinitions';
 import { CloudTableRegistry } from './CloudTableRegistry';
 
@@ -28,6 +28,7 @@ export class CloudTableSetup {
   private blockedSetupDone: boolean = false;
   private coverSetupDone: boolean = false;
   private playlistMemberSetupDone: boolean = false;
+  private lyricSetupDone: boolean = false;
 
   constructor(deps: CloudTableSetupDeps) {
     this.deps = deps;
@@ -62,6 +63,7 @@ export class CloudTableSetup {
       await this.ensureCoverTable(context);
       await this.ensurePlaylistMemberTable(context);
       await this.ensureSongFileTable(context);
+      await this.ensureLyricTable(context);
     } catch (error) {
       const err = error as BusinessError;
       this.deps.onRegisterFailed(`register sync tables failed: ${err.code}`);
@@ -163,5 +165,31 @@ export class CloudTableSetup {
       Logger.warn('CloudSync', `register songfiles table failed: ${err.code} ${err.message}`);
       return false;
     }
+  }
+
+  /** 歌词表走普通端云同步，autoSync 跟随云同步总开关。 */
+  async ensureLyricTable(context: common.UIAbilityContext): Promise<boolean> {
+    const store: relationalStore.RdbStore | undefined = this.deps.getStore();
+    if (store === undefined) {
+      return false;
+    }
+    if (this.lyricSetupDone && this.hasLyricTable()) {
+      return true;
+    }
+    try {
+      await CloudTableRegistry.registerTable(store, TABLE_SONG_LYRICS, this.deps.getConfig());
+      this.deps.addTable(TABLE_SONG_LYRICS);
+      this.lyricSetupDone = true;
+      Logger.info('CloudSync', 'songlyrics cloud table registered');
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `register songlyrics table failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  hasLyricTable(): boolean {
+    return CloudTableRegistry.hasTable(this.deps.getTables(), TABLE_SONG_LYRICS);
   }
 }

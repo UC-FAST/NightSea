@@ -8,6 +8,7 @@ import {
   isInstrumentalLyrics,
   LRC_OFFSET_MAX_MS,
   LRC_OFFSET_MIN_MS,
+  Lyrics,
   LyricsLine,
   parseLrc,
   readLrcOffset,
@@ -103,6 +104,15 @@ export default function lyricsParseTest() {
     it('returns_zero_without_or_with_invalid_tag', 0, () => {
       expect(readLrcOffset('[ti:Test]\n')).assertEqual(0);
       expect(readLrcOffset('[offset:abc]\n')).assertEqual(0);
+    });
+
+    it('clamps_out_of_range_offset', 0, () => {
+      expect(readLrcOffset('[offset:99999]\n')).assertEqual(LRC_OFFSET_MAX_MS);
+      expect(readLrcOffset('[offset:-99999]\n')).assertEqual(LRC_OFFSET_MIN_MS);
+      const high: Lyrics = parseLrc('[offset:99999]\n[00:01.00]a\n');
+      expect(high.lines[0].startTime).assertEqual(11000);
+      const low: Lyrics = parseLrc('[offset:-99999]\n[00:01.00]a\n');
+      expect(low.lines[0].startTime).assertEqual(0);
     });
 
     it('defaults_missing_offset_to_zero', 0, () => {

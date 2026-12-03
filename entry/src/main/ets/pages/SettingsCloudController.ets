@@ -243,6 +243,9 @@ export class SettingsCloudController {
     if (table === 'songcovers') {
       return I18n.t('cloud_sync_table_songcovers');
     }
+    if (table === 'songlyrics') {
+      return I18n.t('cloud_sync_table_songlyrics');
+    }
     if (table === 'blockedstates') {
       return I18n.t('cloud_sync_table_blockedstates');
     }

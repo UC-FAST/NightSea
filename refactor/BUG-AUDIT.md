@@ -131,3 +131,30 @@ devecocli log --device 127.0.0.1:5561 --bundle-name com.mkdir800.nightsea --keyw
 
 - 2026-11-30：创建审计报告；完成歌词清除持久化、歌词小修、20 项矩阵可执行子集与静态审计。
 - 2026-11-30：P2/P3 全部修复；QueueSheet 计数/空态、歌词 miss 跳过、LyricsPage 直读渲染、P3 清理与墓碑同步落盘均通过构建与实机关键路径验证。
+
+## 八、2026-12-02 复核与剩余缺陷修复
+
+> 本轮复核上一轮未提交的桌面歌词/偏移/卡片修复后，修复 5 项 P2 与 7 项 P3。
+> 静态门禁、构建与可执行实机项均通过；无法安全构造的项只记录代码审查，不伪造 PASS。
+
+| 级别 | 缺陷 | 修复 | 验证 |
+|---|---|---|---|
+| P2 | 文件夹同步重导侧车 `.lrc` 会重置歌词偏移 | `AudioImportStore.importLyricsFromUri` 增加 `preserveOffsetMs`；`MusicFolderSyncController.importSidecarLyrics()` 在重导前读取旧偏移 | **BLOCKED**：设置页「音乐文件夹」为“未选择”，无侧车同步数据；代码审查通过 |
+| P2 | 无卡片时先播放，后添加卡片缺毛玻璃背景 | `FormCardService.repairBackdrop()` 在 `onAddForm` 异步补生成并推送新卡片 | PASS：删除 backdrop 后新增紧凑卡片，2 秒内恢复 `form-card-backdrop-*.jpg` |
+| P2 | 多卡片旧推送可能覆盖新状态 | `FormCardService.push` 增加 `syncVersion` 门禁，逐卡推送前校验 | PASS：快速播放/暂停 5 次后快照与卡片图标一致 |
+| P2 | 关闭歌词气泡的 show 保护窗内事件被忽略 | `onDesktopLyricVisibilityChanged` 只用 hide 保护窗；删除 show 保护窗 | 回归 PASS：切歌 3 次、暂停恢复不误关；关闭路径未复现——模拟器点气泡 X 只收起卡片/保留歌词，未产生 visibility 回调 |
+| P2 | 播放/加载失败后播控与卡片仍显示播放中 | 新增 `handlePlaybackFailure()`，失败路径隐藏歌词并 `updateSessionState()` | 代码审查；未安全构造坏文件 |
+| P3 | 暂停时屏蔽当前曲，歌词写入旧 assetId 且无替身展示 | 暂停分支先 `stop()`，再 `setDisplaySong(B)` 后加载 B 歌词 | PASS：屏蔽 I Am You 后 App/卡片为 Hop 暂停态；日志 metadata 写 Hop；已恢复屏蔽状态 |
+| P3 | 无时间轴歌词重算后未发布到 AVSession | `retimeForDuration` 重建标准 LRC 并 `audio.setLyrics` | 代码审查（无纯文本歌词样本） |
+| P3 | 手动选源抛异常会卡住 loading | 控制器 catch 清理 token/loading；`SongActionController` try/finally | 代码审查 |
+| P3 | `initSession` 失败泄漏 AVSession | catch 中销毁已创建 session；token 失效分支补 destroy | 代码审查 |
+| P3 | `release()` 未显式隐藏歌词气泡 | release 在销毁 session 前 `setDesktopLyricVisible(false)` | 部分：退出 Ability 未成功（Back 停在根页），未构造 graceful destroy；代码审查 |
+| P3 | 2×2 与 2×4 卡片同名同描述 | 2×4 改为「宽幅播放 / 大封面与完整播放控制」，2×2 描述改为「封面、歌曲信息与播放控制」 | PASS：卡片选择器四项名称为 紧凑播放/播放控制/正在播放/宽幅播放 |
+| P3 | 歌词菜单不跟随自动切歌 | `SheetHostView @Monitor('currentSongId')` 在歌词菜单打开时重绑 `actionSong` | PASS：Hop 设置 +0.5s 后用卡片切到 I Am You，偏移面板变 0.0s |
+
+补充说明：
+
+- 本轮为定位歌词气泡关闭行为，在 `AudioService` 增加两条 visibility 诊断日志（回调参数、用户关闭判定）。
+- 实机验证时额外添加了一张紧凑卡片用于 backdrop 修复测试；模拟器桌面未暴露移除入口，该重复卡片仍在桌面，需手动清理。
+- 偏移测试产生的 +0.5s 已重置为 0；屏蔽测试已全部恢复；桌面布局已还原为网格。
+- 追加日志、`AudioService`、`FormCardService`、`AudioImportStore`、`MusicFolderSyncController`、`BlocklistController`、`LyricsController`、`SongActionController`、`SheetHostView`、中英文文案均已通过 `check arkts` 与 `build`。

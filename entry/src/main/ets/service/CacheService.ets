@@ -34,7 +34,7 @@ import { CoverFileStore, CloudCoverFile } from './cache/CoverFileStore';
 /** 歌词来源：local = 本地同名 .lrc；api = 在线歌词源。 */
 export class LyricsSource {
   type: string = '';
-  /** 本地歌词为原始路径，在线歌词为源标识（netease/lrclib/qq）。 */
+  /** 本地歌词为原始路径，在线歌词为源标识（netease/qq/lrclib）。 */
   detail: string = '';
 
   constructor(type: string = '', detail: string = '') {
@@ -573,6 +573,33 @@ export class CacheService implements CoverAccess, PreferenceAccess {
       ? this.lyricsStore.saveLyrics(id, content, sourceType, sourceDetail) : false;
   }
 
+  /** 从云端歌词行恢复本地文件，并保留云端更新时间。 */
+  saveLyricsFromCloud(id: string, content: string, sourceType: string = '',
+    sourceDetail: string = '', updatedAt: number = 0): boolean {
+    return this.lyricsStore !== undefined
+      ? this.lyricsStore.saveLyricsFromCloud(id, content, sourceType, sourceDetail, updatedAt)
+      : false;
+  }
+
+  /** 本地歌词更新时间；旧索引回退文件 mtime。 */
+  getLyricsUpdatedAt(id: string): number {
+    return this.lyricsStore !== undefined ? this.lyricsStore.getUpdatedAt(id) : 0;
+  }
+
+  touchLyricsUpdatedAt(id: string, updatedAt: number): void {
+    if (this.lyricsStore !== undefined) {
+      this.lyricsStore.touchUpdatedAt(id, updatedAt);
+    }
+  }
+
+  getLyricsClearedAt(id: string): number {
+    return this.lyricsStore !== undefined ? this.lyricsStore.getClearedAt(id) : 0;
+  }
+
+  hasCachedLyrics(id: string): boolean {
+    return this.lyricsStore !== undefined ? this.lyricsStore.hasCached(id) : false;
+  }
+
   /** 删除单曲歌词文件、索引记录、「暂无歌词」标记与用户清除标记。 */
   deleteLyrics(id: string): void {
     if (this.lyricsStore !== undefined) {
@@ -598,8 +625,18 @@ export class CacheService implements CoverAccess, PreferenceAccess {
 
   /** 记录用户主动清除歌词；自动加载会跳过该歌曲，直到写入新歌词或显式重搜。 */
   markLyricsUserCleared(id: string): void {
+    this.markLyricsUserClearedAt(id, Date.now());
+  }
+
+  markLyricsUserClearedAt(id: string, at: number): void {
     if (this.lyricsStore !== undefined) {
-      this.lyricsStore.markUserCleared(id);
+      this.lyricsStore.markUserClearedAt(id, at);
+    }
+  }
+
+  clearLyricsUserCleared(id: string): void {
+    if (this.lyricsStore !== undefined) {
+      this.lyricsStore.clearUserCleared(id);
     }
   }
 
@@ -764,8 +801,8 @@ export class CacheService implements CoverAccess, PreferenceAccess {
     return this.audioImportStore.refreshMovedMetadata(uri, song, previousSourcePath);
   }
 
-  importLyricsFromUri(uri: string, id: string): boolean {
-    return this.audioImportStore.importLyricsFromUri(uri, id);
+  importLyricsFromUri(uri: string, id: string, preserveOffsetMs: number = -1): boolean {
+    return this.audioImportStore.importLyricsFromUri(uri, id, preserveOffsetMs);
   }
 
   /** 生成新的 UUID 主键（歌曲、歌单、设备标识等）。 */

@@ -311,6 +311,8 @@ export class PlayerViewModel {
   /** 歌词来源变更计数：歌曲信息页据此刷新来源显示�?*/
   /** 歌词来源快照签名：变化时信息页/操作面板重新读取来源。 */
   @Trace lyricsSourceSignature: string = '';
+  /** 最近一次应用歌词来自云同步的歌曲 id；用于“云同步”来源高亮。 */
+  @Trace cloudLyricsAppliedSongId: string = '';
 
   private context: common.UIAbilityContext | undefined = undefined;
   private initialized: boolean = false;
@@ -319,6 +321,7 @@ export class PlayerViewModel {
   private lyricsService: LyricsService = LyricsService.getInstance();
   private lastSaveTime: number = 0;
   private desktopLyricSupportChecked: boolean = false;
+  private desktopLyricUiListener: (() => void) | undefined = undefined;
   private seekTimer: number = -1;
   private libraryShuffle: LibraryShuffle = new LibraryShuffle();
   private songIndex: Map<string, number> = new Map<string, number>();
@@ -342,7 +345,10 @@ export class PlayerViewModel {
       this.toggle();
     },
     () => this.currentSong(),
-    (id: string) => this.toggleFavorite(id));
+    (id: string) => this.toggleFavorite(id),
+    () => this.desktopLyricEnabled,
+    (enabled: boolean) => this.setDesktopLyricEnabled(enabled),
+    () => this.cyclePlayMode());
   private continuationMatcher: ContinuationMatcher = new ContinuationMatcher(
     () => this.songs,
     (id: string) => this.blocklist.isBlocked(id),
@@ -548,6 +554,16 @@ export class PlayerViewModel {
         const source: LyricsSource = this.cache.getLyricsSource(song.id);
         this.lyricsSourceSignature = `${song.id}:${source.type}:${source.detail}`;
       },
+      markCloudLyricsApplied: (songId: string): void => {
+        this.cloudLyricsAppliedSongId = songId;
+      },
+      clearCloudLyricsApplied: (songId: string): void => {
+        if (this.cloudLyricsAppliedSongId === songId) {
+          this.cloudLyricsAppliedSongId = '';
+        }
+      },
+      isCloudLyricsApplied: (songId: string): boolean =>
+        this.cloudLyricsAppliedSongId === songId,
 
       bumpCoverVersion: (): void => {
         this.cloudCovers.bumpCoverVersion();
@@ -775,6 +791,7 @@ export class PlayerViewModel {
       this.cloudCovers.initQueue();
       cloudSyncService.setSyncListener(() => {
         this.cloudLibrary.scheduleCloudSyncChanged();
+        this.lyrics.onCloudSyncCompleted();
       });
       cloudSyncService.setSyncStatusListener(() => {
         this.cloudLibrary.updateSyncBadge();
@@ -846,7 +863,6 @@ export class PlayerViewModel {
         const restored: number = Math.max(0, Math.min(saved, this.durationMs));
         this.positionMs =
           this.durationMs > 0 && restored >= this.durationMs - PROGRESS_RESTORE_GUARD_MS ? 0 : restored;
-        this.lyrics.loadLyricsFromCache(this.songs[this.currentIndex]);
         if (!this.songs[this.currentIndex].cloudOnly) {
           this.covers.ensureCover(this.songs[this.currentIndex], true);
         }
@@ -856,7 +872,8 @@ export class PlayerViewModel {
       this.ensureDesktopLyricSupport();
       if (this.currentIndex >= 0) {
         const restoredSong: Song = this.songs[this.currentIndex];
-        this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id));
+        this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id), true);
+        this.lyrics.loadLyricsFromCache(restoredSong);
       }
       this.audio.setVolumeBalance(this.volumeBalance, this.currentSong());
       this.castAvailable = this.audio.isCastSupported();
@@ -1114,6 +1131,9 @@ export class PlayerViewModel {
       },
       onDesktopLyricEnabledChanged: (enabled: boolean): void => {
         this.syncDesktopLyricEnabledFromSystem(enabled);
+      },
+      onDesktopLyricApplyFailed: (targetEnabled: boolean): void => {
+        this.handleDesktopLyricApplyFailed(targetEnabled);
       }
     };
     return callbacks;
@@ -1988,7 +2008,7 @@ export class PlayerViewModel {
         return;
       }
       this.desktopLyricSupported = supported;
-      this.desktopLyricSupportChecked = supported;
+      this.desktopLyricSupportChecked = true;
       if (!supported && this.desktopLyricEnabled) {
         this.setDesktopLyricEnabled(false);
       }
@@ -1998,12 +2018,23 @@ export class PlayerViewModel {
   }
 
   setDesktopLyricEnabled(enabled: boolean): void {
-    if (this.desktopLyricEnabled === enabled) {
-      return;
+    if (this.desktopLyricEnabled !== enabled) {
+      this.desktopLyricEnabled = enabled;
+      this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
+      this.audio.setDesktopLyricEnabled(enabled);
     }
-    this.desktopLyricEnabled = enabled;
-    this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
-    this.audio.setDesktopLyricEnabled(enabled);
+    this.notifyDesktopLyricUi();
+  }
+
+  /** 歌词菜单注册开关镜像回调；菜单关闭时传 undefined 注销。 */
+  setDesktopLyricUiListener(listener: (() => void) | undefined): void {
+    this.desktopLyricUiListener = listener;
+  }
+
+  private notifyDesktopLyricUi(): void {
+    if (this.desktopLyricUiListener !== undefined) {
+      this.desktopLyricUiListener();
+    }
   }
 
   /** 系统侧 enabled 变化：同步开关并持久化；AudioService 已更新自身状态。 */
@@ -2017,6 +2048,18 @@ export class PlayerViewModel {
       this.desktopLyricSupported = true;
       this.desktopLyricSupportChecked = true;
     }
+    this.notifyDesktopLyricUi();
+  }
+
+  /** AudioService 应用开关失败：回滚 UI/持久化，并提示用户重试。 */
+  private handleDesktopLyricApplyFailed(targetEnabled: boolean): void {
+    if (this.desktopLyricEnabled !== targetEnabled) {
+      return;
+    }
+    this.desktopLyricEnabled = !targetEnabled;
+    this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, !targetEnabled);
+    this.showToast(I18n.t('desktop_lyrics_toggle_failed'), TOAST_DEFAULT_MS);
+    this.notifyDesktopLyricUi();
   }
 
   private applySort(persist: boolean): void {
@@ -2066,6 +2109,7 @@ export class PlayerViewModel {
   }
 
   onBackground(): void {
+    this.audio.setAppForeground(false);
     gripState.stop();
     if (!this.initialized) {
       return;
@@ -2076,11 +2120,18 @@ export class PlayerViewModel {
   onForeground(): void {
     // 长锁屏后上一轮云同步可能卡死：先放弃无进展的旧同步，恢复 UI 与可重试状态�?
     cloudSyncService.recoverIfStalled();
+    this.audio.setAppForeground(true);
+    this.notifyDesktopLyricUi();
     if (!this.initialized) {
       return;
     }
     gripState.start();
     this.audio.syncState();
+  }
+
+  /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关。 */
+  onPageShown(): void {
+    this.notifyDesktopLyricUi();
   }
 
   async release(): Promise<void> {

@@ -1,5 +1,6 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
 import { LyricsSourcePreference } from '../../model/LyricsSourcePreference';
 import { PreferencesStore } from './PreferencesStore';
@@ -9,6 +10,12 @@ class LyricsCacheEntry {
   size: number = 0;
   sourceType: string = '';
   sourceDetail: string = '';
+  updatedAt: number = 0;
+}
+
+class LyricsClearedEntry {
+  id: string = '';
+  at: number = 0;
 }
 
 /** 歌词来源结果；由 CacheService 转换为对外的 LyricsSource。 */
@@ -28,6 +35,8 @@ export class LyricsCacheStore {
   private lyricsDir: string;
   private misses: Set<string> = new Set<string>();
   private userCleared: Set<string> = new Set<string>();
+  private clearedAt: Map<string, number> = new Map<string, number>();
+  private updatedAt: Map<string, number> = new Map<string, number>();
   private sourcePrefs: Map<string, LyricsSourcePreference> | undefined = undefined;
   private ids: Set<string> = new Set<string>();
 
@@ -41,6 +50,7 @@ export class LyricsCacheStore {
     this.loadIds();
     this.loadMisses();
     this.loadUserCleared();
+    this.loadClearedAt();
   }
 
   private path(id: string): string {
@@ -61,6 +71,18 @@ export class LyricsCacheStore {
   }
 
   saveLyrics(id: string, content: string, sourceType: string = '', sourceDetail: string = ''): boolean {
+    return this.saveLyricsWithTimestamp(id, content, sourceType, sourceDetail, Date.now());
+  }
+
+  /** 从云端恢复歌词：文件与索引写入，但保留云端行的 updatedAt 供后续冲突判断。 */
+  saveLyricsFromCloud(id: string, content: string, sourceType: string = '',
+    sourceDetail: string = '', updatedAt: number = 0): boolean {
+    return this.saveLyricsWithTimestamp(id, content, sourceType, sourceDetail,
+      updatedAt > 0 ? updatedAt : Date.now());
+  }
+
+  private saveLyricsWithTimestamp(id: string, content: string, sourceType: string,
+    sourceDetail: string, updatedAt: number): boolean {
     const path: string = this.path(id);
     try {
       const file = fileIo.openSync(path,
@@ -70,8 +92,9 @@ export class LyricsCacheStore {
       } finally {
         fileIo.closeSync(file);
       }
-      this.updateIndex(id, content.length, sourceType, sourceDetail);
+      this.updateIndex(id, content.length, sourceType, sourceDetail, updatedAt);
       this.ids.add(id);
+      this.updatedAt.set(id, updatedAt);
       this.clearMissed(id);
       this.clearUserCleared(id);
       return true;
@@ -113,12 +136,57 @@ export class LyricsCacheStore {
     return this.ids.has(id);
   }
 
+  /** 本地歌词更新时间：优先索引时间，旧索引回退文件 mtime。 */
+  getUpdatedAt(id: string): number {
+    const cached: number | undefined = this.updatedAt.get(id);
+    if (cached !== undefined && cached > 0) {
+      return cached;
+    }
+    try {
+      const path: string = this.path(id);
+      if (!fileIo.accessSync(path)) {
+        return 0;
+      }
+      return Math.floor(fileIo.statSync(path).mtime * MS_PER_SECOND);
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  /** 云端内容与本地一致时只更新时间戳，避免重复写文件与触发界面重载。 */
+  touchUpdatedAt(id: string, updatedAt: number): void {
+    if (id.length === 0 || updatedAt <= 0) {
+      return;
+    }
+    this.updatedAt.set(id, updatedAt);
+    if (!this.prefs.available()) {
+      return;
+    }
+    const index: LyricsCacheEntry[] = this.readIndex();
+    for (let i = 0; i < index.length; i++) {
+      if (index[i].id === id) {
+        index[i].updatedAt = updatedAt;
+        this.prefs.put('lyricsIndex', JSON.stringify(index));
+        return;
+      }
+    }
+  }
+
+  getClearedAt(id: string): number {
+    const at: number | undefined = this.clearedAt.get(id);
+    return at !== undefined ? at : 0;
+  }
+
   private loadIds(): void {
     this.ids.clear();
+    this.updatedAt.clear();
     const index: LyricsCacheEntry[] = this.readIndex();
     for (let i = 0; i < index.length; i++) {
       if (index[i].id.length > 0) {
         this.ids.add(index[i].id);
+        if (typeof index[i].updatedAt === 'number' && index[i].updatedAt > 0) {
+          this.updatedAt.set(index[i].id, index[i].updatedAt);
+        }
       }
     }
   }
@@ -193,6 +261,32 @@ export class LyricsCacheStore {
     }
   }
 
+  private loadClearedAt(): void {
+    this.clearedAt.clear();
+    const raw: string = this.prefs.get('lyricsClearedAt', '') as string;
+    if (raw.length === 0) {
+      return;
+    }
+    try {
+      const list: LyricsClearedEntry[] = JSON.parse(raw) as LyricsClearedEntry[];
+      if (!Array.isArray(list)) {
+        return;
+      }
+      for (let i = 0; i < list.length; i++) {
+        const item: LyricsClearedEntry = list[i];
+        if (typeof item.id !== 'string' || item.id.length === 0) {
+          continue;
+        }
+        if (typeof item.at !== 'number' || Number.isNaN(item.at)) {
+          continue;
+        }
+        this.clearedAt.set(item.id, item.at);
+      }
+    } catch (err) {
+      Logger.warn('Cache', `read lyrics cleared timestamps failed: ${(err as BusinessError).message}`);
+    }
+  }
+
   private persistUserCleared(): void {
     const ids: string[] = [];
     this.userCleared.forEach((id: string) => {
@@ -201,21 +295,45 @@ export class LyricsCacheStore {
     this.prefs.putAndFlush('lyricsUserCleared', JSON.stringify(ids));
   }
 
-  /** 用户主动清除歌词：持久化标记，自动加载不再回填，直到显式检索或新歌词写入。 */
+  private persistClearedAt(): void {
+    const list: LyricsClearedEntry[] = [];
+    this.clearedAt.forEach((at: number, id: string) => {
+      const entry: LyricsClearedEntry = new LyricsClearedEntry();
+      entry.id = id;
+      entry.at = at;
+      list.push(entry);
+    });
+    this.prefs.putAndFlush('lyricsClearedAt', JSON.stringify(list));
+  }
+
+  /** 用户主动清除歌词：持久化标记与时间，自动加载不再回填。 */
   markUserCleared(id: string): void {
-    if (id.length === 0 || this.userCleared.has(id)) {
+    this.markUserClearedAt(id, Date.now());
+  }
+
+  /** 云端墓碑恢复时按云端 updatedAt 记录，便于后续比较新旧。 */
+  markUserClearedAt(id: string, at: number): void {
+    if (id.length === 0) {
+      return;
+    }
+    const existing: number | undefined = this.clearedAt.get(id);
+    if (this.userCleared.has(id) && existing !== undefined && existing >= at) {
       return;
     }
     this.userCleared.add(id);
+    this.clearedAt.set(id, at > 0 ? at : Date.now());
     this.persistUserCleared();
+    this.persistClearedAt();
   }
 
   clearUserCleared(id: string): void {
-    if (!this.userCleared.has(id)) {
+    if (!this.userCleared.has(id) && !this.clearedAt.has(id)) {
       return;
     }
     this.userCleared.delete(id);
+    this.clearedAt.delete(id);
     this.persistUserCleared();
+    this.persistClearedAt();
   }
 
   isUserCleared(id: string): boolean {
@@ -224,7 +342,9 @@ export class LyricsCacheStore {
 
   clearUserClearedAll(): void {
     this.userCleared.clear();
+    this.clearedAt.clear();
     this.prefs.putAndFlush('lyricsUserCleared', '');
+    this.prefs.putAndFlush('lyricsClearedAt', '');
   }
 
   /** 读取歌词来源。 */
@@ -327,7 +447,8 @@ export class LyricsCacheStore {
     }
   }
 
-  private updateIndex(id: string, size: number, sourceType: string, sourceDetail: string): void {
+  private updateIndex(id: string, size: number, sourceType: string, sourceDetail: string,
+    updatedAt: number): void {
     if (!this.prefs.available()) {
       return;
     }
@@ -338,6 +459,7 @@ export class LyricsCacheStore {
         index[i].size = size;
         index[i].sourceType = sourceType;
         index[i].sourceDetail = sourceDetail;
+        index[i].updatedAt = updatedAt;
         found = true;
         break;
       }
@@ -348,6 +470,7 @@ export class LyricsCacheStore {
       entry.size = size;
       entry.sourceType = sourceType;
       entry.sourceDetail = sourceDetail;
+      entry.updatedAt = updatedAt;
       index.push(entry);
     }
     this.prefs.put('lyricsIndex', JSON.stringify(index));
@@ -355,6 +478,7 @@ export class LyricsCacheStore {
 
   private removeIndex(id: string): void {
     this.ids.delete(id);
+    this.updatedAt.delete(id);
     if (!this.prefs.available()) {
       return;
     }
@@ -399,6 +523,7 @@ export class LyricsCacheStore {
       this.prefs.put('lyricsIndex', '');
     }
     this.ids.clear();
+    this.updatedAt.clear();
     this.clearMisses();
     this.clearUserClearedAll();
     return freed;

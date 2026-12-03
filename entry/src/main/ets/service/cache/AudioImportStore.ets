@@ -11,6 +11,7 @@ import {
   MS_PER_SECOND
 } from '../../common/Constants';
 import { Song } from '../../model/Song';
+import { writeLrcOffset } from '../../model/Lyrics';
 import { LoudnessTagInfo, LoudnessTagService } from '../LoudnessTagService';
 import { fileExists } from '../../common/FileUtil';
 
@@ -178,11 +179,15 @@ export class AudioImportStore {
   }
 
   /** 导入同名 .lrc 歌词到缓存目录，覆盖已有内容，并记录来源路径。 */
-  importLyricsFromUri(uri: string, id: string): boolean {
+  importLyricsFromUri(uri: string, id: string, preserveOffsetMs: number = -1): boolean {
     try {
-      const content: string = this.readTextFromSource(uri);
+      let content: string = this.readTextFromSource(uri);
       if (content.length === 0) {
         return false;
+      }
+      // 文件夹重复同步同一侧车歌词时，保留应用内调整过的偏移。
+      if (preserveOffsetMs >= 0) {
+        content = writeLrcOffset(content, preserveOffsetMs);
       }
       const sourcePath: string = this.localLyricsPath(uri);
       const saved: boolean = this.saveLyrics(id, content, 'local', sourcePath);

@@ -1,6 +1,6 @@
 import { Song } from '../../model/Song';
 import { I18n } from '../../common/I18n';
-import { TOAST_SHORT_MS } from '../../common/Timing';
+import { TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/Timing';
 import { SheetKind } from '../../common/library/LibraryTypes';
 
 export interface SongActionHost {
@@ -12,6 +12,11 @@ export interface SongActionHost {
   getLyricsSourceLoading: () => string;
   setLyricsSourceLoading: (source: string) => void;
   openPlaylistPicker: (song: Song) => void;
+  getSelectedPlaylistId: () => string;
+  isPlaylistDetail: () => boolean;
+  getActionPlaylistId: () => string;
+  setActionPlaylistId: (playlistId: string) => void;
+  removeSongsFromPlaylist: (playlistId: string, songIds: string[]) => number;
   setInfoSong: (song: Song) => void;
   downloadSong: (songId: string) => Promise<boolean>;
   playNext: (songId: string) => void;
@@ -44,6 +49,12 @@ export class SongActionController {
     },
     openPlaylistPicker: (song: Song): void => {
     },
+    getSelectedPlaylistId: (): string => '',
+    isPlaylistDetail: (): boolean => false,
+    getActionPlaylistId: (): string => '',
+    setActionPlaylistId: (playlistId: string): void => {
+    },
+    removeSongsFromPlaylist: (playlistId: string, songIds: string[]): number => 0,
     setInfoSong: (song: Song): void => {
     },
     downloadSong: (songId: string): Promise<boolean> => Promise.resolve(false),
@@ -78,6 +89,8 @@ export class SongActionController {
     this.host.setLyricsMenu(false);
     this.host.setLyricsSourceLoading('');
     this.host.setSheetParent(SheetKind.NONE);
+    this.host.setActionPlaylistId(
+      this.host.isPlaylistDetail() ? this.host.getSelectedPlaylistId() : '');
     this.host.setActiveSheet(SheetKind.SONG_ACTIONS);
   }
 
@@ -85,6 +98,7 @@ export class SongActionController {
     this.host.setSong(song);
     this.host.setLyricsSourceLoading('');
     this.host.setSheetParent(SheetKind.NONE);
+    this.host.setActionPlaylistId('');
     this.host.setLyricsMenu(true);
     this.host.setActiveSheet(SheetKind.SONG_ACTIONS);
   }
@@ -132,6 +146,21 @@ export class SongActionController {
     this.host.openPlaylistPicker(song);
   }
 
+  /** 歌单二级页：把当前歌曲从当前歌单移出，不删除本地文件。 */
+  removeFromPlaylist(): void {
+    const song: Song | undefined = this.host.getSong();
+    const playlistId: string = this.host.getActionPlaylistId();
+    if (song === undefined || playlistId.length === 0) {
+      return;
+    }
+    this.host.setActiveSheet(SheetKind.NONE);
+    const removed: number = this.host.removeSongsFromPlaylist(playlistId, [song.id]);
+    if (removed > 0) {
+      this.host.toast(I18n.t('applied_changes', I18n.t('applied_removed', removed)),
+        TOAST_NORMAL_MS);
+    }
+  }
+
   share(): void {
     const song: Song | undefined = this.host.getSong();
     if (song === undefined) {
@@ -177,13 +206,15 @@ export class SongActionController {
       return;
     }
     this.host.setLyricsSourceLoading(source);
-    await this.host.searchLyricsFromSource(song.id, source);
-    const current: Song | undefined = this.host.getSong();
-    if (this.host.getLyricsSourceLoading() !== source || current === undefined ||
-      current.id !== song.id) {
-      return;
+    try {
+      await this.host.searchLyricsFromSource(song.id, source);
+    } finally {
+      const current: Song | undefined = this.host.getSong();
+      if (this.host.getLyricsSourceLoading() === source && (current === undefined ||
+        current.id === song.id)) {
+        this.host.setLyricsSourceLoading('');
+      }
     }
-    this.host.setLyricsSourceLoading('');
   }
 
   /** 调整当前操作歌曲的歌词文件偏移；不关闭菜单，便于连续微调。 */

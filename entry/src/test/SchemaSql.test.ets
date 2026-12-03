@@ -2,8 +2,9 @@ import { describe, expect, it } from '@ohos/hypium';
 import {
   CREATE_BLOCKED_STATES_SQL, CREATE_PLAYLISTS_MIGRATE_SQL, CREATE_PLAYLISTS_SQL,
   CREATE_PLAYLIST_MEMBERS_MIGRATE_SQL, CREATE_PLAYLIST_MEMBERS_SQL, CREATE_SONG_COVERS_MIGRATE_SQL,
-  CREATE_SONG_COVERS_SQL, CREATE_SONG_FILES_SQL, CREATE_SONG_META_SQL, PLAYLIST_COLUMNS,
-  PLAYLIST_MEMBER_COLUMNS, SONG_COVER_COLUMNS, SONG_FILE_COLUMNS, SONG_META_COLUMNS
+  CREATE_SONG_COVERS_SQL, CREATE_SONG_FILES_SQL, CREATE_SONG_LYRICS_SQL, CREATE_SONG_META_SQL,
+  PLAYLIST_COLUMNS, PLAYLIST_MEMBER_COLUMNS, SONG_COVER_COLUMNS, SONG_FILE_COLUMNS,
+  SONG_LYRIC_COLUMNS, SONG_META_COLUMNS
 } from '../main/ets/service/SchemaSql';
 
 function assertColumns(sql: string, columns: string[]): void {
@@ -21,6 +22,8 @@ export default function schemaSqlTest() {
       expect(PLAYLIST_COLUMNS.join(',')).assertEqual('id,name,createdAt,updatedAt');
       expect(SONG_COVER_COLUMNS.join(',')).assertEqual('songKey,cloudPath,sizeBytes,updatedAt');
       expect(PLAYLIST_MEMBER_COLUMNS.join(',')).assertEqual('id,playlistId,songKey,member,updatedAt');
+      expect(SONG_LYRIC_COLUMNS.join(',')).assertEqual(
+        'songKey,content,sourceType,sourceDetail,cleared,updatedAt');
     });
 
     it('keeps_local_migrate_tables_aligned', 0, () => {
@@ -38,9 +41,11 @@ export default function schemaSqlTest() {
       expect(CREATE_BLOCKED_STATES_SQL.indexOf('blockedstates') >= 0).assertTrue();
       expect(CREATE_PLAYLISTS_SQL.indexOf('playlists') >= 0).assertTrue();
       expect(CREATE_PLAYLISTS_MIGRATE_SQL.indexOf('playlists_migrate') >= 0).assertTrue();
+      expect(CREATE_SONG_LYRICS_SQL.indexOf('songlyrics') >= 0).assertTrue();
       assertColumns(CREATE_SONG_META_SQL, SONG_META_COLUMNS);
       assertColumns(CREATE_SONG_FILES_SQL, SONG_FILE_COLUMNS);
       assertColumns(CREATE_PLAYLISTS_SQL, PLAYLIST_COLUMNS);
+      assertColumns(CREATE_SONG_LYRICS_SQL, SONG_LYRIC_COLUMNS);
     });
   });
 }

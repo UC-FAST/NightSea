@@ -28,14 +28,14 @@ export function clampLrcOffset(offsetMs: number): number {
   return Math.min(LRC_OFFSET_MAX_MS, Math.max(LRC_OFFSET_MIN_MS, Math.round(offsetMs)));
 }
 
-/** 读取 LRC 头部 offset 标签（毫秒）；无标签或非法值返回 0。 */
+/** 读取 LRC 头部 offset 标签（毫秒）；无标签或非法值返回 0，并统一限制在滑杆范围。 */
 export function readLrcOffset(content: string): number {
   const match: RegExpExecArray | null = OFFSET_TAG.exec(content);
   if (match === null) {
     return 0;
   }
   const value: number = Number(match[1]);
-  return Number.isNaN(value) ? 0 : value;
+  return Number.isNaN(value) ? 0 : clampLrcOffset(value);
 }
 
 /** 把偏移写入歌词内容：删除全部旧标签，只在文件头保留一条规范标签。 */

@@ -727,6 +727,14 @@ struct Index {
       openPlaylistPicker: (song: Song): void => {
         this.picker.pickerSongIds = [song.id];
       },
+      getSelectedPlaylistId: (): string => this.state.selectedPlaylistId,
+      isPlaylistDetail: (): boolean => this.isPlaylistDetail(),
+      getActionPlaylistId: (): string => this.sheet.actionPlaylistId,
+      setActionPlaylistId: (playlistId: string): void => {
+        this.sheet.actionPlaylistId = playlistId;
+      },
+      removeSongsFromPlaylist: (playlistId: string, songIds: string[]): number =>
+        this.vm.playlistManager.removeSongsFromPlaylist(playlistId, songIds),
       setInfoSong: (song: Song): void => {
         this.sheet.infoSong = song;
       },
@@ -848,6 +856,10 @@ struct Index {
     this.onListInputChanged();
     this.vm.importer.recoverStaleImportState();
     this.vm.importer.drainExternalImports();
+    this.vm.onPageShown();
+    if (this.sideBySide() ? this.pageIndex > 0 : this.pageIndex === 2) {
+      this.vm.lyrics.ensureCloudLyricsForCurrent();
+    }
   }
 
   /** 导入/同步进行中：导入入口保持菜单并提示，不静默无响应。*/
@@ -1991,6 +2003,9 @@ struct Index {
 
   private openPlayer(): void {
     this.pageNav.toPage(1);
+    if (this.sideBySide()) {
+      this.vm.lyrics.ensureCloudLyricsForCurrent();
+    }
   }
 
   private openLyrics(): void {
@@ -1998,6 +2013,7 @@ struct Index {
       return;
     }
     this.pageNav.toPage(2);
+    this.vm.lyrics.ensureCloudLyricsForCurrent();
   }
 
   private openLyricsMenuFromLyricsPage(): void {
@@ -2007,6 +2023,7 @@ struct Index {
     }
     this.sheet.lyricsSubmenu = LyricsSubmenu.NONE;
     this.sheet.lyricsMenuStandalone = true;
+    this.vm.ensureDesktopLyricSupport();
     this.songActions.openLyricsMenu(song);
   }
 
@@ -2316,6 +2333,9 @@ struct Index {
           },
           onPageIndexChange: (index: number) => {
             this.pageIndex = index + 1;
+            if (index === 1) {
+              this.vm.lyrics.ensureCloudLyricsForCurrent();
+            }
             if (this.clickMorphTarget >= 0) {
               if (index + 1 !== this.clickMorphTarget) {
                 this.clickMorphTarget = -1;

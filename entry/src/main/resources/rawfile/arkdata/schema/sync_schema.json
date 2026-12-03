@@ -1,7 +1,7 @@
 {
   "dbSchema": [
     {
-      "version": 15,
+      "version": 16,
       "bundleName": "com.mkdir800.nightsea",
       "dbName": "nightsea",
       "tables": [
@@ -332,6 +332,64 @@
             },
             {
               "columnName": "blocked",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "updatedAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            }
+          ]
+        },
+        {
+          "tableName": "songlyrics",
+          "deviceSyncFields": [
+            "songKey",
+            "content",
+            "sourceType",
+            "sourceDetail",
+            "cleared",
+            "updatedAt"
+          ],
+          "cloudType": [
+            "Cloud DB"
+          ],
+          "fields": [
+            {
+              "columnName": "songKey",
+              "type": "Text",
+              "primaryKey": true,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "content",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "sourceType",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "sourceDetail",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "cleared",
               "type": "Integer",
               "primaryKey": false,
               "notNull": false,

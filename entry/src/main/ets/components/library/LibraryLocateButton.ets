@@ -3,13 +3,12 @@ import { I18n } from '../../common/I18n';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../../common/WindowMetrics';
 import { Theme } from '../../common/Theme';
 import { TapButton } from '../TapButton';
-import { locateFadeGeometry, LocateFadeGeometry } from '../../common/library/LibraryLocateGeometry';
 import {
   DOCK_REVEAL_SHIFT_X, LOCATE_BOTTOM_INSET, LOCATE_DRAG_SLOP, LOCATE_LEFT_INSET, LOCATE_POS_KEY_X,
   LOCATE_POS_KEY_Y, LOCATE_POS_SIDE_KEY, LOCATE_RIGHT_INSET
 } from '../../common/library/LibraryConstants';
 
-const GRIP_CROSSFADE_MS: number = 250;
+const GRIP_MIRROR_ANIM_MS: number = 260;
 
 enum LocateSide {
   UNKNOWN = 0,
@@ -33,15 +32,15 @@ export struct LibraryLocateButton {
   @Local private locateY: number = -1;
   @Local private locateDragging: boolean = false;
   @Local private appliedSide: number = LocateSide.UNKNOWN;
-  @Local private gripFadeActive: boolean = false;
-  @Local private gripFade: number = 0;
-  @Local private gripGhostX: number = 0;
-  @Local private gripGhostY: number = 0;
-  private gripFadeToken: number = 0;
+  private locatePressing: boolean = false;
   private locateSuppressTap: boolean = false;
   private locateLongPressTimer: number = -1;
   private locateDownX: number = 0;
   private locateDownY: number = 0;
+  private locatePointerX: number = 0;
+  private locatePointerY: number = 0;
+  private locateDragOriginX: number = 0;
+  private locateDragOriginY: number = 0;
   private locateStartX: number = 0;
   private locateStartY: number = 0;
   private locateMoved: boolean = false;
@@ -54,9 +53,6 @@ export struct LibraryLocateButton {
 
   aboutToDisappear(): void {
     this.clearTimer();
-    this.gripFadeToken++;
-    this.gripFadeActive = false;
-    this.gripFade = 0;
   }
 
   private layoutWidthVp(): number {
@@ -108,19 +104,6 @@ export struct LibraryLocateButton {
 
   private displayY(): number {
     return this.hasCustomPosition ? this.clampY(this.locateY) : this.defaultY();
-  }
-
-  private fadeFromX(): number {
-    return this.gripFadeActive ? this.gripGhostX : this.displayX();
-  }
-
-  private fadeFromY(): number {
-    return this.gripFadeActive ? this.gripGhostY : this.displayY();
-  }
-
-  private fadeGeometry(): LocateFadeGeometry {
-    return locateFadeGeometry(this.fadeFromX(), this.fadeFromY(),
-      this.displayX(), this.displayY(), Theme.HIT_SIZE_LARGE);
   }
 
   private loadPosition(): void {
@@ -188,16 +171,15 @@ export struct LibraryLocateButton {
     if (side === this.appliedSide) {
       return;
     }
-    if (this.locateDragging || this.gripFadeActive) {
+    if (this.locateDragging || this.locatePressing) {
       return;
     }
     this.mirrorTo(side);
   }
 
-  /** 左右手切换：旧位置幽灵淡出、新位置主按钮淡入，不再横穿屏幕滑动。 */
+  /** 左右手切换：以可移动范围中心线为轴，按钮平滑滑到镜像位置（Y 不变）。 */
   private mirrorTo(nextSide: number): void {
     const oldX: number = this.displayX();
-    const oldY: number = this.displayY();
     const mirroredX: number = this.clampX(this.minX() + this.maxX() - oldX);
 
     if (Math.abs(mirroredX - oldX) < 0.5) {
@@ -213,34 +195,20 @@ export struct LibraryLocateButton {
       return;
     }
 
-    this.gripGhostX = oldX;
-    this.gripGhostY = oldY;
-    this.gripFadeActive = true;
-    this.gripFade = 0;
-    if (this.hasCustomPosition) {
-      this.locateX = mirroredX;
-    }
-    this.appliedSide = nextSide;
+    this.getUIContext().animateTo({
+      duration: GRIP_MIRROR_ANIM_MS,
+      curve: Theme.EASE
+    }, () => {
+      if (this.hasCustomPosition) {
+        this.locateX = mirroredX;
+      }
+      this.appliedSide = nextSide;
+    });
     if (this.hasCustomPosition) {
       this.savePosition();
     } else {
       this.saveSide();
     }
-
-    const token: number = ++this.gripFadeToken;
-    this.getUIContext().animateTo({
-      duration: GRIP_CROSSFADE_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.gripFadeToken) {
-          return;
-        }
-        this.gripFadeActive = false;
-        this.gripFade = 0;
-      }
-    }, () => {
-      this.gripFade = 1;
-    });
   }
 
   private clearTimer(): void {
@@ -255,6 +223,10 @@ export struct LibraryLocateButton {
       return;
     }
     this.locateSuppressTap = true;
+    this.locateStartX = this.displayX();
+    this.locateStartY = this.displayY();
+    this.locateDragOriginX = this.locatePointerX;
+    this.locateDragOriginY = this.locatePointerY;
     this.getUIContext().animateTo({ duration: Theme.D_PRESS, curve: Theme.EASE }, () => {
       this.locateDragging = true;
     });
@@ -266,11 +238,12 @@ export struct LibraryLocateButton {
       this.locateSuppressTap = false;
       this.locateDragging = false;
       this.locateMoved = false;
-      this.locateStartX = this.displayX();
-      this.locateStartY = this.displayY();
+      this.locatePressing = true;
       if (event.touches.length > 0) {
         this.locateDownX = event.touches[0].windowX - this.rootOriginX;
         this.locateDownY = event.touches[0].windowY - this.rootOriginY;
+        this.locatePointerX = this.locateDownX;
+        this.locatePointerY = this.locateDownY;
       }
       this.locateLongPressTimer = setTimeout(() => {
         this.locateLongPressTimer = -1;
@@ -282,6 +255,8 @@ export struct LibraryLocateButton {
       }
       const x: number = event.touches[0].windowX - this.rootOriginX;
       const y: number = event.touches[0].windowY - this.rootOriginY;
+      this.locatePointerX = x;
+      this.locatePointerY = y;
       if (!this.locateDragging) {
         if (Math.abs(x - this.locateDownX) > LOCATE_DRAG_SLOP ||
           Math.abs(y - this.locateDownY) > LOCATE_DRAG_SLOP) {
@@ -291,10 +266,11 @@ export struct LibraryLocateButton {
       }
       this.locateMoved = true;
       this.hasCustomPosition = true;
-      this.locateX = this.clampX(this.locateStartX + (x - this.locateDownX));
-      this.locateY = this.clampY(this.locateStartY + (y - this.locateDownY));
+      this.locateX = this.clampX(this.locateStartX + (x - this.locateDragOriginX));
+      this.locateY = this.clampY(this.locateStartY + (y - this.locateDragOriginY));
     } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
       this.clearTimer();
+      this.locatePressing = false;
       if (this.locateDragging) {
         this.getUIContext().animateTo({ duration: Theme.D_PRESS, curve: Theme.EASE }, () => {
           this.locateDragging = false;
@@ -303,12 +279,17 @@ export struct LibraryLocateButton {
           this.hasCustomPosition = true;
           this.savePosition();
         }
+      } else {
+        const latest: number = this.holdingSide;
+        if ((latest === LocateSide.LEFT || latest === LocateSide.RIGHT) &&
+          latest !== this.appliedSide) {
+          this.mirrorTo(latest);
+        }
       }
     }
   }
 
-  @Builder
-  MainButton() {
+  build() {
     TapButton({
       iconName: 'locate',
       hitSize: Theme.HIT_SIZE_LARGE,
@@ -327,51 +308,15 @@ export struct LibraryLocateButton {
         this.onLocate();
       }
     })
-      .position({ x: this.fadeGeometry().mainX, y: this.fadeGeometry().mainY })
+      .position({ x: this.displayX(), y: this.displayY() })
       .scale({ x: this.locateDragging ? 1.1 : 1, y: this.locateDragging ? 1.1 : 1 })
-      .opacity(this.gripFadeActive ? this.gripFade : 1)
-      .hitTestBehavior(this.gripFadeActive ? HitTestMode.None : HitTestMode.Default)
-      .accessibilityLevel(this.gripFadeActive ? 'no' : 'yes')
-      .onTouch((event: TouchEvent) => {
-        this.handleTouch(event);
-      })
-  }
-
-  @Builder
-  GhostButton() {
-    TapButton({
-      iconName: 'locate',
-      hitSize: Theme.HIT_SIZE_LARGE,
-      visualSize: Theme.CONTROL_VISUAL_SIZE,
-      bg: Theme.ACCENT,
-      iconSize: 22,
-      color: Theme.ON_ACCENT,
-      strokeWidth: 1.5,
-      useMaterial: false,
-      blurBackdrop: false,
-      onTap: () => {
-      }
-    })
-      .position({ x: this.fadeGeometry().ghostX, y: this.fadeGeometry().ghostY })
-      .opacity(1 - this.gripFade)
-      .hitTestBehavior(HitTestMode.None)
-      .accessibilityLevel('no')
-  }
-
-  build() {
-    Stack({ alignContent: Alignment.TopStart }) {
-      if (this.gripFadeActive) {
-        this.GhostButton()
-      }
-      this.MainButton()
-    }
-      .width(this.fadeGeometry().width)
-      .height(this.fadeGeometry().height)
-      .position({ x: this.fadeGeometry().rootX, y: this.fadeGeometry().rootY })
       .translate({ x: -this.dockReveal * DOCK_REVEAL_SHIFT_X })
       .opacity(1 - this.dockReveal)
       .visibility(this.dockReveal < 0.999 ? Visibility.Visible : Visibility.Hidden)
       .hitTestBehavior(this.dockReveal < 0.1 ? HitTestMode.Default : HitTestMode.None)
       .zIndex(3)
+      .onTouch((event: TouchEvent) => {
+        this.handleTouch(event);
+      })
   }
 }

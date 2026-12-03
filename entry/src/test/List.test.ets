@@ -8,6 +8,7 @@ import cloudSyncPresentationTest from './CloudSyncPresentation.test';
 import songRemovalMathTest from './SongRemovalMath.test';
 import coverReferenceTest from './CoverReference.test';
 import cloudLibraryMergeTest from './CloudLibraryMerge.test';
+import cloudLyricMergeTest from './CloudLyricMerge.test';
 import importDedupeTest from './ImportDedupe.test';
 import schemaSqlTest from './SchemaSql.test';
 import songRemovalOptionsTest from './SongRemovalOptions.test';
@@ -31,7 +32,6 @@ import apiParseTest from './ApiParse.test';
 import sentinelContractTest from './SentinelContract.test';
 import schemaVersionTest from './SchemaVersion.test';
 import schemaMigrationTest from './SchemaMigration.test';
-import libraryLocateGeometryTest from './LibraryLocateGeometry.test';
 import alphabetIndexGeometryTest from './AlphabetIndexGeometry.test';
 import gripSideTest from './GripSide.test';
 
@@ -46,6 +46,7 @@ export default function testsuite() {
   songRemovalMathTest();
   coverReferenceTest();
   cloudLibraryMergeTest();
+  cloudLyricMergeTest();
   importDedupeTest();
   schemaSqlTest();
   songRemovalOptionsTest();
@@ -69,7 +70,6 @@ export default function testsuite() {
   sentinelContractTest();
   schemaVersionTest();
   schemaMigrationTest();
-  libraryLocateGeometryTest();
   alphabetIndexGeometryTest();
   gripSideTest();
 }

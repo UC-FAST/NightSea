@@ -88,6 +88,7 @@ export class IndexSheetPresenter {
     sheet.lyricsMenuStandalone = false;
     sheet.lyricsSubmenu = LyricsSubmenu.NONE;
     sheet.lyricsSourceLoading = '';
+    sheet.actionPlaylistId = '';
     sheet.parent = SheetKind.NONE;
     this.host.setPickerCreateParent(SheetKind.NONE);
     this.host.setPickerPendingAddSongs(false);

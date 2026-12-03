@@ -16,6 +16,7 @@ const CARD_NAV_SIZE: number = 32;
 const CARD_NAV_HEIGHT: number = 34;
 const CARD_PLAY_ICON_SIZE: number = 16;
 const CARD_PLAY_SIZE: number = 34;
+const CARD_CONTROLS_BOTTOM_MARGIN: number = 4;
 const CARD_OUTER_RADIUS: number = 20;
 const CARD_TITLE_SIZE: number = 14;
 const CARD_ARTIST_SIZE: number = 11;
@@ -241,6 +242,7 @@ struct MusicCard {
         .width('100%')
         .justifyContent(FlexAlign.SpaceEvenly)
         .alignItems(VerticalAlign.Center)
+        .margin({ bottom: CARD_CONTROLS_BOTTOM_MARGIN })
       }
       .width('100%')
       .height('100%')

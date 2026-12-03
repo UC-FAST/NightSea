@@ -26,6 +26,7 @@ import { Playlist } from '../model/Playlist';
 import { PlaylistMemberRow } from '../model/PlaylistMemberRow';
 import { SongMetaRow } from '../model/SongMetaRow';
 import { SongFileRow } from '../model/SongFileRow';
+import { SongLyricRow } from '../model/SongLyricRow';
 import { CoverFileRow } from '../model/CoverFileRow';
 import { BlockedState } from '../model/BlockedState';
 import { cloudFileSyncService } from './CloudFileSyncService';
@@ -49,6 +50,7 @@ import { CloudUploadStore } from './cloud/CloudUploadStore';
 import { CloudSongFileStore } from './cloud/CloudSongFileStore';
 import { CloudSongMetaStore, SongMetaDiffResult } from './cloud/CloudSongMetaStore';
 import { CloudMemberCoverStore } from './cloud/CloudMemberCoverStore';
+import { CloudLyricStore } from './cloud/CloudLyricStore';
 import {
   PLAYLIST_SYNC_RETRY_COUNT,
   PLAYLIST_SYNC_RETRY_DELAY_MS,
@@ -96,6 +98,8 @@ export class CloudSyncService {
   syncing: boolean = false;
   /** 同步代际：中止后旧回调凭此失效。 */
   private syncGeneration: number = 0;
+  /** 本轮实际参与同步的表；用于判断歌词合并是否需要执行。 */
+  private lastSyncTables: string[] = [];
   /** 最近一次同步活动（开始/进度/换表）时间。 */
   private lastSyncActivityAt: number = 0;
   /** 看门狗定时器 id；0 表示未运行。 */
@@ -181,6 +185,18 @@ export class CloudSyncService {
     (context: common.UIAbilityContext) => this.ensurePlaylistMemberTable(context),
     () => this.hasCoverTable(),
     (context: common.UIAbilityContext) => this.ensureCoverTable(context));
+  private lyricStore: CloudLyricStore = new CloudLyricStore({
+    init: (context: common.UIAbilityContext): Promise<boolean> => this.init(context),
+    getStore: () => this.store,
+    ensureTable: (context: common.UIAbilityContext): Promise<boolean> => this.ensureLyricTable(context),
+    schedule: (context: common.UIAbilityContext, table: string): void => this.scheduleSync(context, table),
+    syncNow: (context: common.UIAbilityContext, table: string): void => {
+      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
+        .catch((err: BusinessError) => {
+          noteFailure('CloudSync', 'syncNow from lyric store', err);
+        });
+    }
+  });
   private uploadQueue: CloudUploadQueue = new CloudUploadQueue({
     setContext: (context: common.UIAbilityContext): void => {
       this.context = context;
@@ -615,6 +631,20 @@ export class CloudSyncService {
     return this.tableSetup.ensureSongFileTable(context);
   }
 
+  /** 注册歌词表；autoSync 跟随云同步总开关。 */
+  private async ensureLyricTable(context: common.UIAbilityContext): Promise<boolean> {
+    return this.tableSetup.ensureLyricTable(context);
+  }
+
+  hasLyricTable(): boolean {
+    return this.tableSetup.hasLyricTable();
+  }
+
+  /** 最近一次同步是否实际包含指定表；用于同步完成后的歌词回填/合并。 */
+  didLastSyncInclude(table: string): boolean {
+    return this.lastSyncTables.indexOf(table) >= 0;
+  }
+
   /** 保存“仅 Wi-Fi 上传”偏好。 */
   setAudioWifiOnlyEnabled(context: common.UIAbilityContext, enabled: boolean): void {
     this.audioWifiOnlyEnabled = enabled;
@@ -929,6 +959,7 @@ export class CloudSyncService {
       this.phase = CloudSyncPhase.STOPPED;
       return;
     }
+    this.lastSyncTables = tables.slice();
     this.phase = CloudSyncPhase.SYNCING;
     this.publishSyncActive();
     this.tableResults = [];
@@ -1193,6 +1224,17 @@ export class CloudSyncService {
     return CloudQueryStore.querySongFiles(this.store);
   }
 
+  async querySongLyrics(): Promise<SongLyricRow[]> {
+    return CloudQueryStore.querySongLyrics(this.store);
+  }
+
+  async querySongLyric(songKey: string): Promise<SongLyricRow | undefined> {
+    if (songKey.length === 0) {
+      return undefined;
+    }
+    return CloudQueryStore.querySongLyric(this.store, songKey);
+  }
+
   async queryBlockedStates(): Promise<BlockedState[]> {
     return CloudQueryStore.queryBlockedStates(this.store);
   }
@@ -1243,6 +1285,21 @@ export class CloudSyncService {
 
   async queryCoverFiles(): Promise<CoverFileRow[]> {
     return CloudQueryStore.queryCoverFiles(this.store);
+  }
+
+  /** 写入单条歌词行；行落本地后由 lyricStore 触发防抖同步。 */
+  async upsertSongLyric(context: common.UIAbilityContext, row: SongLyricRow): Promise<boolean> {
+    return this.lyricStore.upsert(context, row);
+  }
+
+  /** 批量写入歌词行（首次回填/本地冲突修正）。 */
+  async upsertSongLyrics(context: common.UIAbilityContext, rows: SongLyricRow[]): Promise<number> {
+    return this.lyricStore.upsertMany(context, rows);
+  }
+
+  /** 用户删除歌曲时移除云端歌词行，避免下次同步重新拉回。 */
+  async deleteSongLyricRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
+    return this.lyricStore.deleteRows(context, songKeys);
   }
 
   async querySongMeta(): Promise<SongMetaRow[]> {

@@ -100,6 +100,9 @@ export interface PlayerHostContext {
   resetLyrics: () => void;
   loadLyricsFromCache: (song: Song) => void;
   bumpLyricsSourceVersion: () => void;
+  markCloudLyricsApplied: (songId: string) => void;
+  clearCloudLyricsApplied: (songId: string) => void;
+  isCloudLyricsApplied: (songId: string) => boolean;
 
   // 封面
   bumpCoverVersion: () => void;

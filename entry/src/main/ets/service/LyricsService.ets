@@ -83,7 +83,7 @@ const QQ_HEADERS: Record<string, string> = {
  * 在线歌词：只上传「歌名 + 歌手」用于检索，不上传音频或任何用户信息。
  *
  * 三个源并发查询；优先采用带时间码的歌词，多个源都有时间码时按
- * 网易云 -> LRCLIB -> QQ 音乐的优先级取结果；全部源都没有时间码时，
+ * 网易云 -> QQ 音乐 -> LRCLIB 的优先级取结果；全部源都没有时间码时，
  * 才按同样优先级回退到无时间码歌词，最后回退到纯音乐占位。
  * 总预算 12s，源级超时 6~8s，切歌/取消时通过 generation 作废在途请求。
  * 失败返回空结果，由上层降级为「暂无歌词」，不阻断播放。
@@ -122,14 +122,14 @@ export class LyricsService {
         Logger.warn('Lyrics', `netease task failed: ${err.message}`);
         return new SourceResult('', true, false);
       });
-    const lrclibTask: Promise<SourceResult> = this.searchLrclib(queries, durationMs, generation, deadline)
-      .catch((err: BusinessError) => {
-        Logger.warn('Lyrics', `lrclib task failed: ${err.message}`);
-        return new SourceResult('', true, false);
-      });
     const qqTask: Promise<SourceResult> = this.searchQq(queries, durationMs, generation, deadline)
       .catch((err: BusinessError) => {
         Logger.warn('Lyrics', `qq task failed: ${err.message}`);
+        return new SourceResult('', true, false);
+      });
+    const lrclibTask: Promise<SourceResult> = this.searchLrclib(queries, durationMs, generation, deadline)
+      .catch((err: BusinessError) => {
+        Logger.warn('Lyrics', `lrclib task failed: ${err.message}`);
         return new SourceResult('', true, false);
       });
 
@@ -158,33 +158,6 @@ export class LyricsService {
     anyDefinitive = anyDefinitive || netease.definitive;
     anyFailure = anyFailure || netease.failed;
 
-    const lrclib: SourceResult = await lrclibTask;
-    if (generation !== this.generation) {
-      return new LyricsResult('', false, '', true);
-    }
-    if (lrclib.content.length > 0) {
-      if (!isInstrumentalLyrics(lrclib.content)) {
-        if (hasTimedLyrics(lrclib.content)) {
-          this.cancel();
-          Logger.info('Lyrics', 'selected source: lrclib (timed)');
-          return new LyricsResult(lrclib.content, false, 'lrclib');
-        }
-        if (untimed === undefined) {
-          untimed = lrclib;
-          untimedSource = 'lrclib';
-        }
-        Logger.info('Lyrics', 'lrclib untimed, waiting for timed sources');
-      } else {
-        if (instrumental === undefined) {
-          instrumental = lrclib;
-          instrumentalSource = 'lrclib';
-        }
-        Logger.info('Lyrics', 'lrclib instrumental, trying lower priority sources');
-      }
-    }
-    anyDefinitive = anyDefinitive || lrclib.definitive;
-    anyFailure = anyFailure || lrclib.failed;
-
     const qq: SourceResult = await qqTask;
     if (generation !== this.generation) {
       return new LyricsResult('', false, '', true);
@@ -192,6 +165,7 @@ export class LyricsService {
     if (qq.content.length > 0) {
       if (!isInstrumentalLyrics(qq.content)) {
         if (hasTimedLyrics(qq.content)) {
+          this.cancel();
           Logger.info('Lyrics', 'selected source: qq (timed)');
           return new LyricsResult(qq.content, false, 'qq');
         }
@@ -199,17 +173,43 @@ export class LyricsService {
           untimed = qq;
           untimedSource = 'qq';
         }
-        Logger.info('Lyrics', 'qq untimed');
+        Logger.info('Lyrics', 'qq untimed, waiting for timed sources');
       } else {
         if (instrumental === undefined) {
           instrumental = qq;
           instrumentalSource = 'qq';
         }
-        Logger.info('Lyrics', 'qq instrumental');
+        Logger.info('Lyrics', 'qq instrumental, trying lower priority sources');
       }
     }
     anyDefinitive = anyDefinitive || qq.definitive;
     anyFailure = anyFailure || qq.failed;
+
+    const lrclib: SourceResult = await lrclibTask;
+    if (generation !== this.generation) {
+      return new LyricsResult('', false, '', true);
+    }
+    if (lrclib.content.length > 0) {
+      if (!isInstrumentalLyrics(lrclib.content)) {
+        if (hasTimedLyrics(lrclib.content)) {
+          Logger.info('Lyrics', 'selected source: lrclib (timed)');
+          return new LyricsResult(lrclib.content, false, 'lrclib');
+        }
+        if (untimed === undefined) {
+          untimed = lrclib;
+          untimedSource = 'lrclib';
+        }
+        Logger.info('Lyrics', 'lrclib untimed');
+      } else {
+        if (instrumental === undefined) {
+          instrumental = lrclib;
+          instrumentalSource = 'lrclib';
+        }
+        Logger.info('Lyrics', 'lrclib instrumental');
+      }
+    }
+    anyDefinitive = anyDefinitive || lrclib.definitive;
+    anyFailure = anyFailure || lrclib.failed;
 
     if (untimed !== undefined) {
       Logger.info('Lyrics', `selected source: ${untimedSource} (untimed)`);
@@ -228,7 +228,7 @@ export class LyricsService {
 
   /**
    * 用户手动指定单个歌词源检索。
-   * source: netease | lrclib | qq；纯音乐占位与无匹配都按未找到处理。
+   * source: netease | qq | lrclib；纯音乐占位与无匹配都按未找到处理。
    */
   async searchSource(source: string, title: string, artist: string,
     durationMs: number = 0): Promise<LyricsResult> {

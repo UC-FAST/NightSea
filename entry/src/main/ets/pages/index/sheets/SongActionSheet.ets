@@ -4,6 +4,7 @@ import { Icon } from '../../../common/Icons';
 import { copyPlainText } from '../../../common/Clipboard';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { CacheService, LyricsSource } from '../../../service/CacheService';
+import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LyricsSubmenu } from '../../../common/library/LibraryTypes';
 import { clampLrcOffset, formatLrcOffset, hasTimedLyrics, LRC_OFFSET_BUTTON_STEP_MS,
   LRC_OFFSET_MAX_MS, LRC_OFFSET_MIN_MS, LRC_OFFSET_SLIDER_STEP_MS, readLrcOffset }
@@ -18,6 +19,7 @@ const ACTION_TILE_LABEL_GAP: number = 6;
 
 @ComponentV2
 export struct SongActionSheet {
+  @Require @Param vm: PlayerViewModel;
   @Param songId: string = '';
   @Param title: string = '';
   @Param artist: string = '';
@@ -25,7 +27,10 @@ export struct SongActionSheet {
   @Param lyricsMenuStandalone: boolean = false;
   @Param lyricsSubmenu: LyricsSubmenu = LyricsSubmenu.NONE;
   @Param cloudOnly: boolean = false;
+  /** 来自歌单二级页且歌曲属于当前歌单时，主操作显示「移除」。 */
+  @Param removeFromPlaylist: boolean = false;
   @Param lyricsSourceLoading: string = '';
+  @Param desktopLyricSupported: boolean = false;
   /** 歌词来源签名：父组件变化时刷新来源勾选/高亮。 */
   @Param lyricsSourceSignature: string = '';
   @Event onClose: () => void = () => {};
@@ -33,6 +38,7 @@ export struct SongActionSheet {
   @Event onNext: () => void = () => {};
   @Event onAddToQueue: () => void = () => {};
   @Event onAddToPlaylist: () => void = () => {};
+  @Event onRemoveFromPlaylist: () => void = () => {};
   @Event onShare: () => void = () => {};
   @Event onSaveAs: () => void = () => {};
   @Event onOpenInfo: () => void = () => {};
@@ -42,16 +48,27 @@ export struct SongActionSheet {
   @Event onPickLyricsSource: (source: string) => void = () => {};
   @Event onClearLyrics: () => void = () => {};
   @Event onLyricsSubmenuChange: (submenu: LyricsSubmenu) => void = () => {};
+  @Event onSetDesktopLyricEnabled: (enabled: boolean) => void = (enabled: boolean): void => {};
   @Event onSetLyricsOffset: (offsetMs: number) => boolean = (offsetMs: number): boolean => false;
   @Event onToast: (message: string) => void = () => {};
   /** 当前歌曲已命中的在线歌词源；必须是可观测状态，任一行的高亮才会随来源切换刷新。 */
   @Local private activeLyricsSource: string = '';
   @Local private lyricsOffsetMs: number = 0;
   @Local private lyricsOffsetAvailable: boolean = false;
+  /** 菜单内开关镜像；回前台或系统状态变化时与 VM 同步。 */
+  @Local private desktopLyricOn: boolean = false;
 
   aboutToAppear(): void {
     this.syncActiveLyricsSource();
     this.syncLyricsOffsetState();
+    this.desktopLyricOn = this.vm.desktopLyricEnabled;
+    this.vm.setDesktopLyricUiListener((): void => {
+      this.desktopLyricOn = this.vm.desktopLyricEnabled;
+    });
+  }
+
+  aboutToDisappear(): void {
+    this.vm.setDesktopLyricUiListener(undefined);
   }
 
   @Monitor('songId')
@@ -122,6 +139,10 @@ export struct SongActionSheet {
   }
 
   private isSourceActive(source: string): boolean {
+    if (this.vm.cloudLyricsAppliedSongId.length > 0 &&
+      this.vm.cloudLyricsAppliedSongId === this.songId) {
+      return source === 'cloud';
+    }
     return source.length > 0 && this.activeLyricsSource === source;
   }
 
@@ -181,9 +202,15 @@ export struct SongActionSheet {
       this.ActionTile('play-queue', I18n.t('add_to_queue'), () => {
         this.onAddToQueue();
       })
-      this.ActionTile('add-songlist', I18n.t('add_to_playlist'), () => {
-        this.onAddToPlaylist();
-      })
+      if (this.removeFromPlaylist) {
+        this.ActionTile('remove', I18n.t('remove_from_playlist'), () => {
+          this.onRemoveFromPlaylist();
+        })
+      } else {
+        this.ActionTile('add-songlist', I18n.t('add_to_playlist'), () => {
+          this.onAddToPlaylist();
+        })
+      }
       if (!this.cloudOnly) {
         this.ActionTile('share', I18n.t('share_song'), () => {
           this.onShare();
@@ -350,6 +377,7 @@ export struct SongActionSheet {
           })
 
           this.LyricsSourceItem('folder', $r('app.string.choose_local_lyrics'), '', false)
+          this.LyricsSourceItem('cloud-sync', $r('app.string.source_cloud_sync'), 'cloud', false)
           this.LyricsSourceItem('lyrics', $r('app.string.source_netease'), 'netease', false)
           this.LyricsSourceItem('lyrics', $r('app.string.source_qq'), 'qq', false)
           this.LyricsSourceItem('lyrics', $r('app.string.source_lrclib'), 'lrclib', false)
@@ -387,6 +415,32 @@ export struct SongActionSheet {
           this.ActionRow('lyrics-offset', $r('app.string.lyrics_offset'), false, true, () => {
             this.openLyricsOffset();
           })
+          if (this.desktopLyricSupported || this.vm.desktopLyricEnabled) {
+            Row({ space: 12 }) {
+              Icon({
+                name: 'lyrics',
+                iconSize: Theme.ACTION_ICON,
+                color: Theme.TEXT_2,
+                strokeWidth: 1.5
+              })
+              Text($r('app.string.desktop_lyrics'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(Theme.TEXT_1)
+              Blank()
+              Toggle({ type: ToggleType.Switch, isOn: this.desktopLyricOn })
+                .selectedColor(Theme.ACCENT)
+                .onChange((enabled: boolean): void => {
+                  if (enabled === this.desktopLyricOn) {
+                    return;
+                  }
+                  this.desktopLyricOn = enabled;
+                  this.onSetDesktopLyricEnabled(enabled);
+                })
+            }
+            .width('100%')
+            .height(Theme.ACTION_ROW)
+            .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
+          }
         }
       } else {
         SheetHeader({

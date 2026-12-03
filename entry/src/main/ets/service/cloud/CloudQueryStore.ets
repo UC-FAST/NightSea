@@ -7,6 +7,7 @@ import { SongFileRow } from '../../model/SongFileRow';
 import { BlockedState } from '../../model/BlockedState';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
+import { SongLyricRow } from '../../model/SongLyricRow';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { TABLE_PLAYLISTS } from './CloudTableDefinitions';
 
@@ -228,5 +229,74 @@ export class CloudQueryStore {
       closeResultSet(resultSet, 'CloudSync');
     }
     return result;
+  }
+
+  static async querySongLyrics(store: relationalStore.RdbStore | undefined): Promise<SongLyricRow[]> {
+    const result: SongLyricRow[] = [];
+    if (store === undefined) {
+      return result;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT songKey,content,sourceType,sourceDetail,cleared,updatedAt FROM songlyrics');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const contentIndex: number = resultSet.getColumnIndex('content');
+      const sourceTypeIndex: number = resultSet.getColumnIndex('sourceType');
+      const sourceDetailIndex: number = resultSet.getColumnIndex('sourceDetail');
+      const clearedIndex: number = resultSet.getColumnIndex('cleared');
+      const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      while (resultSet.goToNextRow()) {
+        const row: SongLyricRow = new SongLyricRow();
+        row.songKey = resultSet.getString(keyIndex);
+        if (row.songKey.length === 0) {
+          continue;
+        }
+        row.content = resultSet.getString(contentIndex);
+        row.sourceType = resultSet.getString(sourceTypeIndex);
+        row.sourceDetail = resultSet.getString(sourceDetailIndex);
+        row.cleared = resultSet.getLong(clearedIndex) === 1;
+        row.updatedAt = resultSet.getLong(updatedIndex);
+        result.push(row);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query songlyrics failed: ${err.code} ${err.message}`);
+    } finally {
+      closeResultSet(resultSet, 'CloudSync');
+    }
+    return result;
+  }
+
+  static async querySongLyric(store: relationalStore.RdbStore | undefined,
+    songKey: string): Promise<SongLyricRow | undefined> {
+    if (store === undefined || songKey.length === 0) {
+      return undefined;
+    }
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      const predicates: relationalStore.RdbPredicates =
+        new relationalStore.RdbPredicates('songlyrics');
+      predicates.equalTo('songKey', songKey);
+      resultSet = await store.query(predicates,
+        ['songKey', 'content', 'sourceType', 'sourceDetail', 'cleared', 'updatedAt']);
+      if (!resultSet.goToNextRow()) {
+        return undefined;
+      }
+      const row: SongLyricRow = new SongLyricRow();
+      row.songKey = resultSet.getString(resultSet.getColumnIndex('songKey'));
+      row.content = resultSet.getString(resultSet.getColumnIndex('content'));
+      row.sourceType = resultSet.getString(resultSet.getColumnIndex('sourceType'));
+      row.sourceDetail = resultSet.getString(resultSet.getColumnIndex('sourceDetail'));
+      row.cleared = resultSet.getLong(resultSet.getColumnIndex('cleared')) === 1;
+      row.updatedAt = resultSet.getLong(resultSet.getColumnIndex('updatedAt'));
+      return row;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query songlyric failed: ${err.code} ${err.message}`);
+      return undefined;
+    } finally {
+      closeResultSet(resultSet, 'CloudSync');
+    }
   }
 }

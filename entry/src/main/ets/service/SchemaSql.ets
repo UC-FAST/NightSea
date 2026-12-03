@@ -33,3 +33,8 @@ export const CREATE_PLAYLISTS_SQL: string =
 export const CREATE_PLAYLISTS_MIGRATE_SQL: string =
   'CREATE TABLE IF NOT EXISTS playlists_migrate (id TEXT PRIMARY KEY, name TEXT, createdAt INTEGER, updatedAt INTEGER)';
 export const PLAYLIST_COLUMNS: string[] = ['id', 'name', 'createdAt', 'updatedAt'];
+export const SONG_LYRIC_COLUMNS: string[] =
+  ['songKey', 'content', 'sourceType', 'sourceDetail', 'cleared', 'updatedAt'];
+export const CREATE_SONG_LYRICS_SQL: string =
+  'CREATE TABLE IF NOT EXISTS songlyrics (songKey TEXT PRIMARY KEY, content TEXT, ' +
+    'sourceType TEXT, sourceDetail TEXT, cleared INTEGER, updatedAt INTEGER)';

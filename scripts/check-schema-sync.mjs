@@ -24,7 +24,8 @@ const TABLES = [
   { name: 'songfiles', constant: 'CREATE_SONG_FILES_SQL' },
   { name: 'songcovers', constant: 'CREATE_SONG_COVERS_SQL' },
   { name: 'playlistmembers', constant: 'CREATE_PLAYLIST_MEMBERS_SQL' },
-  { name: 'blockedstates', constant: 'CREATE_BLOCKED_STATES_SQL' }
+  { name: 'blockedstates', constant: 'CREATE_BLOCKED_STATES_SQL' },
+  { name: 'songlyrics', constant: 'CREATE_SONG_LYRICS_SQL' }
 ];
 
 function readSqlConstant(source, name) {

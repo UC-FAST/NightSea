@@ -34,15 +34,15 @@
                    },
                    {
                        "name":  "widget_desc",
-                       "value":  "在桌面查看当前播放的歌曲"
+                       "value":  "封面、歌曲信息与播放控制"
                    },
                    {
                        "name":  "widget_control_display_name",
-                       "value":  "正在播放"
+                       "value":  "宽幅播放"
                    },
                    {
                        "name":  "widget_control_desc",
-                       "value":  "在桌面查看当前播放的歌曲"
+                       "value":  "大封面与完整播放控制"
                    },
                    {
                        "name":  "widget_compact_display_name",
@@ -59,6 +59,22 @@
                    {
                        "name":  "widget_controls_desc",
                        "value":  "上一首、播放/暂停、下一首"
+                   },
+                   {
+                       "name":  "widget_large_display_name",
+                       "value":  "沉浸播放"
+                   },
+                   {
+                       "name":  "widget_large_desc",
+                       "value":  "4×4 大封面、完整播控与桌面歌词开关"
+                   },
+                   {
+                       "name":  "widget_lyric_display_name",
+                       "value":  "歌词播放"
+                   },
+                   {
+                       "name":  "widget_lyric_desc",
+                       "value":  "两行歌词与完整播放控制"
                    },
                    {
                        "name":  "EntryFormAbility_label",
@@ -468,10 +484,10 @@
                        "name":  "lyrics_menu",
                        "value":  "歌词"
                    },
-                   {
-                       "name":  "lyrics_change",
-                       "value":  "更换歌词"
-                   },
+                    {
+                        "name":  "lyrics_change",
+                        "value":  "歌词来源"
+                    },
                    {
                        "name":  "lyrics_offset",
                        "value":  "歌词偏移"
@@ -504,10 +520,18 @@
                        "name":  "lyrics_offset_slider",
                        "value":  "歌词偏移调节"
                    },
-                   {
-                       "name":  "lyrics_applied_online",
-                       "value":  "已应用在线歌词"
-                   },
+                    {
+                        "name":  "lyrics_applied_online",
+                        "value":  "已应用在线歌词"
+                    },
+                    {
+                        "name":  "lyrics_applied_cloud",
+                        "value":  "已应用云端歌词"
+                    },
+                    {
+                        "name":  "cloud_lyrics_unavailable",
+                        "value":  "云端暂无歌词，或云同步未开启"
+                    },
                    {
                        "name":  "lyrics_cleared",
                        "value":  "已清除歌词"
@@ -1275,6 +1299,10 @@
                         "value":  "桌面歌词"
                     },
                     {
+                        "name":  "desktop_lyrics_toggle_failed",
+                        "value":  "桌面歌词开关同步失败，请重试"
+                    },
+                    {
                         "name":  "interaction_section",
                         "value":  "交互"
                     },
@@ -1303,10 +1331,14 @@
                        "name":  "widget_no_playing",
                        "value":  "暂无播放"
                    },
-                   {
-                       "name":  "widget_no_song",
-                       "value":  "暂无歌曲"
-                   },
+                    {
+                        "name":  "widget_no_song",
+                        "value":  "暂无歌曲"
+                    },
+                    {
+                        "name":  "widget_no_lyrics",
+                        "value":  "（暂无歌词）"
+                    },
                    {
                        "name":  "cycle_play_mode",
                        "value":  "切换播放模式"
@@ -1481,10 +1513,14 @@
                        "name":  "cloud_sync_table_songfiles",
                        "value":  "云端音频"
                    },
-                   {
-                       "name":  "cloud_sync_table_songcovers",
-                       "value":  "歌曲封面"
-                   },
+                    {
+                        "name":  "cloud_sync_table_songcovers",
+                        "value":  "歌曲封面"
+                    },
+                    {
+                        "name":  "cloud_sync_table_songlyrics",
+                        "value":  "歌词"
+                    },
                    {
                        "name":  "cloud_sync_table_blockedstates",
                        "value":  "屏蔽名单"

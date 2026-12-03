@@ -332,7 +332,7 @@ export struct PlaybackSection {
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
 
-        if (this.vm.desktopLyricSupported) {
+        if (this.vm.desktopLyricSupported || this.vm.desktopLyricEnabled) {
           Row() {
             SettingGlyph({ name: 'lyrics' })
             Text($r('app.string.desktop_lyrics'))

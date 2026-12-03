@@ -16,11 +16,14 @@ export class SheetSession {
   @Trace lyricsSubmenu: LyricsSubmenu = LyricsSubmenu.NONE;
   @Trace lyricsSourceLoading: string = '';
   @Trace actionSong: Song | undefined = undefined;
+  /** 打开歌曲操作面板时来自歌单二级页的歌单 ID；空串表示无歌单上下文。 */
+  @Trace actionPlaylistId: string = '';
   @Trace infoSong: Song = new Song();
 
   open(kind: SheetKind, parent: SheetKind = SheetKind.NONE): void {
     this.parent = parent;
     this.lyricsSubmenu = LyricsSubmenu.NONE;
+    this.actionPlaylistId = '';
     this.active = kind;
   }
 
@@ -32,6 +35,7 @@ export class SheetSession {
     this.lyricsMenuStandalone = false;
     this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.lyricsSourceLoading = '';
+    this.actionPlaylistId = '';
   }
 
   /** 返回上一级：没有父级时直接关闭。 */
@@ -42,6 +46,7 @@ export class SheetSession {
     this.lyricsMenuStandalone = false;
     this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.lyricsSourceLoading = '';
+    this.actionPlaylistId = '';
     this.active = target;
   }
 }
