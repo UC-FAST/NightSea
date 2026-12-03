@@ -148,7 +148,7 @@ export class LyricsCloudSyncService {
   }
 
   /**
-   * 同步完成后的本地合并：只更新已有本地歌词文件，不批量新建。
+   * 同步完成后的本地回填：把云端歌词写入本地，本地无歌词的歌曲也会创建文件。
    * 返回发生变化的本地歌曲 id。
    */
   async materialize(songs: Song[], cache: CacheService): Promise<string[]> {
@@ -170,15 +170,14 @@ export class LyricsCloudSyncService {
       }
       const hasLocal: boolean = cache.hasCachedLyrics(song.id);
       const action: CloudLyricAction = cloudLyricAction(row, hasLocal,
-        cache.getLyricsUpdatedAt(song.id), cache.getLyricsClearedAt(song.id), false);
+        cache.getLyricsUpdatedAt(song.id), cache.getLyricsClearedAt(song.id), true);
       if (action === CloudLyricAction.APPLY_CONTENT) {
-        if (!hasLocal) {
-          continue;
-        }
-        const local: string = cache.loadLyrics(song.id);
-        if (local === row.content) {
-          cache.touchLyricsUpdatedAt(song.id, row.updatedAt);
-          continue;
+        if (hasLocal) {
+          const local: string = cache.loadLyrics(song.id);
+          if (local === row.content) {
+            cache.touchLyricsUpdatedAt(song.id, row.updatedAt);
+            continue;
+          }
         }
         if (cache.saveLyricsFromCloud(song.id, row.content, row.sourceType, row.sourceDetail,
           row.updatedAt)) {

@@ -377,7 +377,9 @@ export struct SongActionSheet {
           })
 
           this.LyricsSourceItem('folder', $r('app.string.choose_local_lyrics'), '', false)
-          this.LyricsSourceItem('cloud-sync', $r('app.string.source_cloud_sync'), 'cloud', false)
+          if (this.vm.cloudSourceFilterAvailable) {
+            this.LyricsSourceItem('cloud-sync', $r('app.string.source_cloud_sync'), 'cloud', false)
+          }
           this.LyricsSourceItem('lyrics', $r('app.string.source_netease'), 'netease', false)
           this.LyricsSourceItem('lyrics', $r('app.string.source_qq'), 'qq', false)
           this.LyricsSourceItem('lyrics', $r('app.string.source_lrclib'), 'lrclib', false)

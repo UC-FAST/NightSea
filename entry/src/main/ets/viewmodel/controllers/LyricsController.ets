@@ -10,6 +10,7 @@ import { Song } from '../../model/Song';
 import { estimateTimeline, findLineIndex, hasTimedLyrics, LyricsLine, parseLrc, readLrcOffset,
   writeLrcOffset } from '../../model/Lyrics';
 import { AudioService } from '../../service/AudioService';
+import { AccountService } from '../../service/AccountService';
 import { CacheService, LyricsSource } from '../../service/CacheService';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { TABLE_SONG_LYRICS } from '../../service/cloud/CloudTableDefinitions';
@@ -56,9 +57,11 @@ export class LyricsController {
   /** 首次歌词云同步后做一次本地回填；失败时下次同步重试。 */
   private cloudReconciled: boolean = false;
   private cloudMergeRunning: boolean = false;
-  /** 歌词页打开时的静默云补拉节流，避免重复查询同一首歌。 */
-  private lastCloudAutoPullSongId: string = '';
-  private lastCloudAutoPullAt: number = 0;
+  /** 云不可用时的自动补拉节流，避免重复查询同一首歌。 */
+  private lastLyricsAutoLoadSongId: string = '';
+  private lastLyricsAutoLoadAt: number = 0;
+  /** 同曲自动加载在途标记：云端查询阶段也要避免重复进入。 */
+  private autoLoadInFlightSongId: string = '';
 
   constructor(cache: CacheService, service: LyricsService, audio: AudioService, host: LyricsHost) {
     this.cache = cache;
@@ -520,8 +523,15 @@ export class LyricsController {
     lyricsCloudSyncService.queueSave(this.host.getContext(), song, content, sourceType, sourceDetail);
   }
 
-  /** 歌词页打开时静默补拉：仅当前歌曲无本地歌词且无在线加载时查询云行。 */
-  ensureCloudLyricsForCurrent(): void {
+  /** 云同步歌词是否可用：登录且云同步已启用。 */
+  private isCloudLyricsAvailable(): boolean {
+    return AccountService.load().isLoggedIn() &&
+      cloudSyncService.isStateLoaded() &&
+      cloudSyncService.isEnabled();
+  }
+
+  /** 进入播放页/歌词页时确保当前歌曲歌词：本地 → 云端 → 在线源。 */
+  ensureLyricsForCurrent(): void {
     const songs: Song[] = this.host.getSongs();
     const index: number = this.host.getCurrentIndex();
     if (index < 0 || index >= songs.length) {
@@ -534,15 +544,27 @@ export class LyricsController {
     if (this.lyricsLoadingToken >= 0) {
       return;
     }
-    const now: number = Date.now();
-    if (song.id === this.lastCloudAutoPullSongId && now - this.lastCloudAutoPullAt < 1000) {
+    if (this.autoLoadInFlightSongId === song.id) {
       return;
     }
-    this.lastCloudAutoPullSongId = song.id;
-    this.lastCloudAutoPullAt = now;
-    this.loadLyricsFromCloud(song, this.lyricsToken)
+    // 云同步可用时优先查云端，不受 1 秒节流限制；仅云不可用时限制在线补拉频率。
+    if (!this.isCloudLyricsAvailable()) {
+      const now: number = Date.now();
+      if (song.id === this.lastLyricsAutoLoadSongId && now - this.lastLyricsAutoLoadAt < 1000) {
+        return;
+      }
+      this.lastLyricsAutoLoadSongId = song.id;
+      this.lastLyricsAutoLoadAt = now;
+    }
+    this.autoLoadInFlightSongId = song.id;
+    this.loadLyrics(song, false)
       .catch((err: BusinessError) => {
-        Logger.warn('LyricsCloud', `auto pull cloud lyrics failed: ${err.code} ${err.message}`);
+        Logger.warn('Lyrics', `ensure lyrics failed: ${err.code} ${err.message}`);
+      })
+      .finally(() => {
+        if (this.autoLoadInFlightSongId === song.id) {
+          this.autoLoadInFlightSongId = '';
+        }
       });
   }
 

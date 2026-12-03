@@ -10,8 +10,8 @@ export enum CloudLyricAction {
 
 /**
  * 决定云端歌词行是否覆盖本地。
- * - allowCreate=false：同步后合并，只更新已有本地歌词，不批量新建文件。
- * - allowCreate=true：播放/另存为时的按需拉取，没有本地文件也允许创建。
+ * - allowCreate=false：仅更新已有本地歌词，不创建文件。
+ * - allowCreate=true：按需拉取或云同步回填时，本地无文件也允许创建。
  */
 export function cloudLyricAction(row: SongLyricRow, hasLocal: boolean,
   localUpdatedAt: number, clearedAt: number, allowCreate: boolean): CloudLyricAction {
