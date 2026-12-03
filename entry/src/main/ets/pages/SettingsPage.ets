@@ -317,7 +317,7 @@ export struct SettingsPage {
     }
     .width('100%')
     .height('100%')
-    .padding({ top: SHEET_TOP_PADDING, bottom: this.safeBottom })
+    .padding({ top: SHEET_TOP_PADDING })
   }
 
   @Builder
