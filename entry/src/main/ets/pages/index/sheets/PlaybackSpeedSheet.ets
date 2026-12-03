@@ -1,16 +1,15 @@
 import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
-import { Icon, playbackSpeedIconName } from '../../../common/Icons';
 import { SheetHeader } from '../../../components/SheetHeader';
 import {
   SHEET_CONTENT_BOTTOM_PADDING, SHEET_SIDE_PADDING, SHEET_SORT_TOP_PADDING
 } from '../../../common/LayoutConstants';
-import { DEFAULT_PLAYBACK_SPEED, PLAYBACK_SPEEDS, playbackSpeedLabel } from '../../../model/PlaybackSpeed';
+import {
+  DEFAULT_PLAYBACK_SPEED, PLAYBACK_SPEED_MAX, PLAYBACK_SPEED_MIN, PLAYBACK_SPEED_STEP, playbackSpeedLabel,
+  snapPlaybackSpeed
+} from '../../../model/PlaybackSpeed';
 
-const SPEED_OPTION_HEIGHT: number = 44;
-const SPEED_OPTION_GAP: number = 4;
-
-/** 倍速面板：七档固定倍速单行排列，当前档高亮。 */
+/** 倍速面板：0.5x–2.0x 滑块，吸附七个固定档位，松手/点击后提交。 */
 @ComponentV2
 export struct PlaybackSpeedSheet {
   @Param currentSpeed: number = DEFAULT_PLAYBACK_SPEED;
@@ -18,9 +17,15 @@ export struct PlaybackSpeedSheet {
   };
   @Event onSelect: (speed: number) => void = () => {
   };
+  @Local private displaySpeed: number = DEFAULT_PLAYBACK_SPEED;
 
-  private isSelected(speed: number): boolean {
-    return speed === this.currentSpeed;
+  aboutToAppear(): void {
+    this.displaySpeed = snapPlaybackSpeed(this.currentSpeed);
+  }
+
+  @Monitor('currentSpeed')
+  onCurrentSpeedChanged(mon?: IMonitor): void {
+    this.displaySpeed = snapPlaybackSpeed(this.currentSpeed);
   }
 
   build() {
@@ -32,34 +37,42 @@ export struct PlaybackSpeedSheet {
         }
       })
 
-      Row({ space: SPEED_OPTION_GAP }) {
-        ForEach(PLAYBACK_SPEEDS, (speed: number) => {
-          Button({ type: ButtonType.Normal, stateEffect: true }) {
-            Icon({
-              name: playbackSpeedIconName(speed),
-              iconSize: 24,
-              color: this.isSelected(speed) ? Theme.ACCENT : Theme.TEXT_2,
-              strokeWidth: 1.5
-            })
-          }
-          .layoutWeight(1)
-          .height(SPEED_OPTION_HEIGHT)
-          .padding(0)
-          .borderRadius(Theme.R_THUMB)
-          .backgroundColor(this.isSelected(speed) ? Theme.ACCENT_LT_GLOW : Theme.WHITE_05)
-          .border({
-            width: 1,
-            color: this.isSelected(speed) ? Theme.STROKE_ACCENT : Theme.CONTROL_BORDER,
-            radius: Theme.R_THUMB
+      Column({ space: 10 }) {
+        Text(playbackSpeedLabel(this.displaySpeed))
+          .fontSize(Theme.F_PAGE_TITLE)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Theme.ACCENT)
+        Slider({
+          value: this.displaySpeed,
+          min: PLAYBACK_SPEED_MIN,
+          max: PLAYBACK_SPEED_MAX,
+          step: PLAYBACK_SPEED_STEP
+        })
+          .width('100%')
+          .selectedColor(Theme.ACCENT)
+          .trackColor(Theme.TRACK_UNPLAYED)
+          .blockColor(Theme.ACCENT)
+          .showSteps(true)
+          .accessibilityText(I18n.t('playback_speed_slider'))
+          .accessibilityDescription(playbackSpeedLabel(this.displaySpeed))
+          .onChange((value: number, mode: SliderChangeMode) => {
+            this.displaySpeed = snapPlaybackSpeed(value);
+            if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+              this.onSelect(this.displaySpeed);
+            }
           })
-          .accessibilityText(I18n.t('playback_speed_option_a11y', playbackSpeedLabel(speed)))
-          .onClick(() => {
-            this.onSelect(speed);
-          })
-        }, (speed: number): string => speed.toString())
+        Row() {
+          Text(playbackSpeedLabel(PLAYBACK_SPEED_MIN))
+            .fontSize(Theme.F_AUX)
+            .fontColor(Theme.TEXT_3)
+          Blank()
+          Text(playbackSpeedLabel(PLAYBACK_SPEED_MAX))
+            .fontSize(Theme.F_AUX)
+            .fontColor(Theme.TEXT_3)
+        }
+        .width('100%')
       }
       .width('100%')
-      .height(SPEED_OPTION_HEIGHT)
     }
     .width('100%')
     .padding({

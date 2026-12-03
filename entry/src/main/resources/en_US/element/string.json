@@ -1298,6 +1298,10 @@
                           "name":  "playback_speed_option_a11y",
                           "value":  "Switch to %s"
                       },
+                      {
+                          "name":  "playback_speed_slider",
+                          "value":  "Playback speed slider"
+                      },
                      {
                          "name":  "volume_balance",
                          "value":  "Automatic gain control"
