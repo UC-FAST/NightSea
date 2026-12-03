@@ -1282,10 +1282,22 @@
                        "name":  "playback_error",
                        "value":  "Playback error. Try again."
                    },
-                     {
-                         "name":  "playback_section",
-                         "value":  "Playback"
-                     },
+                      {
+                          "name":  "playback_section",
+                          "value":  "Playback"
+                      },
+                      {
+                          "name":  "playback_speed",
+                          "value":  "Playback speed"
+                      },
+                      {
+                          "name":  "playback_speed_a11y",
+                          "value":  "Playback speed, current %s"
+                      },
+                      {
+                          "name":  "playback_speed_option_a11y",
+                          "value":  "Switch to %s"
+                      },
                      {
                          "name":  "volume_balance",
                          "value":  "Automatic gain control"

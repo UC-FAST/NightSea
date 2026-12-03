@@ -6,6 +6,29 @@ const BOLD_STROKE_THRESHOLD: number = 2.1;
 const MEDIUM_STROKE_THRESHOLD: number = 1.7;
 const REGULAR_STROKE_THRESHOLD: number = 1.4;
 
+/** 倍速档位对应的系统速度图标 name。 */
+export function playbackSpeedIconName(speed: number): string {
+  if (speed === 0.5) {
+    return 'speed-50';
+  }
+  if (speed === 0.75) {
+    return 'speed-75';
+  }
+  if (speed === 1.25) {
+    return 'speed-125';
+  }
+  if (speed === 1.5) {
+    return 'speed-150';
+  }
+  if (speed === 1.75) {
+    return 'speed-175';
+  }
+  if (speed === 2.0) {
+    return 'speed-200';
+  }
+  return 'speed-100';
+}
+
 /**
  * 统一 24 网格图标。
  *
@@ -223,6 +246,27 @@ export struct Icon {
     }
     if (this.name === 'person') {
       return $r('sys.symbol.person_crop_circle_dashed');
+    }
+    if (this.name === 'speed-50') {
+      return $r('sys.symbol.speed_50percent');
+    }
+    if (this.name === 'speed-75') {
+      return $r('sys.symbol.speed_75percent');
+    }
+    if (this.name === 'speed-100') {
+      return $r('sys.symbol.speed_100percent');
+    }
+    if (this.name === 'speed-125') {
+      return $r('sys.symbol.speed_125percent');
+    }
+    if (this.name === 'speed-150') {
+      return $r('sys.symbol.speed_150percent');
+    }
+    if (this.name === 'speed-175') {
+      return $r('sys.symbol.speed_175percent');
+    }
+    if (this.name === 'speed-200') {
+      return $r('sys.symbol.speed_200percent');
     }
     return $r('sys.symbol.music');
   }

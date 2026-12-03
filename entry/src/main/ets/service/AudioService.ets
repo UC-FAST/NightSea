@@ -8,9 +8,10 @@ import { Logger } from '../common/Logger';
 import { I18n } from '../common/I18n';
 import { Song } from '../model/Song';
 import { PlayModeType } from '../model/PlayMode';
+import { DEFAULT_PLAYBACK_SPEED, isPlaybackSpeedSupported } from '../model/PlaybackSpeed';
 import { FormCardService } from './FormCardService';
 import { backgroundTaskCoordinator } from './BackgroundTaskCoordinator';
-import { toAvLoopMode } from './audio/AudioMappings';
+import { toAvLoopMode, toAvPlaybackSpeed } from './audio/AudioMappings';
 import { AudioLoudnessController } from './audio/AudioLoudnessController';
 import { AudioMetadataWriter } from './audio/AudioMetadataWriter';
 import { AudioCastController } from './audio/AudioCastController';
@@ -115,6 +116,7 @@ export class AudioService {
   private interruptedBySystem: boolean = false;
   private currentLoopMode: avSession.LoopMode = avSession.LoopMode.LOOP_MODE_LIST;
   private currentPlayMode: PlayModeType = PlayModeType.LIST;
+  private currentSpeed: number = DEFAULT_PLAYBACK_SPEED;
   private currentFavorite: boolean = false;
   private cast: AudioCastController = new AudioCastController(
     () => this.context,
@@ -701,6 +703,7 @@ export class AudioService {
             this.loudness.applyGainDirect(player, song.loudnessGainDb);
           }
         }
+        this.applyPlayerSpeed(player);
         if (this.pendingSeek > 0) {
           const target: number = this.pendingSeek;
           try {
@@ -837,6 +840,7 @@ export class AudioService {
         }
         setTimeout(() => {
           if (this.player === player) {
+            this.applyPlayerSpeed(player);
             player.play().catch((err: BusinessError) => this.handleError(err));
           }
         }, 120);
@@ -930,6 +934,7 @@ export class AudioService {
     this.desktopLyricDisplaySong = allowDesktopLyric;
     this.currentSong = song;
     this.currentFavorite = favorite;
+    this.autoPlay = false;
     this.state = 'idle';
     this.lastPosition = 0;
     this.lastDuration = song.durationMs;
@@ -948,6 +953,37 @@ export class AudioService {
     }
     session.setAVPlaybackState({ loopMode: this.currentLoopMode })
       .catch((err: BusinessError) => Logger.warn('Audio', `loop failed: ${err.message}`));
+  }
+
+  /**
+   * 预埋倍速：暂无 UI 入口，由 PlayerViewModel 全局设置。
+   * 播放器未就绪时只记录，prepared 后自动应用；切歌时新播放器也会重放。
+   */
+  setSpeed(speed: number): void {
+    if (!isPlaybackSpeedSupported(speed)) {
+      Logger.warn('Audio', `unsupported speed=${speed}`);
+      return;
+    }
+    if (this.currentSpeed !== speed) {
+      Logger.info('Audio', `speed=${speed}`);
+    }
+    this.currentSpeed = speed;
+    const player: media.AVPlayer | undefined = this.player;
+    if (player !== undefined && (this.state === 'prepared' || this.state === 'playing' ||
+      this.state === 'paused' || this.state === 'completed')) {
+      this.applyPlayerSpeed(player);
+    }
+    if (this.session !== undefined) {
+      this.updateSessionState();
+    }
+  }
+
+  private applyPlayerSpeed(player: media.AVPlayer): void {
+    try {
+      player.setSpeed(toAvPlaybackSpeed(this.currentSpeed));
+    } catch (err) {
+      Logger.warn('Audio', `set speed failed: ${(err as BusinessError).message}`);
+    }
   }
 
   /** 同步完整 LRC 与当前行到播控中心（任务栏下拉菜单）。 */
@@ -1033,7 +1069,7 @@ export class AudioService {
     const playbackState: avSession.AVPlaybackState = {
       state: stateValue,
       position: position,
-      speed: 1,
+      speed: this.currentSpeed,
       duration: this.lastDuration,
       loopMode: this.currentLoopMode,
       isFavorite: this.currentFavorite
@@ -1045,8 +1081,18 @@ export class AudioService {
 
   /** 播放/加载失败：隐藏歌词气泡并刷新播控/卡片，避免停留在播放中。 */
   private handlePlaybackFailure(): void {
+    this.autoPlay = false;
     this.requestDesktopLyricVisibility(false);
     this.updateSessionState();
+  }
+
+  /** 切歌加载期间 autoPlay 已排队，卡片保持播放态，避免 prepared 前先闪暂停。 */
+  private cardPlaying(): boolean {
+    if (this.state === 'playing') {
+      return true;
+    }
+    return this.autoPlay &&
+      (this.state === 'idle' || this.state === 'initialized' || this.state === 'prepared');
   }
 
   private syncFormCard(force: boolean): void {
@@ -1056,7 +1102,7 @@ export class AudioService {
       return;
     }
     const songId: string = song !== undefined ? song.id : '';
-    const playing: boolean = this.state === 'playing';
+    const playing: boolean = this.cardPlaying();
     const favorite: boolean = this.currentFavorite;
     const desktopLyric: boolean = this.desktopLyricEnabled;
     const loopMode: number = this.currentPlayMode;

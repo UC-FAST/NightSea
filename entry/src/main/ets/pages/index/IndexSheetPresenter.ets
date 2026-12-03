@@ -74,7 +74,7 @@ export class IndexSheetPresenter {
     if (sheet.active === SheetKind.QUEUE || sheet.active === SheetKind.CREATE ||
       sheet.active === SheetKind.IMPORT || sheet.active === SheetKind.SONG_ACTIONS ||
       sheet.active === SheetKind.SONG_INFO || sheet.active === SheetKind.SORT ||
-      sheet.active === SheetKind.PLAYLIST_SORT) {
+      sheet.active === SheetKind.PLAYLIST_SORT || sheet.active === SheetKind.SPEED) {
       return SheetSize.FIT_CONTENT;
     }
     return SheetSize.MEDIUM;

@@ -2430,6 +2430,9 @@ struct Index {
           windowHeightVp: this.layoutHeightVp(),
           onShowList: () => {
             this.sheet.active = SheetKind.QUEUE;
+          },
+          onOpenSpeed: () => {
+            this.sheet.active = SheetKind.SPEED;
           }
         })
           .width('100%')

@@ -17,6 +17,7 @@ import { BlockedState } from '../model/BlockedState';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { sortSongsWith } from '../common/SongSorting';
 import { modeFromNumber, nextPlayMode, PlayModeType, playModeKey } from '../model/PlayMode';
+import { DEFAULT_PLAYBACK_SPEED, isPlaybackSpeedSupported } from '../model/PlaybackSpeed';
 import { LyricsLine } from '../model/Lyrics';
 import { AudioCallbacks, AudioService } from '../service/AudioService';
 import { CacheService, LyricsSource } from '../service/CacheService';
@@ -74,6 +75,7 @@ const SEEK_RESUME_DEBOUNCE_MS: number = 400;
 const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
 const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
+const PLAYBACK_SPEED_KEY: string = 'playbackSpeed';
 /** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）�?*/
 /** 文件选择器用户取消时返回的错误码，不提示失败�?*/
 
@@ -261,6 +263,8 @@ export class PlayerViewModel {
   /** 上一次刷�?positionMs 的时间；用于限制进度 UI 刷新频率�?*/
   private lastUiPositionAt: number = 0;
   @Trace playMode: PlayModeType = PlayModeType.LIST;
+  /** 预埋倍速（0.5–2.0 七档）：全局记忆，暂无 UI 入口。 */
+  @Trace playbackSpeed: number = DEFAULT_PLAYBACK_SPEED;
   /** 可观察队�?id 快照，替�?queueVersion�?*/
   @Trace queueIds: string[] = [];
   /** 接续成功后请求打开播放页的序号�?*/
@@ -842,6 +846,9 @@ export class PlayerViewModel {
       }
       this.applySort(false);
       this.playMode = modeFromNumber(this.cache.getNumber('playMode', PlayModeType.LIST));
+      const savedPlaybackSpeed: number = this.cache.getNumber(PLAYBACK_SPEED_KEY, DEFAULT_PLAYBACK_SPEED);
+      this.playbackSpeed = isPlaybackSpeedSupported(savedPlaybackSpeed)
+        ? savedPlaybackSpeed : DEFAULT_PLAYBACK_SPEED;
       this.musicFolders.initialize();
       Logger.info('LibraryStartup', `folderUris=${this.folderUris.length}`);
       this.blocklist.initialize();
@@ -878,6 +885,7 @@ export class PlayerViewModel {
       this.audio.setVolumeBalance(this.volumeBalance, this.currentSong());
       this.castAvailable = this.audio.isCastSupported();
       this.audio.setLoopMode(this.playMode);
+      this.audio.setSpeed(this.playbackSpeed);
       if (this.currentIndex >= 0) {
         this.audio.setFavoriteState(this.isFavorite(this.songs[this.currentIndex].id));
       }
@@ -1733,6 +1741,20 @@ export class PlayerViewModel {
 
   cyclePlayMode(): void {
     this.setPlayMode(nextPlayMode(this.playMode));
+  }
+
+  /** 预埋倍速：仅接受七档固定值；全局持久化，后续 UI 直接调用。 */
+  setPlaybackSpeed(speed: number): void {
+    if (!isPlaybackSpeedSupported(speed)) {
+      Logger.warn('Player', `unsupported playback speed=${speed}`);
+      return;
+    }
+    if (this.playbackSpeed === speed) {
+      return;
+    }
+    this.playbackSpeed = speed;
+    this.cache.putNumber(PLAYBACK_SPEED_KEY, speed);
+    this.audio.setSpeed(speed);
   }
 
   /**

@@ -1286,10 +1286,22 @@
                        "name":  "playback_error",
                        "value":  "播放出错，请重试"
                    },
-                     {
-                         "name":  "playback_section",
-                         "value":  "播放"
-                     },
+                      {
+                          "name":  "playback_section",
+                          "value":  "播放"
+                      },
+                      {
+                          "name":  "playback_speed",
+                          "value":  "播放速度"
+                      },
+                      {
+                          "name":  "playback_speed_a11y",
+                          "value":  "播放速度，当前 %s"
+                      },
+                      {
+                          "name":  "playback_speed_option_a11y",
+                          "value":  "切换到 %s"
+                      },
                      {
                          "name":  "volume_balance",
                          "value":  "音量自动增益控制"

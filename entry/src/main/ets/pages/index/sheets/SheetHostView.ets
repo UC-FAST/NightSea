@@ -7,6 +7,7 @@ import { SongInfoSheet } from '../../../components/SongInfoSheet';
 import { SortSheet } from './SortSheet';
 import { PlaylistSortSheet } from './PlaylistSortSheet';
 import { QueueSheet } from './QueueSheet';
+import { PlaybackSpeedSheet } from './PlaybackSpeedSheet';
 import { ImportSheet } from './ImportSheet';
 import { CreatePlaylistSheet } from './CreatePlaylistSheet';
 import { PlaylistPickerSheet } from './PlaylistPickerSheet';
@@ -250,6 +251,16 @@ export struct SheetHostView {
         },
         onRemove: (song: Song) => {
           this.vm.removeFromQueue(song.id);
+        }
+      })
+    } else if (this.session.active === SheetKind.SPEED) {
+      PlaybackSpeedSheet({
+        currentSpeed: this.vm.playbackSpeed,
+        onClose: () => {
+          this.session.active = SheetKind.NONE;
+        },
+        onSelect: (speed: number) => {
+          this.vm.setPlaybackSpeed(speed);
         }
       })
     } else if (this.session.active === SheetKind.IMPORT) {

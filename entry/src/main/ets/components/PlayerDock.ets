@@ -3,6 +3,7 @@ import { resolveWindowHeightVp } from '../common/WindowMetrics';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { PlayControls } from './PlayControls';
 import { DockProgress } from './DockProgress';
+import { PlaybackSpeedButton } from './PlaybackSpeedButton';
 
 /** 播放页 / 歌词页共用底部控件层的高度，两个页面据此预留空间。 */
 export const PLAYER_DOCK_HEIGHT: number = 160;
@@ -54,6 +55,8 @@ export struct PlayerDock {
   @Param windowHeightVp: number = 0;
   @Event onShowList: () => void = () => {
   };
+  @Event onOpenSpeed: () => void = () => {
+  };
 
   private screenHeightVp(): number {
     return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
@@ -65,6 +68,11 @@ export struct PlayerDock {
 
   private dockHeight(): number {
     return playerDockHeightVp(this.screenHeightVp(), this.compact);
+  }
+
+  /** 倍速胶囊在 Dock 底部留白内的垂直位置：优先贴近屏幕底部，同时避开播放控件。 */
+  private speedButtonBottom(): number {
+    return Math.max(12, (this.bottomGap() - Theme.HIT_SIZE_LARGE) / 2);
   }
 
   build() {
@@ -85,16 +93,33 @@ export struct PlayerDock {
       .justifyContent(FlexAlign.Center)
       .padding({ bottom: PLAYER_DOCK_LIFT })
     } else {
-      Column() {
-        this.DockBody()
+      Stack({ alignContent: Alignment.BottomStart }) {
+        Column() {
+          this.DockBody()
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.End)
+        .padding({
+          top: this.compact ? COMPACT_DOCK_TOP_PADDING : DOCK_TOP_PADDING,
+          bottom: this.compact ? COMPACT_DOCK_BOTTOM_GAP : this.bottomGap()
+        })
+
+        if (!this.compact) {
+          PlaybackSpeedButton({
+            playbackSpeed: this.vm.playbackSpeed,
+            onTap: () => {
+              this.onOpenSpeed();
+            }
+          })
+            .margin({
+              left: Theme.PAGE_PADDING,
+              bottom: this.speedButtonBottom()
+            })
+        }
       }
       .width('100%')
       .height(this.dockHeight())
-      .justifyContent(FlexAlign.End)
-      .padding({
-        top: this.compact ? COMPACT_DOCK_TOP_PADDING : DOCK_TOP_PADDING,
-        bottom: this.compact ? COMPACT_DOCK_BOTTOM_GAP : this.bottomGap()
-      })
     }
   }
 
