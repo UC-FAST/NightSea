@@ -2719,13 +2719,6 @@ struct Index {
   }
 
   private rootGridPaddingRight(mode: number): number {
-    if (mode === LibraryView.SONGS) {
-      return this.gridMetrics.rightPadding(mode);
-    }
-    if (this.state.listRowsLayout) {
-      return this.gridMetrics.collectionColumns() > 1 && this.indexLetters(mode).length > 0
-        ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
-    }
     return this.gridMetrics.rightPadding(mode);
   }
 

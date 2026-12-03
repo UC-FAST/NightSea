@@ -146,8 +146,7 @@ export struct SongListView {
       layoutVersion: this.mode === LibraryView.SONGS ? this.layoutVersion : 0,
       topInset: this.topInset,
       paddingRight: this.paddingRight,
-      indexListGap: this.mode === LibraryView.SONGS || !this.listRowsLayout
-        ? SONG_ROW_INDEX_GAP : 0,
+      indexListGap: SONG_ROW_INDEX_GAP,
       columnsTemplate: this.columnsTemplate,
       contentEndOffset: this.contentEndOffset,
       letters: this.letters,

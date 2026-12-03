@@ -61,7 +61,7 @@ export struct PlaylistsView {
       restoreIndex: this.restoreIndex,
       topInset: this.topInset,
       paddingRight: this.paddingRight,
-      indexListGap: !this.listRowsLayout ? SONG_ROW_INDEX_GAP : 0,
+      indexListGap: SONG_ROW_INDEX_GAP,
       columnsTemplate: this.columnsTemplate,
       contentEndOffset: this.contentEndOffset,
       letters: this.letters,
