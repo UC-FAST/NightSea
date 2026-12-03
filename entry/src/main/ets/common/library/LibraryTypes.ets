@@ -94,7 +94,8 @@ export enum SheetKind {
   SONG_ACTIONS = 6,
   SONG_INFO = 7,
   PLAYLIST_SORT = 8,
-  SPEED = 9
+  SPEED = 9,
+  SETTINGS = 10
 }
 
 /** 歌词菜单内部子页；歌词源与偏移只在 SONG_ACTIONS 的歌词模式内切换。 */

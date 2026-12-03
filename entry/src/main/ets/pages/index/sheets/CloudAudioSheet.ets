@@ -29,6 +29,7 @@ export struct CloudAudioSheet {
   @Param contentWidth: number = 0;
   @Param bottomInset: number = 0;
   @Param languageVersion: number = 0;
+  @Param showBack: boolean = false;
   @Event onClose: () => void = () => {};
   @Event onChanged: () => void = () => {};
   @Local private entries: CloudAudioEntry[] = [];
@@ -471,6 +472,11 @@ export struct CloudAudioSheet {
         subtitle: I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
           formatBytes(this.vm.cloudAudioBytes)),
         bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
+        showBack: this.showBack,
+        showClose: !this.showBack,
+        onBack: () => {
+          this.onClose();
+        },
         onClose: () => {
           this.onClose();
         },

@@ -75,7 +75,6 @@ export struct LibraryPageView {
   @Param tabsController: TabsController = new TabsController();
   @Param viewTabsScroller: ListScroller = new ListScroller();
   @Param pageIndex: number = 0;
-  @Param showSettings: boolean = false;
   @Param sheetOpen: boolean = false;
   @Param initialTabsIndex: number = 0;
   @Param tabAnimationDuration: number = 0;
@@ -263,7 +262,7 @@ export struct LibraryPageView {
         tabScroller: this.viewTabsScroller
       })
 
-      if (this.selection.manageMode && this.pageIndex === 0 && !this.showSettings) {
+      if (this.selection.manageMode && this.pageIndex === 0) {
         ManageBar({
           selectedCount: this.selection.selectedIds.length,
           managePlaylists: this.host.managePlaylists(),
@@ -288,10 +287,9 @@ export struct LibraryPageView {
     }
     .width('100%')
     .height('100%')
-    // 设置页是覆盖在整个应用之上的毛玻璃页面，列表内容需要隐藏，避免文字透出。
     // 进入播放页时保留列表自身状态（含滚动位置），仅隐藏不销毁。
-    .visibility(this.showSettings || this.pageIndex > 0 ? Visibility.Hidden : Visibility.Visible)
-    .hitTestBehavior(this.pageIndex === 0 && !this.showSettings ? HitTestMode.Default : HitTestMode.None)
+    .visibility(this.pageIndex > 0 ? Visibility.Hidden : Visibility.Visible)
+    .hitTestBehavior(this.pageIndex === 0 ? HitTestMode.Default : HitTestMode.None)
     .transition(TransitionEffect.IDENTITY)
   }
 }

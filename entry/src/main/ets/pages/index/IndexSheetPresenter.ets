@@ -21,6 +21,9 @@ export interface IndexSheetPresenterHost {
   getLayoutHeightVp: () => number;
   getSafeTop: () => number;
   resetKeyboard: () => void;
+  isSettingsPanelOpen: () => boolean;
+  closeSettingsPanel: () => void;
+  resetSettingsPanel: () => void;
 }
 
 /**
@@ -54,6 +57,9 @@ export class IndexSheetPresenter {
 
   sheetHeight(): SheetSize | Length {
     const sheet: SheetSession = this.host.getSheet();
+    if (sheet.active === SheetKind.SETTINGS) {
+      return SheetSize.LARGE;
+    }
     if (this.host.isCompactWide() &&
       (sheet.active === SheetKind.SONG_ACTIONS || sheet.active === SheetKind.SONG_INFO)) {
       return Math.max(COMPACT_SHEET_MIN_HEIGHT,
@@ -93,12 +99,18 @@ export class IndexSheetPresenter {
     this.host.setPickerCreateParent(SheetKind.NONE);
     this.host.setPickerPendingAddSongs(false);
     this.host.setPickerCreateName('');
+    this.host.resetSettingsPanel();
     this.host.resetKeyboard();
   }
 
   /** 返回手势/下拉关闭：先处理二级弹层回退，再真正 dismiss。 */
   handleWillDismiss(action: DismissSheetAction): void {
     const sheet: SheetSession = this.host.getSheet();
+    if (sheet.active === SheetKind.SETTINGS && action.reason === DismissReason.PRESS_BACK &&
+      this.host.isSettingsPanelOpen()) {
+      this.host.closeSettingsPanel();
+      return;
+    }
     // 从「添加到歌单」进入新建面板：关闭时先回到选择面板。
     if (sheet.active === SheetKind.CREATE && this.host.getPickerCreateParent() !== SheetKind.NONE) {
       this.host.cancelCreateSheet();

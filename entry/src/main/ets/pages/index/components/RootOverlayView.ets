@@ -3,7 +3,6 @@ import { CoverArt } from '../../../components/CoverArt';
 @ComponentV2
 export struct RootOverlayView {
   @Param pageIndex: number = 0;
-  @Param showSettings: boolean = false;
   @Param morphActive: boolean = false;
   @Param openProgress: number = -1;
   @Param returnProgress: number = -1;
@@ -37,7 +36,7 @@ export struct RootOverlayView {
           version: this.coverVersion
         })
           .position({ x: this.coverX, y: this.coverY })
-          .visibility(!this.showSettings && !this.coverHiddenOnCompactLyrics &&
+          .visibility(!this.coverHiddenOnCompactLyrics &&
             (this.pageIndex >= 1 || this.morphActive || this.openProgress >= 0 ||
             this.returnProgress >= 0) ? Visibility.Visible : Visibility.Hidden)
           .transition(TransitionEffect.IDENTITY)

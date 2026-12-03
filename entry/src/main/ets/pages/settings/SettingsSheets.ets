@@ -46,8 +46,9 @@ struct SettingsFolderSongCount {
 export struct SettingsCloudAudioSheet {
   @Require @Param vm: PlayerViewModel;
   @Param contentWidth: number = 0;
-  @Param bottomInset: number = 0;
+  @Param safeBottom: number = 0;
   @Param languageVersion: number = 0;
+  @Param showBack: boolean = false;
   @Event onClose: () => void = () => {
   };
   @Event onChanged: () => void = () => {
@@ -57,8 +58,9 @@ export struct SettingsCloudAudioSheet {
     CloudAudioSheet({
       vm: this.vm,
       contentWidth: this.contentWidth,
-      bottomInset: this.bottomInset,
+      bottomInset: this.safeBottom + SHEET_BOTTOM_PADDING,
       languageVersion: this.languageVersion,
+      showBack: this.showBack,
       onClose: () => {
         this.onClose();
       },
@@ -74,6 +76,8 @@ export struct SettingsCloudAudioSheet {
 export struct SettingsBlockSheet {
   @Require @Param vm: PlayerViewModel;
   @Param languageVersion: number = 0;
+  @Param showBack: boolean = false;
+  @Param safeBottom: number = 0;
   @Event onClose: () => void = () => {
   };
 
@@ -130,6 +134,11 @@ export struct SettingsBlockSheet {
       SheetHeader({
         title: $r('app.string.blocked_songs'),
         bottomGap: SHEET_HEADER_GAP,
+        showBack: this.showBack,
+        showClose: !this.showBack,
+        onBack: () => {
+          this.onClose();
+        },
         onClose: () => {
           this.onClose();
         },
@@ -175,8 +184,12 @@ export struct SettingsBlockSheet {
     }
     .width('100%')
     .height('100%')
-    .padding({ left: SHEET_SIDE_PADDING, right: SHEET_SIDE_PADDING, top: SHEET_TOP_PADDING, bottom: 0 })
-    .backgroundColor(Theme.BG_ELEV)
+    .padding({
+      left: SHEET_SIDE_PADDING,
+      right: SHEET_SIDE_PADDING,
+      top: SHEET_TOP_PADDING,
+      bottom: this.safeBottom + SHEET_BOTTOM_PADDING
+    })
   }
 }
 
@@ -186,6 +199,7 @@ export struct SettingsFolderSheet {
   @Require @Param vm: PlayerViewModel;
   @Param safeBottom: number = 0;
   @Param languageVersion: number = 0;
+  @Param showBack: boolean = false;
   @Event onClose: () => void = () => {
   };
 
@@ -364,6 +378,11 @@ export struct SettingsFolderSheet {
       SheetHeader({
         title: $r('app.string.music_folders'),
         bottomGap: SHEET_HEADER_GAP,
+        showBack: this.showBack,
+        showClose: !this.showBack,
+        onBack: () => {
+          this.onClose();
+        },
         onClose: () => {
           this.onClose();
         }
@@ -447,6 +466,5 @@ export struct SettingsFolderSheet {
       top: SHEET_TOP_PADDING,
       bottom: SHEET_BOTTOM_PADDING + this.safeBottom
     })
-    .backgroundColor(Theme.BG_ELEV)
   }
 }

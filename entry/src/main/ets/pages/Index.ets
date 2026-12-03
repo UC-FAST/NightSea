@@ -66,6 +66,7 @@ import { LibraryFloatingHeaderHost } from './index/components/LibraryFloatingHea
 import { LibraryPageView, LibraryPageViewHost } from './index/components/LibraryPageView';
 import { LibraryRootViewHost } from './index/components/LibraryRootView';
 import { SettingsPage } from './SettingsPage';
+import { SettingsPageController, SettingsPanel } from './settings/SettingsPageController';
 import { LibrarySelection } from '../viewmodel/LibrarySelection';
 import { PlaylistPickerController, PlaylistPickerHost } from '../viewmodel/controllers/PlaylistPickerController';
 import { SheetHostView } from './index/sheets/SheetHostView';
@@ -76,7 +77,7 @@ import {
   HEADER_CONTROL_SIZE,
   INDEX_BAR_RESERVED_WIDTH,
   INDEX_MIN_GROUPS, LIBRARY_TAB_ORDER_KEY, LIST_BOTTOM_PADDING, LIST_ROWS_LAYOUT_KEY,
-  MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY, TAB_BAR_TOP_MARGIN, TRANSITION_OFFSET_Y
+  MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY, TAB_BAR_TOP_MARGIN
 } from '../common/library/LibraryConstants';
 import { isInitialGroupedMode } from '../common/library/LibraryData';
 
@@ -111,9 +112,6 @@ struct Index {
   @Local private rootOriginY: number = 0;
   /** 根 Stack 布局宽度（vp），用于把迷你播放器外壳限制在实际胶囊范围内。*/
   @Local private rootWidth: number = 0;
-  @Local private showSettings: boolean = false;
-  /** 本次进入设置页时是否自动展开音乐文件夹面板。*/
-  @Local private settingsInitialFolderSheet: boolean = false;
   /** 导入菜单选择“同步文件夹”后，等待 sheet 关闭再进入设置页。*/
   private pendingOpenFolderSettings: boolean = false;
   private swiperController: SwiperController = new SwiperController();
@@ -196,6 +194,8 @@ struct Index {
   private pickerHost: PlaylistPickerHost = this.buildPickerHost();
   @Local private picker: PlaylistPickerController =
     new PlaylistPickerController(this.pickerHost, this.vm.playlistManager, this.selection);
+  /** 设置半模态内部二级面板状态。 */
+  private settingsController: SettingsPageController = new SettingsPageController();
   /** 底部弹层尺寸/关闭/返回手势策略。 */
   private readonly sheetPresenter: IndexSheetPresenter =
     new IndexSheetPresenter(this.buildSheetPresenterHost());
@@ -312,6 +312,13 @@ struct Index {
       resetKeyboard: (): void => {
         this.keyboardHeight = 0;
         this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.OFFSET);
+      },
+      isSettingsPanelOpen: (): boolean => this.settingsController.isSubpanelOpen(),
+      closeSettingsPanel: (): void => {
+        this.settingsController.back();
+      },
+      resetSettingsPanel: (): void => {
+        this.settingsController.reset();
       }
     };
     return host;
@@ -846,7 +853,7 @@ struct Index {
     this.initSafeTop();
     this.initKeyboardWatcher();
     this.dockReveal = this.dockTarget(this.pageIndex);
-    this.vm.setLibraryListVisible(this.pageIndex === 0 && !this.showSettings);
+    this.vm.setLibraryListVisible(this.pageIndex === 0 && this.sheet.active !== SheetKind.SETTINGS);
     this.onPlayerOpenRequest();
   }
 
@@ -876,7 +883,7 @@ struct Index {
     }
     this.handledPlayerOpenSeq = seq;
     // 接续可从后台触发：设置页/底部面板可能仍处于打开状态，先收起再进播放页。
-    // 否则播放页与播控会被 showSettings 隐藏，只剩共享封面盖在设置页之上。
+    // 否则播放页与播控会被覆盖层挡住。
     this.dismissOverlaysForPlayerOpen();
     this.delayedUiTasks.schedule(() => {
       this.pageNav.toPage(1);
@@ -885,8 +892,7 @@ struct Index {
 
   /** 接续打开播放页前收起覆盖层：设置页关闭时与返回键路径一致地刷新屏蔽名单缓存，根层底部面板一并关闭。*/
   private dismissOverlaysForPlayerOpen(): void {
-    if (this.showSettings) {
-      this.showSettings = false;
+    if (this.sheet.active === SheetKind.SETTINGS) {
       this.refreshBlockedSources();
     }
     if (this.sheet.active !== SheetKind.NONE) {
@@ -978,10 +984,11 @@ struct Index {
 
   /** 返回手势：优先关闭覆盖层，其次退出播放页并保留底层二级页/搜索状态；设置页返回到音乐列表，避免直接退出应用。*/
   onBackPress(): boolean {
-    if (this.showSettings) {
+    if (this.sheet.active === SheetKind.SETTINGS) {
+      if (this.settingsController.back()) {
+        return true;
+      }
       this.closeSettings();
-      this.refreshBlockedSources();
-      this.pageNav.toPage(0);
       return true;
     }
     if (this.sheet.active === SheetKind.CREATE) {
@@ -1290,9 +1297,9 @@ struct Index {
   }
 
   /** 列表页可见性变化：播放页/设置页停留时暂缓统计排序与列表重建。*/
-  @Monitor('pageIndex','showSettings')
+  @Monitor('pageIndex','sheet.active')
   onLibraryVisibilityChanged(mon?: IMonitor): void {
-    this.vm.setLibraryListVisible(this.pageIndex === 0 && !this.showSettings);
+    this.vm.setLibraryListVisible(this.pageIndex === 0 && this.sheet.active !== SheetKind.SETTINGS);
   }
 
   @Monitor('state.listRowsLayout')
@@ -1739,7 +1746,7 @@ struct Index {
     const sheetAllowsLocate: boolean =
       this.sheet.active === SheetKind.NONE || this.sheet.active === SheetKind.QUEUE ||
         this.sheet.active === SheetKind.SONG_ACTIONS;
-    return !this.isCompactScreen && !this.showSettings && sheetAllowsLocate &&
+    return !this.isCompactScreen && sheetAllowsLocate &&
       !this.picker.showSongPicker && this.canLocateCurrent();
   }
 
@@ -2028,17 +2035,15 @@ struct Index {
   }
 
   private openSettings(openFolderSheet: boolean = false): void {
-    this.settingsInitialFolderSheet = openFolderSheet;
-    this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
-      this.showSettings = true;
-    });
+    this.settingsController.reset(openFolderSheet ? SettingsPanel.FOLDERS : SettingsPanel.NONE);
+    this.sheet.parent = SheetKind.NONE;
+    this.sheet.active = SheetKind.SETTINGS;
   }
 
   private closeSettings(): void {
-    this.settingsInitialFolderSheet = false;
-    this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
-      this.showSettings = false;
-    });
+    this.sheet.active = SheetKind.NONE;
+    this.settingsController.reset();
+    this.refreshBlockedSources();
   }
 
   private tabIndexForMode(mode: number): number {
@@ -2288,7 +2293,6 @@ struct Index {
         tabsController: this.libraryTabsController,
         viewTabsScroller: this.viewTabsScroller,
         pageIndex: this.pageIndex,
-        showSettings: this.showSettings,
         sheetOpen: this.sheet.active !== SheetKind.NONE,
         initialTabsIndex: this.initialTabsIndex,
         tabAnimationDuration: this.tabAnimationDuration,
@@ -2303,7 +2307,6 @@ struct Index {
         PlayerStageView({
           vm: this.vm,
           sideBySide: this.sideBySide(),
-          showSettings: this.showSettings,
           safeTop: this.safeTop,
           windowWidthVp: this.layoutWidthVp(),
           windowHeightVp: this.layoutHeightVp(),
@@ -2366,7 +2369,6 @@ struct Index {
 
       RootOverlayView({
         pageIndex: this.pageIndex,
-        showSettings: this.showSettings,
         morphActive: this.morphActive,
         openProgress: this.openProgress,
         returnProgress: this.returnProgress,
@@ -2393,7 +2395,7 @@ struct Index {
         }
       })
 
-      if (this.pageIndex > 0 && !this.showSettings) {
+      if (this.pageIndex > 0) {
         Row() {
           PlayerTopBar({
             lyricsActive: !this.sideBySide() && this.pageIndex === 2,
@@ -2442,8 +2444,8 @@ struct Index {
             y: -this.dockHeightVp() + (1 - this.dockReveal) * DOCK_REVEAL_LIFT
           })
           .opacity(this.dockReveal)
-          .visibility(this.dockReveal > 0.001 && !this.showSettings ? Visibility.Visible : Visibility.Hidden)
-          .hitTestBehavior(this.dockReveal > 0.9 && !this.showSettings ? HitTestMode.Default : HitTestMode.None)
+          .visibility(this.dockReveal > 0.001 ? Visibility.Visible : Visibility.Hidden)
+          .hitTestBehavior(this.dockReveal > 0.9 ? HitTestMode.Default : HitTestMode.None)
           .zIndex(3)
       }
 
@@ -2464,7 +2466,7 @@ struct Index {
 
       // 读取 @Trace currentIndex 建立 UI 依赖：运行时首次有歌时条件重新求值。
       if (this.pageIndex === 0 && this.vm.currentIndex >= 0 && this.hasCurrent() &&
-        !this.selection.manageMode && !this.picker.showSongPicker && !this.showSettings) {
+        !this.selection.manageMode && !this.picker.showSongPicker) {
         Column() {
           Column() {
             MiniPlayer({
@@ -2497,28 +2499,6 @@ struct Index {
         .hitTestBehavior(HitTestMode.Default)
         .zIndex(1)
         .transition(TransitionEffect.OPACITY.animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
-      }
-
-      if (this.showSettings) {
-        SettingsPage({
-          vm: this.vm,
-          appState: this.appState,
-          safeTop: this.safeTop,
-          safeBottom: this.safeBottom,
-          windowWidthVp: this.layoutWidthVp(),
-          windowHeightVp: this.layoutHeightVp(),
-          landscape: this.isLandscape,
-          initialFolderSheet: this.settingsInitialFolderSheet,
-          languageVersion: this.appState.languageVersion,
-          onBack: () => {
-            this.closeSettings();
-            this.refreshBlockedSources();
-          }
-        })
-          .zIndex(4)
-          .transition(TransitionEffect.OPACITY
-            .combine(TransitionEffect.translate({ y: TRANSITION_OFFSET_Y }))
-            .animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
       }
 
       if (this.vm.saveAsPreparingLyrics) {
@@ -2577,10 +2557,16 @@ struct Index {
       onWillSpringBackWhenDismiss: (springBackAction: SpringBackAction) => {
       },
       onDisappear: () => {
+        const wasSettings: boolean = this.sheet.active === SheetKind.SETTINGS;
         this.sheetPresenter.closeAllSheets();
+        if (wasSettings) {
+          this.refreshBlockedSources();
+        }
         if (this.pendingOpenFolderSettings) {
           this.pendingOpenFolderSettings = false;
-          this.openSettings(true);
+          this.delayedUiTasks.schedule(() => {
+            this.openSettings(true);
+          }, 0);
         }
       }
     })
@@ -2589,7 +2575,21 @@ struct Index {
 
   @Builder
   SheetContent() {
-    SheetHostView({
+    if (this.sheet.active === SheetKind.SETTINGS) {
+      SettingsPage({
+        vm: this.vm,
+        appState: this.appState,
+        safeBottom: this.safeBottom,
+        windowWidthVp: this.layoutWidthVp(),
+        landscape: this.isLandscape,
+        languageVersion: this.appState.languageVersion,
+        controller: this.settingsController,
+        onBack: () => {
+          this.closeSettings();
+        }
+      })
+    } else {
+      SheetHostView({
       vm: this.vm,
       picker: this.picker,
       songActions: this.songActions,
@@ -2629,6 +2629,7 @@ struct Index {
         this.toast(message, duration);
       }
     })
+    }
   }
 
   private hideCompactLibraryHeader(): boolean {

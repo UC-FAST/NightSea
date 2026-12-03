@@ -10,7 +10,6 @@ import { PlayerDock, PLAYER_DOCK_HEIGHT } from '../../../components/PlayerDock';
 export struct PlayerStageView {
   @Require @Param vm: PlayerViewModel;
   @Param sideBySide: boolean = false;
-  @Param showSettings: boolean = false;
   @Param safeTop: number = 0;
   /** 当前窗口宽高（vp）：播放页与歌词页按窗口而非整块屏幕计算。 */
   @Param windowWidthVp: number = 0;
@@ -105,7 +104,6 @@ export struct PlayerStageView {
       .width('100%')
       .height('100%')
       .zIndex(1)
-      .visibility(this.showSettings ? Visibility.Hidden : Visibility.Visible)
       .transition(TransitionEffect.IDENTITY)
     } else {
       Swiper(this.swiperController) {
@@ -151,7 +149,6 @@ export struct PlayerStageView {
       .width('100%')
       .height('100%')
       .zIndex(1)
-      .visibility(this.showSettings ? Visibility.Hidden : Visibility.Visible)
       .onChange((index: number) => {
         this.onPageIndexChange(index);
       })
