@@ -16,6 +16,7 @@ import { AudioLoudnessController } from './audio/AudioLoudnessController';
 import { AudioMetadataWriter } from './audio/AudioMetadataWriter';
 import { AudioCastController } from './audio/AudioCastController';
 import { hasLoudnessTagGain } from './audio/AudioLoudnessMath';
+import { SongSourceService } from './SongSourceService';
 
 export interface AudioCallbacks {
   onPlayingChange: (playing: boolean) => void;
@@ -643,9 +644,13 @@ export class AudioService {
       this.state = 'idle';
       this.bindEvents(player, token);
 
-      const file = fileIo.openSync(song.filePath, fileIo.OpenMode.READ_ONLY);
+      await SongSourceService.ensureAccess(song);
+      if (token !== this.token) {
+        return;
+      }
+      const file = SongSourceService.openReadOnly(song);
       this.fd = file.fd;
-      const stat: fileIo.Stat = fileIo.statSync(song.filePath);
+      const stat: fileIo.Stat = fileIo.statSync(file.fd);
       player.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
       if (song.coverPath.length === 0) {
         await this.metadataWriter.prepareEmptyArtwork();

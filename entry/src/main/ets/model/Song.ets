@@ -2,7 +2,8 @@ import { BYTES_PER_KB, BYTES_PER_MB, MS_PER_SECOND, SECONDS_PER_MINUTE } from '.
 
 /**
  * 歌曲实体。
- * filePath 指向应用沙箱内的副本，避免 picker 临时授权失效导致重启后无法播放。
+ * filePath 指向可直接播放的音频：新导入直连源文件路径，历史歌曲为应用沙箱副本。
+ * sourcePath 保存 Picker 原始 URI，用于文件夹同步/去重与授权激活。
  */
 export class Song {
   id: string = '';

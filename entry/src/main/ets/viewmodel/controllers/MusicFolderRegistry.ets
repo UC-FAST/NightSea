@@ -130,7 +130,10 @@ export class MusicFolderRegistry {
         await this.host.removeSongs(ids);
       }
     }
-    await MusicFolderService.revokePermission(uri);
+    // 直连歌曲仍依赖文件夹授权；只有该文件夹已无剩余歌曲时才撤销。
+    if (this.folderSongCount(uri) === 0) {
+      await MusicFolderService.revokePermission(uri);
+    }
   }
 
   /** 某个文件夹当前导入的歌曲数；按当前曲库即时统计。 */

@@ -9,6 +9,7 @@ import { noteFailure } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import {
+  DIRECT_SOURCE_IMPORT_ENABLED,
   EXTERNAL_IMPORT_MAX_RETRIES,
   EXTERNAL_IMPORT_RETRY_INTERVAL_MS,
   IMPORT_FILE_TIMEOUT_MS,
@@ -23,6 +24,7 @@ import { CacheService } from '../../service/CacheService';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../../service/ImportNotificationService';
 import { AudioFingerprint, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
+import { SongSourceService } from '../../service/SongSourceService';
 
 function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
   failedCount: number): string {
@@ -221,11 +223,16 @@ export class ImportController {
   /** 把歌曲原地迁移到扫描到的文件，并按新路径重解析元数据；返回封面是否变化。 */
   async moveSongToFolder(song: Song, item: ScannedAudio, folderUri: string): Promise<boolean> {
     const previousSource: string = song.sourcePath;
+    const direct: boolean = !this.cache.isOwnedAudioPath(song.filePath);
     song.sourcePath = item.uri;
     song.sourceFolder = folderUri;
     song.folder = item.folderName;
     song.size = item.sourceSize;
     song.modifiedAt = item.sourceModifiedAt;
+    if (direct) {
+      const nextPath: string = SongSourceService.directPath(item.uri);
+      song.filePath = nextPath.length > 0 ? nextPath : item.uri;
+    }
     return this.cache.refreshMovedMetadata(item.uri, song, previousSource);
   }
 
@@ -403,13 +410,34 @@ export class ImportController {
           }
         }
         const songId: string = CacheService.newSongId();
+        let copyToSandbox: boolean = true;
+        if (DIRECT_SOURCE_IMPORT_ENABLED && uri.startsWith('file://')) {
+          try {
+            const persisted: boolean = await withTimeout(MusicFolderService.persistPermission(uri),
+              IMPORT_SETUP_TIMEOUT_MS, `persist file ${i}`);
+            copyToSandbox = !persisted;
+          } catch (err) {
+            Logger.warn('Import', `persist file ${i} failed: ${(err as Error).message}`);
+            copyToSandbox = true;
+          }
+        }
         let song: Song | undefined = undefined;
         try {
-          song = await withTimeout(this.cache.importAudio(uri, songId),
+          song = await withTimeout(this.cache.importAudio(uri, songId, copyToSandbox),
             IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
         } catch (err) {
           Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
           song = undefined;
+        }
+        if (song === undefined && !copyToSandbox) {
+          await MusicFolderService.revokePermission(uri);
+          try {
+            song = await withTimeout(this.cache.importAudio(uri, songId, true),
+              IMPORT_FILE_TIMEOUT_MS, `import file ${i} fallback copy`);
+          } catch (err) {
+            Logger.warn('Import', `import file ${i} fallback failed: ${(err as Error).message}`);
+            song = undefined;
+          }
         }
         if (!this.isImportSessionActive(session)) {
           return false;

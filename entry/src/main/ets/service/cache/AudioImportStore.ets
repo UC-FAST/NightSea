@@ -13,6 +13,7 @@ import {
 import { Song } from '../../model/Song';
 import { writeLrcOffset } from '../../model/Lyrics';
 import { LoudnessTagInfo, LoudnessTagService } from '../LoudnessTagService';
+import { SongSourceService } from '../SongSourceService';
 import { fileExists } from '../../common/FileUtil';
 
 const MAX_LOCAL_TEXT_BYTES: number = 4 * 1024 * 1024;
@@ -46,15 +47,16 @@ export class AudioImportStore {
     this.saveLyrics = saveLyrics;
   }
 
-  async importAudio(uri: string, id: string): Promise<Song | undefined> {
-    return this.buildSongFromPath(uri, id, ROOT_FOLDER_NAME, this.musicDir(), true, false, Date.now(), undefined);
+  async importAudio(uri: string, id: string, copyToSandbox: boolean = true): Promise<Song | undefined> {
+    return this.buildSongFromPath(uri, id, ROOT_FOLDER_NAME, this.musicDir(), copyToSandbox, false, Date.now(), undefined);
   }
 
   /** 从用户选择的音乐文件夹导入，保留来源文件夹与相对分类名。 */
   async importAudioFromFolder(uri: string, id: string, folderName: string,
-    sourceFolder: string, sourceSize: number = 0, sourceModifiedAt: number = 0): Promise<Song | undefined> {
+    sourceFolder: string, sourceSize: number = 0, sourceModifiedAt: number = 0,
+    copyToSandbox: boolean = true): Promise<Song | undefined> {
     const song: Song | undefined =
-      await this.buildSongFromPath(uri, id, folderName, sourceFolder, true, false, Date.now(), undefined);
+      await this.buildSongFromPath(uri, id, folderName, sourceFolder, copyToSandbox, false, Date.now(), undefined);
     if (song !== undefined) {
       song.size = sourceSize > 0 ? sourceSize : song.size;
       song.modifiedAt = sourceModifiedAt > 0 ? sourceModifiedAt : song.modifiedAt;
@@ -62,12 +64,13 @@ export class AudioImportStore {
     return song;
   }
 
-  /** 同路径文件内容变化时，用原 id 重新复制并解析元数据。 */
+  /** 同路径文件内容变化时，用原 id 重新复制/重解析元数据。 */
   async refreshAudioFromFolder(uri: string, existing: Song, folderName: string,
-    sourceFolder: string, sourceSize: number, sourceModifiedAt: number): Promise<Song | undefined> {
+    sourceFolder: string, sourceSize: number, sourceModifiedAt: number,
+    copyToSandbox: boolean = true): Promise<Song | undefined> {
     const previous: Song = existing;
     const song: Song | undefined = await this.buildSongFromPath(uri, previous.id, folderName, sourceFolder,
-      true, true, previous.addedAt, previous);
+      copyToSandbox, true, previous.addedAt, previous);
     if (song === undefined || song === previous) {
       return undefined;
     }
@@ -303,6 +306,24 @@ export class AudioImportStore {
     }
   }
 
+  /** 通过打开的 fd 读取源文件状态，兼容 Picker URI 无法直接 stat 的情况。 */
+  private statSource(source: string): fileIo.Stat | undefined {
+    let file: fileIo.File | undefined = undefined;
+    try {
+      file = this.openSourceFile(source);
+      return fileIo.statSync(file.fd);
+    } catch (err) {
+      return undefined;
+    } finally {
+      if (file !== undefined) {
+        try {
+          fileIo.closeSync(file);
+        } catch (closeErr) { // silent-ok: 关闭状态探测句柄失败不影响结果
+        }
+      }
+    }
+  }
+
   private async buildSongFromPath(sourcePath: string, id: string, folderName: string,
     sourceFolder: string, copyToSandbox: boolean, overwrite: boolean,
     addedAt: number, previous: Song | undefined): Promise<Song | undefined> {
@@ -327,15 +348,18 @@ export class AudioImportStore {
           }
           await fileIo.rename(temp, dest);
         }
+      } else {
+        dest = SongSourceService.directPath(sourcePath);
+        if (dest.length === 0) {
+          return previous;
+        }
       }
 
-      const stat: fileIo.Stat = fileIo.statSync(dest);
-      let sourceStat: fileIo.Stat = stat;
-      try {
-        sourceStat = fileIo.statSync(sourcePath);
-      } catch (err) {
-        sourceStat = stat;
+      const stat: fileIo.Stat | undefined = this.statSource(dest);
+      if (stat === undefined) {
+        return previous;
       }
+      const sourceStat: fileIo.Stat = this.statSource(sourcePath) ?? stat;
       let title: string = previous !== undefined && previous.title.length > 0
         ? previous.title : titleFromUri(sourcePath);
       let artist: string = previous !== undefined && previous.artist.length > 0

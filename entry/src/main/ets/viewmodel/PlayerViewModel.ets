@@ -42,6 +42,7 @@ import { cloudTransferNotificationService } from '../service/CloudTransferNotifi
 import { LyricsService } from '../service/LyricsService';
 import { ShareService } from '../service/ShareService';
 import { SongSaveService, SongSaveStatus } from '../service/SongSaveService';
+import { SongSourceService } from '../service/SongSourceService';
 import { TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS } from '../common/Timing';
 import { I18n } from '../common/I18n';
 import { AccountService } from '../service/AccountService';
@@ -850,6 +851,11 @@ export class PlayerViewModel {
       this.playbackSpeed = isPlaybackSpeedSupported(savedPlaybackSpeed)
         ? savedPlaybackSpeed : DEFAULT_PLAYBACK_SPEED;
       this.musicFolders.initialize();
+      const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
+        !song.cloudOnly && !this.cache.isOwnedAudioPath(song.filePath));
+      if (directSongs.length > 0) {
+        void SongSourceService.activateSongs(directSongs);
+      }
       Logger.info('LibraryStartup', `folderUris=${this.folderUris.length}`);
       this.blocklist.initialize();
       const lastSongId: string = this.cache.getString('lastSongId', '');
@@ -1168,6 +1174,7 @@ export class PlayerViewModel {
       return;
     }
     const context: common.UIAbilityContext | undefined = this.context;
+    await SongSourceService.ensureAccess(song);
     if (context === undefined || !this.cache.hasFile(song.filePath)) {
       this.showToast(I18n.t('share_failed'), TOAST_DEFAULT_MS);
       return;
@@ -1190,6 +1197,7 @@ export class PlayerViewModel {
       return;
     }
     const context: common.UIAbilityContext | undefined = this.context;
+    await SongSourceService.ensureAccess(song);
     if (context === undefined || !this.cache.hasFile(song.filePath)) {
       this.showToast(I18n.t('save_as_failed'), TOAST_DEFAULT_MS);
       return;

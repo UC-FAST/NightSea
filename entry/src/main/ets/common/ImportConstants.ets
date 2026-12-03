@@ -8,8 +8,10 @@ export const IMPORT_STALL_TIMEOUT_MS: number = 60000;
 export const IMPORT_HARD_TIMEOUT_MS: number = 180000;
 /** 导入看门狗检查间隔。 */
 export const IMPORT_WATCHDOG_INTERVAL_MS: number = 10000;
-/** 一次选择/导入允许的最大文件数。 */
+/** 一次性选择/导入允许的最大文件数。 */
 export const IMPORT_MAX_FILES: number = 50;
+/** 新导入是否直接引用源文件；关闭后恢复复制到沙箱。 */
+export const DIRECT_SOURCE_IMPORT_ENABLED: boolean = true;
 /** 外部分享导入在忙碌时的重试间隔与最大次数。 */
 export const EXTERNAL_IMPORT_RETRY_INTERVAL_MS: number = 300;
 export const EXTERNAL_IMPORT_MAX_RETRIES: number = 600;

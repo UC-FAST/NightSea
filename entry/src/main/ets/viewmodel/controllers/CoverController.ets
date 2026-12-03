@@ -11,6 +11,7 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { AudioService } from '../../service/AudioService';
 import { CacheService } from '../../service/CacheService';
 import { CoverResult, CoverService } from '../../service/CoverService';
+import { SongSourceService } from '../../service/SongSourceService';
 
 const COVER_RATE_LIMIT_PAUSE_MS: number = 5000;
 const COVER_REQUEST_INTERVAL_MS: number = 250;
@@ -345,6 +346,9 @@ export class CoverController {
       // 本地音频文件内嵌封面优先；每个会话对同一首歌只尝试提取一次
       if (!song.cloudOnly && song.filePath.length > 0 && this.embeddedChecked.indexOf(song.id) < 0) {
         this.embeddedChecked.push(song.id);
+        if (!this.cache.isOwnedAudioPath(song.filePath)) {
+          await SongSourceService.ensureAccess(song);
+        }
         const embedded: string = await this.cache.extractEmbeddedCover(song.filePath, song.id);
         if (!this.host.isInitialized() || generation !== this.coverGeneration) {
           return false;

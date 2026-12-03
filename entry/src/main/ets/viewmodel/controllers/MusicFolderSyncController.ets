@@ -7,6 +7,7 @@ import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../../common/Timing';
 import {
+  DIRECT_SOURCE_IMPORT_ENABLED,
   FOLDER_SCAN_PROTECT_MIN_EXISTING,
   FOLDER_SCAN_PROTECT_RATIO,
   IMPORT_SETUP_TIMEOUT_MS
@@ -563,7 +564,8 @@ export class MusicFolderSyncController {
           }
           if (item.sourceSize > 0 &&
             (existing.size !== item.sourceSize || existing.modifiedAt !== item.sourceModifiedAt)) {
-            const refreshed: Song | undefined = await this.cache.refreshAudioFromFolder(item.uri, existing, item.folderName, uri, item.sourceSize, item.sourceModifiedAt);
+            const copyToSandbox: boolean = this.cache.isOwnedAudioPath(existing.filePath);
+            const refreshed: Song | undefined = await this.cache.refreshAudioFromFolder(item.uri, existing, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, copyToSandbox);
             if (refreshed !== undefined) {
               // 同路径内容已变化：旧的技术信息缓存不能再用。
               SongInfoService.invalidate(existing.filePath);
@@ -690,7 +692,11 @@ export class MusicFolderSyncController {
           return result;
         }
         const songId: string = CacheService.newSongId();
-        const song: Song | undefined = await this.cache.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt);
+        const direct: boolean = DIRECT_SOURCE_IMPORT_ENABLED && activated;
+        let song: Song | undefined = await this.cache.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, !direct);
+        if (song === undefined && direct) {
+          song = await this.cache.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, true);
+        }
         if (!this.isFolderSyncSessionActive(session)) {
           if (song !== undefined) {
             this.cache.deleteSong(song, this.host.getSongs());

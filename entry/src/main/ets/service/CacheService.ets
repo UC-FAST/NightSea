@@ -30,6 +30,7 @@ import { AudioImportStore } from './cache/AudioImportStore';
 import { CoverCacheStore } from './cache/CoverCacheStore';
 import { CoverMetadataStore, CoverSource } from './cache/CoverMetadataStore';
 import { CoverFileStore, CloudCoverFile } from './cache/CoverFileStore';
+import { SongSourceService } from './SongSourceService';
 
 /** 歌词来源：local = 本地同名 .lrc；api = 在线歌词源。 */
 export class LyricsSource {
@@ -48,7 +49,7 @@ export class LyricsSource {
  * - 播放列表 / 设置 / 上次曲目与进度：Preferences
  * - 歌词缓存：filesDir/lyrics/<id>.lrc + Preferences 中的索引（用于展示占用大小）
  * - 封面：filesDir/covers/<id>.png，并做内存级 PixelMap 缓存，避免列表滚动反复解码
- * - 音频：导入时复制到 distributedFilesDir/music，避免 picker 临时授权失效导致重启后无法播放
+ * - 音频：新导入优先直接引用源文件；历史歌曲保留 distributedFilesDir/music 副本
  */
 export class CacheService implements CoverAccess, PreferenceAccess {
   private static readonly instance: CacheService = new CacheService();
@@ -73,6 +74,8 @@ export class CacheService implements CoverAccess, PreferenceAccess {
   private context: common.UIAbilityContext | undefined = undefined;
   /** 音频统一存放到分布式文件目录。 */
   private musicDir: string = '';
+  private cloudLibraryAudioDir: string = '';
+  private legacyCloudAudioDir: string = '';
   private coverDir: string = '';
   private lyricsDir: string = '';
   private coverCacheStore: CoverCacheStore = new CoverCacheStore();
@@ -130,6 +133,8 @@ export class CacheService implements CoverAccess, PreferenceAccess {
       }
     }
     this.musicDir = `${context.distributedFilesDir}/music`;
+    this.cloudLibraryAudioDir = `${context.filesDir}/cloud_library`;
+    this.legacyCloudAudioDir = `${context.cacheDir}/cloud_audio`;
     this.coverDir = `${context.filesDir}/covers`;
     this.coverFileStore.initDir(this.coverDir);
     this.lyricsDir = `${context.filesDir}/lyrics`;
@@ -500,9 +505,23 @@ export class CacheService implements CoverAccess, PreferenceAccess {
     this.playlistRepo.saveToPrefs(playlists);
   }
 
-  /** 删除歌曲对应的沙箱音频、封面、歌词与歌词索引。共享封面仅在无其他歌曲引用时删除。 */
+  /** 路径是否属于应用自己管理的音频副本（沙箱曲库、云端下载/旧云缓存）。 */
+  isOwnedAudioPath(path: string): boolean {
+    if (path.length === 0) {
+      return false;
+    }
+    return (this.musicDir.length > 0 && path.startsWith(`${this.musicDir}/`)) ||
+      (this.cloudLibraryAudioDir.length > 0 && path.startsWith(`${this.cloudLibraryAudioDir}/`)) ||
+      (this.legacyCloudAudioDir.length > 0 && path.startsWith(`${this.legacyCloudAudioDir}/`));
+  }
+
+  /** 删除歌曲对应的沙箱音频、封面、歌词与歌词索引；直连源文件绝不删除。 */
   deleteSong(song: Song, songsInUse: Song[] = []): void {
-    removeFile(song.filePath);
+    if (this.isOwnedAudioPath(song.filePath)) {
+      removeFile(song.filePath);
+    } else {
+      SongSourceService.release(song);
+    }
     this.removeCoverIfUnused(song.coverPath, song.id, songsInUse);
     this.deleteLyrics(song.id);
     this.clearCoverMissed(song.id);
@@ -781,20 +800,22 @@ export class CacheService implements CoverAccess, PreferenceAccess {
 
   // ---------------- 导入 ----------------
 
-  async importAudio(uri: string, id: string): Promise<Song | undefined> {
-    return this.audioImportStore.importAudio(uri, id);
+  async importAudio(uri: string, id: string, copyToSandbox: boolean = true): Promise<Song | undefined> {
+    return this.audioImportStore.importAudio(uri, id, copyToSandbox);
   }
 
   async importAudioFromFolder(uri: string, id: string, folderName: string,
-    sourceFolder: string, sourceSize: number = 0, sourceModifiedAt: number = 0): Promise<Song | undefined> {
+    sourceFolder: string, sourceSize: number = 0, sourceModifiedAt: number = 0,
+    copyToSandbox: boolean = true): Promise<Song | undefined> {
     return this.audioImportStore.importAudioFromFolder(uri, id, folderName,
-      sourceFolder, sourceSize, sourceModifiedAt);
+      sourceFolder, sourceSize, sourceModifiedAt, copyToSandbox);
   }
 
   async refreshAudioFromFolder(uri: string, existing: Song, folderName: string,
-    sourceFolder: string, sourceSize: number, sourceModifiedAt: number): Promise<Song | undefined> {
+    sourceFolder: string, sourceSize: number, sourceModifiedAt: number,
+    copyToSandbox: boolean = true): Promise<Song | undefined> {
     return this.audioImportStore.refreshAudioFromFolder(uri, existing, folderName,
-      sourceFolder, sourceSize, sourceModifiedAt);
+      sourceFolder, sourceSize, sourceModifiedAt, copyToSandbox);
   }
 
   async refreshMovedMetadata(uri: string, song: Song, previousSourcePath: string): Promise<boolean> {

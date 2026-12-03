@@ -21,6 +21,7 @@ import { CloudAudioFile, CloudAudioRestoreResult } from '../../service/cache/Clo
 import { cloudFileSyncService, CloudFileSyncOutcome } from '../../service/CloudFileSyncService';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
+import { SongSourceService } from '../../service/SongSourceService';
 import {
   CloudTransferKind,
   cloudTransferNotificationService
@@ -807,6 +808,9 @@ export class CloudAudioController {
       const songKey: string = SongKey.of(song);
       if (songKey.length === 0 || song.cloudOnly) {
         continue;
+      }
+      if (!this.cache.isOwnedAudioPath(song.filePath)) {
+        await SongSourceService.ensureAccess(song);
       }
       this.host.setCloudAudioUploadingSongId(song.id);
       const file: CloudAudioFile | undefined = await this.cache.prepareCloudAudioFile(context, song);
