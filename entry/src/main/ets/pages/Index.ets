@@ -865,7 +865,7 @@ struct Index {
     this.vm.importer.drainExternalImports();
     this.vm.onPageShown();
     if (this.sideBySide() ? this.pageIndex > 0 : this.pageIndex === 2) {
-      this.vm.lyrics.ensureCloudLyricsForCurrent();
+      this.vm.lyrics.ensureLyricsForCurrent();
     }
   }
 
@@ -2010,9 +2010,7 @@ struct Index {
 
   private openPlayer(): void {
     this.pageNav.toPage(1);
-    if (this.sideBySide()) {
-      this.vm.lyrics.ensureCloudLyricsForCurrent();
-    }
+    this.vm.lyrics.ensureLyricsForCurrent();
   }
 
   private openLyrics(): void {
@@ -2020,7 +2018,7 @@ struct Index {
       return;
     }
     this.pageNav.toPage(2);
-    this.vm.lyrics.ensureCloudLyricsForCurrent();
+    this.vm.lyrics.ensureLyricsForCurrent();
   }
 
   private openLyricsMenuFromLyricsPage(): void {
@@ -2337,7 +2335,7 @@ struct Index {
           onPageIndexChange: (index: number) => {
             this.pageIndex = index + 1;
             if (index === 1) {
-              this.vm.lyrics.ensureCloudLyricsForCurrent();
+              this.vm.lyrics.ensureLyricsForCurrent();
             }
             if (this.clickMorphTarget >= 0) {
               if (index + 1 !== this.clickMorphTarget) {
@@ -2430,11 +2428,16 @@ struct Index {
           vm: this.vm,
           compact: this.isCompactScreen,
           windowHeightVp: this.layoutHeightVp(),
+          windowWidthVp: this.layoutWidthVp(),
+          lyricsReveal: this.coverMorph,
           onShowList: () => {
             this.sheet.active = SheetKind.QUEUE;
           },
           onOpenSpeed: () => {
             this.sheet.active = SheetKind.SPEED;
+          },
+          onOpenLyricsMenu: () => {
+            this.openLyricsMenuFromLyricsPage();
           }
         })
           .width('100%')

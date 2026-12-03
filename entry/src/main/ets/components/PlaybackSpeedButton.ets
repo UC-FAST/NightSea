@@ -4,8 +4,8 @@ import { Icon, playbackSpeedIconName } from '../common/Icons';
 import { DEFAULT_PLAYBACK_SPEED, playbackSpeedLabel } from '../model/PlaybackSpeed';
 
 /**
- * Dock 左下角倍速入口：直接使用当前档位对应的系统速度图标，不再使用胶囊。
- * 44vp 热区，非 1.0x 时图标使用主色强调。
+ * 播放进度条上方左侧的倍速入口：直接使用当前档位对应的系统速度图标，不再使用胶囊。
+ * 44vp 热区，图标使用中性色。
  */
 @ComponentV2
 export struct PlaybackSpeedButton {

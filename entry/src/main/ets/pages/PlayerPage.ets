@@ -8,7 +8,7 @@ import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
-import { PLAYER_DOCK_HEIGHT, playerDockHeightVp } from '../components/PlayerDock';
+import { PLAYER_DOCK_HEIGHT, playerDockContentReserveVp, playerDockHeightVp } from '../components/PlayerDock';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE } from '../components/PageEdgeFade';
 
 
@@ -117,9 +117,9 @@ struct PlayerView {
     return this.viewportWidth() * Theme.DOCK_WIDTH_RATIO;
   }
 
-  /** 竖屏播放控件层高度：底部留白按窗口高度比例计算。 */
-  private dockHeightVp(): number {
-    return playerDockHeightVp(this.viewportHeight(), this.compactOuter());
+  /** 竖屏内容区预留：只预留 DockBody 高度，保持倍速入口加入前的内容位置。 */
+  private dockReserveVp(): number {
+    return playerDockContentReserveVp(this.viewportHeight(), this.compactOuter());
   }
 
   /** 与歌词页共用的统一渐隐高度；无共享值时使用顶部基础高度。 */
@@ -326,7 +326,7 @@ struct PlayerView {
           .justifyContent(FlexAlign.Center)
 
           if (!this.wide) {
-            Row().height(this.dockHeightVp())
+            Row().height(this.dockReserveVp())
           }
         }
         .width('100%')

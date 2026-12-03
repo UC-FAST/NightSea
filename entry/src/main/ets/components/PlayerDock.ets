@@ -1,9 +1,11 @@
 import { Theme } from '../common/Theme';
-import { resolveWindowHeightVp } from '../common/WindowMetrics';
+import { I18n } from '../common/I18n';
+import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { PlayControls } from './PlayControls';
 import { DockProgress } from './DockProgress';
 import { PlaybackSpeedButton } from './PlaybackSpeedButton';
+import { TapButton } from './TapButton';
 
 /** 播放页 / 歌词页共用底部控件层的高度，两个页面据此预留空间。 */
 export const PLAYER_DOCK_HEIGHT: number = 160;
@@ -21,6 +23,12 @@ const PLAY_CONTROLS_GAP: number = 10;
 const COMPACT_DOCK_HEIGHT: number = 112;
 const COMPACT_DOCK_BOTTOM_GAP: number = 8;
 const COMPACT_DOCK_TOP_PADDING: number = 2;
+/** 普通竖屏进度条上方的倍速入口行高。 */
+const SPEED_ENTRY_HEIGHT: number = Theme.HIT_SIZE_LARGE;
+/** 歌词菜单按钮的视觉直径；44vp 热区由 TapButton 保证。 */
+const LYRICS_MENU_VISUAL: number = 36;
+/** 视觉圆与 44vp 热区之间的内缩，用于让视觉右边缘对齐 PAGE_PADDING。 */
+const LYRICS_MENU_VISUAL_INSET: number = (Theme.HIT_SIZE_LARGE - LYRICS_MENU_VISUAL) / 2;
 
 /** 竖屏播放控件底部留白：按屏幕高度比例计算。 */
 function playerDockBottomGapVp(screenHeightVp: number): number {
@@ -33,8 +41,16 @@ export function playerDockHeightVp(screenHeightVp: number, compact: boolean = fa
   if (compact) {
     return COMPACT_DOCK_HEIGHT + COMPACT_DOCK_BOTTOM_GAP;
   }
-  return PLAYER_DOCK_HEIGHT +
+  return PLAYER_DOCK_HEIGHT + SPEED_ENTRY_HEIGHT +
     (playerDockBottomGapVp(screenHeightVp) - DOCK_BOTTOM_PADDING);
+}
+
+/** 播放页内容区预留高度：不含倍速入口行，避免倍速入口把封面与歌曲信息整体推高。 */
+export function playerDockContentReserveVp(screenHeightVp: number, compact: boolean = false): number {
+  if (compact) {
+    return playerDockHeightVp(screenHeightVp, true);
+  }
+  return playerDockHeightVp(screenHeightVp, false) - SPEED_ENTRY_HEIGHT;
 }
 
 /**
@@ -53,13 +69,32 @@ export struct PlayerDock {
   @Param compact: boolean = false;
   /** 当前窗口高度（vp）：Dock 留白按窗口而非整块屏幕计算。 */
   @Param windowHeightVp: number = 0;
+  /** 当前窗口宽度（vp）：歌词按钮随 Swiper 页横向滑入。 */
+  @Param windowWidthVp: number = 0;
+  /**
+   * 歌词页滑入进度：0 = 播放页（按钮在屏幕右侧外），1 = 歌词页。
+   * 复用 Index 的 coverMorph；点击切页与手势滑动时都与页面位移同步。
+   */
+  @Param lyricsReveal: number = 0;
   @Event onShowList: () => void = () => {
   };
   @Event onOpenSpeed: () => void = () => {
   };
+  @Event onOpenLyricsMenu: () => void = () => {
+  };
 
   private screenHeightVp(): number {
     return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
+  }
+
+  private viewportWidth(): number {
+    return resolveWindowWidthVp(this.windowWidthVp, this.getUIContext());
+  }
+
+  /** 普通竖屏歌词按钮的水平位移：与 Swiper 页面滑入距离一致。 */
+  private lyricsSlideOffset(): number {
+    const reveal: number = Math.min(1, Math.max(0, this.lyricsReveal));
+    return (1 - reveal) * this.viewportWidth();
   }
 
   private bottomGap(): number {
@@ -68,11 +103,6 @@ export struct PlayerDock {
 
   private dockHeight(): number {
     return playerDockHeightVp(this.screenHeightVp(), this.compact);
-  }
-
-  /** 倍速胶囊在 Dock 底部留白内的垂直位置：优先贴近屏幕底部，同时避开播放控件。 */
-  private speedButtonBottom(): number {
-    return Math.max(12, (this.bottomGap() - Theme.HIT_SIZE_LARGE) / 2);
   }
 
   build() {
@@ -93,33 +123,51 @@ export struct PlayerDock {
       .justifyContent(FlexAlign.Center)
       .padding({ bottom: PLAYER_DOCK_LIFT })
     } else {
-      Stack({ alignContent: Alignment.BottomStart }) {
-        Column() {
-          this.DockBody()
-        }
-        .width('100%')
-        .height('100%')
-        .justifyContent(FlexAlign.End)
-        .padding({
-          top: this.compact ? COMPACT_DOCK_TOP_PADDING : DOCK_TOP_PADDING,
-          bottom: this.compact ? COMPACT_DOCK_BOTTOM_GAP : this.bottomGap()
-        })
-
+      Column() {
         if (!this.compact) {
-          PlaybackSpeedButton({
-            playbackSpeed: this.vm.playbackSpeed,
-            onTap: () => {
-              this.onOpenSpeed();
-            }
-          })
-            .margin({
-              left: Theme.PAGE_PADDING,
-              bottom: this.speedButtonBottom()
+          Row() {
+            PlaybackSpeedButton({
+              playbackSpeed: this.vm.playbackSpeed,
+              onTap: () => {
+                this.onOpenSpeed();
+              }
             })
+            Blank()
+            if (this.vm.currentSong() !== undefined) {
+              TapButton({
+                iconName: 'lyrics',
+                hitSize: Theme.HIT_SIZE_LARGE,
+                visualSize: LYRICS_MENU_VISUAL,
+                bg: Theme.TRANSPARENT,
+                iconSize: 22,
+                color: Theme.TEXT_1,
+                strokeWidth: 1.5,
+                accessibilityLabel: I18n.t('lyrics_menu'),
+                onTap: () => {
+                  this.onOpenLyricsMenu();
+                }
+              })
+                .translate({ x: this.lyricsSlideOffset() })
+            }
+          }
+          .width('100%')
+          .height(SPEED_ENTRY_HEIGHT)
+          .padding({
+            left: Theme.PAGE_PADDING,
+            right: Theme.PAGE_PADDING - LYRICS_MENU_VISUAL_INSET
+          })
+          .alignItems(VerticalAlign.Center)
         }
+
+        this.DockBody()
       }
       .width('100%')
       .height(this.dockHeight())
+      .justifyContent(FlexAlign.End)
+      .padding({
+        top: this.compact ? COMPACT_DOCK_TOP_PADDING : DOCK_TOP_PADDING,
+        bottom: this.compact ? COMPACT_DOCK_BOTTOM_GAP : this.bottomGap()
+      })
     }
   }
 

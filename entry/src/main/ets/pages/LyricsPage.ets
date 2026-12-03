@@ -192,6 +192,11 @@ export struct LyricsPage {
     return playerDockHeightVp(this.viewportHeight(), this.compactLyrics()) + LYRIC_MENU_DOCK_CLEARANCE;
   }
 
+  /** 普通竖屏由 Dock 倍速行内的歌词按钮负责；这里只服务宽屏、嵌入与紧凑布局。 */
+  private lyricsMenuTranslateY(): number {
+    return this.lyricsMenuBottom() + Theme.HIT_SIZE_LARGE;
+  }
+
   private updateMetrics(): void {
     const width: number = this.viewportWidth();
     const height: number = this.viewportHeight();
@@ -540,7 +545,8 @@ export struct LyricsPage {
           .position({ x: Theme.PAGE_PADDING, y: this.safeTop + Theme.LYRIC_HEADER_SPACE })
       }
 
-      if (this.vm.currentSong() !== undefined) {
+      // 普通竖屏的歌词按钮在 Dock 倍速行内，避免被 Dock 的命中测试遮挡。
+      if (this.vm.currentSong() !== undefined && (this.wide || this.embedded || this.compactLyrics())) {
         TapButton({
           iconName: 'lyrics',
           hitSize: Theme.HIT_SIZE_LARGE,
@@ -558,7 +564,7 @@ export struct LyricsPage {
           .translate({
             x: -(Theme.PAGE_PADDING + Theme.HIT_SIZE_LARGE -
               (Theme.HIT_SIZE_LARGE - LYRIC_MENU_VISUAL) / 2),
-            y: -(this.lyricsMenuBottom() + Theme.HIT_SIZE_LARGE)
+            y: -(this.lyricsMenuTranslateY())
           })
           .zIndex(2)
       }
