@@ -58,6 +58,10 @@ export struct SongCard {
     return this.album.length > 0 ? `${name} - ${I18n.displayAlbum(this.album)}` : name;
   }
 
+  private accessibilityLabel(): string {
+    return `${I18n.displaySongTitle(this.title)}${I18n.t('clause_separator')}${this.subtitle()}`;
+  }
+
   @Builder
   MoreButton() {
     Row() {
@@ -166,6 +170,7 @@ export struct SongCard {
           .fontColor(this.isTextHighlighted() ? Theme.ACCENT : Theme.TEXT_1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .accessibilityLevel('no')
       }
       .width('100%')
       .margin({ top: TITLE_GAP })
@@ -177,6 +182,7 @@ export struct SongCard {
           .fontColor(this.isTextHighlighted() ? Theme.ACCENT : Theme.TEXT_3)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .accessibilityLevel('no')
 
         if (this.showActions && !this.selectable) {
           this.FavoriteButton()
@@ -211,6 +217,9 @@ export struct SongCard {
         this.pressed = false;
         this.onLongPress();
       }))
+    .accessibilityText(this.accessibilityLabel())
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
     .accessibilityStateDescription(this.selectable
       ? (this.selected ? I18n.t('selected_a11y') : I18n.t('not_selected_a11y'))
       : '')

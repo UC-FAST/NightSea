@@ -58,6 +58,8 @@ export struct PlayerPage {
   @Param windowHeightVp: number = 0;
   @Event onOpenLyrics: () => void = () => {
   };
+  @Event onOpenSongMeta: () => void = () => {
+  };
   @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
 
@@ -72,6 +74,7 @@ export struct PlayerPage {
       windowWidthVp: this.windowWidthVp,
       windowHeightVp: this.windowHeightVp,
       onOpenLyrics: this.onOpenLyrics,
+      onOpenSongMeta: this.onOpenSongMeta,
       onCoverFrame: this.onCoverFrame
     })
   }
@@ -99,6 +102,8 @@ struct PlayerView {
   @Param windowHeightVp: number = 0;
   /** 收藏歌单版本：播放页收藏切换后心形立即重建。 */
   @Event onOpenLyrics: () => void = () => {
+  };
+  @Event onOpenSongMeta: () => void = () => {
   };
   @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
@@ -234,8 +239,11 @@ struct PlayerView {
             .textOverflow({ overflow: TextOverflow.MARQUEE })
             .marqueeOptions({ start: true, fadeout: true })
             .textShadow({ radius: Theme.TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: Theme.TEXT_SHADOW_OFFSET_Y })
+            .accessibilityDescription(I18n.t('open_song_meta_a11y'))
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityLevel('yes')
             .onClick(() => {
-              this.onOpenLyrics();
+              this.onOpenSongMeta();
             })
 
           Text(I18n.displayArtist(this.vm.currentSong()?.artist ?? ''))
@@ -246,8 +254,11 @@ struct PlayerView {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .textShadow({ radius: Theme.TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: Theme.TEXT_SHADOW_OFFSET_Y })
+            .accessibilityDescription(I18n.t('open_song_meta_a11y'))
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityLevel('yes')
             .onClick(() => {
-              this.onOpenLyrics();
+              this.onOpenSongMeta();
             })
         }
         .layoutWeight(1)
@@ -275,6 +286,9 @@ struct PlayerView {
         .margin({ left: FAVORITE_BUTTON_GAP })
         .scale({ x: this.isFavorite() ? 1 : Theme.PRESS_CONTROL, y: this.isFavorite() ? 1 : Theme.PRESS_CONTROL })
         .animation({ duration: Theme.D_HEART, curve: Theme.EASE })
+        .accessibilityText(this.isFavorite() ? I18n.t('unfavorite_a11y') : I18n.t('favorite'))
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
         .onClick(() => {
           this.toggleFavorite();
         })

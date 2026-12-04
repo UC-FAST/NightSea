@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { I18n } from '../common/I18n';
 
 const TEXT_STACK_GAP: number = 4;
 const TITLE_ROW_GAP: number = 6;
@@ -13,6 +14,12 @@ export struct MediaRow {
   @Param maxTitleLines: number = 2;
   /** 无障碍自定义操作，由调用方注入；默认不添加。 */
   @Param customActions: AccessibilityCustomAction[] = [];
+  /** 覆盖默认的「标题 + 副标题」朗读文本。 */
+  @Param accessibilityLabelOverride: string = '';
+  /** 是否把整行合并成一个无障碍节点；行内含按钮时保持 false。 */
+  @Param accessibilityGroupContent: boolean = false;
+  /** 无障碍状态描述，例如「已选择」「不可用」。 */
+  @Param accessibilityStateText: string = '';
 
   @Event onTap: () => void = () => {
   };
@@ -33,6 +40,16 @@ export struct MediaRow {
   Empty() {
   }
 
+  private accessibilityLabel(): string {
+    if (this.accessibilityLabelOverride.length > 0) {
+      return this.accessibilityLabelOverride;
+    }
+    if (this.subtitle.length === 0) {
+      return this.title;
+    }
+    return `${this.title}${I18n.t('clause_separator')}${this.subtitle}`;
+  }
+
   build() {
     Row() {
       this.leading()
@@ -47,6 +64,7 @@ export struct MediaRow {
             .maxLines(this.maxTitleLines)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
+            .accessibilityLevel('no')
         }
         .width('100%')
 
@@ -59,6 +77,7 @@ export struct MediaRow {
               .fontColor(this.highlight ? Theme.ACCENT : Theme.TEXT_3)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .accessibilityLevel('no')
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)
@@ -106,6 +125,11 @@ export struct MediaRow {
         this.pressed = false;
         this.onLongPress();
       }))
+    .accessibilityText(this.accessibilityLabel())
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
+    .accessibilityGroup(this.accessibilityGroupContent)
+    .accessibilityStateDescription(this.accessibilityStateText)
     .accessibilityCustomActions(this.customActions.length > 0 ? this.customActions : undefined)
   }
 }

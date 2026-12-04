@@ -6,6 +6,7 @@ import { Icon } from '../../common/Icons';
 import { showAppToast } from '../../common/Toast';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
+import { AppUiState } from '../../viewmodel/AppUiState';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { SheetHeader } from '../../components/SheetHeader';
 import { SongActionRow } from '../../components/SongActionRow';
@@ -45,6 +46,7 @@ struct SettingsFolderSongCount {
 @ComponentV2
 export struct SettingsCloudAudioSheet {
   @Require @Param vm: PlayerViewModel;
+  @Require @Param appState: AppUiState;
   @Param contentWidth: number = 0;
   @Param safeBottom: number = 0;
   @Param languageVersion: number = 0;
@@ -57,6 +59,7 @@ export struct SettingsCloudAudioSheet {
   build() {
     CloudAudioSheet({
       vm: this.vm,
+      appState: this.appState,
       contentWidth: this.contentWidth,
       bottomInset: this.safeBottom + SHEET_BOTTOM_PADDING,
       languageVersion: this.languageVersion,
@@ -77,7 +80,6 @@ export struct SettingsBlockSheet {
   @Require @Param vm: PlayerViewModel;
   @Param languageVersion: number = 0;
   @Param showBack: boolean = false;
-  @Param safeBottom: number = 0;
   @Event onClose: () => void = () => {
   };
 
@@ -123,6 +125,9 @@ export struct SettingsBlockSheet {
         })
         .borderRadius(Theme.R_FULL)
         .backgroundColor(Theme.WHITE_05)
+        .accessibilityText($r('app.string.restore_all'))
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
         .onClick(() => {
           this.confirmUnblockAll();
         })
@@ -150,6 +155,7 @@ export struct SettingsBlockSheet {
       if (this.blockedSongs().length === 0) {
         Column({ space: SECTION_STACK_GAP }) {
           Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
+            .accessibilityLevel('no')
           Text($r('app.string.blocked_empty'))
             .fontSize(Theme.F_LIST_TITLE)
             .fontColor(Theme.TEXT_2)
@@ -187,8 +193,7 @@ export struct SettingsBlockSheet {
     .padding({
       left: SHEET_SIDE_PADDING,
       right: SHEET_SIDE_PADDING,
-      top: SHEET_TOP_PADDING,
-      bottom: this.safeBottom + SHEET_BOTTOM_PADDING
+      top: SHEET_TOP_PADDING
     })
   }
 }
@@ -330,6 +335,9 @@ export struct SettingsFolderSheet {
         }
         .width(Theme.HIT_SIZE)
         .height(Theme.HIT_SIZE)
+        .accessibilityText(I18n.t('syncing'))
+        .accessibilityGroup(true)
+        .accessibilityLevel('yes')
       } else {
         TapButton({
           iconName: 'refresh',
@@ -341,6 +349,7 @@ export struct SettingsFolderSheet {
           iconSize: 20,
           color: Theme.TEXT_2,
           accessibilityLabel: I18n.t('sync_this_folder'),
+          accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
           onTap: () => {
             if (this.folderActionsEnabled()) {
               this.vm.folderSync.syncMusicFolder(uri, true);
@@ -360,6 +369,7 @@ export struct SettingsFolderSheet {
         iconSize: 18,
         color: Theme.TEXT_3,
         accessibilityLabel: I18n.t('remove_music_folder'),
+        accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
         onTap: () => {
           if (this.folderActionsEnabled()) {
             this.confirmRemoveFolder(uri);
@@ -391,6 +401,7 @@ export struct SettingsFolderSheet {
       if (this.folderUris().length === 0) {
         Column({ space: SECTION_STACK_GAP }) {
           Icon({ name: 'folder', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
+            .accessibilityLevel('no')
           Text($r('app.string.no_music_folders'))
             .fontSize(Theme.F_LIST_TITLE)
             .fontColor(Theme.TEXT_2)
@@ -425,6 +436,11 @@ export struct SettingsFolderSheet {
       .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
       .borderRadius(Theme.R_THUMB)
       .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+      .accessibilityText($r('app.string.add_music_folder'))
+      .accessibilityStateDescription(this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
+      .accessibilityGroup(true)
       .onClick(() => {
         if (this.folderActionsEnabled()) {
           this.vm.musicFolders.addMusicFolder();
@@ -451,6 +467,9 @@ export struct SettingsFolderSheet {
       .backgroundColor(Theme.ACCENT_LT_GLOW)
       .border({ width: 1, color: Theme.STROKE_ACCENT })
       .opacity(this.folderUris().length > 0 ? 1 : 0.4)
+      .enabled(this.canSyncAll())
+      .accessibilityStateDescription(this.canSyncAll() ? '' : I18n.t('disabled_a11y'))
+      .accessibilityLevel('yes')
       .onClick(() => {
         if (this.canSyncAll()) {
           this.vm.folderSync.syncAllMusicFolders(true);

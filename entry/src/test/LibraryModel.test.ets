@@ -1,9 +1,10 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { formatBytes, formatDuration, Song, SongSortMode, sortModeFromNumber } from '../main/ets/model/Song';
 import { modeFromNumber, nextPlayMode, PlayModeType } from '../main/ets/model/PlayMode';
-import { filterSongs, flattenSongGroups } from '../main/ets/common/library/LibraryData';
-import { SongGroup } from '../main/ets/common/library/LibraryTypes';
+import { filterSongs, flattenSongGroups, groupKeyOfSong } from '../main/ets/common/library/LibraryData';
+import { LibraryView, SongGroup } from '../main/ets/common/library/LibraryTypes';
 import { normalizePathKey } from '../main/ets/common/PathKey';
+import { UNKNOWN_ALBUM, UNKNOWN_ARTIST } from '../main/ets/common/Constants';
 
 export default function libraryModelTest() {
   describe('formatDuration', () => {
@@ -71,6 +72,26 @@ export default function libraryModelTest() {
     it('keeps_everything_without_blocklist', 0, () => {
       const songs: Song[] = [buildSong('a', 'Alpha'), buildSong('b', 'Beta')];
       expect(filterSongs(songs, '', []).length).assertEqual(2);
+    });
+  });
+
+  describe('groupKeyOfSong', () => {
+    it('uses_unknown_fallbacks', 0, () => {
+      const song: Song = buildSong('a', 'Alpha');
+      song.artist = '';
+      song.album = '';
+      expect(groupKeyOfSong(song, LibraryView.ARTISTS)).assertEqual(UNKNOWN_ARTIST);
+      expect(groupKeyOfSong(song, LibraryView.ALBUMS)).assertEqual(UNKNOWN_ALBUM);
+    });
+
+    it('keeps_known_values', 0, () => {
+      const song: Song = buildSong('b', 'Beta');
+      song.artist = 'Night Artist';
+      song.album = 'Night Album';
+      song.folder = 'Night Folder';
+      expect(groupKeyOfSong(song, LibraryView.ARTISTS)).assertEqual('Night Artist');
+      expect(groupKeyOfSong(song, LibraryView.ALBUMS)).assertEqual('Night Album');
+      expect(groupKeyOfSong(song, LibraryView.FOLDERS)).assertEqual('Night Folder');
     });
   });
 

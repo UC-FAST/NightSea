@@ -42,6 +42,7 @@ import { cloudTransferNotificationService } from '../service/CloudTransferNotifi
 import { LyricsService } from '../service/LyricsService';
 import { ShareService } from '../service/ShareService';
 import { SongSaveService, SongSaveStatus } from '../service/SongSaveService';
+import { SongInfoService } from '../service/SongInfoService';
 import { SongSourceService } from '../service/SongSourceService';
 import { TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS } from '../common/Timing';
 import { I18n } from '../common/I18n';
@@ -430,6 +431,8 @@ export class PlayerViewModel {
         this.playlistManager.removeIdsFromPlaylists(ids);
       },
       removeSongs: (ids: string[]): Promise<void> => this.libraryOps.removeSongs(ids),
+      removeSongsForFolderSync: (ids: string[]): Promise<void> =>
+        this.libraryOps.removeSongsForFolderSync(ids),
       removeCloudOnlyEntries: (ids: string[]): Promise<void> => this.libraryOps.removeCloudOnlyEntries(ids),
       publishImportedSong: (song: Song): void => {
         this.libraryOps.publishImportedSong(song);
@@ -577,6 +580,10 @@ export class PlayerViewModel {
         this.bumpRevision(RevisionDomain.COVER);
       },
       getCloudCoverForSong: (song: Song): CoverFileRow | undefined => this.cloudCovers.cloudCoverForSong(song),
+      prepareCoversForPublish: (songs: Song[]): Promise<CoverFileRow[]> =>
+        this.cloudCovers.prepareCoversForPublish(songs),
+      commitCoversForPublish: (rows: CoverFileRow[]): Promise<boolean> =>
+        this.cloudCovers.commitCoversForPublish(rows),
       pushSongCovers: (force: boolean = false): void => {
         this.cloudCovers.pushSongCovers(force);
       },
@@ -644,6 +651,8 @@ export class PlayerViewModel {
         PLAYER_CACHE_STATE.accountCacheValid = false;
       },
       pushPlaylistToCloud: (playlist: Playlist): Promise<void> => this.cloudLibrary.pushPlaylistToCloud(playlist),
+      markPlaylistMembershipPending: (playlistId: string): void =>
+        this.cloudLibrary.markPlaylistMembershipPending(playlistId),
       removePlaylistFromCloud: (id: string): Promise<void> => this.cloudLibrary.removePlaylistFromCloud(id),
       localCloudPlaylists: (): Playlist[] => this.cloudLibrary.localCloudPlaylists(),
       reloadPlaylistsFromCloud: (): Promise<void> => this.cloudLibrary.reloadPlaylistsFromCloud(),
@@ -1678,6 +1687,17 @@ export class PlayerViewModel {
     }
   }
 
+  private isOggFamily(song: Song): boolean {
+    const candidates: string[] = [song.sourcePath, song.filePath, song.cloudPath];
+    for (let i = 0; i < candidates.length; i++) {
+      const extension: string = SongInfoService.extension(candidates[i]);
+      if (extension === 'OGG' || extension === 'OPUS' || extension === 'OGA') {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private handleCompleted(): void {
     // �?AVPlayer �?stateChange 回调先返回，再切�?重播，避免在回调里释放当前播放器
     setTimeout(() => {
@@ -1689,6 +1709,12 @@ export class PlayerViewModel {
         const song: Song | undefined = this.songs[this.currentIndex];
         if (song !== undefined) {
           this.resetPlayTracking(song.id);
+          if (this.isOggFamily(song)) {
+            this.positionMs = 0;
+            this.isSeeking = false;
+            void this.audio.load(song, true, 0);
+            return;
+          }
         }
         this.audio.play();
         return;
@@ -2157,6 +2183,8 @@ export class PlayerViewModel {
     }
     gripState.start();
     this.audio.syncState();
+    // 后台期间可能错过云端变更通知：回到前台按节流静默补拉。
+    this.cloudLibrary.refreshLibraryFromCloudOnForeground();
   }
 
   /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关。 */

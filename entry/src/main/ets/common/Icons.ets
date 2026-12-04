@@ -293,5 +293,7 @@ export struct Icon {
       .width(this.iconSize)
       .height(this.iconSize)
       .translate({ x: this.name === 'play' ? this.iconSize * PLAY_OPTICAL_SHIFT : 0 })
+      // 图标只做视觉，语义统一由父级按钮/行提供。
+      .accessibilityLevel('no')
   }
 }

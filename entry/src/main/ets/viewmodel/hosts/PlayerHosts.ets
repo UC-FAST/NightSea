@@ -142,6 +142,10 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     clearCloudUploadingForSongs: (songs: Song[]): void => ctx.clearCloudUploadingForSongs(songs),
     buildSongMetaRows: (): SongMetaRow[] => ctx.buildSongMetaRows(),
     buildSongMetaRowsForSongs: (songs: Song[]): SongMetaRow[] => ctx.buildSongMetaRowsForSongs(songs),
+    prepareCoversForPublish: (songs: Song[]): Promise<CoverFileRow[]> =>
+      ctx.prepareCoversForPublish(songs),
+    commitCoversForPublish: (rows: CoverFileRow[]): Promise<boolean> =>
+      ctx.commitCoversForPublish(rows),
     pushSongCovers: (force: boolean): void => ctx.pushSongCovers(force),
     bumpLibraryVersion: (): void => ctx.bumpLibraryVersion(),
     rebuildSongIndex: (): void => ctx.rebuildSongIndex(),
@@ -162,6 +166,8 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     indexOfId: (id: string): number => ctx.indexOfId(id),
     songById: (id: string): Song | undefined => ctx.songById(id),
     pushPlaylistToCloud: (item: Playlist): Promise<void> => ctx.pushPlaylistToCloud(item),
+    markPlaylistMembershipPending: (playlistId: string): void =>
+      ctx.markPlaylistMembershipPending(playlistId),
     removePlaylistFromCloud: (id: string): Promise<void> => ctx.removePlaylistFromCloud(id),
     localCloudPlaylists: (): Playlist[] => ctx.localCloudPlaylists(),
     buildSongMetaRows: (): SongMetaRow[] => ctx.buildSongMetaRows(),
@@ -205,7 +211,7 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
       ctx.uploadSongCoversAfterCoverFetch(songs),
     autoUploadImportedSongs: (songs: Song[]): void => ctx.autoUploadImportedSongs(songs),
     bumpLyricsSourceVersion: (): void => ctx.bumpLyricsSourceVersion(),
-    removeSongs: (ids: string[]): Promise<void> => ctx.removeSongs(ids),
+    removeSongsForFolderSync: (ids: string[]): Promise<void> => ctx.removeSongsForFolderSync(ids),
     publishImportedSong: (song: Song): void => ctx.publishImportedSong(song),
     getFolderSyncUri: (): string => ctx.getFolderSyncUri(),
     setFolderSyncUri: (uri: string): void => ctx.setFolderSyncUri(uri),

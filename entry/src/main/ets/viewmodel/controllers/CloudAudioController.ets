@@ -20,6 +20,8 @@ import { CacheService } from '../../service/CacheService';
 import { CloudAudioFile, CloudAudioRestoreResult } from '../../service/cache/CloudAudioStore';
 import { cloudFileSyncService, CloudFileSyncOutcome } from '../../service/CloudFileSyncService';
 import { cloudSyncService } from '../../service/CloudSyncService';
+import { isDeletedSongMeta } from '../../service/cloud/CloudSongTombstone';
+import { TABLE_SONG_FILES } from '../../service/cloud/CloudTableDefinitions';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { SongSourceService } from '../../service/SongSourceService';
 import {
@@ -63,6 +65,8 @@ export interface CloudAudioHost {
   clearCloudUploadingForSongs: (songs: Song[]) => void;
   buildSongMetaRows: () => SongMetaRow[];
   buildSongMetaRowsForSongs: (songs: Song[]) => SongMetaRow[];
+  prepareCoversForPublish: (songs: Song[]) => Promise<CoverFileRow[]>;
+  commitCoversForPublish: (rows: CoverFileRow[]) => Promise<boolean>;
   pushSongCovers: (force: boolean) => void;
   bumpLibraryVersion: () => void;
   rebuildSongIndex: () => void;
@@ -271,6 +275,7 @@ export class CloudAudioController {
     let published: boolean = false;
     let uploadedRows: SongFileRow[] = [];
     let newKeys: string[] = [];
+    let preparedCoverRows: CoverFileRow[] = [];
     this.host.setCloudAudioBusy(true);
     this.host.setCloudAudioUploadingSongId(selected[0].id);
     try {
@@ -307,20 +312,6 @@ export class CloudAudioController {
       if (newRows.length > 0) {
         this.savePendingUploads(newRows);
       }
-      // 先把音频同步到云端，成功后再写清单行，避免空间不足时误报“已上传”。
-      const outcome: CloudFileSyncOutcome =
-        await cloudFileSyncService.startAndWait(UPLOAD_FILE_SYNC_TIMEOUT_MS);
-      if (outcome === CloudFileSyncOutcome.CLOUD_STORAGE_FULL) {
-        storageFull = true;
-        Logger.warn('CloudAudio', 'cloud storage full during audio upload');
-        await this.rollbackNewUploads(context, uploadedRows, newKeys);
-        return CloudAudioActionResult.CLOUD_STORAGE_FULL;
-      }
-      if (outcome !== CloudFileSyncOutcome.SUCCESS) {
-        Logger.warn('CloudAudio', `file sync before upload failed: ${outcome}`);
-        await this.rollbackNewUploads(context, uploadedRows, newKeys);
-        return CloudAudioActionResult.FAILED;
-      }
       // 只为本次选中且音频准备成功的歌曲补 songmeta；songfiles 仍是发布开关。
       const uploadedKeys: Set<string> = new Set<string>();
       for (let i = 0; i < rows.length; i++) {
@@ -328,12 +319,41 @@ export class CloudAudioController {
       }
       const metaSongs: Song[] = selected.filter((song: Song): boolean =>
         uploadedKeys.has(SongKey.of(song)));
+      // 发布前准备封面文件；与音频文件共用下一次文件同步上传。
+      preparedCoverRows = await this.host.prepareCoversForPublish(metaSongs);
+      // 先把音频与封面文件同步到云端，成功后再写清单行，避免空间不足时误报“已上传”。
+      const outcome: CloudFileSyncOutcome =
+        await cloudFileSyncService.startAndWait(UPLOAD_FILE_SYNC_TIMEOUT_MS);
+      if (outcome === CloudFileSyncOutcome.CLOUD_STORAGE_FULL) {
+        storageFull = true;
+        Logger.warn('CloudAudio', 'cloud storage full during audio upload');
+        this.removePreparedCoverFiles(context, preparedCoverRows);
+        await this.rollbackNewUploads(context, uploadedRows, newKeys);
+        return CloudAudioActionResult.CLOUD_STORAGE_FULL;
+      }
+      if (outcome === CloudFileSyncOutcome.TIMEOUT) {
+        // 超时不代表上传失败：保留 PENDING_UPLOAD_KEY 与云文件，交给 recoverPendingUploads 判断清理。
+        Logger.warn('CloudAudio', 'file sync timed out, keep pending for recovery');
+        return CloudAudioActionResult.FAILED;
+      }
+      if (outcome !== CloudFileSyncOutcome.SUCCESS) {
+        Logger.warn('CloudAudio', `file sync before upload failed: ${outcome}`);
+        this.removePreparedCoverFiles(context, preparedCoverRows);
+        await this.rollbackNewUploads(context, uploadedRows, newKeys);
+        return CloudAudioActionResult.FAILED;
+      }
       const metaRows: SongMetaRow[] = this.host.buildSongMetaRowsForSongs(metaSongs);
       const metaReady: boolean = await cloudSyncService.forceUploadSongMeta(context, metaRows);
       if (!metaReady) {
         Logger.warn('CloudAudio', 'songmeta upload after audio failed');
+        this.removePreparedCoverFiles(context, preparedCoverRows);
         await this.rollbackNewUploads(context, uploadedRows, newKeys);
         return CloudAudioActionResult.FAILED;
+      }
+      // 封面先于 songfiles 发布：先把封面行同步到云端，B 看到歌曲时即可直接恢复云封面。
+      const coverSynced: boolean = await this.host.commitCoversForPublish(preparedCoverRows);
+      if (!coverSynced) {
+        Logger.warn('CloudAudio', 'cover before publish not confirmed, continue publishing');
       }
       const changed: boolean = await cloudSyncService.uploadSongFilesNow(context, rows);
       if (!changed) {
@@ -353,6 +373,7 @@ export class CloudAudioController {
       const err = error as BusinessError;
       Logger.warn('CloudAudio', `upload songs failed: ${err.code} ${err.message}`);
       if (!published) {
+        this.removePreparedCoverFiles(context, preparedCoverRows);
         await this.rollbackNewUploads(context, uploadedRows, newKeys);
       }
       return CloudAudioActionResult.FAILED;
@@ -388,6 +409,13 @@ export class CloudAudioController {
   async getCloudAudioUsage(): Promise<CloudAudioUsage> {
     const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
     const covers: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
+    const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+    const deletedKeys: Set<string> = new Set<string>();
+    for (const meta of metas) {
+      if (isDeletedSongMeta(meta) && meta.songKey.length > 0) {
+        deletedKeys.add(meta.songKey);
+      }
+    }
     const coverSizes: Map<string, number> = new Map<string, number>();
     for (const cover of covers) {
       if (cover.songKey.length > 0) {
@@ -396,6 +424,9 @@ export class CloudAudioController {
     }
     const usage: CloudAudioUsage = new CloudAudioUsage();
     for (const row of rows) {
+      if (deletedKeys.has(row.songKey)) {
+        continue;
+      }
       usage.count++;
       usage.bytes += Math.max(0, row.sizeBytes);
       const coverSize: number | undefined = coverSizes.get(row.songKey);
@@ -408,9 +439,22 @@ export class CloudAudioController {
 
   async getCloudAudioEntries(): Promise<CloudAudioEntry[]> {
     const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
+    const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+    const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
+    const deletedKeys: Set<string> = new Set<string>();
+    for (const meta of metas) {
+      if (meta.songKey.length === 0) {
+        continue;
+      }
+      if (isDeletedSongMeta(meta)) {
+        deletedKeys.add(meta.songKey);
+      } else {
+        metaByKey.set(meta.songKey, meta);
+      }
+    }
     const rowByKey: Map<string, SongFileRow> = new Map<string, SongFileRow>();
     for (const row of rows) {
-      if (row.songKey.length > 0) {
+      if (row.songKey.length > 0 && !deletedKeys.has(row.songKey)) {
         rowByKey.set(row.songKey, row);
       }
     }
@@ -429,6 +473,7 @@ export class CloudAudioController {
       if (key.length === 0) {
         continue;
       }
+      // 墓碑对应的独立本地文件保留在列表中，显示为“未上传”，允许用户手动再次上传。
       seenKeys.add(key);
       const row: SongFileRow | undefined = rowByKey.get(key);
       const entry: CloudAudioEntry = new CloudAudioEntry();
@@ -450,15 +495,8 @@ export class CloudAudioController {
         !song.filePath.startsWith(CLOUD_FILE_URI_PREFIX) && this.cache.hasFile(song.filePath);
       entries.push(entry);
     }
-    const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
-    const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
-    for (const meta of metas) {
-      if (meta.songKey.length > 0) {
-        metaByKey.set(meta.songKey, meta);
-      }
-    }
     for (const row of rows) {
-      if (row.songKey.length === 0 || seenKeys.has(row.songKey)) {
+      if (row.songKey.length === 0 || seenKeys.has(row.songKey) || deletedKeys.has(row.songKey)) {
         continue;
       }
       const meta: SongMetaRow | undefined = metaByKey.get(row.songKey);
@@ -571,6 +609,10 @@ export class CloudAudioController {
   resetAccountState(): void {
     this.clearPendingUploads();
     this.cache.putBoolean(ORPHAN_CLEANUP_KEY, false);
+    this.host.setCloudAudioDownloadingIds([]);
+    this.host.setCloudAudioUploadingSongId('');
+    this.host.setCloudAudioBusy(false);
+    this.songFilePushToken++;
   }
 
   private removePendingKeys(keys: string[]): void {
@@ -690,7 +732,8 @@ export class CloudAudioController {
       return;
     }
     if (!this.host.cloudAccountLoggedIn() || !cloudSyncService.hasTables() ||
-      cloudSyncService.phase !== CloudSyncPhase.SUCCESS) {
+      cloudSyncService.phase !== CloudSyncPhase.SUCCESS ||
+      !cloudSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
       return;
     }
     try {
@@ -703,16 +746,25 @@ export class CloudAudioController {
       }
       const orphanKeys: string[] = [];
       const seen: Set<string> = new Set<string>();
+      const metaRows = await cloudSyncService.querySongMeta();
+      const tombstoneKeys: Set<string> = new Set<string>();
+      for (let i = 0; i < metaRows.length; i++) {
+        if (isDeletedSongMeta(metaRows[i]) && metaRows[i].songKey.length > 0) {
+          tombstoneKeys.add(metaRows[i].songKey);
+        }
+      }
       const coverRows = await cloudSyncService.queryCoverFiles();
       for (let i = 0; i < coverRows.length; i++) {
         const key: string = coverRows[i].songKey;
-        if (key.length > 0 && !audioKeys.has(key) && !seen.has(key)) {
+        if (key.length > 0 && !audioKeys.has(key) && !seen.has(key) && !tombstoneKeys.has(key)) {
           seen.add(key);
           orphanKeys.push(key);
         }
       }
-      const metaRows = await cloudSyncService.querySongMeta();
       for (let i = 0; i < metaRows.length; i++) {
+        if (isDeletedSongMeta(metaRows[i])) {
+          continue;
+        }
         const key: string = metaRows[i].songKey;
         if (key.length > 0 && !audioKeys.has(key) && !seen.has(key)) {
           seen.add(key);
@@ -827,6 +879,14 @@ export class CloudAudioController {
     }
     this.host.markCloudUploading(rows);
     return rows;
+  }
+
+  /** 上传回滚时清理本次预准备的封面云文件，避免无行引用的本地残留。 */
+  private removePreparedCoverFiles(context: common.UIAbilityContext,
+    rows: CoverFileRow[]): void {
+    for (let i = 0; i < rows.length; i++) {
+      this.cache.removeCloudFile(context, rows[i].cloudPath);
+    }
   }
 
   private async performCloudDownload(song: Song): Promise<CloudDownloadOutcome> {

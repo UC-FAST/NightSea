@@ -184,6 +184,10 @@
                        "name":  "album",
                        "value":  "Album"
                    },
+                   {
+                       "name":  "album_artist_title",
+                       "value":  "Album & Artist"
+                   },
                     {
                         "name":  "date_added",
                         "value":  "Date added"
@@ -572,10 +576,10 @@
                        "name":  "restore_playback",
                        "value":  "Restore playback"
                    },
-                   {
-                       "name":  "clear_cache",
-                       "value":  "Clear cache"
-                   },
+                    {
+                        "name":  "clear_cache",
+                        "value":  "Clear lyrics/cover cache"
+                    },
                     {
                         "name":  "restore_all",
                         "value":  "Restore all"
@@ -725,14 +729,14 @@
                        "name":  "all_blocked",
                        "value":  "Already blocked"
                    },
-                   {
-                       "name":  "clear_cache_message",
-                       "value":  "This will delete %s of cache (all lyrics and online covers). Embedded covers in local files are unaffected. Continue?"
-                   },
-                   {
-                       "name":  "cleared_cache",
-                       "value":  "Cleared %s"
-                   },
+                    {
+                        "name":  "clear_cache_message",
+                        "value":  "This deletes all cached lyrics and cover images (%s), including extracted embedded-cover copies. They are regenerated on playback or pull-to-refresh. Songs, audio, cloud audio, and cloud data are not deleted. Manage cloud audio under Cloud sync > Cloud audio. Continue?"
+                    },
+                    {
+                        "name":  "cleared_cache",
+                        "value":  "Cleared %s of lyrics/cover cache"
+                    },
                    {
                        "name":  "delete_song_title",
                        "value":  "Delete song"
@@ -1407,12 +1411,48 @@
                        "name":  "open_player_a11y",
                        "value":  "Open player"
                    },
-                   {
-                       "name":  "playback_progress_a11y",
-                       "value":  "Playback progress %s of %s"
-                   },
-                   {
-                       "name":  "collapse",
+                    {
+                        "name":  "playback_progress_a11y",
+                        "value":  "Playback progress %s of %s"
+                    },
+                    {
+                        "name":  "action_a11y",
+                        "value":  "Action"
+                    },
+                    {
+                        "name":  "open_lyrics_a11y",
+                        "value":  "Open lyrics"
+                    },
+                    {
+                        "name":  "open_song_meta_a11y",
+                        "value":  "View album and artist"
+                    },
+                    {
+                        "name":  "refresh_cover_a11y",
+                        "value":  "Refresh cover"
+                    },
+                    {
+                        "name":  "cover_refreshing_a11y",
+                        "value":  "Refreshing cover"
+                    },
+                    {
+                        "name":  "seek_to_lyric_a11y",
+                        "value":  "Seek to this lyric"
+                    },
+                    {
+                        "name":  "copy_song_title_a11y",
+                        "value":  "Copy song title"
+                    },
+                    {
+                        "name":  "lyrics_loading_a11y",
+                        "value":  "Loading lyrics"
+                    },
+                    {
+                        "name":  "play_mode_state_a11y",
+                        "value":  "Play mode: %s"
+                    },
+                    {
+                        "name":  "collapse",
                        "value":  "Collapse"
                    },
                     {
@@ -1504,6 +1544,10 @@
                    {
                        "name":  "cloud_sync_syncing",
                        "value":  "Syncing…"
+                   },
+                   {
+                       "name":  "pull_refresh_syncing",
+                       "value":  "Syncing"
                    },
                    {
                        "name":  "cloud_sync_progress",
@@ -1630,6 +1674,18 @@
                     {
                         "name":  "cloud_audio_not_uploaded",
                         "value":  "Not uploaded · %s"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_song",
+                        "value":  "Upload to cloud"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_short",
+                        "value":  "Upload"
+                    },
+                    {
+                        "name":  "cloud_audio_song_uploaded",
+                        "value":  "Uploaded to cloud"
                     },
                     {
                         "name":  "cloud_audio_upload_selected",

@@ -1,3 +1,4 @@
+import { I18n } from '../../../common/I18n';
 import { CoverArt } from '../../../components/CoverArt';
 
 @ComponentV2
@@ -22,6 +23,11 @@ export struct RootOverlayView {
   @Event onCoverClick: () => void = () => {
   };
 
+  /** 播放页点封面进歌词页，歌词页点封面回播放页。 */
+  private coverAccessibilityLabel(): string {
+    return this.pageIndex === 2 ? I18n.t('open_player_a11y') : I18n.t('open_lyrics_a11y');
+  }
+
   build() {
     Stack() {
       if (this.hasCurrent &&
@@ -41,6 +47,9 @@ export struct RootOverlayView {
             this.returnProgress >= 0) ? Visibility.Visible : Visibility.Hidden)
           .transition(TransitionEffect.IDENTITY)
           .hitTestBehavior(HitTestMode.Transparent)
+          .accessibilityText(this.coverAccessibilityLabel())
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityLevel('yes')
           .onClick(() => {
             this.onCoverClick();
           })

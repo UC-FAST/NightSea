@@ -1,4 +1,5 @@
 import { I18n } from '../../../common/I18n';
+import { isLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
 import { Song, SongSortMode } from '../../../model/Song';
 import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
@@ -12,7 +13,9 @@ import { ImportSheet } from './ImportSheet';
 import { CreatePlaylistSheet } from './CreatePlaylistSheet';
 import { PlaylistPickerSheet } from './PlaylistPickerSheet';
 import { SongActionSheet } from './SongActionSheet';
-import { LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
+import { SongMetaSheet } from './SongMetaSheet';
+import { GroupSongsSheet } from './GroupSongsSheet';
+import { LibraryView, LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { SongActionController } from '../SongActionController';
 import { QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE } from '../../../common/library/LibraryConstants';
@@ -32,7 +35,10 @@ export struct SheetHostView {
   @Param compactWide: boolean = false;
   @Param compactScreen: boolean = false;
   @Param safeTop: number = 0;
+  /** 已登录且云同步开启时才显示上传入口。 */
+  @Param cloudUploadAvailable: boolean = false;
   @Param currentSongId: string = '';
+  @Param metaGroupSongs: Song[] = [];
   @Param sortMode: number = 0;
   @Param sortAscending: boolean = true;
   @Param playlistSortMode: number = 0;
@@ -48,6 +54,8 @@ export struct SheetHostView {
   @Event onSyncFolder: () => void = () => {
   };
   @Event onToast: (message: string, duration: number) => void = () => {
+  };
+  @Event onOpenMetaGroup: (mode: number, key: string) => void = () => {
   };
 
   /** 自动切歌后歌词菜单跟随当前曲；普通歌曲操作面板仍保持打开时的歌曲。 */
@@ -95,6 +103,89 @@ export struct SheetHostView {
     return song !== undefined ? song.cloudOnly : false;
   }
 
+  private actionSongLocalOnlyUploadable(): boolean {
+    return isLocalOnlyUploadable(this.session.actionSong, this.vm.cloudBadge);
+  }
+
+  private metaSongTitle(): string {
+    const song: Song | undefined = this.session.metaSong;
+    return song !== undefined ? song.title : '';
+  }
+
+  private metaSongAlbum(): string {
+    const song: Song | undefined = this.session.metaSong;
+    return song !== undefined ? song.album : '';
+  }
+
+  private metaSongArtist(): string {
+    const song: Song | undefined = this.session.metaSong;
+    return song !== undefined ? song.artist : '';
+  }
+
+  private metaGroupTitle(): string {
+    if (this.session.metaGroupKey.length === 0) {
+      return '';
+    }
+    return this.session.metaGroupMode === LibraryView.ALBUMS
+      ? I18n.displayAlbum(this.session.metaGroupKey)
+      : I18n.displayArtist(this.session.metaGroupKey);
+  }
+
+  private playMetaGroupSong(song: Song): void {
+    if (song.id === this.currentSongId) {
+      this.vm.toggle();
+      return;
+    }
+    this.vm.playSongById(song.id);
+  }
+
+  @Builder
+  SongMetaBody() {
+    if (this.session.metaSong === undefined) {
+      Column()
+        .width('100%')
+        .height(1)
+    } else {
+      SongMetaSheet({
+        songTitle: this.metaSongTitle(),
+        albumName: this.metaSongAlbum(),
+        artistName: this.metaSongArtist(),
+        albumCount: this.session.metaAlbumCount,
+        artistCount: this.session.metaArtistCount,
+        onOpenAlbum: () => {
+          this.onOpenMetaGroup(LibraryView.ALBUMS, this.session.metaAlbumKey);
+        },
+        onOpenArtist: () => {
+          this.onOpenMetaGroup(LibraryView.ARTISTS, this.session.metaArtistKey);
+        },
+        onClose: () => {
+          this.session.close();
+        }
+      })
+    }
+  }
+
+  @Builder
+  GroupSongsBody() {
+    GroupSongsSheet({
+      title: this.metaGroupTitle(),
+      songs: this.metaGroupSongs,
+      currentSongId: this.currentSongId,
+      playing: this.vm.isPlaying,
+      coverVersion: this.vm.coverVersion,
+      languageVersion: this.languageVersion,
+      onBack: () => {
+        this.session.back();
+      },
+      onClose: () => {
+        this.session.close();
+      },
+      onPlaySong: (song: Song) => {
+        this.playMetaGroupSong(song);
+      }
+    })
+  }
+
   @Builder
   SongActionsBody() {
     SongActionSheet({
@@ -108,6 +199,8 @@ export struct SheetHostView {
       lyricsSourceLoading: this.session.lyricsSourceLoading,
       lyricsSourceSignature: this.vm.lyricsSourceSignature,
       cloudOnly: this.actionSongCloudOnly(),
+      cloudUploadAvailable: this.cloudUploadAvailable,
+      cloudUploadLocalOnly: this.actionSongLocalOnlyUploadable(),
       removeFromPlaylist: this.session.actionPlaylistId.length > 0,
       desktopLyricSupported: this.vm.desktopLyricSupported,
       onClose: () => {
@@ -133,6 +226,9 @@ export struct SheetHostView {
       },
       onSaveAs: () => {
         this.songActions.saveAs();
+      },
+      onUploadCloud: () => {
+        this.songActions.uploadCloud();
       },
       onOpenInfo: () => {
         this.songActions.info();
@@ -354,6 +450,10 @@ export struct SheetHostView {
       } else {
         this.SongInfoBody()
       }
+    } else if (this.session.active === SheetKind.SONG_META) {
+      this.SongMetaBody()
+    } else if (this.session.active === SheetKind.GROUP_SONGS) {
+      this.GroupSongsBody()
     } else {
       Column()
         .width('100%')

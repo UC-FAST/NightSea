@@ -12,10 +12,11 @@ export enum CloudSyncPhase {
   STOPPED = 6
 }
 
-/** RDB cloudSync 返回码：成功、歌单可重试失败、云端同步被系统关闭。 */
+/** RDB cloudSync 返回码：成功、歌单可重试失败、云端同步被系统关闭、完成回调超时。 */
 export const CLOUD_SYNC_CODE_SUCCESS: number = 0;
 export const CLOUD_SYNC_CODE_PLAYLIST_RETRY: number = 1;
 export const CLOUD_SYNC_CODE_DISABLED: number = 3;
+export const CLOUD_SYNC_CODE_TIMEOUT: number = -2;
 
 /** 单张同步表的结果，用于 Toast 展示“同步项目与内容”。 */
 export class CloudSyncTableResult {

@@ -11,6 +11,12 @@ export class PlaylistMergeResult {
   cloudKeys: Set<string> = new Set<string>();
 }
 
+/** 本地歌单是否需要重推到云端；新建/待同步歌单不受 lastPlaylistSyncAt 截断。 */
+export function playlistNeedsPush(playlistUpdatedAt: number, previousSyncAt: number,
+  knownInCloud: boolean, pending: boolean): boolean {
+  return pending || !knownInCloud || previousSyncAt <= 0 || playlistUpdatedAt >= previousSyncAt;
+}
+
 export function mergeCloudPlaylists(local: Playlist[], rows: Playlist[],
   previousSyncAt: number, favoriteId: string): PlaylistMergeResult {
   const result: PlaylistMergeResult = new PlaylistMergeResult();

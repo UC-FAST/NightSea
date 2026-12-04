@@ -5,7 +5,11 @@ import { FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { noteFailure } from '../../common/SafeTask';
-import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_SHORT_MS } from '../../common/Timing';
+import {
+  CloudAudioActionResult,
+  cloudAudioUploadResultKey
+} from '../../model/CloudAudioActionResult';
 
 export interface SelectionActionHost {
   getSelectedIds: () => string[];
@@ -22,6 +26,8 @@ export interface SelectionActionHost {
   blockSong: (songId: string) => boolean;
   refreshBlockedSources: () => void;
   ensureGroupDetailValid: () => void;
+  uploadSongsToCloud: (ids: string[]) => Promise<CloudAudioActionResult>;
+  uploadableSongIds: (ids: string[]) => string[];
   removeSongs: (ids: string[]) => Promise<void>;
   deletePlaylist: (playlistId: string) => void;
   getSelectedPlaylistId: () => string;
@@ -49,6 +55,24 @@ export class SelectionActionController {
     this.host.exitSelection();
     this.host.toast(count > 0 ? I18n.plural('favorited_count', count)
       : I18n.t('all_favorited'), TOAST_DEFAULT_MS);
+  }
+
+  async uploadCloud(): Promise<void> {
+    const selected: string[] = this.host.uploadableSongIds(this.host.getSelectedIds().slice());
+    this.host.exitSelection();
+    if (selected.length === 0) {
+      this.host.toast(I18n.t('cloud_audio_upload_no_local'), TOAST_ERROR_MS);
+      return;
+    }
+    try {
+      const result: CloudAudioActionResult = await this.host.uploadSongsToCloud(selected);
+      this.host.toast(I18n.t(cloudAudioUploadResultKey(result)),
+        result === CloudAudioActionResult.SUCCESS ? TOAST_DEFAULT_MS : TOAST_ERROR_MS);
+    } catch (error) {
+      const err = error as BusinessError;
+      noteFailure('SelectionAction', 'uploadCloud', err);
+      this.host.toast(I18n.t('cloud_audio_upload_failed'), TOAST_ERROR_MS);
+    }
   }
 
   confirmBlock(): void {

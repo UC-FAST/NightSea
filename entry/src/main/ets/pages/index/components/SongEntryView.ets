@@ -1,3 +1,4 @@
+import { I18n } from '../../../common/I18n';
 import { SongRow } from '../../../components/SongRow';
 import { SongCard } from '../../../components/SongCard';
 import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
@@ -96,6 +97,7 @@ export struct SongEntryView {
         moreAlignRight: this.moreAlignRight,
         cloudState: this.effectiveCloudState(),
         downloading: this.isDownloading(),
+        longPressActionLabel: I18n.t('more_actions_a11y'),
         onTap: () => {
           this.onTap();
         },

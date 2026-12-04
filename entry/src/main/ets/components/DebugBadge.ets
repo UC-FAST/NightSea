@@ -56,6 +56,7 @@ export struct DebugBadge {
     .height('100%')
     .alignContent(Alignment.TopEnd)
     .hitTestBehavior(HitTestMode.None)
+    .accessibilityLevel('no-hide-descendants')
     .zIndex(1000)
   }
 }

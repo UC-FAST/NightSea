@@ -4,10 +4,12 @@ import { Theme } from '../../../common/Theme';
 import { I18n } from '../../../common/I18n';
 import { showAppToast } from '../../../common/Toast';
 import { noteFailure } from '../../../common/SafeTask';
+import { Logger } from '../../../common/Logger';
 import { CLOUD_AUDIO_REFRESH_THROTTLE_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../../common/Timing';
 import { formatBytes } from '../../../model/Song';
 import { CloudAudioEntry } from '../../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../../model/CloudAudioActionResult';
+import { AppUiState } from '../../../viewmodel/AppUiState';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { CoverArt } from '../../../components/CoverArt';
@@ -26,6 +28,7 @@ const CLOUD_AUDIO_THREE_COLUMN_MIN_WIDTH: number = 760;
 @ComponentV2
 export struct CloudAudioSheet {
   @Require @Param vm: PlayerViewModel;
+  @Require @Param appState: AppUiState;
   @Param contentWidth: number = 0;
   @Param bottomInset: number = 0;
   @Param languageVersion: number = 0;
@@ -39,6 +42,10 @@ export struct CloudAudioSheet {
   private entrySource: ArrayDataSource<CloudAudioEntry> = new ArrayDataSource<CloudAudioEntry>();
   private usageRefreshTimer: number = -1;
   private refreshing: boolean = false;
+  /** 刷新期间收到的刷新请求先挂起，结束后补一次，避免同步完成信号被丢弃。 */
+  private pendingRefresh: boolean = false;
+  /** 面板销毁后不再安排刷新，防止迟到回调操作已卸载组件。 */
+  private disposed: boolean = false;
 
   aboutToAppear(): void {
     this.refresh(true).catch((err: BusinessError) => {
@@ -47,6 +54,8 @@ export struct CloudAudioSheet {
   }
 
   aboutToDisappear(): void {
+    this.disposed = true;
+    this.pendingRefresh = false;
     if (this.usageRefreshTimer >= 0) {
       clearTimeout(this.usageRefreshTimer);
       this.usageRefreshTimer = -1;
@@ -73,9 +82,24 @@ export struct CloudAudioSheet {
     return template;
   }
 
+  /** 云同步收尾：无论使用量数字是否变化，都按最新本地云端表刷新一次。 */
+  @Monitor('appState.cloudSyncActive')
+  onCloudSyncActiveChanged(mon: IMonitor): void {
+    if (mon.value<boolean>()?.now === false) {
+      Logger.info('CloudAudioSheet', 'cloud sync finished, request refresh');
+      this.requestRefresh();
+    }
+  }
+
   @Monitor('vm.cloudAudioCount', 'vm.cloudAudioBytes')
-  onCloudAudioCountChanged(): void {
-    this.onCloudAudioUsageChanged();
+  onCloudAudioUsageChanged(mon?: IMonitor): void {
+    this.requestRefresh();
+  }
+
+  /** 同步新增 cloudOnly 歌曲或本地曲库增删时，管理列表跟随曲库变化。 */
+  @Monitor('vm.libraryVersion')
+  onLibraryVersionChanged(mon?: IMonitor): void {
+    this.requestRefresh();
   }
 
   private async refresh(syncFirst: boolean = false, silent: boolean = false): Promise<void> {
@@ -85,23 +109,32 @@ export struct CloudAudioSheet {
     this.refreshing = true;
     try {
       if (syncFirst) {
-        await this.vm.cloudLibrary.pullCloudAudioFromCloud();
+        const synced: boolean = await this.vm.cloudLibrary.refreshCloudAudioManagement();
+        if (!synced) {
+          showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_DEFAULT_MS);
+        }
       }
       this.entries = await this.vm.cloudAudio.getCloudAudioEntries();
       this.entrySource.setItems(this.entries);
       await this.vm.cloudLibrary.refreshCloudAudioUsage();
       this.pruneSelection();
+      Logger.info('CloudAudioSheet', `refreshed entries=${this.entries.length}`);
     } finally {
       this.refreshing = false;
       if (!silent) {
         this.loading = false;
       }
+      this.flushPendingRefresh();
     }
   }
 
-  /** 云端音频行变化（同步/他端上传清理）时节流静默刷新，避免打断当前操作。 */
-  private onCloudAudioUsageChanged(): void {
+  /** 云端音频数据变化时节流静默刷新；繁忙时挂起，结束后补一次而不是丢弃。 */
+  private requestRefresh(): void {
+    if (this.disposed) {
+      return;
+    }
     if (this.refreshing || this.busy || this.loading) {
+      this.pendingRefresh = true;
       return;
     }
     if (this.usageRefreshTimer >= 0) {
@@ -109,13 +142,34 @@ export struct CloudAudioSheet {
     }
     this.usageRefreshTimer = setTimeout(() => {
       this.usageRefreshTimer = -1;
-      if (this.refreshing || this.loading || this.busy) {
-        return;
-      }
-      this.refresh(false, true).catch((err: BusinessError) => {
+      this.runThrottledRefresh().catch((err: BusinessError) => {
         noteFailure('CloudAudioSheet', 'throttled refresh', err);
       });
     }, CLOUD_AUDIO_REFRESH_THROTTLE_MS);
+  }
+
+  private async runThrottledRefresh(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    if (this.refreshing || this.loading || this.busy) {
+      this.pendingRefresh = true;
+      return;
+    }
+    await this.refresh(false, true);
+    this.flushPendingRefresh();
+  }
+
+  /** 当前刷新/操作结束后消费挂起请求；无新数据时第二轮刷新会自然收敛。 */
+  private flushPendingRefresh(): void {
+    if (this.disposed || !this.pendingRefresh) {
+      return;
+    }
+    if (this.refreshing || this.loading || this.busy) {
+      return;
+    }
+    this.pendingRefresh = false;
+    this.requestRefresh();
   }
 
   /** 刷新后丢弃已不存在的勾选项，避免后续批量操作引用过期条目。 */
@@ -172,6 +226,8 @@ export struct CloudAudioSheet {
     }
     .width(Theme.ROW_COVER)
     .height(Theme.ROW_COVER)
+    // 封面只做视觉，条目名称与操作由整行提供。
+    .accessibilityLevel('no-hide-descendants')
   }
 
   private toggle(songId: string): void {
@@ -262,6 +318,7 @@ export struct CloudAudioSheet {
       }
     } finally {
       this.busy = false;
+      this.flushPendingRefresh();
     }
   }
 
@@ -294,6 +351,7 @@ export struct CloudAudioSheet {
       }
     } finally {
       this.busy = false;
+      this.flushPendingRefresh();
     }
   }
 
@@ -337,6 +395,7 @@ export struct CloudAudioSheet {
       }
     } finally {
       this.busy = false;
+      this.flushPendingRefresh();
     }
   }
 

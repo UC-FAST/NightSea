@@ -70,6 +70,8 @@ export struct LibraryHeader {
                 style: CancelButtonStyle.INPUT,
                 icon: { size: SEARCH_CLEAR_ICON_SIZE, color: Theme.TEXT_2 }
               })
+              .accessibilityText(I18n.t('search_a11y'))
+              .accessibilityLevel('yes')
               .onChange((value: string) => {
                 this.onSearchChange(value);
               })
@@ -84,6 +86,9 @@ export struct LibraryHeader {
                 offsetY: Theme.TEXT_SHADOW_OFFSET_Y
               })
               .padding({ left: SEARCH_CANCEL_LEADING_PADDING, right: SEARCH_CANCEL_TRAILING_PADDING })
+              .accessibilityText($r('app.string.cancel'))
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
+              .accessibilityLevel('yes')
               .onClick(() => {
                 this.onCloseSearch();
               })
@@ -162,6 +167,9 @@ export struct LibraryHeader {
                 top: HEADER_DONE_VERTICAL_PADDING,
                 bottom: HEADER_DONE_VERTICAL_PADDING
               })
+              .accessibilityText($r('app.string.done'))
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
+              .accessibilityLevel('yes')
               .onClick(() => {
                 this.onConfirmSongPicker();
               })
@@ -211,6 +219,9 @@ export struct LibraryHeader {
                 }
                 .width(HEADER_CONTROL_SIZE)
                 .height(HEADER_CONTROL_SIZE)
+                .accessibilityText(I18n.t('import_in_progress'))
+                .accessibilityGroup(true)
+                .accessibilityLevel('yes')
               } else {
                 HeaderActionButton({
                   iconName: 'plus',
@@ -236,6 +247,9 @@ export struct LibraryHeader {
                 }
                 .width(HEADER_CONTROL_SIZE)
                 .height(HEADER_CONTROL_SIZE)
+                .accessibilityText(I18n.t('import_in_progress'))
+                .accessibilityGroup(true)
+                .accessibilityLevel('yes')
               } else {
                 HeaderActionButton({
                   iconName: 'plus',

@@ -34,22 +34,22 @@ export class CloudTableSetup {
     this.deps = deps;
   }
 
-  async ensurePlaylistSetup(context: common.UIAbilityContext): Promise<void> {
+  async ensurePlaylistSetup(context: common.UIAbilityContext): Promise<boolean> {
     if (this.playlistSetupDone) {
-      return;
+      return true;
     }
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
     if (store === undefined) {
-      return;
+      return false;
     }
-    this.playlistSetupDone = true;
     const tableVersion: number = this.deps.getPlaylistTableVersion(context);
     try {
       await CloudTableRegistry.ensureCoreTables(store);
     } catch (error) {
       const err = error as BusinessError;
+      this.deps.onRegisterFailed(`create sync tables failed: ${err.code}`);
       Logger.warn('CloudSync', `create sync tables failed: ${err.code} ${err.message}`);
-      return;
+      return false;
     }
     if (tableVersion < PLAYLIST_TABLE_VERSION) {
       this.deps.setPlaylistTableVersion(context, PLAYLIST_TABLE_VERSION);
@@ -59,16 +59,20 @@ export class CloudTableSetup {
       this.deps.setTables(tables);
       this.deps.onRegistered();
       this.deps.onCoreRegistered();
-      await this.ensureBlockedStateTable(context);
-      await this.ensureCoverTable(context);
-      await this.ensurePlaylistMemberTable(context);
-      await this.ensureSongFileTable(context);
-      await this.ensureLyricTable(context);
     } catch (error) {
       const err = error as BusinessError;
       this.deps.onRegisterFailed(`register sync tables failed: ${err.code}`);
       Logger.warn('CloudSync', `register sync tables failed: ${err.code} ${err.message}`);
+      return false;
     }
+    // 核心表注册成功后才标记完成；失败时下一次 init/启用会重试。
+    this.playlistSetupDone = true;
+    await this.ensureBlockedStateTable(context);
+    await this.ensureCoverTable(context);
+    await this.ensurePlaylistMemberTable(context);
+    await this.ensureSongFileTable(context);
+    await this.ensureLyricTable(context);
+    return true;
   }
 
   async ensurePlaylistMemberTable(context: common.UIAbilityContext): Promise<boolean> {

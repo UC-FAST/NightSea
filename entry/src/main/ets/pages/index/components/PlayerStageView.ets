@@ -21,6 +21,8 @@ export struct PlayerStageView {
   @Param pageDotsController: IndicatorComponentController = new IndicatorComponentController();
   @Event onOpenLyrics: () => void = () => {
   };
+  @Event onOpenSongMeta: () => void = () => {
+  };
   @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
   @Event onHeaderInfoBottom: (bottom: number) => void = () => {
@@ -55,6 +57,9 @@ export struct PlayerStageView {
               windowHeightVp: this.windowHeightVp,
               onOpenLyrics: () => {
                 this.onOpenLyrics();
+              },
+              onOpenSongMeta: () => {
+                this.onOpenSongMeta();
               },
               onCoverFrame: (frame: CoverFrame) => {
                 this.onCoverFrame(frame);
@@ -117,6 +122,9 @@ export struct PlayerStageView {
           windowHeightVp: this.windowHeightVp,
           onOpenLyrics: () => {
             this.onOpenLyrics();
+          },
+          onOpenSongMeta: () => {
+            this.onOpenSongMeta();
           },
           onCoverFrame: (frame: CoverFrame) => {
             this.onCoverFrame(frame);

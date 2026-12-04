@@ -1,10 +1,17 @@
 import { common } from '@kit.AbilityKit';
+import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '../common/Logger';
+import { SONG_DELETE_SYNC_WAIT_MS } from '../common/Timing';
 import { SongKey } from '../common/SongKey';
 import { noteFailure } from '../common/SafeTask';
 import { SongRemovalOptions } from '../common/SongRemovalOptions';
 import { Song } from '../model/Song';
 import { SongFileRow } from '../model/SongFileRow';
+import { CloudSyncPhase } from '../model/CloudSyncState';
+import {
+  TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_LYRICS, TABLE_SONG_META
+} from './cloud/CloudTableDefinitions';
 import { CacheService } from './CacheService';
 import { cloudFileSyncService } from './CloudFileSyncService';
 import { cloudSyncService } from './CloudSyncService';
@@ -25,13 +32,21 @@ export async function cleanupCloudRemovedSongs(cache: CacheService,
   for (let i = 0; i < removed.length; i++) {
     keys.push(SongKey.of(removed[i]));
   }
+  const deleteCloudRows: boolean = options.deleteSongMetaRows || options.tombstoneSongMetaRows ||
+    options.deleteCoverRows || options.deleteSongLyricRows || options.deleteSongFileRows;
+  if (deleteCloudRows) {
+    // 先让进行中的同步收尾，避免 cloud-first 拉取把刚删除的行重新写回本地。
+    await cloudSyncService.waitForIdleForMutation(context);
+  }
   if (options.deleteCloudAudioBlobs) {
     const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
     for (let i = 0; i < rows.length; i++) {
       result.fileRowsByKey.set(rows[i].songKey, rows[i]);
     }
   }
-  if (options.deleteSongMetaRows) {
+  if (options.tombstoneSongMetaRows) {
+    await cloudSyncService.tombstoneSongMetaRows(context, keys);
+  } else if (options.deleteSongMetaRows) {
     await cloudSyncService.deleteSongMetaRows(context, keys);
   }
   if (options.deleteCoverRows) {
@@ -42,6 +57,29 @@ export async function cleanupCloudRemovedSongs(cache: CacheService,
   }
   if (options.deleteSongFileRows) {
     await cloudSyncService.deleteSongFiles(context, keys);
+  }
+  if (deleteCloudRows) {
+    const tables: string[] = [];
+    if (options.deleteSongMetaRows || options.tombstoneSongMetaRows) {
+      tables.push(TABLE_SONG_META);
+    }
+    if (options.deleteCoverRows) {
+      tables.push(TABLE_SONG_COVERS);
+    }
+    if (options.deleteSongLyricRows) {
+      tables.push(TABLE_SONG_LYRICS);
+    }
+    if (options.deleteSongFileRows) {
+      tables.push(TABLE_SONG_FILES);
+    }
+    const synced: boolean = await cloudSyncService.syncTablesNowAndWait(context, tables,
+      SONG_DELETE_SYNC_WAIT_MS, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST);
+    if (!synced || cloudSyncService.phase !== CloudSyncPhase.SUCCESS) {
+      Logger.warn('CloudSync',
+        `song cloud deletion sync incomplete: keys=${keys.length} tables=${tables.length}`);
+    } else {
+      Logger.info('CloudSync', `song cloud deletion synced: keys=${keys.length}`);
+    }
   }
   if (options.deleteCloudAudioBlobs) {
     let deleted: boolean = false;

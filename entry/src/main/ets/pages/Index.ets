@@ -21,6 +21,7 @@ import { Theme } from '../common/Theme';
 import { Immersive } from '../common/Immersive';
 import { VisualLevel } from '../common/VisualLevel';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
+import { CloudAudioActionResult } from '../model/CloudAudioActionResult';
 import { CoverFrame } from '../model/CoverFrame';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { PinyinHelper } from '../common/PinyinHelper';
@@ -36,6 +37,7 @@ import { PlayerDock, playerDockHeightVp } from '../components/PlayerDock';
 import { PlayerTopBar } from '../components/PlayerTopBar';
 import { EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
 import { I18n } from '../common/I18n';
+import { filterLocalOnlyUploadable } from '../common/CloudUploadEligibility';
 import { ArrayDataSource } from '../common/ArrayDataSource';
 import { Debouncer } from '../common/Debouncer';
 import { DebugBadge } from '../components/DebugBadge';
@@ -79,7 +81,7 @@ import {
   INDEX_MIN_GROUPS, LIBRARY_TAB_ORDER_KEY, LIST_BOTTOM_PADDING, LIST_ROWS_LAYOUT_KEY,
   MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY, TAB_BAR_TOP_MARGIN
 } from '../common/library/LibraryConstants';
-import { isInitialGroupedMode } from '../common/library/LibraryData';
+import { filterSongs, groupKeyOfSong, isInitialGroupedMode } from '../common/library/LibraryData';
 
 /** 切换分类标签时暂停后台封面恢复的时长，避开标签跟手动画。*/
 const TAB_SWITCH_COVER_PAUSE_MS: number = 350;
@@ -563,6 +565,7 @@ struct Index {
         : (this.hasCurrent() ? Theme.LIST_END_MINI : 0),
       detailSongCount: (mode: number): number => this.detailSongCountForUi(mode),
       detailHasSongsNoSource: (mode: number): boolean => this.detailHasSongsNoSourceForUi(mode),
+      detailHasHiddenCloudSongs: (mode: number): boolean => this.detailHasHiddenCloudSongs(mode),
       detailLetters: (mode: number): string[] => this.detailIndexLetters(mode),
       detailCardSize: (): number => this.gridMetrics.detailCardWidth(),
       onTabChange: (index: number): void => {
@@ -584,6 +587,9 @@ struct Index {
       },
       onRemoveSelectedFromPlaylist: (): void => {
         this.removeSelectedFromPlaylist();
+      },
+      onUploadCloudSelected: (): void => {
+        this.selectionActions.uploadCloud();
       },
       onLike: (): void => {
         this.selectionActions.like();
@@ -696,6 +702,12 @@ struct Index {
       ensureGroupDetailValid: (): void => {
         this.ensureGroupDetailValid();
       },
+      uploadSongsToCloud: (ids: string[]): Promise<CloudAudioActionResult> =>
+        this.vm.cloudAudio.uploadSongsToCloud(ids),
+      uploadableSongIds: (ids: string[]): string[] =>
+        filterLocalOnlyUploadable(ids,
+          (id: string): Song | undefined => this.vm.songById(id),
+          this.vm.cloudBadge),
       removeSongs: (ids: string[]): Promise<void> => this.vm.libraryOps.removeSongs(ids),
       deletePlaylist: (playlistId: string): void => {
         this.vm.playlistManager.deletePlaylist(playlistId);
@@ -758,6 +770,8 @@ struct Index {
       saveSongAs: (song: Song): void => {
         this.vm.saveSongAs(song);
       },
+      uploadSongsToCloud: (songIds: string[]): Promise<CloudAudioActionResult> =>
+        this.vm.cloudAudio.uploadSongsToCloud(songIds),
       pickLocalLyrics: (songId: string): void => {
         this.vm.lyrics.pickLocalLyrics(songId);
       },
@@ -1183,6 +1197,13 @@ struct Index {
   onCloudSourceFilterAvailableChanged(mon?: IMonitor): void {
     this.invalidateBlockedListCaches();
     this.onListInputChanged();
+    this.refreshMetaSongReference();
+  }
+
+  /** 屏蔽名单变化时同步刷新播放页专辑/歌手菜单的计数。 */
+  @Monitor('vm.blockedIds')
+  onBlockedIdsChangedForMeta(mon?: IMonitor): void {
+    this.refreshMetaSongReference();
   }
 
   /** 单击来源入口：全部 → 本地 → 云端 → 全部。*/
@@ -1273,6 +1294,27 @@ struct Index {
     this.dataSourceSync.scheduleGroupCoverRefresh();
   }
 
+  /** 曲库变化后刷新菜单冻结歌曲的引用与分组统计。 */
+  private refreshMetaSongReference(): void {
+    const metaSong: Song | undefined = this.sheet.metaSong;
+    if (metaSong === undefined) {
+      return;
+    }
+    const live: Song | undefined = this.vm.songById(metaSong.id);
+    if (live === undefined) {
+      if (this.sheet.active === SheetKind.SONG_META ||
+        this.sheet.active === SheetKind.GROUP_SONGS) {
+        this.sheet.close();
+      }
+      return;
+    }
+    this.sheet.metaSong = live;
+    this.sheet.metaAlbumKey = groupKeyOfSong(live, LibraryView.ALBUMS);
+    this.sheet.metaArtistKey = groupKeyOfSong(live, LibraryView.ARTISTS);
+    this.sheet.metaAlbumCount = this.groupSongCount(LibraryView.ALBUMS, this.sheet.metaAlbumKey);
+    this.sheet.metaArtistCount = this.groupSongCount(LibraryView.ARTISTS, this.sheet.metaArtistKey);
+  }
+
   /** 曲库变化后把操作面板/歌曲信息持有的 Song 换成曲库中的最新对象。*/
   private refreshSongReferences(): void {
     if (this.sheet.actionSong !== undefined) {
@@ -1281,6 +1323,7 @@ struct Index {
         this.sheet.actionSong = liveAction;
       }
     }
+    this.refreshMetaSongReference();
     if (this.sheet.infoSong.id.length === 0) {
       return;
     }
@@ -1323,6 +1366,11 @@ struct Index {
 
   private isEmptyFilteredForUi(mode: number): boolean {
     return this.filteredSongs(mode).length === 0;
+  }
+
+  /** 上传云端入口仅在已登录且云同步开关开启时可用。 */
+  private cloudUploadAvailable(): boolean {
+    return this.vm.cloudSourceFilterAvailable && this.appState.cloudSyncEnabled;
   }
 
   /** 是否存在因云同步关闭而被隐藏的 cloudOnly 歌曲。 */
@@ -1787,6 +1835,26 @@ struct Index {
     return this.detailPresenter.detailHasSongsNoSourceForUi(mode);
   }
 
+  /** 云同步不可用时，当前歌单是否含被隐藏的 cloudOnly 歌曲。 */
+  private detailHasHiddenCloudSongs(mode: number): boolean {
+    if (this.vm.cloudSourceFilterAvailable || !this.isPlaylistDetail(mode)) {
+      return false;
+    }
+    // 建立 V2 依赖：歌单成员/曲库/选中歌单变化后空态即时重算。
+    this.vm.playlistVersion;
+    const playlist: Playlist | undefined = this.currentPlaylist();
+    if (playlist === undefined || playlist.songIds.length === 0) {
+      return false;
+    }
+    const songs: Song[] = this.vm.songs;
+    for (let i = 0; i < songs.length; i++) {
+      if (songs[i].cloudOnly && playlist.songIds.indexOf(songs[i].id) >= 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private visiblePlaylists(): Playlist[] {
     return this.detailPresenter.visiblePlaylists();
   }
@@ -2032,6 +2100,76 @@ struct Index {
     this.songActions.openLyricsMenu(song);
   }
 
+  /** 播放页点击歌名/歌手：打开“专辑与歌手”入口菜单。 */
+  private openSongMetaFromPlayer(): void {
+    const song: Song | undefined = this.vm.currentSong();
+    if (song === undefined) {
+      return;
+    }
+    this.sheet.metaSong = song;
+    this.sheet.metaAlbumKey = groupKeyOfSong(song, LibraryView.ALBUMS);
+    this.sheet.metaArtistKey = groupKeyOfSong(song, LibraryView.ARTISTS);
+    this.sheet.metaAlbumCount = this.groupSongCount(LibraryView.ALBUMS, this.sheet.metaAlbumKey);
+    this.sheet.metaArtistCount = this.groupSongCount(LibraryView.ARTISTS, this.sheet.metaArtistKey);
+    this.sheet.metaGroupMode = -1;
+    this.sheet.metaGroupKey = '';
+    this.sheet.parent = SheetKind.NONE;
+    this.sheet.active = SheetKind.SONG_META;
+  }
+
+  /** 菜单内选择专辑/歌手：在同一半模态内进入歌曲列表。 */
+  private openMetaGroup(mode: number, key: string): void {
+    if (key.length === 0 || this.groupSongCount(mode, key) === 0) {
+      return;
+    }
+    this.sheet.metaGroupMode = mode;
+    this.sheet.metaGroupKey = key;
+    this.sheet.parent = SheetKind.SONG_META;
+    this.sheet.active = SheetKind.GROUP_SONGS;
+  }
+
+  /** 菜单统计与列表共用的可见歌曲源：排除屏蔽；云同步不可用时隐藏 cloudOnly。 */
+  private visibleGroupSongs(): Song[] {
+    let songs: Song[] = filterSongs(this.vm.songs, '', this.vm.blockedIds);
+    if (!this.vm.cloudSourceFilterAvailable) {
+      songs = songs.filter((song: Song): boolean => !song.cloudOnly);
+    }
+    return songs;
+  }
+
+  private groupSongCount(mode: number, key: string): number {
+    if (key.length === 0) {
+      return 0;
+    }
+    const songs: Song[] = this.visibleGroupSongs();
+    let count: number = 0;
+    for (let i = 0; i < songs.length; i++) {
+      if (groupKeyOfSong(songs[i], mode) === key) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /** 二级菜单歌曲列表：仅当前模式匹配的歌曲，按当前库排序。 */
+  private metaGroupSongs(): Song[] {
+    if (this.sheet.active !== SheetKind.GROUP_SONGS || this.sheet.metaGroupKey.length === 0) {
+      return [];
+    }
+    const mode: number = this.sheet.metaGroupMode;
+    if (mode !== LibraryView.ARTISTS && mode !== LibraryView.ALBUMS) {
+      return [];
+    }
+    const songs: Song[] = this.visibleGroupSongs();
+    const matched: Song[] = [];
+    for (let i = 0; i < songs.length; i++) {
+      if (groupKeyOfSong(songs[i], mode) === this.sheet.metaGroupKey) {
+        matched.push(songs[i]);
+      }
+    }
+    return this.vm.sortSongList(matched, this.vm.sortMode, this.vm.sortAscending);
+  }
+
   private openSettings(openFolderSheet: boolean = false): void {
     this.settingsController.reset(openFolderSheet ? SettingsPanel.FOLDERS : SettingsPanel.NONE);
     this.sheet.parent = SheetKind.NONE;
@@ -2148,6 +2286,9 @@ struct Index {
       this.playlistsSource.setItemsIfChanged(this.detailPresenter.visiblePlaylists());
       this.playlistsSource.notifyRange(this.rootVisibleFirst[LibraryView.PLAYLISTS],
         this.rootVisibleLast[LibraryView.PLAYLISTS]);
+      this.vm.cloudLibrary.refreshPlaylistsNow().catch((err: BusinessError) => {
+        noteFailure('Index', 'refreshPlaylistsNow', err);
+      });
     }
     // 切标签期间暂停后台封面恢复，避免与列表重建封面解码抢主线程。
     this.vm.covers.setCoverRestorePaused(true);
@@ -2222,22 +2363,16 @@ struct Index {
   }
 
   /**
-   * 下拉刷新：只补齐缺失封面；歌词仅在播放时加载。
-   * 刷新动画立刻结束，不弹提示。
-   *
-   * Refresh 下拉时由本方法负责进入 true，再延迟置回 false：
-   * V2 已无 $$ 两向绑定，若只写 false，Refresh 收不到状态变化，
-   * 刷新头会停留在下拉偏移处，列表整体下移不回收。
+   * 下拉刷新：刷新头按最短显示时间立即收起，本地云表重载与云端同步转后台；
+   * 同步完成后的 sync listener 会再次刷新列表与封面。
    */
   private onPullRefresh(): void {
     this.state.listRefreshing = true;
-    try {
+    this.vm.cloudLibrary.refreshLibraryFromCloudForPull();
+    setTimeout(() => {
+      this.state.listRefreshing = false;
       this.vm.covers.refreshMissingCovers();
-    } finally {
-      setTimeout(() => {
-        this.state.listRefreshing = false;
-      }, REFRESH_INDICATOR_MIN_MS);
-    }
+    }, REFRESH_INDICATOR_MIN_MS);
   }
 
   build() {
@@ -2298,7 +2433,8 @@ struct Index {
         layoutSwitching: this.layoutSwitching,
         compactScreen: this.isCompactScreen,
         safeTop: this.safeTop,
-        languageVersion: this.appState.languageVersion
+        languageVersion: this.appState.languageVersion,
+        cloudUploadAvailable: this.cloudUploadAvailable()
       })
 
       if (this.pageIndex > 0) {
@@ -2315,6 +2451,9 @@ struct Index {
           pageDotsController: this.pageDotsController,
           onOpenLyrics: () => {
             this.openLyrics();
+          },
+          onOpenSongMeta: () => {
+            this.openSongMetaFromPlayer();
           },
           onCoverFrame: (frame: CoverFrame) => {
             if (this.openProgress >= 0) {
@@ -2603,7 +2742,12 @@ struct Index {
       compactWide: this.compactWide(),
       compactScreen: this.isCompactScreen,
       safeTop: this.safeTop,
+      cloudUploadAvailable: this.cloudUploadAvailable(),
       currentSongId: this.currentSongId(),
+      metaGroupSongs: this.metaGroupSongs(),
+      onOpenMetaGroup: (mode: number, key: string): void => {
+        this.openMetaGroup(mode, key);
+      },
       sortMode: this.sortSheetMode(),
       sortAscending: this.sortSheetAscending(),
       playlistSortMode: this.state.playlistSortMode,

@@ -12,6 +12,7 @@ import {
 import { SheetHeader } from './SheetHeader';
 import { SongDebugDialog } from './SongDebugDialog';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
+import { Song } from '../model/Song';
 
 const INFO_LABEL_WIDTH_ZH: number = 76;
 const INFO_LABEL_WIDTH_EN: number = 104;
@@ -251,7 +252,9 @@ export struct SongInfoSheet {
   }
 
   private loadCoverSource(): void {
-    const view: SongInfoCoverView = this.presenter.coverSource(this.songId, this.coverPath);
+    const liveSong: Song | undefined = this.vm.songById(this.songId);
+    const path: string = liveSong !== undefined ? liveSong.coverPath : this.coverPath;
+    const view: SongInfoCoverView = this.presenter.coverSource(this.songId, path);
     this.coverMissing = view.missing;
     this.coverSourceLabel = view.label;
   }
@@ -288,6 +291,14 @@ export struct SongInfoSheet {
     return I18n.t('gain_source_calibrated');
   }
 
+  private infoValue(value: string): string {
+    return value.length > 0 ? value : I18n.t('unknown');
+  }
+
+  private infoRowLabel(label: string, value: string): string {
+    return `${label}${I18n.t('clause_separator')}${this.infoValue(value)}`;
+  }
+
   @Builder
   InfoRow(label: string, value: string) {
     Row() {
@@ -295,7 +306,7 @@ export struct SongInfoSheet {
         .width(this.infoLabelWidth())
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_3)
-      Text(value.length > 0 ? value : I18n.t('unknown'))
+      Text(this.infoValue(value))
         .layoutWeight(1)
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_1)
@@ -307,6 +318,9 @@ export struct SongInfoSheet {
     .width('100%')
     .alignItems(VerticalAlign.Top)
     .padding({ top: INFO_ROW_PADDING, bottom: INFO_ROW_PADDING })
+    .accessibilityText(this.infoRowLabel(label, value))
+    .accessibilityGroup(true)
+    .accessibilityLevel('yes')
   }
 
   @Builder
@@ -316,7 +330,7 @@ export struct SongInfoSheet {
         .width(this.infoLabelWidth())
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_3)
-      Text(value.length > 0 ? value : I18n.t('unknown'))
+      Text(this.infoValue(value))
         .layoutWeight(1)
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_1)
@@ -327,6 +341,9 @@ export struct SongInfoSheet {
     .width('100%')
     .alignItems(VerticalAlign.Top)
     .padding({ top: INFO_ROW_PADDING, bottom: INFO_ROW_PADDING })
+    .accessibilityText(this.infoRowLabel(label, value))
+    .accessibilityGroup(true)
+    .accessibilityLevel('yes')
   }
 
   @Builder
@@ -336,7 +353,7 @@ export struct SongInfoSheet {
         .width('100%')
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_3)
-      Text(value.length > 0 ? value : I18n.t('unknown'))
+      Text(this.infoValue(value))
         .width('100%')
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_1)
@@ -346,6 +363,9 @@ export struct SongInfoSheet {
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .padding({ top: INFO_ROW_PADDING, bottom: INFO_ROW_PADDING })
+    .accessibilityText(this.infoRowLabel(label, value))
+    .accessibilityGroup(true)
+    .accessibilityLevel('yes')
   }
 
   /** 刷新按钮：图标旋转表示搜索中，结束后 Toast 提示结果。 */
@@ -418,6 +438,11 @@ export struct SongInfoSheet {
         width: COVER_RETRY_HIT_SIZE,
         height: COVER_RETRY_HIT_SIZE
       })
+      .accessibilityText(I18n.t('refresh_cover_a11y'))
+      .accessibilityDescription(this.coverRefreshing
+        ? I18n.t('cover_refreshing_a11y') : '')
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
       .onClick(() => {
         this.retryCover();
       })
@@ -474,6 +499,12 @@ export struct SongInfoSheet {
             .onAction(() => {
               this.copyTitle();
             }))
+          .accessibilityCustomActions([{
+            name: I18n.t('copy_song_title_a11y'),
+            onAction: () => {
+              this.copyTitle();
+            }
+          }])
           .onClick(() => {
             this.onTitleTap();
           })

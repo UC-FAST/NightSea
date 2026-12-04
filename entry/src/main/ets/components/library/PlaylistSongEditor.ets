@@ -229,6 +229,8 @@ export struct PlaylistSongEditor {
             style: CancelButtonStyle.INPUT,
             icon: { size: SEARCH_CLEAR_ICON_SIZE, color: Theme.TEXT_2 }
           })
+          .accessibilityText(I18n.t('search_a11y'))
+          .accessibilityLevel('yes')
           .onChange((value: string) => {
             this.picker.pickerSearch = value;
             this.onSearchChanged();

@@ -16,9 +16,15 @@ export const SYNC_IDLE_SETTLE_MS: number = 150;
 export const SYNC_IDLE_POLL_MS: number = 100;
 /** 歌单同步完成后等待空闲的时间。 */
 export const PLAYLIST_SYNC_WAIT_MS: number = 8000;
+/** 删除歌曲后等待 songmeta/songfiles 等云表同步完成的时间。 */
+export const SONG_DELETE_SYNC_WAIT_MS: number = 8000;
 /** 云端变更自动拉取的节流与防抖。 */
 export const CLOUD_AUTO_PULL_THROTTLE_MS: number = 1500;
 export const CLOUD_CHANGE_DEBOUNCE_MS: number = 600;
+/** 抑制窗口尾随拉取的最小间隔，避免本地连续同步触发过多云拉取。 */
+export const CLOUD_SUPPRESS_TRAILING_COOLDOWN_MS: number = 10000;
+/** App 回到前台时，距上次成功同步/上次尝试超过该时长才静默补拉。 */
+export const FOREGROUND_CLOUD_SYNC_MIN_MS: number = 15000;
 /** 通知栏进度更新的最小间隔。 */
 export const NOTIFICATION_PROGRESS_INTERVAL_MS: number = 200;
 

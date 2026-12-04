@@ -4,7 +4,7 @@ import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { SelectOverlay } from './SelectOverlay';
 import { CloudStateBadge } from './CloudStateBadge';
-import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
+import { CloudSyncBadgeState, cloudSyncBadgeLabelKey } from '../model/CloudSyncBadgeState';
 
 const FAVORITE_ICON_SIZE: number = 40;
 const TITLE_GAP: number = 8;
@@ -29,6 +29,8 @@ export struct CollectionCard {
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
   @Param revealAnimation: boolean = true;
+  /** 非空时暴露读屏自定义动作（如进入多选管理）。 */
+  @Param longPressActionLabel: string = '';
 
   @Event onTap: () => void = () => {
   };
@@ -55,6 +57,31 @@ export struct CollectionCard {
       return `${this.subtitle} - ${this.countText}`;
     }
     return this.subtitle.length > 0 ? this.subtitle : this.countText;
+  }
+
+  private customActions(): AccessibilityCustomAction[] {
+    if (this.longPressActionLabel.length === 0) {
+      return [];
+    }
+    return [{
+      name: this.longPressActionLabel,
+      onAction: () => {
+        this.onLongPress();
+      }
+    }];
+  }
+
+  private accessibilityLabel(): string {
+    const parts: string[] = [this.title];
+    const secondary: string = this.secondaryText();
+    if (secondary.length > 0) {
+      parts.push(secondary);
+    }
+    const cloudKey: string = cloudSyncBadgeLabelKey(this.cloudState);
+    if (cloudKey.length > 0) {
+      parts.push(I18n.t(cloudKey));
+    }
+    return parts.join(I18n.t('clause_separator'));
   }
 
   @Builder
@@ -138,16 +165,13 @@ export struct CollectionCard {
         this.longPressed = true;
         this.onLongPress();
       }))
+    .accessibilityText(this.accessibilityLabel())
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
+    .accessibilityGroup(true)
     .accessibilityStateDescription(this.selectable
       ? (this.selected ? I18n.t('selected_a11y') : I18n.t('not_selected_a11y'))
       : '')
-    .accessibilityCustomActions([
-      {
-        name: I18n.t('more_actions_a11y'),
-        onAction: () => {
-          this.onLongPress();
-        }
-      }
-    ])
+    .accessibilityCustomActions(this.customActions().length > 0 ? this.customActions() : undefined)
   }
 }

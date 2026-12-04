@@ -78,6 +78,10 @@ export struct AddPlaylistTile {
       }
       .width(this.coverSize)
       .alignItems(HorizontalAlign.Start)
+      .accessibilityText(I18n.t('new_playlist'))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
+      .accessibilityGroup(true)
       .onClick(() => {
         this.onTap();
       })
@@ -85,6 +89,7 @@ export struct AddPlaylistTile {
       MediaRow({
         title: I18n.t('new_playlist'),
         maxTitleLines: 1,
+        accessibilityGroupContent: true,
         onTap: () => {
           this.onTap();
         },

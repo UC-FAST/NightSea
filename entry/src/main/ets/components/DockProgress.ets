@@ -65,6 +65,8 @@ export struct DockProgress {
       .height(this.compact ? DURATION_ROW_HEIGHT_COMPACT : DURATION_ROW_HEIGHT)
       .alignItems(VerticalAlign.Top)
       .margin({ top: this.compact ? 0 : DURATION_GAP })
+      // 进度与总时长已由 ProgressBar 的无障碍描述完整朗读。
+      .accessibilityLevel('no-hide-descendants')
     }
     .width('100%')
     .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })

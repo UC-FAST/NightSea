@@ -13,8 +13,13 @@ export struct ManageBar {
   @Param selectedCount: number = 0;
   @Param managePlaylists: boolean = false;
   @Param removeFromPlaylist: boolean = false;
+  /** 已登录且云同步开启时才显示批量上传。 */
+  @Param cloudUploadAvailable: boolean = false;
+  /** 选中项中仅本地可上传的数量；为 0 时上传按钮置灰。 */
+  @Param cloudUploadableCount: number = 0;
   @Event onFavorite: () => void = () => {};
   @Event onAddToPlaylist: () => void = () => {};
+  @Event onUploadCloud: () => void = () => {};
   @Event onRemoveFromPlaylist: () => void = () => {};
   @Event onBlock: () => void = () => {};
   @Event onDelete: () => void = () => {};
@@ -73,6 +78,32 @@ export struct ManageBar {
                 }
               }
             })
+
+            if (this.cloudUploadAvailable) {
+              Column({ space: MANAGE_ACTION_GAP }) {
+                Icon({
+                  name: 'cloud-arrow-up',
+                  iconSize: 24,
+                  color: this.cloudUploadableCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
+                  strokeWidth: 1.5
+                })
+                Text($r('app.string.cloud_audio_upload_short'))
+                  .fontSize(Theme.F_AUX)
+                  .fontColor(this.cloudUploadableCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                  .maxLines(1)
+              }
+              .layoutWeight(1)
+              .height(Theme.ACTION_ROW)
+              .justifyContent(FlexAlign.Center)
+              .borderRadius(Theme.R_THUMB)
+              .accessibilityStateDescription(this.cloudUploadableCount > 0 ? '' : I18n.t('disabled_a11y'))
+              .opacity(this.cloudUploadableCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
+              .onClick(() => {
+                if (this.cloudUploadableCount > 0) {
+                  this.onUploadCloud();
+                }
+              })
+            }
 
             Column({ space: MANAGE_ACTION_GAP }) {
               Icon({

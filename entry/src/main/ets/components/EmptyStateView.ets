@@ -40,6 +40,7 @@ export struct EmptyStateView {
         color: Theme.TEXT_3,
         strokeWidth: 1.5
       })
+        .accessibilityLevel('no')
       Text(this.title)
         .fontSize(this.compact ? Theme.F_LIST_TITLE : Theme.F_SONG)
         .fontColor(Theme.TEXT_1)
@@ -85,6 +86,10 @@ export struct EmptyStateView {
         })
         .scale({ x: this.pressed ? Theme.PRESS_CONTROL : 1, y: this.pressed ? Theme.PRESS_CONTROL : 1 })
         .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
+        .accessibilityText(this.actionLabel)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .accessibilityGroup(true)
         .onTouch((event: TouchEvent) => {
           if (event.type === TouchType.Down) {
             this.pressed = true;

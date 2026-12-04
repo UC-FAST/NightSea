@@ -5,6 +5,7 @@ import { noteFailure } from '../../common/SafeTask';
 import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
+import { SongFileRow } from '../../model/SongFileRow';
 import { CloudCoverFile } from '../../service/cache/CoverFileStore';
 import { CoverSource } from '../../service/cache/CoverMetadataStore';
 import { CacheService } from '../../service/CacheService';
@@ -12,11 +13,13 @@ import { AudioService } from '../../service/AudioService';
 import { cloudFileSyncService } from '../../service/CloudFileSyncService';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { CloudCoverRestoreItem, CloudCoverRestoreQueue } from '../../service/CloudCoverRestoreQueue';
+import { TABLE_SONG_COVERS } from '../../service/cloud/CloudTableDefinitions';
 import { SongCoverPathUpdate } from '../../service/cache/SongRepository';
 import { CoverController } from './CoverController';
 
 const CLOUD_COVER_PERSIST_DEBOUNCE_MS: number = 300;
 const COVER_VERSION_BUMP_DEBOUNCE_MS: number = 200;
+const COVER_PUBLISH_SYNC_WAIT_MS: number = 10000;
 
 /** 云端封面控制器需要宿主提供的观察状态口。 */
 export interface CloudCoverHost {
@@ -191,32 +194,38 @@ export class CloudCoverController {
     }
   }
 
-  private async pushSongCoversAsync(context: common.UIAbilityContext, force: boolean): Promise<void> {
+  /** 构建待上传的封面行；发布后补封面要求音频已发布，发布前准备不要求。 */
+  private async buildCoverRows(context: common.UIAbilityContext, songs: Song[],
+    requirePublishedAudio: boolean, force: boolean): Promise<CoverFileRow[]> {
     const existingRows: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
     const existingByKey: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
-    for (const row of existingRows) {
-      existingByKey.set(row.songKey, row);
+    for (let i = 0; i < existingRows.length; i++) {
+      if (existingRows[i].songKey.length > 0) {
+        existingByKey.set(existingRows[i].songKey, existingRows[i]);
+      }
     }
-    const fileRows = await cloudSyncService.querySongFiles();
     const audioKeys: Set<string> = new Set<string>();
-    for (let i = 0; i < fileRows.length; i++) {
-      if (fileRows[i].songKey.length > 0) {
-        audioKeys.add(fileRows[i].songKey);
+    if (requirePublishedAudio) {
+      const fileRows: SongFileRow[] = await cloudSyncService.querySongFiles();
+      for (let i = 0; i < fileRows.length; i++) {
+        if (fileRows[i].songKey.length > 0) {
+          audioKeys.add(fileRows[i].songKey);
+        }
       }
     }
     const uploads: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
-    const songs: Song[] = this.host.getSongs();
-    for (const song of songs) {
+    for (let i = 0; i < songs.length; i++) {
+      const song: Song = songs[i];
       if (song.cloudOnly || song.coverPath.length === 0) {
         continue;
       }
       const songKey: string = SongKey.of(song);
-      // 云端音频是云端封面的存在前提；尚未发布音频的本地歌曲不自动上传封面。
-      if (songKey.length === 0 || !audioKeys.has(songKey)) {
+      // 云端音频是云端封面的存在前提；发布后补封面路径要求音频已发布。
+      if (songKey.length === 0 || (requirePublishedAudio && !audioKeys.has(songKey))) {
         continue;
       }
       const source: CoverSource = this.cache.getCoverSource(song.id);
-      if (source.type === 'cloud') {
+      if (source.type === 'cloud' && existingByKey.has(songKey)) {
         continue;
       }
       const file: CloudCoverFile | undefined = await this.cache.prepareCloudCoverFile(context, song);
@@ -239,7 +248,59 @@ export class CloudCoverController {
     uploads.forEach((row: CoverFileRow) => {
       rows.push(row);
     });
+    return rows;
+  }
+
+  private async pushSongCoversAsync(context: common.UIAbilityContext, force: boolean): Promise<void> {
+    const songs: Song[] = this.host.getSongs();
+    const rows: CoverFileRow[] = await this.buildCoverRows(context, songs, true, force);
+    let hasLocalCover: boolean = false;
+    for (let i = 0; i < songs.length; i++) {
+      if (!songs[i].cloudOnly && songs[i].coverPath.length > 0) {
+        hasLocalCover = true;
+        break;
+      }
+    }
     cloudSyncService.queueCoverFileUpload(context, rows);
+    if (hasLocalCover) {
+      cloudFileSyncService.start().catch((err: BusinessError) => {
+        noteFailure('CloudCover', 'startCloudFileSync after cover upload', err);
+      });
+    }
+  }
+
+  /** 发布前准备封面：只准备文件与行，不要求 songfiles 已存在。 */
+  async prepareCoversForPublish(songs: Song[]): Promise<CoverFileRow[]> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      return [];
+    }
+    const rows: CoverFileRow[] = await this.buildCoverRows(context, songs, false, false);
+    Logger.info('CloudCover', `pre-publish cover rows prepared: ${rows.length}`);
+    return rows;
+  }
+
+  /** 发布前提交封面：立即写 songcovers 行并等待 songcovers 表同步；失败不抛异常。 */
+  async commitCoversForPublish(rows: CoverFileRow[]): Promise<boolean> {
+    if (rows.length === 0) {
+      return true;
+    }
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      return false;
+    }
+    const written: boolean = await cloudSyncService.uploadCoverFilesNow(context, rows);
+    if (!written) {
+      Logger.warn('CloudCover', 'pre-publish cover rows write returned false');
+    }
+    const synced: boolean = await cloudSyncService.syncTablesNowAndWait(
+      context, [TABLE_SONG_COVERS], COVER_PUBLISH_SYNC_WAIT_MS);
+    if (!synced) {
+      Logger.warn('CloudCover', 'pre-publish cover table sync timed out');
+    } else {
+      Logger.info('CloudCover', 'pre-publish cover sync done');
+    }
+    return synced;
   }
 
   private async restoreCloudCoverItem(item: CloudCoverRestoreItem): Promise<string> {

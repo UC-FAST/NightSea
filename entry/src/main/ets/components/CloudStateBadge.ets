@@ -1,7 +1,9 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
-import { CloudSyncBadgeState, cloudSyncBadgeIconName } from '../model/CloudSyncBadgeState';
+import {
+  CloudSyncBadgeState, cloudSyncBadgeIconName, cloudSyncBadgeLabelKey
+} from '../model/CloudSyncBadgeState';
 
 @ComponentV2
 export struct CloudStateBadge {
@@ -109,25 +111,8 @@ export struct CloudStateBadge {
   }
 
   private cloudStateLabel(): string {
-    if (this.displayState === CloudSyncBadgeState.UPLOADING) {
-      return I18n.t('cloud_sync_uploading');
-    }
-    if (this.displayState === CloudSyncBadgeState.UPLOADED) {
-      return I18n.t('cloud_sync_uploaded');
-    }
-    if (this.displayState === CloudSyncBadgeState.CLOUD_AND_LOCAL) {
-      return I18n.t('cloud_sync_cloud_and_local');
-    }
-    if (this.displayState === CloudSyncBadgeState.NOT_UPLOADED) {
-      return I18n.t('cloud_sync_not_uploaded');
-    }
-    if (this.displayState === CloudSyncBadgeState.DOWNLOADING) {
-      return I18n.t('cloud_sync_downloading');
-    }
-    if (this.displayState === CloudSyncBadgeState.LOADING) {
-      return I18n.t('cloud_sync_syncing');
-    }
-    return this.displayState === CloudSyncBadgeState.HIDDEN ? '' : I18n.t('cloud_only_a11y');
+    const key: string = cloudSyncBadgeLabelKey(this.displayState);
+    return key.length > 0 ? I18n.t(key) : '';
   }
 
   build() {

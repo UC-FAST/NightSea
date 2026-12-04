@@ -31,6 +31,8 @@ export struct SongRow {
   @Param moreAlignRight: boolean = false;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Param downloading: boolean = false;
+  /** 非空时为整行暴露读屏自定义动作（长按更多操作）。 */
+  @Param longPressActionLabel: string = '';
 
   @Event onTap: () => void = () => {
   };
@@ -64,15 +66,6 @@ export struct SongRow {
         .hitTestBehavior(HitTestMode.None)
         .accessibilityLevel('no')
 
-      PlayingBadge({
-        visible: this.isCurrent && !this.selectable,
-        playing: this.playing,
-        badgeSize: Theme.BADGE_SIZE_SMALL,
-        iconSize: Theme.BADGE_ICON_SMALL,
-        left: 0,
-        top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
-      })
-
       if (this.downloading) {
         Column()
           .width(Theme.ROW_COVER)
@@ -93,6 +86,15 @@ export struct SongRow {
         .hitTestBehavior(HitTestMode.None)
         .accessibilityLevel('no')
       }
+
+      PlayingBadge({
+        visible: this.isCurrent && !this.selectable,
+        playing: this.playing,
+        badgeSize: Theme.BADGE_SIZE_SMALL,
+        iconSize: Theme.BADGE_ICON_SMALL,
+        left: 0,
+        top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
+      })
 
       CloudStateBadge({
         state: this.cloudState,
@@ -119,10 +121,8 @@ export struct SongRow {
           .width(Theme.CHECK_SIZE)
           .height(Theme.CHECK_SIZE)
           .hitTestBehavior(HitTestMode.None)
-          .accessibilityText(I18n.t('select_item_a11y', this.title))
-          .accessibilityStateDescription(this.selected
-            ? I18n.t('selected_a11y')
-            : I18n.t('not_selected_a11y'))
+          // 勾选框只做视觉，选中状态由整行朗读与点击处理。
+          .accessibilityLevel('no')
       }
       .width(Theme.HIT_SIZE_LARGE)
       .height(Theme.HIT_SIZE_LARGE)
@@ -166,14 +166,17 @@ export struct SongRow {
       title: I18n.displaySongTitle(this.title),
       subtitle: this.subtitle(),
       highlight: this.highlightCurrent(),
-      customActions: [
-        {
-          name: I18n.t('more_actions_a11y'),
+      accessibilityStateText: this.selectable
+        ? (this.selected ? I18n.t('selected_a11y') : I18n.t('not_selected_a11y'))
+        : '',
+      customActions: this.longPressActionLabel.length > 0
+        ? [{
+          name: this.longPressActionLabel,
           onAction: () => {
             this.onLongPress();
           }
-        }
-      ],
+        }]
+        : [],
       onTap: () => {
         this.onTap();
       },

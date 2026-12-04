@@ -1,4 +1,5 @@
 import { Theme } from '../../../common/Theme';
+import { I18n } from '../../../common/I18n';
 import { Icon } from '../../../common/Icons';
 import { SheetHeader } from '../../../components/SheetHeader';
 import {
@@ -19,7 +20,7 @@ export struct ImportSheet {
 
   @Builder
   ImportRow(iconName: string, title: Resource, subtitle: Resource, showSubtitle: boolean,
-    dimmed: boolean, onTap: () => void) {
+    dimmed: boolean, accessibilityDesc: string, onTap: () => void) {
     Row({ space: IMPORT_ROW_GAP }) {
       Row() {
         Icon({ name: iconName, iconSize: Theme.ACTION_ICON, color: Theme.TEXT_1, strokeWidth: 1.8 })
@@ -51,6 +52,12 @@ export struct ImportSheet {
     .padding({ left: IMPORT_ROW_SIDE_PADDING, right: IMPORT_ROW_SIDE_PADDING })
     .borderRadius(Theme.R_ROW)
     .opacity(dimmed ? DISABLED_IMPORT_OPACITY : 1)
+    .accessibilityText(title)
+    .accessibilityDescription(accessibilityDesc)
+    .accessibilityStateDescription(dimmed ? I18n.t('disabled_a11y') : '')
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
+    .accessibilityGroup(true)
     .onClick(() => {
       onTap();
     })
@@ -67,17 +74,18 @@ export struct ImportSheet {
       })
 
       this.ImportRow('music', $r('app.string.import_files'), $r('app.string.import_folder'),
-        false, false, () => {
+        false, false, '', () => {
           this.onImportFiles();
         })
 
       this.ImportRow('folder', $r('app.string.import_folder'), $r('app.string.folder_unsupported'),
-        !this.folderSupported, !this.folderSupported, () => {
+        !this.folderSupported, !this.folderSupported,
+        this.folderSupported ? '' : I18n.t('folder_unsupported'), () => {
           this.onImportFolder();
         })
 
       this.ImportRow('refresh', $r('app.string.sync_folders'), $r('app.string.folder_unsupported'),
-        false, false, () => {
+        false, false, '', () => {
           this.onSyncFolder();
         })
     }

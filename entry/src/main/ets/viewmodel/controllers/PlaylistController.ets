@@ -30,6 +30,7 @@ export interface PlaylistHost {
   indexOfId: (id: string) => number;
   songById: (id: string) => Song | undefined;
   pushPlaylistToCloud: (playlist: Playlist) => Promise<void>;
+  markPlaylistMembershipPending: (playlistId: string) => void;
   removePlaylistFromCloud: (id: string) => Promise<void>;
   localCloudPlaylists: () => Playlist[];
   buildSongMetaRows: () => SongMetaRow[];
@@ -166,6 +167,13 @@ export class PlaylistController {
     this.rebuildPlaylistSongIds();
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (toPush.length > 0 && context !== undefined && this.host.cloudAccountLoggedIn()) {
+      const pendingPlaylists: Set<string> = new Set<string>();
+      for (const row of toPush) {
+        pendingPlaylists.add(row.playlistId);
+      }
+      pendingPlaylists.forEach((playlistId: string) => {
+        this.host.markPlaylistMembershipPending(playlistId);
+      });
       cloudSyncService.queuePlaylistMemberUpload(context, toPush);
     }
   }
@@ -583,6 +591,7 @@ export class PlaylistController {
     row.updatedAt = Date.now();
     this.playlistMembers.set(id, row);
     this.cache.upsertPlaylistMemberships([row]);
+    this.host.markPlaylistMembershipPending(playlistId);
     this.pushPlaylistMembershipToCloud(row);
   }
 

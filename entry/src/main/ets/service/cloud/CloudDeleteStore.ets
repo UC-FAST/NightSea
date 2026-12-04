@@ -4,9 +4,12 @@ import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { noteFailure } from '../../common/SafeTask';
+import { SongMetaRow } from '../../model/SongMetaRow';
 import { closeResultSet } from '../RdbUtils';
 import { cloudFileSyncService } from '../CloudFileSyncService';
 import { CLOUD_AUDIO_PATH_PREFIX } from '../../common/CloudConstants';
+import { buildDeletedSongMeta, SONG_DELETED_MARKER } from './CloudSongTombstone';
+import { CloudSyncRows } from './CloudSyncRows';
 import { TABLE_PLAYLISTS, TABLE_PLAYLIST_MEMBERS, TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_META }
   from './CloudTableDefinitions';
 
@@ -89,12 +92,42 @@ export class CloudDeleteStore {
     try {
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_META);
       predicates.in('songKey', songKeys);
+      predicates.and();
+      predicates.notEqualTo('contentHash', SONG_DELETED_MARKER);
       await store.delete(predicates);
       Logger.info('CloudSync', `songmeta rows deleted: ${songKeys.length}`);
       this.syncNowFn(context, TABLE_SONG_META);
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `delete songmeta rows failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  /** 用户删除歌曲时写入 songmeta 墓碑；墓碑作为普通行同步，避免另一端把旧行重新上传。 */
+  async tombstoneSongMetaRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
+    if (songKeys.length === 0) {
+      return;
+    }
+    const ok: boolean = await this.initFn(context);
+    const store: relationalStore.RdbStore | undefined = this.getStore();
+    if (!ok || store === undefined) {
+      return;
+    }
+    try {
+      const now: number = Date.now();
+      for (const songKey of songKeys) {
+        if (songKey.length === 0) {
+          continue;
+        }
+        const row: SongMetaRow = buildDeletedSongMeta(songKey, now);
+        store.insertSync(TABLE_SONG_META, CloudSyncRows.songMetaValues(row),
+          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+      Logger.info('CloudSync', `songmeta tombstones written: ${songKeys.length}`);
+      this.syncNowFn(context, TABLE_SONG_META);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `write songmeta tombstones failed: ${err.code} ${err.message}`);
     }
   }
 

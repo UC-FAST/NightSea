@@ -79,8 +79,9 @@ export class CloudSongFileStore {
       });
     }
     if (toInsert.length === 0 && toUpdate.length === 0) {
-      Logger.info('CloudSync', 'songfiles diff: no changes');
-      return false;
+      // 行已存在且内容一致：对调用方而言“发布已完成”，不能当作失败回滚。
+      Logger.info('CloudSync', 'songfiles already up to date');
+      return true;
     }
     try {
       store.beginTransaction();

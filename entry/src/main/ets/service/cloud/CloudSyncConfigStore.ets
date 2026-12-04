@@ -16,6 +16,7 @@ const KEY_AUDIO_WIFI_ONLY: string = 'audioWifiOnlyEnabled';
 const KEY_AUTO_UPLOAD_IMPORTED: string = 'autoUploadImportedEnabled';
 const KEY_CLOUD_SYNC_ENABLED: string = 'cloudSyncEnabled';
 const KEY_RESUME_SYNC_ON_LOGIN: string = 'resumeSyncOnLogin';
+const KEY_SYNC_ACCOUNT_ID: string = 'syncAccountId';
 const KEY_PENDING_PLAYLIST_DELETES: string = 'pendingPlaylistDeletes';
 const KEY_STATE_AUDIT: string = 'stateAudit';
 const MAX_AUDIT_LINES: number = 8;
@@ -313,6 +314,43 @@ export class CloudSyncConfigStore {
 
   setResumeSyncOnLogin(context: common.UIAbilityContext, resume: boolean): boolean {
     return this.putBoolean(context, KEY_RESUME_SYNC_ON_LOGIN, resume);
+  }
+
+  /** 最近一次绑定云同步的账号 ID（openID，缺失时用 unionID）；用于识别账号切换。 */
+  getSyncAccountId(context: common.UIAbilityContext): string {
+    try {
+      const prefs: preferences.Preferences = this.ensurePrefs(context);
+      return CloudSyncConfigStore.readString(prefs, KEY_SYNC_ACCOUNT_ID, '');
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `read sync account failed: ${err.code} ${err.message}`);
+      return '';
+    }
+  }
+
+  setSyncAccountId(context: common.UIAbilityContext, id: string): boolean {
+    if (id.length === 0) {
+      return false;
+    }
+    return this.putString(context, KEY_SYNC_ACCOUNT_ID, id);
+  }
+
+  /** 账号切换时清除账号相关的同步标记；保留账号 ID、表结构版本与审计。 */
+  clearAccountScopedSyncState(context: common.UIAbilityContext): void {
+    try {
+      const prefs: preferences.Preferences = this.ensurePrefs(context);
+      prefs.putSync(KEY_LAST_SYNC_AT, 0);
+      prefs.putSync(KEY_LAST_PLAYLIST_SYNC_AT, 0);
+      prefs.putSync(KEY_SONG_META_OWNED, '');
+      prefs.putSync(KEY_PENDING_PLAYLIST_DELETES, '');
+      prefs.putSync(KEY_RESUME_SYNC_ON_LOGIN, 0);
+      if (!this.flushSyncWithRetry('account-scoped reset', prefs)) {
+        Logger.warn('CloudSync', 'clear account-scoped sync state flush failed');
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `clear account sync state failed: ${err.code} ${err.message}`);
+    }
   }
 
   savePendingPlaylistDeletes(context: common.UIAbilityContext, ids: string[]): void {

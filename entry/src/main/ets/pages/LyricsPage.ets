@@ -387,6 +387,9 @@ export struct LyricsPage {
                   top: Theme.LYRIC_LINE_GAP,
                   bottom: Theme.LYRIC_LINE_GAP
                 })
+                .accessibilityRole(AccessibilityRoleType.BUTTON)
+                .accessibilityDescription(I18n.t('seek_to_lyric_a11y'))
+                .accessibilityLevel('yes')
                 .onClick(() => {
                   this.onLineTap(index);
                 })
@@ -432,6 +435,9 @@ export struct LyricsPage {
         .justifyContent(FlexAlign.Center)
         .position({ x: 0, y: this.compactLyrics() ? this.compactBandTop : 0 })
         .alignItems(HorizontalAlign.Center)
+        .accessibilityText(I18n.t('lyrics_loading_a11y'))
+        .accessibilityGroup(true)
+        .accessibilityLevel('yes')
       }
 
       if ((!this.vm.lyricsLoading || this.vm.lyricsCleared) && this.vm.lyricsLines.length === 0) {
@@ -439,6 +445,7 @@ export struct LyricsPage {
           SymbolGlyph($r('sys.symbol.music_slash_fill'))
             .fontSize(`${this.compactLyrics() ? COMPACT_EMPTY_ICON : LYRIC_EMPTY_ICON_SIZE}vp`)
             .fontColor([Theme.TEXT_3])
+            .accessibilityLevel('no')
           Text($r('app.string.no_lyrics'))
             .fontSize(Theme.F_LYRIC)
             .fontColor(Theme.TEXT_2)
@@ -466,6 +473,10 @@ export struct LyricsPage {
             colors: [[Theme.GLASS_L2, 0.0], [Theme.GLASS_L1, 1.0]]
           })
           .border({ width: 1, color: Theme.STROKE })
+          .accessibilityText(I18n.t('lyrics_search_retry'))
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityLevel('yes')
+          .accessibilityGroup(true)
           .scale({ x: this.refreshPressed ? Theme.PRESS_CONTROL : 1, y: this.refreshPressed ? Theme.PRESS_CONTROL : 1 })
           .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
           .onTouch((event: TouchEvent) => {

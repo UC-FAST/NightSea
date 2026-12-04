@@ -44,6 +44,20 @@ function songSectionField(mode: number, sortMode: SongSortMode): string {
   return '';
 }
 
+/** 歌曲在指定分类下的分组键；空值使用与分类根列表一致的未知值兜底。 */
+export function groupKeyOfSong(song: Song, mode: number): string {
+  if (mode === LibraryView.FOLDERS) {
+    return song.folder.length > 0 ? song.folder : ROOT_FOLDER_NAME;
+  }
+  if (mode === LibraryView.ARTISTS) {
+    return song.artist.length > 0 ? song.artist : UNKNOWN_ARTIST;
+  }
+  if (mode === LibraryView.ALBUMS) {
+    return song.album.length > 0 ? song.album : UNKNOWN_ALBUM;
+  }
+  return '';
+}
+
 export function groupSongs(songs: Song[], mode: number, sortMode: SongSortMode,
   ascending: boolean = true): SongGroup[] {
   const groups: SongGroup[] = [];
@@ -63,15 +77,16 @@ export function groupSongs(songs: Song[], mode: number, sortMode: SongSortMode,
     const song: Song = songs[i];
     let key: string = '';
     let title: string = '';
-    if (mode === LibraryView.FOLDERS) {
-      key = song.folder.length > 0 ? song.folder : ROOT_FOLDER_NAME;
-      title = I18n.displayFolderName(key);
-    } else if (mode === LibraryView.ARTISTS) {
-      key = song.artist.length > 0 ? song.artist : UNKNOWN_ARTIST;
-      title = I18n.displayArtist(key);
-    } else if (mode === LibraryView.ALBUMS) {
-      key = song.album.length > 0 ? song.album : UNKNOWN_ALBUM;
-      title = I18n.displayAlbum(key);
+    if (mode === LibraryView.FOLDERS || mode === LibraryView.ARTISTS ||
+      mode === LibraryView.ALBUMS) {
+      key = groupKeyOfSong(song, mode);
+      if (mode === LibraryView.FOLDERS) {
+        title = I18n.displayFolderName(key);
+      } else if (mode === LibraryView.ARTISTS) {
+        title = I18n.displayArtist(key);
+      } else {
+        title = I18n.displayAlbum(key);
+      }
     } else {
       key = PinyinHelper.initial(song.title);
       title = key;

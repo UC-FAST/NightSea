@@ -72,6 +72,20 @@ export class LibraryMutationController {
 
   /** 从曲库删除歌曲；删除当前曲目时停止播放并选中相邻歌曲。 */
   async removeSongs(ids: string[]): Promise<void> {
+    await this.removeSongsInternal(ids, SongRemovalReason.USER);
+  }
+
+  /** 文件夹扫描发现缺失文件时的本机移除：不写墓碑、不删除云端记录。 */
+  async removeSongsForFolderSync(ids: string[]): Promise<void> {
+    await this.removeSongsInternal(ids, SongRemovalReason.FOLDER_SYNC);
+  }
+
+  /** 其他设备已删除歌曲时的本机清理：不写云端行/墓碑，只清理本地副本与引用。 */
+  async removeRemoteSongs(ids: string[]): Promise<void> {
+    await this.removeSongsInternal(ids, SongRemovalReason.REMOTE_DELETE);
+  }
+
+  private async removeSongsInternal(ids: string[], reason: SongRemovalReason): Promise<void> {
     if (ids.length === 0) {
       return;
     }
@@ -89,7 +103,7 @@ export class LibraryMutationController {
       return;
     }
 
-    const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.USER);
+    const options: SongRemovalOptions = songRemovalOptions(reason);
     const removedKeys: string[] = [];
     for (const song of removed) {
       removedKeys.push(SongKey.of(song));

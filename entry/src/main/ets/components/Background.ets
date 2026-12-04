@@ -285,5 +285,6 @@ export struct Background {
     .height('100%')
     .backgroundColor(Theme.BG_BASE)
     .hitTestBehavior(HitTestMode.None)
+    .accessibilityLevel('no-hide-descendants')
   }
 }

@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { SongRow } from './SongRow';
 
@@ -32,6 +33,7 @@ export struct SongActionRow {
         coverVersion: this.coverVersion,
         isCurrent: this.isCurrent,
         playing: this.playing,
+        longPressActionLabel: '',
         onTap: () => {
           this.onTap();
         }
@@ -44,7 +46,11 @@ export struct SongActionRow {
       .width(Theme.HIT_SIZE)
       .height(Theme.HIT_SIZE)
       .borderRadius(Theme.HIT_SIZE / 2)
-      .accessibilityText(this.actionAccessibility)
+      .accessibilityText(this.actionAccessibility.length > 0
+        ? this.actionAccessibility
+        : I18n.t('action_a11y'))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
       .onClick(() => {
         this.onAction();
       })

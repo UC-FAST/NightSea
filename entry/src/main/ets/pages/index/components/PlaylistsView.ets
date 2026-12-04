@@ -95,6 +95,8 @@ export struct PlaylistsView {
               selected: this.selection.isSelected(playlist.id),
               cloudState: this.vm.cloudLibrary.playlistCloudState(playlist, this.vm.cloudBadge),
               revealAnimation: false,
+              longPressActionLabel: this.selection.manageMode || this.isPlaylistDetail
+                ? '' : I18n.t('manage'),
               onTap: () => {
                 if (this.selection.manageMode) {
                   if (playlist.id === FAVORITE_PLAYLIST_ID) {
@@ -128,6 +130,8 @@ export struct PlaylistsView {
               selected: this.selection.isSelected(playlist.id),
               cloudState: this.vm.cloudLibrary.playlistCloudState(playlist, this.vm.cloudBadge),
               revealAnimation: false,
+              longPressActionLabel: this.selection.manageMode || this.isPlaylistDetail
+                ? '' : I18n.t('manage'),
               onTap: () => {
                 if (this.selection.manageMode) {
                   if (playlist.id === FAVORITE_PLAYLIST_ID) {

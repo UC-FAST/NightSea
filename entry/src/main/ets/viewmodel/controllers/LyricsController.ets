@@ -56,7 +56,7 @@ export class LyricsController {
   private lyricsRaw: string = '';
   /** 首次歌词云同步后做一次本地回填；失败时下次同步重试。 */
   private cloudReconciled: boolean = false;
-  private cloudMergeRunning: boolean = false;
+  private cloudMergePromise: Promise<void> | undefined = undefined;
   /** 云不可用时的自动补拉节流，避免重复查询同一首歌。 */
   private lastLyricsAutoLoadSongId: string = '';
   private lastLyricsAutoLoadAt: number = 0;
@@ -399,26 +399,42 @@ export class LyricsController {
     }
   }
 
+  /** 账号切换/退出登录后允许下一次同步重新做本地歌词回填。 */
+  resetCloudMergeState(): void {
+    this.cloudReconciled = false;
+    this.lastLyricsAutoLoadSongId = '';
+    this.lastLyricsAutoLoadAt = 0;
+  }
+
   /** 云同步完成：首次回填旧歌词，随后把云端变更合并到已有本地歌词。 */
   onCloudSyncCompleted(): void {
-    if (!cloudSyncService.didLastSyncInclude(TABLE_SONG_LYRICS)) {
+    this.pullCloudLyricsFromCloud().catch((err: BusinessError) => {
+      Logger.warn('LyricsCloud', `merge cloud lyrics failed: ${err.code} ${err.message}`);
+    });
+  }
+
+  /** 拉取云端歌词并回填本地；重复调用复用同一个合并 Promise。 */
+  async pullCloudLyricsFromCloud(force: boolean = false): Promise<void> {
+    if (!force && !cloudSyncService.didLastSyncInclude(TABLE_SONG_LYRICS)) {
       return;
     }
-    if (this.cloudMergeRunning) {
-      return;
+    const running: Promise<void> | undefined = this.cloudMergePromise;
+    if (running !== undefined) {
+      return running;
     }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined) {
       return;
     }
-    this.cloudMergeRunning = true;
-    this.runCloudLyricsMerge(context)
+    const merge: Promise<void> = this.runCloudLyricsMerge(context)
       .catch((err: BusinessError) => {
         Logger.warn('LyricsCloud', `merge cloud lyrics failed: ${err.code} ${err.message}`);
       })
       .finally(() => {
-        this.cloudMergeRunning = false;
+        this.cloudMergePromise = undefined;
       });
+    this.cloudMergePromise = merge;
+    return merge;
   }
 
   /** 云同步后：当前来源为云同步且云端正文变化时，立即刷新当前歌词页。 */

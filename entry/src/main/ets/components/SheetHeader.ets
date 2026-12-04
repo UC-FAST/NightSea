@@ -15,6 +15,8 @@ export struct SheetHeader {
   @Param showClose: boolean = true;
   /** 标题过长时是否跑马灯展示（歌曲操作页等动态标题使用）。 */
   @Param titleMarquee: boolean = false;
+  /** 非空时给标题挂读屏自定义动作（如长按复制歌名）。 */
+  @Param titleLongPressA11y: string = '';
   @Param bottomGap: number = SHEET_HEADER_BOTTOM_GAP;
   @Event onBack: () => void = () => {
   };
@@ -26,6 +28,18 @@ export struct SheetHeader {
 
   @Builder
   Empty() {
+  }
+
+  private titleCustomActions(): AccessibilityCustomAction[] {
+    if (this.titleLongPressA11y.length === 0) {
+      return [];
+    }
+    return [{
+      name: this.titleLongPressA11y,
+      onAction: () => {
+        this.onTitleLongPress();
+      }
+    }];
   }
 
   build() {
@@ -57,6 +71,9 @@ export struct SheetHeader {
             .onAction(() => {
               this.onTitleLongPress();
             }))
+          .accessibilityCustomActions(this.titleLongPressA11y.length > 0
+            ? this.titleCustomActions()
+            : undefined)
         if (this.subtitle.length > 0) {
           Text(this.subtitle)
             .fontSize(Theme.F_AUX)

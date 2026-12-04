@@ -60,6 +60,9 @@ export class IndexSheetPresenter {
     if (sheet.active === SheetKind.SETTINGS) {
       return SheetSize.LARGE;
     }
+    if (sheet.active === SheetKind.GROUP_SONGS) {
+      return SheetSize.MEDIUM;
+    }
     if (this.host.isCompactWide() &&
       (sheet.active === SheetKind.SONG_ACTIONS || sheet.active === SheetKind.SONG_INFO)) {
       return Math.max(COMPACT_SHEET_MIN_HEIGHT,
@@ -79,8 +82,9 @@ export class IndexSheetPresenter {
     }
     if (sheet.active === SheetKind.QUEUE || sheet.active === SheetKind.CREATE ||
       sheet.active === SheetKind.IMPORT || sheet.active === SheetKind.SONG_ACTIONS ||
-      sheet.active === SheetKind.SONG_INFO || sheet.active === SheetKind.SORT ||
-      sheet.active === SheetKind.PLAYLIST_SORT || sheet.active === SheetKind.SPEED) {
+      sheet.active === SheetKind.SONG_INFO || sheet.active === SheetKind.SONG_META ||
+      sheet.active === SheetKind.SORT || sheet.active === SheetKind.PLAYLIST_SORT ||
+      sheet.active === SheetKind.SPEED) {
       return SheetSize.FIT_CONTENT;
     }
     return SheetSize.MEDIUM;
@@ -96,6 +100,7 @@ export class IndexSheetPresenter {
     sheet.lyricsSourceLoading = '';
     sheet.actionPlaylistId = '';
     sheet.parent = SheetKind.NONE;
+    sheet.resetMeta();
     this.host.setPickerCreateParent(SheetKind.NONE);
     this.host.setPickerPendingAddSongs(false);
     this.host.setPickerCreateName('');
@@ -118,6 +123,10 @@ export class IndexSheetPresenter {
     }
     // 返回手势：歌词二级菜单回到歌曲操作面板；歌单选择/歌曲信息回到上一级菜单。
     if (action.reason === DismissReason.PRESS_BACK) {
+      if (sheet.active === SheetKind.GROUP_SONGS && sheet.parent === SheetKind.SONG_META) {
+        sheet.back();
+        return;
+      }
       if (sheet.active === SheetKind.SONG_ACTIONS && sheet.lyricsMenu) {
         if (sheet.lyricsSubmenu !== LyricsSubmenu.NONE) {
           sheet.lyricsSubmenu = LyricsSubmenu.NONE;

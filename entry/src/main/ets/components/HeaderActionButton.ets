@@ -44,7 +44,7 @@ export struct HeaderActionButton {
     if (this.iconName === 'list') {
       return I18n.t('view_list');
     }
-    return this.iconName;
+    return I18n.t('action_a11y');
   }
 
   build() {

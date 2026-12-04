@@ -156,6 +156,7 @@ export struct QueueSheet {
       if (this.queueCount() === 0) {
         Column({ space: 10 }) {
           Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
+            .accessibilityLevel('no')
           Text($r('app.string.queue_empty'))
             .fontSize(Theme.F_LIST_TITLE)
             .fontColor(Theme.TEXT_2)

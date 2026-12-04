@@ -4,7 +4,7 @@ import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { MediaRow } from './MediaRow';
 import { CloudStateBadge } from './CloudStateBadge';
-import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
+import { CloudSyncBadgeState, cloudSyncBadgeLabelKey } from '../model/CloudSyncBadgeState';
 
 const FAVORITE_ICON_SIZE: number = 22;
 const ARROW_ICON_SIZE: number = 16;
@@ -31,6 +31,8 @@ export struct CollectionRow {
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
   @Param revealAnimation: boolean = true;
+  /** 非空时暴露读屏自定义动作（如进入多选管理）。 */
+  @Param longPressActionLabel: string = '';
 
   @Event onTap: () => void = () => {
   };
@@ -45,6 +47,33 @@ export struct CollectionRow {
     this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
       this.heartScale = 1;
     });
+  }
+
+  private customActions(): AccessibilityCustomAction[] {
+    if (this.longPressActionLabel.length === 0) {
+      return [];
+    }
+    return [{
+      name: this.longPressActionLabel,
+      onAction: () => {
+        this.onLongPress();
+      }
+    }];
+  }
+
+  private accessibilityLabel(): string {
+    const parts: string[] = [this.title];
+    if (this.subtitle.length > 0) {
+      parts.push(this.subtitle);
+    }
+    if (this.countText.length > 0) {
+      parts.push(this.countText);
+    }
+    const cloudKey: string = cloudSyncBadgeLabelKey(this.cloudState);
+    if (cloudKey.length > 0) {
+      parts.push(I18n.t(cloudKey));
+    }
+    return parts.join(I18n.t('clause_separator'));
   }
 
   @Builder
@@ -107,10 +136,8 @@ export struct CollectionRow {
           .width(Theme.CHECK_SIZE)
           .height(Theme.CHECK_SIZE)
           .hitTestBehavior(HitTestMode.None)
-          .accessibilityText(I18n.t('select_item_a11y', this.title))
-          .accessibilityStateDescription(this.selected
-            ? I18n.t('selected_a11y')
-            : I18n.t('not_selected_a11y'))
+          // 勾选框只做视觉，选中状态由整行朗读与点击处理。
+          .accessibilityLevel('no')
           .margin({ left: TRAILING_ACTION_GAP })
       } else {
         Icon({
@@ -131,14 +158,12 @@ export struct CollectionRow {
       title: this.title,
       subtitle: this.subtitle,
       maxTitleLines: 1,
-      customActions: [
-        {
-          name: I18n.t('more_actions_a11y'),
-          onAction: () => {
-            this.onLongPress();
-          }
-        }
-      ],
+      accessibilityLabelOverride: this.accessibilityLabel(),
+      accessibilityGroupContent: true,
+      accessibilityStateText: this.selectable
+        ? (this.selected ? I18n.t('selected_a11y') : I18n.t('not_selected_a11y'))
+        : '',
+      customActions: this.customActions(),
       onTap: () => {
         this.onTap();
       },

@@ -6,14 +6,15 @@ import { Logger } from '../../common/Logger';
 import { noteFailure, settleBackground } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { FOREGROUND_CLOUD_SYNC_MIN_MS, PLAYLIST_SYNC_WAIT_MS, TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
+import { AccountProfile } from '../../model/AccountProfile';
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { SongFileRow } from '../../model/SongFileRow';
 import { CoverFileRow } from '../../model/CoverFileRow';
-import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
+import { CloudBadgeUiState, resolvePlaylistBadgeState } from '../../model/CloudBadgeUiState';
 import { CloudSyncBadgeState } from '../../model/CloudSyncBadgeState';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { PlayStat } from '../../model/PlayStat';
@@ -21,8 +22,13 @@ import { AccountService } from '../../service/AccountService';
 import { CacheService } from '../../service/CacheService';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import {
-  buildCloudOnlySong, mergeCloudPlaylists, PlaylistMergeResult
+  TABLE_BLOCKED_STATES, TABLE_PLAYLISTS, TABLE_PLAYLIST_MEMBERS,
+  TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_LYRICS, TABLE_SONG_META
+} from '../../service/cloud/CloudTableDefinitions';
+import {
+  buildCloudOnlySong, mergeCloudPlaylists, playlistNeedsPush, PlaylistMergeResult
 } from '../../service/cloud/CloudLibraryMerge';
+import { isDeletedSongMeta } from '../../service/cloud/CloudSongTombstone';
 import { PlayStatsController } from './PlayStatsController';
 import { PlaylistController } from './PlaylistController';
 import { CloudAudioController } from './CloudAudioController';
@@ -96,6 +102,13 @@ export class CloudLibraryController {
   private restoringCloudLibrary: boolean = false;
   private reconcilingDeletedSongs: boolean = false;
   private pullingCloudAudio: boolean = false;
+  private pullRefreshRunning: boolean = false;
+  private pullCoverRefreshPending: boolean = false;
+  private lastForegroundSyncAttemptAt: number = 0;
+  /** 已写本地但尚未确认上云的歌单；下次前台/歌单页按 ID 强制重推。 */
+  private pendingPlaylistIds: Set<string> = new Set<string>();
+  /** 歌单页主动拉取节流。 */
+  private lastPlaylistRefreshAt: number = 0;
 
   constructor(cache: CacheService, host: CloudLibraryHost, playStats: PlayStatsController,
     playlists: PlaylistController, cloudAudio: CloudAudioController, cloudCovers: CloudCoverController,
@@ -126,7 +139,9 @@ export class CloudLibraryController {
     next.songStatusReady = current.songStatusReady;
     next.playlistKeys = current.playlistKeys;
     next.pendingPlaylistKeys = current.pendingPlaylistKeys;
+    next.pendingPlaylistMemberKeys = current.pendingPlaylistMemberKeys;
     next.playlistStatusReady = current.playlistStatusReady;
+    next.playlistMemberStatusReady = current.playlistMemberStatusReady;
     next.syncing = current.syncing;
     return next;
   }
@@ -167,6 +182,9 @@ export class CloudLibraryController {
     if (key.length > 0 && badge.songUploadingKeys.has(key)) {
       return CloudSyncBadgeState.UPLOADING;
     }
+    if (badge.syncing) {
+      return CloudSyncBadgeState.LOADING;
+    }
     if (!badge.songStatusReady) {
       return CloudSyncBadgeState.LOADING;
     }
@@ -182,24 +200,53 @@ export class CloudLibraryController {
     return CloudSyncBadgeState.NOT_UPLOADED;
   }
 
-  /** 歌单封面右下角云同步状态；未登录与收藏歌单隐藏。 */
+  /** 歌单封面右下角云同步状态：歌单行、成员、歌单内歌曲全部完成才算已上传。 */
   playlistCloudState(playlist: Playlist, badge: CloudBadgeUiState): number {
     if (playlist.id === FAVORITE_PLAYLIST_ID || !this.host.cloudAccountLoggedIn()) {
       return CloudSyncBadgeState.HIDDEN;
     }
-    if (badge.pendingPlaylistKeys.has(playlist.id)) {
-      return CloudSyncBadgeState.UPLOADING;
-    }
-    if (badge.syncing) {
+    if (!badge.playlistStatusReady || !badge.playlistMemberStatusReady) {
       return CloudSyncBadgeState.LOADING;
     }
-    if (!badge.playlistStatusReady) {
+    if (playlist.songIds.length > 0 && !badge.songStatusReady) {
       return CloudSyncBadgeState.LOADING;
     }
-    if (badge.playlistKeys.has(playlist.id)) {
-      return CloudSyncBadgeState.UPLOADED;
+    let anyUploading: boolean = false;
+    let anyMissing: boolean = false;
+    for (const songId of playlist.songIds) {
+      const song: Song | undefined = this.host.songById(songId);
+      if (song === undefined) {
+        anyMissing = true;
+        continue;
+      }
+      const key: string = SongKey.of(song);
+      if (key.length === 0) {
+        anyMissing = true;
+      } else if (badge.songUploadingKeys.has(key)) {
+        anyUploading = true;
+      } else if (!badge.songFileKeys.has(key)) {
+        anyMissing = true;
+      }
     }
-    return CloudSyncBadgeState.NOT_UPLOADED;
+    return resolvePlaylistBadgeState(true,
+      badge.pendingPlaylistKeys.has(playlist.id),
+      badge.pendingPlaylistMemberKeys.has(playlist.id),
+      badge.playlistKeys.has(playlist.id),
+      anyUploading,
+      anyMissing);
+  }
+
+  /** 歌单成员变更后进入待同步；playlistmembers 表同步成功后清除。 */
+  markPlaylistMembershipPending(playlistId: string): void {
+    if (playlistId.length === 0 || playlistId === FAVORITE_PLAYLIST_ID) {
+      return;
+    }
+    const current: CloudBadgeUiState = this.badge();
+    const next: Set<string> = new Set<string>(current.pendingPlaylistMemberKeys);
+    next.add(playlistId);
+    this.patchBadge((state: CloudBadgeUiState) => {
+      state.pendingPlaylistMemberKeys = next;
+    });
   }
 
   isCloudSongDownloading(songId: string): boolean {
@@ -277,11 +324,104 @@ export class CloudLibraryController {
     }
     const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
     const coverRows: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
-    this.refreshCloudFileKeys(rows, coverRows);
+    const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+    const deletedKeys: Set<string> = new Set<string>();
+    for (const meta of metas) {
+      if (isDeletedSongMeta(meta) && meta.songKey.length > 0) {
+        deletedKeys.add(meta.songKey);
+      }
+    }
+    this.refreshCloudFileKeys(rows, coverRows, deletedKeys);
   }
 
   async refreshCloudAudioUsage(): Promise<void> {
     await this.refreshCloudFileStatusFromDb();
+  }
+
+  /**
+   * 下拉刷新：立即返回，本地云表重载与云端完整同步转后台。
+   * 刷新头由调用方按最短显示时间收起，不再等待同步；同步完成后由 sync listener 自动刷新。
+   */
+  refreshLibraryFromCloudForPull(): void {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined || !this.host.cloudAccountLoggedIn() ||
+      !cloudSyncService.isEnabled() || this.pullRefreshRunning) {
+      return;
+    }
+    this.updateSyncBadge();
+    this.pullRefreshRunning = true;
+    Logger.info('CloudSync', `pull refresh: requested phase=${cloudSyncService.phase}`);
+    this.runPullRefresh(context).catch((err: BusinessError) => {
+      noteFailure('CloudLibrary', 'runPullRefresh', err);
+    });
+  }
+
+  private async runPullRefresh(context: common.UIAbilityContext): Promise<void> {
+    this.pullCoverRefreshPending = false;
+    try {
+      await this.prepareLocalPlaylistsForSync();
+      // 先用本地云表刷新一次，弱网/慢同步时下拉也能立即看到反馈。
+      await this.reloadAfterCloudSync();
+      await this.lyrics.pullCloudLyricsFromCloud(true);
+      await this.refreshCloudAudioUsage();
+    } catch (error) {
+      const err = error as BusinessError;
+      noteFailure('CloudLibrary', 'pull refresh local reload', err);
+    } finally {
+      this.pullRefreshRunning = false;
+    }
+    if (!this.host.cloudAccountLoggedIn() || !cloudSyncService.isEnabled()) {
+      return;
+    }
+    this.pullCoverRefreshPending = true;
+    if (cloudSyncService.syncing) {
+      Logger.info('CloudSync', 'pull refresh: sync already running, listener will reload');
+      return;
+    }
+    const previousSyncAt: number = cloudSyncService.lastSyncAt;
+    cloudSyncService.recoverIfStalled();
+    Logger.info('CloudSync', 'pull refresh: background sync started');
+    cloudSyncService.syncNow(context)
+      .then((): void => {
+        // 已有其他同步在跑时交给其 listener 处理，避免误报“未完成”。
+        if (cloudSyncService.phase !== CloudSyncPhase.SYNCING &&
+          cloudSyncService.lastSyncAt === previousSyncAt &&
+          cloudSyncService.phase !== CloudSyncPhase.SUCCESS) {
+          this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_DEFAULT_MS);
+        }
+      })
+      .catch((err: BusinessError) => {
+        noteFailure('CloudLibrary', 'pull refresh background sync', err);
+      });
+  }
+
+  /**
+   * App 回到前台：距上次成功同步/上次尝试超过阈值时静默 cloud-first 拉取。
+   * 成功后的 sync listener 会重载曲库/歌单/歌词；失败只记日志，不弹 Toast。
+   */
+  refreshLibraryFromCloudOnForeground(): void {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined || !this.host.cloudAccountLoggedIn() ||
+      !cloudSyncService.isEnabled() || this.pullRefreshRunning) {
+      return;
+    }
+    if (cloudSyncService.syncing) {
+      return;
+    }
+    const now: number = Date.now();
+    if (this.pendingPlaylistIds.size === 0 &&
+      now - this.lastForegroundSyncAttemptAt < FOREGROUND_CLOUD_SYNC_MIN_MS) {
+      return;
+    }
+    this.lastForegroundSyncAttemptAt = now;
+    Logger.info('CloudSync', 'foreground cloud pull');
+    this.prepareLocalPlaylistsForSync()
+      .then((): Promise<void> => {
+        return cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST);
+      })
+      .catch((err: BusinessError) => {
+        noteFailure('CloudLibrary', 'foreground cloud pull', err);
+      });
   }
 
   /** 主动拉取 songfiles；不依赖 autoSync 通知，避免其他设备手动上传后本机不刷新。 */
@@ -312,29 +452,98 @@ export class CloudLibraryController {
     }
   }
 
+  /**
+   * 云端管理面板打开时的强同步：先等待当前同步结束，再 cloud-first 拉取
+   * songmeta/songfiles/songcovers，最后按最新云表重载曲库与删除对齐。
+   */
+  async refreshCloudAudioManagement(): Promise<boolean> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined || !this.host.cloudAccountLoggedIn() || !cloudSyncService.isEnabled()) {
+      return false;
+    }
+    if (this.cloudAudio.isBusy()) {
+      return false;
+    }
+    const tables: string[] = [TABLE_SONG_META, TABLE_SONG_FILES, TABLE_SONG_COVERS];
+    const synced: boolean = await cloudSyncService.syncTablesNowAndWait(context, tables,
+      PLAYLIST_SYNC_WAIT_MS, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST);
+    if (!synced || cloudSyncService.phase !== CloudSyncPhase.SUCCESS) {
+      Logger.warn('CloudSync', 'cloud audio management sync incomplete');
+      return false;
+    }
+    await this.reloadAfterCloudSync();
+    Logger.info('CloudSync', 'cloud audio management refreshed');
+    return true;
+  }
+
+  /**
+   * 打开歌单页/回前台时的歌单强同步：先推送本地待同步歌单，再 cloud-first 拉取
+   * playlists + playlistmembers，成功后重载歌单列表。
+   */
+  async refreshPlaylistsNow(): Promise<boolean> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined || !this.host.cloudAccountLoggedIn() ||
+      !cloudSyncService.isEnabled() || cloudSyncService.syncing) {
+      return false;
+    }
+    const now: number = Date.now();
+    if (now - this.lastPlaylistRefreshAt < 2000) {
+      return true;
+    }
+    this.lastPlaylistRefreshAt = now;
+    try {
+      await this.prepareLocalPlaylistsForSync();
+      const synced: boolean = await cloudSyncService.syncTablesNowAndWait(context,
+        [TABLE_PLAYLISTS, TABLE_PLAYLIST_MEMBERS], PLAYLIST_SYNC_WAIT_MS,
+        relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST);
+      if (!synced || cloudSyncService.phase !== CloudSyncPhase.SUCCESS) {
+        Logger.warn('CloudSync', 'playlist refresh incomplete');
+        this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_DEFAULT_MS);
+        return false;
+      }
+      await this.reloadPlaylistsFromCloud();
+      Logger.info('CloudSync', 'playlist refresh completed');
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      noteFailure('CloudLibrary', 'refreshPlaylistsNow', err);
+      return false;
+    }
+  }
+
   async pushPlaylistToCloud(playlist: Playlist): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || playlist.id.length === 0 ||
       playlist.id === FAVORITE_PLAYLIST_ID || !this.host.cloudAccountLoggedIn()) {
       return;
     }
+    this.pendingPlaylistIds.add(playlist.id);
     const pending: Set<string> = new Set<string>(this.badge().pendingPlaylistKeys);
     pending.add(playlist.id);
     this.patchBadge((next: CloudBadgeUiState) => {
       next.pendingPlaylistKeys = pending;
     });
     try {
-      const ok: boolean = await cloudSyncService.upsertPlaylists(context, [playlist]);
-      if (ok) {
-        const current: CloudBadgeUiState = this.badge();
-        if (!current.playlistKeys.has(playlist.id)) {
-          const nextKeys: Set<string> = new Set<string>(current.playlistKeys);
-          nextKeys.add(playlist.id);
-          this.patchBadge((next: CloudBadgeUiState) => {
-            next.playlistKeys = nextKeys;
-          });
-        }
+      const written: boolean = await cloudSyncService.upsertPlaylists(context, [playlist], false);
+      if (!written) {
+        Logger.warn('CloudSync', `playlist local write failed: ${playlist.id}`);
+        return;
       }
+      const synced: boolean = await cloudSyncService.syncTablesNowAndWait(context,
+        [TABLE_PLAYLISTS], PLAYLIST_SYNC_WAIT_MS,
+        relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST);
+      if (!synced || cloudSyncService.phase !== CloudSyncPhase.SUCCESS) {
+        Logger.warn('CloudSync', `playlist push incomplete: ${playlist.id}`);
+        return;
+      }
+      this.pendingPlaylistIds.delete(playlist.id);
+      const current: CloudBadgeUiState = this.badge();
+      const nextKeys: Set<string> = new Set<string>(current.playlistKeys);
+      nextKeys.add(playlist.id);
+      this.patchBadge((next: CloudBadgeUiState) => {
+        next.playlistKeys = nextKeys;
+      });
+      Logger.info('CloudSync', `playlist push verified: ${playlist.id}`);
     } finally {
       const current: CloudBadgeUiState = this.badge();
       const nextPending: Set<string> = new Set<string>(current.pendingPlaylistKeys);
@@ -368,18 +577,28 @@ export class CloudLibraryController {
   async onAccountLoggedIn(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context !== undefined) {
-      await cloudSyncService.restoreAfterLogin(context);
+      const profile: AccountProfile = AccountService.load();
+      const accountId: string = profile.openID.length > 0 ? profile.openID : profile.unionID;
+      const accountChanged: boolean = await cloudSyncService.bindSyncAccount(context, accountId);
+      if (accountChanged) {
+        await this.resetLocalStateForAccountSwitch();
+      } else {
+        // 同一账号：只恢复上次中断的登录，不在这里重复 sync；下面统一 sync。
+        await cloudSyncService.restoreAfterLogin(context, false);
+      }
     }
     this.refreshSourceFilterAvailable();
     this.patchBadge((next: CloudBadgeUiState) => {
       next.songStatusReady = false;
       next.playlistStatusReady = false;
+      next.playlistMemberStatusReady = false;
       next.playlistKeys = new Set<string>();
       next.pendingPlaylistKeys = new Set<string>();
+      next.pendingPlaylistMemberKeys = new Set<string>();
     });
     this.pushSongMeta(true);
     this.cloudCovers.pushSongCovers(true);
-    if (context !== undefined) {
+    if (context !== undefined && cloudSyncService.isEnabled()) {
       this.prepareLocalPlaylistsForSync().then(() => {
         return cloudSyncService.syncNow(context);
       }).then(() => {
@@ -394,16 +613,48 @@ export class CloudLibraryController {
     }
   }
 
-  onAccountLoggedOut(): void {
+  /** 账号变化时清除旧账号留在本机的云外部状态；镜像表暂不删除，见方案 Risks。 */
+  private async resetLocalStateForAccountSwitch(): Promise<void> {
+    await this.purgeCloudOnlySongsForLogout();
+    const songs: Song[] = this.host.getSongs();
+    let changed: boolean = false;
+    for (const song of songs) {
+      if (!song.cloudOnly && song.cloudPath.length > 0) {
+        song.cloudPath = '';
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.cache.saveSongs(songs);
+      this.host.rebuildSongIndex();
+      this.host.bumpLibraryVersion();
+    }
     this.cloudAudio.resetAccountState();
     this.cloudCovers.clear();
+    this.lyrics.resetCloudMergeState();
+    this.pendingPlaylistIds.clear();
+    this.lastPlaylistRefreshAt = 0;
+    this.cache.putBoolean('playlistCloudMigratedV2', false);
+    this.host.invalidateAccountCache();
+    this.touchBadge();
+    Logger.info('CloudSync', 'local cloud state reset after account switch');
+  }
+
+  onAccountLoggedOut(): void {
+    this.pendingPlaylistIds.clear();
+    this.lastPlaylistRefreshAt = 0;
+    this.cloudAudio.resetAccountState();
+    this.cloudCovers.clear();
+    this.lyrics.resetCloudMergeState();
     this.patchBadge((next: CloudBadgeUiState) => {
       next.songFileKeys = new Set<string>();
       next.songUploadingKeys = new Set<string>();
       next.songStatusReady = false;
       next.playlistKeys = new Set<string>();
       next.pendingPlaylistKeys = new Set<string>();
+      next.pendingPlaylistMemberKeys = new Set<string>();
       next.playlistStatusReady = false;
+      next.playlistMemberStatusReady = false;
     });
     if (this.cloudSyncReloadTimer >= 0) {
       clearTimeout(this.cloudSyncReloadTimer);
@@ -514,15 +765,23 @@ export class CloudLibraryController {
     this.restoringCloudLibrary = true;
     try {
       const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
-      this.host.mergeCloudPlayCounts(metas);
+      const liveMetas: SongMetaRow[] = metas.filter((meta: SongMetaRow): boolean =>
+        !isDeletedSongMeta(meta));
+      const deletedKeys: Set<string> = new Set<string>();
+      for (const meta of metas) {
+        if (isDeletedSongMeta(meta) && meta.songKey.length > 0) {
+          deletedKeys.add(meta.songKey);
+        }
+      }
+      this.host.mergeCloudPlayCounts(liveMetas);
       const files: SongFileRow[] = await cloudSyncService.querySongFiles();
       const coverRows: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
-      this.refreshCloudFileKeys(files, coverRows);
+      this.refreshCloudFileKeys(files, coverRows, deletedKeys);
       Logger.info('CloudSync',
         `reload cloud library metas=${metas.length} files=${files.length} covers=${coverRows.length}`);
       this.cloudCovers.setRows(coverRows);
       const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
-      for (const meta of metas) {
+      for (const meta of liveMetas) {
         metaByKey.set(meta.songKey, meta);
       }
       const existingKeys: Set<string> = new Set<string>();
@@ -599,7 +858,9 @@ export class CloudLibraryController {
       const files: SongFileRow[] = await cloudSyncService.querySongFiles();
       const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
       for (const meta of metas) {
-        metaByKey.set(meta.songKey, meta);
+        if (!isDeletedSongMeta(meta)) {
+          metaByKey.set(meta.songKey, meta);
+        }
       }
       const candidates: Song[] = [];
       for (const row of files) {
@@ -665,10 +926,16 @@ export class CloudLibraryController {
       return false;
     }
     const previousSyncAt: number = cloudSyncService.lastPlaylistSyncAt;
+    const badge: CloudBadgeUiState = this.badge();
+    const knownKeys: Set<string> = badge.playlistKeys;
     const candidates: Playlist[] = [];
     const locals: Playlist[] = this.localCloudPlaylists();
     for (const playlist of locals) {
-      if (previousSyncAt <= 0 || playlist.updatedAt >= previousSyncAt) {
+      // 云端歌单快照尚未加载时不能把“不在 knownKeys”当成新歌单，避免用旧本地行覆盖云端。
+      const knownInCloud: boolean = !badge.playlistStatusReady || knownKeys.has(playlist.id);
+      // 新建/被标记待同步的歌单即使时间戳落后也要重推，避免一次假成功后再也不上传。
+      if (playlistNeedsPush(playlist.updatedAt, previousSyncAt, knownInCloud,
+        this.pendingPlaylistIds.has(playlist.id))) {
         candidates.push(playlist);
       }
     }
@@ -733,17 +1000,29 @@ export class CloudLibraryController {
     this.applyCloudPlaylistMerge(rows, previousSyncAt);
     const memberships: PlaylistMemberRow[] = await cloudSyncService.queryPlaylistMemberships();
     await this.playlists.mergePlaylistMemberships(memberships);
+    this.patchBadge((next: CloudBadgeUiState) => {
+      next.playlistMemberStatusReady = true;
+    });
   }
 
   async reloadPlaylistsFromCloud(): Promise<void> {
-    if (!this.host.cloudAccountLoggedIn() || cloudSyncService.phase !== CloudSyncPhase.SUCCESS ||
-      cloudSyncService.lastPlaylistSyncAt < cloudSyncService.lastSyncAt) {
+    // 同步空闲时即可读取本地云表；部分失败/超时也允许按下拉刷新语义做一次 best-effort 合并。
+    if (!this.host.cloudAccountLoggedIn() || cloudSyncService.syncing ||
+      cloudSyncService.phase === CloudSyncPhase.SYNCING) {
       return;
     }
+    // 只有最近一轮成功且包含 playlists 的同步才允许把“云端缺失”当成删除；
+    // 失败/部分同步时只做增量合并，避免误删本地歌单。
+    const canApplyRemoteDelete: boolean = cloudSyncService.phase === CloudSyncPhase.SUCCESS &&
+      cloudSyncService.lastPlaylistSyncAt >= cloudSyncService.lastSyncAt;
     const rows: Playlist[] = await cloudSyncService.queryPlaylists();
-    this.applyCloudPlaylistMerge(rows, cloudSyncService.previousPlaylistSyncAt);
+    this.applyCloudPlaylistMerge(rows,
+      canApplyRemoteDelete ? cloudSyncService.previousPlaylistSyncAt : 0);
     const memberships: PlaylistMemberRow[] = await cloudSyncService.queryPlaylistMemberships();
     await this.playlists.mergePlaylistMemberships(memberships);
+    this.patchBadge((next: CloudBadgeUiState) => {
+      next.playlistMemberStatusReady = true;
+    });
   }
 
   dispose(): void {
@@ -759,7 +1038,8 @@ export class CloudLibraryController {
 
   /** 同步开始/结束时更新快照中的 syncing。 */
   updateSyncBadge(): void {
-    const syncing: boolean = cloudSyncService.phase === CloudSyncPhase.SYNCING;
+    const syncing: boolean = cloudSyncService.syncing ||
+      cloudSyncService.phase === CloudSyncPhase.SYNCING;
     if (this.badge().syncing === syncing) {
       return;
     }
@@ -768,7 +1048,8 @@ export class CloudLibraryController {
     });
   }
 
-  private refreshCloudFileKeys(rows: SongFileRow[], coverRows: CoverFileRow[] = []): void {
+  private refreshCloudFileKeys(rows: SongFileRow[], coverRows: CoverFileRow[] = [],
+    excludedKeys: Set<string> = new Set<string>()): void {
     const nextFiles: Set<string> = new Set<string>();
     const coverSizes: Map<string, number> = new Map<string, number>();
     for (const cover of coverRows) {
@@ -779,7 +1060,7 @@ export class CloudLibraryController {
     let count: number = 0;
     let bytes: number = 0;
     for (const row of rows) {
-      if (row.songKey.length > 0) {
+      if (row.songKey.length > 0 && !excludedKeys.has(row.songKey)) {
         nextFiles.add(row.songKey);
         count++;
         bytes += Math.max(0, row.sizeBytes);
@@ -811,7 +1092,8 @@ export class CloudLibraryController {
     if (token !== this.songMetaPushToken) {
       return;
     }
-    this.host.mergeCloudPlayCounts(cloudMetas);
+    this.host.mergeCloudPlayCounts(cloudMetas.filter((meta: SongMetaRow): boolean =>
+      !isDeletedSongMeta(meta)));
     const songs: Song[] = this.host.getSongs();
     const fileRows: SongFileRow[] = await cloudSyncService.querySongFiles();
     const audioKeys: Set<string> = new Set<string>();
@@ -831,15 +1113,50 @@ export class CloudLibraryController {
     cloudSyncService.queueSongMetaUpload(context, rows, true);
   }
 
+  async reloadAfterCloudSync(): Promise<void> {
+    const playlistsChanged: boolean = cloudSyncService.didLastSyncInclude(TABLE_PLAYLISTS) ||
+      cloudSyncService.didLastSyncInclude(TABLE_PLAYLIST_MEMBERS);
+    const blockedChanged: boolean = cloudSyncService.didLastSyncInclude(TABLE_BLOCKED_STATES);
+    const metaChanged: boolean = cloudSyncService.didLastSyncInclude(TABLE_SONG_META);
+    const filesChanged: boolean = cloudSyncService.didLastSyncInclude(TABLE_SONG_FILES);
+    const coversChanged: boolean = cloudSyncService.didLastSyncInclude(TABLE_SONG_COVERS);
+    const lyricsChanged: boolean = cloudSyncService.didLastSyncInclude(TABLE_SONG_LYRICS);
+    const songsChanged: boolean = metaChanged || filesChanged || coversChanged || lyricsChanged;
+    // 表信息缺失时按全量处理，避免初始化/旧路径漏刷新。
+    const noTableInfo: boolean = !playlistsChanged && !blockedChanged && !songsChanged;
+    if (noTableInfo || playlistsChanged) {
+      await settleBackground('CloudLibrary', 'reloadPlaylistsFromCloud',
+        this.reloadPlaylistsFromCloud());
+    }
+    if (cloudSyncService.didLastSyncInclude(TABLE_PLAYLIST_MEMBERS)) {
+      this.patchBadge((next: CloudBadgeUiState) => {
+        next.pendingPlaylistMemberKeys = new Set<string>();
+        next.playlistMemberStatusReady = true;
+      });
+    }
+    if (noTableInfo || blockedChanged) {
+      await settleBackground('CloudLibrary', 'reloadBlockedStatesFromCloud',
+        this.blocklist.reloadBlockedStatesFromCloud());
+    }
+    if (noTableInfo || metaChanged || filesChanged) {
+      await settleBackground('CloudLibrary', 'reconcileDeletedSongsFromCloud',
+        this.reconcileDeletedSongsFromCloud());
+    }
+    if (noTableInfo || filesChanged) {
+      await settleBackground('CloudLibrary', 'reconcileCloudAudioEntriesFromCloud',
+        this.reconcileCloudAudioEntriesFromCloud());
+    }
+    if (noTableInfo || metaChanged || filesChanged || coversChanged) {
+      await settleBackground('CloudLibrary', 'reloadCloudLibrary', this.reloadCloudLibrary());
+    }
+    if (this.pullCoverRefreshPending) {
+      this.pullCoverRefreshPending = false;
+      this.covers.refreshMissingCovers();
+    }
+  }
+
   private async handleCloudSyncChanged(): Promise<void> {
-    await settleBackground('CloudLibrary', 'reloadPlaylistsFromCloud', this.reloadPlaylistsFromCloud());
-    await settleBackground('CloudLibrary', 'reloadBlockedStatesFromCloud',
-      this.blocklist.reloadBlockedStatesFromCloud());
-    await settleBackground('CloudLibrary', 'reconcileDeletedSongsFromCloud',
-      this.reconcileDeletedSongsFromCloud());
-    await settleBackground('CloudLibrary', 'reconcileCloudAudioEntriesFromCloud',
-      this.reconcileCloudAudioEntriesFromCloud());
-    await settleBackground('CloudLibrary', 'reloadCloudLibrary', this.reloadCloudLibrary());
+    await this.reloadAfterCloudSync();
   }
 
   private async reconcileDeletedSongsFromCloud(): Promise<void> {
@@ -852,36 +1169,103 @@ export class CloudLibraryController {
     if (cloudSyncService.phase !== CloudSyncPhase.SUCCESS || cloudSyncService.lastSyncAt <= 0) {
       return;
     }
+    // 只有本次同步实际包含 songmeta + songfiles 时，缺失才代表云端确实没有该歌曲；
+    // 表级同步（如 blockedstates）不能触发全库删除对齐。
+    if (!cloudSyncService.didLastSyncInclude(TABLE_SONG_META) ||
+      !cloudSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
+      return;
+    }
     this.reconcilingDeletedSongs = true;
     try {
       const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
       const cloudKeys: Set<string> = new Set<string>();
+      const deletedKeys: Set<string> = new Set<string>();
       for (const meta of metas) {
-        if (meta.songKey.length > 0) {
+        if (meta.songKey.length === 0) {
+          continue;
+        }
+        if (isDeletedSongMeta(meta)) {
+          deletedKeys.add(meta.songKey);
+        } else {
           cloudKeys.add(meta.songKey);
         }
       }
+
       const staleIds: string[] = [];
+      const staleKeys: string[] = [];
+      let keptLocalCount: number = 0;
+      let changed: boolean = false;
       const songs: Song[] = this.host.getSongs();
       for (const song of songs) {
-        if (song.cloudPath.length === 0) {
+        const key: string = SongKey.of(song);
+        if (key.length === 0) {
           continue;
         }
-        const key: string = SongKey.of(song);
-        if (key.length > 0 && !cloudKeys.has(key)) {
+        const tombstoned: boolean = deletedKeys.has(key);
+        if (tombstoned) {
+          if (song.cloudOnly) {
+            // 没有本地文件可保留，移除纯云端条目。
+            staleIds.push(song.id);
+            staleKeys.push(key);
+            continue;
+          }
+          // 已下载/独立本地副本保留在曲库；清空 cloudPath 后作为本地歌曲显示为“未上传”。
+          if (song.cloudPath.length > 0) {
+            song.cloudPath = '';
+            changed = true;
+          }
+          keptLocalCount++;
+          continue;
+        }
+        // 没有墓碑时只清理确实缺失的纯云端条目；本地条目一律不因云端缺失删除。
+        if (song.cloudOnly && !cloudKeys.has(key)) {
           staleIds.push(song.id);
+          staleKeys.push(key);
         }
       }
       if (staleIds.length > 0) {
-        Logger.info('CloudSync', `reconcile deleted songs: ${staleIds.length}`);
-        await this.libraryOps.removeSongs(staleIds);
+        Logger.info('CloudSync',
+          `reconcile deleted songs: tombstone=${deletedKeys.size} keptLocal=${keptLocalCount} ` +
+            `removed=${staleIds.length}`);
+        await this.libraryOps.removeRemoteSongs(staleIds);
+      }
+      if (changed) {
+        this.cache.saveSongs(this.host.getSongs());
+        this.host.rebuildSongIndex();
+        this.host.bumpLibraryVersion();
+      }
+      const context: common.UIAbilityContext | undefined = this.host.getContext();
+      if (context !== undefined) {
+        const files: SongFileRow[] = await cloudSyncService.querySongFiles();
+        const fileKeys: Set<string> = new Set<string>();
+        for (const row of files) {
+          if (row.songKey.length > 0) {
+            fileKeys.add(row.songKey);
+          }
+        }
+        const cleanupKeys: string[] = staleKeys.slice();
+        deletedKeys.forEach((key: string) => {
+          // 墓碑对应的独立本地文件保留，但残留的云端音频行/文件需要清理。
+          if (fileKeys.has(key) && cleanupKeys.indexOf(key) < 0) {
+            cleanupKeys.push(key);
+          }
+        });
+        if (cleanupKeys.length > 0) {
+          await cloudSyncService.deleteSongFiles(context, cleanupKeys);
+        }
       }
     } finally {
       this.reconcilingDeletedSongs = false;
     }
   }
 
-  /** 其他设备清理云端音频后，移除本机没有本地文件的 cloud-only 条目。 */
+  /**
+   * 其他设备清理云端音频/歌曲后的本机对齐：
+   * - cloudOnly 条目失去音频行时移除；
+   * - 已下载副本在 songmeta 也消失时移除（远端删除歌曲）；
+   * - songmeta 仍存在但 songfiles 消失时只清 cloudPath（仅清理云端音频）；
+   * - 本次未同步 songmeta 时保留 cloudPath，等待完整同步后再判断。
+   */
   private async reconcileCloudAudioEntriesFromCloud(): Promise<void> {
     if (this.cloudAudio.isBusy() || !this.host.cloudAccountLoggedIn() || !cloudSyncService.hasTables()) {
       return;
@@ -889,34 +1273,76 @@ export class CloudLibraryController {
     if (cloudSyncService.phase !== CloudSyncPhase.SUCCESS || cloudSyncService.lastSyncAt <= 0) {
       return;
     }
+    if (!cloudSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
+      return;
+    }
     const files: SongFileRow[] = await cloudSyncService.querySongFiles();
-    const cloudKeys: Set<string> = new Set<string>();
+    const fileKeys: Set<string> = new Set<string>();
     for (const row of files) {
       if (row.songKey.length > 0) {
-        cloudKeys.add(row.songKey);
+        fileKeys.add(row.songKey);
       }
     }
-    const removeIds: string[] = [];
+    const metaSynced: boolean = cloudSyncService.didLastSyncInclude(TABLE_SONG_META);
+    const metaKeys: Set<string> = new Set<string>();
+    const deletedKeys: Set<string> = new Set<string>();
+    if (metaSynced) {
+      const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+      for (const meta of metas) {
+        if (meta.songKey.length === 0) {
+          continue;
+        }
+        if (isDeletedSongMeta(meta)) {
+          deletedKeys.add(meta.songKey);
+        } else {
+          metaKeys.add(meta.songKey);
+        }
+      }
+    }
+    const cloudOnlyRemoveIds: string[] = [];
     let changed: boolean = false;
     const songs: Song[] = this.host.getSongs();
     for (const song of songs) {
       const key: string = SongKey.of(song);
-      if (key.length === 0 || cloudKeys.has(key)) {
+      if (key.length === 0 || fileKeys.has(key)) {
         continue;
       }
       if (song.cloudOnly) {
-        removeIds.push(song.id);
-      } else if (song.cloudPath.length > 0) {
-        song.cloudPath = '';
-        changed = true;
+        cloudOnlyRemoveIds.push(song.id);
+        continue;
+      }
+      // 墓碑命中的已下载/本地副本保留；只断开云端关联，等待用户手动再次上传。
+      if (metaSynced && deletedKeys.has(key)) {
+        if (song.cloudPath.length > 0) {
+          song.cloudPath = '';
+          changed = true;
+        }
+        continue;
+      }
+      if (song.cloudPath.length === 0 || !metaSynced) {
+        continue;
+      }
+      // 没有墓碑时缺少 meta 不删除本地副本，等待完整同步/用户确认。
+    }
+    if (cloudOnlyRemoveIds.length > 0) {
+      Logger.info('CloudSync', `reconcile cloud-only entries without audio: ${cloudOnlyRemoveIds.length}`);
+      await this.host.removeCloudOnlyEntries(cloudOnlyRemoveIds);
+    }
+    if (metaSynced) {
+      const remaining: Song[] = this.host.getSongs();
+      for (const song of remaining) {
+        const key: string = SongKey.of(song);
+        if (key.length === 0 || fileKeys.has(key) || song.cloudOnly || song.cloudPath.length === 0) {
+          continue;
+        }
+        if (metaKeys.has(key)) {
+          song.cloudPath = '';
+          changed = true;
+        }
       }
     }
-    if (removeIds.length > 0) {
-      Logger.info('CloudSync', `reconcile cloud audio entries: ${removeIds.length}`);
-      await this.host.removeCloudOnlyEntries(removeIds);
-    }
     if (changed) {
-      this.cache.saveSongs(songs);
+      this.cache.saveSongs(this.host.getSongs());
       this.host.rebuildSongIndex();
       this.host.bumpLibraryVersion();
     }
@@ -925,6 +1351,9 @@ export class CloudLibraryController {
   private applyCloudPlaylistMerge(rows: Playlist[], previousSyncAt: number): void {
     const result: PlaylistMergeResult =
       mergeCloudPlaylists(this.host.getPlaylists(), rows, previousSyncAt, FAVORITE_PLAYLIST_ID);
+    result.cloudKeys.forEach((id: string) => {
+      this.pendingPlaylistIds.delete(id);
+    });
     this.patchBadge((next: CloudBadgeUiState) => {
       next.playlistKeys = new Set<string>(result.cloudKeys);
       next.playlistStatusReady = true;

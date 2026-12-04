@@ -39,6 +39,7 @@ export struct CategoryDetailView {
   @Param cloudSourceFilterAvailable: boolean = false;
   @Param searching: boolean = false;
   @Param playlistDetail: boolean = false;
+  @Param hasHiddenCloudSongs: boolean = false;
   @Param letters: string[] = [];
   @Param selectedLetter: string = '';
   @Param coverSize: number = 160;
@@ -180,7 +181,7 @@ export struct CategoryDetailView {
               compact: true
             })
           }
-        } else if (!this.cloudSourceFilterAvailable) {
+        } else if (!this.cloudSourceFilterAvailable && (!this.playlistDetail || this.hasHiddenCloudSongs)) {
           EmptyStateView({
             iconName: 'cloud-off',
             title: I18n.t('cloud_sync_turned_off'),

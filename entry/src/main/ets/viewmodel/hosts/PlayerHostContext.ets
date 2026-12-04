@@ -47,6 +47,7 @@ export interface PlayerHostContext {
   rebuildPlaylistSongIds: () => void;
   removeIdsFromPlaylists: (ids: string[]) => void;
   removeSongs: (ids: string[]) => Promise<void>;
+  removeSongsForFolderSync: (ids: string[]) => Promise<void>;
   removeCloudOnlyEntries: (ids: string[]) => Promise<void>;
   publishImportedSong: (song: Song) => void;
   applySort: (persist: boolean) => void;
@@ -108,6 +109,8 @@ export interface PlayerHostContext {
   bumpCoverVersion: () => void;
   bumpCoverVersionNow: () => void;
   getCloudCoverForSong: (song: Song) => CoverFileRow | undefined;
+  prepareCoversForPublish: (songs: Song[]) => Promise<CoverFileRow[]>;
+  commitCoversForPublish: (rows: CoverFileRow[]) => Promise<boolean>;
   pushSongCovers: (force?: boolean) => void;
   pauseCloudCoverQueue: (paused: boolean) => void;
   onCoverRestoreResumed: () => void;
@@ -140,6 +143,7 @@ export interface PlayerHostContext {
   mergeCloudPlayCounts: (metas: SongMetaRow[]) => boolean;
   invalidateAccountCache: () => void;
   pushPlaylistToCloud: (playlist: Playlist) => Promise<void>;
+  markPlaylistMembershipPending: (playlistId: string) => void;
   removePlaylistFromCloud: (id: string) => Promise<void>;
   localCloudPlaylists: () => Playlist[];
   reloadPlaylistsFromCloud: () => Promise<void>;

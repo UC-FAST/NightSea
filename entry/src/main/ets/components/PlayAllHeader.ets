@@ -32,7 +32,7 @@ export struct PlayAllHeader {
     Row({ space: HEADER_ACTION_GAP }) {
       PlayCircle({
         diameter: Theme.HIT_SIZE_LARGE,
-        accessibilityLabel: I18n.t('play_all'),
+        accessibilityLabel: this.playAllText.length > 0 ? this.playAllText : I18n.t('play_all'),
         onTap: () => {
           this.onPlayAll();
         }
@@ -57,6 +57,8 @@ export struct PlayAllHeader {
       .height(Theme.HIT_SIZE_LARGE)
       .layoutWeight(1)
       .alignItems(VerticalAlign.Center)
+      // 播放动作已由左侧 PlayCircle 暴露，标题行及其文本不再单独获得焦点。
+      .accessibilityLevel('no-hide-descendants')
       .onClick(() => {
         this.onPlayAll();
       })

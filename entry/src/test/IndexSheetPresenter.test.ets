@@ -51,6 +51,11 @@ function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
     getSafeTop: (): number => state.safeTop,
     resetKeyboard: (): void => {
       state.resetKeyboardCalls++;
+    },
+    isSettingsPanelOpen: (): boolean => false,
+    closeSettingsPanel: (): void => {
+    },
+    resetSettingsPanel: (): void => {
     }
   };
   return host;
@@ -103,6 +108,10 @@ export default function indexSheetPresenterTest() {
       state.sheet.active = SheetKind.QUEUE;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
       state.sheet.active = SheetKind.PLAYLIST_PICKER;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.MEDIUM);
+      state.sheet.active = SheetKind.SONG_META;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
+      state.sheet.active = SheetKind.GROUP_SONGS;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.MEDIUM);
       expect(presenter.sheetDetents().length).assertEqual(1);
     });

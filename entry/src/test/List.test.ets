@@ -18,6 +18,7 @@ import playbackQueueTest from './PlaybackQueue.test';
 import playbackNavigatorTest from './PlaybackNavigator.test';
 import libraryShuffleTest from './LibraryShuffle.test';
 import cloudSyncProgressTest from './CloudSyncProgress.test';
+import cloudAudioFeedbackTest from './CloudAudioFeedback.test';
 import songSortingTest from './SongSorting.test';
 import songCollectionsTest from './SongCollections.test';
 import folderPathTest from './FolderPath.test';
@@ -56,6 +57,7 @@ export default function testsuite() {
   playbackNavigatorTest();
   libraryShuffleTest();
   cloudSyncProgressTest();
+  cloudAudioFeedbackTest();
   songSortingTest();
   songCollectionsTest();
   folderPathTest();

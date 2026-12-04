@@ -159,7 +159,7 @@
 | `cloud_sync_partial` | 同步完成，部分数据未同步 | 手动同步成功但存在失败/剩余 | 2.5s (LONG) | `SettingsPage.buildSyncSuccessMessage()` → `syncManually()` |
 | `cloud_sync_up_to_date` | 云端数据已是最新 | 手动同步成功且总数为 0 | 2.5s (LONG) | `SettingsPage.buildSyncSuccessMessage()` → `syncManually()` |
 | `cloud_sync_complete` | 同步完成 | 手动同步成功且全部完成 | 2.5s (LONG) | `SettingsPage.buildSyncSuccessMessage()` → `syncManually()` |
-| `cloud_sync_incomplete` | 同步未完成，请稍后重试 | 同步未完成、超时或失败 | 3.0s (ERROR) | `SettingsPage.syncManually()` |
+| `cloud_sync_incomplete` | 同步未完成，请稍后重试 | 同步未完成、超时或失败；下拉刷新触发的后台同步失败 | 3.0s (ERROR) | `SettingsPage.syncManually()`；`CloudLibraryController.runPullRefresh()` |
 | `cloud_sync_syncing` | 同步中… | 同步阶段为 SYNCING | 2.0s (DEFAULT) | `SettingsPage.syncManually()` |
 | `cloud_sync_disabled` | 未开启云同步，请在设置—云空间中开启本应用的同步，或尝试手动关闭后再开启 | 云同步被系统关闭（code 3） | 2.5s (LONG) | `SettingsPage.syncManually()` |
 | `cloud_sync_force_done` | 已强制同步 | 强制上传成功 | 2.5s (LONG) | `SettingsPage.performForceUploadLocalData()` |
@@ -171,12 +171,12 @@
 
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
-| `cloud_audio_upload_done` | 云端音频已更新 | 云端管理上传选中项成功 | 2.0s (DEFAULT) | `CloudAudioSheet.uploadSelected()` |
-| `cloud_audio_wifi_required` | 已开启“仅 Wi-Fi 上传/下载”，当前不是 Wi-Fi，操作已取消 | 仅 Wi-Fi 模式下非 Wi-Fi 时上传/下载 | 2.0s / 3.0s | `CloudAudioController.canTransferCloudAudio()`；`CloudAudioSheet.uploadSelected()/downloadSelected()` |
-| `cloud_audio_upload_no_local` | 选中歌曲没有可上传的本地文件 | 选中歌曲没有可上传本地文件 | 3.0s (ERROR) | `CloudAudioSheet.uploadSelected()` |
-| `cloud_audio_not_logged_in` | 请先登录云账号 | 未登录云账号 | 3.0s (ERROR) | `CloudAudioSheet.uploadSelected()/downloadSelected()` |
-| `cloud_audio_busy` | 正在处理，请稍后再试 | 云端传输占用 | 3.0s (ERROR) | `CloudAudioSheet.uploadSelected()/downloadSelected()` |
-| `cloud_audio_upload_failed` | 上传失败，请稍后重试 | 上传失败 | 3.0s (ERROR) | `CloudAudioSheet.uploadSelected()` |
+| `cloud_audio_upload_done` | 云端音频已更新 | 云端管理/曲库单曲/曲库多选上传成功 | 2.0s (DEFAULT) | `CloudAudioSheet.uploadSelected()`；`SongActionController.uploadCloud()`；`SelectionActionController.uploadCloud()` |
+| `cloud_audio_wifi_required` | 已开启“仅 Wi-Fi 上传/下载”，当前不是 Wi-Fi，操作已取消 | 仅 Wi-Fi 模式下非 Wi-Fi 时上传/下载 | 2.0s / 3.0s | `CloudAudioController.canTransferCloudAudio()`；`CloudAudioSheet.uploadSelected()/downloadSelected()`；`SongActionController.uploadCloud()`；`SelectionActionController.uploadCloud()` |
+| `cloud_audio_upload_no_local` | 选中歌曲没有可上传的本地文件 | 选中歌曲没有可上传本地文件 | 3.0s (ERROR) | `CloudAudioSheet.uploadSelected()`；`SongActionController.uploadCloud()`；`SelectionActionController.uploadCloud()` |
+| `cloud_audio_not_logged_in` | 请先登录云账号 | 未登录云账号 | 3.0s (ERROR) | `CloudAudioSheet.uploadSelected()/downloadSelected()`；`SongActionController.uploadCloud()`；`SelectionActionController.uploadCloud()` |
+| `cloud_audio_busy` | 正在处理，请稍后再试 | 云端传输占用 | 3.0s (ERROR) | `CloudAudioSheet.uploadSelected()/downloadSelected()`；`SongActionController.uploadCloud()`；`SelectionActionController.uploadCloud()` |
+| `cloud_audio_upload_failed` | 上传失败，请稍后重试 | 上传失败 | 3.0s (ERROR) | `CloudAudioSheet.uploadSelected()`；`SongActionController.uploadCloud()`；`SelectionActionController.uploadCloud()` |
 | `cloud_audio_download_done` | 云端音频已下载 | 云端音频下载成功 | 2.0s (DEFAULT) | `CloudAudioSheet.downloadSelected()` |
 | `cloud_audio_download_no_cloud` | 选中歌曲没有可下载的云端音频 | 选中歌曲没有可下载云端音频 | 3.0s (ERROR) | `CloudAudioSheet.downloadSelected()` |
 | `cloud_audio_download_failed` | 下载失败，请稍后重试 | 下载失败 | 3.0s (ERROR) | `CloudAudioSheet.downloadSelected()` |

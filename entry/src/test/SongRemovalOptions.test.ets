@@ -7,7 +7,8 @@ export default function songRemovalOptionsTest() {
   describe('songRemovalOptions', () => {
     it('configures_user_delete', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.USER);
-      expect(options.deleteSongMetaRows).assertTrue();
+      expect(options.deleteSongMetaRows).assertFalse();
+      expect(options.tombstoneSongMetaRows).assertTrue();
       expect(options.deleteCoverRows).assertTrue();
       expect(options.deleteSongFileRows).assertTrue();
       expect(options.deleteSongLyricRows).assertTrue();
@@ -52,6 +53,20 @@ export default function songRemovalOptionsTest() {
       expect(options.deleteCloudAudioBlobs).assertFalse();
       expect(options.deleteCloudAudioCopies).assertFalse();
       expect(options.deleteCloudLibraryCopies).assertFalse();
+      expect(options.removePlaylistRefs).assertTrue();
+    });
+
+    it('configures_remote_delete', 0, () => {
+      const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.REMOTE_DELETE);
+      expect(options.deleteSongMetaRows).assertFalse();
+      expect(options.tombstoneSongMetaRows).assertFalse();
+      expect(options.deleteCoverRows).assertFalse();
+      expect(options.deleteSongFileRows).assertFalse();
+      expect(options.deleteSongLyricRows).assertFalse();
+      expect(options.deleteCloudAudioBlobs).assertFalse();
+      expect(options.deleteCloudAudioCopies).assertTrue();
+      expect(options.deleteCloudLibraryCopies).assertTrue();
+      expect(options.cloudLibraryCopiesRequireCloudPath).assertFalse();
       expect(options.removePlaylistRefs).assertTrue();
     });
 

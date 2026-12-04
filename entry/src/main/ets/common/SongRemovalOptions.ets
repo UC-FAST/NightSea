@@ -3,11 +3,13 @@ export enum SongRemovalReason {
   CLOUD_ONLY = 1,
   MISSING_FILE = 2,
   FOLDER_SYNC = 3,
-  DISCARD_ADDITIONS = 4
+  DISCARD_ADDITIONS = 4,
+  REMOTE_DELETE = 5
 }
 
 export class SongRemovalOptions {
   deleteSongMetaRows: boolean = false;
+  tombstoneSongMetaRows: boolean = false;
   deleteCoverRows: boolean = false;
   deleteSongFileRows: boolean = false;
   deleteSongLyricRows: boolean = false;
@@ -22,7 +24,7 @@ export function songRemovalOptions(reason: SongRemovalReason): SongRemovalOption
   const options: SongRemovalOptions = new SongRemovalOptions();
   switch (reason) {
     case SongRemovalReason.USER:
-      options.deleteSongMetaRows = true;
+      options.tombstoneSongMetaRows = true;
       options.deleteCoverRows = true;
       options.deleteSongFileRows = true;
       options.deleteSongLyricRows = true;
@@ -48,6 +50,12 @@ export function songRemovalOptions(reason: SongRemovalReason): SongRemovalOption
       break;
     case SongRemovalReason.DISCARD_ADDITIONS:
       options.deleteCloudAudioCopies = false;
+      break;
+    case SongRemovalReason.REMOTE_DELETE:
+      options.deleteCloudAudioCopies = true;
+      options.deleteCloudLibraryCopies = true;
+      options.cloudLibraryCopiesRequireCloudPath = false;
+      options.removePlaylistRefs = true;
       break;
   }
   return options;

@@ -1,5 +1,6 @@
 import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
+import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
 import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
@@ -31,6 +32,7 @@ export interface LibraryPageViewHost {
   detailContentEndOffset: () => number;
   detailSongCount: (mode: number) => number;
   detailHasSongsNoSource: (mode: number) => boolean;
+  detailHasHiddenCloudSongs: (mode: number) => boolean;
   detailLetters: (mode: number) => string[];
   detailCardSize: () => number;
   onTabChange: (index: number) => void;
@@ -39,6 +41,7 @@ export interface LibraryPageViewHost {
   onEnterManage: () => void;
   onAddSelectedToPlaylist: () => void;
   onRemoveSelectedFromPlaylist: () => void;
+  onUploadCloudSelected: () => void;
   onLike: () => void;
   onBlockSelected: () => void;
   onDeleteSelected: () => void;
@@ -83,6 +86,14 @@ export struct LibraryPageView {
   @Param compactScreen: boolean = false;
   @Param safeTop: number = 44;
   @Param languageVersion: number = 0;
+  @Param cloudUploadAvailable: boolean = false;
+
+  private cloudUploadableSelectedCount(): number {
+    return filterLocalOnlyUploadable(
+      this.selection.selectedIds,
+      (id: string): Song | undefined => this.vm.songById(id),
+      this.vm.cloudBadge).length;
+  }
 
   @Builder
   LibraryBody() {
@@ -182,6 +193,7 @@ export struct LibraryPageView {
                   cloudSourceFilterAvailable: this.vm.cloudSourceFilterAvailable,
                   searching: this.host.isSearching(),
                   playlistDetail: this.host.isPlaylistDetail(),
+                  hasHiddenCloudSongs: this.host.detailHasHiddenCloudSongs(mode),
                   letters: this.host.detailLetters(mode),
                   selectedLetter: this.state.pageActiveLetters[mode],
                   coverSize: this.host.detailCardSize(),
@@ -267,8 +279,13 @@ export struct LibraryPageView {
           selectedCount: this.selection.selectedIds.length,
           managePlaylists: this.host.managePlaylists(),
           removeFromPlaylist: this.host.isPlaylistDetail(),
+          cloudUploadAvailable: this.cloudUploadAvailable,
+          cloudUploadableCount: this.cloudUploadableSelectedCount(),
           onFavorite: () => {
             this.host.onLike();
+          },
+          onUploadCloud: () => {
+            this.host.onUploadCloudSelected();
           },
           onAddToPlaylist: () => {
             this.host.onAddSelectedToPlaylist();

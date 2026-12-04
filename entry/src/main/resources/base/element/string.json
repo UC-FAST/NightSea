@@ -188,6 +188,10 @@
                        "name":  "album",
                        "value":  "专辑"
                    },
+                   {
+                       "name":  "album_artist_title",
+                       "value":  "专辑与歌手"
+                   },
                     {
                         "name":  "date_added",
                         "value":  "添加时间"
@@ -576,10 +580,10 @@
                        "name":  "restore_playback",
                        "value":  "恢复播放"
                    },
-                   {
-                       "name":  "clear_cache",
-                       "value":  "清除缓存"
-                   },
+                    {
+                        "name":  "clear_cache",
+                        "value":  "清除歌词/封面缓存"
+                    },
                     {
                         "name":  "restore_all",
                         "value":  "全部恢复"
@@ -729,14 +733,14 @@
                        "name":  "all_blocked",
                        "value":  "已在屏蔽名单中"
                    },
-                   {
-                       "name":  "clear_cache_message",
-                       "value":  "将删除 %s 缓存（全部歌词与在线封面），本地文件内嵌封面不受影响。确定继续？"
-                   },
-                   {
-                       "name":  "cleared_cache",
-                       "value":  "已清除 %s"
-                   },
+                    {
+                        "name":  "clear_cache_message",
+                        "value":  "将删除已缓存的全部歌词和封面图片（%s），包括从音频中提取的封面副本；下次播放或下拉刷新会重新生成。歌曲、音频、云音频和云端数据不会被删除；云音频可在「云同步 → 云端音频」单独管理。确定继续？"
+                    },
+                    {
+                        "name":  "cleared_cache",
+                        "value":  "已清除 %s（歌词/封面缓存）"
+                    },
                    {
                        "name":  "delete_song_title",
                        "value":  "删除歌曲"
@@ -1411,12 +1415,48 @@
                        "name":  "open_player_a11y",
                        "value":  "打开播放页"
                    },
-                   {
-                       "name":  "playback_progress_a11y",
-                       "value":  "播放进度 %s，共 %s"
-                   },
-                   {
-                       "name":  "collapse",
+                    {
+                        "name":  "playback_progress_a11y",
+                        "value":  "播放进度 %s，共 %s"
+                    },
+                    {
+                        "name":  "action_a11y",
+                        "value":  "操作"
+                    },
+                    {
+                        "name":  "open_lyrics_a11y",
+                        "value":  "打开歌词"
+                    },
+                    {
+                        "name":  "open_song_meta_a11y",
+                        "value":  "查看专辑和歌手"
+                    },
+                    {
+                        "name":  "refresh_cover_a11y",
+                        "value":  "刷新封面"
+                    },
+                    {
+                        "name":  "cover_refreshing_a11y",
+                        "value":  "正在刷新封面"
+                    },
+                    {
+                        "name":  "seek_to_lyric_a11y",
+                        "value":  "跳转到这句歌词"
+                    },
+                    {
+                        "name":  "copy_song_title_a11y",
+                        "value":  "复制歌名"
+                    },
+                    {
+                        "name":  "lyrics_loading_a11y",
+                        "value":  "正在加载歌词"
+                    },
+                    {
+                        "name":  "play_mode_state_a11y",
+                        "value":  "播放模式：%s"
+                    },
+                    {
+                        "name":  "collapse",
                        "value":  "收起"
                    },
                     {
@@ -1505,12 +1545,16 @@
                         "name":  "cloud_sync_force_empty",
                         "value":  "本机没有可同步的数据"
                     },
-                   {
-                       "name":  "cloud_sync_syncing",
-                       "value":  "同步中…"
-                   },
-                   {
-                       "name":  "cloud_sync_progress",
+                    {
+                        "name":  "cloud_sync_syncing",
+                        "value":  "同步中…"
+                    },
+                    {
+                        "name":  "pull_refresh_syncing",
+                        "value":  "同步中"
+                    },
+                    {
+                        "name":  "cloud_sync_progress",
                        "value":  "正在同步：%s（%s）"
                    },
                    {
@@ -1634,6 +1678,18 @@
                     {
                         "name":  "cloud_audio_not_uploaded",
                         "value":  "未上传 · %s"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_song",
+                        "value":  "上传云端"
+                    },
+                    {
+                        "name":  "cloud_audio_upload_short",
+                        "value":  "上传"
+                    },
+                    {
+                        "name":  "cloud_audio_song_uploaded",
+                        "value":  "已上传云端"
                     },
                     {
                         "name":  "cloud_audio_upload_selected",

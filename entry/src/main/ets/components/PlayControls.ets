@@ -1,6 +1,6 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
-import { playModeIcon } from '../model/PlayMode';
+import { playModeIcon, playModeKey } from '../model/PlayMode';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { TapButton } from './TapButton';
 import { PlayCircle } from './PlayCircle';
@@ -41,6 +41,8 @@ export struct PlayControls {
         iconSize: this.compact ? COMPACT_MODE_ICON_SIZE : MODE_ICON_SIZE,
         color: Theme.TEXT_2,
         accessibilityLabel: I18n.t('cycle_play_mode'),
+        accessibilityHint: I18n.t('play_mode_state_a11y',
+          I18n.t(playModeKey(this.vm.playMode))),
         onTap: () => {
           this.vm.cyclePlayMode();
         }

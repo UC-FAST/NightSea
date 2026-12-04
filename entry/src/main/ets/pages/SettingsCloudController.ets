@@ -185,7 +185,18 @@ export class SettingsCloudController {
           noteFailure('SettingsCloud', 'prepareLocalPlaylistsForSync', error);
         }
       }
-      await cloudSyncService.applyCloudSyncEnabled(this.host.getContext(), enabled);
+      const applied: boolean =
+        await cloudSyncService.applyCloudSyncEnabled(this.host.getContext(), enabled);
+      if (enabled && !applied) {
+        // 启动准备失败（init/建表/注册）时回退开关，避免显示开启但实际没有云表。
+        cloudSyncService.markCloudSyncEnabled(this.host.getContext(), false, 'enable-failed');
+        this.clearSyncFailure();
+        this.vm.cloudLibrary.onCloudSyncDisabled();
+        this.vm.handleCloudSyncDisabled();
+        this.vm.cloudLibrary.refreshSourceFilterAvailable();
+        this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
+        return;
+      }
       if (enabled && cloudSyncService.getSnapshot().code === CLOUD_SYNC_CODE_DISABLED) {
         await this.disableAfterCloudRejected();
         return;

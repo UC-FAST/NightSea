@@ -45,9 +45,11 @@ export struct SettingGlyph {
         .fontSize(24)
         .fontColor([Theme.TEXT_2])
         .margin({ right: ACTION_GAP })
+        .accessibilityLevel('no')
     } else {
       Icon({ name: this.name, iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
         .margin({ right: ACTION_GAP })
+        .accessibilityLevel('no')
     }
   }
 }
@@ -80,12 +82,14 @@ export struct CloudSyncSection {
         .borderRadius(ACCOUNT_AVATAR_SIZE / 2)
         .objectFit(ImageFit.Cover)
         .alt($r('app.media.foreground'))
+        .accessibilityLevel('no')
     } else {
       Stack() {
         Icon({ name: 'person', iconSize: ACCOUNT_AVATAR_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
       }
       .width(ACCOUNT_AVATAR_SIZE)
       .height(ACCOUNT_AVATAR_SIZE)
+      .accessibilityLevel('no')
     }
   }
 
@@ -112,6 +116,14 @@ export struct CloudSyncSection {
         .width('100%')
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .accessibilityText(this.accountBusy
+          ? `${this.accountTitle.length > 0 ? this.accountTitle : I18n.t('account_login')}` +
+            `${I18n.t('clause_separator')}${I18n.t('syncing')}`
+          : (this.accountTitle.length > 0 ? this.accountTitle : I18n.t('account_login')))
+        .accessibilityDescription(this.loggedIn ? I18n.t('account_logout') : I18n.t('account_login'))
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .accessibilityGroup(true)
         .onClick(() => {
           this.onAccountTap();
         })
@@ -129,6 +141,7 @@ export struct CloudSyncSection {
           if (this.appState.cloudSyncStateLoaded) {
             Toggle({ type: ToggleType.Switch, isOn: this.appState.cloudSyncEnabled })
               .selectedColor(Theme.ACCENT)
+              .accessibilityText($r('app.string.cloud_sync_enable'))
               .enabled(!this.syncToggleBusy)
               .onTouch((event: TouchEvent) => {
                 if (event.type === TouchType.Down) {
@@ -152,6 +165,7 @@ export struct CloudSyncSection {
               .width(20)
               .height(20)
               .color(Theme.ACCENT)
+              .accessibilityText(I18n.t('syncing'))
           }
         }
         .width('100%')
@@ -228,6 +242,7 @@ export struct CloudSyncSection {
 
           Toggle({ type: ToggleType.Switch, isOn: this.vm.audioWifiOnlyEnabled })
             .selectedColor(Theme.ACCENT)
+            .accessibilityText($r('app.string.cloud_audio_wifi_only'))
             .enabled(this.appState.cloudSyncEnabled)
             .onChange((isOn: boolean) => {
               this.vm.cloudAudio.setAudioWifiOnlyEnabled(isOn);
@@ -250,6 +265,7 @@ export struct CloudSyncSection {
 
           Toggle({ type: ToggleType.Switch, isOn: this.vm.autoUploadImportedEnabled })
             .selectedColor(Theme.ACCENT)
+            .accessibilityText($r('app.string.cloud_audio_auto_upload_imported'))
             .enabled(this.appState.cloudSyncEnabled)
             .onChange((isOn: boolean) => {
               this.vm.cloudAudio.setAutoUploadImportedEnabled(isOn);
@@ -286,6 +302,13 @@ export struct CloudSyncSection {
         .width('100%')
         .height(Theme.ROW_TWO_LINE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .accessibilityText(`${I18n.t('cloud_audio_title')}` +
+          `${I18n.t('clause_separator')}` +
+          `${I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
+            formatBytes(this.vm.cloudAudioBytes))}`)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .accessibilityGroup(true)
         .onClick(() => {
           this.onOpenCloudAudio();
         })
@@ -324,6 +347,7 @@ export struct PlaybackSection {
 
           Toggle({ type: ToggleType.Switch, isOn: this.vm.volumeBalance })
             .selectedColor(Theme.ACCENT)
+            .accessibilityText($r('app.string.volume_balance'))
             .onChange((isOn: boolean) => {
               this.vm.setVolumeBalance(isOn);
             })
@@ -344,6 +368,7 @@ export struct PlaybackSection {
 
             Toggle({ type: ToggleType.Switch, isOn: this.vm.desktopLyricEnabled })
               .selectedColor(Theme.ACCENT)
+              .accessibilityText($r('app.string.desktop_lyrics'))
               .onChange((isOn: boolean) => {
                 this.vm.setDesktopLyricEnabled(isOn);
               })
@@ -370,6 +395,14 @@ export struct PlaybackSection {
         .width('100%')
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .accessibilityText(`${I18n.t('blocked_songs')}` +
+          `${I18n.t('clause_separator')}` +
+          `${this.blockedCount() > 0
+            ? I18n.plural('song_count_short', this.blockedCount())
+            : I18n.t('none_blocked')}`)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .accessibilityGroup(true)
         .onClick(() => {
           this.onOpenBlocked();
         })
@@ -405,6 +438,10 @@ export struct NotificationSection {
         .width('100%')
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .accessibilityText(I18n.t('notification_management'))
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .accessibilityGroup(true)
         .onClick(() => {
           this.onOpen();
         })
@@ -434,6 +471,7 @@ export struct GripSection {
 
           Toggle({ type: ToggleType.Switch, isOn: gripState.enabled })
             .selectedColor(Theme.ACCENT)
+            .accessibilityText($r('app.string.grip_smart_title'))
             .onChange((isOn: boolean) => {
               gripState.setEnabled(isOn);
             })
@@ -499,6 +537,11 @@ export struct StorageSection {
         .width('100%')
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .accessibilityText(`${I18n.t('music_folder')}` +
+          `${I18n.t('clause_separator')}${this.folderSummary()}`)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .accessibilityGroup(true)
         .onClick(() => {
           this.onOpenFolders();
         })
@@ -518,6 +561,11 @@ export struct StorageSection {
         .width('100%')
         .height(Theme.ROW_SINGLE)
         .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .accessibilityText(`${I18n.t('clear_cache')}` +
+          `${I18n.t('clause_separator')}${formatBytes(this.cacheSize)}`)
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .accessibilityGroup(true)
         .onClick(() => {
           this.onClearCache();
         })

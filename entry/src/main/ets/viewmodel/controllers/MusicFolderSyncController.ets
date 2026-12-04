@@ -67,7 +67,7 @@ export interface FolderSyncHost {
   uploadSongCoversAfterCoverFetch: (songs: Song[]) => Promise<void>;
   autoUploadImportedSongs: (songs: Song[]) => void;
   bumpLyricsSourceVersion: () => void;
-  removeSongs: (ids: string[]) => Promise<void>;
+  removeSongsForFolderSync: (ids: string[]) => Promise<void>;
   publishImportedSong: (song: Song) => void;
   getFolderSyncUri: () => string;
   setFolderSyncUri: (uri: string) => void;
@@ -264,7 +264,7 @@ export class MusicFolderSyncController {
         }
       }
       if (removalIds.length > 0) {
-        await this.host.removeSongs(removalIds);
+        await this.host.removeSongsForFolderSync(removalIds);
         total.removed += removalIds.length;
       }
     } finally {

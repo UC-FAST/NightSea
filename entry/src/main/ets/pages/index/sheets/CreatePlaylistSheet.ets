@@ -1,4 +1,5 @@
 import { Theme } from '../../../common/Theme';
+import { I18n } from '../../../common/I18n';
 import { INPUT_FOCUS_DELAY_MS } from '../../../common/Timing';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
@@ -38,6 +39,7 @@ export struct CreatePlaylistSheet {
         .caretColor(Theme.ACCENT)
         .id('createPlaylistInput')
         .defaultFocus(true)
+        .accessibilityText(I18n.t('playlist_name'))
         .enterKeyType(EnterKeyType.Done)
         .onChange((value: string) => {
           this.picker.createName = value;
@@ -55,6 +57,9 @@ export struct CreatePlaylistSheet {
           .textAlign(TextAlign.Center)
           .borderRadius(Theme.R_FULL)
           .backgroundColor(Theme.WHITE_05)
+          .accessibilityText($r('app.string.cancel'))
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityLevel('yes')
           .onClick(() => {
             this.onCancel();
           })
@@ -67,6 +72,9 @@ export struct CreatePlaylistSheet {
           .textAlign(TextAlign.Center)
           .borderRadius(Theme.R_FULL)
           .backgroundColor(Theme.ACCENT)
+          .accessibilityText(this.renaming ? $r('app.string.save') : $r('app.string.create'))
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityLevel('yes')
           .onClick(() => {
             this.onConfirm();
           })

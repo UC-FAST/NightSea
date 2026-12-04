@@ -1,7 +1,18 @@
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../../model/Song';
 import { I18n } from '../../common/I18n';
-import { TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/Timing';
+import { noteFailure } from '../../common/SafeTask';
+import {
+  TOAST_DEFAULT_MS,
+  TOAST_ERROR_MS,
+  TOAST_NORMAL_MS,
+  TOAST_SHORT_MS
+} from '../../common/Timing';
 import { SheetKind } from '../../common/library/LibraryTypes';
+import {
+  CloudAudioActionResult,
+  cloudAudioUploadResultKey
+} from '../../model/CloudAudioActionResult';
 
 export interface SongActionHost {
   getSong: () => Song | undefined;
@@ -24,6 +35,7 @@ export interface SongActionHost {
   addToQueueEnd: (songId: string) => boolean;
   shareSong: (song: Song) => void;
   saveSongAs: (song: Song) => void;
+  uploadSongsToCloud: (songIds: string[]) => Promise<CloudAudioActionResult>;
   pickLocalLyrics: (songId: string) => void;
   searchLyricsFromSource: (songId: string, source: string) => Promise<boolean>;
   setLyricsOffset: (songId: string, offsetMs: number) => boolean;
@@ -66,6 +78,8 @@ export class SongActionController {
     },
     saveSongAs: (song: Song): void => {
     },
+    uploadSongsToCloud: (songIds: string[]): Promise<CloudAudioActionResult> =>
+      Promise.resolve(CloudAudioActionResult.FAILED),
     pickLocalLyrics: (songId: string): void => {
     },
     searchLyricsFromSource: (songId: string, source: string): Promise<boolean> => Promise.resolve(false),
@@ -177,6 +191,24 @@ export class SongActionController {
     }
     this.host.setActiveSheet(SheetKind.NONE);
     this.host.saveSongAs(song);
+  }
+
+  async uploadCloud(): Promise<void> {
+    const song: Song | undefined = this.host.getSong();
+    if (song === undefined) {
+      return;
+    }
+    this.host.setActiveSheet(SheetKind.NONE);
+    try {
+      const result: CloudAudioActionResult = await this.host.uploadSongsToCloud([song.id]);
+      const messageKey: string = cloudAudioUploadResultKey(result);
+      this.host.toast(I18n.t(messageKey),
+        result === CloudAudioActionResult.SUCCESS ? TOAST_DEFAULT_MS : TOAST_ERROR_MS);
+    } catch (error) {
+      const err = error as BusinessError;
+      noteFailure('SongAction', 'uploadCloud', err);
+      this.host.toast(I18n.t('cloud_audio_upload_failed'), TOAST_ERROR_MS);
+    }
   }
 
   info(): void {

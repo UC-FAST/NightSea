@@ -15,6 +15,8 @@ export struct PlaylistRow {
   @Param selected: boolean = false;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Param revealAnimation: boolean = true;
+  /** 非空时暴露读屏自定义动作（如进入多选管理）。 */
+  @Param longPressActionLabel: string = '';
 
   @Event onTap: () => void = () => {
   };
@@ -32,6 +34,7 @@ export struct PlaylistRow {
       selected: this.selected,
       cloudState: this.cloudState,
       revealAnimation: this.revealAnimation,
+      longPressActionLabel: this.longPressActionLabel,
       trailingInset: Theme.PAGE_PADDING,
       onTap: () => {
         this.onTap();

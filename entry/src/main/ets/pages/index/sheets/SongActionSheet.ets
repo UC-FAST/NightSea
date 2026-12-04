@@ -27,6 +27,10 @@ export struct SongActionSheet {
   @Param lyricsMenuStandalone: boolean = false;
   @Param lyricsSubmenu: LyricsSubmenu = LyricsSubmenu.NONE;
   @Param cloudOnly: boolean = false;
+  /** 已登录且云同步开启时才显示上传入口。 */
+  @Param cloudUploadAvailable: boolean = false;
+  /** 当前歌曲是否属于仅本地可上传；仅本地歌曲才显示上传入口。 */
+  @Param cloudUploadLocalOnly: boolean = false;
   /** 来自歌单二级页且歌曲属于当前歌单时，主操作显示「移除」。 */
   @Param removeFromPlaylist: boolean = false;
   @Param lyricsSourceLoading: string = '';
@@ -41,6 +45,7 @@ export struct SongActionSheet {
   @Event onRemoveFromPlaylist: () => void = () => {};
   @Event onShare: () => void = () => {};
   @Event onSaveAs: () => void = () => {};
+  @Event onUploadCloud: () => void = () => {};
   @Event onOpenInfo: () => void = () => {};
   @Event onBlock: () => void = () => {};
   @Event onDelete: () => void = () => {};
@@ -249,6 +254,29 @@ export struct SongActionSheet {
   }
 
   @Builder
+  CloudUploadRow() {
+    Row({ space: 12 }) {
+      Icon({
+        name: 'cloud-arrow-up',
+        iconSize: Theme.ACTION_ICON,
+        color: Theme.TEXT_2,
+        strokeWidth: 1.5
+      })
+      Text($r('app.string.cloud_audio_upload_song'))
+        .fontSize(Theme.F_LIST_TITLE)
+        .fontColor(Theme.TEXT_1)
+      Blank()
+    }
+    .width('100%')
+    .height(Theme.ACTION_ROW)
+    .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
+    .borderRadius(Theme.R_THUMB)
+    .onClick(() => {
+      this.onUploadCloud();
+    })
+  }
+
+  @Builder
   LyricsSourceItem(iconName: string, label: ResourceStr, source: string, danger: boolean) {
     Row({ space: 12 }) {
       Icon({
@@ -449,6 +477,7 @@ export struct SongActionSheet {
           title: this.title,
           subtitle: this.artist,
           titleMarquee: true,
+          titleLongPressA11y: I18n.t('copy_song_title_a11y'),
           onTitleLongPress: () => {
             this.copyTitle();
           },
@@ -462,6 +491,9 @@ export struct SongActionSheet {
           this.ActionRow('save', $r('app.string.save_as'), false, false, () => {
             this.onSaveAs();
           })
+        }
+        if (this.cloudUploadAvailable && this.cloudUploadLocalOnly) {
+          this.CloudUploadRow()
         }
         this.ActionRow('info', $r('app.string.song_info'), false, true, () => {
           this.onOpenInfo();

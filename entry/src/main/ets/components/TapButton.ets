@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { Immersive } from '../common/Immersive';
 
@@ -29,6 +30,10 @@ export struct TapButton {
   @Param blurBackdrop: boolean = true;
   /** 无障碍朗读文本，例如「打开设置」。 */
   @Param accessibilityLabel: string = '';
+  /** 无障碍补充说明，例如当前播放模式。 */
+  @Param accessibilityHint: string = '';
+  /** 无障碍状态描述，例如「不可用」。 */
+  @Param accessibilityStateText: string = '';
   @Event onTap: () => void = () => {
   };
 
@@ -70,7 +75,11 @@ export struct TapButton {
       .systemMaterial(this.useSystemMaterial() ? Immersive.chrome() : undefined)
       // 自绘玻璃时补一层背板模糊；不透明底色关闭，避免圆角外出现模糊光晕
       .backdropBlur(this.useSystemMaterial() || !this.blurBackdrop ? 0 : GLASS_BACKDROP_BLUR)
-      .accessibilityText(this.accessibilityLabel.length > 0 ? this.accessibilityLabel : this.iconName)
+      .accessibilityText(this.accessibilityLabel.length > 0
+        ? this.accessibilityLabel
+        : I18n.t('action_a11y'))
+      .accessibilityDescription(this.accessibilityHint)
+      .accessibilityStateDescription(this.accessibilityStateText)
       .responseRegion({
         x: -(this.hitSize - this.diameter()) / 2,
         y: -(this.hitSize - this.diameter()) / 2,

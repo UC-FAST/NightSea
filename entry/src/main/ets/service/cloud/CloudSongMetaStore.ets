@@ -3,6 +3,7 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { SongMetaRow } from '../../model/SongMetaRow';
+import { SONG_DELETED_MARKER } from './CloudSongTombstone';
 import { CloudQueryStore } from './CloudQueryStore';
 import { CloudSyncRows } from './CloudSyncRows';
 import { TABLE_SONG_META } from './CloudTableDefinitions';
@@ -71,6 +72,7 @@ export class CloudSongMetaStore {
     }
     const existing: Map<string, string> = new Map<string, string>();
     const existingCounts: Map<string, number> = new Map<string, number>();
+    const tombstoneKeys: Set<string> = new Set<string>();
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
       resultSet = store.querySqlSync(
@@ -92,6 +94,10 @@ export class CloudSongMetaStore {
           continue;
         }
         existingCounts.set(key, resultSet.getLong(countIndex));
+        const contentHash: string = resultSet.getString(hashIndex);
+        if (contentHash === SONG_DELETED_MARKER) {
+          tombstoneKeys.add(key);
+        }
         existing.set(key, CloudSyncRows.songMetaSignature(
           resultSet.getString(titleIndex),
           resultSet.getString(artistIndex),
@@ -99,7 +105,7 @@ export class CloudSongMetaStore {
           resultSet.getLong(durationIndex),
           resultSet.getLong(sizeIndex),
           resultSet.getLong(countIndex),
-          resultSet.getString(hashIndex),
+          contentHash,
           resultSet.getString(folderIndex),
           resultSet.getLong(updatedIndex)));
       }
@@ -133,10 +139,24 @@ export class CloudSongMetaStore {
     const toDelete: string[] = [];
     if (fullUpload) {
       desired.forEach((row: SongMetaRow, key: string) => {
-        toUpdate.push(row);
+        // 墓碑优先：自动元数据推送不能复活已删除歌曲，手动上传走 forceUploadSongMeta。
+        if (tombstoneKeys.has(key)) {
+          return;
+        }
+        const old: string | undefined = existing.get(key);
+        if (old === undefined) {
+          toInsert.push(row);
+        } else if (old !== CloudSyncRows.songMetaSignatureOf(row)) {
+          // 即使是全量推送，也只写有变化的行，避免每次重写全部歌曲元数据。
+          toUpdate.push(row);
+        }
       });
     } else {
       desired.forEach((row: SongMetaRow, key: string) => {
+        // 播放统计/扫描等自动推送不覆盖墓碑；手动上传会先删除墓碑再插入新行。
+        if (tombstoneKeys.has(key)) {
+          return;
+        }
         const old: string | undefined = existing.get(key);
         if (old === undefined) {
           toInsert.push(row);
@@ -146,7 +166,7 @@ export class CloudSongMetaStore {
       });
       const owned: Set<string> = this.loadOwnedKeys(context);
       existing.forEach((signature: string, key: string) => {
-        if (!desired.has(key) && owned.has(key)) {
+        if (!desired.has(key) && owned.has(key) && !tombstoneKeys.has(key)) {
           toDelete.push(key);
         }
       });

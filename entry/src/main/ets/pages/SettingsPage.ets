@@ -326,7 +326,6 @@ export struct SettingsPage {
       SettingsBlockSheet({
         vm: this.vm,
         showBack: true,
-        safeBottom: this.safeBottom,
         languageVersion: this.languageVersion,
         onClose: () => {
           this.controller.back();
@@ -345,6 +344,7 @@ export struct SettingsPage {
     } else if (this.panelLayer === SettingsPanel.CLOUD_AUDIO) {
       SettingsCloudAudioSheet({
         vm: this.vm,
+        appState: this.appState,
         contentWidth: this.cloudAudioContentWidth(),
         safeBottom: this.safeBottom,
         languageVersion: this.languageVersion,

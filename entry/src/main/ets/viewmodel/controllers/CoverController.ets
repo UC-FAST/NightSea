@@ -11,6 +11,7 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { AudioService } from '../../service/AudioService';
 import { CacheService } from '../../service/CacheService';
 import { CoverResult, CoverService } from '../../service/CoverService';
+import { cloudFileSyncService } from '../../service/CloudFileSyncService';
 import { SongSourceService } from '../../service/SongSourceService';
 
 const COVER_RATE_LIMIT_PAUSE_MS: number = 5000;
@@ -22,6 +23,7 @@ const SAVE_SONGS_DEBOUNCE_MS: number = 800;
 const COVER_INTEGRITY_VERSION: number = 1;
 const COVER_INTEGRITY_KEY: string = 'coverIntegrityVersion';
 const COVER_INTEGRITY_YIELD_INTERVAL: number = 25;
+const CLOUD_COVER_SYNC_WAIT_MS: number = 10000;
 
 /** 本地封面控制器需要宿主提供的观察状态与云端封面口。 */
 export interface CoverHost {
@@ -258,6 +260,16 @@ export class CoverController {
     return undefined;
   }
 
+  private async restoreCloudCoverWithSync(context: common.UIAbilityContext, song: Song,
+    coverRow: CoverFileRow): Promise<string> {
+    const restored: string = await this.cache.restoreCloudCoverFile(context, song.id, coverRow);
+    if (restored.length > 0) {
+      return restored;
+    }
+    await cloudFileSyncService.startAndWait(CLOUD_COVER_SYNC_WAIT_MS);
+    return await this.cache.restoreCloudCoverFile(context, song.id, coverRow);
+  }
+
   private applyCoverPath(song: Song, path: string): void {
     if (path.length > 0) {
       this.cache.clearCoverMissed(song.id);
@@ -333,7 +345,7 @@ export class CoverController {
       const coverRow: CoverFileRow | undefined = this.host.getCloudCoverForSong(song);
       // 云来源歌曲优先使用云端封面，避免下载音频后又被内嵌封面替换。
       if (context !== undefined && song.cloudPath.length > 0 && coverRow !== undefined) {
-        const restored: string = await this.cache.restoreCloudCoverFile(context, song.id, coverRow);
+        const restored: string = await this.restoreCloudCoverWithSync(context, song, coverRow);
         if (!this.host.isInitialized() || generation !== this.coverGeneration) {
           return false;
         }
@@ -360,7 +372,7 @@ export class CoverController {
       }
       // 本地歌曲无内嵌时，优先用云端同步封面，最后才联网检索。
       if (context !== undefined && coverRow !== undefined && song.cloudPath.length === 0) {
-        const restored: string = await this.cache.restoreCloudCoverFile(context, song.id, coverRow);
+        const restored: string = await this.restoreCloudCoverWithSync(context, song, coverRow);
         if (!this.host.isInitialized() || generation !== this.coverGeneration) {
           return false;
         }

@@ -44,5 +44,7 @@ export struct SelectOverlay {
     .height(OVERLAY_SIZE)
     .position({ x: this.overlayX(), y: OVERLAY_MARGIN })
     .hitTestBehavior(HitTestMode.None)
+    // 勾选状态由卡片/行统一朗读，遮罩及其子节点不参与焦点。
+    .accessibilityLevel('no-hide-descendants')
   }
 }

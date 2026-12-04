@@ -19,12 +19,31 @@ export class SheetSession {
   /** 打开歌曲操作面板时来自歌单二级页的歌单 ID；空串表示无歌单上下文。 */
   @Trace actionPlaylistId: string = '';
   @Trace infoSong: Song = new Song();
+  /** 播放页“专辑与歌手”菜单：冻结打开时的歌曲与分组统计。 */
+  @Trace metaSong: Song | undefined = undefined;
+  @Trace metaAlbumKey: string = '';
+  @Trace metaArtistKey: string = '';
+  @Trace metaAlbumCount: number = 0;
+  @Trace metaArtistCount: number = 0;
+  @Trace metaGroupMode: number = -1;
+  @Trace metaGroupKey: string = '';
 
   open(kind: SheetKind, parent: SheetKind = SheetKind.NONE): void {
     this.parent = parent;
     this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.actionPlaylistId = '';
     this.active = kind;
+  }
+
+  /** 清理播放页专辑/歌手菜单的瞬态数据。 */
+  resetMeta(): void {
+    this.metaSong = undefined;
+    this.metaAlbumKey = '';
+    this.metaArtistKey = '';
+    this.metaAlbumCount = 0;
+    this.metaArtistCount = 0;
+    this.metaGroupMode = -1;
+    this.metaGroupKey = '';
   }
 
   /** 关闭并清理二级菜单等瞬态字段。 */
@@ -36,6 +55,7 @@ export class SheetSession {
     this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.lyricsSourceLoading = '';
     this.actionPlaylistId = '';
+    this.resetMeta();
   }
 
   /** 返回上一级：没有父级时直接关闭。 */

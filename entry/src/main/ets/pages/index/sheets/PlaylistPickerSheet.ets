@@ -50,6 +50,10 @@ export struct PlaylistPickerSheet {
           }
           .width('100%')
           .height(SHEET_ACTION_ROW_HEIGHT)
+          .accessibilityText(I18n.t('new_playlist'))
+          .accessibilityRole(AccessibilityRoleType.BUTTON)
+          .accessibilityLevel('yes')
+          .accessibilityGroup(true)
           .onClick(() => {
             this.onNewPlaylist();
           })
@@ -71,6 +75,13 @@ export struct PlaylistPickerSheet {
             }
             .width('100%')
             .height(SHEET_ACTION_ROW_HEIGHT)
+            .accessibilityText(`${I18n.displayPlaylistName(playlist)}` +
+              `${I18n.t('clause_separator')}` +
+              `${I18n.plural('song_count_short', playlist.songIds.length)}`)
+            .accessibilityDescription(I18n.t('add_to_playlist'))
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityLevel('yes')
+            .accessibilityGroup(true)
             .onClick(() => {
               this.onPick(playlist.id);
             })

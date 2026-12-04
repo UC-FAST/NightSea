@@ -106,6 +106,12 @@ export struct LibraryTabs {
                 color: Theme.CONTROL_BORDER,
                 radius: Theme.R_FULL
               })
+              .accessibilityText(I18n.t(VIEW_TABS[mode]))
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
+              .accessibilityStateDescription(this.viewMode === mode
+                ? I18n.t('selected_a11y')
+                : I18n.t('not_selected_a11y'))
+              .accessibilityLevel('yes')
               .onClick(() => {
                 if (!this.suppressClick && !this.reordering) {
                   this.onSelect(mode);
