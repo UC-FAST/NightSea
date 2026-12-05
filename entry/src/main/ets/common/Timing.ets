@@ -25,6 +25,8 @@ export const CLOUD_CHANGE_DEBOUNCE_MS: number = 600;
 export const CLOUD_SUPPRESS_TRAILING_COOLDOWN_MS: number = 10000;
 /** App 回到前台时，距上次成功同步/上次尝试超过该时长才静默补拉。 */
 export const FOREGROUND_CLOUD_SYNC_MIN_MS: number = 15000;
+/** 云同步结束后等待系统自动同步/并发拉取落库，再做一次媒体修订号复查。 */
+export const CLOUD_MEDIA_SETTLE_MS: number = 1500;
 /** 通知栏进度更新的最小间隔。 */
 export const NOTIFICATION_PROGRESS_INTERVAL_MS: number = 200;
 

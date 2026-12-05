@@ -1042,7 +1042,7 @@
                     },
                     {
                         "name":  "continue_song_missing",
-                        "value":  "目标设备未找到《%s》"
+                        "value":  "未找到《%s》"
                     },
                     {
                         "name":  "share_song",

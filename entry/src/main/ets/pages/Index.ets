@@ -2096,6 +2096,15 @@ struct Index {
     this.vm.lyrics.ensureLyricsForCurrent();
   }
 
+  /** 播放页下滑关闭：复用返回手势的收起动画；Hero/翻页动画进行中忽略。 */
+  private collapsePlayerFromSwipe(): void {
+    if (this.pageIndex !== 1 || this.morphActive || this.clickMorphTarget >= 0 ||
+      this.openProgress >= 0 || this.returnProgress >= 0) {
+      return;
+    }
+    this.pageNav.toPage(0);
+  }
+
   private openLyrics(): void {
     if (this.sideBySide()) {
       return;
@@ -2532,6 +2541,9 @@ struct Index {
           },
           onShowQueue: () => {
             this.requestShowSheet(SheetKind.QUEUE);
+          },
+          onCollapsePlayer: () => {
+            this.collapsePlayerFromSwipe();
           }
         })
       }

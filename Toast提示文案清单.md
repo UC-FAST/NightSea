@@ -36,7 +36,7 @@
 | `queue_song_already_present` | 已在播放队列中 | 将已在队列中的歌曲再次加入 | 1.5s (SHORT) | `SongActionController.ets › addToQueue()` |
 | `cleared_queue` | 已清空播放列表 | 播放队列面板点击“清空播放列表” | 1.5s (SHORT) | `SheetHostView.ets › QueueSheet.onClear` |
 | `missing_song_count` | 已移除 %d 首文件缺失的歌曲 | 启动/刷新时清理文件缺失的歌曲 | 2.5s (LONG) | `PlayerViewModel.ets › notifyMissingSongs()` |
-| `continue_song_missing` | 目标设备未找到《%s》 | 应用接续时目标设备无法匹配歌曲 | 2.5s (LONG) | `PlayerViewModel.ets › applyContinuation()` / `flushContinueToast()` |
+| `continue_song_missing` | 未找到《%s》 | 应用接续时目标设备无法匹配歌曲 | 2.5s (LONG) | `PlayerViewModel.ets › applyContinuation()` / `flushContinueToast()` |
 
 ## 3. 曲库浏览、定位与来源筛选（4）
 
@@ -195,7 +195,7 @@
 | `applied_changes` | 模板为 `已%s`；`%s` 由 `applied_added` / `applied_removed` 用 `list_separator`（中文为“、”）拼接 | 已添加 2 首、移出 1 首 |
 | `sync_summary` | 模板为 `音乐库已同步：%s`；`%s` 由 `sync_added`、`sync_removed`、`sync_updated`、`sync_skipped`、`sync_blocked`、`sync_failed_count`、`sync_lyrics`、`sync_kept_folders`、`sync_failed_folders` 用 `clause_separator`（中文为“，”）拼接 | 音乐库已同步：新增 2 首，移除 1 首，更新 3 首 |
 | `scan_failed` | `%s` 为扫描错误信息；为空时回退 `folder_unreadable`（“无法读取文件夹”） | 扫描失败：无法读取文件夹 |
-| `continue_song_missing` | `%s` 为歌曲标题；缺失标题走 `unknown_song` | 目标设备未找到《夜曲》 |
+| `continue_song_missing` | `%s` 为歌曲标题；缺失标题走 `unknown_song` | 未找到《夜曲》 |
 | `cleared_cache` | `%s` 为格式化后的缓存大小 | 已清除 12.3 MB |
 | `folder_removed` | `%s` 为文件夹名称 | 已移除「Music」 |
 | `renamed_playlist` | `%s` 为歌单名称 | 已重命名为「通勤」 |

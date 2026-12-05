@@ -35,6 +35,9 @@ export struct PlayerStageView {
   };
   @Event onShowQueue: () => void = () => {
   };
+  /** 播放页下滑关闭：由 Index 收起整个播放舞台。 */
+  @Event onCollapsePlayer: () => void = () => {
+  };
 
   build() {
     if (this.sideBySide) {
@@ -63,6 +66,9 @@ export struct PlayerStageView {
               },
               onCoverFrame: (frame: CoverFrame) => {
                 this.onCoverFrame(frame);
+              },
+              onSwipeDown: () => {
+                this.onCollapsePlayer();
               }
             })
               .width('100%')
@@ -128,6 +134,9 @@ export struct PlayerStageView {
           },
           onCoverFrame: (frame: CoverFrame) => {
             this.onCoverFrame(frame);
+          },
+          onSwipeDown: () => {
+            this.onCollapsePlayer();
           }
         })
 

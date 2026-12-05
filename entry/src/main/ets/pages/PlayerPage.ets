@@ -35,6 +35,10 @@ const INFO_MARGIN_TOP_COMPACT: number = 8;
 const INFO_MARGIN_TOP_WIDE: number = 16;
 const INFO_MARGIN_TOP: number = 24;
 const TITLE_ARTIST_GAP: number = 6;
+/** 播放页下滑关闭：手势启动距离、松手关闭位移与速度阈值。 */
+const SWIPE_DOWN_START_DISTANCE_VP: number = 24;
+const SWIPE_DOWN_CLOSE_DISTANCE_VP: number = 64;
+const SWIPE_DOWN_CLOSE_VELOCITY_VP_S: number = 1000;
 
 
 /**
@@ -62,6 +66,9 @@ export struct PlayerPage {
   };
   @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
+  /** 下滑关闭播放页：由 Index 复用返回手势的收起动画。 */
+  @Event onSwipeDown: () => void = () => {
+  };
 
   build() {
     PlayerView({
@@ -77,6 +84,15 @@ export struct PlayerPage {
       onOpenSongMeta: this.onOpenSongMeta,
       onCoverFrame: this.onCoverFrame
     })
+      .gesture(
+        PanGesture({ fingers: 1, direction: PanDirection.Down, distance: SWIPE_DOWN_START_DISTANCE_VP })
+          .onActionEnd((event: GestureEvent) => {
+            if (event.offsetY >= SWIPE_DOWN_CLOSE_DISTANCE_VP ||
+              event.velocityY >= SWIPE_DOWN_CLOSE_VELOCITY_VP_S) {
+              this.onSwipeDown();
+            }
+          })
+      )
   }
 }
 

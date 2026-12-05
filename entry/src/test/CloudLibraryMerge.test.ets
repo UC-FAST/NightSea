@@ -107,65 +107,45 @@ export default function cloudLibraryMergeTest() {
 
   describe('resolvePlaylistBadgeState', () => {
     it('loading_when_not_ready', 0, () => {
-      expect(resolvePlaylistBadgeState(false, false, false, true, false, false))
+      expect(resolvePlaylistBadgeState(false, false, false, true))
         .assertEqual(CloudSyncBadgeState.LOADING);
     });
 
     it('uploading_when_row_pending', 0, () => {
-      expect(resolvePlaylistBadgeState(true, true, false, false, false, false))
+      expect(resolvePlaylistBadgeState(true, true, false, false))
         .assertEqual(CloudSyncBadgeState.UPLOADING);
     });
 
     it('uploading_when_member_pending', 0, () => {
-      expect(resolvePlaylistBadgeState(true, false, true, true, false, false))
-        .assertEqual(CloudSyncBadgeState.UPLOADING);
-    });
-
-    it('uploading_when_song_uploading', 0, () => {
-      expect(resolvePlaylistBadgeState(true, false, false, true, true, false))
+      expect(resolvePlaylistBadgeState(true, false, true, true))
         .assertEqual(CloudSyncBadgeState.UPLOADING);
     });
 
     it('uploaded_when_all_complete', 0, () => {
-      expect(resolvePlaylistBadgeState(true, false, false, true, false, false))
+      expect(resolvePlaylistBadgeState(true, false, false, true))
         .assertEqual(CloudSyncBadgeState.UPLOADED);
     });
 
-    it('not_uploaded_when_song_missing', 0, () => {
-      expect(resolvePlaylistBadgeState(true, false, false, true, false, true))
-        .assertEqual(CloudSyncBadgeState.NOT_UPLOADED);
-    });
-
     it('not_uploaded_when_row_missing', 0, () => {
-      expect(resolvePlaylistBadgeState(true, false, false, false, false, false))
+      expect(resolvePlaylistBadgeState(true, false, false, false))
         .assertEqual(CloudSyncBadgeState.NOT_UPLOADED);
     });
   });
 
   describe('resolveFavoriteBadgeState', () => {
     it('loading_when_not_ready', 0, () => {
-      expect(resolveFavoriteBadgeState(false, false, false, false))
+      expect(resolveFavoriteBadgeState(false, false))
         .assertEqual(CloudSyncBadgeState.LOADING);
     });
 
     it('uploading_when_member_pending', 0, () => {
-      expect(resolveFavoriteBadgeState(true, true, false, false))
-        .assertEqual(CloudSyncBadgeState.UPLOADING);
-    });
-
-    it('uploading_when_song_uploading', 0, () => {
-      expect(resolveFavoriteBadgeState(true, false, true, false))
+      expect(resolveFavoriteBadgeState(true, true))
         .assertEqual(CloudSyncBadgeState.UPLOADING);
     });
 
     it('uploaded_without_cloud_playlist_row', 0, () => {
-      expect(resolveFavoriteBadgeState(true, false, false, false))
+      expect(resolveFavoriteBadgeState(true, false))
         .assertEqual(CloudSyncBadgeState.UPLOADED);
-    });
-
-    it('not_uploaded_when_song_missing', 0, () => {
-      expect(resolveFavoriteBadgeState(true, false, false, true))
-        .assertEqual(CloudSyncBadgeState.NOT_UPLOADED);
     });
   });
 

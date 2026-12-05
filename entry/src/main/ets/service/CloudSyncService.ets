@@ -37,6 +37,7 @@ import { CloudTableRegistry } from './cloud/CloudTableRegistry';
 import { CloudTableSetup } from './cloud/CloudTableSetup';
 import { CloudUploadQueue } from './cloud/CloudUploadQueue';
 import { CloudChangeWatcher } from './cloud/CloudChangeWatcher';
+import { expandCloudChangedTables } from './cloud/CloudChangeTables';
 import { CloudPlaylistDeleteQueue } from './cloud/CloudPlaylistDeleteQueue';
 import {
   buildSyncSnapshot,
@@ -262,14 +263,8 @@ export class CloudSyncService {
     isEnabled: () => this.cloudSyncEnabled,
     getContext: () => this.context,
     autoPull: (context: common.UIAbilityContext, changedTables: string[]): void => {
-      const selected: string[] = [];
-      for (const table of changedTables) {
-        if (table.length > 0 && this.tables.indexOf(table) >= 0 &&
-          selected.indexOf(table) < 0) {
-          selected.push(table);
-        }
-      }
-      const tableLabel: string = selected.length > 0 ? `${selected.length}` : 'all';
+      const selected: string[] = expandCloudChangedTables(changedTables, this.tables);
+      const tableLabel: string = selected.length > 0 ? selected.join(',') : 'all';
       Logger.info('CloudSync', `auto pull from cloud tables=${tableLabel}`);
       this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST,
         selected.length > 0 ? selected : undefined).catch((err: BusinessError) => {
@@ -1582,6 +1577,11 @@ export class CloudSyncService {
 
   async querySongMeta(): Promise<SongMetaRow[]> {
     return CloudQueryStore.querySongMeta(this.store);
+  }
+
+  /** 本地云端媒体表轻量修订号；供同步完成后的曲库兜底重载判断。 */
+  async queryMediaRevision(): Promise<string> {
+    return CloudQueryStore.queryMediaRevision(this.store);
   }
 
   private async waitForSyncIdle(timeoutMs: number): Promise<boolean> {

@@ -14,25 +14,22 @@ export class CloudBadgeUiState {
   @Trace syncing: boolean = false;
 }
 
-/** 歌单 badge 聚合状态：行、成员、歌曲任意一项未完成都不显示已同步。 */
+/** 歌单 badge 聚合状态：歌单行与成员关系全部完成才算已同步；歌曲音频状态不参与歌单角标。 */
 export function resolvePlaylistBadgeState(ready: boolean, rowPending: boolean,
-  memberPending: boolean, rowUploaded: boolean, anySongUploading: boolean,
-  anySongMissing: boolean): number {
+  memberPending: boolean, rowUploaded: boolean): number {
   if (!ready) {
     return CloudSyncBadgeState.LOADING;
   }
-  if (rowPending || memberPending || anySongUploading) {
+  if (rowPending || memberPending) {
     return CloudSyncBadgeState.UPLOADING;
   }
-  if (rowUploaded && !anySongMissing) {
+  if (rowUploaded) {
     return CloudSyncBadgeState.UPLOADED;
   }
   return CloudSyncBadgeState.NOT_UPLOADED;
 }
 
-/** 「我的收藏」没有云端 playlists 行：行状态视为已完成，只聚合成员与歌曲。 */
-export function resolveFavoriteBadgeState(ready: boolean, memberPending: boolean,
-  anySongUploading: boolean, anySongMissing: boolean): number {
-  return resolvePlaylistBadgeState(ready, false, memberPending, true,
-    anySongUploading, anySongMissing);
+/** 「我的收藏」没有云端 playlists 行：行状态视为已完成，只聚合成员关系。 */
+export function resolveFavoriteBadgeState(ready: boolean, memberPending: boolean): number {
+  return resolvePlaylistBadgeState(ready, false, memberPending, true);
 }

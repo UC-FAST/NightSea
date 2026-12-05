@@ -9,7 +9,9 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { SongLyricRow } from '../../model/SongLyricRow';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
-import { TABLE_PLAYLISTS } from './CloudTableDefinitions';
+import {
+  TABLE_PLAYLISTS, TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_META
+} from './CloudTableDefinitions';
 
 /** 云同步表读取：统一关闭 ResultSet，返回领域模型。 */
 export class CloudQueryStore {
@@ -194,6 +196,40 @@ export class CloudQueryStore {
       closeResultSet(resultSet, 'CloudSync');
     }
     return result;
+  }
+
+  /**
+   * 本地云端媒体表的轻量修订号：行数 + 最大 updatedAt。
+   * 用于在非媒体表同步完成时发现被系统自动同步/并发拉取静默落库的新歌与新封面。
+   * 查询失败返回空串，由调用方跳过兜底重载。
+   */
+  static async queryMediaRevision(store: relationalStore.RdbStore | undefined): Promise<string> {
+    if (store === undefined) {
+      return '';
+    }
+    const tables: string[] = [TABLE_SONG_META, TABLE_SONG_FILES, TABLE_SONG_COVERS];
+    const parts: string[] = [];
+    for (const table of tables) {
+      let resultSet: relationalStore.ResultSet | undefined = undefined;
+      try {
+        resultSet = await store.querySql(
+          `SELECT COUNT(*) AS c, COALESCE(MAX(updatedAt), 0) AS m FROM ${table}`);
+        if (!resultSet.goToNextRow()) {
+          return '';
+        }
+        const count: number = resultSet.getLong(resultSet.getColumnIndex('c'));
+        const maxUpdatedAt: number = resultSet.getLong(resultSet.getColumnIndex('m'));
+        parts.push(`${count}:${maxUpdatedAt}`);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('CloudSync',
+          `query media revision for ${table} failed: ${err.code} ${err.message}`);
+        return '';
+      } finally {
+        closeResultSet(resultSet, 'CloudSync');
+      }
+    }
+    return parts.join(':');
   }
 
   static async queryPlaylistMemberships(store: relationalStore.RdbStore | undefined): Promise<PlaylistMemberRow[]> {

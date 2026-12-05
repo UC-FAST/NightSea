@@ -6,7 +6,7 @@ import { Logger } from '../../common/Logger';
 import { noteFailure, settleBackground } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
-import { FOREGROUND_CLOUD_SYNC_MIN_MS, PLAYLIST_SYNC_WAIT_MS, TOAST_DEFAULT_MS } from '../../common/Timing';
+import { CLOUD_MEDIA_SETTLE_MS, FOREGROUND_CLOUD_SYNC_MIN_MS, PLAYLIST_SYNC_WAIT_MS, TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import { AccountProfile } from '../../model/AccountProfile';
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
@@ -101,6 +101,10 @@ export class CloudLibraryController {
   private songMetaPushToken: number = 0;
   private songMetaPushTimer: number = -1;
   private cloudSyncReloadTimer: number = -1;
+  /** 同步结束后等待系统自动同步/并发拉取落库，再复查媒体修订号。 */
+  private mediaSettleTimer: number = -1;
+  /** 最近一次 reloadCloudLibrary 看到的本地媒体表修订号。 */
+  private lastCloudMediaRevision: string = '';
   private restoringCloudLibrary: boolean = false;
   private reconcilingDeletedSongs: boolean = false;
   private pullingCloudAudio: boolean = false;
@@ -199,7 +203,7 @@ export class CloudLibraryController {
     return CloudSyncBadgeState.NOT_UPLOADED;
   }
 
-  /** 歌单封面右下角云同步状态：歌单行、成员、歌单内歌曲全部完成才算已上传。 */
+  /** 歌单封面右下角云同步状态：只反映歌单行与成员关系；歌曲上传状态由歌曲行/卡片单独展示。 */
   playlistCloudState(playlist: Playlist, badge: CloudBadgeUiState): number {
     if (!this.host.cloudAccountLoggedIn()) {
       return CloudSyncBadgeState.HIDDEN;
@@ -208,36 +212,13 @@ export class CloudLibraryController {
     if (!badge.playlistMemberStatusReady || (!isFavorite && !badge.playlistStatusReady)) {
       return CloudSyncBadgeState.LOADING;
     }
-    if (playlist.songIds.length > 0 && !badge.songStatusReady) {
-      return CloudSyncBadgeState.LOADING;
-    }
-    let anyUploading: boolean = false;
-    let anyMissing: boolean = false;
-    for (const songId of playlist.songIds) {
-      const song: Song | undefined = this.host.songById(songId);
-      if (song === undefined) {
-        anyMissing = true;
-        continue;
-      }
-      const key: string = SongKey.of(song);
-      if (key.length === 0) {
-        anyMissing = true;
-      } else if (badge.songUploadingKeys.has(key)) {
-        anyUploading = true;
-      } else if (!badge.songFileKeys.has(key)) {
-        anyMissing = true;
-      }
-    }
     if (isFavorite) {
-      return resolveFavoriteBadgeState(true,
-        badge.pendingPlaylistMemberKeys.has(playlist.id), anyUploading, anyMissing);
+      return resolveFavoriteBadgeState(true, badge.pendingPlaylistMemberKeys.has(playlist.id));
     }
     return resolvePlaylistBadgeState(true,
       badge.pendingPlaylistKeys.has(playlist.id),
       badge.pendingPlaylistMemberKeys.has(playlist.id),
-      badge.playlistKeys.has(playlist.id),
-      anyUploading,
-      anyMissing);
+      badge.playlistKeys.has(playlist.id));
   }
 
   /** 歌单成员变更后进入待同步；playlistmembers 表同步成功后清除。 */
@@ -638,6 +619,8 @@ export class CloudLibraryController {
     this.lyrics.resetCloudMergeState();
     this.pendingPlaylistIds.clear();
     this.lastPlaylistRefreshAt = 0;
+    this.clearMediaSettleCheck();
+    this.lastCloudMediaRevision = '';
     this.cache.putBoolean('playlistCloudMigratedV2', false);
     this.host.invalidateAccountCache();
     this.touchBadge();
@@ -647,6 +630,8 @@ export class CloudLibraryController {
   onAccountLoggedOut(): void {
     this.pendingPlaylistIds.clear();
     this.lastPlaylistRefreshAt = 0;
+    this.clearMediaSettleCheck();
+    this.lastCloudMediaRevision = '';
     this.cloudAudio.resetAccountState();
     this.cloudCovers.clear();
     this.lyrics.resetCloudMergeState();
@@ -685,6 +670,8 @@ export class CloudLibraryController {
   onCloudSyncDisabled(): void {
     this.host.invalidateAccountCache();
     this.cloudCovers.clear();
+    this.clearMediaSettleCheck();
+    this.lastCloudMediaRevision = '';
     if (this.cloudSyncReloadTimer >= 0) {
       clearTimeout(this.cloudSyncReloadTimer);
       this.cloudSyncReloadTimer = -1;
@@ -761,13 +748,15 @@ export class CloudLibraryController {
     }, CLOUD_SYNC_RELOAD_DEBOUNCE_MS);
   }
 
-  async reloadCloudLibrary(): Promise<void> {
+  async reloadCloudLibrary(revision?: string): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn() || this.restoringCloudLibrary) {
       return;
     }
     this.restoringCloudLibrary = true;
     try {
+      const currentRevision: string = revision !== undefined ? revision
+        : await cloudSyncService.queryMediaRevision();
       const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
       const liveMetas: SongMetaRow[] = metas.filter((meta: SongMetaRow): boolean =>
         !isDeletedSongMeta(meta));
@@ -781,6 +770,9 @@ export class CloudLibraryController {
       const files: SongFileRow[] = await cloudSyncService.querySongFiles();
       const coverRows: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
       this.refreshCloudFileKeys(files, coverRows, deletedKeys);
+      if (currentRevision.length > 0) {
+        this.lastCloudMediaRevision = currentRevision;
+      }
       Logger.info('CloudSync',
         `reload cloud library metas=${metas.length} files=${files.length} covers=${coverRows.length}`);
       this.cloudCovers.setRows(coverRows);
@@ -1038,6 +1030,7 @@ export class CloudLibraryController {
       clearTimeout(this.cloudSyncReloadTimer);
       this.cloudSyncReloadTimer = -1;
     }
+    this.clearMediaSettleCheck();
   }
 
   /** 同步开始/结束时更新快照中的 syncing。 */
@@ -1150,8 +1143,21 @@ export class CloudLibraryController {
       await settleBackground('CloudLibrary', 'reconcileCloudAudioEntriesFromCloud',
         this.reconcileCloudAudioEntriesFromCloud());
     }
-    if (noTableInfo || metaChanged || filesChanged || coversChanged) {
-      await settleBackground('CloudLibrary', 'reloadCloudLibrary', this.reloadCloudLibrary());
+    const mediaChanged: boolean = metaChanged || filesChanged || coversChanged;
+    let shouldReloadLibrary: boolean = noTableInfo || mediaChanged;
+    let revision: string = '';
+    if (!shouldReloadLibrary) {
+      // 触发本轮同步的表不含媒体表，但系统 autoSync/并发拉取可能已把新歌写入本地云表；
+      // 此时“云端管理”能读到新行，而内存曲库仍停留在旧数据，需要按修订号兜底重载。
+      revision = await cloudSyncService.queryMediaRevision();
+      if (revision.length > 0 && revision !== this.lastCloudMediaRevision) {
+        Logger.info('CloudSync', 'media tables changed without media sync, reload library');
+        shouldReloadLibrary = true;
+      }
+    }
+    if (shouldReloadLibrary) {
+      await settleBackground('CloudLibrary', 'reloadCloudLibrary',
+        this.reloadCloudLibrary(revision.length > 0 ? revision : undefined));
     }
     if (this.pullCoverRefreshPending) {
       this.pullCoverRefreshPending = false;
@@ -1161,6 +1167,45 @@ export class CloudLibraryController {
 
   private async handleCloudSyncChanged(): Promise<void> {
     await this.reloadAfterCloudSync();
+    this.scheduleMediaSettleCheck();
+  }
+
+  /**
+   * 同步结束稍后再复查一次媒体表修订号：新行可能晚于本轮 reload 才由系统自动同步落库。
+   * 复查只比较修订号，不发起新的 cloudSync，不会形成同步循环。
+   */
+  private scheduleMediaSettleCheck(): void {
+    if (this.host.getContext() === undefined || !this.host.cloudAccountLoggedIn()) {
+      return;
+    }
+    if (this.mediaSettleTimer >= 0) {
+      clearTimeout(this.mediaSettleTimer);
+    }
+    this.mediaSettleTimer = setTimeout(() => {
+      this.mediaSettleTimer = -1;
+      this.reloadLibraryIfMediaRevisionChanged().catch((err: BusinessError) => {
+        noteFailure('CloudLibrary', 'media settle reload', err);
+      });
+    }, CLOUD_MEDIA_SETTLE_MS);
+  }
+
+  private async reloadLibraryIfMediaRevisionChanged(): Promise<void> {
+    if (!this.host.cloudAccountLoggedIn() || this.restoringCloudLibrary) {
+      return;
+    }
+    const revision: string = await cloudSyncService.queryMediaRevision();
+    if (revision.length === 0 || revision === this.lastCloudMediaRevision) {
+      return;
+    }
+    Logger.info('CloudSync', 'media revision changed after sync settle, reload library');
+    await this.reloadCloudLibrary(revision);
+  }
+
+  private clearMediaSettleCheck(): void {
+    if (this.mediaSettleTimer >= 0) {
+      clearTimeout(this.mediaSettleTimer);
+      this.mediaSettleTimer = -1;
+    }
   }
 
   private async reconcileDeletedSongsFromCloud(): Promise<void> {
