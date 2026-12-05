@@ -11,6 +11,7 @@ import { PlaylistController } from './PlaylistController';
 export interface PlaylistPickerHost {
   getUIContext: () => UIContext;
   getActiveSheet: () => SheetKind;
+  requestSheetAction: (action: () => void) => void;
   setActiveSheet: (kind: SheetKind) => void;
   getSheetParent: () => SheetKind;
   setSheetParent: (kind: SheetKind) => void;
@@ -60,13 +61,15 @@ export class PlaylistPickerController {
   }
 
   openPlaylistNameSheet(renamingId: string, addSongs: boolean, initialName: string): void {
-    this.renamingPlaylistId = renamingId;
-    this.pendingAddSongs = addSongs;
-    this.createName = initialName;
-    this.createParent = this.host.getActiveSheet() === SheetKind.PLAYLIST_PICKER
-      ? SheetKind.PLAYLIST_PICKER : SheetKind.NONE;
-    this.host.setActiveSheet(SheetKind.CREATE);
-    this.host.setKeyboardAvoidMode(KeyboardAvoidMode.NONE);
+    this.host.requestSheetAction(() => {
+      this.renamingPlaylistId = renamingId;
+      this.pendingAddSongs = addSongs;
+      this.createName = initialName;
+      this.createParent = this.host.getActiveSheet() === SheetKind.PLAYLIST_PICKER
+        ? SheetKind.PLAYLIST_PICKER : SheetKind.NONE;
+      this.host.setActiveSheet(SheetKind.CREATE);
+      this.host.setKeyboardAvoidMode(KeyboardAvoidMode.NONE);
+    });
   }
 
   openCreateSheet(addSongs: boolean): void {
@@ -161,9 +164,11 @@ export class PlaylistPickerController {
     if (songs.length === 0) {
       return;
     }
-    this.pickerSongIds = songs.map((song: Song) => song.id);
-    this.host.setSheetParent(SheetKind.QUEUE);
-    this.host.setActiveSheet(SheetKind.PLAYLIST_PICKER);
+    this.host.requestSheetAction(() => {
+      this.pickerSongIds = songs.map((song: Song): string => song.id);
+      this.host.setSheetParent(SheetKind.QUEUE);
+      this.host.setActiveSheet(SheetKind.PLAYLIST_PICKER);
+    });
   }
 
   isPickerSelected(id: string): boolean {

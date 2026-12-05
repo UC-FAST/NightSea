@@ -180,13 +180,21 @@ export class MusicFolderSyncController {
 
   /** 同步全部文件夹：第一轮只处理新增/更新/移动，第二轮统一删除确认缺失的歌曲。 */
   async syncAllMusicFolders(showToast: boolean): Promise<void> {
+    await this.syncMusicFolders(this.host.getFolderUris().slice(), showToast, true);
+  }
+
+  /**
+   * 同步指定文件夹集合。
+   * deleteMissing=true 时与“同步全部”一致：第一轮延迟删除，第二轮统一清理缺失歌曲；
+   * deleteMissing=false 时只新增/更新/移动，不删除任何记录。
+   */
+  async syncMusicFolders(uris: string[], showToast: boolean, deleteMissing: boolean): Promise<void> {
     if (this.host.isFolderSyncing() || this.host.isImporting()) {
       if (showToast) {
         this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       }
       return;
     }
-    const uris: string[] = this.host.getFolderUris().slice();
     if (uris.length === 0) {
       if (showToast) {
         this.host.showToast(I18n.t('no_music_folders'), TOAST_DEFAULT_MS);
@@ -225,13 +233,14 @@ export class MusicFolderSyncController {
         this.host.setFolderSyncIndex(i + 1);
         this.host.setFolderSyncTotal(uris.length);
         this.resetFolderSyncProgress();
-        const snapshot: FolderSyncSnapshot = new FolderSyncSnapshot();
+        const snapshot: FolderSyncSnapshot | undefined =
+          deleteMissing ? new FolderSyncSnapshot() : undefined;
         const one: FolderSyncResult = await this.syncOneMusicFolder(uris[i], true, snapshot, session);
         if (!this.isFolderSyncSessionActive(session)) {
           return;
         }
         total.merge(one);
-        if (snapshot.deletable) {
+        if (snapshot !== undefined && snapshot.deletable) {
           snapshots.push(snapshot);
         }
         if (!one.ok) {
@@ -244,28 +253,30 @@ export class MusicFolderSyncController {
         }
       }
       // 第二轮：所有文件夹处理完再删除缺失歌曲，避免跨文件夹移动先被旧位置删除。
-      if (!this.isFolderSyncSessionActive(session)) {
-        return;
-      }
-      const removalIds: string[] = [];
-      for (let i = 0; i < snapshots.length; i++) {
-        const snapshot: FolderSyncSnapshot = snapshots[i];
-        const snapshotFolderKey: string = MusicFolderService.dedupKey(snapshot.uri);
-        const songs: Song[] = this.host.getSongs();
-        for (let j = 0; j < songs.length; j++) {
-          const song: Song = songs[j];
-          if (MusicFolderService.dedupKey(song.sourceFolder) !== snapshotFolderKey) {
-            continue;
-          }
-          const songSourceKey: string = MusicFolderService.dedupKey(song.sourcePath);
-          if (!snapshot.scannedKeys.has(songSourceKey)) {
-            removalIds.push(song.id);
+      if (deleteMissing) {
+        if (!this.isFolderSyncSessionActive(session)) {
+          return;
+        }
+        const removalIds: string[] = [];
+        for (let i = 0; i < snapshots.length; i++) {
+          const snapshot: FolderSyncSnapshot = snapshots[i];
+          const snapshotFolderKey: string = MusicFolderService.dedupKey(snapshot.uri);
+          const songs: Song[] = this.host.getSongs();
+          for (let j = 0; j < songs.length; j++) {
+            const song: Song = songs[j];
+            if (MusicFolderService.dedupKey(song.sourceFolder) !== snapshotFolderKey) {
+              continue;
+            }
+            const songSourceKey: string = MusicFolderService.dedupKey(song.sourcePath);
+            if (!snapshot.scannedKeys.has(songSourceKey)) {
+              removalIds.push(song.id);
+            }
           }
         }
-      }
-      if (removalIds.length > 0) {
-        await this.host.removeSongsForFolderSync(removalIds);
-        total.removed += removalIds.length;
+        if (removalIds.length > 0) {
+          await this.host.removeSongsForFolderSync(removalIds);
+          total.removed += removalIds.length;
+        }
       }
     } finally {
       if (session === this.host.getFolderSyncSession()) {
@@ -754,7 +765,8 @@ export class MusicFolderSyncController {
         const currentIndex: number = this.host.getCurrentIndex();
         const currentId: string = currentIndex >= 0 && currentIndex < songsNow.length
           ? songsNow[currentIndex].id : '';
-        const wasEmpty: boolean = songsNow.length === 0;
+        // songsNow 已包含扫描中 publishImportedSong 增量写入的新歌，首次导入判断必须用扫描前快照。
+        const wasEmpty: boolean = songsAtStart.length === 0;
         if (added.length > 0) {
           this.host.setFolderSyncBaseCount(this.host.getFolderSyncBaseCount() + added.length);
           this.host.setFolderSyncAddedCount(0);

@@ -332,6 +332,10 @@
                         "value":  "无法打开通知设置"
                    },
                    {
+                        "name":  "notification_management_hint",
+                        "value":  "关闭后可能会影响数据导入与同步"
+                   },
+                   {
                        "name":  "sync_notification_title",
                        "value":  "同步文件夹"
                    },
@@ -1140,6 +1144,10 @@
                         "name":  "folder_not_selected",
                         "value":  "未选择"
                     },
+                    {
+                        "name":  "music_folder_auto_sync",
+                        "value":  "自动同步"
+                    },
                     
                     {
                         "name":  "syncing",
@@ -1312,7 +1320,7 @@
                       },
                      {
                          "name":  "volume_balance",
-                         "value":  "音量自动增益控制"
+                         "value":  "音量自动增益控制（实验功能）"
                      },
                      {
                          "name":  "volume_balance_off",
@@ -1345,6 +1353,18 @@
                     {
                         "name":  "grip_smart_title",
                         "value":  "智感握姿"
+                    },
+                    {
+                        "name":  "grip_mode_auto",
+                        "value":  "自动"
+                    },
+                    {
+                        "name":  "grip_mode_left",
+                        "value":  "左手"
+                    },
+                    {
+                        "name":  "grip_mode_right",
+                        "value":  "右手"
                     },
                    {
                        "name":  "blocked_songs",
@@ -1696,8 +1716,12 @@
                         "value":  "未上传 · %s"
                     },
                     {
+                        "name":  "cloud_audio_download_song",
+                        "value":  "下载"
+                    },
+                    {
                         "name":  "cloud_audio_upload_song",
-                        "value":  "上传云端"
+                        "value":  "上传"
                     },
                     {
                         "name":  "cloud_audio_upload_short",

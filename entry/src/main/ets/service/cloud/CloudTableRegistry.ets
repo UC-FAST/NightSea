@@ -1,5 +1,6 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { SyncOperationError } from '../../common/SyncOperationError';
 import { Logger } from '../../common/Logger';
 import {
   CREATE_BLOCKED_STATES_SQL,
@@ -21,14 +22,35 @@ export class CloudTableRegistry {
     return tables.indexOf(table) >= 0;
   }
 
+  private static async executeSql(store: relationalStore.RdbStore, sql: string): Promise<void> {
+    try {
+      await store.executeSql(sql);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `execute sql failed: ${err.code} ${err.message}`);
+      throw new SyncOperationError(err.code, err.message);
+    }
+  }
+
+  private static async registerDistributedTables(store: relationalStore.RdbStore,
+    tables: string[], config: relationalStore.DistributedConfig): Promise<void> {
+    try {
+      await store.setDistributedTables(tables, relationalStore.DistributedType.DISTRIBUTED_CLOUD, config);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `register distributed tables failed: ${err.code} ${err.message}`);
+      throw new SyncOperationError(err.code, err.message);
+    }
+  }
+
   static async ensureCoreTables(store: relationalStore.RdbStore): Promise<void> {
     await CloudTableRegistry.ensurePlaylistsSchema(store);
-    await store.executeSql(CREATE_SONG_META_SQL);
-    await store.executeSql(CREATE_SONG_FILES_SQL);
-    await store.executeSql(CREATE_SONG_COVERS_SQL);
-    await store.executeSql(CREATE_SONG_LYRICS_SQL);
-    await store.executeSql(CREATE_PLAYLIST_MEMBERS_SQL);
-    await store.executeSql(CREATE_BLOCKED_STATES_SQL);
+    await CloudTableRegistry.executeSql(store, CREATE_SONG_META_SQL);
+    await CloudTableRegistry.executeSql(store, CREATE_SONG_FILES_SQL);
+    await CloudTableRegistry.executeSql(store, CREATE_SONG_COVERS_SQL);
+    await CloudTableRegistry.executeSql(store, CREATE_SONG_LYRICS_SQL);
+    await CloudTableRegistry.executeSql(store, CREATE_PLAYLIST_MEMBERS_SQL);
+    await CloudTableRegistry.executeSql(store, CREATE_BLOCKED_STATES_SQL);
     Logger.info('CloudSync',
       'playlists/songmeta/songfiles/songcovers/songlyrics/playlistmembers/blockedstates tables ready');
   }
@@ -36,18 +58,18 @@ export class CloudTableRegistry {
   static async registerCore(store: relationalStore.RdbStore,
     config: relationalStore.DistributedConfig): Promise<string[]> {
     const tables: string[] = [TABLE_PLAYLISTS, TABLE_SONG_META];
-    await store.setDistributedTables(tables, relationalStore.DistributedType.DISTRIBUTED_CLOUD, config);
+    await CloudTableRegistry.registerDistributedTables(store, tables, config);
     return tables;
   }
 
   static async registerTables(store: relationalStore.RdbStore, tables: string[],
     config: relationalStore.DistributedConfig): Promise<void> {
-    await store.setDistributedTables(tables, relationalStore.DistributedType.DISTRIBUTED_CLOUD, config);
+    await CloudTableRegistry.registerDistributedTables(store, tables, config);
   }
 
   static async registerTable(store: relationalStore.RdbStore, table: string,
     config: relationalStore.DistributedConfig): Promise<void> {
-    await store.setDistributedTables([table], relationalStore.DistributedType.DISTRIBUTED_CLOUD, config);
+    await CloudTableRegistry.registerDistributedTables(store, [table], config);
   }
 
   private static playlistColumns(store: relationalStore.RdbStore): string[] {
@@ -81,7 +103,7 @@ export class CloudTableRegistry {
   private static async ensurePlaylistsSchema(store: relationalStore.RdbStore): Promise<void> {
     const columns: string[] = CloudTableRegistry.playlistColumns(store);
     if (columns.length === 0) {
-      await store.executeSql(CREATE_PLAYLISTS_SQL);
+      await CloudTableRegistry.executeSql(store, CREATE_PLAYLISTS_SQL);
       return;
     }
     let same: boolean = columns.length === PLAYLIST_COLUMNS.length;
@@ -98,8 +120,8 @@ export class CloudTableRegistry {
     }
     Logger.warn('CloudSync', `playlists schema migrate columns=${columns.join(',')}`);
     if (columns.indexOf('id') < 0) {
-      await store.executeSql('DROP TABLE IF EXISTS playlists');
-      await store.executeSql(CREATE_PLAYLISTS_SQL);
+      await CloudTableRegistry.executeSql(store, 'DROP TABLE IF EXISTS playlists');
+      await CloudTableRegistry.executeSql(store, CREATE_PLAYLISTS_SQL);
       return;
     }
     const nameExpr: string = columns.indexOf('name') >= 0 ? 'name' : "''";

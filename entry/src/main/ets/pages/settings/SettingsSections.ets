@@ -1,4 +1,5 @@
 import { BusinessError } from '@kit.BasicServicesKit';
+import { SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { noteFailure } from '../../common/SafeTask';
@@ -9,6 +10,7 @@ import { GlassCard } from '../../components/GlassCard';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { AppUiState } from '../../viewmodel/AppUiState';
 import { SettingsCloudController } from '../SettingsCloudController';
+import { gripIndexFromMode, gripModeFromIndex } from '../../common/GripMode';
 import { gripState } from '../../viewmodel/GripState';
 
 const SECTION_GAP: number = 24;
@@ -327,23 +329,19 @@ export struct PlaybackSection {
   @Require @Param vm: PlayerViewModel;
   @Event onOpenBlocked: () => void = () => {
   };
+  private readonly loudnessItems: SegmentButtonV2Items = new SegmentButtonV2Items([
+    { text: $r('app.string.volume_balance_off') },
+    { text: $r('app.string.volume_balance_weak') },
+    { text: $r('app.string.volume_balance_standard') },
+    { text: $r('app.string.volume_balance_strong') }
+  ]);
 
   private blockedCount(): number {
     return this.vm.blocklist.blockedSongs().length;
   }
 
-  private loudnessModeValue(): ResourceStr {
-    const mode: number = loudnessModeIndex(this.vm.volumeBalance, this.vm.volumeBalanceTarget);
-    if (mode === 0) {
-      return $r('app.string.volume_balance_off');
-    }
-    if (mode === 1) {
-      return $r('app.string.volume_balance_weak');
-    }
-    if (mode === 3) {
-      return $r('app.string.volume_balance_strong');
-    }
-    return $r('app.string.volume_balance_standard');
+  private loudnessIndex(): number {
+    return loudnessModeIndex(this.vm.volumeBalance, this.vm.volumeBalanceTarget);
   }
 
   build() {
@@ -402,54 +400,40 @@ export struct PlaybackSection {
           this.onOpenBlocked();
         })
 
-        Row() {
-          SettingGlyph({ name: 'average_pace' })
-          Text($r('app.string.volume_balance'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Column() {
+          Row() {
+            SettingGlyph({ name: 'average_pace' })
+            Text($r('app.string.volume_balance'))
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontColor(Theme.TEXT_1)
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .width('100%')
+          .height(Theme.ROW_SINGLE)
+          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
 
-          Text(this.loudnessModeValue())
-            .fontSize(Theme.F_SECONDARY)
-            .fontColor(Theme.TEXT_2)
-            .margin({ right: ICON_GAP })
-
-          Icon({ name: 'chevron-down', iconSize: 18, color: Theme.TEXT_3 })
+          Row() {
+            TabSegmentButtonV2({
+              items: this.loudnessItems,
+              selectedIndex: this.loudnessIndex(),
+              enableStateAnimation: true,
+              $selectedIndex: (index: number) => {
+                this.vm.setVolumeBalanceMode(index);
+              }
+            })
+              .width('100%')
+              .accessibilityText($r('app.string.volume_balance'))
+          }
+          .width('100%')
+          .padding({
+            left: Theme.PAGE_PADDING,
+            right: Theme.PAGE_PADDING,
+            bottom: Theme.PAGE_PADDING
+          })
         }
         .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .accessibilityGroup(true)
-        .bindMenu([
-          {
-            value: $r('app.string.volume_balance_off'),
-            action: () => {
-              this.vm.setVolumeBalanceMode(0);
-            }
-          },
-          {
-            value: $r('app.string.volume_balance_weak'),
-            action: () => {
-              this.vm.setVolumeBalanceMode(1);
-            }
-          },
-          {
-            value: $r('app.string.volume_balance_standard'),
-            action: () => {
-              this.vm.setVolumeBalanceMode(2);
-            }
-          },
-          {
-            value: $r('app.string.volume_balance_strong'),
-            action: () => {
-              this.vm.setVolumeBalanceMode(3);
-            }
-          }
-        ], { placement: Placement.BottomRight })
       }
     }
     .width('100%')
@@ -490,39 +474,79 @@ export struct NotificationSection {
           this.onOpen();
         })
       }
+
+      Text($r('app.string.notification_management_hint'))
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.TEXT_2)
+        .width('100%')
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .margin({ top: 8 })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
   }
 }
 
-/** 交互设置：智感握姿。 */
+/** 交互设置：智感握姿（自动 / 固定左手 / 固定右手）。 */
 @ComponentV2
 export struct GripSection {
+  private readonly itemsWithAuto: SegmentButtonV2Items = new SegmentButtonV2Items([
+    { text: $r('app.string.grip_mode_auto') },
+    { text: $r('app.string.grip_mode_left') },
+    { text: $r('app.string.grip_mode_right') }
+  ]);
+  private readonly itemsManual: SegmentButtonV2Items = new SegmentButtonV2Items([
+    { text: $r('app.string.grip_mode_left') },
+    { text: $r('app.string.grip_mode_right') }
+  ]);
+
+  private currentItems(): SegmentButtonV2Items {
+    return gripState.supported ? this.itemsWithAuto : this.itemsManual;
+  }
+
+  private selectedIndex(): number {
+    return gripIndexFromMode(gripState.mode, gripState.supported);
+  }
+
   build() {
     Column() {
       SettingsSectionTitle({ title: $r('app.string.interaction_section') })
 
       GlassCard() {
-        Row() {
-          SettingGlyph({ symbol: $r('sys.symbol.phone_and_hand') })
-          Text($r('app.string.grip_smart_title'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Column() {
+          Row() {
+            SettingGlyph({ symbol: $r('sys.symbol.phone_and_hand') })
+            Text($r('app.string.grip_smart_title'))
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontColor(Theme.TEXT_1)
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .width('100%')
+          .height(Theme.ROW_SINGLE)
+          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
 
-          Toggle({ type: ToggleType.Switch, isOn: gripState.enabled })
-            .selectedColor(Theme.ACCENT)
-            .accessibilityText($r('app.string.grip_smart_title'))
-            .onChange((isOn: boolean) => {
-              gripState.setEnabled(isOn);
+          Row() {
+            TabSegmentButtonV2({
+              items: this.currentItems(),
+              selectedIndex: this.selectedIndex(),
+              enableStateAnimation: true,
+              $selectedIndex: (index: number) => {
+                gripState.setMode(gripModeFromIndex(index, gripState.supported));
+              }
             })
+              .width('100%')
+              .accessibilityText($r('app.string.grip_smart_title'))
+          }
+          .width('100%')
+          .padding({
+            left: Theme.PAGE_PADDING,
+            right: Theme.PAGE_PADDING,
+            bottom: Theme.PAGE_PADDING
+          })
         }
         .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
       }
     }
     .width('100%')

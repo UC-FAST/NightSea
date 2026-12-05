@@ -1,11 +1,27 @@
 import { Song } from '../../../model/Song';
 import { LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 
+/** 底部弹层生命周期：打开、已打开、关闭动画中。 */
+export enum SheetPhase {
+  CLOSED = 0,
+  OPEN = 1,
+  DISMISSING = 2
+}
+
+/** 关闭动画结束后的结果；reopenAction 是关闭动画期间排队的新打开动作。 */
+export class SheetDismissResult {
+  closedKind: SheetKind = SheetKind.NONE;
+  reopenAction: (() => void) | undefined = undefined;
+}
+
 /**
  * 底部弹层的统一会话状态。
  *
  * 取代 Index 里分散的 6 个 @Local 与 Song 引用；@ObservedV2 深度观测让
  * 弹层内部与宿主共享同一份真值，不再靠 @Param 逐个扁平化传递。
+ *
+ * 所有打开/关闭必须走本类方法：关闭动画期间的打开请求先排队，
+ * onDisappear 完成清理后再执行，避免旧回调关闭新面板。
  */
 @ObservedV2
 export class SheetSession {
@@ -28,11 +44,107 @@ export class SheetSession {
   @Trace metaGroupMode: number = -1;
   @Trace metaGroupKey: string = '';
 
-  open(kind: SheetKind, parent: SheetKind = SheetKind.NONE): void {
+  private phase: SheetPhase = SheetPhase.CLOSED;
+  private dismissingKind: SheetKind = SheetKind.NONE;
+  private pendingOpenAction: (() => void) | undefined = undefined;
+
+  isOpen(): boolean {
+    return this.active !== SheetKind.NONE;
+  }
+
+  isDismissing(): boolean {
+    return this.phase === SheetPhase.DISMISSING;
+  }
+
+  /** 立即切换/打开面板；关闭动画期间调用会被忽略，顶层入口应使用 requestOpen。 */
+  show(kind: SheetKind, parent: SheetKind = SheetKind.NONE): void {
+    if (this.phase === SheetPhase.DISMISSING) {
+      return;
+    }
     this.parent = parent;
+    this.active = kind;
+    this.phase = SheetPhase.OPEN;
+  }
+
+  /** 兼容旧调用：打开并清理歌词/歌单二级状态。 */
+  open(kind: SheetKind, parent: SheetKind = SheetKind.NONE): void {
     this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.actionPlaylistId = '';
-    this.active = kind;
+    this.show(kind, parent);
+  }
+
+  /** 关闭请求；立即进入 DISMISSING，后续打开请求会排队。 */
+  close(): void {
+    if (this.phase === SheetPhase.CLOSED && this.active === SheetKind.NONE) {
+      return;
+    }
+    if (this.phase !== SheetPhase.DISMISSING) {
+      this.dismissingKind = this.active;
+    }
+    this.phase = SheetPhase.DISMISSING;
+    this.active = SheetKind.NONE;
+  }
+
+  /** 手势/下拉开始关闭；active 在 onDisappear 前保持旧值。 */
+  beginDismiss(): void {
+    if (this.phase === SheetPhase.DISMISSING) {
+      return;
+    }
+    if (this.phase === SheetPhase.CLOSED && this.active === SheetKind.NONE) {
+      return;
+    }
+    this.dismissingKind = this.active;
+    this.phase = SheetPhase.DISMISSING;
+  }
+
+  /** 当前关闭完成后执行新的打开动作；用于“先关旧面板再打开新面板”。 */
+  closeThenOpen(action: () => void): void {
+    if (this.phase === SheetPhase.CLOSED && this.active === SheetKind.NONE) {
+      action();
+      return;
+    }
+    this.pendingOpenAction = action;
+    this.close();
+  }
+
+  /**
+   * 顶层打开请求：正常时立即执行；关闭动画期间排队，等待 onDisappear 后执行。
+   * action 必须自行设置上下文并调用 show()。
+   */
+  requestOpen(action: () => void): void {
+    if (this.phase === SheetPhase.DISMISSING) {
+      this.pendingOpenAction = action;
+      return;
+    }
+    action();
+  }
+
+  /** onDisappear 调用：结束关闭并取出需要延迟执行的新打开动作。 */
+  finishDismiss(): SheetDismissResult {
+    const result: SheetDismissResult = new SheetDismissResult();
+    if (this.phase === SheetPhase.DISMISSING) {
+      result.closedKind = this.dismissingKind;
+      result.reopenAction = this.pendingOpenAction;
+    }
+    this.pendingOpenAction = undefined;
+    this.dismissingKind = SheetKind.NONE;
+    this.active = SheetKind.NONE;
+    this.phase = SheetPhase.CLOSED;
+    return result;
+  }
+
+  /** onDisappear 清理：清空旧面板的瞬态字段，不触碰已排队的新打开动作。 */
+  clearAfterDismiss(): void {
+    this.active = SheetKind.NONE;
+    this.phase = SheetPhase.CLOSED;
+    this.parent = SheetKind.NONE;
+    this.lyricsMenu = false;
+    this.lyricsMenuStandalone = false;
+    this.lyricsSubmenu = LyricsSubmenu.NONE;
+    this.lyricsSourceLoading = '';
+    this.actionPlaylistId = '';
+    this.dismissingKind = SheetKind.NONE;
+    this.resetMeta();
   }
 
   /** 清理播放页专辑/歌手菜单的瞬态数据。 */
@@ -46,27 +158,18 @@ export class SheetSession {
     this.metaGroupKey = '';
   }
 
-  /** 关闭并清理二级菜单等瞬态字段。 */
-  close(): void {
-    this.active = SheetKind.NONE;
-    this.parent = SheetKind.NONE;
-    this.lyricsMenu = false;
-    this.lyricsMenuStandalone = false;
-    this.lyricsSubmenu = LyricsSubmenu.NONE;
-    this.lyricsSourceLoading = '';
-    this.actionPlaylistId = '';
-    this.resetMeta();
-  }
-
-  /** 返回上一级：没有父级时直接关闭。 */
+  /** 返回上一级：没有父级时关闭。 */
   back(): void {
     const target: SheetKind = this.parent;
-    this.parent = SheetKind.NONE;
+    if (target === SheetKind.NONE) {
+      this.close();
+      return;
+    }
     this.lyricsMenu = false;
     this.lyricsMenuStandalone = false;
     this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.lyricsSourceLoading = '';
     this.actionPlaylistId = '';
-    this.active = target;
+    this.show(target, SheetKind.NONE);
   }
 }

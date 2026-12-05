@@ -204,7 +204,7 @@ export struct SheetHostView {
       removeFromPlaylist: this.session.actionPlaylistId.length > 0,
       desktopLyricSupported: this.vm.desktopLyricSupported,
       onClose: () => {
-        this.session.active = SheetKind.NONE;
+        this.session.close();
       },
       onBackLyrics: () => {
         this.session.lyricsMenu = false;
@@ -229,6 +229,9 @@ export struct SheetHostView {
       },
       onUploadCloud: () => {
         this.songActions.uploadCloud();
+      },
+      onDownloadCloud: () => {
+        this.songActions.downloadCloud();
       },
       onOpenInfo: () => {
         this.songActions.info();
@@ -287,13 +290,12 @@ export struct SheetHostView {
         ? this.vm.currentLoudnessSource : this.session.infoSong.loudnessSource,
       showBack: this.session.parent === SheetKind.SONG_ACTIONS,
       onBack: () => {
-        this.session.parent = SheetKind.NONE;
         this.session.lyricsMenu = false;
-        this.session.active = SheetKind.SONG_ACTIONS;
+        this.session.show(SheetKind.SONG_ACTIONS, SheetKind.NONE);
       },
       onRefreshCover: () => this.vm.covers.refreshCover(this.session.infoSong.id),
       onClose: () => {
-        this.session.active = SheetKind.NONE;
+        this.session.close();
       }
     })
   }
@@ -304,14 +306,14 @@ export struct SheetHostView {
         sortMode: this.sortMode,
         ascending: this.sortAscending,
         onClose: () => {
-          this.session.active = SheetKind.NONE;
+          this.session.close();
         },
         onToggleDirection: () => {
           this.onToggleSortDirection();
         },
         onSelect: (mode: SongSortMode, ascending: boolean) => {
           this.onSortSelect(mode, ascending);
-          this.session.active = SheetKind.NONE;
+          this.session.close();
         }
       })
     } else if (this.session.active === SheetKind.PLAYLIST_SORT) {
@@ -319,7 +321,7 @@ export struct SheetHostView {
         sortMode: this.playlistSortMode,
         ascending: this.playlistSortAscending,
         onClose: () => {
-          this.session.active = SheetKind.NONE;
+          this.session.close();
         },
         onToggleDirection: () => {
           this.onPlaylistSortToggle();
@@ -335,7 +337,7 @@ export struct SheetHostView {
         listHeight: this.queueListHeight(),
         languageVersion: this.languageVersion,
         onClose: () => {
-          this.session.active = SheetKind.NONE;
+          this.session.close();
         },
         onClear: () => {
           this.vm.clearPlayQueueByUser();
@@ -355,7 +357,7 @@ export struct SheetHostView {
       PlaybackSpeedSheet({
         currentSpeed: this.vm.playbackSpeed,
         onClose: () => {
-          this.session.active = SheetKind.NONE;
+          this.session.close();
         },
         onSelect: (speed: number) => {
           this.vm.setPlaybackSpeed(speed);
@@ -365,14 +367,14 @@ export struct SheetHostView {
       ImportSheet({
         folderSupported: this.vm.musicFolders.canPickMusicFolder(),
         onClose: () => {
-          this.session.active = SheetKind.NONE;
+          this.session.close();
         },
         onImportFiles: () => {
           if (this.vm.isImporting || this.vm.folderSyncing) {
             this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
             return;
           }
-          this.session.active = SheetKind.NONE;
+          this.session.close();
           this.vm.importer.importSongs();
         },
         onImportFolder: () => {
@@ -384,7 +386,7 @@ export struct SheetHostView {
             this.onToast(I18n.t('folder_unsupported'), TOAST_DEFAULT_MS);
             return;
           }
-          this.session.active = SheetKind.NONE;
+          this.session.close();
           this.vm.musicFolders.addMusicFolder();
         },
         onSyncFolder: () => {
@@ -414,14 +416,14 @@ export struct SheetHostView {
         languageVersion: this.languageVersion,
         onBack: () => {
           const parent: SheetKind = this.session.parent;
-          this.session.parent = SheetKind.NONE;
           this.picker.pickerSongIds = [];
           this.session.lyricsMenu = false;
-          this.session.active = parent === SheetKind.QUEUE ? SheetKind.QUEUE : SheetKind.SONG_ACTIONS;
+          this.session.show(parent === SheetKind.QUEUE ? SheetKind.QUEUE : SheetKind.SONG_ACTIONS,
+            SheetKind.NONE);
         },
         onClose: () => {
           this.picker.pickerSongIds = [];
-          this.session.active = SheetKind.NONE;
+          this.session.close();
         },
         onNewPlaylist: () => {
           this.picker.openCreateSheet(true);

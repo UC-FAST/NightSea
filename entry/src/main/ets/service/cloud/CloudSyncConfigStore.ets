@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { SyncOperationError } from '../../common/SyncOperationError';
 import { fileIo } from '@kit.CoreFileKit';
 import { Logger } from '../../common/Logger';
 
@@ -437,8 +438,15 @@ export class CloudSyncConfigStore {
       return cached;
     }
     const options: preferences.Options = { name: SYNC_PREFS_NAME };
-    this.prefs = preferences.getPreferencesSync(context, options);
-    return this.prefs;
+    try {
+      const prefs: preferences.Preferences = preferences.getPreferencesSync(context, options);
+      this.prefs = prefs;
+      return prefs;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `ensure prefs failed: ${err.code} ${err.message}`);
+      throw new SyncOperationError(err.code, err.message);
+    }
   }
 
   private putBoolean(context: common.UIAbilityContext, key: string, enabled: boolean): boolean {

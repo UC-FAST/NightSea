@@ -92,15 +92,8 @@ export class IndexSheetPresenter {
 
   closeAllSheets(): void {
     const sheet: SheetSession = this.host.getSheet();
-    sheet.active = SheetKind.NONE;
+    sheet.clearAfterDismiss();
     this.host.setPickerRenamingId('');
-    sheet.lyricsMenu = false;
-    sheet.lyricsMenuStandalone = false;
-    sheet.lyricsSubmenu = LyricsSubmenu.NONE;
-    sheet.lyricsSourceLoading = '';
-    sheet.actionPlaylistId = '';
-    sheet.parent = SheetKind.NONE;
-    sheet.resetMeta();
     this.host.setPickerCreateParent(SheetKind.NONE);
     this.host.setPickerPendingAddSongs(false);
     this.host.setPickerCreateName('');
@@ -133,6 +126,7 @@ export class IndexSheetPresenter {
           return;
         }
         if (sheet.lyricsMenuStandalone) {
+          sheet.beginDismiss();
           action.dismiss();
           return;
         }
@@ -142,12 +136,12 @@ export class IndexSheetPresenter {
       }
       if (sheet.parent === SheetKind.SONG_ACTIONS &&
         (sheet.active === SheetKind.SONG_INFO || sheet.active === SheetKind.PLAYLIST_PICKER)) {
-        sheet.parent = SheetKind.NONE;
         sheet.lyricsMenu = false;
-        sheet.active = SheetKind.SONG_ACTIONS;
+        sheet.show(SheetKind.SONG_ACTIONS, SheetKind.NONE);
         return;
       }
     }
+    sheet.beginDismiss();
     action.dismiss();
   }
 }

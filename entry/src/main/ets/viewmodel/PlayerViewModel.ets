@@ -47,7 +47,8 @@ import { ShareService } from '../service/ShareService';
 import { SongSaveService, SongSaveStatus } from '../service/SongSaveService';
 import { SongInfoService } from '../service/SongInfoService';
 import { SongSourceService } from '../service/SongSourceService';
-import { TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS } from '../common/Timing';
+import { MusicFolderService } from '../service/MusicFolderService';
+import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS, AUTO_FOLDER_SYNC_START_DELAY_MS, TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS } from '../common/Timing';
 import { I18n } from '../common/I18n';
 import { AccountService } from '../service/AccountService';
 import { cloudSyncService } from '../service/CloudSyncService';
@@ -82,6 +83,7 @@ const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
 const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
 const PLAYBACK_SPEED_KEY: string = 'playbackSpeed';
 const VOLUME_BALANCE_TARGET_KEY: string = 'volumeBalanceTarget';
+const AUTO_SYNC_FOLDER_KEYS_KEY: string = 'autoSyncFolderKeys';
 /** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）�?*/
 /** 文件选择器用户取消时返回的错误码，不提示失败�?*/
 
@@ -295,6 +297,8 @@ export class PlayerViewModel {
   /** 参与同步的音乐文件夹 URI 列表，持久化�?Preferences�?*/
   @Trace folderUris: string[] = [];
   @Trace folderSyncing: boolean = false;
+  /** 回前台/冷启动自动触发的文件夹同步；仅此时导入图标不显示 loading。 */
+  @Trace folderAutoSyncing: boolean = false;
   /** 当前正在同步的文件夹与整体进度，用于设置页展示�?*/
   @Trace folderSyncUri: string = '';
   @Trace folderSyncIndex: number = 0;
@@ -305,6 +309,13 @@ export class PlayerViewModel {
   /** 当前文件夹同步前的歌曲数，以及本次已新增数量�?*/
   @Trace folderSyncBaseCount: number = 0;
   @Trace folderSyncAddedCount: number = 0;
+  /** 已开启自动同步的文件夹身份键（MusicFolderService.dedupKey）；默认关闭，回前台/冷启动时自动同步。 */
+  @Trace autoSyncFolderKeys: string[] = [];
+  /** 冷启动时 onForeground 早于 init 完成：先记下，init 收尾补触发。 */
+  private pendingForegroundAutoSync: boolean = false;
+  private autoSyncTimer: number = -1;
+  /** 上次实际启动自动同步的时间，用于 15 秒节流。 */
+  private lastAutoFolderSyncAttemptAt: number = 0;
 
   // ---- 设置 ----
   // 歌词字号不提供设置项，全应用统一使用大字号（�?LyricsPage.lineSize�?
@@ -869,6 +880,7 @@ export class PlayerViewModel {
       this.playbackSpeed = isPlaybackSpeedSupported(savedPlaybackSpeed)
         ? savedPlaybackSpeed : DEFAULT_PLAYBACK_SPEED;
       this.musicFolders.initialize();
+      this.autoSyncFolderKeys = this.loadAutoSyncFolderKeys();
       const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
         !song.cloudOnly && !this.cache.isOwnedAudioPath(song.filePath));
       if (directSongs.length > 0) {
@@ -926,6 +938,10 @@ export class PlayerViewModel {
       this.continuation.flushPending();
       this.flushCardCommands();
       this.importer.drainExternalImports();
+      if (this.pendingForegroundAutoSync) {
+        this.pendingForegroundAutoSync = false;
+        this.scheduleAutoFolderSync();
+      }
       // 首屏渲染后再异步校验缺失文件，避免逐首同步 IO 阻塞启动�?
       if (songsOk) {
         this.schedulePruneMissingSongs();
@@ -933,6 +949,7 @@ export class PlayerViewModel {
     }
     catch (err) {
       this.initialized = false;
+      this.pendingForegroundAutoSync = false;
       Logger.error('ViewModel',
         `init failed: ${(err as BusinessError).message} cloudStateLoaded=${cloudSyncService.isStateLoaded()}`);
     }
@@ -2120,6 +2137,62 @@ export class PlayerViewModel {
     this.notifyDesktopLyricUi();
   }
 
+  isFolderAutoSyncEnabled(uri: string): boolean {
+    return this.autoSyncFolderKeys.indexOf(MusicFolderService.dedupKey(uri)) >= 0;
+  }
+
+  /** 逐文件夹自动同步开关：当前仅持久化设置，自动同步逻辑后续接入。 */
+  setFolderAutoSyncEnabled(uri: string, enabled: boolean): void {
+    const key: string = MusicFolderService.dedupKey(uri);
+    const index: number = this.autoSyncFolderKeys.indexOf(key);
+    if (enabled === (index >= 0)) {
+      return;
+    }
+    const next: string[] = this.autoSyncFolderKeys.slice();
+    if (enabled) {
+      next.push(key);
+    } else {
+      next.splice(index, 1);
+    }
+    this.autoSyncFolderKeys = next;
+    this.cache.putString(AUTO_SYNC_FOLDER_KEYS_KEY, JSON.stringify(next));
+  }
+
+  /** 文件夹确认已从列表移除后清理其自动同步状态；仍在列表时不动。 */
+  pruneFolderAutoSyncKey(uri: string): void {
+    const key: string = MusicFolderService.dedupKey(uri);
+    for (let i = 0; i < this.folderUris.length; i++) {
+      if (MusicFolderService.dedupKey(this.folderUris[i]) === key) {
+        return;
+      }
+    }
+    this.setFolderAutoSyncEnabled(uri, false);
+  }
+
+  private loadAutoSyncFolderKeys(): string[] {
+    const raw: string = this.cache.getString(AUTO_SYNC_FOLDER_KEYS_KEY, '');
+    if (raw.length === 0) {
+      return [];
+    }
+    try {
+      const parsed: string[] = JSON.parse(raw) as string[];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      const list: string[] = [];
+      for (let i = 0; i < parsed.length; i++) {
+        const key: string = parsed[i];
+        if (key.length > 0 && list.indexOf(key) < 0) {
+          list.push(key);
+        }
+      }
+      return list;
+    } catch (err) {
+      Logger.warn('ViewModel', `read autoSyncFolderKeys failed: ${(err as BusinessError).message}`);
+      return [];
+    }
+  }
+
   /** 歌词菜单注册开关镜像回调；菜单关闭时传 undefined 注销。 */
   setDesktopLyricUiListener(listener: (() => void) | undefined): void {
     this.desktopLyricUiListener = listener;
@@ -2202,7 +2275,55 @@ export class PlayerViewModel {
     this.cache.putNumber('lastPosition', 0);
   }
 
+  private scheduleAutoFolderSync(): void {
+    if (this.autoSyncTimer >= 0) {
+      return;
+    }
+    this.autoSyncTimer = setTimeout(() => {
+      this.autoSyncTimer = -1;
+      this.runAutoFolderSync();
+    }, AUTO_FOLDER_SYNC_START_DELAY_MS);
+  }
+
+  private cancelScheduledAutoFolderSync(): void {
+    if (this.autoSyncTimer >= 0) {
+      clearTimeout(this.autoSyncTimer);
+      this.autoSyncTimer = -1;
+    }
+  }
+
+  private runAutoFolderSync(): void {
+    if (!this.initialized || this.folderSyncing || this.isImporting) {
+      return;
+    }
+    const now: number = Date.now();
+    if (now - this.lastAutoFolderSyncAttemptAt < AUTO_FOLDER_SYNC_MIN_INTERVAL_MS) {
+      return;
+    }
+    const uris: string[] = [];
+    for (let i = 0; i < this.folderUris.length; i++) {
+      if (this.isFolderAutoSyncEnabled(this.folderUris[i])) {
+        uris.push(this.folderUris[i]);
+      }
+    }
+    if (uris.length === 0) {
+      return;
+    }
+    this.lastAutoFolderSyncAttemptAt = now;
+    this.folderAutoSyncing = true;
+    Logger.info('ViewModel', `auto sync folders=${uris.length}`);
+    void this.folderSync.syncMusicFolders(uris, false, true)
+      .catch((err: BusinessError) => {
+        noteFailure('ViewModel', 'auto sync folders', err);
+      })
+      .finally(() => {
+        this.folderAutoSyncing = false;
+      });
+  }
+
   onBackground(): void {
+    this.pendingForegroundAutoSync = false;
+    this.cancelScheduledAutoFolderSync();
     this.audio.setAppForeground(false);
     gripState.stop();
     if (!this.initialized) {
@@ -2217,12 +2338,14 @@ export class PlayerViewModel {
     this.audio.setAppForeground(true);
     this.notifyDesktopLyricUi();
     if (!this.initialized) {
+      this.pendingForegroundAutoSync = true;
       return;
     }
     gripState.start();
     this.audio.syncState();
     // 后台期间可能错过云端变更通知：回到前台按节流静默补拉。
     this.cloudLibrary.refreshLibraryFromCloudOnForeground();
+    this.scheduleAutoFolderSync();
   }
 
   /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关。 */
@@ -2236,6 +2359,10 @@ export class PlayerViewModel {
     }
     const wasInitialized: boolean = this.initialized;
     this.initialized = false;
+    this.pendingForegroundAutoSync = false;
+    this.folderAutoSyncing = false;
+    this.cancelScheduledAutoFolderSync();
+    this.lastAutoFolderSyncAttemptAt = 0;
     importNotificationService.cancel();
     void cloudTransferNotificationService.cancel();
     await backgroundTaskCoordinator.setImportActive(false);

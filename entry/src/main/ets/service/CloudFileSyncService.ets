@@ -1,5 +1,6 @@
 import { cloudSync } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { SyncOperationError } from '../common/SyncOperationError';
 import { Logger } from '../common/Logger';
 import { noteFailure } from '../common/SafeTask';
 
@@ -37,11 +38,17 @@ export class CloudFileSyncService {
     if (this.listening) {
       return;
     }
-    this.fileSync.on('progress', (progress: cloudSync.SyncProgress) => {
-      Logger.info('CloudFileSync', `state=${progress.state} error=${progress.error}`);
-      this.handleProgress(progress);
-    });
-    this.listening = true;
+    try {
+      this.fileSync.on('progress', (progress: cloudSync.SyncProgress) => {
+        Logger.info('CloudFileSync', `state=${progress.state} error=${progress.error}`);
+        this.handleProgress(progress);
+      });
+      this.listening = true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudFileSync', `sync listener failed: ${err.code} ${err.message}`);
+      throw new SyncOperationError(err.code, err.message);
+    }
   }
 
   async start(): Promise<void> {
@@ -89,7 +96,13 @@ export class CloudFileSyncService {
       return;
     }
     this.ensureListener();
-    await this.fileSync.start();
+    try {
+      await this.fileSync.start();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudFileSync', `sync start internal failed: ${err.code} ${err.message}`);
+      throw new SyncOperationError(err.code, err.message);
+    }
     Logger.info('CloudFileSync', 'sync started');
   }
 

@@ -437,9 +437,7 @@ export struct SettingsPage {
           this.vm.openNotificationSettings();
         }
       })
-      if (gripState.supported) {
-        GripSection()
-      }
+      GripSection()
       StorageSection({
         vm: this.vm,
         cacheSize: this.cacheSize,
@@ -479,9 +477,7 @@ export struct SettingsPage {
             this.vm.openNotificationSettings();
           }
         })
-        if (gripState.supported) {
-          GripSection()
-        }
+        GripSection()
         StorageSection({
           vm: this.vm,
           cacheSize: this.cacheSize,

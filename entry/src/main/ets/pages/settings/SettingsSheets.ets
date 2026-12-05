@@ -20,6 +20,11 @@ const SECTION_STACK_GAP: number = 10;
 const BLOCK_LIST_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 12;
 const SHEET_BOTTOM_PADDING: number = 12;
+const AUTO_SYNC_ROW_HEIGHT: number = 36;
+const FOLDER_LIST_GAP: number = 8;
+const FOLDER_CARD_PADDING: number = 12;
+const FOLDER_META_ROW_HEIGHT: number = 22;
+const FOLDER_TEXT_INDENT: number = 36;
 
 /** 设置页内某个文件夹当前导入的歌曲数。 */
 @ComponentV2
@@ -37,8 +42,11 @@ struct SettingsFolderSongCount {
   build() {
     Text(I18n.plural('song_count_short', this.liveCount()))
       .fontSize(Theme.F_AUX)
-      .fontColor(Theme.TEXT_3)
-      .margin({ left: 8, right: 4 })
+      .fontColor(Theme.TEXT_2)
+      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+      .backgroundColor(Theme.WHITE_08)
+      .borderRadius(Theme.R_FULL)
+      .margin({ left: 8 })
   }
 }
 
@@ -287,6 +295,7 @@ export struct SettingsFolderSheet {
 
   private removeFolder(uri: string, name: string, deleteSongs: boolean): void {
     this.vm.musicFolders.removeMusicFolder(uri, deleteSongs).then(() => {
+      this.vm.pruneFolderAutoSyncKey(uri);
       showAppToast(this.getUIContext(), I18n.t('folder_removed', name), TOAST_DEFAULT_MS);
     }).catch((err: BusinessError) => {
       noteFailure('SettingsSheets', 'removeMusicFolder', err);
@@ -295,92 +304,127 @@ export struct SettingsFolderSheet {
 
   @Builder
   FolderRow(uri: string) {
-    Row() {
-      Icon({ name: 'folder', iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
-        .margin({ right: 12 })
-      Column({ space: 2 }) {
+    Column() {
+      Row() {
+        Icon({ name: 'folder', iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
+          .margin({ right: 12 })
         Text(MusicFolderService.folderName(uri))
           .fontSize(Theme.F_LIST_TITLE)
           .fontColor(Theme.TEXT_1)
-          .width('100%')
+          .layoutWeight(1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+        if (this.vm.folderSyncing && this.vm.folderSyncUri === uri) {
+          Stack() {
+            LoadingProgress()
+              .width(20)
+              .height(20)
+              .color(Theme.ACCENT)
+          }
+          .width(Theme.HIT_SIZE)
+          .height(Theme.HIT_SIZE)
+          .accessibilityText(I18n.t('syncing'))
+          .accessibilityGroup(true)
+          .accessibilityLevel('yes')
+        } else {
+          TapButton({
+            iconName: 'refresh',
+            hitSize: Theme.HIT_SIZE,
+            visualSize: 28,
+            bg: Theme.TRANSPARENT,
+            useMaterial: false,
+            blurBackdrop: false,
+            iconSize: 20,
+            color: Theme.TEXT_2,
+            accessibilityLabel: I18n.t('sync_this_folder'),
+            accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
+            onTap: () => {
+              if (this.folderActionsEnabled()) {
+                this.vm.folderSync.syncMusicFolder(uri, true);
+              }
+            }
+          })
+            .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+        }
+
+        TapButton({
+          iconName: 'close',
+          hitSize: Theme.HIT_SIZE,
+          visualSize: 28,
+          bg: Theme.TRANSPARENT,
+          useMaterial: false,
+          blurBackdrop: false,
+          iconSize: 18,
+          color: Theme.TEXT_3,
+          accessibilityLabel: I18n.t('remove_music_folder'),
+          accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
+          onTap: () => {
+            if (this.folderActionsEnabled()) {
+              this.confirmRemoveFolder(uri);
+            }
+          }
+        })
+          .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+      }
+      .width('100%')
+      .height(Theme.HIT_SIZE)
+
+      Row() {
         if (this.vm.folderSyncing && this.vm.folderSyncUri === uri && this.vm.folderSyncScanned > 0) {
           Text(I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned))
             .fontSize(Theme.F_AUX)
             .fontColor(Theme.ACCENT)
-            .width('100%')
+            .layoutWeight(1)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         } else {
           Text(MusicFolderService.folderPathLabel(uri))
             .fontSize(Theme.F_AUX)
             .fontColor(Theme.TEXT_3)
-            .width('100%')
+            .layoutWeight(1)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
+        SettingsFolderSongCount({ vm: this.vm, uri: uri })
       }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+      .height(FOLDER_META_ROW_HEIGHT)
+      .padding({ left: FOLDER_TEXT_INDENT })
 
-      SettingsFolderSongCount({ vm: this.vm, uri: uri })
+      Row()
+        .width('100%')
+        .height(1)
+        .backgroundColor(Theme.STROKE)
+        .margin({ top: 6, bottom: 2 })
 
-      if (this.vm.folderSyncing && this.vm.folderSyncUri === uri) {
-        Stack() {
-          LoadingProgress()
-            .width(20)
-            .height(20)
-            .color(Theme.ACCENT)
-        }
-        .width(Theme.HIT_SIZE)
-        .height(Theme.HIT_SIZE)
-        .accessibilityText(I18n.t('syncing'))
-        .accessibilityGroup(true)
-        .accessibilityLevel('yes')
-      } else {
-        TapButton({
-          iconName: 'refresh',
-          hitSize: Theme.HIT_SIZE,
-          visualSize: 28,
-          bg: Theme.TRANSPARENT,
-          useMaterial: false,
-          blurBackdrop: false,
-          iconSize: 20,
-          color: Theme.TEXT_2,
-          accessibilityLabel: I18n.t('sync_this_folder'),
-          accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
-          onTap: () => {
-            if (this.folderActionsEnabled()) {
-              this.vm.folderSync.syncMusicFolder(uri, true);
-            }
-          }
-        })
-          .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+      Row() {
+        Text($r('app.string.music_folder_auto_sync'))
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.TEXT_2)
+        Blank()
+        Toggle({ type: ToggleType.Switch, isOn: this.vm.isFolderAutoSyncEnabled(uri) })
+          .selectedColor(Theme.ACCENT)
+          .accessibilityText(`${I18n.t('music_folder_auto_sync')}` +
+            `${I18n.t('clause_separator')}${MusicFolderService.folderName(uri)}`)
+          .onChange((isOn: boolean) => {
+            this.vm.setFolderAutoSyncEnabled(uri, isOn);
+          })
       }
-
-      TapButton({
-        iconName: 'close',
-        hitSize: Theme.HIT_SIZE,
-        visualSize: 28,
-        bg: Theme.TRANSPARENT,
-        useMaterial: false,
-        blurBackdrop: false,
-        iconSize: 18,
-        color: Theme.TEXT_3,
-        accessibilityLabel: I18n.t('remove_music_folder'),
-        accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
-        onTap: () => {
-          if (this.folderActionsEnabled()) {
-            this.confirmRemoveFolder(uri);
-          }
-        }
-      })
-        .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+      .width('100%')
+      .height(AUTO_SYNC_ROW_HEIGHT)
+      .padding({ left: FOLDER_TEXT_INDENT })
     }
     .width('100%')
-    .height(Theme.ROW_TWO_LINE)
-    .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
+    .padding({
+      left: FOLDER_CARD_PADDING,
+      right: FOLDER_CARD_PADDING,
+      top: 4,
+      bottom: 4
+    })
+    .backgroundColor(Theme.WHITE_05)
+    .borderRadius(Theme.R_ROW)
+    .border({ width: 1, color: Theme.STROKE })
   }
 
   build() {
@@ -410,7 +454,7 @@ export struct SettingsFolderSheet {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
       } else {
-        List({ space: BLOCK_LIST_GAP }) {
+        List({ space: FOLDER_LIST_GAP }) {
           ForEach(this.folderUris(), (uri: string) => {
             ListItem() {
               this.FolderRow(uri)
@@ -435,6 +479,7 @@ export struct SettingsFolderSheet {
       .height(Theme.ROW_SINGLE)
       .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
       .borderRadius(Theme.R_THUMB)
+      .margin({ top: 8 })
       .opacity(this.folderActionsEnabled() ? 1 : 0.4)
       .accessibilityText($r('app.string.add_music_folder'))
       .accessibilityStateDescription(this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'))
@@ -475,7 +520,7 @@ export struct SettingsFolderSheet {
           this.vm.folderSync.syncAllMusicFolders(true);
         }
       })
-      .margin({ top: 2 })
+      .margin({ top: 8 })
     }
     .width('100%')
     .height('100%')

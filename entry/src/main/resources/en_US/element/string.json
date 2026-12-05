@@ -328,6 +328,10 @@
                         "value":  "Couldn't open notification settings"
                    },
                    {
+                        "name":  "notification_management_hint",
+                        "value":  "Turning it off may affect data import and sync"
+                   },
+                   {
                        "name":  "sync_notification_title",
                        "value":  "Syncing folders"
                    },
@@ -1136,6 +1140,10 @@
                         "name":  "folder_not_selected",
                         "value":  "Not selected"
                     },
+                    {
+                        "name":  "music_folder_auto_sync",
+                        "value":  "Auto-sync"
+                    },
                     
                     {
                         "name":  "syncing",
@@ -1308,7 +1316,7 @@
                       },
                      {
                          "name":  "volume_balance",
-                         "value":  "Automatic gain control"
+                         "value":  "Automatic gain control (Experimental)"
                      },
                      {
                          "name":  "volume_balance_off",
@@ -1341,6 +1349,18 @@
                     {
                         "name":  "grip_smart_title",
                         "value":  "Smart Grip"
+                    },
+                    {
+                        "name":  "grip_mode_auto",
+                        "value":  "Auto"
+                    },
+                    {
+                        "name":  "grip_mode_left",
+                        "value":  "Left hand"
+                    },
+                    {
+                        "name":  "grip_mode_right",
+                        "value":  "Right hand"
                     },
                    {
                        "name":  "blocked_songs",
@@ -1692,8 +1712,12 @@
                         "value":  "Not uploaded · %s"
                     },
                     {
+                        "name":  "cloud_audio_download_song",
+                        "value":  "Download"
+                    },
+                    {
                         "name":  "cloud_audio_upload_song",
-                        "value":  "Upload to cloud"
+                        "value":  "Upload"
                     },
                     {
                         "name":  "cloud_audio_upload_short",

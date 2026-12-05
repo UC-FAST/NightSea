@@ -147,10 +147,15 @@ export class CloudAudioStore {
     const extension: string = this.extensionOf(row.fileName);
     const target: string = `${this.cloudLibraryDir}/${songId}.${extension}`;
     if (fileExists(target)) {
-      const existing: fileIo.Stat = fileIo.statSync(target);
-      if (row.sizeBytes <= 0 || existing.size === row.sizeBytes) {
-        result.path = target;
-        return result;
+      try {
+        const existing: fileIo.Stat = fileIo.statSync(target);
+        if (row.sizeBytes <= 0 || existing.size === row.sizeBytes) {
+          result.path = target;
+          return result;
+        }
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('CloudAudio', `stat cloud audio failed: ${err.code} ${err.message}`);
       }
       removeFile(target);
     }

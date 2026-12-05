@@ -72,7 +72,7 @@ import { SettingsPageController, SettingsPanel } from './settings/SettingsPageCo
 import { LibrarySelection } from '../viewmodel/LibrarySelection';
 import { PlaylistPickerController, PlaylistPickerHost } from '../viewmodel/controllers/PlaylistPickerController';
 import { SheetHostView } from './index/sheets/SheetHostView';
-import { SheetSession } from './index/sheets/SheetSession';
+import { SheetDismissResult, SheetSession } from './index/sheets/SheetSession';
 import { LibraryViewState } from '../viewmodel/LibraryViewState';
 import {
   COMPACT_SHEET_MIN_HEIGHT, COMPACT_SHEET_TOP_RESERVE, DOCK_REVEAL_LIFT, GRID_GAP, GRID_ROW_GAP,
@@ -114,8 +114,6 @@ struct Index {
   @Local private rootOriginY: number = 0;
   /** 根 Stack 布局宽度（vp），用于把迷你播放器外壳限制在实际胶囊范围内。*/
   @Local private rootWidth: number = 0;
-  /** 导入菜单选择“同步文件夹”后，等待 sheet 关闭再进入设置页。*/
-  private pendingOpenFolderSettings: boolean = false;
   private swiperController: SwiperController = new SwiperController();
   /** 播放页/歌词页外部导航点控制器，与顶部栏 IndicatorComponent 共享同一实例。*/
   private pageDotsController: IndicatorComponentController = new IndicatorComponentController();
@@ -405,7 +403,7 @@ struct Index {
       isHighlightedSong: (song: Song): boolean => this.isDefaultHighlightSong(song),
       groupKey: (group: SongGroup, mode: number): string => this.groupKeyOf(group, mode),
       onImport: (): void => {
-        this.sheet.active = SheetKind.IMPORT;
+        this.requestShowSheet(SheetKind.IMPORT);
       },
       onClearSearch: (): void => {
         this.clearSearchText();
@@ -490,7 +488,7 @@ struct Index {
         this.closeSearch();
       },
       onOpenImport: (): void => {
-        this.sheet.active = SheetKind.IMPORT;
+        this.requestShowSheet(SheetKind.IMPORT);
       },
       onToggleListLayout: (): void => {
         this.toggleListLayout();
@@ -521,11 +519,11 @@ struct Index {
       },
       onSort: (): void => {
         if (this.state.viewMode === LibraryView.PLAYLISTS) {
-          this.sheet.active = SheetKind.PLAYLIST_SORT;
+          this.requestShowSheet(SheetKind.PLAYLIST_SORT);
           return;
         }
         if (this.state.viewMode === LibraryView.SONGS) {
-          this.sheet.active = SheetKind.SORT;
+          this.requestShowSheet(SheetKind.SORT);
           return;
         }
         this.toggleGroupSort();
@@ -581,9 +579,10 @@ struct Index {
         this.enterManage();
       },
       onAddSelectedToPlaylist: (): void => {
-        this.picker.pickerSongIds = this.selection.selectedIds.slice();
-        this.sheet.parent = SheetKind.NONE;
-        this.sheet.active = SheetKind.PLAYLIST_PICKER;
+        this.sheet.requestOpen(() => {
+          this.picker.pickerSongIds = this.selection.selectedIds.slice();
+          this.sheet.show(SheetKind.PLAYLIST_PICKER, SheetKind.NONE);
+        });
       },
       onRemoveSelectedFromPlaylist: (): void => {
         this.removeSelectedFromPlaylist();
@@ -605,7 +604,7 @@ struct Index {
         }
       },
       onSortDetail: (): void => {
-        this.sheet.active = SheetKind.SORT;
+        this.requestShowSheet(SheetKind.SORT);
       },
       onManageDetail: (): void => {
         this.enterManage();
@@ -644,7 +643,14 @@ struct Index {
       getUIContext: (): UIContext => this.getUIContext(),
       getActiveSheet: (): SheetKind => this.sheet.active,
       setActiveSheet: (kind: SheetKind): void => {
-        this.sheet.active = kind;
+        if (kind === SheetKind.NONE) {
+          this.sheet.close();
+          return;
+        }
+        this.sheet.show(kind, this.sheet.parent);
+      },
+      requestSheetAction: (action: () => void): void => {
+        this.sheet.requestOpen(action);
       },
       getSheetParent: (): SheetKind => this.sheet.parent,
       setSheetParent: (kind: SheetKind): void => {
@@ -730,8 +736,15 @@ struct Index {
       setSong: (song: Song): void => {
         this.sheet.actionSong = song;
       },
+      requestSheetAction: (action: () => void): void => {
+        this.sheet.requestOpen(action);
+      },
       setActiveSheet: (sheet: SheetKind): void => {
-        this.sheet.active = sheet;
+        if (sheet === SheetKind.NONE) {
+          this.sheet.close();
+          return;
+        }
+        this.sheet.show(sheet, this.sheet.parent);
       },
       setSheetParent: (sheet: SheetKind): void => {
         this.sheet.parent = sheet;
@@ -906,11 +919,8 @@ struct Index {
 
   /** 接续打开播放页前收起覆盖层：设置页关闭时与返回键路径一致地刷新屏蔽名单缓存，根层底部面板一并关闭。*/
   private dismissOverlaysForPlayerOpen(): void {
-    if (this.sheet.active === SheetKind.SETTINGS) {
-      this.refreshBlockedSources();
-    }
     if (this.sheet.active !== SheetKind.NONE) {
-      this.sheetPresenter.closeAllSheets();
+      this.sheet.close();
     }
   }
 
@@ -1016,7 +1026,7 @@ struct Index {
           return true;
         }
         if (this.sheet.lyricsMenuStandalone) {
-          this.sheet.active = SheetKind.NONE;
+          this.sheet.close();
         }
         this.sheet.lyricsMenuStandalone = false;
         this.sheet.lyricsMenu = false;
@@ -1024,13 +1034,17 @@ struct Index {
         this.sheet.lyricsSourceLoading = '';
         return true;
       }
-      this.sheet.active = SheetKind.NONE;
+      this.sheet.close();
       return true;
     }
     if (this.sheet.active !== SheetKind.NONE) {
       const parent: SheetKind = this.sheet.parent;
       this.sheet.parent = SheetKind.NONE;
-      this.sheet.active = parent;
+      if (parent === SheetKind.NONE) {
+        this.sheet.close();
+      } else {
+        this.sheet.show(parent, SheetKind.NONE);
+      }
       return true;
     }
     if (this.picker.showSongPicker) {
@@ -1336,8 +1350,7 @@ struct Index {
     }
     // 歌曲已被同步删除：关闭歌曲信息面板，避免继续展示已删除对象。
     if (this.sheet.active === SheetKind.SONG_INFO) {
-      this.sheet.parent = SheetKind.NONE;
-      this.sheet.active = SheetKind.NONE;
+      this.sheet.close();
     }
   }
 
@@ -2096,10 +2109,12 @@ struct Index {
     if (song === undefined) {
       return;
     }
-    this.sheet.lyricsSubmenu = LyricsSubmenu.NONE;
-    this.sheet.lyricsMenuStandalone = true;
-    this.vm.ensureDesktopLyricSupport();
-    this.songActions.openLyricsMenu(song);
+    this.sheet.requestOpen(() => {
+      this.sheet.lyricsSubmenu = LyricsSubmenu.NONE;
+      this.sheet.lyricsMenuStandalone = true;
+      this.vm.ensureDesktopLyricSupport();
+      this.songActions.openLyricsMenu(song);
+    });
   }
 
   /** 播放页点击歌名/歌手：打开“专辑与歌手”入口菜单。 */
@@ -2108,15 +2123,16 @@ struct Index {
     if (song === undefined) {
       return;
     }
-    this.sheet.metaSong = song;
-    this.sheet.metaAlbumKey = groupKeyOfSong(song, LibraryView.ALBUMS);
-    this.sheet.metaArtistKey = groupKeyOfSong(song, LibraryView.ARTISTS);
-    this.sheet.metaAlbumCount = this.groupSongCount(LibraryView.ALBUMS, this.sheet.metaAlbumKey);
-    this.sheet.metaArtistCount = this.groupSongCount(LibraryView.ARTISTS, this.sheet.metaArtistKey);
-    this.sheet.metaGroupMode = -1;
-    this.sheet.metaGroupKey = '';
-    this.sheet.parent = SheetKind.NONE;
-    this.sheet.active = SheetKind.SONG_META;
+    this.sheet.requestOpen(() => {
+      this.sheet.metaSong = song;
+      this.sheet.metaAlbumKey = groupKeyOfSong(song, LibraryView.ALBUMS);
+      this.sheet.metaArtistKey = groupKeyOfSong(song, LibraryView.ARTISTS);
+      this.sheet.metaAlbumCount = this.groupSongCount(LibraryView.ALBUMS, this.sheet.metaAlbumKey);
+      this.sheet.metaArtistCount = this.groupSongCount(LibraryView.ARTISTS, this.sheet.metaArtistKey);
+      this.sheet.metaGroupMode = -1;
+      this.sheet.metaGroupKey = '';
+      this.sheet.show(SheetKind.SONG_META, SheetKind.NONE);
+    });
   }
 
   /** 菜单内选择专辑/歌手：在同一半模态内进入歌曲列表。 */
@@ -2124,10 +2140,11 @@ struct Index {
     if (key.length === 0 || this.groupSongCount(mode, key) === 0) {
       return;
     }
-    this.sheet.metaGroupMode = mode;
-    this.sheet.metaGroupKey = key;
-    this.sheet.parent = SheetKind.SONG_META;
-    this.sheet.active = SheetKind.GROUP_SONGS;
+    this.sheet.requestOpen(() => {
+      this.sheet.metaGroupMode = mode;
+      this.sheet.metaGroupKey = key;
+      this.sheet.show(SheetKind.GROUP_SONGS, SheetKind.SONG_META);
+    });
   }
 
   /** 菜单统计与列表共用的可见歌曲源：排除屏蔽；云同步不可用时隐藏 cloudOnly。 */
@@ -2172,16 +2189,29 @@ struct Index {
     return this.vm.sortSongList(matched, this.vm.sortMode, this.vm.sortAscending);
   }
 
+  /** 简单顶层面板：关闭动画期间自动排队，结束后再打开。 */
+  private requestShowSheet(kind: SheetKind, parent: SheetKind = SheetKind.NONE): void {
+    this.sheet.requestOpen(() => {
+      this.sheet.show(kind, parent);
+    });
+  }
+
   private openSettings(openFolderSheet: boolean = false): void {
-    this.settingsController.reset(openFolderSheet ? SettingsPanel.FOLDERS : SettingsPanel.NONE);
-    this.sheet.parent = SheetKind.NONE;
-    this.sheet.active = SheetKind.SETTINGS;
+    this.sheet.requestOpen(() => {
+      this.settingsController.reset(openFolderSheet ? SettingsPanel.FOLDERS : SettingsPanel.NONE);
+      this.sheet.show(SheetKind.SETTINGS, SheetKind.NONE);
+    });
+  }
+
+  private onSyncFolder(): void {
+    this.sheet.closeThenOpen(() => {
+      this.openSettings(true);
+    });
   }
 
   private closeSettings(): void {
-    this.sheet.active = SheetKind.NONE;
+    this.sheet.close();
     this.settingsController.reset();
-    this.refreshBlockedSources();
   }
 
   private tabIndexForMode(mode: number): number {
@@ -2281,7 +2311,7 @@ struct Index {
     }
     this.state.viewMode = mode;
     this.clearSearchText();
-    this.sheet.active = SheetKind.NONE;
+    this.sheet.close();
     if (mode === LibraryView.PLAYLISTS && !this.isPlaylistDetail()) {
       // 离开歌单页期间可能有封面补齐：回到歌单根列表时刷新卡片摘要与可见项。
       this.state.bumpPlaylistCover();
@@ -2501,7 +2531,7 @@ struct Index {
             }
           },
           onShowQueue: () => {
-            this.sheet.active = SheetKind.QUEUE;
+            this.requestShowSheet(SheetKind.QUEUE);
           }
         })
       }
@@ -2572,10 +2602,10 @@ struct Index {
           windowWidthVp: this.layoutWidthVp(),
           lyricsReveal: this.coverMorph,
           onShowList: () => {
-            this.sheet.active = SheetKind.QUEUE;
+            this.requestShowSheet(SheetKind.QUEUE);
           },
           onOpenSpeed: () => {
-            this.sheet.active = SheetKind.SPEED;
+            this.requestShowSheet(SheetKind.SPEED);
           },
           onOpenLyricsMenu: () => {
             this.openLyricsMenuFromLyricsPage();
@@ -2624,7 +2654,7 @@ struct Index {
                 this.openPlayer();
               },
               onOpenQueue: () => {
-                this.sheet.active = SheetKind.QUEUE;
+                this.requestShowSheet(SheetKind.QUEUE);
               },
               onCoverArea: (x: number, y: number, size: number) => {
                 if (this.pageIndex === 0 && this.returnProgress < 0) {
@@ -2700,17 +2730,18 @@ struct Index {
       // 这里注册回调但不调用 springBack()，取消关闭前的回弹，实现松手即下滑关闭。
       onWillSpringBackWhenDismiss: (springBackAction: SpringBackAction) => {
       },
+      onWillDisappear: () => {
+        this.sheet.beginDismiss();
+      },
       onDisappear: () => {
-        const wasSettings: boolean = this.sheet.active === SheetKind.SETTINGS;
+        const result: SheetDismissResult = this.sheet.finishDismiss();
         this.sheetPresenter.closeAllSheets();
-        if (wasSettings) {
+        if (result.closedKind === SheetKind.SETTINGS) {
           this.refreshBlockedSources();
         }
-        if (this.pendingOpenFolderSettings) {
-          this.pendingOpenFolderSettings = false;
-          this.delayedUiTasks.schedule(() => {
-            this.openSettings(true);
-          }, 0);
+        const reopen: (() => void) | undefined = result.reopenAction;
+        if (reopen !== undefined) {
+          this.delayedUiTasks.schedule(reopen, 0);
         }
       }
     })
@@ -2771,8 +2802,7 @@ struct Index {
         this.selectPlaylistSort(mode, ascending);
       },
       onSyncFolder: () => {
-        this.pendingOpenFolderSettings = true;
-        this.sheet.active = SheetKind.NONE;
+        this.onSyncFolder();
       },
       onToast: (message: string, duration: number) => {
         this.toast(message, duration);
@@ -2932,7 +2962,7 @@ struct Index {
 
   private selectPlaylistSort(mode: number, ascending: boolean): void {
     this.applyPlaylistSort(mode, ascending);
-    this.sheet.active = SheetKind.NONE;
+    this.sheet.close();
   }
 
   private toggleSortDirection(): void {

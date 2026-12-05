@@ -46,6 +46,7 @@ export struct SongActionSheet {
   @Event onShare: () => void = () => {};
   @Event onSaveAs: () => void = () => {};
   @Event onUploadCloud: () => void = () => {};
+  @Event onDownloadCloud: () => void = () => {};
   @Event onOpenInfo: () => void = () => {};
   @Event onBlock: () => void = () => {};
   @Event onDelete: () => void = () => {};
@@ -487,6 +488,11 @@ export struct SongActionSheet {
         })
 
         this.PrimaryActions()
+        if (this.cloudOnly) {
+          this.ActionRow('download', $r('app.string.cloud_audio_download_song'), false, false, () => {
+            this.onDownloadCloud();
+          })
+        }
         if (!this.cloudOnly) {
           this.ActionRow('save', $r('app.string.save_as'), false, false, () => {
             this.onSaveAs();

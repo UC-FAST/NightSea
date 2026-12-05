@@ -17,6 +17,7 @@ import {
 export interface SongActionHost {
   getSong: () => Song | undefined;
   setSong: (song: Song) => void;
+  requestSheetAction: (action: () => void) => void;
   setActiveSheet: (sheet: SheetKind) => void;
   setSheetParent: (sheet: SheetKind) => void;
   setLyricsMenu: (open: boolean) => void;
@@ -49,6 +50,9 @@ export class SongActionController {
   private host: SongActionHost = {
     getSong: (): Song | undefined => undefined,
     setSong: (song: Song): void => {
+    },
+    requestSheetAction: (action: () => void): void => {
+      action();
     },
     setActiveSheet: (sheet: SheetKind): void => {
     },
@@ -99,22 +103,26 @@ export class SongActionController {
   }
 
   open(song: Song): void {
-    this.host.setSong(song);
-    this.host.setLyricsMenu(false);
-    this.host.setLyricsSourceLoading('');
-    this.host.setSheetParent(SheetKind.NONE);
-    this.host.setActionPlaylistId(
-      this.host.isPlaylistDetail() ? this.host.getSelectedPlaylistId() : '');
-    this.host.setActiveSheet(SheetKind.SONG_ACTIONS);
+    this.host.requestSheetAction(() => {
+      this.host.setSong(song);
+      this.host.setLyricsMenu(false);
+      this.host.setLyricsSourceLoading('');
+      this.host.setSheetParent(SheetKind.NONE);
+      this.host.setActionPlaylistId(
+        this.host.isPlaylistDetail() ? this.host.getSelectedPlaylistId() : '');
+      this.host.setActiveSheet(SheetKind.SONG_ACTIONS);
+    });
   }
 
   openLyricsMenu(song: Song): void {
-    this.host.setSong(song);
-    this.host.setLyricsSourceLoading('');
-    this.host.setSheetParent(SheetKind.NONE);
-    this.host.setActionPlaylistId('');
-    this.host.setLyricsMenu(true);
-    this.host.setActiveSheet(SheetKind.SONG_ACTIONS);
+    this.host.requestSheetAction(() => {
+      this.host.setSong(song);
+      this.host.setLyricsSourceLoading('');
+      this.host.setSheetParent(SheetKind.NONE);
+      this.host.setActionPlaylistId('');
+      this.host.setLyricsMenu(true);
+      this.host.setActiveSheet(SheetKind.SONG_ACTIONS);
+    });
   }
 
   async next(): Promise<void> {
@@ -208,6 +216,24 @@ export class SongActionController {
       const err = error as BusinessError;
       noteFailure('SongAction', 'uploadCloud', err);
       this.host.toast(I18n.t('cloud_audio_upload_failed'), TOAST_ERROR_MS);
+    }
+  }
+
+  async downloadCloud(): Promise<void> {
+    const song: Song | undefined = this.host.getSong();
+    if (song === undefined || !song.cloudOnly) {
+      return;
+    }
+    this.host.setActiveSheet(SheetKind.NONE);
+    try {
+      const downloaded: boolean = await this.host.downloadSong(song.id);
+      if (downloaded) {
+        this.host.toast(I18n.t('cloud_audio_download_done'), TOAST_DEFAULT_MS);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      noteFailure('SongAction', 'downloadCloud', err);
+      this.host.toast(I18n.t('cloud_audio_download_failed'), TOAST_ERROR_MS);
     }
   }
 

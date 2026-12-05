@@ -35,7 +35,9 @@ import schemaVersionTest from './SchemaVersion.test';
 import schemaMigrationTest from './SchemaMigration.test';
 import alphabetIndexGeometryTest from './AlphabetIndexGeometry.test';
 import gripSideTest from './GripSide.test';
+import gripModeTest from './GripMode.test';
 import audioLoudnessTest from './AudioLoudness.test';
+import sheetSessionTest from './SheetSession.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -75,5 +77,7 @@ export default function testsuite() {
   schemaMigrationTest();
   alphabetIndexGeometryTest();
   gripSideTest();
+  gripModeTest();
   audioLoudnessTest();
+  sheetSessionTest();
 }

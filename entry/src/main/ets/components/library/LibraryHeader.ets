@@ -42,9 +42,9 @@ export struct LibraryHeader {
   @Event onCloseDetailView: () => void = () => {};
   @Event onSearchChange: (value: string) => void = () => {};
 
-  /** 直接从 @Param vm 计算，避免父组件未重渲染时仍显示加号。 */
+  /** 普通导入或手动文件夹同步显示 loading；回前台/冷启动自动同步不占用导入入口。 */
   private importingState(): boolean {
-    return this.vm.isImporting || this.vm.folderSyncing;
+    return this.vm.isImporting || (this.vm.folderSyncing && !this.vm.folderAutoSyncing);
   }
 
   build() {

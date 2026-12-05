@@ -1,15 +1,16 @@
 import { motion } from '@kit.MultimodalAwarenessKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { GripSide, gripSideFromStatus } from '../common/GripSide';
+import { GripMode } from '../common/GripMode';
 import { Logger } from '../common/Logger';
-import { getPreferenceAccess } from '../common/PreferenceAccess';
+import { getPreferenceAccess, PreferenceAccess } from '../common/PreferenceAccess';
 
 const GRIP_SIDE_KEY: string = 'gripHoldingSide';
-const GRIP_ENABLED_KEY: string = 'gripEnabled';
+const GRIP_MODE_KEY: string = 'gripMode';
 const ERR_CAPABILITY_UNSUPPORTED: number = 801;
 const ERR_GRIP_SUBSCRIPTION_FAILED: number = 31500002;
 
-/** 应用级握姿状态：只有一份 motion 订阅，UI 只读取 holdingSide。 */
+/** 应用级握姿状态：只有一份 motion 订阅，UI 读取 mode 与最终索引侧 holdingSide。 */
 @ObservedV2
 export class GripState {
   private static instance: GripState | undefined = undefined;
@@ -22,7 +23,7 @@ export class GripState {
   }
 
   @Trace holdingSide: number = GripSide.NONE;
-  @Trace enabled: boolean = false;
+  @Trace mode: GripMode = GripMode.AUTO;
   @Trace supported: boolean = false;
   private started: boolean = false;
   private supportProbed: boolean = false;
@@ -58,7 +59,9 @@ export class GripState {
       const err = error as BusinessError;
       if (GripState.isUnsupportedError(err.code)) {
         this.supported = false;
-        this.holdingSide = GripSide.NONE;
+        if (this.mode === GripMode.AUTO) {
+          this.holdingSide = GripSide.NONE;
+        }
       } else {
         this.supported = true;
       }
@@ -80,15 +83,13 @@ export class GripState {
       return;
     }
     const store = getPreferenceAccess();
-    if (store !== undefined) {
-      this.enabled = store.getNumber(GRIP_ENABLED_KEY, 0) !== 0;
+    this.mode = this.loadMode(store);
+    if (this.mode !== GripMode.AUTO) {
+      this.holdingSide = this.mode === GripMode.LEFT ? GripSide.LEFT : GripSide.RIGHT;
+      return;
     }
     if (!canIUse('SystemCapability.MultimodalAwareness.Motion')) {
       this.supported = false;
-      this.holdingSide = GripSide.NONE;
-      return;
-    }
-    if (!this.enabled) {
       this.holdingSide = GripSide.NONE;
       return;
     }
@@ -129,28 +130,52 @@ export class GripState {
     }
   }
 
-  setEnabled(enabled: boolean): void {
-    if (enabled === this.enabled) {
+  setMode(mode: GripMode): void {
+    if (this.mode === mode) {
+      if (mode === GripMode.AUTO) {
+        if (!this.started) {
+          this.start();
+        }
+      } else {
+        this.holdingSide = mode === GripMode.LEFT ? GripSide.LEFT : GripSide.RIGHT;
+      }
       return;
     }
-    this.enabled = enabled;
+    this.mode = mode;
     const store = getPreferenceAccess();
     if (store !== undefined) {
-      store.putNumber(GRIP_ENABLED_KEY, enabled ? 1 : 0);
+      store.putNumber(GRIP_MODE_KEY, mode);
     }
-    if (enabled) {
+    if (mode === GripMode.AUTO) {
       this.start();
-    } else {
-      this.stop();
-      this.holdingSide = GripSide.NONE;
+      return;
     }
+    this.stop();
+    this.holdingSide = mode === GripMode.LEFT ? GripSide.LEFT : GripSide.RIGHT;
   }
 
   isLeft(): boolean {
     return this.holdingSide === GripSide.LEFT;
   }
 
+  private loadMode(store: PreferenceAccess | undefined): GripMode {
+    if (store === undefined) {
+      return GripMode.AUTO;
+    }
+    const saved: number = store.getNumber(GRIP_MODE_KEY, GripMode.AUTO);
+    if (saved === GripMode.LEFT) {
+      return GripMode.LEFT;
+    }
+    if (saved === GripMode.RIGHT) {
+      return GripMode.RIGHT;
+    }
+    return GripMode.AUTO;
+  }
+
   private applyStatus(status: motion.HoldingHandStatus): void {
+    if (this.mode !== GripMode.AUTO) {
+      return;
+    }
     const side: number = gripSideFromStatus(Number(status));
     if (side === GripSide.NONE || side === this.holdingSide) {
       return;
