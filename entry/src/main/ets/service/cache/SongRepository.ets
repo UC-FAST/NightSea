@@ -103,6 +103,10 @@ export class SongRepository {
         if (typeof item.loudnessGainDb !== 'number' || Number.isNaN(item.loudnessGainDb)) {
           item.loudnessGainDb = 0;
         }
+        if (typeof item.loudnessPeak !== 'number' || Number.isNaN(item.loudnessPeak) ||
+          item.loudnessPeak < 0) {
+          item.loudnessPeak = 0;
+        }
         if (typeof item.loudnessReady !== 'boolean') {
           item.loudnessReady = false;
         }
@@ -156,8 +160,8 @@ export class SongRepository {
     try {
       resultSet = store.querySqlSync(
         'SELECT id,title,artist,album,durationMs,filePath,coverPath,addedAt,sourceFolder,' +
-          'sourcePath,folder,size,modifiedAt,contentHash,loudnessGainDb,loudnessReady,loudnessSource,' +
-          'cloudOnly,cloudPath ' +
+          'sourcePath,folder,size,modifiedAt,contentHash,loudnessGainDb,loudnessPeak,loudnessReady,' +
+          'loudnessSource,cloudOnly,cloudPath ' +
           'FROM songs ORDER BY rowid');
       const idIndex: number = resultSet.getColumnIndex('id');
       const titleIndex: number = resultSet.getColumnIndex('title');
@@ -174,6 +178,7 @@ export class SongRepository {
       const modifiedIndex: number = resultSet.getColumnIndex('modifiedAt');
       const hashIndex: number = resultSet.getColumnIndex('contentHash');
       const gainIndex: number = resultSet.getColumnIndex('loudnessGainDb');
+      const peakIndex: number = resultSet.getColumnIndex('loudnessPeak');
       const readyIndex: number = resultSet.getColumnIndex('loudnessReady');
       const sourceIndex: number = resultSet.getColumnIndex('loudnessSource');
       const cloudOnlyIndex: number = resultSet.getColumnIndex('cloudOnly');
@@ -200,6 +205,7 @@ export class SongRepository {
         song.modifiedAt = resultSet.getLong(modifiedIndex);
         song.contentHash = resultSet.getString(hashIndex);
         song.loudnessGainDb = resultSet.getDouble(gainIndex);
+        song.loudnessPeak = resultSet.getDouble(peakIndex);
         song.loudnessReady = resultSet.getLong(readyIndex) === 1;
         song.loudnessSource = resultSet.getString(sourceIndex);
         song.cloudOnly = resultSet.getLong(cloudOnlyIndex) === 1;
@@ -250,6 +256,7 @@ export class SongRepository {
             'modifiedAt': song.modifiedAt,
             'contentHash': song.contentHash,
             'loudnessGainDb': song.loudnessGainDb,
+            'loudnessPeak': song.loudnessPeak,
             'loudnessReady': song.loudnessReady ? 1 : 0,
             'loudnessSource': song.loudnessSource,
             'cloudOnly': song.cloudOnly ? 1 : 0,
@@ -308,7 +315,7 @@ export class SongRepository {
    * 只更新单曲响度字段，避免学习到增益后全量重写 songs 表。
    * RDB 不可用时返回 false，由调用方回退到整表保存。
    */
-  updateLoudness(id: string, gainDb: number, ready: boolean, source: string): boolean {
+  updateLoudness(id: string, gainDb: number, peak: number, ready: boolean, source: string): boolean {
     if (!this.rdbReady) {
       return false;
     }
@@ -319,6 +326,7 @@ export class SongRepository {
     try {
       const values: relationalStore.ValuesBucket = {
         'loudnessGainDb': gainDb,
+        'loudnessPeak': peak,
         'loudnessReady': ready ? 1 : 0,
         'loudnessSource': source
       };

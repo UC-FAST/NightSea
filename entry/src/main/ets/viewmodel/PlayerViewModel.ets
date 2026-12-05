@@ -11,6 +11,9 @@ import { noteFailure } from '../common/SafeTask';
 import { withTimeout } from '../common/AsyncTimeout';
 import { showAppToast } from '../common/Toast';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
+import {
+  clampLoudnessTarget, LOUDNESS_TARGET_STANDARD, loudnessModeTarget
+} from '../model/LoudnessTarget';
 import { ContinuationSnapshot } from '../model/ContinuationSnapshot';
 import { PlayStat } from '../model/PlayStat';
 import { BlockedState } from '../model/BlockedState';
@@ -78,6 +81,7 @@ const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
 const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
 const PLAYBACK_SPEED_KEY: string = 'playbackSpeed';
+const VOLUME_BALANCE_TARGET_KEY: string = 'volumeBalanceTarget';
 /** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）�?*/
 /** 文件选择器用户取消时返回的错误码，不提示失败�?*/
 
@@ -131,7 +135,7 @@ export class PlayerViewModel {
       return;
     }
     this.audio.init(context, this.buildCallbacks());
-    this.audio.setVolumeBalance(this.volumeBalance, this.currentSong());
+    this.audio.setVolumeBalance(this.volumeBalance, this.currentSong(), this.volumeBalanceTarget);
     Logger.info('ViewModel', 'ui attached');
   }
 
@@ -248,11 +252,14 @@ export class PlayerViewModel {
   @Trace sortAscending: boolean = false;
   /** 设置页“平衡歌曲音量”开关；默认关闭�?*/
   @Trace volumeBalance: boolean = false;
+  /** 响度归一化目标档位（LUFS）。 */
+  @Trace volumeBalanceTarget: number = LOUDNESS_TARGET_STANDARD;
   @Trace desktopLyricEnabled: boolean = false;
   @Trace desktopLyricSupported: boolean = false;
   /** 当前歌曲响度增益的响应式状态，供歌曲信息面板直接刷新�?*/
   @Trace currentLoudnessSongId: string = '';
   @Trace currentLoudnessGainDb: number = 0;
+  @Trace currentLoudnessPeak: number = 0;
   @Trace currentLoudnessReady: boolean = false;
   @Trace currentLoudnessSource: string = '';
   /** 用户自建歌单，持久化�?Preferences�?*/
@@ -848,6 +855,8 @@ export class PlayerViewModel {
       this.sortMode = sortModeFromNumber(this.cache.getNumber('sortMode', SongSortMode.ADDED_AT));
       this.sortAscending = this.cache.getBoolean('sortAsc', false);
       this.volumeBalance = this.cache.getBoolean('volumeBalance', false);
+      this.volumeBalanceTarget = clampLoudnessTarget(
+        this.cache.getNumber(VOLUME_BALANCE_TARGET_KEY, LOUDNESS_TARGET_STANDARD));
       this.desktopLyricEnabled = this.cache.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
       if (!this.cache.getBoolean('sortNewestFirstMigrated', false)) {
         this.sortAscending = false;
@@ -897,7 +906,7 @@ export class PlayerViewModel {
         this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id), true);
         this.lyrics.loadLyricsFromCache(restoredSong);
       }
-      this.audio.setVolumeBalance(this.volumeBalance, this.currentSong());
+      this.audio.setVolumeBalance(this.volumeBalance, this.currentSong(), this.volumeBalanceTarget);
       this.castAvailable = this.audio.isCastSupported();
       this.audio.setLoopMode(this.playMode);
       this.audio.setSpeed(this.playbackSpeed);
@@ -1136,19 +1145,21 @@ export class PlayerViewModel {
         this.castDeviceName = deviceName;
         this.castActive = isRemote;
       },
-      onLoudnessLearned: (songId: string, gainDb: number) => {
+      onLoudnessLearned: (songId: string, gainDb: number, peak: number) => {
         const song: Song | undefined = this.songById(songId);
         if (song === undefined) {
           return;
         }
         song.loudnessGainDb = gainDb;
+        song.loudnessPeak = peak;
         song.loudnessReady = true;
-        song.loudnessSource = 'measured';
+        song.loudnessSource = 'measured-v2';
         this.currentLoudnessSongId = songId;
         this.currentLoudnessGainDb = gainDb;
+        this.currentLoudnessPeak = peak;
         this.currentLoudnessReady = true;
-        this.currentLoudnessSource = 'measured';
-        if (!this.cache.updateSongLoudness(song.id, gainDb, true, 'measured')) {
+        this.currentLoudnessSource = 'measured-v2';
+        if (!this.cache.updateSongLoudness(song.id, gainDb, peak, true, 'measured-v2')) {
           this.covers.scheduleSaveSongs();
         }
       },
@@ -2051,7 +2062,34 @@ export class PlayerViewModel {
     }
     this.volumeBalance = enabled;
     this.cache.putBoolean('volumeBalance', enabled);
-    this.audio.setVolumeBalance(enabled, this.currentSong());
+    this.audio.setVolumeBalance(enabled, this.currentSong(), this.volumeBalanceTarget);
+  }
+
+  /** 响度目标档位：持久化；开启时立即按新目标重算当前歌曲。 */
+  setVolumeBalanceTarget(targetLufs: number): void {
+    const target: number = clampLoudnessTarget(targetLufs);
+    if (this.volumeBalanceTarget === target) {
+      return;
+    }
+    this.volumeBalanceTarget = target;
+    this.cache.putNumber(VOLUME_BALANCE_TARGET_KEY, target);
+    if (this.volumeBalance) {
+      this.audio.setVolumeBalanceTarget(target, this.currentSong());
+    }
+  }
+
+  /** 下拉菜单：0=关闭；1/2/3=弱/标准/强。 */
+  setVolumeBalanceMode(modeIndex: number): void {
+    if (modeIndex <= 0) {
+      this.setVolumeBalance(false);
+      return;
+    }
+    const target: number | undefined = loudnessModeTarget(modeIndex);
+    if (target === undefined) {
+      return;
+    }
+    this.setVolumeBalanceTarget(target);
+    this.setVolumeBalance(true);
   }
 
   /** 查询系统桌面歌词支持；不支持时关闭并隐藏设置项；失败下次设置页重试。 */

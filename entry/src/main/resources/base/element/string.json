@@ -1018,7 +1018,7 @@
                    },
                     {
                         "name":  "import_no_new",
-                        "value":  "没有新增歌曲（已自动去重）"
+                        "value":  "已在歌曲列表中"
                     },
                     {
                         "name":  "import_no_new_empty",
@@ -1313,6 +1313,22 @@
                      {
                          "name":  "volume_balance",
                          "value":  "音量自动增益控制"
+                     },
+                     {
+                         "name":  "volume_balance_off",
+                         "value":  "关闭"
+                     },
+                     {
+                         "name":  "volume_balance_weak",
+                         "value":  "弱"
+                     },
+                     {
+                         "name":  "volume_balance_standard",
+                         "value":  "标准"
+                     },
+                     {
+                         "name":  "volume_balance_strong",
+                         "value":  "强"
                      },
                     {
                         "name":  "desktop_lyrics",

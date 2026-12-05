@@ -1281,6 +1281,8 @@ struct Index {
   /** 云端下载/同步状态变化：刷新可见歌曲项的下载 loading 与云角标。 */
   @Monitor('vm.cloudBadge', 'vm.cloudAudioDownloadingIds')
   onCloudSyncStatusChanged(mon?: IMonitor): void {
+    // 云角标变化不一定改变 currentUiKey，强制让可见项重取角标状态。
+    this.dataSourceSync.invalidate();
     this.syncVisibleItemStates();
   }
 

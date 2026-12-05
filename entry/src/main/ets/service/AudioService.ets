@@ -15,7 +15,6 @@ import { toAvLoopMode, toAvPlaybackSpeed } from './audio/AudioMappings';
 import { AudioLoudnessController } from './audio/AudioLoudnessController';
 import { AudioMetadataWriter } from './audio/AudioMetadataWriter';
 import { AudioCastController } from './audio/AudioCastController';
-import { hasLoudnessTagGain } from './audio/AudioLoudnessMath';
 import { SongSourceService } from './SongSourceService';
 
 export interface AudioCallbacks {
@@ -34,8 +33,8 @@ export interface AudioCallbacks {
   onFavoriteCommand: (assetId: string) => void;
   /** 输出设备变化：deviceName 为空表示本机，isRemote 表示远端投播设备。 */
   onOutputDeviceChanged: (deviceName: string, isRemote: boolean) => void;
-  /** 播放采样得到歌曲响度增益后回调，由 ViewModel 持久化到歌曲。 */
-  onLoudnessLearned: (songId: string, gainDb: number) => void;
+  /** 播放采样得到歌曲响度增益与峰值后回调，由 ViewModel 持久化到歌曲。 */
+  onLoudnessLearned: (songId: string, gainDb: number, peak: number) => void;
   /** 系统侧桌面歌词 enabled 状态变化，由 ViewModel 同步开关。 */
   onDesktopLyricEnabledChanged: (enabled: boolean) => void;
   /** 桌面歌词开关应用失败；targetEnabled 为本次尝试的目标状态。 */
@@ -138,9 +137,9 @@ export class AudioService {
     () => this.currentSong,
     () => this.state,
     () => this.token,
-    (id: string, gain: number) => {
+    (id: string, gain: number, peak: number) => {
       if (this.callbacks !== undefined) {
-        this.callbacks.onLoudnessLearned(id, gain);
+        this.callbacks.onLoudnessLearned(id, gain, peak);
       }
     });
 
@@ -700,13 +699,8 @@ export class AudioService {
         }
         this.loudness.resetGain();
         const song: Song | undefined = this.currentSong;
-        if (this.loudness.isEnabled() && song !== undefined) {
-          if (hasLoudnessTagGain(song)) {
-            this.loudness.applyGainDirect(player, song.loudnessGainDb);
-          } else if (!this.loudness.isMeasuring() && this.loudness.getMeasuredSongId() === song.id &&
-            song.loudnessReady) {
-            this.loudness.applyGainDirect(player, song.loudnessGainDb);
-          }
+        if (this.loudness.isEnabled() && song !== undefined && this.loudness.isCalibratedSong(song)) {
+          this.loudness.applyGainDirect(player, this.loudness.gainForSong(song));
         }
         this.applyPlayerSpeed(player);
         if (this.pendingSeek > 0) {
@@ -733,14 +727,12 @@ export class AudioService {
         this.startBackgroundTask();
         const song: Song | undefined = this.currentSong;
         if (song !== undefined) {
-          if (hasLoudnessTagGain(song)) {
-            if (this.loudness.isEnabled() && Math.abs(this.loudness.getCurrentGainDb() - song.loudnessGainDb) > 0.05) {
-              this.loudness.applyGainRamp(song.loudnessGainDb);
-            }
-          } else if (this.loudness.getMeasuredSongId() === song.id) {
-            if (!this.loudness.isMeasuring() && this.loudness.isEnabled() && song.loudnessReady &&
-              Math.abs(this.loudness.getCurrentGainDb() - song.loudnessGainDb) > 0.05) {
-              this.loudness.applyGainRamp(song.loudnessGainDb);
+          if (this.loudness.isCalibratedSong(song)) {
+            if (this.loudness.isEnabled()) {
+              const targetGain: number = this.loudness.gainForSong(song);
+              if (Math.abs(this.loudness.getCurrentGainDb() - targetGain) > 0.05) {
+                this.loudness.applyGainRamp(targetGain);
+              }
             }
           } else if (!this.loudness.isMeasuring()) {
             this.loudness.startMeasure();
@@ -914,8 +906,12 @@ export class AudioService {
     return this.player !== undefined;
   }
 
-  setVolumeBalance(enabled: boolean, song: Song | undefined): void {
-    this.loudness.setVolumeBalance(enabled, song);
+  setVolumeBalance(enabled: boolean, song: Song | undefined, targetLufs: number): void {
+    this.loudness.setVolumeBalance(enabled, song, targetLufs);
+  }
+
+  setVolumeBalanceTarget(targetLufs: number, song: Song | undefined): void {
+    this.loudness.setTargetLufs(targetLufs, song);
   }
 
   private handleLoopCommand(mode: avSession.LoopMode, isTarget: boolean): void {

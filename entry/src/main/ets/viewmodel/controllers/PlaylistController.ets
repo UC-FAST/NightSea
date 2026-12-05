@@ -109,9 +109,7 @@ export class PlaylistController {
     }
     const members: PlaylistMemberRow[] = [];
     this.playlistMembers.forEach((row: PlaylistMemberRow) => {
-      if (row.playlistId !== FAVORITE_PLAYLIST_ID) {
-        members.push(row);
-      }
+      members.push(row);
     });
     const listsOk: boolean = await cloudSyncService.forceUploadPlaylists(context, locals);
     if (!listsOk) {

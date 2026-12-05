@@ -4,6 +4,7 @@ import { Theme } from '../../common/Theme';
 import { noteFailure } from '../../common/SafeTask';
 import { Icon } from '../../common/Icons';
 import { formatBytes } from '../../model/Song';
+import { loudnessModeIndex } from '../../model/LoudnessTarget';
 import { GlassCard } from '../../components/GlassCard';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { AppUiState } from '../../viewmodel/AppUiState';
@@ -331,31 +332,25 @@ export struct PlaybackSection {
     return this.vm.blocklist.blockedSongs().length;
   }
 
+  private loudnessModeValue(): ResourceStr {
+    const mode: number = loudnessModeIndex(this.vm.volumeBalance, this.vm.volumeBalanceTarget);
+    if (mode === 0) {
+      return $r('app.string.volume_balance_off');
+    }
+    if (mode === 1) {
+      return $r('app.string.volume_balance_weak');
+    }
+    if (mode === 3) {
+      return $r('app.string.volume_balance_strong');
+    }
+    return $r('app.string.volume_balance_standard');
+  }
+
   build() {
     Column() {
       SettingsSectionTitle({ title: $r('app.string.playback_section') })
 
       GlassCard() {
-        Row() {
-          SettingGlyph({ name: 'average_pace' })
-          Text($r('app.string.volume_balance'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-
-          Toggle({ type: ToggleType.Switch, isOn: this.vm.volumeBalance })
-            .selectedColor(Theme.ACCENT)
-            .accessibilityText($r('app.string.volume_balance'))
-            .onChange((isOn: boolean) => {
-              this.vm.setVolumeBalance(isOn);
-            })
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-
         if (this.vm.desktopLyricSupported || this.vm.desktopLyricEnabled) {
           Row() {
             SettingGlyph({ name: 'lyrics' })
@@ -406,6 +401,55 @@ export struct PlaybackSection {
         .onClick(() => {
           this.onOpenBlocked();
         })
+
+        Row() {
+          SettingGlyph({ name: 'average_pace' })
+          Text($r('app.string.volume_balance'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+          Text(this.loudnessModeValue())
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(Theme.TEXT_2)
+            .margin({ right: ICON_GAP })
+
+          Icon({ name: 'chevron-down', iconSize: 18, color: Theme.TEXT_3 })
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .accessibilityGroup(true)
+        .bindMenu([
+          {
+            value: $r('app.string.volume_balance_off'),
+            action: () => {
+              this.vm.setVolumeBalanceMode(0);
+            }
+          },
+          {
+            value: $r('app.string.volume_balance_weak'),
+            action: () => {
+              this.vm.setVolumeBalanceMode(1);
+            }
+          },
+          {
+            value: $r('app.string.volume_balance_standard'),
+            action: () => {
+              this.vm.setVolumeBalanceMode(2);
+            }
+          },
+          {
+            value: $r('app.string.volume_balance_strong'),
+            action: () => {
+              this.vm.setVolumeBalanceMode(3);
+            }
+          }
+        ], { placement: Placement.BottomRight })
       }
     }
     .width('100%')

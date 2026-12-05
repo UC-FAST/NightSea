@@ -1014,7 +1014,7 @@
                    },
                     {
                         "name":  "import_no_new",
-                        "value":  "No new songs (duplicates skipped)"
+                        "value":  "Already in the song list"
                     },
                     {
                         "name":  "import_no_new_empty",
@@ -1309,6 +1309,22 @@
                      {
                          "name":  "volume_balance",
                          "value":  "Automatic gain control"
+                     },
+                     {
+                         "name":  "volume_balance_off",
+                         "value":  "Off"
+                     },
+                     {
+                         "name":  "volume_balance_weak",
+                         "value":  "Weak"
+                     },
+                     {
+                         "name":  "volume_balance_standard",
+                         "value":  "Standard"
+                     },
+                     {
+                         "name":  "volume_balance_strong",
+                         "value":  "Strong"
                      },
                     {
                         "name":  "desktop_lyrics",

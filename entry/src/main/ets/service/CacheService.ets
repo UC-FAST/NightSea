@@ -256,6 +256,7 @@ export class CacheService implements CoverAccess, PreferenceAccess {
             'modifiedAt': song.modifiedAt,
             'contentHash': song.contentHash,
             'loudnessGainDb': song.loudnessGainDb,
+            'loudnessPeak': song.loudnessPeak,
             'loudnessReady': song.loudnessReady ? 1 : 0,
             'loudnessSource': song.loudnessSource,
             'cloudOnly': song.cloudOnly ? 1 : 0,
@@ -403,8 +404,8 @@ export class CacheService implements CoverAccess, PreferenceAccess {
     return this.songRepo.updateCoverPaths(updates);
   }
 
-  updateSongLoudness(id: string, gainDb: number, ready: boolean, source: string): boolean {
-    return this.songRepo.updateLoudness(id, gainDb, ready, source);
+  updateSongLoudness(id: string, gainDb: number, peak: number, ready: boolean, source: string): boolean {
+    return this.songRepo.updateLoudness(id, gainDb, peak, ready, source);
   }
 
   // ---------------- 自建歌单 ----------------

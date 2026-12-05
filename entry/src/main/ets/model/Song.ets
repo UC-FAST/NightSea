@@ -27,9 +27,11 @@ export class Song {
   contentHash: string = '';
   /** 响度平衡增益（dB）；loudnessReady 为 true 时有效。 */
   loudnessGainDb: number = 0;
+  /** 线性峰值（0 表示未知），用于正增益限幅。 */
+  loudnessPeak: number = 0;
   /** 是否已通过响度标签或播放采样得到增益。 */
   loudnessReady: boolean = false;
-  /** 增益来源：replaygain-track / replaygain-album / r128-track / r128-album / measured。 */
+  /** 增益来源：replaygain-track / replaygain-album / r128-track / r128-album / measured-v2。 */
   loudnessSource: string = '';
   /** 仅存在于云端、尚未下载音频；列表显示云端标记，用户点击后才下载。 */
   cloudOnly: boolean = false;

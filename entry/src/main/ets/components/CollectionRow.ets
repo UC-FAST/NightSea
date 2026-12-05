@@ -80,20 +80,33 @@ export struct CollectionRow {
   Leading() {
     if (this.favorite) {
       Stack() {
-        Icon({ name: 'heart-fill', iconSize: FAVORITE_ICON_SIZE, color: Theme.ACCENT })
+        Row() {
+          Icon({ name: 'heart-fill', iconSize: FAVORITE_ICON_SIZE, color: Theme.ACCENT })
+        }
+        .width(Theme.ROW_COVER)
+        .height(Theme.ROW_COVER)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(Theme.ROW_COVER / 2)
+        .backgroundColor(Theme.WHITE_08)
+        .scale({ x: this.heartScale, y: this.heartScale })
+        .accessibilityLevel('no')
+        .onAppear(() => {
+          if (this.revealAnimation) {
+            this.revealFavorite();
+          }
+        })
+
+        CloudStateBadge({
+          state: this.cloudState,
+          badgeSize: Theme.BADGE_SIZE_SMALL,
+          iconSize: Theme.BADGE_ICON_SMALL,
+          left: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL,
+          top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
+        })
       }
       .width(Theme.ROW_COVER)
       .height(Theme.ROW_COVER)
-      .borderRadius(Theme.ROW_COVER / 2)
-      .backgroundColor(Theme.WHITE_08)
-      .scale({ x: this.heartScale, y: this.heartScale })
       .margin({ right: COVER_TRAILING_GAP })
-      .accessibilityLevel('no')
-      .onAppear(() => {
-        if (this.revealAnimation) {
-          this.revealFavorite();
-        }
-      })
     } else {
       Stack({ alignContent: Alignment.BottomEnd }) {
         CoverArt({

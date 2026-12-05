@@ -13,6 +13,7 @@ import { SheetHeader } from './SheetHeader';
 import { SongDebugDialog } from './SongDebugDialog';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { Song } from '../model/Song';
+import { appliedGain, isCalibratedSource } from '../service/audio/AudioLoudnessMath';
 
 const INFO_LABEL_WIDTH_ZH: number = 76;
 const INFO_LABEL_WIDTH_EN: number = 104;
@@ -43,6 +44,7 @@ export struct SongInfoSheet {
   @Param playCount: number = 0;
   @Param cloudOnly: boolean = false;
   @Param loudnessGainDb: number = 0;
+  @Param loudnessPeak: number = 0;
   @Param loudnessReady: boolean = false;
   @Param loudnessSource: string = '';
   @Param showBack: boolean = false;
@@ -264,11 +266,13 @@ export struct SongInfoSheet {
   }
 
   private gainText(): string {
-    if (!this.loudnessReady) {
+    if (!this.loudnessReady || !isCalibratedSource(this.loudnessSource)) {
       return I18n.t('gain_not_calibrated');
     }
-    const sign: string = this.loudnessGainDb > 0 ? '+' : '';
-    const value: string = `${sign}${this.loudnessGainDb.toFixed(1)} dB`;
+    const gainDb: number = appliedGain(this.loudnessGainDb, this.loudnessSource,
+      this.loudnessPeak, this.vm.volumeBalanceTarget);
+    const sign: string = gainDb > 0 ? '+' : '';
+    const value: string = `${sign}${gainDb.toFixed(1)} dB`;
     const source: string = this.gainSourceText();
     let text: string = I18n.isEnglish() ? `${value} (${source})` : `${value}（${source}）`;
     if (!this.vm.volumeBalance) {
@@ -285,7 +289,7 @@ export struct SongInfoSheet {
     if (source.startsWith('R128')) {
       return I18n.t('gain_source_r128');
     }
-    if (this.loudnessSource === 'measured') {
+    if (source.startsWith('MEASURED')) {
       return I18n.t('gain_source_measured');
     }
     return I18n.t('gain_source_calibrated');

@@ -29,7 +29,7 @@ const CREATE_SONGS_SQL: string =
     'id TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, durationMs INTEGER, ' +
     'filePath TEXT, coverPath TEXT, addedAt INTEGER, sourceFolder TEXT, sourcePath TEXT, ' +
     'folder TEXT, size INTEGER, modifiedAt INTEGER, contentHash TEXT, ' +
-    'loudnessGainDb REAL, loudnessReady INTEGER, loudnessSource TEXT, ' +
+    'loudnessGainDb REAL, loudnessPeak REAL, loudnessReady INTEGER, loudnessSource TEXT, ' +
     'cloudOnly INTEGER, cloudPath TEXT)';
 const CREATE_TABLES: string[] = [
   CREATE_SCHEMA_META_SQL,
@@ -114,8 +114,26 @@ export class NightSeaDatabase {
         ok = false;
       }
     }
+    // v2 -> v3：local songs 增加线性峰值，用于正增益限幅；adoptLegacySchema 新建表时已包含该列。
+    if (from < 3) {
+      try {
+        store.executeSync('ALTER TABLE songs ADD COLUMN loudnessPeak REAL');
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.info('NightSeaDb', `songs loudnessPeak column ready: ${err.code}`);
+      }
+      if (!this.songsTableHasColumn(store, 'loudnessPeak')) {
+        Logger.warn('NightSeaDb', 'songs loudnessPeak column missing after migration');
+        ok = false;
+      }
+    }
     // v1 -> v2：songlyrics 为纯新增表，由 createBaseTables 幂等创建；不 ALTER/DROP 任何旧表字段。
     return ok;
+  }
+
+  private songsTableHasColumn(store: relationalStore.RdbStore, column: string): boolean {
+    const columns: string[] = this.tableColumns(store, 'songs');
+    return columns.indexOf(column) >= 0;
   }
 
   private readSchemaVersion(store: relationalStore.RdbStore): number {

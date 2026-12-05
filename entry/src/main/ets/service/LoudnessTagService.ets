@@ -18,10 +18,17 @@ const KEY_TRACK: string = 'REPLAYGAIN_TRACK_GAIN';
 const KEY_ALBUM: string = 'REPLAYGAIN_ALBUM_GAIN';
 const KEY_R128_TRACK: string = 'R128_TRACK_GAIN';
 const KEY_R128_ALBUM: string = 'R128_ALBUM_GAIN';
+const KEY_TRACK_PEAK: string = 'REPLAYGAIN_TRACK_PEAK';
+const KEY_ALBUM_PEAK: string = 'REPLAYGAIN_ALBUM_PEAK';
+const KEY_R128_TRACK_PEAK: string = 'R128_TRACK_PEAK';
+const KEY_R128_ALBUM_PEAK: string = 'R128_ALBUM_PEAK';
+const PEAK_MAX: number = 4;
 
-/** 解析到的响度增益。 */
+/** 解析到的响度增益与线性峰值。 */
 export class LoudnessTagInfo {
   gainDb: number = 0;
+  /** 线性峰值；0 表示标签没有提供或解析失败。 */
+  peak: number = 0;
   source: string = '';
 }
 
@@ -112,6 +119,7 @@ export class LoudnessTagService {
           const info: LoudnessTagInfo = new LoudnessTagInfo();
           info.gainDb = gain;
           info.source = priority[p];
+          info.peak = LoudnessTagService.readCustomPeak(customInfo, info.source);
           return info;
         }
       }
@@ -123,19 +131,65 @@ export class LoudnessTagService {
     const track: LoudnessTagInfo | undefined =
       LoudnessTagService.findGain(bytes, KEY_TRACK, false);
     if (track !== undefined) {
-      return track;
+      return LoudnessTagService.withPeak(bytes, track);
     }
     const album: LoudnessTagInfo | undefined =
       LoudnessTagService.findGain(bytes, KEY_ALBUM, false);
     if (album !== undefined) {
-      return album;
+      return LoudnessTagService.withPeak(bytes, album);
     }
     const r128Track: LoudnessTagInfo | undefined =
       LoudnessTagService.findGain(bytes, KEY_R128_TRACK, true);
     if (r128Track !== undefined) {
-      return r128Track;
+      return LoudnessTagService.withPeak(bytes, r128Track);
     }
-    return LoudnessTagService.findGain(bytes, KEY_R128_ALBUM, true);
+    const r128Album: LoudnessTagInfo | undefined =
+      LoudnessTagService.findGain(bytes, KEY_R128_ALBUM, true);
+    if (r128Album !== undefined) {
+      return LoudnessTagService.withPeak(bytes, r128Album);
+    }
+    return undefined;
+  }
+
+  private static withPeak(bytes: Uint8Array, info: LoudnessTagInfo): LoudnessTagInfo {
+    info.peak = LoudnessTagService.findPeak(bytes, LoudnessTagService.peakKeyForSource(info.source));
+    return info;
+  }
+
+  private static peakKeyForSource(source: string): string {
+    const upper: string = source.toUpperCase();
+    if (upper === KEY_TRACK) {
+      return KEY_TRACK_PEAK;
+    }
+    if (upper === KEY_ALBUM) {
+      return KEY_ALBUM_PEAK;
+    }
+    if (upper === KEY_R128_TRACK) {
+      return KEY_R128_TRACK_PEAK;
+    }
+    if (upper === KEY_R128_ALBUM) {
+      return KEY_R128_ALBUM_PEAK;
+    }
+    return '';
+  }
+
+  private static readCustomPeak(customInfo: Record<string, string>, source: string): number {
+    const peakKey: string = LoudnessTagService.peakKeyForSource(source);
+    if (peakKey.length === 0) {
+      return 0;
+    }
+    const keys: string[] = Object.keys(customInfo);
+    const target: string = peakKey.toLowerCase();
+    for (let i = 0; i < keys.length; i++) {
+      if (!keys[i].toLowerCase().includes(target)) {
+        continue;
+      }
+      const peak: number = LoudnessTagService.parsePeakText(customInfo[keys[i]]);
+      if (peak > 0) {
+        return peak;
+      }
+    }
+    return 0;
   }
 
   private static findGain(bytes: Uint8Array, key: string, isR128: boolean): LoudnessTagInfo | undefined {
@@ -179,6 +233,44 @@ export class LoudnessTagService {
       }
     }
     return undefined;
+  }
+
+  private static findPeak(bytes: Uint8Array, key: string): number {
+    if (key.length === 0) {
+      return 0;
+    }
+    const first: number = key.charCodeAt(0);
+    const lowerFirst: number = first >= 65 && first <= 90 ? first + 32 : first;
+    let upperFrom: number = 0;
+    let lowerFrom: number = 0;
+    while (true) {
+      const upperIndex: number = bytes.indexOf(first, upperFrom);
+      const lowerIndex: number = lowerFirst === first ? -1 : bytes.indexOf(lowerFirst, lowerFrom);
+      let index: number = -1;
+      if (upperIndex < 0) {
+        index = lowerIndex;
+      } else if (lowerIndex < 0) {
+        index = upperIndex;
+      } else {
+        index = Math.min(upperIndex, lowerIndex);
+      }
+      if (index < 0 || index + key.length >= bytes.length) {
+        break;
+      }
+      if (LoudnessTagService.matchesKey(bytes, index, key)) {
+        const value: number | undefined = LoudnessTagService.parseValue(bytes, index + key.length);
+        if (value !== undefined && value > 0 && value <= PEAK_MAX) {
+          return Math.round(value * 1000000) / 1000000;
+        }
+      }
+      if (upperIndex === index) {
+        upperFrom = index + 1;
+      }
+      if (lowerIndex === index) {
+        lowerFrom = index + 1;
+      }
+    }
+    return 0;
   }
 
   private static matchesKey(bytes: Uint8Array, offset: number, key: string): boolean {
@@ -259,7 +351,10 @@ export class LoudnessTagService {
   }
 
   private static parseGainText(raw: string, isR128: boolean): number | undefined {
-    let text: string = raw.trim().replace('DB', '').replace('db', '').trim();
+    let text: string = raw.trim();
+    if (text.toUpperCase().endsWith('DB')) {
+      text = text.substring(0, text.length - 2).trim();
+    }
     const value: number = Number(text);
     if (Number.isNaN(value)) {
       return undefined;
@@ -269,6 +364,14 @@ export class LoudnessTagService {
       return undefined;
     }
     return Math.round(gain * 10) / 10;
+  }
+
+  private static parsePeakText(raw: string): number {
+    const value: number = Number(raw.trim());
+    if (!Number.isFinite(value) || value <= 0 || value > PEAK_MAX) {
+      return 0;
+    }
+    return Math.round(value * 1000000) / 1000000;
   }
 
   private static async readAt(fd: number, offset: number, length: number): Promise<Uint8Array | undefined> {

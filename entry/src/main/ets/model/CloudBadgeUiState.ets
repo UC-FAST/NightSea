@@ -29,3 +29,10 @@ export function resolvePlaylistBadgeState(ready: boolean, rowPending: boolean,
   }
   return CloudSyncBadgeState.NOT_UPLOADED;
 }
+
+/** 「我的收藏」没有云端 playlists 行：行状态视为已完成，只聚合成员与歌曲。 */
+export function resolveFavoriteBadgeState(ready: boolean, memberPending: boolean,
+  anySongUploading: boolean, anySongMissing: boolean): number {
+  return resolvePlaylistBadgeState(ready, false, memberPending, true,
+    anySongUploading, anySongMissing);
+}

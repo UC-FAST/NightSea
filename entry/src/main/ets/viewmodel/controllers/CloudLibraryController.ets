@@ -14,7 +14,9 @@ import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { SongFileRow } from '../../model/SongFileRow';
 import { CoverFileRow } from '../../model/CoverFileRow';
-import { CloudBadgeUiState, resolvePlaylistBadgeState } from '../../model/CloudBadgeUiState';
+import {
+  CloudBadgeUiState, resolveFavoriteBadgeState, resolvePlaylistBadgeState
+} from '../../model/CloudBadgeUiState';
 import { CloudSyncBadgeState } from '../../model/CloudSyncBadgeState';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { PlayStat } from '../../model/PlayStat';
@@ -182,9 +184,6 @@ export class CloudLibraryController {
     if (key.length > 0 && badge.songUploadingKeys.has(key)) {
       return CloudSyncBadgeState.UPLOADING;
     }
-    if (badge.syncing) {
-      return CloudSyncBadgeState.LOADING;
-    }
     if (!badge.songStatusReady) {
       return CloudSyncBadgeState.LOADING;
     }
@@ -202,10 +201,11 @@ export class CloudLibraryController {
 
   /** 歌单封面右下角云同步状态：歌单行、成员、歌单内歌曲全部完成才算已上传。 */
   playlistCloudState(playlist: Playlist, badge: CloudBadgeUiState): number {
-    if (playlist.id === FAVORITE_PLAYLIST_ID || !this.host.cloudAccountLoggedIn()) {
+    if (!this.host.cloudAccountLoggedIn()) {
       return CloudSyncBadgeState.HIDDEN;
     }
-    if (!badge.playlistStatusReady || !badge.playlistMemberStatusReady) {
+    const isFavorite: boolean = playlist.id === FAVORITE_PLAYLIST_ID;
+    if (!badge.playlistMemberStatusReady || (!isFavorite && !badge.playlistStatusReady)) {
       return CloudSyncBadgeState.LOADING;
     }
     if (playlist.songIds.length > 0 && !badge.songStatusReady) {
@@ -228,6 +228,10 @@ export class CloudLibraryController {
         anyMissing = true;
       }
     }
+    if (isFavorite) {
+      return resolveFavoriteBadgeState(true,
+        badge.pendingPlaylistMemberKeys.has(playlist.id), anyUploading, anyMissing);
+    }
     return resolvePlaylistBadgeState(true,
       badge.pendingPlaylistKeys.has(playlist.id),
       badge.pendingPlaylistMemberKeys.has(playlist.id),
@@ -238,7 +242,7 @@ export class CloudLibraryController {
 
   /** 歌单成员变更后进入待同步；playlistmembers 表同步成功后清除。 */
   markPlaylistMembershipPending(playlistId: string): void {
-    if (playlistId.length === 0 || playlistId === FAVORITE_PLAYLIST_ID) {
+    if (playlistId.length === 0) {
       return;
     }
     const current: CloudBadgeUiState = this.badge();

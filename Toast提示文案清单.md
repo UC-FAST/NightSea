@@ -83,7 +83,7 @@
 | `picker_open_failed` | 无法打开文件选择器，请重试 | 系统文件选择器打开失败（非用户取消） | 2.0s (DEFAULT) | `ImportController.importSongs()` |
 | `imported_song_count` | 已导入 %d 首歌曲 | 导入成功并显示新增数量 | 2.0s (DEFAULT) | `ImportController.notifyImport()` |
 | `import_duplicate_played` | 文件已在曲库中，正在播放 | 外部导入命中曲库已有文件并立即播放 | 2.0s (DEFAULT) | `ImportController.notifyImport()` |
-| `import_no_new` | 没有新增歌曲（已自动去重） | 导入完成但没有新增歌曲 | 2.0s (DEFAULT) | `ImportController.notifyImport()` |
+| `import_no_new` | 已在歌曲列表中 | 导入完成但没有新增歌曲 | 2.0s (DEFAULT) | `ImportController.notifyImport()` |
 | `import_timeout` | 导入超时，请重试 | 导入看门狗超时并强制复位 | 2.0s (DEFAULT) | `ImportController.startImportWatchdog()` → `notifyImport()` |
 
 ## 7. 歌词（8）

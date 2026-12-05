@@ -418,7 +418,8 @@ export class AudioImportStore {
       const loudnessTag: LoudnessTagInfo | undefined =
         await LoudnessTagService.readTrackGain(dest, tagCustomInfo);
       if (loudnessTag !== undefined) {
-        Logger.info('Loudness', `tag gain ${loudnessTag.gainDb}dB (${loudnessTag.source}) for ${title}`);
+        Logger.info('Loudness',
+          `tag gain ${loudnessTag.gainDb}dB peak=${loudnessTag.peak} (${loudnessTag.source}) for ${title}`);
       }
 
       const song = new Song();
@@ -437,6 +438,7 @@ export class AudioImportStore {
       song.modifiedAt = sourceStat.mtime * MS_PER_SECOND;
       song.contentHash = previous !== undefined ? previous.contentHash : '';
       song.loudnessGainDb = loudnessTag !== undefined ? loudnessTag.gainDb : 0;
+      song.loudnessPeak = loudnessTag !== undefined ? loudnessTag.peak : 0;
       song.loudnessReady = loudnessTag !== undefined;
       song.loudnessSource = loudnessTag !== undefined ? loudnessTag.source : '';
       return song;

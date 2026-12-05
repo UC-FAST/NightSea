@@ -279,6 +279,8 @@ export struct SheetHostView {
       cloudOnly: this.session.infoSong.cloudOnly,
       loudnessGainDb: this.session.infoSong.id === this.vm.currentLoudnessSongId
         ? this.vm.currentLoudnessGainDb : this.session.infoSong.loudnessGainDb,
+      loudnessPeak: this.session.infoSong.id === this.vm.currentLoudnessSongId
+        ? this.vm.currentLoudnessPeak : this.session.infoSong.loudnessPeak,
       loudnessReady: this.session.infoSong.id === this.vm.currentLoudnessSongId
         ? this.vm.currentLoudnessReady : this.session.infoSong.loudnessReady,
       loudnessSource: this.session.infoSong.id === this.vm.currentLoudnessSongId
