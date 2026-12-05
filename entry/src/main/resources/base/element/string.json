@@ -484,10 +484,14 @@
                        "name":  "add_to_queue",
                        "value":  "加入播放队列"
                    },
-                   {
-                       "name":  "choose_local_lyrics",
-                       "value":  "选择本地歌词"
-                   },
+                    {
+                        "name":  "choose_local_lyrics",
+                        "value":  "选择本地歌词"
+                    },
+                    {
+                        "name":  "apply_lyrics_title",
+                        "value":  "应用歌词"
+                    },
                    {
                        "name":  "lyrics_menu",
                        "value":  "歌词"

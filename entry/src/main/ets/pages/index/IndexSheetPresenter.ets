@@ -60,6 +60,9 @@ export class IndexSheetPresenter {
     if (sheet.active === SheetKind.SETTINGS) {
       return SheetSize.LARGE;
     }
+    if (sheet.active === SheetKind.LYRICS_APPLY) {
+      return SheetSize.LARGE;
+    }
     if (sheet.active === SheetKind.GROUP_SONGS) {
       return SheetSize.MEDIUM;
     }

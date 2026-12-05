@@ -43,6 +43,9 @@ export class SheetSession {
   @Trace metaArtistCount: number = 0;
   @Trace metaGroupMode: number = -1;
   @Trace metaGroupKey: string = '';
+  /** 外部打开 .lrc 后待应用的歌词文件。 */
+  @Trace lyricsApplyUri: string = '';
+  @Trace lyricsApplyFileName: string = '';
 
   private phase: SheetPhase = SheetPhase.CLOSED;
   private dismissingKind: SheetKind = SheetKind.NONE;
@@ -143,6 +146,8 @@ export class SheetSession {
     this.lyricsSubmenu = LyricsSubmenu.NONE;
     this.lyricsSourceLoading = '';
     this.actionPlaylistId = '';
+    this.lyricsApplyUri = '';
+    this.lyricsApplyFileName = '';
     this.dismissingKind = SheetKind.NONE;
     this.resetMeta();
   }

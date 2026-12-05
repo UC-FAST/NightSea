@@ -14,7 +14,7 @@ import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
 import {
   clampLoudnessTarget, LOUDNESS_TARGET_STANDARD, loudnessModeTarget
 } from '../model/LoudnessTarget';
-import { ContinuationSnapshot } from '../model/ContinuationSnapshot';
+import { ContinuationSnapshot, normalizeContinuationPlaybackSpeed } from '../model/ContinuationSnapshot';
 import { PlayStat } from '../model/PlayStat';
 import { BlockedState } from '../model/BlockedState';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
@@ -145,6 +145,22 @@ export class PlayerViewModel {
   onLocaleChanged(): void {
     this.bumpLibraryVersion();
     this.audio.refreshLocale();
+  }
+
+  /** 登记外部打开的 .lrc；不直接操作 UI，交由 Index 在页面就绪后弹层。 */
+  queueExternalLyrics(uri: string, fileName: string): void {
+    if (uri.length === 0) {
+      return;
+    }
+    this.externalLyricsUri = uri;
+    this.externalLyricsFileName = fileName;
+    this.externalLyricsSeq++;
+  }
+
+  /** 选择面板接管请求后清空，避免重复弹出。 */
+  clearExternalLyrics(): void {
+    this.externalLyricsUri = '';
+    this.externalLyricsFileName = '';
   }
 
   /** 曲库整体变化：推�?@Trace 版本，Index �?@Monitor 据此重建数据源�?*/
@@ -337,6 +353,10 @@ export class PlayerViewModel {
   @Trace lyricsSourceSignature: string = '';
   /** 最近一次应用歌词来自云同步的歌曲 id；用于“云同步”来源高亮。 */
   @Trace cloudLyricsAppliedSongId: string = '';
+  /** 外部打开的 .lrc：待应用文件与请求序号；Index 在页面就绪后弹出歌曲选择面板。 */
+  @Trace externalLyricsUri: string = '';
+  @Trace externalLyricsFileName: string = '';
+  @Trace externalLyricsSeq: number = 0;
 
   private context: common.UIAbilityContext | undefined = undefined;
   private initialized: boolean = false;
@@ -468,6 +488,7 @@ export class PlayerViewModel {
         this.applyCurrentIndex(index);
       },
       getPlayMode: (): PlayModeType => this.playMode,
+      getPlaybackSpeed: (): number => this.playbackSpeed,
       getPositionMs: (): number => this.positionMs,
       getDurationMs: (): number => this.durationMs,
       setPlaying: (playing: boolean): void => {
@@ -508,13 +529,15 @@ export class PlayerViewModel {
       saveProgress: (): void => {
         this.saveProgress();
       },
-      restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean): void => {
+      restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean,
+        speed: number): void => {
         this.applyCurrentIndex(index);
         this.durationMs = song.durationMs;
         this.positionMs = positionMs;
         this.isPlaying = playing;
         this.isSeeking = false;
         this.resetPlayTracking(song.id);
+        this.applyContinuationPlaybackSpeed(speed);
         this.audio.load(song, playing, positionMs);
         this.audio.setFavoriteState(this.isFavorite(song.id));
         this.lyrics.loadLyrics(song, false);
@@ -1819,6 +1842,14 @@ export class PlayerViewModel {
     this.audio.setSpeed(speed);
   }
 
+  /** 接续恢复倍速：非法值回落默认档；同步 UI、持久化与音频服务（prepared 后生效）。 */
+  private applyContinuationPlaybackSpeed(speed: number): void {
+    const restored: number = normalizeContinuationPlaybackSpeed(speed);
+    this.playbackSpeed = restored;
+    this.cache.putNumber(PLAYBACK_SPEED_KEY, restored);
+    this.audio.setSpeed(restored);
+  }
+
   /**
   * 播控中心循环模式按钮�?
   * setTargetLoopMode 给出系统指定模式，直接应用；
@@ -2369,9 +2400,10 @@ export class PlayerViewModel {
     await backgroundTaskCoordinator.setSyncActive(false);
     await backgroundTaskCoordinator.setCloudTransferActive(false);
     await backgroundTaskCoordinator.resetOnDemandTransfers();
-    this.releasePromise = this.doRelease(wasInitialized);
+    const release: Promise<void> = this.doRelease(wasInitialized);
+    this.releasePromise = release;
     try {
-      await this.releasePromise;
+      await release;
     }
     finally {
       this.releasePromise = undefined;

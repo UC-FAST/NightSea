@@ -46,13 +46,15 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     isInitialized: (): boolean => ctx.isInitialized(),
     currentSong: (): Song | undefined => ctx.currentSong(),
     getPositionMs: (): number => ctx.getPositionMs(),
+    getPlaybackSpeed: (): number => ctx.getPlaybackSpeed(),
     isPlaying: (): boolean => ctx.isPlaying(),
     pause: (): void => ctx.pause(),
     saveProgress: (): void => ctx.saveProgress(),
     indexOfId: (id: string): number => ctx.indexOfId(id),
     songAt: (index: number): Song => ctx.songAt(index),
-    restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean): void => {
-      ctx.restorePlayback(index, song, positionMs, playing);
+    restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean,
+      speed: number): void => {
+      ctx.restorePlayback(index, song, positionMs, playing, speed);
     },
     hasUiContext: (): boolean => ctx.hasUiContext(),
     showToast: (message: string, durationMs: number): void => toast(ctx, message, durationMs)

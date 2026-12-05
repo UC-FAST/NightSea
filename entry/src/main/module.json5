@@ -251,6 +251,55 @@
           },
           {
             "actions": [
+              "ohos.want.action.viewData"
+            ],
+            "entities": [
+              "entity.system.default",
+              "entity.system.browsable"
+            ],
+            "uris": [
+              {
+                "scheme": "file",
+                "utd": "com.mkdir800.nightsea.lrc",
+                "linkFeature": "FileOpen",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "content",
+                "utd": "com.mkdir800.nightsea.lrc",
+                "linkFeature": "FileOpen",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "type": "application/lrc",
+                "linkFeature": "FileOpen",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "content",
+                "type": "application/lrc",
+                "linkFeature": "FileOpen",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "type": "general.plain-text",
+                "pathRegex": ".*\\.lrc$",
+                "linkFeature": "FileOpen",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "content",
+                "type": "general.plain-text",
+                "pathRegex": ".*\\.lrc$",
+                "linkFeature": "FileOpen",
+                "maxFileSupported": 1
+              }
+            ]
+          },
+          {
+            "actions": [
               "ohos.want.action.sendData",
               "ohos.want.action.sendMultipleData"
             ],

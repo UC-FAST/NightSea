@@ -58,6 +58,7 @@ export interface PlayerHostContext {
   getCurrentIndex: () => number;
   setCurrentIndex: (index: number) => void;
   getPlayMode: () => PlayModeType;
+  getPlaybackSpeed: () => number;
   getPositionMs: () => number;
   getDurationMs: () => number;
   setPlaying: (playing: boolean) => void;
@@ -78,7 +79,8 @@ export interface PlayerHostContext {
   audioStop: () => Promise<void>;
   isBlocked: (id: string) => boolean;
   saveProgress: () => void;
-  restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean) => void;
+  restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean,
+    speed: number) => void;
 
   // 屏蔽/歌单
   getBlockedIds: () => string[];

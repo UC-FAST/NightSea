@@ -15,6 +15,7 @@ import { PlaylistPickerSheet } from './PlaylistPickerSheet';
 import { SongActionSheet } from './SongActionSheet';
 import { SongMetaSheet } from './SongMetaSheet';
 import { GroupSongsSheet } from './GroupSongsSheet';
+import { LyricsApplySheet } from './LyricsApplySheet';
 import { LibraryView, LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { SongActionController } from '../SongActionController';
@@ -458,6 +459,22 @@ export struct SheetHostView {
       this.SongMetaBody()
     } else if (this.session.active === SheetKind.GROUP_SONGS) {
       this.GroupSongsBody()
+    } else if (this.session.active === SheetKind.LYRICS_APPLY) {
+      LyricsApplySheet({
+        vm: this.vm,
+        fileUri: this.session.lyricsApplyUri,
+        fileName: this.session.lyricsApplyFileName,
+        currentSongId: this.currentSongId,
+        coverVersion: this.vm.coverVersion,
+        languageVersion: this.languageVersion,
+        keyboardHeight: this.keyboardHeight,
+        onApplied: () => {
+          this.session.close();
+        },
+        onClose: () => {
+          this.session.close();
+        }
+      })
     } else {
       Column()
         .width('100%')

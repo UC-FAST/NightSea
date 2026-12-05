@@ -4,7 +4,7 @@ import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { PlayerPage } from '../../PlayerPage';
 import { LyricsPage } from '../../LyricsPage';
 import { PageEdgeFade } from '../../../components/PageEdgeFade';
-import { PlayerDock, PLAYER_DOCK_HEIGHT } from '../../../components/PlayerDock';
+import { PlayerDock, PLAYER_DOCK_EMBEDDED_HEIGHT } from '../../../components/PlayerDock';
 
 @ComponentV2
 export struct PlayerStageView {
@@ -34,6 +34,9 @@ export struct PlayerStageView {
   @Event onContentScroll: (selectedIndex: number, index: number, position: number, mainAxisLength: number) => void = () => {
   };
   @Event onShowQueue: () => void = () => {
+  };
+  /** 平板/展开态嵌入控件层的倍速入口。 */
+  @Event onOpenSpeed: () => void = () => {
   };
   /** 播放页下滑关闭：由 Index 收起整个播放舞台。 */
   @Event onCollapsePlayer: () => void = () => {
@@ -79,10 +82,13 @@ export struct PlayerStageView {
               windowHeightVp: this.windowHeightVp,
               onShowList: () => {
                 this.onShowQueue();
+              },
+              onOpenSpeed: () => {
+                this.onOpenSpeed();
               }
             })
               .width('100%')
-              .height(PLAYER_DOCK_HEIGHT)
+              .height(PLAYER_DOCK_EMBEDDED_HEIGHT)
           }
           .width('100%')
           .height('100%')

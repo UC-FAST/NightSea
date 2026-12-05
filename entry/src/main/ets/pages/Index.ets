@@ -181,6 +181,8 @@ struct Index {
   @Local private state: LibraryViewState = new LibraryViewState();
   /** 接续成功后请求打开播放页：已处理的序号，用于去重多次接续请求。*/
   private handledPlayerOpenSeq: number = 0;
+  /** 外部打开的 .lrc：已处理序号，避免冷启动与前后台重复弹层。 */
+  private handledExternalLyricsSeq: number = 0;
   private searchDebouncer: Debouncer = new Debouncer(SEARCH_DEBOUNCE_MS);
   /** 当前 Tabs 位置：作为 index 参数传给 Tabs，切换标签后保持当前分类。*/
   @Local private initialTabsIndex: number = 0;
@@ -882,6 +884,7 @@ struct Index {
     this.dockReveal = this.dockTarget(this.pageIndex);
     this.vm.setLibraryListVisible(this.pageIndex === 0 && this.sheet.active !== SheetKind.SETTINGS);
     this.onPlayerOpenRequest();
+    this.openExternalLyricsPicker();
   }
 
   onPageShow(): void {
@@ -890,6 +893,7 @@ struct Index {
     this.onListInputChanged();
     this.vm.importer.recoverStaleImportState();
     this.vm.importer.drainExternalImports();
+    this.openExternalLyricsPicker();
     this.vm.onPageShown();
     if (this.sideBySide() ? this.pageIndex > 0 : this.pageIndex === 2) {
       this.vm.lyrics.ensureLyricsForCurrent();
@@ -922,6 +926,39 @@ struct Index {
     if (this.sheet.active !== SheetKind.NONE) {
       this.sheet.close();
     }
+  }
+
+  @Monitor('vm.externalLyricsSeq')
+  onExternalLyricsRequest(): void {
+    this.openExternalLyricsPicker();
+  }
+
+  /** 外部 .lrc：收起旧弹层并打开歌曲选择面板；冷启动由 aboutToAppear/onPageShow 主动补一次。 */
+  private openExternalLyricsPicker(): void {
+    const seq: number = this.vm.externalLyricsSeq;
+    if (seq <= 0 || seq === this.handledExternalLyricsSeq) {
+      return;
+    }
+    this.handledExternalLyricsSeq = seq;
+    const uri: string = this.vm.externalLyricsUri;
+    const fileName: string = this.vm.externalLyricsFileName;
+    if (uri.length === 0) {
+      return;
+    }
+    this.vm.clearExternalLyrics();
+    const open = (): void => {
+      this.sheet.lyricsApplyUri = uri;
+      this.sheet.lyricsApplyFileName = fileName;
+      this.sheet.show(SheetKind.LYRICS_APPLY, SheetKind.NONE);
+    };
+    if (this.sheet.active === SheetKind.LYRICS_APPLY) {
+      open();
+      return;
+    }
+    if (this.sheet.active !== SheetKind.NONE) {
+      this.sheet.close();
+    }
+    this.sheet.requestOpen(open);
   }
 
   private toast(message: string, duration: number = TOAST_DEFAULT_MS): void {
@@ -2541,6 +2578,9 @@ struct Index {
           },
           onShowQueue: () => {
             this.requestShowSheet(SheetKind.QUEUE);
+          },
+          onOpenSpeed: () => {
+            this.requestShowSheet(SheetKind.SPEED);
           },
           onCollapsePlayer: () => {
             this.collapsePlayerFromSwipe();

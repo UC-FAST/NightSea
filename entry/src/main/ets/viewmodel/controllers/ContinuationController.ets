@@ -3,7 +3,7 @@ import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { TOAST_LONG_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
-import { ContinuationSnapshot } from '../../model/ContinuationSnapshot';
+import { ContinuationSnapshot, normalizeContinuationPlaybackSpeed } from '../../model/ContinuationSnapshot';
 import { AccountService } from '../../service/AccountService';
 import { ContinuationMatcher } from './ContinuationMatcher';
 import { BlocklistController } from './BlocklistController';
@@ -16,12 +16,14 @@ export interface ContinuationHost {
   isInitialized: () => boolean;
   currentSong: () => Song | undefined;
   getPositionMs: () => number;
+  getPlaybackSpeed: () => number;
   isPlaying: () => boolean;
   pause: () => void;
   saveProgress: () => void;
   indexOfId: (id: string) => number;
   songAt: (index: number) => Song;
-  restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean) => void;
+  restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean,
+    speed: number) => void;
   hasUiContext: () => boolean;
   showToast: (message: string, durationMs: number) => void;
 }
@@ -71,6 +73,7 @@ export class ContinuationController {
     }
     snapshot.positionMs = position;
     snapshot.playing = this.host.isPlaying();
+    snapshot.playbackSpeed = this.host.getPlaybackSpeed();
     return snapshot;
   }
 
@@ -190,8 +193,10 @@ export class ContinuationController {
         position = 0;
       }
     }
-    this.host.restorePlayback(index, song, position, snapshot.playing);
-    Logger.info('Continue', `restored ${song.id} at ${position}ms playing=${snapshot.playing}`);
+    const speed: number = normalizeContinuationPlaybackSpeed(snapshot.playbackSpeed);
+    this.host.restorePlayback(index, song, position, snapshot.playing, speed);
+    Logger.info('Continue',
+      `restored ${song.id} at ${position}ms playing=${snapshot.playing} speed=${speed}`);
   }
 
   private notifyMissing(snapshot: ContinuationSnapshot): void {

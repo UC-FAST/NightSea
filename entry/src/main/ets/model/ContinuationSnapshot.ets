@@ -1,6 +1,8 @@
+import { DEFAULT_PLAYBACK_SPEED, isPlaybackSpeedSupported } from './PlaybackSpeed';
+
 /** 应用接续快照的 Want 参数键。 */
 export const CONTINUE_SNAPSHOT_KEY: string = 'nightsea.extra.param.continueSnapshot';
-/** 快照结构版本；字段变更时递增，目标端按版本拒绝不兼容数据。 */
+/** 快照结构版本；仅破坏性字段变更时递增，新增可选字段保持版本以兼容旧目标端。 */
 export const CONTINUE_SCHEMA_VERSION: number = 1;
 
 /**
@@ -20,4 +22,11 @@ export class ContinuationSnapshot {
   size: number = 0;
   positionMs: number = 0;
   playing: boolean = false;
+  /** 源端播放倍速；旧快照可能没有该字段，目标端按默认 1.0x 处理。 */
+  playbackSpeed: number = DEFAULT_PLAYBACK_SPEED;
+}
+
+/** 接续倍速归一化：只接受七档合法值，其余回落默认 1.0x。 */
+export function normalizeContinuationPlaybackSpeed(speed: number): number {
+  return isPlaybackSpeedSupported(speed) ? speed : DEFAULT_PLAYBACK_SPEED;
 }

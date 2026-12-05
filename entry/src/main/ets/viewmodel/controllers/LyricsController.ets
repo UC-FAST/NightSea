@@ -235,27 +235,38 @@ export class LyricsController {
         this.host.showToast(I18n.t('choose_lrc'), TOAST_DEFAULT_MS);
         return;
       }
-      if (!this.cache.importLyricsFromUri(uri, song.id)) {
-        this.host.showToast(I18n.t('lyrics_read_failed'), TOAST_DEFAULT_MS);
-        return;
-      }
-      const imported: string = this.cache.loadLyrics(song.id);
-      const importedSource: LyricsSource = this.cache.getLyricsSource(song.id);
-      if (imported.length > 0) {
-        this.host.clearCloudLyricsApplied(song.id);
-        this.saveLyricsToCloud(song, imported, importedSource.type, importedSource.detail);
-      }
-      this.host.bumpLyricsSourceVersion();
-      const currentIndex: number = this.host.getCurrentIndex();
-      const songs: Song[] = this.host.getSongs();
-      if (currentIndex >= 0 && currentIndex < songs.length && songs[currentIndex].id === song.id) {
-        this.loadLyricsFromCache(song);
-      }
-      this.host.showToast(I18n.t('lyrics_applied'), TOAST_DEFAULT_MS);
+      this.applyLyricsFromUri(song.id, uri);
     } catch (err) {
       Logger.warn('Lyrics', `pick local lyrics failed: ${(err as BusinessError).message}`);
       this.host.showToast(I18n.t('lyrics_select_failed'), TOAST_DEFAULT_MS);
     }
+  }
+
+  /** 把指定 .lrc 应用到歌曲；成功返回 true，读取或写入失败由本方法提示。 */
+  applyLyricsFromUri(songId: string, uri: string): boolean {
+    const index: number = this.host.indexOfId(songId);
+    if (index < 0 || uri.length === 0) {
+      return false;
+    }
+    const song: Song = this.host.getSongs()[index];
+    if (!this.cache.importLyricsFromUri(uri, song.id)) {
+      this.host.showToast(I18n.t('lyrics_read_failed'), TOAST_DEFAULT_MS);
+      return false;
+    }
+    const imported: string = this.cache.loadLyrics(song.id);
+    const importedSource: LyricsSource = this.cache.getLyricsSource(song.id);
+    if (imported.length > 0) {
+      this.host.clearCloudLyricsApplied(song.id);
+      this.saveLyricsToCloud(song, imported, importedSource.type, importedSource.detail);
+    }
+    this.host.bumpLyricsSourceVersion();
+    const currentIndex: number = this.host.getCurrentIndex();
+    const songs: Song[] = this.host.getSongs();
+    if (currentIndex >= 0 && currentIndex < songs.length && songs[currentIndex].id === song.id) {
+      this.loadLyricsFromCache(song);
+    }
+    this.host.showToast(I18n.t('lyrics_applied'), TOAST_DEFAULT_MS);
+    return true;
   }
 
   /** 仅从本地缓存恢复歌词，不发起网络请求；用于启动时恢复上次歌曲。 */

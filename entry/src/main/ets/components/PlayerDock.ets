@@ -25,6 +25,9 @@ const COMPACT_DOCK_BOTTOM_GAP: number = 8;
 const COMPACT_DOCK_TOP_PADDING: number = 2;
 /** 普通竖屏进度条上方的倍速入口行高。 */
 const SPEED_ENTRY_HEIGHT: number = Theme.HIT_SIZE_LARGE;
+/** 平板/展开态嵌入播放控件层高度：基础控件 + 倍速入口行。 */
+export const PLAYER_DOCK_EMBEDDED_HEIGHT: number =
+  PLAYER_DOCK_HEIGHT + SPEED_ENTRY_HEIGHT;
 /** 歌词菜单按钮的视觉直径；44vp 热区由 TapButton 保证。 */
 const LYRICS_MENU_VISUAL: number = 36;
 /** 视觉圆与 44vp 热区之间的内缩，用于让视觉右边缘对齐 PAGE_PADDING。 */
@@ -108,6 +111,20 @@ export struct PlayerDock {
   build() {
     if (this.embedded) {
       Column() {
+        Row() {
+          PlaybackSpeedButton({
+            playbackSpeed: this.vm.playbackSpeed,
+            onTap: () => {
+              this.onOpenSpeed();
+            }
+          })
+          Blank()
+        }
+        .width('100%')
+        .height(SPEED_ENTRY_HEIGHT)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .alignItems(VerticalAlign.Center)
+
         this.DockBody()
       }
       .width('100%')

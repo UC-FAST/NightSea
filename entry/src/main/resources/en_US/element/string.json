@@ -480,10 +480,14 @@
                        "name":  "add_to_queue",
                        "value":  "Add to queue"
                    },
-                   {
-                       "name":  "choose_local_lyrics",
-                       "value":  "Choose local lyrics"
-                   },
+                    {
+                        "name":  "choose_local_lyrics",
+                        "value":  "Choose local lyrics"
+                    },
+                    {
+                        "name":  "apply_lyrics_title",
+                        "value":  "Apply lyrics"
+                    },
                    {
                        "name":  "lyrics_menu",
                        "value":  "Lyrics"

@@ -1,5 +1,6 @@
 import localUnitTest from './LocalUnit.test';
 import continuationMatcherTest from './ContinuationMatcher.test';
+import continuationSnapshotTest from './ContinuationSnapshot.test';
 import lyricsParseTest from './LyricsParse.test';
 import libraryModelTest from './LibraryModel.test';
 import matchScoringTest from './MatchScoring.test';
@@ -19,6 +20,7 @@ import playbackNavigatorTest from './PlaybackNavigator.test';
 import libraryShuffleTest from './LibraryShuffle.test';
 import cloudSyncProgressTest from './CloudSyncProgress.test';
 import cloudChangeTablesTest from './CloudChangeTables.test';
+import lrcImportTest from './LrcImport.test';
 import cloudAudioFeedbackTest from './CloudAudioFeedback.test';
 import songSortingTest from './SongSorting.test';
 import songCollectionsTest from './SongCollections.test';
@@ -43,6 +45,7 @@ import sheetSessionTest from './SheetSession.test';
 export default function testsuite() {
   localUnitTest();
   continuationMatcherTest();
+  continuationSnapshotTest();
   lyricsParseTest();
   libraryModelTest();
   matchScoringTest();
@@ -62,6 +65,7 @@ export default function testsuite() {
   libraryShuffleTest();
   cloudSyncProgressTest();
   cloudChangeTablesTest();
+  lrcImportTest();
   cloudAudioFeedbackTest();
   songSortingTest();
   songCollectionsTest();

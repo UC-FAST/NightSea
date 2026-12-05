@@ -7,10 +7,13 @@ import { rpc } from '@kit.IPCKit';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { applySystemBars } from '../common/WindowChrome';
 import { I18n } from '../common/I18n';
+import { isLrcOpenUri, lrcFileName } from '../common/LrcImport';
 import { i18n } from '@kit.LocalizationKit';
 import {
-  ContinuationSnapshot, CONTINUE_SCHEMA_VERSION, CONTINUE_SNAPSHOT_KEY
+  ContinuationSnapshot, CONTINUE_SCHEMA_VERSION, CONTINUE_SNAPSHOT_KEY,
+  normalizeContinuationPlaybackSpeed
 } from '../model/ContinuationSnapshot';
+import { DEFAULT_PLAYBACK_SPEED } from '../model/PlaybackSpeed';
 
 const DOMAIN = 0x0000;
 const SHARE_ACTION_SEND_DATA = 'ohos.want.action.sendData';
@@ -81,8 +84,9 @@ export default class EntryAbility extends UIAbility {
       // 源端保持存活但暂停：迁移失败时用户可回来继续，也避免双端同时播放
       wantParam[wantConstant.Params.SUPPORT_CONTINUE_SOURCE_EXIT_KEY] = false;
       vm.pauseForContinuation();
-      hilog.info(DOMAIN, 'NightSea', 'continue agreed: song=%{public}s position=%{public}d',
-        snapshot.songId, snapshot.positionMs);
+      hilog.info(DOMAIN, 'NightSea',
+        'continue agreed: song=%{public}s position=%{public}d speed=%{public}s',
+        snapshot.songId, snapshot.positionMs, `${snapshot.playbackSpeed}`);
       return AbilityConstant.OnContinueResult.AGREE;
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'continue failed: %{public}s', (err as BusinessError).message);
@@ -124,11 +128,18 @@ export default class EntryAbility extends UIAbility {
       if (typeof snapshot.contentHash !== 'string') {
         snapshot.contentHash = '';
       }
+      // 兼容旧快照：缺少倍速或值非法时按默认 1.0x 处理
+      if (typeof snapshot.playbackSpeed !== 'number') {
+        snapshot.playbackSpeed = DEFAULT_PLAYBACK_SPEED;
+      } else {
+        snapshot.playbackSpeed = normalizeContinuationPlaybackSpeed(snapshot.playbackSpeed);
+      }
       const vm: PlayerViewModel = PlayerViewModel.getInstance();
       vm.init(this.context);
       vm.applyContinuation(snapshot);
-      hilog.info(DOMAIN, 'NightSea', 'continue snapshot applied: song=%{public}s position=%{public}d',
-        snapshot.songId, snapshot.positionMs);
+      hilog.info(DOMAIN, 'NightSea',
+        'continue snapshot applied: song=%{public}s position=%{public}d speed=%{public}s',
+        snapshot.songId, snapshot.positionMs, `${snapshot.playbackSpeed}`);
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'continue snapshot parse failed: %{public}s',
         (err as BusinessError).message);
@@ -154,13 +165,46 @@ export default class EntryAbility extends UIAbility {
       }
       return;
     }
+    const lrcUris: string[] = [];
+    const audioUris: string[] = [];
+    for (let i = 0; i < uris.length; i++) {
+      if (isLrcOpenUri(uris[i], type)) {
+        lrcUris.push(uris[i]);
+      } else {
+        audioUris.push(uris[i]);
+      }
+    }
+    hilog.info(DOMAIN, 'NightSea', 'import split lrc=%{public}d audio=%{public}d',
+      lrcUris.length, audioUris.length);
+    if (lrcUris.length > 0) {
+      this.handleExternalLyrics(lrcUris[0]);
+    }
+    if (audioUris.length === 0) {
+      return;
+    }
     try {
       const vm: PlayerViewModel = PlayerViewModel.getInstance();
       vm.init(this.context);
-      vm.importer.enqueueExternalImport(uris);
-      hilog.info(DOMAIN, 'NightSea', 'external audio import queued: %{public}d', uris.length);
+      vm.importer.enqueueExternalImport(audioUris);
+      hilog.info(DOMAIN, 'NightSea', 'external audio import queued: %{public}d', audioUris.length);
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'external audio import failed: %{public}s',
+        (err as BusinessError).message);
+      this.reportImportFailure();
+    }
+  }
+
+  /** 外部打开 .lrc：登记到 ViewModel，由 Index 在页面就绪后弹出歌曲选择面板。 */
+  private handleExternalLyrics(uri: string): void {
+    try {
+      const vm: PlayerViewModel = PlayerViewModel.getInstance();
+      vm.init(this.context);
+      const fileName: string = lrcFileName(uri);
+      vm.queueExternalLyrics(uri, fileName.length > 0 ? fileName : I18n.t('lyrics_file_filter'));
+      hilog.info(DOMAIN, 'NightSea', 'external lyrics queued: scheme=%{public}s name=%{public}s',
+        this.uriScheme(uri), fileName);
+    } catch (err) {
+      hilog.warn(DOMAIN, 'NightSea', 'external lyrics queue failed: %{public}s',
         (err as BusinessError).message);
       this.reportImportFailure();
     }

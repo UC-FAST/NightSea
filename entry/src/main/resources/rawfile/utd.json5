@@ -1,0 +1,17 @@
+{
+  "UniformDataTypeDeclarations": [
+    {
+      "TypeId": "com.mkdir800.nightsea.lrc",
+      "BelongingToTypes": [
+        "general.plain-text"
+      ],
+      "FilenameExtensions": [
+        ".lrc"
+      ],
+      "MIMETypes": [
+        "application/lrc"
+      ],
+      "Description": "LRC lyric file"
+    }
+  ]
+}

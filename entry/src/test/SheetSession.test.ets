@@ -110,6 +110,8 @@ export default function sheetSessionTest() {
       session.lyricsMenu = true;
       session.lyricsSubmenu = LyricsSubmenu.SOURCES;
       session.actionPlaylistId = 'playlist';
+      session.lyricsApplyUri = 'file://song.lrc';
+      session.lyricsApplyFileName = 'song.lrc';
       session.close();
       session.finishDismiss();
       session.clearAfterDismiss();
@@ -117,6 +119,8 @@ export default function sheetSessionTest() {
       expect(session.parent).assertEqual(SheetKind.NONE);
       expect(session.lyricsMenu).assertFalse();
       expect(session.actionPlaylistId).assertEqual('');
+      expect(session.lyricsApplyUri).assertEqual('');
+      expect(session.lyricsApplyFileName).assertEqual('');
       expect(session.isDismissing()).assertFalse();
     });
   });

@@ -109,6 +109,8 @@ export default function indexSheetPresenterTest() {
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
       state.sheet.active = SheetKind.PLAYLIST_PICKER;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.MEDIUM);
+      state.sheet.active = SheetKind.LYRICS_APPLY;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.LARGE);
       state.sheet.active = SheetKind.SONG_META;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
       state.sheet.active = SheetKind.GROUP_SONGS;

@@ -8,7 +8,9 @@ import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
-import { PLAYER_DOCK_HEIGHT, playerDockContentReserveVp, playerDockHeightVp } from '../components/PlayerDock';
+import {
+  PLAYER_DOCK_EMBEDDED_HEIGHT, playerDockContentReserveVp, playerDockHeightVp
+} from '../components/PlayerDock';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE } from '../components/PageEdgeFade';
 
 
@@ -184,7 +186,7 @@ struct PlayerView {
     // 父级把「封面 + 信息 + 控件」整体垂直居中，上下留白相等；
     // 因此按两侧各预留一个顶栏高度来收缩封面，居中后不会与顶栏重叠。
     const topBar: number = this.safeTop + Theme.TOP_BAR_HEIGHT;
-    const available: number = height - topBar * 2 - EMBEDDED_INFO_BLOCK - PLAYER_DOCK_HEIGHT;
+    const available: number = height - topBar * 2 - EMBEDDED_INFO_BLOCK - PLAYER_DOCK_EMBEDDED_HEIGHT;
     const columnWidth: number = this.contentWidth > 0 ? this.contentWidth : width * 0.5;
     const maxByColumn: number = Math.max(MIN_EMBEDDED_COVER, columnWidth - Theme.PAGE_PADDING * 2);
     return Math.max(MIN_EMBEDDED_COVER,
