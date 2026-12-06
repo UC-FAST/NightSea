@@ -186,7 +186,7 @@ export class Theme {
   static readonly F_SONG: number = 20;
   static readonly F_PLAYER_TITLE: number = 22;
   static readonly F_PLAYER_ARTIST: number = 16;
-  static readonly F_LYRIC_CURRENT: number = 24;
+  static readonly F_LYRIC_CURRENT: number = 22;
   static readonly F_LYRIC: number = 18;
   static readonly F_LIST_TITLE: number = 16;
   static readonly F_SECONDARY: number = 14;

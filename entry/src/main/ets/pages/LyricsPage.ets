@@ -244,6 +244,14 @@ export struct LyricsPage {
     this.scrollToCurrent();
   }
 
+  /** 播放/暂停切换时无论是否手动滑过歌词，都立即回到当前高亮行。 */
+  @Monitor('vm.isPlaying')
+  onPlayStateChange(mon?: IMonitor): void {
+    this.userScrolling = false;
+    this.cancelFollowTimer();
+    this.scrollToCurrent();
+  }
+
   @Monitor('songId')
   onSongChanged(mon?: IMonitor): void {
     this.userScrolling = false;
@@ -380,7 +388,7 @@ export struct LyricsPage {
                 .fontSize(this.lineSize(index))
                 .fontWeight(index === this.currentLyricIndex ? FontWeight.Bold : FontWeight.Regular)
                 .fontColor(this.lineColor(index))
-                .textAlign(TextAlign.Start)
+                .textAlign(TextAlign.Center)
                 .padding({
                   left: this.textSidePadding,
                   right: this.textSidePadding,
