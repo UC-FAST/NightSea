@@ -351,7 +351,7 @@ export struct LyricsPage {
     if (index === this.currentLyricIndex) {
       return Theme.TEXT_1;
     }
-    return Theme.TEXT_3;
+    return Theme.TEXT_2;
   }
 
   private onLineTap(index: number): void {
@@ -380,7 +380,7 @@ export struct LyricsPage {
                 .fontSize(this.lineSize(index))
                 .fontWeight(index === this.currentLyricIndex ? FontWeight.Bold : FontWeight.Regular)
                 .fontColor(this.lineColor(index))
-                .textAlign(TextAlign.Center)
+                .textAlign(TextAlign.Start)
                 .padding({
                   left: this.textSidePadding,
                   right: this.textSidePadding,

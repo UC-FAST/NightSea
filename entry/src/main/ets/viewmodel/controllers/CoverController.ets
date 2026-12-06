@@ -177,6 +177,12 @@ export class CoverController {
     CoverService.getInstance().clearMemoryCaches();
   }
 
+  /** 清缓存专用：取消在途任务并忘记内嵌封面探测记录，确保重新提取。 */
+  resetForCacheClear(): void {
+    this.cancelBatch();
+    this.embeddedChecked = [];
+  }
+
   setCoverRestorePaused(paused: boolean): void {
     this.coverWorkPaused = paused;
     this.host.pauseCloudCoverQueue(paused);

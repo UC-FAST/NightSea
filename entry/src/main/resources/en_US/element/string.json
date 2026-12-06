@@ -586,7 +586,7 @@
                    },
                     {
                         "name":  "clear_cache",
-                        "value":  "Clear lyrics/cover cache"
+                        "value":  "Clear cache"
                     },
                     {
                         "name":  "restore_all",
@@ -739,7 +739,7 @@
                    },
                     {
                         "name":  "clear_cache_message",
-                        "value":  "This deletes all cached lyrics and cover images (%s), including extracted embedded-cover copies. They are regenerated on playback or pull-to-refresh. Songs, audio, cloud audio, and cloud data are not deleted. Manage cloud audio under Cloud sync > Cloud audio. Continue?"
+                        "value":  "This will clear cached lyrics and cover images. Continue?"
                     },
                     {
                         "name":  "cleared_cache",

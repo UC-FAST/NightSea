@@ -1883,16 +1883,18 @@ export class PlayerViewModel {
   clearCache(): number {
     // 先中止在途歌词请求，避免清空后又被写回�?
     this.lyrics.resetForCacheClear();
-    this.covers.cancelBatch();
+    this.covers.resetForCacheClear();
 
     const freed: number = this.cache.clearAll();
     for (let i = 0; i < this.songs.length; i++) {
-      // 只清理网络封面缓存；本地内嵌封面�?png）保�?
+      // 重新解析封面路径；内嵌封面源仍在音频文件内，稍后会自动重新提取。
       this.songs[i].coverPath = this.cache.resolveCoverPath(this.songs[i]);
     }
     this.cache.saveSongs(this.songs);
     this.cloudCovers.bumpCoverVersion();
-    // 歌词懒加载：清缓存后不立即重新请求，等再次播�?重新搜索时再拉取�?
+    // 清理后立即重建缓存：全库封面后台补齐，当前歌曲歌词重新加载。
+    this.covers.refreshMissingCovers();
+    this.lyrics.ensureLyricsForCurrent();
     return freed;
   }
 
@@ -2343,7 +2345,7 @@ export class PlayerViewModel {
     this.lastAutoFolderSyncAttemptAt = now;
     this.folderAutoSyncing = true;
     Logger.info('ViewModel', `auto sync folders=${uris.length}`);
-    void this.folderSync.syncMusicFolders(uris, false, true)
+    void this.folderSync.syncMusicFoldersAuto(uris)
       .catch((err: BusinessError) => {
         noteFailure('ViewModel', 'auto sync folders', err);
       })

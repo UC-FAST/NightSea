@@ -186,8 +186,8 @@ export class Theme {
   static readonly F_SONG: number = 20;
   static readonly F_PLAYER_TITLE: number = 22;
   static readonly F_PLAYER_ARTIST: number = 16;
-  static readonly F_LYRIC_CURRENT: number = 22;
-  static readonly F_LYRIC: number = 16;
+  static readonly F_LYRIC_CURRENT: number = 24;
+  static readonly F_LYRIC: number = 18;
   static readonly F_LIST_TITLE: number = 16;
   static readonly F_SECONDARY: number = 14;
   static readonly F_AUX: number = 12;
@@ -202,7 +202,7 @@ export class Theme {
   static readonly DOCK_WIDTH_RATIO: number = 0.38;
   static readonly LYRIC_BLANK_RATIO: number = 0.4;
   static readonly LYRIC_SIDE_PADDING: number = 40;
-  static readonly LYRIC_LINE_GAP: number = 6;
+  static readonly LYRIC_LINE_GAP: number = 10;
   static readonly LYRIC_HEADER_SPACE: number = 48;
 
   // ---- 顶部操作按钮 ----

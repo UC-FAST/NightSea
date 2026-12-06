@@ -269,7 +269,7 @@ export struct SettingsPage {
   private confirmClearCache(): void {
     this.getUIContext().showAlertDialog({
       title: I18n.t('clear_cache'),
-      message: I18n.t('clear_cache_message', formatBytes(this.cacheSize)),
+      message: I18n.t('clear_cache_message'),
       primaryButton: {
         value: I18n.t('cancel'),
         action: () => {

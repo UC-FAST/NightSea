@@ -12,6 +12,11 @@ export class FolderSyncResult {
   lyricsImported: number = 0;
   blocked: number = 0;
 
+  /** 曲库内容是否发生变化（新增/移除/更新，更新含改名与移动）。 */
+  hasLibraryChanges(): boolean {
+    return this.added > 0 || this.removed > 0 || this.updated > 0;
+  }
+
   merge(other: FolderSyncResult): void {
     this.ok = this.ok && other.ok;
     this.keptEmpty = this.keptEmpty || other.keptEmpty;

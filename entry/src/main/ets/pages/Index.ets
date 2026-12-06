@@ -2709,8 +2709,11 @@ struct Index {
                 this.requestShowSheet(SheetKind.QUEUE);
               },
               onCoverArea: (x: number, y: number, size: number) => {
-                if (this.pageIndex === 0 && this.returnProgress < 0) {
+                if (this.pageIndex === 0 &&
+                  (this.returnProgress < 0 || this.pageNav.isReturnHeroPending())) {
                   this.miniCoverFrame = { x: x, y: y, size: size };
+                  // 返回动画等待中的首次测量：用折叠后的新终点立即启动。
+                  this.pageNav.startReturnHero();
                 }
               }
             })

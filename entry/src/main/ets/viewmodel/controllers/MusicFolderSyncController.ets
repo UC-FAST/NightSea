@@ -189,6 +189,16 @@ export class MusicFolderSyncController {
    * deleteMissing=false 时只新增/更新/移动，不删除任何记录。
    */
   async syncMusicFolders(uris: string[], showToast: boolean, deleteMissing: boolean): Promise<void> {
+    await this.runMusicFolders(uris, showToast, deleteMissing, false);
+  }
+
+  /** 自动同步：仅在曲库有增删改时用 Toast 提示改动，无变化或失败保持静默。 */
+  async syncMusicFoldersAuto(uris: string[]): Promise<void> {
+    await this.runMusicFolders(uris, false, true, true);
+  }
+
+  private async runMusicFolders(uris: string[], showToast: boolean, deleteMissing: boolean,
+    notifyChangesOnly: boolean): Promise<void> {
     if (this.host.isFolderSyncing() || this.host.isImporting()) {
       if (showToast) {
         this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
@@ -297,7 +307,13 @@ export class MusicFolderSyncController {
         }
       }
     }
-    if (session !== this.host.getFolderSyncSession() || !showToast) {
+    if (session !== this.host.getFolderSyncSession()) {
+      return;
+    }
+    if (!showToast) {
+      if (notifyChangesOnly && total.hasLibraryChanges()) {
+        this.showSyncChangesToast(total);
+      }
       return;
     }
     if (allFailed) {
@@ -390,6 +406,21 @@ export class MusicFolderSyncController {
       return I18n.t('sync_no_new_existing');
     }
     return I18n.t('sync_no_changes');
+  }
+
+  /** 自动同步只提示曲库实际增删改，不展示“已存在/跳过/歌词”等噪音。 */
+  private showSyncChangesToast(result: FolderSyncResult): void {
+    const parts: string[] = [];
+    if (result.added > 0) {
+      parts.push(I18n.t('sync_added', result.added));
+    }
+    if (result.removed > 0) {
+      parts.push(I18n.t('sync_removed', result.removed));
+    }
+    if (result.updated > 0) {
+      parts.push(I18n.t('sync_updated', result.updated));
+    }
+    this.host.showToast(parts.join(I18n.t('clause_separator')), TOAST_LONG_MS);
   }
 
   private showSyncResultToast(result: FolderSyncResult, failedFolders: number, keptFolders: number): void {

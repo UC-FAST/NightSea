@@ -1,6 +1,11 @@
 import { UIContext } from '@kit.ArkUI';
 import { Theme } from '../../common/Theme';
 
+/** 返回动画等待迷你播放器重新测量的兜底时长。 */
+const RETURN_HERO_FALLBACK_MS: number = 32;
+/** 先让迷你封面隐藏并渲染一帧，再切换页面。 */
+const OPEN_HERO_HIDE_COVER_MS: number = 32;
+
 export interface PageTransitionHost {
   getPageIndex: () => number;
   setPageIndex: (value: number) => void;
@@ -22,6 +27,12 @@ export interface PageTransitionHost {
 
 export class PageTransitionController {
   private openHeroTimer: number = -1;
+  private returnHeroTimer: number = -1;
+  /** 返回动画是否在等待迷你播放器重新测量封面终点。 */
+  private returnHeroPending: boolean = false;
+  private openPageTimer: number = -1;
+  /** 打开动画是否处于“已隐藏迷你封面、等待切页”的过渡阶段。 */
+  private openPagePending: boolean = false;
   private host: PageTransitionHost = {
     getPageIndex: (): number => 0,
     setPageIndex: (value: number): void => {
@@ -63,12 +74,72 @@ export class PageTransitionController {
       clearTimeout(this.openHeroTimer);
       this.openHeroTimer = -1;
     }
+    this.abortOpenPage();
+    this.abortReturnHero();
+  }
+
+  private abortOpenPage(): void {
+    this.openPagePending = false;
+    if (this.openPageTimer >= 0) {
+      clearTimeout(this.openPageTimer);
+      this.openPageTimer = -1;
+    }
+  }
+
+  /** 返回动画等待迷你播放器测量期间为 true，此时允许刷新终点坐标。 */
+  isReturnHeroPending(): boolean {
+    return this.returnHeroPending;
+  }
+
+  /** 迷你播放器重新布局完成后启动返回动画；重复调用幂等。 */
+  startReturnHero(): void {
+    if (!this.returnHeroPending) {
+      return;
+    }
+    this.returnHeroPending = false;
+    this.clearReturnHeroTimer();
+    if (this.host.getPageIndex() !== 0) {
+      return;
+    }
+    this.host.getUIContext().animateTo({
+      duration: Theme.D_TRANSITION,
+      curve: Theme.EASE,
+      onFinish: () => {
+        this.host.setReturnProgress(-1);
+        this.host.setMorphActive(false);
+        this.host.setMiniCoverHidden(false);
+        this.host.setCoverMorph(0);
+      }
+    }, () => {
+      this.host.setReturnProgress(1);
+    });
+  }
+
+  private clearReturnHeroTimer(): void {
+    if (this.returnHeroTimer >= 0) {
+      clearTimeout(this.returnHeroTimer);
+      this.returnHeroTimer = -1;
+    }
+  }
+
+  private abortReturnHero(): void {
+    this.returnHeroPending = false;
+    this.clearReturnHeroTimer();
   }
 
   toPage(index: number): void {
     const maxPage: number = this.host.isSideBySide() ? 1 : 2;
     const target: number = index <= 0 ? 0 : (index >= maxPage ? maxPage : index);
     if (target === 0) {
+      if (this.openPagePending) {
+        // 打开尚未切页：取消打开并把共享封面/迷你封面复位回列表状态。
+        this.abortOpenPage();
+        this.host.setOpenProgress(-1);
+        this.host.setMorphActive(false);
+        this.host.setMiniCoverHidden(false);
+        this.host.setDockReveal(0);
+        return;
+      }
       if (this.host.getPageIndex() === 0) {
         return;
       }
@@ -80,39 +151,54 @@ export class PageTransitionController {
         this.host.setMorphActive(true);
         this.host.setMiniCoverHidden(true);
         this.host.setPageIndex(0);
-        this.host.getUIContext().animateTo({
-          duration: Theme.D_TRANSITION,
-          curve: Theme.EASE,
-          onFinish: () => {
-            this.host.setReturnProgress(-1);
-            this.host.setMorphActive(false);
-            this.host.setMiniCoverHidden(false);
-            this.host.setCoverMorph(0);
-          }
-        }, () => {
-          this.host.setReturnProgress(1);
-        });
+        // 迷你播放器要等列表页重新挂载后才能量到折叠后的封面坐标，
+        // 先让共享封面停在播放页封面位置，量到终点后再启动返回动画。
+        this.returnHeroPending = true;
+        this.returnHeroTimer = setTimeout(() => {
+          this.returnHeroTimer = -1;
+          this.startReturnHero();
+        }, RETURN_HERO_FALLBACK_MS);
       } else {
         this.host.setMiniCoverHidden(false);
         this.host.setPageIndex(0);
       }
       return;
     }
+    // 32ms 内重复点击迷你播放器：忽略重复打开。
+    if (this.openPagePending) {
+      return;
+    }
+    // 等待期内重新打开播放页：取消返回动画并复位返回态，避免终点停在播放页封面。
+    if (this.returnHeroPending) {
+      this.abortReturnHero();
+      this.host.setReturnProgress(-1);
+      this.host.setCoverMorph(0);
+      this.host.setMorphActive(false);
+      this.host.setMiniCoverHidden(false);
+    }
     const previous: number = this.host.getPageIndex();
     const fromList: boolean = previous === 0;
     if (fromList) {
-      this.host.setDockReveal(1);
       if (this.host.miniCoverSize() > 0) {
+        // 阶段 1：共享封面先接管迷你封面位置，迷你封面本帧隐藏；页面仍留在列表。
         this.host.setOpenProgress(0);
         this.host.setMorphActive(true);
-        // 迷你封面立即隐藏，由共享 hero 封面从同一位置接管，避免两层封面重叠渐隐。
         this.host.setMiniCoverHidden(true);
-        this.host.setPageIndex(target);
-        this.openHeroTimer = setTimeout(() => {
-          this.openHeroTimer = -1;
-          this.host.startOpenHero();
-        }, 16);
+        this.openPagePending = true;
+        this.openPageTimer = setTimeout(() => {
+          this.openPageTimer = -1;
+          this.openPagePending = false;
+          // 阶段 2：封面隐藏已渲染，切页后迷你播放器退场快照不再带封面。
+          this.host.setDockReveal(1);
+          this.host.setPageIndex(target);
+          this.openHeroTimer = setTimeout(() => {
+            this.openHeroTimer = -1;
+            this.host.startOpenHero();
+          }, 16);
+        }, OPEN_HERO_HIDE_COVER_MS);
       } else {
+        // 无迷你封面可接管：维持原有直接切页逻辑。
+        this.host.setDockReveal(1);
         this.host.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
           this.host.setPageIndex(target);
         });

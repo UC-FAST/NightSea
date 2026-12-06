@@ -33,6 +33,26 @@ export default function folderSyncResultTest() {
       expect(a.error).assertEqual('first');
     });
 
+    it('detects_library_changes', 0, () => {
+      let result: FolderSyncResult = new FolderSyncResult();
+      expect(result.hasLibraryChanges()).assertFalse();
+      result.skipped = 3;
+      result.lyricsImported = 2;
+      result.blocked = 1;
+      result.failed = 1;
+      expect(result.hasLibraryChanges()).assertFalse();
+      result.added = 1;
+      expect(result.hasLibraryChanges()).assertTrue();
+
+      result = new FolderSyncResult();
+      result.removed = 1;
+      expect(result.hasLibraryChanges()).assertTrue();
+
+      result = new FolderSyncResult();
+      result.updated = 1;
+      expect(result.hasLibraryChanges()).assertTrue();
+    });
+
     it('snapshot_defaults_are_editable', 0, () => {
       const snapshot: FolderSyncSnapshot = new FolderSyncSnapshot();
       snapshot.uri = 'file://music';
