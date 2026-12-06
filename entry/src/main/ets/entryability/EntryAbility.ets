@@ -6,6 +6,7 @@ import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { rpc } from '@kit.IPCKit';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { applySystemBars } from '../common/WindowChrome';
+import { isFoldFullyExpanded } from '../common/FoldExpansion';
 import { I18n } from '../common/I18n';
 import { isLrcOpenUri, lrcFileName } from '../common/LrcImport';
 import { i18n } from '@kit.LocalizationKit';
@@ -388,8 +389,7 @@ export default class EntryAbility extends UIAbility {
   /** 当前是否处于完全展开状态。 */
   private isFoldExpanded(): boolean {
     try {
-      return display.isFoldable() &&
-        display.getFoldStatus() === display.FoldStatus.FOLD_STATUS_EXPANDED;
+      return display.isFoldable() && isFoldFullyExpanded(display.getFoldStatus());
     } catch (err) {
       return false;
     }
@@ -422,7 +422,8 @@ export default class EntryAbility extends UIAbility {
       return;
     }
     const listener: (status: display.FoldStatus) => void = (status: display.FoldStatus): void => {
-      this.applyPreferredOrientation(status === display.FoldStatus.FOLD_STATUS_EXPANDED);
+      hilog.info(DOMAIN, 'NightSea', 'fold status=%{public}d', status);
+      this.applyPreferredOrientation(isFoldFullyExpanded(status));
     };
     this.foldStatusListener = listener;
     try {
@@ -448,6 +449,8 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    // 折叠状态可能在后台变化，回到前台时重新校正旋转策略。
+    this.applyPreferredOrientation(this.isFoldExpanded());
     // 从后台回来时先修复可能卡住的导入状态，再补齐播控中心与实况窗状态。
     const vm: PlayerViewModel = PlayerViewModel.getInstance();
     vm.importer.recoverStaleImportState();
