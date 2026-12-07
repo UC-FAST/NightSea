@@ -42,6 +42,9 @@ import gripModeTest from './GripMode.test';
 import foldExpansionTest from './FoldExpansion.test';
 import audioLoudnessTest from './AudioLoudness.test';
 import sheetSessionTest from './SheetSession.test';
+import trackTagParsingTest from './TrackTagParsing.test';
+import audioTagBytesTest from './AudioTagBytes.test';
+import songNormalizeTest from './SongNormalize.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -88,4 +91,7 @@ export default function testsuite() {
   foldExpansionTest();
   audioLoudnessTest();
   sheetSessionTest();
+  trackTagParsingTest();
+  audioTagBytesTest();
+  songNormalizeTest();
 }

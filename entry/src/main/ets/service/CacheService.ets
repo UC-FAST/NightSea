@@ -23,7 +23,7 @@ import { PreferencesStore } from './cache/PreferencesStore';
 import { PlayStatsRepository } from './cache/PlayStatsRepository';
 import { BlockedRepository } from './cache/BlockedRepository';
 import { LyricsCacheStore, LyricsSourceEntry } from './cache/LyricsCacheStore';
-import { SongRepository, SongCoverPathUpdate } from './cache/SongRepository';
+import { SongRepository, SongCoverPathUpdate, SongTrackNumberUpdate } from './cache/SongRepository';
 import { PlaylistRepository } from './cache/PlaylistRepository';
 import { CloudAudioFile, CloudAudioRestoreResult, CloudAudioStore } from './cache/CloudAudioStore';
 import { AudioImportStore } from './cache/AudioImportStore';
@@ -402,6 +402,10 @@ export class CacheService implements CoverAccess, PreferenceAccess {
 
   updateSongCoverPaths(updates: SongCoverPathUpdate[]): boolean {
     return this.songRepo.updateCoverPaths(updates);
+  }
+
+  updateSongTrackNumbers(updates: SongTrackNumberUpdate[]): boolean {
+    return this.songRepo.updateTrackNumbers(updates);
   }
 
   updateSongLoudness(id: string, gainDb: number, peak: number, ready: boolean, source: string): boolean {

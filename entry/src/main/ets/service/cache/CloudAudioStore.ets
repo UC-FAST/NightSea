@@ -6,6 +6,7 @@ import { MS_PER_SECOND } from '../../common/Constants';
 import { SongKey } from '../../common/SongKey';
 import { CLOUD_AUDIO_DIR_NAME } from '../../common/CloudConstants';
 import { ensureDir, fileExists, removeFile } from '../../common/FileUtil';
+import { fileExtensionOr } from '../../common/FolderPath';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 
@@ -43,13 +44,13 @@ export class CloudAudioStore {
     if (key.length === 0) {
       return;
     }
-    removeFile(`${this.cloudAudioDir}/${CloudAudioStore.hash(key)}.${this.extensionOf(song.filePath)}`);
+    removeFile(`${this.cloudAudioDir}/${CloudAudioStore.hash(key)}.${fileExtensionOr(song.filePath, 'mp3')}`);
   }
 
   /** 删除 files/cloud_library 下按歌曲 id 保存的下载副本。 */
   removeCloudLibraryAudioCopy(context: common.UIAbilityContext, songId: string,
     fileName: string): boolean {
-    const extension: string = this.extensionOf(fileName);
+    const extension: string = fileExtensionOr(fileName, 'mp3');
     if (songId.length === 0 || extension.length === 0) {
       return false;
     }
@@ -67,8 +68,8 @@ export class CloudAudioStore {
     if (key.length === 0 || context.cloudFileDir.length > 0) {
       return false;
     }
-    const extension: string = this.extensionOf(song.filePath.length > 0
-      ? song.filePath : song.cloudPath);
+    const extension: string = fileExtensionOr(song.filePath.length > 0
+      ? song.filePath : song.cloudPath, 'mp3');
     if (extension.length === 0) {
       return false;
     }
@@ -103,7 +104,7 @@ export class CloudAudioStore {
     try {
       const sourceStat: fileIo.Stat = fileIo.statSync(source);
       const sourceMtime: number = Math.floor(sourceStat.mtime * MS_PER_SECOND);
-      const extension: string = this.extensionOf(source);
+      const extension: string = fileExtensionOr(source, 'mp3');
       const songKey: string = SongKey.of(song);
       if (songKey.length === 0) {
         return undefined;
@@ -144,7 +145,7 @@ export class CloudAudioStore {
       this.cloudLibraryDir = `${context.filesDir}/cloud_library`;
       ensureDir(this.cloudLibraryDir);
     }
-    const extension: string = this.extensionOf(row.fileName);
+    const extension: string = fileExtensionOr(row.fileName, 'mp3');
     const target: string = `${this.cloudLibraryDir}/${songId}.${extension}`;
     if (fileExists(target)) {
       try {
@@ -186,27 +187,6 @@ export class CloudAudioStore {
       Logger.warn('CloudAudio', `copy cloud file failed: ${err.code} ${err.message}`);
       return result;
     }
-  }
-
-  private extensionOf(uri: string): string {
-    const clean: string = uri.split('?')[0];
-    const dot: number = clean.lastIndexOf('.');
-    if (dot < 0) {
-      return 'mp3';
-    }
-    const ext: string = clean.substring(dot + 1).toLowerCase();
-    if (ext.length === 0 || ext.length > 5) {
-      return 'mp3';
-    }
-    for (let i = 0; i < ext.length; i++) {
-      const code: number = ext.charCodeAt(i);
-      const isDigit: boolean = code >= 48 && code <= 57;
-      const isLower: boolean = code >= 97 && code <= 122;
-      if (!isDigit && !isLower) {
-        return 'mp3';
-      }
-    }
-    return ext;
   }
 
   private static hash(text: string): string {

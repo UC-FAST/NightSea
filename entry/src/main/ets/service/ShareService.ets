@@ -8,6 +8,7 @@ import { Song } from '../model/Song';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
 import { SongInfoService } from './SongInfoService';
+import { extensionWithDot as rawExtensionWithDot } from '../common/FolderPath';
 
 const SHARE_DIR_NAME: string = 'share';
 const SHARE_NAME_MAX_LENGTH: number = 80;
@@ -138,11 +139,7 @@ export class ShareService {
   }
 
   private static extensionWithDot(path: string): string {
-    if (path.length === 0) {
-      return '';
-    }
-    const extension: string = SongInfoService.extension(path);
-    return extension.length > 0 ? `.${extension.toLowerCase()}` : '';
+    return rawExtensionWithDot(path).toLowerCase();
   }
 
   private static extensionFromMime(mime: string): string {

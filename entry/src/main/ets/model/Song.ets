@@ -37,6 +37,8 @@ export class Song {
   cloudOnly: boolean = false;
   /** 云端音频相对路径（例如 audio/xxx.mp3），cloudOnly 为 true 时用于按需下载。 */
   cloudPath: string = '';
+  /** 内嵌标签中的音轨号；0 表示未知，排序时始终排在最后。 */
+  trackNo: number = 0;
 }
 
 /** 歌曲排序方式；数值沿用现有持久化配置。 */
@@ -44,7 +46,8 @@ export enum SongSortMode {
   TITLE = 1,
   ADDED_AT = 5,
   RECENT = 6,
-  PLAY_COUNT = 7
+  PLAY_COUNT = 7,
+  TRACK_NO = 8
 }
 
 export function sortModeFromNumber(value: number): SongSortMode {
@@ -57,6 +60,8 @@ export function sortModeFromNumber(value: number): SongSortMode {
       return SongSortMode.RECENT;
     case SongSortMode.PLAY_COUNT:
       return SongSortMode.PLAY_COUNT;
+    case SongSortMode.TRACK_NO:
+      return SongSortMode.TRACK_NO;
     default:
       return SongSortMode.ADDED_AT;
   }

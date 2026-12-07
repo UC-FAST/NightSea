@@ -1,15 +1,20 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import {
+  forEachCustomInfo, id3TagSize, isId3Tag, matchesAsciiKey, parseDecimalValue
+} from '../common/AudioTagBytes';
+import { parseTrackNumberFromBytes, parseTrackNumberFromCustomInfo } from './audio/TrackTagParsing';
 
 /** 头部扫描上限：覆盖 ID3/FLAC/Vorbis 注释区域；ID3 标签更大时会按标签大小扩展。 */
 const HEAD_SCAN_BYTES: number = 1024 * 1024;
 /** 尾部扫描上限：覆盖 MP4 moov 与 APE 标签。 */
 const TAIL_SCAN_BYTES: number = 1024 * 1024;
+/** 音轨号通常位于标签前部，使用更小的读取上限降低回填成本。 */
+const TRACK_HEAD_SCAN_BYTES: number = 256 * 1024;
+const TRACK_TAIL_SCAN_BYTES: number = 256 * 1024;
 /** ID3v2 标签读取上限，避免超大封面拖慢导入。 */
 const ID3_MAX_BYTES: number = 8 * 1024 * 1024;
-/** 键名之后允许查找数值的窗口。 */
-const VALUE_WINDOW: number = 64;
 const GAIN_MIN_DB: number = -90;
 const GAIN_MAX_DB: number = 24;
 const R128_DIVISOR: number = 256;
@@ -33,11 +38,11 @@ export class LoudnessTagInfo {
 }
 
 /**
- * 读取音频文件中的 ReplayGain / R128 响度标签。
+ * 读取音频文件中的 ReplayGain / R128 响度标签与内嵌音轨号。
  *
  * 优先使用 AVMetadataExtractor 的 customInfo（MP4/M4A），
  * 其余格式扫描文件头/尾的标签区域，兼容 ID3v2 TXXX、FLAC/OGG Vorbis Comment 与 MP4 ilst。
- * 解析失败返回 undefined，不影响导入。
+ * 解析失败返回 undefined/0，不影响导入。
  */
 export class LoudnessTagService {
   static async readTrackGain(filePath: string, customInfo: Record<string, string> | undefined):
@@ -58,9 +63,8 @@ export class LoudnessTagService {
       }
       let headLength: number = Math.min(stat.size, HEAD_SCAN_BYTES);
       let head: Uint8Array | undefined = await LoudnessTagService.readAt(file.fd, 0, headLength);
-      if (head !== undefined && head.length >= 10 &&
-        head[0] === 0x49 && head[1] === 0x44 && head[2] === 0x33) {
-        const tagSize: number = LoudnessTagService.syncSafe(head, 6);
+      if (head !== undefined && isId3Tag(head)) {
+        const tagSize: number = id3TagSize(head);
         const wanted: number = Math.min(stat.size, Math.min(ID3_MAX_BYTES, tagSize + 10));
         if (wanted > head.length) {
           head = await LoudnessTagService.readAt(file.fd, 0, wanted);
@@ -100,28 +104,85 @@ export class LoudnessTagService {
     }
   }
 
+  /**
+   * 读取内嵌标签中的音轨号；复用响度标签的 head/tail 读取骨架。
+   * 找不到或解析失败返回 0，不抛异常。
+   */
+  static async readTrackNumber(filePath: string, customInfo?: Record<string, string>):
+    Promise<number> {
+    if (filePath.length === 0 || filePath.startsWith('cloud://')) {
+      return 0;
+    }
+    const fromCustom: number = parseTrackNumberFromCustomInfo(customInfo);
+    if (fromCustom > 0) {
+      return fromCustom;
+    }
+    let file: fileIo.File | undefined = undefined;
+    try {
+      file = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
+      const stat: fileIo.Stat = fileIo.statSync(file.fd);
+      if (stat.size <= 0) {
+        return 0;
+      }
+      const headLength: number = Math.min(stat.size, TRACK_HEAD_SCAN_BYTES);
+      const head: Uint8Array | undefined = await LoudnessTagService.readAt(file.fd, 0, headLength);
+      if (head !== undefined) {
+        const value: number = parseTrackNumberFromBytes(head);
+        if (value > 0) {
+          return value;
+        }
+      }
+      if (stat.size > headLength) {
+        const tailLength: number = Math.min(stat.size, TRACK_TAIL_SCAN_BYTES);
+        const tail: Uint8Array | undefined =
+          await LoudnessTagService.readAt(file.fd, stat.size - tailLength, tailLength);
+        if (tail !== undefined) {
+          return parseTrackNumberFromBytes(tail);
+        }
+      }
+      return 0;
+    } catch (err) {
+      Logger.warn('TrackNo', `tag read failed: ${(err as BusinessError).message}`);
+      return 0;
+    } finally {
+      if (file !== undefined) {
+        try {
+          fileIo.closeSync(file);
+        } catch (closeErr) { // silent-ok: 关闭只读音轨号文件句柄失败不影响结果
+        }
+      }
+    }
+  }
+
   private static readCustomInfo(customInfo: Record<string, string> | undefined): LoudnessTagInfo | undefined {
     if (customInfo === undefined) {
       return undefined;
     }
-    const keys: string[] = Object.keys(customInfo);
     const priority: string[] = [KEY_TRACK, KEY_ALBUM, KEY_R128_TRACK, KEY_R128_ALBUM];
     for (let p = 0; p < priority.length; p++) {
       const target: string = priority[p].toLowerCase();
-      for (let i = 0; i < keys.length; i++) {
-        const key: string = keys[i];
+      const isR128: boolean = priority[p] === KEY_R128_TRACK || priority[p] === KEY_R128_ALBUM;
+      let found: LoudnessTagInfo | undefined = undefined;
+      forEachCustomInfo(customInfo, (key: string, value: string): boolean => {
+        if (found !== undefined) {
+          return true;
+        }
         if (!key.toLowerCase().includes(target)) {
-          continue;
+          return false;
         }
-        const isR128: boolean = priority[p] === KEY_R128_TRACK || priority[p] === KEY_R128_ALBUM;
-        const gain: number | undefined = LoudnessTagService.parseGainText(customInfo[key], isR128);
-        if (gain !== undefined) {
-          const info: LoudnessTagInfo = new LoudnessTagInfo();
-          info.gainDb = gain;
-          info.source = priority[p];
-          info.peak = LoudnessTagService.readCustomPeak(customInfo, info.source);
-          return info;
+        const gain: number | undefined = LoudnessTagService.parseGainText(value, isR128);
+        if (gain === undefined) {
+          return false;
         }
+        const info: LoudnessTagInfo = new LoudnessTagInfo();
+        info.gainDb = gain;
+        info.source = priority[p];
+        info.peak = LoudnessTagService.readCustomPeak(customInfo, info.source);
+        found = info;
+        return true;
+      });
+      if (found !== undefined) {
+        return found;
       }
     }
     return undefined;
@@ -178,18 +239,20 @@ export class LoudnessTagService {
     if (peakKey.length === 0) {
       return 0;
     }
-    const keys: string[] = Object.keys(customInfo);
     const target: string = peakKey.toLowerCase();
-    for (let i = 0; i < keys.length; i++) {
-      if (!keys[i].toLowerCase().includes(target)) {
-        continue;
+    let peak: number = 0;
+    forEachCustomInfo(customInfo, (key: string, value: string): boolean => {
+      if (!key.toLowerCase().includes(target)) {
+        return false;
       }
-      const peak: number = LoudnessTagService.parsePeakText(customInfo[keys[i]]);
-      if (peak > 0) {
-        return peak;
+      const parsed: number = LoudnessTagService.parsePeakText(value);
+      if (parsed > 0) {
+        peak = parsed;
+        return true;
       }
-    }
-    return 0;
+      return false;
+    });
+    return peak;
   }
 
   private static findGain(bytes: Uint8Array, key: string, isR128: boolean): LoudnessTagInfo | undefined {
@@ -213,8 +276,8 @@ export class LoudnessTagService {
       if (index < 0 || index + key.length >= bytes.length) {
         break;
       }
-      if (LoudnessTagService.matchesKey(bytes, index, key)) {
-        const value: number | undefined = LoudnessTagService.parseValue(bytes, index + key.length);
+      if (matchesAsciiKey(bytes, index, key)) {
+        const value: number | undefined = parseDecimalValue(bytes, index + key.length);
         if (value !== undefined) {
           const gain: number = isR128 ? value / R128_DIVISOR : value;
           if (gain >= GAIN_MIN_DB && gain <= GAIN_MAX_DB) {
@@ -257,8 +320,8 @@ export class LoudnessTagService {
       if (index < 0 || index + key.length >= bytes.length) {
         break;
       }
-      if (LoudnessTagService.matchesKey(bytes, index, key)) {
-        const value: number | undefined = LoudnessTagService.parseValue(bytes, index + key.length);
+      if (matchesAsciiKey(bytes, index, key)) {
+        const value: number | undefined = parseDecimalValue(bytes, index + key.length);
         if (value !== undefined && value > 0 && value <= PEAK_MAX) {
           return Math.round(value * 1000000) / 1000000;
         }
@@ -271,83 +334,6 @@ export class LoudnessTagService {
       }
     }
     return 0;
-  }
-
-  private static matchesKey(bytes: Uint8Array, offset: number, key: string): boolean {
-    for (let k = 0; k < key.length; k++) {
-      let b: number = bytes[offset + k];
-      if (b >= 97 && b <= 122) {
-        b -= 32;
-      }
-      if (b !== key.charCodeAt(k)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /** 从键名后解析数值；跳过分隔符与 UTF-16 中间的空字节。 */
-  private static parseValue(bytes: Uint8Array, start: number): number | undefined {
-    const limit: number = Math.min(bytes.length, start + VALUE_WINDOW);
-    let i: number = start;
-    while (i < limit) {
-      const b: number = bytes[i];
-      if (b === 0x2D || b === 0x2B || (b >= 0x30 && b <= 0x39)) {
-        break;
-      }
-      i++;
-    }
-    if (i >= limit) {
-      return undefined;
-    }
-    let negative: boolean = false;
-    if (bytes[i] === 0x2D) {
-      negative = true;
-      i++;
-    } else if (bytes[i] === 0x2B) {
-      i++;
-    }
-    let intPart: number = 0;
-    let fracPart: number = 0;
-    let fracDiv: number = 1;
-    let seen: boolean = false;
-    let inFrac: boolean = false;
-    let nullRun: number = 0;
-    while (i < limit) {
-      const b: number = bytes[i];
-      if (b === 0) {
-        nullRun++;
-        if (nullRun >= 2) {
-          break;
-        }
-        i++;
-        continue;
-      }
-      nullRun = 0;
-      if (b >= 0x30 && b <= 0x39) {
-        const digit: number = b - 0x30;
-        if (inFrac) {
-          fracPart = fracPart * 10 + digit;
-          fracDiv *= 10;
-        } else {
-          intPart = intPart * 10 + digit;
-        }
-        seen = true;
-        i++;
-        continue;
-      }
-      if (b === 0x2E && !inFrac) {
-        inFrac = true;
-        i++;
-        continue;
-      }
-      break;
-    }
-    if (!seen) {
-      return undefined;
-    }
-    const value: number = intPart + fracPart / fracDiv;
-    return negative ? -value : value;
   }
 
   private static parseGainText(raw: string, isR128: boolean): number | undefined {
@@ -389,12 +375,5 @@ export class LoudnessTagService {
       Logger.warn('Loudness', `read failed: ${(err as BusinessError).message}`);
       return undefined;
     }
-  }
-
-  private static syncSafe(bytes: Uint8Array, start: number): number {
-    return ((bytes[start] & 0x7F) << 21) |
-      ((bytes[start + 1] & 0x7F) << 14) |
-      ((bytes[start + 2] & 0x7F) << 7) |
-      (bytes[start + 3] & 0x7F);
   }
 }

@@ -205,6 +205,10 @@
                        "value":  "Play count"
                    },
                    {
+                       "name":  "track_number",
+                       "value":  "Track number"
+                   },
+                   {
                        "name":  "sort",
                        "value":  "Sort"
                    },
@@ -1688,6 +1692,30 @@
                     {
                         "name":  "cloud_sync_playlist_conflict",
                         "value":  "Playlist sync conflict. Delete or recreate the most recently created playlist and try again"
+                    },
+                    {
+                        "name":  "cloud_sync_network_error",
+                        "value":  "Network error. Sync did not complete. Check your connection and try again."
+                    },
+                    {
+                        "name":  "cloud_sync_locked_by_others",
+                        "value":  "Another device is syncing. Try again later."
+                    },
+                    {
+                        "name":  "cloud_sync_record_limit",
+                        "value":  "Sync data exceeds the cloud limit. Try again later."
+                    },
+                    {
+                        "name":  "cloud_sync_no_space",
+                        "value":  "Not enough cloud space. Sync did not complete. Free up cloud space and try again."
+                    },
+                    {
+                        "name":  "cloud_sync_network_policy",
+                        "value":  "Cloud sync is blocked by the current network policy. Switch networks and try again."
+                    },
+                    {
+                        "name":  "cloud_sync_timeout",
+                        "value":  "Sync timed out. Try again later."
                     },
                     {
                         "name":  "cloud_sync_failed_force_hint",

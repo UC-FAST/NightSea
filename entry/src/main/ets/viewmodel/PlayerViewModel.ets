@@ -39,6 +39,7 @@ import { PlaylistController } from './controllers/PlaylistController';
 import { CloudAudioController } from './controllers/CloudAudioController';
 import { CloudCoverController } from './controllers/CloudCoverController';
 import { CloudLibraryController } from './controllers/CloudLibraryController';
+import { TrackNumberController } from './controllers/TrackNumberController';
 import { backgroundTaskCoordinator } from '../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../service/ImportNotificationService';
 import { cloudTransferNotificationService } from '../service/CloudTransferNotificationService';
@@ -422,6 +423,8 @@ export class PlayerViewModel {
   readonly continuation: ContinuationController = new ContinuationController(
     this.hosts.continuation, this.continuationMatcher, this.blocklist, this.cloudAudio,
     this.cloudLibrary);
+  readonly trackNumbers: TrackNumberController = new TrackNumberController(
+    this.cache, () => this.songs, () => this.bumpLibraryVersion());
 
   /** 过渡性上下文：只�?VM 的私有状态委托给 host 工厂，不改变任何语义�?*/
   private buildHostContext(): PlayerHostContext {

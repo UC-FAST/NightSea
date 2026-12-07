@@ -83,3 +83,70 @@ export function stripExtension(path: string): string {
   }
   return path.substring(0, dot);
 }
+
+/** 取 URI/路径最后一段文件名；去掉 query/fragment 并解码。 */
+export function fileNameOf(path: string): string {
+  if (path.length === 0) {
+    return '';
+  }
+  let clean: string = path;
+  const query: number = clean.indexOf('?');
+  if (query >= 0) {
+    clean = clean.substring(0, query);
+  }
+  const fragment: number = clean.indexOf('#');
+  if (fragment >= 0) {
+    clean = clean.substring(0, fragment);
+  }
+  const slash: number = clean.lastIndexOf('/');
+  let name: string = slash >= 0 ? clean.substring(slash + 1) : clean;
+  try {
+    name = decodeURIComponent(name);
+  } catch (err) { // silent-ok: 解码失败时保留原文件名
+  }
+  return name;
+}
+
+/** 取文件扩展名原文（保留大小写）；无扩展名或隐藏文件返回空串。 */
+export function fileExtensionRaw(path: string): string {
+  const name: string = fileNameOf(path);
+  const dot: number = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) {
+    return '';
+  }
+  return name.substring(dot + 1);
+}
+
+/** 规范化扩展名：小写、仅字母数字、长度 1..5；否则返回空串。 */
+export function fileExtension(path: string): string {
+  const ext: string = fileExtensionRaw(path).toLowerCase();
+  if (ext.length === 0 || ext.length > 5) {
+    return '';
+  }
+  for (let i = 0; i < ext.length; i++) {
+    const code: number = ext.charCodeAt(i);
+    const isDigit: boolean = code >= 48 && code <= 57;
+    const isLower: boolean = code >= 97 && code <= 122;
+    if (!isDigit && !isLower) {
+      return '';
+    }
+  }
+  return ext;
+}
+
+/** 规范化扩展名；没有有效扩展名时返回 fallback。 */
+export function fileExtensionOr(path: string, fallback: string): string {
+  const ext: string = fileExtension(path);
+  return ext.length > 0 ? ext : fallback;
+}
+
+/** 原始大小写扩展名带点；无扩展名返回空串。 */
+export function extensionWithDot(path: string): string {
+  const ext: string = fileExtensionRaw(path);
+  return ext.length > 0 ? `.${ext}` : '';
+}
+
+/** 文件名去扩展名，用于无内嵌标题时的歌曲标题。 */
+export function fileStem(path: string): string {
+  return stripExtension(fileNameOf(path));
+}

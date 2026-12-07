@@ -4,9 +4,13 @@ import { Logger } from '../common/Logger';
 import { noteFailure } from '../common/SafeTask';
 import { I18n } from '../common/I18n';
 import { FORCE_SYNC_ARM_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../common/Timing';
-import { canOfferForceSync, failedSyncTables } from '../common/CloudSyncPresentation';
+import {
+  canOfferForceSync, failedSyncTables, isSyntheticSyncMessage, syncFailureMessageKey
+} from '../common/CloudSyncPresentation';
 import { AccountProfile } from '../model/AccountProfile';
-import { CloudSyncPhase, CloudSyncSnapshot, CLOUD_SYNC_CODE_DISABLED } from '../model/CloudSyncState';
+import {
+  CloudSyncPhase, CloudSyncSnapshot, CLOUD_SYNC_CODE_DISABLED, CLOUD_SYNC_CODE_SUCCESS
+} from '../model/CloudSyncState';
 import { AccountLoginResult, AccountService } from '../service/AccountService';
 import { cloudSyncService } from '../service/CloudSyncService';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
@@ -403,13 +407,14 @@ export class SettingsCloudController {
   }
 
   private syncFailureMessage(snapshot: CloudSyncSnapshot): string {
-    if (snapshot.code === 1 && failedSyncTables(snapshot).indexOf('playlists') >= 0) {
-      return I18n.t('cloud_sync_playlist_conflict');
+    const key: string = syncFailureMessageKey(snapshot.code, failedSyncTables(snapshot));
+    if (key.length > 0) {
+      return I18n.t(key);
     }
-    if (snapshot.message.length > 0) {
+    if (snapshot.message.length > 0 && !isSyntheticSyncMessage(snapshot.message)) {
       return I18n.t('cloud_sync_failed_reason', snapshot.message);
     }
-    if (snapshot.code !== 0) {
+    if (snapshot.code !== CLOUD_SYNC_CODE_SUCCESS) {
       return I18n.t('cloud_sync_failed_code', snapshot.code);
     }
     return I18n.t('cloud_sync_incomplete');

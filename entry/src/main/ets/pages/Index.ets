@@ -1662,6 +1662,9 @@ struct Index {
     const next: string[] = this.state.selectedGroupKeys.slice();
     next[this.state.viewMode] = group.key;
     this.state.selectedGroupKeys = next;
+    if (this.state.viewMode === LibraryView.ALBUMS) {
+      this.vm.trackNumbers.ensureForSongs(group.songs);
+    }
     this.clearSearchText();
     this.state.showSearchBar = false;
     this.setActiveLetter(this.state.viewMode, '');
@@ -2838,6 +2841,7 @@ struct Index {
       },
       sortMode: this.sortSheetMode(),
       sortAscending: this.sortSheetAscending(),
+      showTrackNumber: this.showTrackNumberSort(),
       playlistSortMode: this.state.playlistSortMode,
       playlistSortAscending: this.state.playlistSortAscending,
       onToggleSortDirection: () => {
@@ -2980,6 +2984,11 @@ struct Index {
       }
     }
     return this.vm.sortMode;
+  }
+
+  /** 音轨号只在专辑二级页提供；歌曲/歌手/文件夹/歌单排序面板保持不变。 */
+  private showTrackNumberSort(): boolean {
+    return this.state.viewMode === LibraryView.ALBUMS && this.isGroupDetail();
   }
 
   private sortSheetAscending(): boolean {

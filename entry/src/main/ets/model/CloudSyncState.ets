@@ -14,9 +14,17 @@ export enum CloudSyncPhase {
 
 /** RDB cloudSync 返回码：成功、歌单可重试失败、云端同步被系统关闭、完成回调超时。 */
 export const CLOUD_SYNC_CODE_SUCCESS: number = 0;
+/** 1 = SDK ProgressCode.UNKNOWN_ERROR；歌单表失败时应用按冲突重试。 */
 export const CLOUD_SYNC_CODE_PLAYLIST_RETRY: number = 1;
 export const CLOUD_SYNC_CODE_DISABLED: number = 3;
 export const CLOUD_SYNC_CODE_TIMEOUT: number = -2;
+
+/** 以下数值与 relationalStore.ProgressCode 一致（API 10+）。 */
+export const CLOUD_SYNC_CODE_NETWORK_ERROR: number = 2;
+export const CLOUD_SYNC_CODE_LOCKED_BY_OTHERS: number = 4;
+export const CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED: number = 5;
+export const CLOUD_SYNC_CODE_NO_SPACE_FOR_ASSET: number = 6;
+export const CLOUD_SYNC_CODE_BLOCKED_BY_NETWORK_STRATEGY: number = 7;
 
 /** 单张同步表的结果，用于 Toast 展示“同步项目与内容”。 */
 export class CloudSyncTableResult {

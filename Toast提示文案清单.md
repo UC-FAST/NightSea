@@ -146,7 +146,7 @@
 | `folder_sync_partial_kept` | 扫描结果异常，已保留原有歌曲 | 单文件夹扫描不足预期一半，保留原歌曲 | 2.5s (LONG) | `MusicFolderSyncController.syncMusicFolder()` |
 | `folder_removed` | 已移除「%s」 | 设置页移除音乐文件夹成功 | 2.0s (DEFAULT) | `SettingsPage.removeFolder()` |
 
-## 11. 账号与云同步（16）
+## 11. 账号与云同步（22）
 
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
@@ -162,6 +162,12 @@
 | `cloud_sync_incomplete` | 同步未完成，请稍后重试 | 同步未完成、超时或失败；下拉刷新触发的后台同步失败 | 3.0s (ERROR) | `SettingsPage.syncManually()`；`CloudLibraryController.runPullRefresh()` |
 | `cloud_sync_syncing` | 同步中… | 同步阶段为 SYNCING | 2.0s (DEFAULT) | `SettingsPage.syncManually()` |
 | `cloud_sync_disabled` | 未开启云同步，请在设置—云空间中开启本应用的同步，或尝试手动关闭后再开启 | 云同步被系统关闭（code 3） | 2.5s (LONG) | `SettingsPage.syncManually()` |
+| `cloud_sync_network_error` | 网络异常，同步未完成，请检查网络后重试 | 同步返回码 2（NETWORK_ERROR） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
+| `cloud_sync_locked_by_others` | 另一台设备正在同步，请稍后重试 | 同步返回码 4（LOCKED_BY_OTHERS） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
+| `cloud_sync_record_limit` | 同步数据量超过云端限制，请稍后重试 | 同步返回码 5（RECORD_LIMIT_EXCEEDED） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
+| `cloud_sync_no_space` | 云空间不足，同步未完成，请清理云端空间后重试 | 同步返回码 6（NO_SPACE_FOR_ASSET） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
+| `cloud_sync_network_policy` | 当前网络策略限制云同步，请切换网络后重试 | 同步返回码 7（BLOCKED_BY_NETWORK_STRATEGY） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
+| `cloud_sync_timeout` | 同步超时，请稍后重试 | 完成回调超时（code -2） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
 | `cloud_sync_force_done` | 已强制同步 | 强制上传成功 | 2.5s (LONG) | `SettingsPage.performForceUploadLocalData()` |
 | `cloud_sync_force_empty` | 本机没有可同步的数据 | 强制上传时本机无可同步数据 | 2.0s (DEFAULT) | `SettingsPage.performForceUploadLocalData()` |
 | `cloud_sync_force_failed` | 强制同步失败 | 强制上传失败 | 3.0s (ERROR) | `SettingsPage.performForceUploadLocalData()` |

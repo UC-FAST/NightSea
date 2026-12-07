@@ -62,6 +62,29 @@ export default function songSortingTest() {
       NO_STATS.clear();
     });
 
+    it('sorts_by_track_number_with_unknown_last', 0, () => {
+      const track1: Song = makeSong('b', 'B', 2);
+      track1.trackNo = 1;
+      const track2: Song = makeSong('c', 'C', 3);
+      track2.trackNo = 2;
+      const track3: Song = makeSong('a', 'A', 1);
+      track3.trackNo = 3;
+      const unknown: Song = makeSong('d', 'D', 4);
+      const songs: Song[] = [track3, unknown, track1, track2];
+
+      const asc: Song[] = sortSongsWith(songs, SongSortMode.TRACK_NO, true, statLookup);
+      expect(asc[0].id).assertEqual('b');
+      expect(asc[1].id).assertEqual('c');
+      expect(asc[2].id).assertEqual('a');
+      expect(asc[3].id).assertEqual('d');
+
+      const desc: Song[] = sortSongsWith(songs, SongSortMode.TRACK_NO, false, statLookup);
+      expect(desc[0].id).assertEqual('a');
+      expect(desc[1].id).assertEqual('c');
+      expect(desc[2].id).assertEqual('b');
+      expect(desc[3].id).assertEqual('d');
+    });
+
     it('breaks_ties_by_added_at_then_id', 0, () => {
       const a: Song = makeSong('b', 'Same', 10);
       const b: Song = makeSong('a', 'Same', 10);

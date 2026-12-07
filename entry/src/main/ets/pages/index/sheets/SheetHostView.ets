@@ -42,6 +42,8 @@ export struct SheetHostView {
   @Param metaGroupSongs: Song[] = [];
   @Param sortMode: number = 0;
   @Param sortAscending: boolean = true;
+  /** 仅专辑二级页显示“音轨号”排序项。 */
+  @Param showTrackNumber: boolean = false;
   @Param playlistSortMode: number = 0;
   @Param playlistSortAscending: boolean = true;
   @Event onToggleSortDirection: () => void = () => {
@@ -306,6 +308,7 @@ export struct SheetHostView {
       SortSheet({
         sortMode: this.sortMode,
         ascending: this.sortAscending,
+        showTrackNumber: this.showTrackNumber,
         onClose: () => {
           this.session.close();
         },

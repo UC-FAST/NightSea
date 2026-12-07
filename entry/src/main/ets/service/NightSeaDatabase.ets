@@ -30,7 +30,7 @@ const CREATE_SONGS_SQL: string =
     'filePath TEXT, coverPath TEXT, addedAt INTEGER, sourceFolder TEXT, sourcePath TEXT, ' +
     'folder TEXT, size INTEGER, modifiedAt INTEGER, contentHash TEXT, ' +
     'loudnessGainDb REAL, loudnessPeak REAL, loudnessReady INTEGER, loudnessSource TEXT, ' +
-    'cloudOnly INTEGER, cloudPath TEXT)';
+    'cloudOnly INTEGER, cloudPath TEXT, trackNo INTEGER)';
 const CREATE_TABLES: string[] = [
   CREATE_SCHEMA_META_SQL,
   CREATE_SONGS_SQL,
@@ -124,6 +124,19 @@ export class NightSeaDatabase {
       }
       if (!this.songsTableHasColumn(store, 'loudnessPeak')) {
         Logger.warn('NightSeaDb', 'songs loudnessPeak column missing after migration');
+        ok = false;
+      }
+    }
+    // v3 -> v4：local songs 增加内嵌标签音轨号，用于专辑二级页按音轨号排序。
+    if (from < 4) {
+      try {
+        store.executeSync('ALTER TABLE songs ADD COLUMN trackNo INTEGER');
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.info('NightSeaDb', `songs trackNo column ready: ${err.code}`);
+      }
+      if (!this.songsTableHasColumn(store, 'trackNo')) {
+        Logger.warn('NightSeaDb', 'songs trackNo column missing after migration');
         ok = false;
       }
     }

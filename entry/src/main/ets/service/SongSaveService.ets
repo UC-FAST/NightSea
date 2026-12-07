@@ -4,6 +4,7 @@ import { fileIo, picker } from '@kit.CoreFileKit';
 import { Song } from '../model/Song';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
+import { extensionWithDot } from '../common/FolderPath';
 
 const SAVE_NAME_MAX_LENGTH: number = 80;
 const INVALID_NAME_CHARS: string = '\\/:*?"<>|';
@@ -37,7 +38,7 @@ export class SongSaveService {
   static async saveAs(context: common.UIAbilityContext, song: Song, lyrics: string): Promise<SongSaveStatus> {
     const base: string = SongSaveService.safeFileName(
       `${I18n.displaySongTitle(song.title)} - ${I18n.displayArtist(song.artist)}`, song.id);
-    const audioName: string = `${base}${SongSaveService.extensionOf(song.filePath)}`;
+    const audioName: string = `${base}${extensionWithDot(song.filePath)}`;
     const hasLyrics: boolean = lyrics.length > 0;
     const names: string[] = [audioName];
     if (hasLyrics) {
@@ -122,12 +123,6 @@ export class SongSaveService {
       fileIo.closeSync(file);
     } catch (err) { // silent-ok: 关闭文件句柄失败不覆盖原始保存结果
     }
-  }
-
-  private static extensionOf(path: string): string {
-    const slash: number = path.lastIndexOf('/');
-    const dot: number = path.lastIndexOf('.');
-    return dot > slash ? path.substring(dot) : '';
   }
 
   private static safeFileName(name: string, songId: string): string {

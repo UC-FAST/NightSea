@@ -28,9 +28,23 @@ export function compareSongsWith(a: Song, b: Song, mode: SongSortMode, ascending
       result = aCount - bCount;
       break;
     }
+    case SongSortMode.TRACK_NO: {
+      // 未知音轨号始终最后，不受升降序影响。
+      if (a.trackNo > 0 && b.trackNo === 0) {
+        return -1;
+      }
+      if (a.trackNo === 0 && b.trackNo > 0) {
+        return 1;
+      }
+      result = a.trackNo - b.trackNo;
+      break;
+    }
     default:
       result = a.addedAt - b.addedAt;
       break;
+  }
+  if (result === 0 && mode === SongSortMode.TRACK_NO) {
+    result = a.title.localeCompare(b.title, 'zh-Hans-CN');
   }
   if (result === 0) {
     result = a.addedAt - b.addedAt;

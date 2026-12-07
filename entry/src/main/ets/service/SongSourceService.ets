@@ -1,7 +1,8 @@
-import { fileIo, fileUri } from '@kit.CoreFileKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { Song } from '../model/Song';
 import { MusicFolderService } from './MusicFolderService';
+import { localPathOrEmpty } from '../common/PathKey';
+import { openReadOnlyCandidates } from '../common/FileUtil';
 
 /**
  * 源文件直连访问：
@@ -14,15 +15,7 @@ export class SongSourceService {
 
   /** 把 file:// URI 转成可直接交给 fileIo 的本地路径；非文件 URI 返回空串。 */
   static directPath(uri: string): string {
-    if (!uri.startsWith('file://')) {
-      return '';
-    }
-    try {
-      const parsed: fileUri.FileUri = new fileUri.FileUri(uri);
-      return parsed.path.length > 0 ? parsed.path : '';
-    } catch (err) { // silent-ok: FileUri 解析失败时由调用方回退复制
-      return '';
-    }
+    return localPathOrEmpty(uri);
   }
 
   /** 激活歌曲来源的持久读授权；失败不缓存，后续可重试。 */
@@ -50,19 +43,11 @@ export class SongSourceService {
 
   /** 只读打开歌曲源文件：优先直连路径，再回退来源 URI。 */
   static openReadOnly(song: Song): fileIo.File {
-    const candidates: string[] = [];
-    SongSourceService.addCandidate(candidates, song.filePath);
-    SongSourceService.addCandidate(candidates, song.sourcePath);
-    SongSourceService.addCandidate(candidates, SongSourceService.directPath(song.sourcePath));
-    let lastError: Error = new Error('open audio source failed');
-    for (let i = 0; i < candidates.length; i++) {
-      try {
-        return fileIo.openSync(candidates[i], fileIo.OpenMode.READ_ONLY);
-      } catch (err) {
-        lastError = new Error((err as BusinessError).message);
-      }
-    }
-    throw lastError;
+    return openReadOnlyCandidates([
+      song.filePath,
+      song.sourcePath,
+      SongSourceService.directPath(song.sourcePath)
+    ]);
   }
 
   /** 删除单文件直连歌曲时回收其持久授权；文件夹授权由文件夹移除流程处理。 */
@@ -73,11 +58,5 @@ export class SongSourceService {
     }
     SongSourceService.activatedUris.delete(song.sourcePath);
     void MusicFolderService.revokePermission(song.sourcePath);
-  }
-
-  private static addCandidate(list: string[], value: string): void {
-    if (value.length > 0 && list.indexOf(value) < 0) {
-      list.push(value);
-    }
   }
 }

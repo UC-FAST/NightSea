@@ -7,20 +7,23 @@ import { fileUri } from '@kit.CoreFileKit';
  * 这属于纯字符串规则，放在 MusicFolderService 里既不好复用，也无法在单测里直接验证。
  */
 
-/** file:// URI 转本地路径；非 URI 或解析失败时返回原串。 */
-export function localPathOf(uri: string): string {
+/** file:// URI 转本地路径；非 URI 或解析失败时返回空串。 */
+export function localPathOrEmpty(uri: string): string {
   if (!uri.startsWith('file://')) {
-    return uri;
+    return '';
   }
   try {
     const parsed: fileUri.FileUri = new fileUri.FileUri(uri);
-    if (parsed.path.length > 0) {
-      return parsed.path;
-    }
+    return parsed.path.length > 0 ? parsed.path : '';
   } catch (err) {
-    return uri;
+    return '';
   }
-  return uri;
+}
+
+/** file:// URI 转本地路径；非 URI 或解析失败时返回原串。 */
+export function localPathOf(uri: string): string {
+  const path: string = localPathOrEmpty(uri);
+  return path.length > 0 ? path : uri;
 }
 
 /** 去掉 query/fragment、折叠重复斜杠、去掉末尾斜杠；纯字符串处理，可直接单测。 */

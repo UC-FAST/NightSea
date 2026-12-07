@@ -1,7 +1,13 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { canOfferForceSync, failedSyncTables } from '../main/ets/common/CloudSyncPresentation';
 import {
-  CloudSyncPhase, CloudSyncSnapshot, CloudSyncTableResult
+  canOfferForceSync, failedSyncTables, isSyntheticSyncMessage, syncFailureMessageKey
+} from '../main/ets/common/CloudSyncPresentation';
+import {
+  CLOUD_SYNC_CODE_BLOCKED_BY_NETWORK_STRATEGY, CLOUD_SYNC_CODE_DISABLED,
+  CLOUD_SYNC_CODE_LOCKED_BY_OTHERS, CLOUD_SYNC_CODE_NETWORK_ERROR,
+  CLOUD_SYNC_CODE_NO_SPACE_FOR_ASSET, CLOUD_SYNC_CODE_PLAYLIST_RETRY,
+  CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED, CLOUD_SYNC_CODE_SUCCESS,
+  CLOUD_SYNC_CODE_TIMEOUT, CloudSyncPhase, CloudSyncSnapshot, CloudSyncTableResult
 } from '../main/ets/model/CloudSyncState';
 
 function buildSnapshot(phase: CloudSyncPhase, code: number, failed: number): CloudSyncSnapshot {
@@ -50,6 +56,51 @@ export default function cloudSyncPresentationTest() {
 
     it('rejects_no_failure', 0, () => {
       expect(canOfferForceSync(buildSnapshot(CloudSyncPhase.FAILED, 0, 0))).assertFalse();
+    });
+  });
+
+  describe('syncFailureMessageKey', () => {
+    it('maps_progress_codes', 0, () => {
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_NETWORK_ERROR, ''))
+        .assertEqual('cloud_sync_network_error');
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_LOCKED_BY_OTHERS, ''))
+        .assertEqual('cloud_sync_locked_by_others');
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED, ''))
+        .assertEqual('cloud_sync_record_limit');
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_NO_SPACE_FOR_ASSET, ''))
+        .assertEqual('cloud_sync_no_space');
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_BLOCKED_BY_NETWORK_STRATEGY, ''))
+        .assertEqual('cloud_sync_network_policy');
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_TIMEOUT, ''))
+        .assertEqual('cloud_sync_timeout');
+    });
+
+    it('keeps_playlist_conflict', 0, () => {
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_PLAYLIST_RETRY, 'playlists,songmeta'))
+        .assertEqual('cloud_sync_playlist_conflict');
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_PLAYLIST_RETRY, 'songmeta'))
+        .assertEqual('');
+    });
+
+    it('returns_empty_for_unmapped_codes', 0, () => {
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_SUCCESS, '')).assertEqual('');
+      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_DISABLED, '')).assertEqual('');
+      expect(syncFailureMessageKey(99, '')).assertEqual('');
+    });
+  });
+
+  describe('isSyntheticSyncMessage', () => {
+    it('detects_internal_messages', 0, () => {
+      expect(isSyntheticSyncMessage('batch: 4')).assertTrue();
+      expect(isSyntheticSyncMessage('playlists: 4')).assertTrue();
+      expect(isSyntheticSyncMessage('batch: finish timeout')).assertTrue();
+      expect(isSyntheticSyncMessage('failed items: 3')).assertTrue();
+    });
+
+    it('keeps_real_messages', 0, () => {
+      expect(isSyntheticSyncMessage('Network unavailable')).assertFalse();
+      expect(isSyntheticSyncMessage('sync failed: need login')).assertFalse();
+      expect(isSyntheticSyncMessage('')).assertFalse();
     });
   });
 }

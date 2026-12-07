@@ -17,6 +17,10 @@ export const SORT_OPTIONS: SortOption[] = [
   new SortOption(SongSortMode.PLAY_COUNT, 'play_count_label')
 ];
 
+/** 专辑二级页专用：按内嵌标签音轨号排序，不加入全局排序列表。 */
+export const TRACK_NUMBER_SORT_OPTION: SortOption =
+  new SortOption(SongSortMode.TRACK_NO, 'track_number');
+
 /** 列表分类方式；枚举值仅作为页面逻辑 ID，与顶栏可拖动顺序无关。 */
 export enum LibraryView {
   SONGS = 0,

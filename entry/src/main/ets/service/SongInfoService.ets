@@ -1,8 +1,10 @@
-import { media } from '@kit.MediaKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { MS_PER_SECOND } from '../common/Constants';
+import { id3TagSize, isId3Tag, readUint32Le } from '../common/AudioTagBytes';
+import { fileExtension, fileNameOf } from '../common/FolderPath';
+import { AudioMetadataSession } from './audio/AudioMetadataSession';
 
 /** 歌曲文件技术信息；读取失败时保留默认值，由界面显示未知。 */
 export class SongTechnicalInfo {
@@ -45,8 +47,6 @@ export class SongInfoService {
     if (filePath.length === 0) {
       return info;
     }
-    let extractor: media.AVMetadataExtractor | undefined = undefined;
-    let file: fileIo.File | undefined = undefined;
     let metadataOk: boolean = true;
     try {
       const stat: fileIo.Stat = fileIo.statSync(filePath);
@@ -61,45 +61,42 @@ export class SongInfoService {
       if (headerRate > 0) {
         info.sampleRate = headerRate;
       }
-      extractor = await media.createAVMetadataExtractor();
-      file = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
-      extractor.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
-      const meta: media.AVMetadata | undefined = await extractor.fetchMetadataWithTimeout(3000);
-      if (meta === undefined) {
-        SongInfoService.cache.set(filePath, info);
-        return info;
-      }
-      if (meta.sampleRate !== undefined) {
-        const rate: number = Number(meta.sampleRate);
-        if (!Number.isNaN(rate)) {
-          info.sampleRate = rate;
-        }
-      }
-      if (meta.mimeType !== undefined) {
-        info.mimeType = meta.mimeType;
-      }
-      if (meta.duration !== undefined) {
-        const duration: number = Number(meta.duration);
-        if (!Number.isNaN(duration)) {
-          info.durationMs = duration;
+      const session: AudioMetadataSession | undefined = await AudioMetadataSession.open(filePath);
+      if (session === undefined) {
+        metadataOk = false;
+      } else {
+        try {
+          const meta = await session.metadata(3000);
+          if (meta === undefined) {
+            if (session.metadataFailed()) {
+              metadataOk = false;
+            } else {
+              SongInfoService.cache.set(filePath, info);
+            }
+            return info;
+          }
+          if (meta.sampleRate !== undefined) {
+            const rate: number = Number(meta.sampleRate);
+            if (!Number.isNaN(rate)) {
+              info.sampleRate = rate;
+            }
+          }
+          if (meta.mimeType !== undefined) {
+            info.mimeType = meta.mimeType;
+          }
+          if (meta.duration !== undefined) {
+            const duration: number = Number(meta.duration);
+            if (!Number.isNaN(duration)) {
+              info.durationMs = duration;
+            }
+          }
+        } finally {
+          await session.release();
         }
       }
     } catch (error) {
       metadataOk = false;
       Logger.warn('SongInfo', `metadata failed: ${(error as BusinessError).message}`);
-    } finally {
-      if (file !== undefined) {
-        try {
-          fileIo.closeSync(file);
-        } catch (error) { // silent-ok: 关闭只读文件句柄失败不影响元数据读取
-        }
-      }
-      if (extractor !== undefined) {
-        try {
-          await extractor.release();
-        } catch (error) { // silent-ok: 释放元数据解析器失败不影响元数据读取
-        }
-      }
     }
     if (metadataOk) {
       SongInfoService.cache.set(filePath, info);
@@ -109,24 +106,12 @@ export class SongInfoService {
 
   /** 从路径或 URI 中取文件名；解码失败时保留原字符。 */
   static fileName(path: string): string {
-    const clean: string = path.split('?')[0].split('#')[0];
-    let name: string = clean.substring(clean.lastIndexOf('/') + 1);
-    try {
-      name = decodeURIComponent(name);
-    } catch (error) {
-      name = clean.substring(clean.lastIndexOf('/') + 1);
-    }
-    return name;
+    return fileNameOf(path);
   }
 
   /** 从文件名取大写扩展名；无扩展名时返回空串。 */
   static extension(path: string): string {
-    const name: string = SongInfoService.fileName(path);
-    const dot: number = name.lastIndexOf('.');
-    if (dot < 0 || dot === name.length - 1) {
-      return '';
-    }
-    return name.substring(dot + 1).toUpperCase();
+    return fileExtension(path).toUpperCase();
   }
 
   private static readBytes(filePath: string, length: number): Uint8Array | undefined {
@@ -148,14 +133,6 @@ export class SongInfoService {
     }
   }
 
-  private static uint32LE(bytes: Uint8Array, offset: number): number {
-    if (offset < 0 || offset + 3 >= bytes.length) {
-      return 0;
-    }
-    return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) |
-      (bytes[offset + 3] << 24)) >>> 0;
-  }
-
   private static flacSampleRate(bytes: Uint8Array): number {
     if (bytes.length < 21 || bytes[0] !== 0x66 || bytes[1] !== 0x4C ||
       bytes[2] !== 0x61 || bytes[3] !== 0x43) {
@@ -175,10 +152,10 @@ export class SongInfoService {
     }
     let offset: number = 12;
     while (offset + 8 <= bytes.length) {
-      const size: number = SongInfoService.uint32LE(bytes, offset + 4);
+      const size: number = readUint32Le(bytes, offset + 4);
       if (bytes[offset] === 0x66 && bytes[offset + 1] === 0x6D &&
         bytes[offset + 2] === 0x74 && bytes[offset + 3] === 0x20) {
-        return SongInfoService.uint32LE(bytes, offset + 12);
+        return readUint32Le(bytes, offset + 12);
       }
       if (size <= 0 || offset + 8 + size > bytes.length) {
         break;
@@ -190,9 +167,8 @@ export class SongInfoService {
 
   private static mp3SampleRate(bytes: Uint8Array): number {
     let offset: number = 0;
-    if (bytes.length >= 10 && bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
-      offset = 10 + (((bytes[6] & 0x7F) << 21) | ((bytes[7] & 0x7F) << 14) |
-        ((bytes[8] & 0x7F) << 7) | (bytes[9] & 0x7F));
+    if (isId3Tag(bytes)) {
+      offset = 10 + id3TagSize(bytes);
     }
     const limit: number = Math.min(bytes.length - 4, offset + 65536);
     for (let i: number = offset; i < limit; i++) {

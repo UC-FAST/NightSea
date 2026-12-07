@@ -1,7 +1,6 @@
 import { util } from '@kit.ArkTS';
-import { fileIo, fileUri } from '@kit.CoreFileKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
-import { media } from '@kit.MediaKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import {
@@ -14,22 +13,16 @@ import { Song } from '../../model/Song';
 import { writeLrcOffset } from '../../model/Lyrics';
 import { LoudnessTagInfo, LoudnessTagService } from '../LoudnessTagService';
 import { SongSourceService } from '../SongSourceService';
-import { fileExists } from '../../common/FileUtil';
+import { AudioMetadataSession } from '../audio/AudioMetadataSession';
+import { fileExists, openReadOnly } from '../../common/FileUtil';
+import { fileExtensionOr, fileStem } from '../../common/FolderPath';
+import { localPathOrEmpty } from '../../common/PathKey';
 
 const MAX_LOCAL_TEXT_BYTES: number = 4 * 1024 * 1024;
 
 /** 从路径/URI 取去扩展名的文件名，作为无内嵌标题时的歌曲标题。 */
 function titleFromUri(uri: string): string {
-  const clean: string = uri.split('?')[0];
-  const name: string = clean.substring(clean.lastIndexOf('/') + 1);
-  let decoded: string = name;
-  try {
-    decoded = decodeURIComponent(name);
-  } catch (err) {
-    decoded = name;
-  }
-  const dot: number = decoded.lastIndexOf('.');
-  const title: string = dot > 0 ? decoded.substring(0, dot) : decoded;
+  const title: string = fileStem(uri);
   return title.length > 0 ? title : UNKNOWN_SONG;
 }
 
@@ -95,8 +88,6 @@ export class AudioImportStore {
     let coverPath: string = song.coverPath;
     let coverChanged: boolean = false;
     let extracted: boolean = false;
-    let file: fileIo.File | undefined = undefined;
-    let extractor: media.AVMetadataExtractor | undefined = undefined;
     try {
       const candidates: string[] = [];
       if (song.filePath.length > 0) {
@@ -105,70 +96,49 @@ export class AudioImportStore {
       if (uri.length > 0 && uri !== song.filePath) {
         candidates.push(uri);
       }
-      for (let i = 0; i < candidates.length && file === undefined; i++) {
+      const session: AudioMetadataSession | undefined =
+        await AudioMetadataSession.openFirst(candidates);
+      if (session !== undefined) {
         try {
-          file = this.openSourceFile(candidates[i]);
-        } catch (openErr) {
-          file = undefined;
-        }
-      }
-      if (file !== undefined) {
-        const stat: fileIo.Stat = fileIo.statSync(file.fd);
-        extractor = await media.createAVMetadataExtractor();
-        extractor.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
-        const meta: media.AVMetadata = await extractor.fetchMetadata();
-        if (meta.title !== undefined && meta.title.length > 0) {
-          title = meta.title;
-        }
-        else if (wasFilenameTitle) {
-          title = filenameTitle;
-        }
-        if (meta.artist !== undefined && meta.artist.length > 0) {
-          artist = meta.artist;
-        }
-        if (meta.album !== undefined) {
-          album = meta.album;
-        }
-        if (meta.duration !== undefined) {
-          const parsed: number = Number(meta.duration);
-          if (!Number.isNaN(parsed)) {
-            duration = parsed;
-          }
-        }
-        try {
-          const pixelMap: image.PixelMap = await extractor.fetchAlbumCover();
-          try {
-            const saved: string = await this.saveCover(song.id, pixelMap);
-            if (saved.length > 0 && saved !== coverPath) {
-              coverPath = saved;
-              coverChanged = true;
+          const meta = await session.metadata();
+          if (meta !== undefined) {
+            if (meta.title !== undefined && meta.title.length > 0) {
+              title = meta.title;
+            } else if (wasFilenameTitle) {
+              title = filenameTitle;
             }
-          } finally {
-            try {
-              await pixelMap.release();
-            } catch (releaseErr) { // silent-ok: 释放封面 PixelMap 失败不影响主流程
+            if (meta.artist !== undefined && meta.artist.length > 0) {
+              artist = meta.artist;
             }
+            if (meta.album !== undefined) {
+              album = meta.album;
+            }
+            if (meta.duration !== undefined) {
+              const parsed: number = Number(meta.duration);
+              if (!Number.isNaN(parsed)) {
+                duration = parsed;
+              }
+            }
+            const pixelMap: image.PixelMap | undefined = await session.albumCover();
+            if (pixelMap !== undefined) {
+              try {
+                const saved: string = await this.saveCover(song.id, pixelMap);
+                if (saved.length > 0 && saved !== coverPath) {
+                  coverPath = saved;
+                  coverChanged = true;
+                }
+              } finally {
+                await AudioMetadataSession.releaseCover(pixelMap);
+              }
+            }
+            extracted = true;
           }
-        } catch (coverErr) {
-          Logger.info('Cache', 'no embedded cover on move');
+        } finally {
+          await session.release();
         }
-        extracted = true;
       }
     } catch (err) {
       Logger.warn('Cache', `reparse moved metadata failed: ${(err as BusinessError).message}`);
-    } finally {
-      if (extractor !== undefined) {
-        try {
-          await extractor.release();
-        } catch (releaseErr) { // silent-ok: 释放元数据解析器失败不影响主流程
-        }
-      }
-      if (file !== undefined) {
-        try {
-          fileIo.closeSync(file);
-        } catch (closeErr) { // silent-ok: 关闭已处理文件句柄失败不影响主流程
-        }
-      }
     }
     if (!extracted && wasFilenameTitle) {
       title = filenameTitle;
@@ -204,25 +174,12 @@ export class AudioImportStore {
     }
   }
 
-  /** 兼容 URI 与沙箱路径两种入参。 */
-  private pathFromUri(uri: string): string {
-    if (!uri.startsWith('file://')) {
-      return '';
-    }
-    try {
-      const parsed: fileUri.FileUri = new fileUri.FileUri(uri);
-      return parsed.path;
-    } catch (err) {
-      return '';
-    }
-  }
-
   /** 用于展示的本地歌词路径：优先把 file:// URI 转成真实路径。 */
   private localLyricsPath(source: string): string {
     if (!source.startsWith('file://')) {
       return source;
     }
-    const path: string = this.pathFromUri(source);
+    const path: string = localPathOrEmpty(source);
     return path.length > 0 ? path : source;
   }
 
@@ -242,7 +199,7 @@ export class AudioImportStore {
       }
       return this.decodeLyricsText(new Uint8Array(buffer, 0, readLen));
     } catch (err) {
-      const path: string = this.pathFromUri(source);
+      const path: string = localPathOrEmpty(source);
       if (path.length > 0 && path !== source) {
         try {
           return fileIo.readTextSync(path);
@@ -291,19 +248,7 @@ export class AudioImportStore {
   }
 
   private openSourceFile(source: string): fileIo.File {
-    try {
-      return fileIo.openSync(source, fileIo.OpenMode.READ_ONLY);
-    } catch (err) {
-      const path: string = this.pathFromUri(source);
-      if (path.length > 0 && path !== source) {
-        try {
-          return fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
-        } catch (err2) {
-          throw new Error((err2 as BusinessError).message);
-        }
-      }
-      throw new Error((err as BusinessError).message);
-    }
+    return openReadOnly(source);
   }
 
   /** 通过打开的 fd 读取源文件状态，兼容 Picker URI 无法直接 stat 的情况。 */
@@ -330,7 +275,7 @@ export class AudioImportStore {
     try {
       let dest: string = sourcePath;
       if (copyToSandbox) {
-        const ext: string = this.extensionOf(sourcePath);
+        const ext: string = fileExtensionOr(sourcePath, 'mp3');
         dest = `${this.musicDir()}/${id}.${ext}`;
         if (overwrite || !fileExists(dest)) {
           const temp: string = `${dest}.tmp`;
@@ -370,46 +315,39 @@ export class AudioImportStore {
       let tagCustomInfo: Record<string, string> | undefined = undefined;
 
       try {
-        const extractor: media.AVMetadataExtractor = await media.createAVMetadataExtractor();
-        try {
-          const file = fileIo.openSync(dest, fileIo.OpenMode.READ_ONLY);
+        const session: AudioMetadataSession | undefined = await AudioMetadataSession.open(dest);
+        if (session !== undefined) {
           try {
-            extractor.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
-            const meta: media.AVMetadata = await extractor.fetchMetadata();
-            tagCustomInfo = meta.customInfo;
-            if (meta.title !== undefined && meta.title.length > 0) {
-              title = meta.title;
-            }
-            if (meta.artist !== undefined && meta.artist.length > 0) {
-              artist = meta.artist;
-            }
-            if (meta.album !== undefined) {
-              album = meta.album;
-            }
-            if (meta.duration !== undefined) {
-              const parsed: number = Number(meta.duration);
-              if (!Number.isNaN(parsed)) {
-                duration = parsed;
+            const meta = await session.metadata();
+            if (meta !== undefined) {
+              tagCustomInfo = meta.customInfo;
+              if (meta.title !== undefined && meta.title.length > 0) {
+                title = meta.title;
               }
-            }
-            try {
-              const pixelMap: image.PixelMap = await extractor.fetchAlbumCover();
-              try {
-                coverPath = await this.saveCover(id, pixelMap);
-              } finally {
-                try {
-                  await pixelMap.release();
-                } catch (err) { // silent-ok: 释放封面 PixelMap 失败不影响主流程
+              if (meta.artist !== undefined && meta.artist.length > 0) {
+                artist = meta.artist;
+              }
+              if (meta.album !== undefined) {
+                album = meta.album;
+              }
+              if (meta.duration !== undefined) {
+                const parsed: number = Number(meta.duration);
+                if (!Number.isNaN(parsed)) {
+                  duration = parsed;
                 }
               }
-            } catch (err) {
-              Logger.info('Cache', 'no embedded cover');
+              const pixelMap: image.PixelMap | undefined = await session.albumCover();
+              if (pixelMap !== undefined) {
+                try {
+                  coverPath = await this.saveCover(id, pixelMap);
+                } finally {
+                  await AudioMetadataSession.releaseCover(pixelMap);
+                }
+              }
             }
           } finally {
-            fileIo.closeSync(file);
+            await session.release();
           }
-        } finally {
-          await extractor.release();
         }
       } catch (err) {
         Logger.warn('Cache', `metadata extraction skipped: ${(err as BusinessError).message}`);
@@ -420,6 +358,12 @@ export class AudioImportStore {
       if (loudnessTag !== undefined) {
         Logger.info('Loudness',
           `tag gain ${loudnessTag.gainDb}dB peak=${loudnessTag.peak} (${loudnessTag.source}) for ${title}`);
+      }
+
+      // 普通导入保持懒解析（打开专辑时回填）；同路径内容刷新时重新读取，避免沿用旧音轨号。
+      let trackNo: number = previous !== undefined ? previous.trackNo : 0;
+      if (overwrite) {
+        trackNo = await LoudnessTagService.readTrackNumber(dest, tagCustomInfo);
       }
 
       const song = new Song();
@@ -441,31 +385,11 @@ export class AudioImportStore {
       song.loudnessPeak = loudnessTag !== undefined ? loudnessTag.peak : 0;
       song.loudnessReady = loudnessTag !== undefined;
       song.loudnessSource = loudnessTag !== undefined ? loudnessTag.source : '';
+      song.trackNo = trackNo;
       return song;
     } catch (err) {
       Logger.error('Cache', `build song failed: ${(err as BusinessError).message}`);
       return previous;
     }
-  }
-
-  private extensionOf(uri: string): string {
-    const clean: string = uri.split('?')[0];
-    const dot: number = clean.lastIndexOf('.');
-    if (dot < 0) {
-      return 'mp3';
-    }
-    const ext: string = clean.substring(dot + 1).toLowerCase();
-    if (ext.length === 0 || ext.length > 5) {
-      return 'mp3';
-    }
-    for (let i = 0; i < ext.length; i++) {
-      const code: number = ext.charCodeAt(i);
-      const isDigit: boolean = code >= 48 && code <= 57;
-      const isLower: boolean = code >= 97 && code <= 122;
-      if (!isDigit && !isLower) {
-        return 'mp3';
-      }
-    }
-    return ext;
   }
 }

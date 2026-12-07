@@ -209,6 +209,10 @@
                        "value":  "播放次数"
                    },
                    {
+                       "name":  "track_number",
+                       "value":  "音轨号"
+                   },
+                   {
                        "name":  "sort",
                        "value":  "排序"
                    },
@@ -1692,6 +1696,30 @@
                     {
                         "name":  "cloud_sync_playlist_conflict",
                         "value":  "歌单同步冲突，请删除或重建最近创建的歌单后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_network_error",
+                        "value":  "网络异常，同步未完成，请检查网络后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_locked_by_others",
+                        "value":  "另一台设备正在同步，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_record_limit",
+                        "value":  "同步数据量超过云端限制，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_no_space",
+                        "value":  "云空间不足，同步未完成，请清理云端空间后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_network_policy",
+                        "value":  "当前网络策略限制云同步，请切换网络后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_timeout",
+                        "value":  "同步超时，请稍后重试"
                     },
                     {
                         "name":  "cloud_sync_failed_force_hint",

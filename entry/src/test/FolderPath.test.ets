@@ -3,6 +3,12 @@ import { ROOT_FOLDER_NAME } from '../main/ets/common/Constants';
 import {
   displayUserPath,
   ensureTrailingSlash,
+  extensionWithDot,
+  fileExtension,
+  fileExtensionOr,
+  fileExtensionRaw,
+  fileNameOf,
+  fileStem,
   folderName,
   isAudioPath,
   joinUri,
@@ -44,6 +50,19 @@ export default function folderPathTest() {
       expect(stripExtension('song.name.mp3')).assertEqual('song.name');
       expect(stripExtension('.hidden')).assertEqual('.hidden');
       expect(stripExtension('noext')).assertEqual('noext');
+      expect(fileStem('file://docs/My%20Song.mp3?token=1')).assertEqual('My Song');
+    });
+
+    it('extracts_file_names_and_extensions', 0, () => {
+      expect(fileNameOf('file://docs/My%20Song.mp3?token=1')).assertEqual('My Song.mp3');
+      expect(fileNameOf('/storage/music/a.flac#part')).assertEqual('a.flac');
+      expect(fileExtensionRaw('/music/A.MP3')).assertEqual('MP3');
+      expect(fileExtension('/music/A.MP3')).assertEqual('mp3');
+      expect(fileExtension('/music/song')).assertEqual('');
+      expect(fileExtension('/music/a.b/song')).assertEqual('');
+      expect(fileExtensionOr('/music/song', 'mp3')).assertEqual('mp3');
+      expect(extensionWithDot('/music/song.MP3')).assertEqual('.MP3');
+      expect(extensionWithDot('/music/song')).assertEqual('');
     });
 
     it('recognizes_audio_suffixes', 0, () => {

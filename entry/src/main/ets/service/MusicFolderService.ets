@@ -9,12 +9,13 @@ import {
   normalizeRelative as normalizeRelativePure,
   stripExtension as stripExtensionPure
 } from '../common/FolderPath';
-import { pathKeyOf } from '../common/PathKey';
+import { pathKeyOf, localPathOrEmpty } from '../common/PathKey';
 import { common } from '@kit.AbilityKit';
 import { taskpool } from '@kit.ArkTS';
 import { fileIo, fileShare, fileUri, hash, picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import { openReadOnly as openReadOnlyFile } from '../common/FileUtil';
 import { computeFingerprintTask } from './fingerprint/FingerprintTask';
 /** 文件系统 ENOENT：文件确实不存在（区别于权限不足等其它错误）。 */
 const FS_ERROR_NOT_FOUND: number = 13900002;
@@ -131,7 +132,7 @@ export class MusicFolderService {
     if (openPath.length > 0 && candidates.indexOf(openPath) < 0) {
       candidates.push(openPath);
     }
-    const uriPath: string = MusicFolderService.pathFromUri(uri);
+    const uriPath: string = localPathOrEmpty(uri);
     if (uriPath.length > 0 && candidates.indexOf(uriPath) < 0) {
       candidates.push(uriPath);
     }
@@ -277,7 +278,7 @@ export class MusicFolderService {
     const result: AudioFingerprint = new AudioFingerprint();
     let file: fileIo.File | undefined = undefined;
     try {
-      file = MusicFolderService.openReadOnly(uri);
+      file = openReadOnlyFile(uri);
       const stat: fileIo.Stat = fileIo.statSync(file.fd);
       result.size = stat.size;
       if (stat.size <= 0) {
@@ -320,29 +321,8 @@ export class MusicFolderService {
   }
 
   /**
-   * 只读打开文件：URI 直接打开失败时退回 FileUri 解析出的真实路径。
-   * @throws { BusinessError } 文件无法以只读方式打开时抛出。
+   * 源文件是否确定已不存在：仅 ENOENT 返回 true；权限不足等其它错误按"未知"处理。
    */
-  private static openReadOnly(source: string): fileIo.File {
-    try {
-      return fileIo.openSync(source, fileIo.OpenMode.READ_ONLY);
-    } catch (err) {
-      let path: string = '';
-      if (source.startsWith('file://')) {
-        try {
-          path = new fileUri.FileUri(source).path;
-        } catch (parseErr) {
-          path = '';
-        }
-      }
-      if (path.length > 0 && path !== source) {
-        return fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
-      }
-      throw new Error((err as BusinessError).message);
-    }
-  }
-
-  /** 源文件是否确定已不存在：仅 ENOENT 返回 true；权限不足等其它错误按"未知"处理。 */
   static isSourceMissing(uri: string): boolean {
     if (uri.length === 0) {
       return false;
@@ -441,18 +421,6 @@ export class MusicFolderService {
         }
       }
     }
-    return MusicFolderService.pathFromUri(uri);
+    return localPathOrEmpty(uri);
   }
-
-  /** 文档 URI → 文件系统路径；不保证结果一定可访问，由调用方逐个尝试。 */
-  private static pathFromUri(uri: string): string {
-    try {
-      const parsed: fileUri.FileUri = new fileUri.FileUri(uri);
-      return parsed.path;
-    } catch (err) {
-      Logger.warn('Folder', `parse folder uri failed: ${(err as BusinessError).message}`);
-      return '';
-    }
-  }
-
 }

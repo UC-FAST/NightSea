@@ -24,6 +24,7 @@ import { isDeletedSongMeta } from '../../service/cloud/CloudSongTombstone';
 import { TABLE_SONG_FILES } from '../../service/cloud/CloudTableDefinitions';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { SongSourceService } from '../../service/SongSourceService';
+import { LoudnessTagService } from '../../service/LoudnessTagService';
 import {
   CloudTransferKind,
   cloudTransferNotificationService
@@ -951,6 +952,12 @@ export class CloudAudioController {
       }
       song.filePath = audioPath;
       song.cloudOnly = false;
+      if (song.trackNo <= 0) {
+        const trackNo: number = await LoudnessTagService.readTrackNumber(audioPath);
+        if (trackNo > 0) {
+          song.trackNo = trackNo;
+        }
+      }
       this.cache.saveSongs(this.host.getSongs());
       this.host.rebuildSongIndex();
       this.host.bumpLibraryVersion();

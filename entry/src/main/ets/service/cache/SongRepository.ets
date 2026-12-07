@@ -1,15 +1,23 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, safeRollback } from '../RdbUtils';
+import { closeResultSet, RdbRowUpdate, safeRollback, updateRowsById } from '../RdbUtils';
 import { Song } from '../../model/Song';
+import { normalizeSongFields } from '../../model/SongNormalize';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
+import { SongColumnIndices, SongRowCodec } from './SongRowCodec';
 
 /** 云端封面恢复后按行更新歌曲封面路径，避免全量重写 songs 表。 */
 export class SongCoverPathUpdate {
   id: string = '';
   coverPath: string = '';
+}
+
+/** 音轨号回填后按行更新，避免全量重写 songs 表。 */
+export class SongTrackNumberUpdate {
+  id: string = '';
+  trackNo: number = 0;
 }
 
 /** songs 表读写：RDB 优先，失败时回退到 Preferences。 */
@@ -76,56 +84,7 @@ export class SongRepository {
         if (typeof item.filePath !== 'string' || item.filePath.length === 0) {
           continue;
         }
-        if (typeof item.title !== 'string') {
-          item.title = '';
-        }
-        if (typeof item.artist !== 'string') {
-          item.artist = '';
-        }
-        if (typeof item.album !== 'string') {
-          item.album = '';
-        }
-        if (typeof item.coverPath !== 'string') {
-          item.coverPath = '';
-        }
-        if (typeof item.sourcePath !== 'string') {
-          item.sourcePath = '';
-        }
-        if (typeof item.sourceFolder !== 'string') {
-          item.sourceFolder = '';
-        }
-        if (typeof item.folder !== 'string') {
-          item.folder = '';
-        }
-        if (typeof item.contentHash !== 'string') {
-          item.contentHash = '';
-        }
-        if (typeof item.loudnessGainDb !== 'number' || Number.isNaN(item.loudnessGainDb)) {
-          item.loudnessGainDb = 0;
-        }
-        if (typeof item.loudnessPeak !== 'number' || Number.isNaN(item.loudnessPeak) ||
-          item.loudnessPeak < 0) {
-          item.loudnessPeak = 0;
-        }
-        if (typeof item.loudnessReady !== 'boolean') {
-          item.loudnessReady = false;
-        }
-        if (typeof item.loudnessSource !== 'string') {
-          item.loudnessSource = '';
-        }
-        if (typeof item.cloudOnly !== 'boolean') {
-          item.cloudOnly = false;
-        }
-        if (typeof item.cloudPath !== 'string') {
-          item.cloudPath = '';
-        }
-        item.durationMs = typeof item.durationMs === 'number' && !Number.isNaN(item.durationMs)
-          ? item.durationMs : 0;
-        item.addedAt = typeof item.addedAt === 'number' && !Number.isNaN(item.addedAt)
-          ? item.addedAt : 0;
-        item.size = typeof item.size === 'number' && !Number.isNaN(item.size) ? item.size : 0;
-        item.modifiedAt = typeof item.modifiedAt === 'number' && !Number.isNaN(item.modifiedAt)
-          ? item.modifiedAt : 0;
+        normalizeSongFields(item);
         result.push(item);
       }
       return result;
@@ -159,57 +118,13 @@ export class SongRepository {
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
       resultSet = store.querySqlSync(
-        'SELECT id,title,artist,album,durationMs,filePath,coverPath,addedAt,sourceFolder,' +
-          'sourcePath,folder,size,modifiedAt,contentHash,loudnessGainDb,loudnessPeak,loudnessReady,' +
-          'loudnessSource,cloudOnly,cloudPath ' +
-          'FROM songs ORDER BY rowid');
-      const idIndex: number = resultSet.getColumnIndex('id');
-      const titleIndex: number = resultSet.getColumnIndex('title');
-      const artistIndex: number = resultSet.getColumnIndex('artist');
-      const albumIndex: number = resultSet.getColumnIndex('album');
-      const durationIndex: number = resultSet.getColumnIndex('durationMs');
-      const fileIndex: number = resultSet.getColumnIndex('filePath');
-      const coverIndex: number = resultSet.getColumnIndex('coverPath');
-      const addedIndex: number = resultSet.getColumnIndex('addedAt');
-      const sourceFolderIndex: number = resultSet.getColumnIndex('sourceFolder');
-      const sourcePathIndex: number = resultSet.getColumnIndex('sourcePath');
-      const folderIndex: number = resultSet.getColumnIndex('folder');
-      const sizeIndex: number = resultSet.getColumnIndex('size');
-      const modifiedIndex: number = resultSet.getColumnIndex('modifiedAt');
-      const hashIndex: number = resultSet.getColumnIndex('contentHash');
-      const gainIndex: number = resultSet.getColumnIndex('loudnessGainDb');
-      const peakIndex: number = resultSet.getColumnIndex('loudnessPeak');
-      const readyIndex: number = resultSet.getColumnIndex('loudnessReady');
-      const sourceIndex: number = resultSet.getColumnIndex('loudnessSource');
-      const cloudOnlyIndex: number = resultSet.getColumnIndex('cloudOnly');
-      const cloudPathIndex: number = resultSet.getColumnIndex('cloudPath');
+        `SELECT ${SongRowCodec.selectColumns()} FROM songs ORDER BY rowid`);
+      const indices: SongColumnIndices = new SongColumnIndices(resultSet);
       while (resultSet.goToNextRow()) {
-        const id: string = resultSet.getString(idIndex);
-        const filePath: string = resultSet.getString(fileIndex);
-        if (id.length === 0 || filePath.length === 0) {
+        const song: Song = SongRowCodec.fromResultSet(resultSet, indices);
+        if (song.id.length === 0 || song.filePath.length === 0) {
           continue;
         }
-        const song: Song = new Song();
-        song.id = id;
-        song.filePath = filePath;
-        song.title = resultSet.getString(titleIndex);
-        song.artist = resultSet.getString(artistIndex);
-        song.album = resultSet.getString(albumIndex);
-        song.durationMs = resultSet.getLong(durationIndex);
-        song.coverPath = resultSet.getString(coverIndex);
-        song.addedAt = resultSet.getLong(addedIndex);
-        song.sourceFolder = resultSet.getString(sourceFolderIndex);
-        song.sourcePath = resultSet.getString(sourcePathIndex);
-        song.folder = resultSet.getString(folderIndex);
-        song.size = resultSet.getLong(sizeIndex);
-        song.modifiedAt = resultSet.getLong(modifiedIndex);
-        song.contentHash = resultSet.getString(hashIndex);
-        song.loudnessGainDb = resultSet.getDouble(gainIndex);
-        song.loudnessPeak = resultSet.getDouble(peakIndex);
-        song.loudnessReady = resultSet.getLong(readyIndex) === 1;
-        song.loudnessSource = resultSet.getString(sourceIndex);
-        song.cloudOnly = resultSet.getLong(cloudOnlyIndex) === 1;
-        song.cloudPath = resultSet.getString(cloudPathIndex);
         result.push(song);
       }
       return result;
@@ -240,29 +155,7 @@ export class SongRepository {
       if (songs.length > 0) {
         const rows: relationalStore.ValuesBucket[] = [];
         for (const song of songs) {
-          const values: relationalStore.ValuesBucket = {
-            'id': song.id,
-            'title': song.title,
-            'artist': song.artist,
-            'album': song.album,
-            'durationMs': song.durationMs,
-            'filePath': song.filePath,
-            'coverPath': song.coverPath,
-            'addedAt': song.addedAt,
-            'sourceFolder': song.sourceFolder,
-            'sourcePath': song.sourcePath,
-            'folder': song.folder,
-            'size': song.size,
-            'modifiedAt': song.modifiedAt,
-            'contentHash': song.contentHash,
-            'loudnessGainDb': song.loudnessGainDb,
-            'loudnessPeak': song.loudnessPeak,
-            'loudnessReady': song.loudnessReady ? 1 : 0,
-            'loudnessSource': song.loudnessSource,
-            'cloudOnly': song.cloudOnly ? 1 : 0,
-            'cloudPath': song.cloudPath
-          };
-          rows.push(values);
+          rows.push(SongRowCodec.toValues(song));
         }
         store.batchInsertSync('songs', rows);
       }
@@ -292,23 +185,43 @@ export class SongRepository {
     if (store === undefined) {
       return false;
     }
-    try {
-      store.beginTransaction();
-      for (let i = 0; i < updates.length; i++) {
-        const values: relationalStore.ValuesBucket = {
-          'coverPath': updates[i].coverPath
-        };
-        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
-        predicates.equalTo('id', updates[i].id);
-        store.updateSync(values, predicates);
-      }
-      store.commit();
+    const rows: RdbRowUpdate[] = [];
+    for (let i = 0; i < updates.length; i++) {
+      const row: RdbRowUpdate = new RdbRowUpdate();
+      row.id = updates[i].id;
+      row.values = {
+        'coverPath': updates[i].coverPath
+      };
+      rows.push(row);
+    }
+    return updateRowsById(store, 'songs', 'id', rows, 'Cache');
+  }
+
+  /**
+   * 只更新歌曲音轨号，避免回填时全量重写 songs 表。
+   * RDB 不可用时返回 false，由调用方回退到全量保存。
+   */
+  updateTrackNumbers(updates: SongTrackNumberUpdate[]): boolean {
+    if (updates.length === 0) {
       return true;
-    } catch (error) {
-      safeRollback(store);
-      Logger.warn('Cache', `update song cover paths failed: ${(error as BusinessError).message}`);
+    }
+    if (!this.rdbReady) {
       return false;
     }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      return false;
+    }
+    const rows: RdbRowUpdate[] = [];
+    for (let i = 0; i < updates.length; i++) {
+      const row: RdbRowUpdate = new RdbRowUpdate();
+      row.id = updates[i].id;
+      row.values = {
+        'trackNo': updates[i].trackNo > 0 ? Math.floor(updates[i].trackNo) : 0
+      };
+      rows.push(row);
+    }
+    return updateRowsById(store, 'songs', 'id', rows, 'Cache');
   }
 
   /**

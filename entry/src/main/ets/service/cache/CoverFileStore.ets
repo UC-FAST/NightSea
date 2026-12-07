@@ -1,7 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
-import { media } from '@kit.MediaKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { SongKey } from '../../common/SongKey';
@@ -12,6 +11,7 @@ import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { CoverCacheStore } from './CoverCacheStore';
 import { CoverMetadataStore } from './CoverMetadataStore';
+import { AudioMetadataSession } from '../audio/AudioMetadataSession';
 
 /** 待上传的本地封面副本（统一 PNG，每首歌独立云路径）。 */
 export class CloudCoverFile {
@@ -57,35 +57,22 @@ export class CoverFileStore {
     if (filePath.length === 0 || !fileExists(filePath)) {
       return '';
     }
-    let extractor: media.AVMetadataExtractor | undefined = undefined;
-    try {
-      extractor = await media.createAVMetadataExtractor();
-      const file = fileIo.openSync(filePath, fileIo.OpenMode.READ_ONLY);
-      try {
-        const stat: fileIo.Stat = fileIo.statSync(filePath);
-        extractor.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
-        const pixelMap: image.PixelMap = await extractor.fetchAlbumCover();
-        try {
-          return await this.saveCover(id, pixelMap);
-        } finally {
-          try {
-            await pixelMap.release();
-          } catch (err) { // silent-ok: 释放封面 PixelMap 失败不影响已保存结果
-          }
-        }
-      } finally {
-        fileIo.closeSync(file);
-      }
-    } catch (err) {
+    const session: AudioMetadataSession | undefined = await AudioMetadataSession.open(filePath);
+    if (session === undefined) {
       return '';
-    } finally {
-      if (extractor !== undefined) {
-        try {
-          await extractor.release();
-        } catch (err) {
-          Logger.warn('Cache', `release extractor failed: ${(err as BusinessError).message}`);
-        }
+    }
+    try {
+      const pixelMap: image.PixelMap | undefined = await session.albumCover();
+      if (pixelMap === undefined) {
+        return '';
       }
+      try {
+        return await this.saveCover(id, pixelMap);
+      } finally {
+        await AudioMetadataSession.releaseCover(pixelMap);
+      }
+    } finally {
+      await session.release();
     }
   }
 
@@ -322,7 +309,7 @@ export class CoverFileStore {
   private async encodePixelMapPng(pixelMap: image.PixelMap): Promise<ArrayBuffer | undefined> {
     let packer: image.ImagePacker | undefined = undefined;
     try {
-      packer = await image.createImagePacker();
+      packer = image.createImagePacker();
       const option: image.PackingOption = { format: 'image/png', quality: 100 };
       const buffer: ArrayBuffer = await packer.packToData(pixelMap, option);
       return buffer.byteLength > 0 ? buffer : undefined;

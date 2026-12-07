@@ -3,7 +3,7 @@ import { formatBytes, formatDuration, Song, SongSortMode, sortModeFromNumber } f
 import { modeFromNumber, nextPlayMode, PlayModeType } from '../main/ets/model/PlayMode';
 import { filterSongs, flattenSongGroups, groupKeyOfSong } from '../main/ets/common/library/LibraryData';
 import { LibraryView, SongGroup } from '../main/ets/common/library/LibraryTypes';
-import { normalizePathKey } from '../main/ets/common/PathKey';
+import { localPathOrEmpty, normalizePathKey } from '../main/ets/common/PathKey';
 import { UNKNOWN_ALBUM, UNKNOWN_ARTIST } from '../main/ets/common/Constants';
 
 export default function libraryModelTest() {
@@ -36,6 +36,7 @@ export default function libraryModelTest() {
       expect(sortModeFromNumber(5)).assertEqual(SongSortMode.ADDED_AT);
       expect(sortModeFromNumber(6)).assertEqual(SongSortMode.RECENT);
       expect(sortModeFromNumber(7)).assertEqual(SongSortMode.PLAY_COUNT);
+      expect(sortModeFromNumber(8)).assertEqual(SongSortMode.TRACK_NO);
     });
 
     it('falls_back_to_added_at', 0, () => {
@@ -125,6 +126,11 @@ export default function libraryModelTest() {
 
     it('keeps_plain_path_untouched', 0, () => {
       expect(normalizePathKey('/storage/music/a.mp3')).assertEqual('/storage/music/a.mp3');
+    });
+
+    it('resolves_local_path_or_empty', 0, () => {
+      expect(localPathOrEmpty('/storage/music/a.mp3')).assertEqual('');
+      expect(localPathOrEmpty('cloud://audio/a.mp3')).assertEqual('');
     });
   });
 }
