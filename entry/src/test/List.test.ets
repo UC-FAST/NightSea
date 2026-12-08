@@ -45,6 +45,7 @@ import sheetSessionTest from './SheetSession.test';
 import trackTagParsingTest from './TrackTagParsing.test';
 import audioTagBytesTest from './AudioTagBytes.test';
 import songNormalizeTest from './SongNormalize.test';
+import audioCastMathTest from './AudioCastMath.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -94,4 +95,5 @@ export default function testsuite() {
   trackTagParsingTest();
   audioTagBytesTest();
   songNormalizeTest();
+  audioCastMathTest();
 }

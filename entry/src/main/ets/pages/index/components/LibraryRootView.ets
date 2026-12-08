@@ -24,8 +24,6 @@ export interface LibraryRootViewHost {
   playlistsEmpty: () => boolean;
   visiblePlaylistsEmpty: () => boolean;
   isPlaylistDetail: () => boolean;
-  topInset: (mode: number) => number;
-  emptyTopInset: (mode: number) => number;
   paddingRight: (mode: number) => number;
   columnsTemplate: (mode: number) => string;
   contentEndOffset: () => number;
@@ -88,7 +86,6 @@ export struct LibraryRootView {
         scroller: this.scroller,
         restoreIndex: this.host.restoreIndex(LibraryView.SONGS),
         listRowsLayout: this.listRowsLayout,
-        topInset: this.host.topInset(LibraryView.SONGS),
         paddingRight: this.host.paddingRight(LibraryView.SONGS),
         columnsTemplate: this.host.columnsTemplate(LibraryView.SONGS),
         contentEndOffset: this.host.contentEndOffset(),
@@ -126,7 +123,6 @@ export struct LibraryRootView {
         scroller: this.scroller,
         restoreIndex: this.host.restoreIndex(this.mode),
         listRowsLayout: this.listRowsLayout,
-        topInset: this.host.topInset(this.mode),
         paddingRight: this.host.paddingRight(this.mode),
         columnsTemplate: this.host.columnsTemplate(this.mode),
         contentEndOffset: this.host.contentEndOffset(),
@@ -161,7 +157,6 @@ export struct LibraryRootView {
       pageScroller: this.scroller,
       restoreIndex: this.host.restoreIndex(LibraryView.PLAYLISTS),
       listRowsLayout: this.listRowsLayout,
-      topInset: this.host.topInset(LibraryView.PLAYLISTS),
       paddingRight: this.host.paddingRight(LibraryView.PLAYLISTS),
       columnsTemplate: this.host.columnsTemplate(LibraryView.PLAYLISTS),
       contentEndOffset: this.host.contentEndOffset(),
@@ -205,7 +200,6 @@ export struct LibraryRootView {
           actionLabel: I18n.t('new_playlist'),
           actionIcon: 'plus',
           compact: this.compactScreen,
-          topPadding: this.host.emptyTopInset(LibraryView.PLAYLISTS),
           onAction: () => {
             this.host.onNewPlaylist();
           }
@@ -216,7 +210,7 @@ export struct LibraryRootView {
           title: I18n.t('no_matching_playlists'),
           actionLabel: I18n.t('clear_search'),
           fill: false,
-          topPadding: this.host.emptyTopInset(LibraryView.PLAYLISTS) + EMPTY_STATE_TOP_PADDING,
+          topPadding: EMPTY_STATE_TOP_PADDING,
           compact: true,
           onAction: () => {
             this.host.onClearSearch();
@@ -232,7 +226,6 @@ export struct LibraryRootView {
         actionLabel: I18n.t('import_music'),
         actionIcon: 'plus',
         compact: this.compactScreen,
-        topPadding: this.host.emptyTopInset(this.mode),
         onAction: () => {
           this.host.onImport();
         }
@@ -245,7 +238,6 @@ export struct LibraryRootView {
         actionLabel: I18n.t('import_music'),
         actionIcon: 'plus',
         compact: this.compactScreen,
-        topPadding: this.host.emptyTopInset(this.mode),
         onAction: () => {
           this.host.onImport();
         }
@@ -257,7 +249,7 @@ export struct LibraryRootView {
           title: I18n.t('no_matching_songs'),
           actionLabel: I18n.t('clear_search'),
           fill: false,
-          topPadding: this.host.emptyTopInset(this.mode) + EMPTY_STATE_TOP_PADDING,
+          topPadding: EMPTY_STATE_TOP_PADDING,
           compact: true,
           onAction: () => {
             this.host.onClearSearch();
@@ -271,7 +263,6 @@ export struct LibraryRootView {
           actionLabel: I18n.t('source_show_all'),
           actionIcon: 'refresh',
           compact: true,
-          topPadding: this.host.emptyTopInset(this.mode),
           onAction: () => {
             this.host.onShowAllSource();
           }
@@ -283,7 +274,6 @@ export struct LibraryRootView {
           actionLabel: I18n.t('restore_all'),
           actionIcon: 'refresh',
           compact: true,
-          topPadding: this.host.emptyTopInset(this.mode),
           onAction: () => {
             this.host.onUnblockAll();
           }

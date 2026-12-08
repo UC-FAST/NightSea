@@ -8,6 +8,7 @@ import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { LibraryViewState } from '../../../viewmodel/LibraryViewState';
 import { ManageBar } from '../../../components/library/ManageBar';
+import { LibraryActionRowView } from './LibraryActionRowView';
 import { PlaylistSongEditor } from '../../../components/library/PlaylistSongEditor';
 import { LibraryRootView, LibraryRootViewHost } from './LibraryRootView';
 import { LibraryFloatingHeaderView, LibraryFloatingHeaderHost } from './LibraryFloatingHeaderView';
@@ -15,16 +16,25 @@ import { CategoryDetailView } from './CategoryDetailView';
 import { SongActionController } from '../SongActionController';
 import { IndexTouchController } from '../IndexTouchController';
 
+/** 一级根页与二级详情页共用的顶部操作行数据源；由 Index 统一解析。 */
+export interface LibraryActionRowHost {
+  playAllText: () => string;
+  showSource: () => boolean;
+  showManage: () => boolean;
+  sortIconName: () => string;
+  sourceFilter: () => number;
+  onSource: () => void;
+  onPlayAll: () => void;
+  onSort: () => void;
+  onManage: () => void;
+}
+
 /** 列表主页面（Tabs + 悬浮页头 + 管理栏 + 二级页）的派生值与回调。 */
 export interface LibraryPageViewHost {
   isSearching: () => boolean;
   isPlaylistDetail: () => boolean;
-  isGroupDetail: (mode: number) => boolean;
   managePlaylists: () => boolean;
   libraryOverlayOpen: (mode: number) => boolean;
-  pageTopPadding: (mode: number) => number;
-  floatingHeaderBlur: () => number;
-  pageHeaderFraction: (mode: number) => number;
   detailRestoreIndex: (mode: number) => number;
   detailPaddingRight: (mode: number) => number;
   detailColumnsTemplate: () => string;
@@ -38,17 +48,12 @@ export interface LibraryPageViewHost {
   onTabChange: (index: number) => void;
   onAnimationStart: (index: number, targetIndex: number) => void;
   onTabAnimationEnd: (index: number) => void;
-  onEnterManage: () => void;
   onAddSelectedToPlaylist: () => void;
   onRemoveSelectedFromPlaylist: () => void;
   onUploadCloudSelected: () => void;
   onLike: () => void;
   onBlockSelected: () => void;
   onDeleteSelected: () => void;
-  onSortDetail: () => void;
-  onManageDetail: () => void;
-  onCycleSource: () => void;
-  onPlayAllDetail: () => void;
   onClearSearch: () => void;
   onShowAllSource: () => void;
   onAddSongs: () => void;
@@ -66,6 +71,7 @@ export struct LibraryPageView {
   @Require @Param state: LibraryViewState;
   @Require @Param rootHost: LibraryRootViewHost;
   @Require @Param headerHost: LibraryFloatingHeaderHost;
+  @Require @Param actionRowHost: LibraryActionRowHost;
   @Require @Param host: LibraryPageViewHost;
   @Param songActions: SongActionController = new SongActionController();
   @Param indexTouch: IndexTouchController = new IndexTouchController();
@@ -93,6 +99,33 @@ export struct LibraryPageView {
       this.selection.selectedIds,
       (id: string): Song | undefined => this.vm.songById(id),
       this.vm.cloudBadge).length;
+  }
+
+  private actionRowVisible(): boolean {
+    return !this.selection.manageMode && !this.picker.showSongPicker;
+  }
+
+  @Builder
+  ActionRow() {
+    LibraryActionRowView({
+      playAllText: this.actionRowHost.playAllText(),
+      showSource: this.actionRowHost.showSource(),
+      showManage: this.actionRowHost.showManage(),
+      sortIconName: this.actionRowHost.sortIconName(),
+      sourceFilter: this.actionRowHost.sourceFilter(),
+      onSource: () => {
+        this.actionRowHost.onSource();
+      },
+      onPlayAll: () => {
+        this.actionRowHost.onPlayAll();
+      },
+      onSort: () => {
+        this.actionRowHost.onSort();
+      },
+      onManage: () => {
+        this.actionRowHost.onManage();
+      }
+    })
   }
 
   @Builder
@@ -200,18 +233,6 @@ export struct LibraryPageView {
                   languageVersion: this.languageVersion,
                   isCurrentSong: this.rootHost.isCurrentSong,
                   isHighlightedSong: this.rootHost.isHighlightedSong,
-                  onCycleSource: () => {
-                    this.host.onCycleSource();
-                  },
-                  onPlayAll: () => {
-                    this.host.onPlayAllDetail();
-                  },
-                  onSort: () => {
-                    this.host.onSortDetail();
-                  },
-                  onManage: () => {
-                    this.host.onManageDetail();
-                  },
                   onClearSearch: () => {
                     this.host.onClearSearch();
                   },
@@ -236,7 +257,6 @@ export struct LibraryPageView {
             }
             .width('100%')
             .height('100%')
-            .padding({ top: this.host.pageTopPadding(mode) })
           }
         }
         .width('100%')
@@ -247,21 +267,26 @@ export struct LibraryPageView {
     }
     .width('100%')
     .height('100%')
-    // 列表内容在页头下方做渐变模糊：屏幕顶端最重，到页头下缘降为 0，避免硬分界。
-    .linearGradientBlur(this.host.floatingHeaderBlur(), {
-      fractionStops: [
-        [1, 0],
-        [0.75, this.host.pageHeaderFraction(mode) * 0.7],
-        [0, this.host.pageHeaderFraction(mode)],
-        [0, 1]
-      ],
-      direction: GradientDirection.Bottom
-    })
   }
 
   build() {
     Stack() {
-      this.LibraryBody()
+      Column() {
+        Column()
+          .width('100%')
+          .height(this.headerHost.headerHeight())
+        if (this.actionRowVisible()) {
+          this.ActionRow()
+        }
+        Column() {
+          this.LibraryBody()
+        }
+        .width('100%')
+        .layoutWeight(1)
+      }
+      .width('100%')
+      .height('100%')
+
       LibraryFloatingHeaderView({
         vm: this.vm,
         selection: this.selection,

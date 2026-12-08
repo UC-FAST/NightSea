@@ -4,7 +4,6 @@ import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { LibraryHeaderView } from './LibraryHeaderView';
-import { LibraryActionRowView } from './LibraryActionRowView';
 
 /** 悬浮页头的派生值与回调；由 Index 实现，组件只负责布局。 */
 export interface LibraryFloatingHeaderHost {
@@ -16,11 +15,6 @@ export interface LibraryFloatingHeaderHost {
   groupDetail: () => boolean;
   canRenamePlaylist: () => boolean;
   headerHeight: () => number;
-  showActionRow: () => boolean;
-  playAllText: () => string;
-  showSource: () => boolean;
-  showManage: () => boolean;
-  sortIconName: () => string;
   onToggleSearch: () => void;
   onCloseSearch: () => void;
   onOpenImport: () => void;
@@ -31,10 +25,6 @@ export interface LibraryFloatingHeaderHost {
   onSelectTab: (mode: number) => void;
   onReorderTabs: (order: number[]) => void;
   onToggleSelectAll: () => void;
-  onSource: () => void;
-  onPlayAll: () => void;
-  onSort: () => void;
-  onManage: () => void;
 }
 
 /** 悬浮页头：毛玻璃从屏幕顶端向下渐隐，列表内容从其下方穿过。 */
@@ -125,31 +115,6 @@ export struct LibraryFloatingHeaderView {
         }
         .width('100%')
         .padding({ top: this.safeTop })
-
-        if (this.host.showActionRow()) {
-          Column() {
-            LibraryActionRowView({
-              playAllText: this.host.playAllText(),
-              showSource: this.host.showSource(),
-              showManage: this.host.showManage(),
-              sortIconName: this.host.sortIconName(),
-              sourceFilter: this.state.sourceFilter,
-              onSource: () => {
-                this.host.onSource();
-              },
-              onPlayAll: () => {
-                this.host.onPlayAll();
-              },
-              onSort: () => {
-                this.host.onSort();
-              },
-              onManage: () => {
-                this.host.onManage();
-              }
-            })
-          }
-          .width('100%')
-        }
       }
       .width('100%')
     }

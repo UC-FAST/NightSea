@@ -1,36 +1,72 @@
 import { common } from '@kit.AbilityKit';
 import { avSession } from '@kit.AVSessionKit';
+import { image } from '@kit.ImageKit';
+import { media } from '@kit.MediaKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { I18n } from '../../common/I18n';
+import { Song } from '../../model/Song';
 import { PlayModeType } from '../../model/PlayMode';
+import { clampCastStartPosition, isRemoteCastCategory } from '../../model/CastMath';
+import { SongSourceService } from '../SongSourceService';
 import { toPlayMode } from './AudioMappings';
 
 const LOOP_COMMAND_DEBOUNCE_MS: number = 300;
+/** 线上出现投播兼容问题时置 false，可让投播入口整体隐藏。 */
+const CAST_FEATURE_ENABLED: boolean = true;
 
-/** 投播能力、输出设备监听与播控中心循环模式命令。 */
+/** 投播控制器对 AudioService 的最小依赖。 */
+export interface AudioCastHost {
+  getSession: () => avSession.AVSession | undefined;
+  getContext: () => common.UIAbilityContext | undefined;
+  getPlaybackDuration: () => number;
+  getLyric: () => string;
+  getArtwork: () => image.PixelMap | undefined;
+  beforePicker: () => void;
+  onOutputDeviceChanged: (deviceId: string, deviceName: string, isRemoteCast: boolean) => void;
+  onCastPlaybackState: (state: avSession.AVPlaybackState) => void;
+  onCastSeekDone: (positionMs: number) => void;
+  onCastCompleted: () => void;
+  onCastPlayNext: () => void;
+  onCastPlayPrevious: () => void;
+  onLoopCommand: (mode: PlayModeType, isTarget: boolean) => void;
+}
+
+interface CastSource {
+  fd: number;
+  size: number;
+}
+
+/**
+ * 音频投播：系统选择器、AVCastController、AVQueueItem、远端事件与指令。
+ * 蓝牙 A2DP 属于本机音频路由（castCategory = CATEGORY_LOCAL），不会进入控制器。
+ */
 export class AudioCastController {
-  private getContext: () => common.UIAbilityContext | undefined;
-  private getSession: () => avSession.AVSession | undefined;
-  private onOutputDeviceChanged: (name: string, remote: boolean) => void;
-  private onLoopCommand: (mode: PlayModeType, isTarget: boolean) => void;
-  private beforePicker: () => void;
-
+  private host: AudioCastHost;
   private castPicker: avSession.AVCastPickerHelper | undefined = undefined;
   private lastLoopCommandAt: number = 0;
 
-  constructor(getContext: () => common.UIAbilityContext | undefined,
-    getSession: () => avSession.AVSession | undefined,
-    onOutputDeviceChanged: (name: string, remote: boolean) => void,
-    onLoopCommand: (mode: PlayModeType, isTarget: boolean) => void,
-    beforePicker: () => void) {
-    this.getContext = getContext;
-    this.getSession = getSession;
-    this.onOutputDeviceChanged = onOutputDeviceChanged;
-    this.onLoopCommand = onLoopCommand;
-    this.beforePicker = beforePicker;
+  private controller: avSession.AVCastController | undefined = undefined;
+  private preparedItem: avSession.AVQueueItem | undefined = undefined;
+  private itemStarted: boolean = false;
+  private activeFd: number = -1;
+  private nextFd: number = -1;
+  private castItemSeq: number = 0;
+  private itemToken: number = 0;
+  private commandQueue: Promise<void> = Promise.resolve();
+  private deviceWatcher:
+    ((state: avSession.ConnectionState, info: avSession.OutputDeviceInfo) => void) | undefined = undefined;
+  private lastDeviceKey: string = '';
+
+  constructor(host: AudioCastHost) {
+    this.host = host;
   }
 
   isCastSupported(): boolean {
+    if (!CAST_FEATURE_ENABLED) {
+      return false;
+    }
     try {
       return canIUse('SystemCapability.Multimedia.AVSession.AVCast');
     } catch (err) {
@@ -39,41 +75,154 @@ export class AudioCastController {
   }
 
   async openCastPicker(): Promise<void> {
-    if (this.getSession() === undefined) {
+    if (this.host.getSession() === undefined) {
       throw new Error('audio session not ready');
     }
     if (!this.isCastSupported()) {
       throw new Error('cast unsupported');
     }
-    const context: common.UIAbilityContext | undefined = this.getContext();
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined) {
       throw new Error('context unavailable');
     }
     if (this.castPicker === undefined) {
       this.castPicker = new avSession.AVCastPickerHelper(context);
     }
-    this.beforePicker();
+    this.host.beforePicker();
     await this.castPicker.select({ sessionType: 'audio' });
   }
 
   installOutputDeviceWatcher(session: avSession.AVSession): void {
+    this.uninstallOutputDeviceWatcher(session);
+    this.deviceWatcher = (state: avSession.ConnectionState,
+      info: avSession.OutputDeviceInfo): void => {
+      this.handleOutputDeviceChange(state, info);
+    };
     try {
-      session.on('outputDeviceChange', (state: avSession.ConnectionState,
-        device: avSession.OutputDeviceInfo) => {
-        this.notifyOutputDevice(device);
-      });
+      session.on('outputDeviceChange', this.deviceWatcher);
     } catch (err) {
-      Logger.warn('Audio', `watch output device failed: ${(err as BusinessError).message}`);
+      Logger.warn('Cast', `watch output device failed: ${(err as BusinessError).message}`);
+    }
+    session.getOutputDevice().then((info: avSession.OutputDeviceInfo): void => {
+      this.handleOutputDeviceInfo(info);
+    }).catch((err: BusinessError) => {
+      Logger.warn('Cast', `get output device failed: ${err.message}`);
+    });
+  }
+
+  uninstallOutputDeviceWatcher(session: avSession.AVSession): void {
+    const watcher = this.deviceWatcher;
+    this.deviceWatcher = undefined;
+    if (watcher === undefined) {
+      return;
     }
     try {
-      session.getOutputDevice().then((device: avSession.OutputDeviceInfo) => {
-        this.notifyOutputDevice(device);
-      }).catch((err: BusinessError) => {
-        Logger.warn('Audio', `get output device failed: ${err.message}`);
-      });
+      session.off('outputDeviceChange', watcher);
     } catch (err) {
-      Logger.warn('Audio', `get output device failed: ${(err as BusinessError).message}`);
+      Logger.warn('Cast', `unwatch output device failed: ${(err as BusinessError).message}`);
     }
+  }
+
+  isItemStarted(): boolean {
+    return this.itemStarted;
+  }
+
+  startItem(song: Song, startPosition: number, autoPlay: boolean): Promise<void> {
+    const token: number = ++this.itemToken;
+    const task: Promise<void> = this.commandQueue.then((): Promise<void> => {
+      return this.runStartItem(token, song, startPosition, autoPlay);
+    });
+    this.commandQueue = task.catch((err: BusinessError): void => {
+      Logger.warn('Cast', `start item failed: ${err.message}`);
+    });
+    return task;
+  }
+
+  async play(): Promise<void> {
+    const controller: avSession.AVCastController = await this.ensureController();
+    const item: avSession.AVQueueItem | undefined = this.preparedItem;
+    if (!this.itemStarted && item !== undefined) {
+      await controller.start(item);
+      this.itemStarted = true;
+      return;
+    }
+    const command: avSession.AVCastControlCommand = { command: 'play' };
+    await controller.sendControlCommand(command);
+  }
+
+  async pause(): Promise<void> {
+    if (!this.itemStarted) {
+      return;
+    }
+    const controller: avSession.AVCastController = await this.ensureController();
+    const command: avSession.AVCastControlCommand = { command: 'pause' };
+    await controller.sendControlCommand(command);
+  }
+
+  async seek(positionMs: number): Promise<void> {
+    if (!this.itemStarted) {
+      return;
+    }
+    const controller: avSession.AVCastController = await this.ensureController();
+    const command: avSession.AVCastControlCommand = {
+      command: 'seek',
+      parameter: positionMs
+    };
+    await controller.sendControlCommand(command);
+  }
+
+  async setLoopMode(mode: avSession.LoopMode): Promise<void> {
+    const controller: avSession.AVCastController = await this.ensureController();
+    const command: avSession.AVCastControlCommand = {
+      command: 'setLoopMode',
+      parameter: mode
+    };
+    await controller.sendControlCommand(command);
+  }
+
+  async setSpeed(speed: media.PlaybackSpeed): Promise<void> {
+    const controller: avSession.AVCastController = await this.ensureController();
+    const command: avSession.AVCastControlCommand = {
+      command: 'setSpeed',
+      parameter: speed
+    };
+    await controller.sendControlCommand(command);
+  }
+
+  async getPlaybackState(): Promise<avSession.AVPlaybackState | undefined> {
+    const controller: avSession.AVCastController | undefined = this.controller;
+    if (controller === undefined) {
+      return undefined;
+    }
+    try {
+      return await controller.getAVPlaybackState();
+    } catch (err) {
+      Logger.warn('Cast', `get playback state failed: ${(err as BusinessError).message}`);
+      return undefined;
+    }
+  }
+
+  stop(): Promise<void> {
+    this.itemToken++;
+    const task: Promise<void> = this.commandQueue.then((): Promise<void> => {
+      return this.runStop();
+    });
+    this.commandQueue = task.catch((err: BusinessError): void => {
+      Logger.warn('Cast', `stop casting failed: ${err.message}`);
+    });
+    return task;
+  }
+
+  reset(): void {
+    this.itemToken++;
+    this.closeFd(this.activeFd);
+    this.closeFd(this.nextFd);
+    this.activeFd = -1;
+    this.nextFd = -1;
+    this.preparedItem = undefined;
+    this.itemStarted = false;
+    this.lastDeviceKey = '';
+    void this.releaseController();
   }
 
   handleLoopCommand(mode: avSession.LoopMode, isTarget: boolean): void {
@@ -82,19 +231,277 @@ export class AudioCastController {
       return;
     }
     this.lastLoopCommandAt = now;
-    this.onLoopCommand(toPlayMode(mode), isTarget);
+    this.host.onLoopCommand(toPlayMode(mode), isTarget);
   }
 
-  private notifyOutputDevice(info: avSession.OutputDeviceInfo): void {
-    if (info.devices.length === 0) {
+  private async runStartItem(token: number, song: Song, startPosition: number,
+    autoPlay: boolean): Promise<void> {
+    if (token !== this.itemToken) {
       return;
     }
-    const device: avSession.DeviceInfo = info.devices[0];
-    this.onOutputDeviceChanged(device.deviceName ?? '', this.isRemoteAudioDevice(device));
+    const controller: avSession.AVCastController = await this.ensureController();
+    if (token !== this.itemToken) {
+      await this.releaseController();
+      return;
+    }
+    const duration: number = song.durationMs > 0 ? song.durationMs : this.host.getPlaybackDuration();
+    const position: number = clampCastStartPosition(startPosition, duration);
+    const source: CastSource = await this.openSource(song);
+    if (token !== this.itemToken) {
+      this.closeFd(source.fd);
+      return;
+    }
+    this.nextFd = source.fd;
+    try {
+      let item: avSession.AVQueueItem = this.buildItem(song, source, position, duration, true);
+      try {
+        await controller.prepare(item);
+      } catch (error) {
+        if (token !== this.itemToken) {
+          this.closeNextFd();
+          return;
+        }
+        Logger.warn('Cast', `prepare with optional fields failed: ${(error as BusinessError).message}`);
+        item = this.buildItem(song, source, position, duration, false);
+        await controller.prepare(item);
+      }
+      if (token !== this.itemToken) {
+        this.replaceActiveFd();
+        return;
+      }
+      if (autoPlay) {
+        await controller.start(item);
+      }
+      this.replaceActiveFd();
+      if (token !== this.itemToken) {
+        return;
+      }
+      this.preparedItem = item;
+      this.itemStarted = autoPlay;
+      Logger.info('Cast', `item ready asset=${song.id} autoPlay=${autoPlay}`);
+    } catch (error) {
+      const err = error as BusinessError;
+      this.closeNextFd();
+      throw new Error(err.message);
+    }
   }
 
-  private isRemoteAudioDevice(device: avSession.DeviceInfo): boolean {
-    const protocols: number = device.supportedProtocols ?? 0;
-    return protocols !== 0;
+  private async runStop(): Promise<void> {
+    const session: avSession.AVSession | undefined = this.host.getSession();
+    if (session !== undefined) {
+      try {
+        await session.stopCasting();
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Cast', `stopCasting failed: ${err.code} ${err.message}`);
+      }
+    }
+    await this.releaseController();
+    this.closeFd(this.activeFd);
+    this.closeFd(this.nextFd);
+    this.activeFd = -1;
+    this.nextFd = -1;
+    this.preparedItem = undefined;
+    this.itemStarted = false;
+    this.lastDeviceKey = '';
+  }
+
+  private async ensureController(): Promise<avSession.AVCastController> {
+    if (this.controller !== undefined) {
+      return this.controller;
+    }
+    const session: avSession.AVSession | undefined = this.host.getSession();
+    if (session === undefined) {
+      throw new Error('audio session not ready');
+    }
+    const controller: avSession.AVCastController = await session.getAVCastController();
+    this.controller = controller;
+    this.bindControllerEvents(controller);
+    Logger.info('Cast', 'controller ready');
+    return controller;
+  }
+
+  private bindControllerEvents(controller: avSession.AVCastController): void {
+    try {
+      controller.off('playbackStateChange');
+    } catch (err) {
+      Logger.warn('Cast', `off playback state failed: ${(err as BusinessError).message}`);
+    }
+    try {
+      controller.off('seekDone');
+    } catch (err) {
+      Logger.warn('Cast', `off seek done failed: ${(err as BusinessError).message}`);
+    }
+    try {
+      controller.off('endOfStream');
+    } catch (err) {
+      Logger.warn('Cast', `off end of stream failed: ${(err as BusinessError).message}`);
+    }
+    try {
+      controller.off('playNext');
+    } catch (err) {
+      Logger.warn('Cast', `off play next failed: ${(err as BusinessError).message}`);
+    }
+    try {
+      controller.off('playPrevious');
+    } catch (err) {
+      Logger.warn('Cast', `off play previous failed: ${(err as BusinessError).message}`);
+    }
+    controller.on('playbackStateChange', 'all', (state: avSession.AVPlaybackState): void => {
+      this.host.onCastPlaybackState(state);
+    });
+    controller.on('seekDone', (positionMs: number): void => {
+      this.host.onCastSeekDone(positionMs);
+    });
+    controller.on('endOfStream', (): void => {
+      this.host.onCastCompleted();
+    });
+    controller.on('playNext', (): void => {
+      this.host.onCastPlayNext();
+    });
+    controller.on('playPrevious', (): void => {
+      this.host.onCastPlayPrevious();
+    });
+  }
+
+  private async releaseController(): Promise<void> {
+    const controller: avSession.AVCastController | undefined = this.controller;
+    this.controller = undefined;
+    if (controller === undefined) {
+      return;
+    }
+    try {
+      controller.off('playbackStateChange');
+      controller.off('seekDone');
+      controller.off('endOfStream');
+      controller.off('playNext');
+      controller.off('playPrevious');
+    } catch (err) {
+      Logger.warn('Cast', `off controller events failed: ${(err as BusinessError).message}`);
+    }
+    try {
+      await controller.release();
+    } catch (err) {
+      Logger.warn('Cast', `release controller failed: ${(err as BusinessError).message}`);
+    }
+  }
+
+  private handleOutputDeviceChange(state: avSession.ConnectionState,
+    info: avSession.OutputDeviceInfo): void {
+    if (state === avSession.ConnectionState.STATE_DISCONNECTED) {
+      this.notifyDevice('', '', false);
+      return;
+    }
+    if (state !== avSession.ConnectionState.STATE_CONNECTED) {
+      Logger.info('Cast', `output device event state=${state}`);
+      return;
+    }
+    this.handleOutputDeviceInfo(info);
+  }
+
+  private handleOutputDeviceInfo(info: avSession.OutputDeviceInfo): void {
+    let remoteDevice: avSession.DeviceInfo | undefined = undefined;
+    let localDevice: avSession.DeviceInfo | undefined = undefined;
+    for (let i = 0; i < info.devices.length; i++) {
+      const device: avSession.DeviceInfo = info.devices[i];
+      Logger.info('Cast', `device name=${device.deviceName} type=${device.deviceType} ` +
+        `category=${device.castCategory} protocols=${device.supportedProtocols ?? 0}`);
+      if (isRemoteCastCategory(device.castCategory)) {
+        if (remoteDevice === undefined) {
+          remoteDevice = device;
+        }
+      } else if (localDevice === undefined) {
+        localDevice = device;
+      }
+    }
+    const selected: avSession.DeviceInfo | undefined =
+      remoteDevice !== undefined ? remoteDevice : localDevice;
+    if (selected === undefined) {
+      this.notifyDevice('', '', false);
+      return;
+    }
+    this.notifyDevice(selected.deviceId, selected.deviceName, remoteDevice !== undefined);
+  }
+
+  private notifyDevice(deviceId: string, deviceName: string, isRemoteCast: boolean): void {
+    const key: string = `${deviceId}|${isRemoteCast}`;
+    if (key === this.lastDeviceKey) {
+      return;
+    }
+    this.lastDeviceKey = key;
+    this.host.onOutputDeviceChanged(deviceId, deviceName, isRemoteCast);
+  }
+
+  private async openSource(song: Song): Promise<CastSource> {
+    await SongSourceService.ensureAccess(song);
+    const file: fileIo.File = SongSourceService.openReadOnly(song);
+    try {
+      const stat: fileIo.Stat = fileIo.statSync(file.fd);
+      const source: CastSource = { fd: file.fd, size: stat.size };
+      return source;
+    } catch (error) {
+      try {
+        fileIo.closeSync(file.fd);
+      } catch (closeError) {
+        Logger.warn('Cast', 'close failed source fd failed');
+      }
+      const err = error as BusinessError;
+      throw new Error(err.message);
+    }
+  }
+
+  private buildItem(song: Song, source: CastSource, startPosition: number, duration: number,
+    withOptional: boolean): avSession.AVQueueItem {
+    const fdSrc: media.AVFileDescriptor = { fd: source.fd, offset: 0, length: source.size };
+    const description: avSession.AVMediaDescription = {
+      assetId: song.id,
+      title: I18n.displaySongTitle(song.title),
+      artist: I18n.displayArtist(song.artist),
+      subtitle: I18n.displayAlbum(song.album),
+      mediaType: 'AUDIO',
+      fdSrc: fdSrc,
+      startPosition: startPosition
+    };
+    if (duration > 0) {
+      description.duration = duration;
+    }
+    if (withOptional) {
+      const lyric: string = this.host.getLyric();
+      if (lyric.length > 0) {
+        description.lyricContent = lyric;
+      }
+      const artwork: image.PixelMap | undefined = this.host.getArtwork();
+      if (artwork !== undefined) {
+        description.mediaImage = artwork;
+      }
+    }
+    const item: avSession.AVQueueItem = {
+      itemId: ++this.castItemSeq,
+      description: description
+    };
+    return item;
+  }
+
+  private replaceActiveFd(): void {
+    const previous: number = this.activeFd;
+    this.activeFd = this.nextFd;
+    this.nextFd = -1;
+    this.closeFd(previous);
+  }
+
+  private closeNextFd(): void {
+    this.closeFd(this.nextFd);
+    this.nextFd = -1;
+  }
+
+  private closeFd(fd: number): void {
+    if (fd < 0) {
+      return;
+    }
+    try {
+      fileIo.closeSync(fd);
+    } catch (err) {
+      Logger.warn('Cast', `close fd failed: ${(err as BusinessError).message}`);
+    }
   }
 }

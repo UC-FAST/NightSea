@@ -3,7 +3,6 @@ import { Theme } from '../../common/Theme';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { HeaderActionButton } from '../HeaderActionButton';
 import { TapButton } from '../TapButton';
-import { LibraryView } from '../../common/library/LibraryTypes';
 import {
   HEADER_CONTROL_SIZE, HEADER_DONE_HORIZONTAL_GAP,   HEADER_DONE_TRAILING_GAP, HEADER_DONE_VERTICAL_PADDING,
   MANAGE_TITLE_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING, SEARCH_CARET_WIDTH,
@@ -21,7 +20,6 @@ export struct LibraryHeader {
   @Param showSearchBar: boolean = false;
   @Param showSongPicker: boolean = false;
   @Param manageMode: boolean = false;
-  @Param viewMode: number = 0;
   @Param listRowsLayout: boolean = true;
   @Param allSelected: boolean = false;
   @Param detailView: boolean = false;
@@ -201,35 +199,13 @@ export struct LibraryHeader {
                 }
               })
             } else if (this.groupDetail) {
-              // 歌手/专辑/文件夹二级页只保留返回、标题与右侧操作入口
-            } else if (this.viewMode === LibraryView.PLAYLISTS) {
+              // 歌手/专辑/文件夹二级页：搜索 + 布局切换
               HeaderActionButton({
                 iconName: 'search',
                 onTap: () => {
                   this.onToggleSearch();
                 }
               })
-
-              if (this.importingState()) {
-                Stack() {
-                  LoadingProgress()
-                    .width(HEADER_CONTROL_SIZE)
-                    .height(HEADER_CONTROL_SIZE)
-                    .color(Theme.ACCENT)
-                }
-                .width(HEADER_CONTROL_SIZE)
-                .height(HEADER_CONTROL_SIZE)
-                .accessibilityText(I18n.t('import_in_progress'))
-                .accessibilityGroup(true)
-                .accessibilityLevel('yes')
-              } else {
-                HeaderActionButton({
-                  iconName: 'plus',
-                  onTap: () => {
-                    this.onOpenImport();
-                  }
-                })
-              }
             } else {
               HeaderActionButton({
                 iconName: 'search',

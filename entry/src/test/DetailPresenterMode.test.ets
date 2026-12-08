@@ -7,12 +7,14 @@ import { IndexDetailHost, IndexDetailPresenter } from '../main/ets/pages/index/I
 class DetailState {
   sourceFilter: number = SongSourceFilter.ALL;
   artistSongs: Song[] = [];
+  searchText: string = '';
   sourceKey: number = 0;
 }
 
-function makeSong(id: string): Song {
+function makeSong(id: string, title: string = ''): Song {
   const song: Song = new Song();
   song.id = id;
+  song.title = title;
   song.cloudOnly = false;
   return song;
 }
@@ -37,7 +39,7 @@ function buildHost(state: DetailState): IndexDetailHost {
     getBlockedIds: (): string[] => [],
     getCoverVersion: (): number => 0,
     getLanguageVersion: (): number => 0,
-    getAppliedSearchText: (): string => '',
+    getAppliedSearchText: (): string => state.searchText,
     getPlaylists: (): Playlist[] => [],
     getPlaylistSongs: (playlistId: string): Song[] => [],
     getCurrentGroup: (mode: number): SongGroup | undefined => {
@@ -98,6 +100,17 @@ export default function detailPresenterModeTest() {
       expect(presenter.detailSongCountForUi(LibraryView.ARTISTS)).assertEqual(3);
       state.artistSongs = [makeSong('a')];
       expect(presenter.detailSongCountForUi(LibraryView.ARTISTS)).assertEqual(1);
+    });
+
+    it('filters_group_detail_songs_by_search', 0, () => {
+      const state: DetailState = new DetailState();
+      state.artistSongs = [makeSong('a', 'Alpha'), makeSong('b', 'Beta'), makeSong('c', 'Alpha Live')];
+      const presenter: IndexDetailPresenter = new IndexDetailPresenter(buildHost(state));
+      state.searchText = 'Alpha';
+      expect(presenter.detailSongCountForUi(LibraryView.ARTISTS)).assertEqual(2);
+      expect(presenter.detailSongs(LibraryView.ARTISTS, true).length).assertEqual(2);
+      state.searchText = '';
+      expect(presenter.detailSongCountForUi(LibraryView.ARTISTS)).assertEqual(3);
     });
   });
 }

@@ -55,12 +55,14 @@ export class IndexDetailPresenter {
     let songs: Song[] = [];
     if (this.host.isPlaylistDetail(mode)) {
       songs = this.host.getPlaylistSongs(this.host.getSelectedPlaylistId());
-      if (this.isSearching()) {
-        songs = songs.filter((song: Song) => matchesSongQuery(song, this.host.getAppliedSearchText()));
-      }
     } else {
       const group: SongGroup | undefined = this.host.getCurrentGroup(mode);
       songs = group !== undefined ? group.songs : [];
+    }
+    // 歌单与歌手/专辑/文件夹二级页使用同一套搜索匹配规则。
+    if (this.isSearching()) {
+      const query: string = this.host.getAppliedSearchText();
+      songs = songs.filter((song: Song): boolean => matchesSongQuery(song, query));
     }
     if (applySource) {
       songs = this.host.applySourceFilter(songs);

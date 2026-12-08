@@ -77,11 +77,15 @@ const MISSING_PRUNE_DELAY_MS: number = 800;
 /** 首帧后才扫描历史封面，避免启动阶段集中读文件�?*/
 const COVER_INTEGRITY_SCAN_DELAY_MS: number = 1500;
 const PLAY_FAILURE_RETRY_DELAY_MS: number = 800;
+/** 回前台后补发歌词页刷新/居中：视图挂载可能晚于生命周期回调。 */
+const LYRIC_RECENTER_RETRY_DELAY_MS: number = 300;
+const LYRIC_RECENTER_RETRY_LONG_MS: number = 1200;
 const SEEK_IDLE_TIMEOUT_MS: number = 2000;
 const SEEK_RESUME_DEBOUNCE_MS: number = 400;
 const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
 const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
+const PLAY_WITH_OTHER_APPS_KEY: string = 'playWithOtherApps';
 const PLAYBACK_SPEED_KEY: string = 'playbackSpeed';
 const VOLUME_BALANCE_TARGET_KEY: string = 'volumeBalanceTarget';
 const AUTO_SYNC_FOLDER_KEYS_KEY: string = 'autoSyncFolderKeys';
@@ -275,6 +279,8 @@ export class PlayerViewModel {
   @Trace volumeBalanceTarget: number = LOUDNESS_TARGET_STANDARD;
   @Trace desktopLyricEnabled: boolean = false;
   @Trace desktopLyricSupported: boolean = false;
+  /** 允许和其他应用同时播放：开启后通过应用音频会话混音，默认关闭。 */
+  @Trace playWithOtherApps: boolean = false;
   /** 当前歌曲响度增益的响应式状态，供歌曲信息面板直接刷新�?*/
   @Trace currentLoudnessSongId: string = '';
   @Trace currentLoudnessGainDb: number = 0;
@@ -344,6 +350,14 @@ export class PlayerViewModel {
   // ---- 歌词 ----
   @Trace lyricsLines: LyricsLine[] = [];
   @Trace currentLyricIndex: number = -1;
+  /**
+   * 页面重新可见/回到前台序号。
+   * 锁屏或后台自动切歌时，歌词页的 List 可能停留在旧歌曲的渲染行；触发该序号会让
+   * LyricsPage 在 UI 恢复后用最新歌词刷新本地镜像并重新居中当前行。
+   */
+  @Trace lyricsRecenterSeq: number = 0;
+  /** 后台期间歌词确实变化时递增：通知歌词页卸载/重挂 List，普通回前台不会触发。 */
+  @Trace lyricsRebuildSeq: number = 0;
   @Trace lyricsLoading: boolean = false;
   @Trace lyricsFailed: boolean = false;
   @Trace lyricsNoTimeline: boolean = false;
@@ -365,6 +379,9 @@ export class PlayerViewModel {
   private cache: CacheService = CacheService.getInstance();
   private lyricsService: LyricsService = LyricsService.getInstance();
   private lastSaveTime: number = 0;
+  /** 后台离开时的歌词状态快照：回前台只在歌词确实变化时重建歌词列表。 */
+  private backgroundLyricSongId: string = '';
+  private backgroundLyricsRef: LyricsLine[] | undefined = undefined;
   private desktopLyricSupportChecked: boolean = false;
   private desktopLyricUiListener: (() => void) | undefined = undefined;
   private seekTimer: number = -1;
@@ -895,6 +912,7 @@ export class PlayerViewModel {
       this.volumeBalanceTarget = clampLoudnessTarget(
         this.cache.getNumber(VOLUME_BALANCE_TARGET_KEY, LOUDNESS_TARGET_STANDARD));
       this.desktopLyricEnabled = this.cache.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
+      this.playWithOtherApps = this.cache.getBoolean(PLAY_WITH_OTHER_APPS_KEY, false);
       if (!this.cache.getBoolean('sortNewestFirstMigrated', false)) {
         this.sortAscending = false;
         this.cache.putBoolean('sortAsc', false);
@@ -937,6 +955,7 @@ export class PlayerViewModel {
         }
       }
       this.audio.init(context, this.buildCallbacks());
+      this.audio.setPlayWithOtherApps(this.playWithOtherApps);
       this.audio.setDesktopLyricEnabled(this.desktopLyricEnabled);
       this.ensureDesktopLyricSupport();
       if (this.currentIndex >= 0) {
@@ -1184,10 +1203,11 @@ export class PlayerViewModel {
           this.toggleFavorite(assetId);
         }
       },
-      onOutputDeviceChanged: (deviceName: string, isRemote: boolean) => {
+      onOutputDeviceChanged: (deviceName: string, isRemoteCast: boolean) => {
         this.castDeviceName = deviceName;
-        this.castActive = isRemote;
+        this.castActive = isRemoteCast;
       },
+      onCastError: (message: string) => this.showToast(message, TOAST_DEFAULT_MS),
       onLoudnessLearned: (songId: string, gainDb: number, peak: number) => {
         const song: Song | undefined = this.songById(songId);
         if (song === undefined) {
@@ -2173,6 +2193,16 @@ export class PlayerViewModel {
     this.notifyDesktopLyricUi();
   }
 
+  /** 允许和其他应用同时播放：持久化并立即更新应用音频会话并发模式。 */
+  setPlayWithOtherApps(enabled: boolean): void {
+    if (this.playWithOtherApps === enabled) {
+      return;
+    }
+    this.playWithOtherApps = enabled;
+    this.cache.putBoolean(PLAY_WITH_OTHER_APPS_KEY, enabled);
+    this.audio.setPlayWithOtherApps(enabled);
+  }
+
   isFolderAutoSyncEnabled(uri: string): boolean {
     return this.autoSyncFolderKeys.indexOf(MusicFolderService.dedupKey(uri)) >= 0;
   }
@@ -2365,6 +2395,9 @@ export class PlayerViewModel {
     if (!this.initialized) {
       return;
     }
+    // 记录离开前的歌词状态：回前台只在歌词确实变化时重建列表，避免普通回前台闪烁。
+    this.backgroundLyricSongId = this.currentSong()?.id ?? '';
+    this.backgroundLyricsRef = this.lyricsLines;
     this.saveProgress();
   }
 
@@ -2373,6 +2406,23 @@ export class PlayerViewModel {
     cloudSyncService.recoverIfStalled();
     this.audio.setAppForeground(true);
     this.notifyDesktopLyricUi();
+    // 锁屏/后台自动切歌时，视图暂停期间收到的 lyricsLines 通知不会被消费，
+    // 歌词页 List 会停留在旧歌曲的渲染行。普通回前台只重新居中；
+    // 只有歌词确实变化过才请求歌词页卸载/重挂列表，避免每次回前台都闪烁。
+    const foregroundSongId: string = this.currentSong()?.id ?? '';
+    const lyricsChangedWhileAway: boolean = this.backgroundLyricsRef !== undefined &&
+      (this.backgroundLyricsRef !== this.lyricsLines || this.backgroundLyricSongId !== foregroundSongId);
+    this.requestLyricsRecenter();
+    if (lyricsChangedWhileAway) {
+      this.backgroundLyricsRef = undefined;
+      this.requestLyricsRebuild();
+    }
+    setTimeout(() => {
+      this.requestLyricsRecenter();
+    }, LYRIC_RECENTER_RETRY_DELAY_MS);
+    setTimeout(() => {
+      this.requestLyricsRecenter();
+    }, LYRIC_RECENTER_RETRY_LONG_MS);
     if (!this.initialized) {
       this.pendingForegroundAutoSync = true;
       return;
@@ -2384,9 +2434,23 @@ export class PlayerViewModel {
     this.scheduleAutoFolderSync();
   }
 
-  /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关。 */
+  /**
+   * 请求歌词页刷新本地歌词镜像并重新居中当前行。
+   * LyricsPage 监听 lyricsRecenterSeq，收到后用最新 lyricsLines 就地更新歌词行。
+   */
+  requestLyricsRecenter(): void {
+    this.lyricsRecenterSeq++;
+  }
+
+  /** 后台期间歌词发生变化时请求重建列表；普通回前台与页面切换不会触发。 */
+  requestLyricsRebuild(): void {
+    this.lyricsRebuildSeq++;
+  }
+
+  /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关，并请求歌词页重建/居中。 */
   onPageShown(): void {
     this.notifyDesktopLyricUi();
+    this.requestLyricsRecenter();
   }
 
   async release(): Promise<void> {

@@ -7,7 +7,6 @@ import { GripState, gripState } from '../../../viewmodel/GripState';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { EmptyStateView } from '../../../components/EmptyStateView';
 import { GridSurface } from '../../../components/GridSurface';
-import { PlayAllHeader } from '../../../components/PlayAllHeader';
 import { SongEntryView } from './SongEntryView';
 import { AlphabetIndexHost } from '../../../components/library/AlphabetIndexHost';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
@@ -49,14 +48,6 @@ export struct CategoryDetailView {
   /** 封面版本：云端/联网封面落盘后驱动详情歌曲行重建。 */
   @Event isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
   @Event isHighlightedSong: (song: Song) => boolean = (song: Song): boolean => false;
-  @Event onCycleSource: () => void = () => {
-  };
-  @Event onPlayAll: () => void = () => {
-  };
-  @Event onSort: () => void = () => {
-  };
-  @Event onManage: () => void = () => {
-  };
   @Event onClearSearch: () => void = () => {
   };
   @Event onShowAllSource: () => void = () => {
@@ -139,48 +130,19 @@ export struct CategoryDetailView {
 
   build() {
     Column() {
-      if (!this.selection.manageMode) {
-        PlayAllHeader({
-          playAllText: I18n.t('play_all_count', this.songCount),
-          showSort: true,
-          showSource: this.cloudSourceFilterAvailable,
-          sourceFilter: this.sourceFilter,
-          onSource: () => {
-            this.onCycleSource();
-          },
-          onPlayAll: () => {
-            this.onPlayAll();
-          },
-          onSort: () => {
-            this.onSort();
-          },
-          onManage: () => {
-            this.onManage();
-          }
-        })
-      }
-
       if (this.songCount === 0) {
         if (this.searching) {
-          if (this.playlistDetail) {
-            EmptyStateView({
-              iconName: 'search',
-              title: I18n.t('no_matching_song_title'),
-              actionLabel: I18n.t('clear_search'),
-              fill: false,
-              topPadding: EMPTY_STATE_TOP_PADDING,
-              compact: true,
-              onAction: () => {
-                this.onClearSearch();
-              }
-            })
-          } else {
-            EmptyStateView({
-              iconName: 'music',
-              title: I18n.t('no_songs_title'),
-              compact: true
-            })
-          }
+          EmptyStateView({
+            iconName: 'search',
+            title: I18n.t('no_matching_song_title'),
+            actionLabel: I18n.t('clear_search'),
+            fill: false,
+            topPadding: EMPTY_STATE_TOP_PADDING,
+            compact: true,
+            onAction: () => {
+              this.onClearSearch();
+            }
+          })
         } else if (!this.cloudSourceFilterAvailable && (!this.playlistDetail || this.hasHiddenCloudSongs)) {
           EmptyStateView({
             iconName: 'cloud-off',

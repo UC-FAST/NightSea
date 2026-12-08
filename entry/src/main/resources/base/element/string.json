@@ -1347,6 +1347,10 @@
                          "value":  "强"
                      },
                     {
+                        "name":  "play_with_other_apps",
+                        "value":  "允许和其他应用同时播放"
+                    },
+                    {
                         "name":  "desktop_lyrics",
                         "value":  "桌面歌词"
                     },

@@ -1,6 +1,7 @@
-import { common } from '@kit.AbilityKit';
+import { common, wantAgent } from '@kit.AbilityKit';
 import { audio } from '@kit.AudioKit';
 import { avSession } from '@kit.AVSessionKit';
+import { image } from '@kit.ImageKit';
 import { media } from '@kit.MediaKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -14,7 +15,7 @@ import { backgroundTaskCoordinator } from './BackgroundTaskCoordinator';
 import { toAvLoopMode, toAvPlaybackSpeed } from './audio/AudioMappings';
 import { AudioLoudnessController } from './audio/AudioLoudnessController';
 import { AudioMetadataWriter } from './audio/AudioMetadataWriter';
-import { AudioCastController } from './audio/AudioCastController';
+import { AudioCastController, AudioCastHost } from './audio/AudioCastController';
 import { SongSourceService } from './SongSourceService';
 
 export interface AudioCallbacks {
@@ -31,8 +32,10 @@ export interface AudioCallbacks {
   /** 播控中心循环模式按钮：isTarget 为 true 时是系统指定的模式，否则为当前模式（由应用决定下一个）。 */
   onLoopModeCommand: (mode: PlayModeType, isTarget: boolean) => void;
   onFavoriteCommand: (assetId: string) => void;
-  /** 输出设备变化：deviceName 为空表示本机，isRemote 表示远端投播设备。 */
+  /** 输出设备变化：deviceName 为空表示本机，isRemote 表示 AVSession 远端投播设备（蓝牙 A2DP 仍为本机）。 */
   onOutputDeviceChanged: (deviceName: string, isRemote: boolean) => void;
+  /** 投播失败提示；message 为可直接展示的文案。 */
+  onCastError: (message: string) => void;
   /** 播放采样得到歌曲响度增益与峰值后回调，由 ViewModel 持久化到歌曲。 */
   onLoudnessLearned: (songId: string, gainDb: number, peak: number) => void;
   /** 系统侧桌面歌词 enabled 状态变化，由 ViewModel 同步开关。 */
@@ -45,6 +48,8 @@ export interface AudioCallbacks {
 const STATE_UPDATE_THROTTLE_MS: number = 1000;
 const DESKTOP_LYRIC_VISIBILITY_GUARD_MS: number = 1000;
 const CARD_LYRIC_MIN_INTERVAL_MS: number = 1000;
+const CAST_SEEK_DONE_TIMEOUT_MS: number = 3000;
+const CAST_SWITCH_SUPPRESS_LOCAL_MS: number = 1500;
 
 /**
  * AVPlayer 封装 + avSession + 长时任务。
@@ -113,25 +118,32 @@ export class AudioService {
     (visible: boolean): void => {
       this.onDesktopLyricVisibilityChanged(visible);
     };
+  private playWithOtherApps: boolean = false;
+  private audioSessionManager: audio.AudioSessionManager | undefined = undefined;
+  private audioSessionActive: boolean = false;
+  private audioSessionMixActive: boolean = false;
+  private audioSessionCallbackBound: boolean = false;
+  private audioSessionQueue: Promise<void> = Promise.resolve();
+  private audioSessionDeactivatedCallback: (event: audio.AudioSessionDeactivatedEvent) => void =
+    (event: audio.AudioSessionDeactivatedEvent): void => {
+      this.audioSessionActive = false;
+      this.audioSessionMixActive = false;
+      Logger.info('Audio', `audio session deactivated reason=${event.reason}`);
+    };
   private interruptedBySystem: boolean = false;
   private currentLoopMode: avSession.LoopMode = avSession.LoopMode.LOOP_MODE_LIST;
   private currentPlayMode: PlayModeType = PlayModeType.LIST;
   private currentSpeed: number = DEFAULT_PLAYBACK_SPEED;
   private currentFavorite: boolean = false;
-  private cast: AudioCastController = new AudioCastController(
-    () => this.context,
-    () => this.session,
-    (name: string, remote: boolean) => {
-      if (this.callbacks !== undefined) {
-        this.callbacks.onOutputDeviceChanged(name, remote);
-      }
-    },
-    (mode: PlayModeType, isTarget: boolean) => {
-      if (this.callbacks !== undefined) {
-        this.callbacks.onLoopModeCommand(mode, isTarget);
-      }
-    },
-    () => this.metadataWriter.updateMetadata());
+  private castActive: boolean = false;
+  private castSeekPending: boolean = false;
+  private castCompleted: boolean = false;
+  private castDeviceId: string = '';
+  private lastCastPlaybackState: avSession.PlaybackState | undefined = undefined;
+  private castSeekTimer: number = -1;
+  private suppressLocalDeviceUntil: number = 0;
+  private castQueue: Promise<void> = Promise.resolve();
+  private cast: AudioCastController = new AudioCastController(this.createCastHost());
   private loudness: AudioLoudnessController = new AudioLoudnessController(
     () => this.player,
     () => this.currentSong,
@@ -147,11 +159,53 @@ export class AudioService {
     this.context = context;
     backgroundTaskCoordinator.init(context);
     this.callbacks = callbacks;
+    void this.requestAudioSessionUpdate();
     if (this.sessionReady || this.sessionInitializing) {
       return;
     }
     this.sessionInitializing = true;
     this.initSession();
+  }
+
+  private createCastHost(): AudioCastHost {
+    const host: AudioCastHost = {
+      getSession: (): avSession.AVSession | undefined => this.session,
+      getContext: (): common.UIAbilityContext | undefined => this.context,
+      getPlaybackDuration: (): number => this.lastDuration,
+      getLyric: (): string => this.metadataWriter.getLyricText(),
+      getArtwork: (): image.PixelMap | undefined => this.metadataWriter.getCurrentArtwork(),
+      beforePicker: (): void => {
+        this.metadataWriter.updateMetadata();
+      },
+      onOutputDeviceChanged: (deviceId: string, deviceName: string, isRemoteCast: boolean): void => {
+        this.handleOutputDeviceChanged(deviceId, deviceName, isRemoteCast);
+      },
+      onCastPlaybackState: (state: avSession.AVPlaybackState): void => {
+        this.handleCastPlaybackState(state);
+      },
+      onCastSeekDone: (positionMs: number): void => {
+        this.handleCastSeekDone(positionMs);
+      },
+      onCastCompleted: (): void => {
+        this.handleCastCompletedOnce();
+      },
+      onCastPlayNext: (): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onNextCommand();
+        }
+      },
+      onCastPlayPrevious: (): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPreviousCommand();
+        }
+      },
+      onLoopCommand: (mode: PlayModeType, isTarget: boolean): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onLoopModeCommand(mode, isTarget);
+        }
+      }
+    };
+    return host;
   }
 
   /** 语言变化后刷新播控中心标题/歌手/专辑等本地化兜底文案。 */
@@ -160,6 +214,7 @@ export class AudioService {
   }
 
   private async initSession(): Promise<void> {
+    this.cast.reset();
     this.unbindDesktopLyricController();
     this.desktopLyricApplied = false;
     this.desktopLyricVisible = false;
@@ -180,6 +235,12 @@ export class AudioService {
         return;
       }
       this.session = session;
+      try {
+        await this.bindLaunchAbility(session);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Cast', `bind launch ability failed: ${err.code} ${err.message}`);
+      }
       session.on('play', () => {
         if (this.callbacks !== undefined) {
           this.callbacks.onPlayCommand();
@@ -233,6 +294,12 @@ export class AudioService {
         await session.destroy();
         return;
       }
+      try {
+        await this.declareCastAbility(session);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Cast', `declare cast ability failed: ${err.code} ${err.message}`);
+      }
       await this.metadataWriter.prepareEmptyArtwork();
       if (token !== this.sessionToken) {
         await session.destroy();
@@ -268,6 +335,29 @@ export class AudioService {
     } finally {
       this.sessionInitializing = false;
     }
+  }
+
+  private async bindLaunchAbility(session: avSession.AVSession): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined) {
+      return;
+    }
+    const info: wantAgent.WantAgentInfo = {
+      wants: [{
+        bundleName: context.abilityInfo.bundleName,
+        abilityName: context.abilityInfo.name
+      }],
+      actionType: wantAgent.OperationType.START_ABILITY,
+      requestCode: 1002,
+      actionFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
+    };
+    const agent = await wantAgent.getWantAgent(info);
+    await session.setLaunchAbility(agent);
+  }
+
+  private async declareCastAbility(session: avSession.AVSession): Promise<void> {
+    const extras: Record<string, Object> = { 'requireAbilityList': ['url-cast'] };
+    await session.setExtras(extras);
   }
 
   /** 当前设备是否支持 AVSession 投播能力。 */
@@ -616,6 +706,366 @@ export class AudioService {
     this.cast.installOutputDeviceWatcher(session);
   }
 
+  private handleOutputDeviceChanged(deviceId: string, deviceName: string, isRemoteCast: boolean): void {
+    this.castQueue = this.castQueue
+      .then(async (): Promise<void> => {
+        if (isRemoteCast) {
+          if (!this.castActive) {
+            await this.beginCast(deviceId, deviceName);
+            return;
+          }
+          if (this.castDeviceId !== deviceId) {
+            await this.switchCastDevice(deviceId, deviceName);
+            return;
+          }
+          if (this.callbacks !== undefined) {
+            this.callbacks.onOutputDeviceChanged(deviceName, true);
+          }
+          return;
+        }
+        if (Date.now() < this.suppressLocalDeviceUntil) {
+          Logger.info('Cast', 'ignore local device during cast switch');
+          return;
+        }
+        if (this.castActive) {
+          await this.endCast(deviceName, true);
+          return;
+        }
+        if (this.callbacks !== undefined) {
+          this.callbacks.onOutputDeviceChanged(deviceName, false);
+        }
+      })
+      .catch((err: BusinessError): void => {
+        Logger.warn('Cast', `cast transition failed: ${err.message}`);
+      });
+  }
+
+  private async beginCast(deviceId: string, deviceName: string): Promise<void> {
+    const position: number = this.state === 'completed' ? 0 : this.lastPosition;
+    const wasPlaying: boolean = this.state === 'playing';
+    const song: Song | undefined = this.currentSong;
+    this.castActive = true;
+    this.castDeviceId = deviceId;
+    this.castCompleted = false;
+    this.castSeekPending = false;
+    this.lastCastPlaybackState = undefined;
+    this.clearCastSeekTimer();
+    const token: number = ++this.token;
+    if (this.callbacks !== undefined) {
+      this.callbacks.onOutputDeviceChanged(deviceName, true);
+    }
+    void this.releaseAudioSessionForCast();
+    await this.destroyPlayer();
+    if (token !== this.token) {
+      return;
+    }
+    this.lastPosition = position;
+    this.state = song !== undefined ? (wasPlaying ? 'playing' : 'paused') : 'idle';
+    if (wasPlaying) {
+      await this.startBackgroundTask();
+    }
+    if (token !== this.token) {
+      return;
+    }
+    this.updateSessionState();
+    if (song !== undefined) {
+      try {
+        await this.cast.startItem(song, position, wasPlaying);
+        await this.alignCastPlayState(wasPlaying);
+        await this.applyCastSettings();
+      } catch (error) {
+        if (token === this.token) {
+          await this.handleCastFailure(error as BusinessError);
+        }
+      }
+    }
+  }
+
+  private async switchCastDevice(deviceId: string, deviceName: string): Promise<void> {
+    const song: Song | undefined = this.currentSong;
+    const position: number = this.lastPosition;
+    const wasPlaying: boolean = this.state === 'playing';
+    this.suppressLocalDeviceUntil = Date.now() + CAST_SWITCH_SUPPRESS_LOCAL_MS;
+    const token: number = this.token;
+    await this.cast.stop();
+    if (token !== this.token) {
+      return;
+    }
+    this.castDeviceId = deviceId;
+    this.castCompleted = false;
+    this.castSeekPending = false;
+    this.lastCastPlaybackState = undefined;
+    this.clearCastSeekTimer();
+    this.state = song !== undefined ? (wasPlaying ? 'playing' : 'paused') : 'idle';
+    if (this.callbacks !== undefined) {
+      this.callbacks.onOutputDeviceChanged(deviceName, true);
+    }
+    this.updateSessionState();
+    if (song !== undefined) {
+      try {
+        await this.cast.startItem(song, position, wasPlaying);
+        await this.alignCastPlayState(wasPlaying);
+        await this.applyCastSettings();
+      } catch (error) {
+        if (token === this.token) {
+          await this.handleCastFailure(error as BusinessError);
+        }
+      }
+    }
+  }
+
+  private async endCast(deviceName: string, restoreLocal: boolean = true): Promise<void> {
+    if (!this.castActive) {
+      if (this.callbacks !== undefined) {
+        this.callbacks.onOutputDeviceChanged(deviceName, false);
+      }
+      return;
+    }
+    const position: number = this.lastPosition;
+    const wasPlaying: boolean = this.state === 'playing';
+    const song: Song | undefined = this.currentSong;
+    this.castActive = false;
+    this.castDeviceId = '';
+    this.castCompleted = false;
+    this.castSeekPending = false;
+    this.lastCastPlaybackState = undefined;
+    this.clearCastSeekTimer();
+    const token: number = this.token;
+    if (this.callbacks !== undefined) {
+      this.callbacks.onOutputDeviceChanged(deviceName, false);
+    }
+    await this.cast.stop();
+    if (token !== this.token) {
+      return;
+    }
+    if (restoreLocal && song !== undefined) {
+      await this.load(song, wasPlaying, position);
+      if (!wasPlaying) {
+        await this.stopBackgroundTask();
+      }
+    } else {
+      this.state = 'idle';
+      this.lastPosition = position;
+      await this.stopBackgroundTask();
+      this.updateSessionState();
+    }
+    void this.requestAudioSessionUpdate();
+  }
+
+  private async handleCastFailure(error: BusinessError): Promise<void> {
+    Logger.warn('Cast', `cast failed: ${error.message}`);
+    if (!this.castActive) {
+      return;
+    }
+    const position: number = this.lastPosition;
+    const wasPlaying: boolean = this.state === 'playing';
+    const song: Song | undefined = this.currentSong;
+    this.castActive = false;
+    this.castDeviceId = '';
+    this.castCompleted = false;
+    this.castSeekPending = false;
+    this.lastCastPlaybackState = undefined;
+    this.clearCastSeekTimer();
+    if (this.callbacks !== undefined) {
+      this.callbacks.onCastError(I18n.t('cast_failed'));
+      this.callbacks.onOutputDeviceChanged('', false);
+    }
+    const token: number = this.token;
+    await this.cast.stop();
+    if (token !== this.token) {
+      return;
+    }
+    await this.stopBackgroundTask();
+    this.state = 'idle';
+    if (song !== undefined) {
+      await this.load(song, wasPlaying, position);
+    } else {
+      this.updateSessionState();
+    }
+    void this.requestAudioSessionUpdate();
+  }
+
+  private handleCastCommandError(error: BusinessError): void {
+    Logger.warn('Cast', `command failed: ${error.code} ${error.message}`);
+    if (this.callbacks !== undefined) {
+      this.callbacks.onCastError(I18n.t('cast_failed'));
+    }
+    if (error.code === 6600109) {
+      void this.endCast('', true);
+    }
+  }
+
+  private async alignCastPlayState(autoPlay: boolean): Promise<void> {
+    if (!autoPlay || !this.castActive || this.state === 'playing') {
+      return;
+    }
+    try {
+      await this.cast.pause();
+    } catch (error) {
+      Logger.warn('Cast', `pause after start failed: ${(error as BusinessError).message}`);
+    }
+  }
+
+  private async applyCastSettings(): Promise<void> {
+    try {
+      await this.cast.setLoopMode(this.currentLoopMode);
+    } catch (error) {
+      Logger.warn('Cast', `set cast loop failed: ${(error as BusinessError).message}`);
+    }
+    try {
+      await this.cast.setSpeed(toAvPlaybackSpeed(this.currentSpeed));
+    } catch (error) {
+      Logger.warn('Cast', `set cast speed failed: ${(error as BusinessError).message}`);
+    }
+  }
+
+  private seekCast(timeMs: number): void {
+    const song: Song | undefined = this.currentSong;
+    if (song === undefined) {
+      return;
+    }
+    const max: number = this.lastDuration > 0 ? this.lastDuration : timeMs;
+    const target: number = Math.max(0, Math.min(timeMs, max));
+    this.lastPosition = target;
+    this.castCompleted = false;
+    if (!this.cast.isItemStarted()) {
+      this.cast.startItem(song, target, false).catch((err: BusinessError): void => {
+        this.handleCastCommandError(err);
+      });
+      this.updateSessionState();
+      return;
+    }
+    this.castSeekPending = true;
+    this.scheduleCastSeekTimeout();
+    this.applyCastSeek(target).catch((err: BusinessError): void => {
+      this.castSeekPending = false;
+      this.clearCastSeekTimer();
+      this.handleCastCommandError(err);
+    });
+  }
+
+  private async applyCastSeek(target: number): Promise<void> {
+    if (!this.castActive) {
+      return;
+    }
+    await this.cast.seek(target);
+  }
+
+  private scheduleCastSeekTimeout(): void {
+    this.clearCastSeekTimer();
+    this.castSeekTimer = setTimeout((): void => {
+      this.castSeekTimer = -1;
+      this.castSeekPending = false;
+    }, CAST_SEEK_DONE_TIMEOUT_MS);
+  }
+
+  private clearCastSeekTimer(): void {
+    if (this.castSeekTimer >= 0) {
+      clearTimeout(this.castSeekTimer);
+      this.castSeekTimer = -1;
+    }
+  }
+
+  private handleCastPlaybackState(state: avSession.AVPlaybackState): void {
+    if (!this.castActive) {
+      return;
+    }
+    const position: avSession.PlaybackPosition | undefined = state.position;
+    if (position !== undefined) {
+      if (!this.castSeekPending) {
+        this.lastPosition = position.elapsedTime;
+        if (this.callbacks !== undefined) {
+          this.callbacks.onTime(position.elapsedTime);
+        }
+        this.updateSessionPosition();
+      }
+    }
+    const duration: number | undefined = state.duration;
+    if (duration !== undefined && duration > 0) {
+      this.lastDuration = duration;
+      if (this.callbacks !== undefined) {
+        this.callbacks.onDuration(duration);
+      }
+    }
+    const playbackState: avSession.PlaybackState | undefined = state.state;
+    if (playbackState === undefined) {
+      return;
+    }
+    if (playbackState === this.lastCastPlaybackState) {
+      return;
+    }
+    this.lastCastPlaybackState = playbackState;
+    if (playbackState === avSession.PlaybackState.PLAYBACK_STATE_PLAY) {
+      this.state = 'playing';
+      if (this.callbacks !== undefined) {
+        this.callbacks.onPlayingChange(true);
+      }
+      this.updateSessionState();
+      void this.startBackgroundTask();
+      return;
+    }
+    if (playbackState === avSession.PlaybackState.PLAYBACK_STATE_PAUSE ||
+      playbackState === avSession.PlaybackState.PLAYBACK_STATE_STOP) {
+      this.state = 'paused';
+      if (this.callbacks !== undefined) {
+        this.callbacks.onPlayingChange(false);
+      }
+      this.updateSessionState();
+      return;
+    }
+    if (playbackState === avSession.PlaybackState.PLAYBACK_STATE_COMPLETED) {
+      this.handleCastCompletedOnce();
+      return;
+    }
+    if (playbackState === avSession.PlaybackState.PLAYBACK_STATE_PREPARE) {
+      this.state = 'paused';
+      this.updateSessionState();
+    }
+  }
+
+  private handleCastSeekDone(positionMs: number): void {
+    if (!this.castActive) {
+      return;
+    }
+    this.castSeekPending = false;
+    this.clearCastSeekTimer();
+    this.lastPosition = positionMs;
+    if (this.callbacks !== undefined) {
+      this.callbacks.onTime(positionMs);
+    }
+    this.updateSessionState();
+  }
+
+  private handleCastCompletedOnce(): void {
+    if (!this.castActive || this.castCompleted) {
+      return;
+    }
+    this.castCompleted = true;
+    this.castSeekPending = false;
+    this.clearCastSeekTimer();
+    this.state = 'paused';
+    if (this.callbacks !== undefined) {
+      this.callbacks.onPlayingChange(false);
+      this.callbacks.onCompleted();
+    }
+    this.updateSessionState();
+  }
+
+  private async syncCastState(): Promise<void> {
+    const state: avSession.AVPlaybackState | undefined = await this.cast.getPlaybackState();
+    if (state !== undefined && this.castActive) {
+      this.handleCastPlaybackState(state);
+    }
+  }
+
+  private async releaseAudioSessionForCast(): Promise<void> {
+    const manager: audio.AudioSessionManager | undefined = this.getAudioSessionManager();
+    if (manager === undefined) {
+      return;
+    }
+    await this.releasePlayWithOtherAppsSession(manager);
+  }
+
   async load(song: Song, autoPlay: boolean, startPosition: number): Promise<void> {
     const token: number = ++this.token;
     this.desktopLyricDisplaySong = false;
@@ -630,6 +1080,32 @@ export class AudioService {
 
     await this.destroyPlayer();
     if (token !== this.token) {
+      return;
+    }
+
+    if (this.castActive) {
+      this.castCompleted = false;
+      this.castSeekPending = false;
+      this.lastCastPlaybackState = undefined;
+      this.pendingSeek = 0;
+      this.clearCastSeekTimer();
+      this.state = autoPlay ? 'playing' : 'paused';
+      this.metadataWriter.updateMetadata();
+      this.updateSessionState();
+      if (autoPlay) {
+        await this.startBackgroundTask();
+      }
+      if (token !== this.token) {
+        return;
+      }
+      try {
+        await this.cast.startItem(song, startPosition, autoPlay);
+        await this.alignCastPlayState(autoPlay);
+      } catch (error) {
+        if (token === this.token) {
+          await this.handleCastFailure(error as BusinessError);
+        }
+      }
       return;
     }
 
@@ -717,7 +1193,7 @@ export class AudioService {
         this.updateSessionState();
         if (this.autoPlay) {
           this.autoPlay = false;
-          player.play().catch((err: BusinessError) => this.handleError(err));
+          this.startPlayer(player, token).catch((err: BusinessError) => this.handleError(err));
         }
       } else if (state === 'playing') {
         if (this.callbacks !== undefined) {
@@ -743,7 +1219,10 @@ export class AudioService {
           this.callbacks.onPlayingChange(false);
         }
         this.updateSessionState();
-        this.stopBackgroundTask();
+        if (!this.castActive) {
+          this.stopBackgroundTask();
+        }
+        this.requestIdleAudioSessionRelease();
       } else if (state === 'completed') {
         this.loudness.stop();
         if (this.callbacks !== undefined) {
@@ -751,17 +1230,23 @@ export class AudioService {
           this.callbacks.onCompleted();
         }
         this.updateSessionState();
-        this.stopBackgroundTask();
+        if (!this.castActive) {
+          this.stopBackgroundTask();
+        }
+        this.requestIdleAudioSessionRelease();
       } else if (state === 'error') {
         if (this.callbacks !== undefined) {
           this.callbacks.onError(I18n.t('playback_failed'));
         }
-        this.stopBackgroundTask();
+        if (!this.castActive) {
+          this.stopBackgroundTask();
+        }
         // 错误状态不可恢复；释放后让 hasPlayer() 为 false，下次播放重新加载。
         this.destroyPlayer().catch((err: BusinessError) => {
           Logger.warn('Audio', `destroy failed player failed: ${err.message}`);
         });
         this.handlePlaybackFailure();
+        this.requestIdleAudioSessionRelease();
       }
     });
 
@@ -821,6 +1306,64 @@ export class AudioService {
   }
 
   async play(): Promise<void> {
+    if (this.castActive) {
+      const song: Song | undefined = this.currentSong;
+      if (song === undefined) {
+        return;
+      }
+      if (this.castCompleted) {
+        let start: number = this.lastPosition;
+        if (this.lastDuration > 0 && start >= this.lastDuration) {
+          start = 0;
+        }
+        this.castCompleted = false;
+        this.castSeekPending = false;
+        this.clearCastSeekTimer();
+        this.lastPosition = start;
+        this.state = 'playing';
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPlayingChange(true);
+        }
+        this.updateSessionState();
+        const token: number = this.token;
+        await this.startBackgroundTask();
+        if (token !== this.token) {
+          return;
+        }
+        try {
+          await this.cast.startItem(song, start, true);
+          await this.alignCastPlayState(true);
+          await this.applyCastSettings();
+        } catch (error) {
+          if (token === this.token) {
+            await this.handleCastFailure(error as BusinessError);
+          }
+        }
+        return;
+      }
+      const token: number = this.token;
+      try {
+        await this.cast.play();
+        if (token !== this.token) {
+          return;
+        }
+        await this.applyCastSettings();
+        if (token !== this.token) {
+          return;
+        }
+        this.state = 'playing';
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPlayingChange(true);
+        }
+        this.updateSessionState();
+        await this.startBackgroundTask();
+      } catch (error) {
+        if (token === this.token) {
+          this.handleCastCommandError(error as BusinessError);
+        }
+      }
+      return;
+    }
     const player: media.AVPlayer | undefined = this.player;
     if (player === undefined) {
       return;
@@ -838,13 +1381,13 @@ export class AudioService {
         setTimeout(() => {
           if (this.player === player) {
             this.applyPlayerSpeed(player);
-            player.play().catch((err: BusinessError) => this.handleError(err));
+            this.startPlayer(player, this.token).catch((err: BusinessError) => this.handleError(err));
           }
         }, 120);
         return;
       }
       if (this.state === 'prepared' || this.state === 'paused') {
-        await player.play();
+        await this.startPlayer(player, this.token);
       }
     } catch (err) {
       this.handleError(err);
@@ -852,6 +1395,33 @@ export class AudioService {
   }
 
   async pause(): Promise<void> {
+    if (this.castActive) {
+      if (!this.cast.isItemStarted()) {
+        this.state = 'paused';
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPlayingChange(false);
+        }
+        this.updateSessionState();
+        return;
+      }
+      const token: number = this.token;
+      try {
+        await this.cast.pause();
+        if (token !== this.token) {
+          return;
+        }
+        this.state = 'paused';
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPlayingChange(false);
+        }
+        this.updateSessionState();
+      } catch (error) {
+        if (token === this.token) {
+          this.handleCastCommandError(error as BusinessError);
+        }
+      }
+      return;
+    }
     const player: media.AVPlayer | undefined = this.player;
     if (player === undefined || this.state !== 'playing') {
       return;
@@ -870,6 +1440,19 @@ export class AudioService {
     const token: number = ++this.token;
     this.desktopLyricDisplaySong = false;
     this.requestDesktopLyricVisibility(false);
+    if (this.castActive) {
+      this.castActive = false;
+      this.castDeviceId = '';
+      this.castCompleted = false;
+      this.castSeekPending = false;
+      this.lastCastPlaybackState = undefined;
+      this.clearCastSeekTimer();
+      if (this.callbacks !== undefined) {
+        this.callbacks.onOutputDeviceChanged('', false);
+      }
+      await this.cast.stop();
+      this.state = 'idle';
+    }
     await this.destroyPlayer();
     if (token !== this.token) {
       return;
@@ -881,10 +1464,15 @@ export class AudioService {
     this.lastPosition = 0;
     this.lastDuration = 0;
     await this.stopBackgroundTask();
+    this.requestIdleAudioSessionRelease();
     this.updateSessionState();
   }
 
   seek(timeMs: number): void {
+    if (this.castActive) {
+      this.seekCast(timeMs);
+      return;
+    }
     const player: media.AVPlayer | undefined = this.player;
     if (player === undefined) {
       return;
@@ -903,7 +1491,7 @@ export class AudioService {
   }
 
   hasPlayer(): boolean {
-    return this.player !== undefined;
+    return this.player !== undefined || this.castActive;
   }
 
   setVolumeBalance(enabled: boolean, song: Song | undefined, targetLufs: number): void {
@@ -932,6 +1520,12 @@ export class AudioService {
 
   /** 展示歌曲的空闲态元数据：删除当前歌曲后的替身展示，或冷启动未播放时的当前歌曲。 */
   setDisplaySong(song: Song, favorite: boolean, allowDesktopLyric: boolean = false): void {
+    if (this.castActive) {
+      this.currentSong = song;
+      this.currentFavorite = favorite;
+      this.metadataWriter.updateMetadata();
+      return;
+    }
     this.desktopLyricDisplaySong = allowDesktopLyric;
     this.currentSong = song;
     this.currentFavorite = favorite;
@@ -954,6 +1548,11 @@ export class AudioService {
     }
     session.setAVPlaybackState({ loopMode: this.currentLoopMode })
       .catch((err: BusinessError) => Logger.warn('Audio', `loop failed: ${err.message}`));
+    if (this.castActive && this.cast.isItemStarted()) {
+      void this.cast.setLoopMode(this.currentLoopMode).catch((err: BusinessError): void => {
+        this.handleCastCommandError(err);
+      });
+    }
   }
 
   /**
@@ -973,6 +1572,11 @@ export class AudioService {
     if (player !== undefined && (this.state === 'prepared' || this.state === 'playing' ||
       this.state === 'paused' || this.state === 'completed')) {
       this.applyPlayerSpeed(player);
+    }
+    if (this.castActive && this.cast.isItemStarted()) {
+      void this.cast.setSpeed(toAvPlaybackSpeed(speed)).catch((err: BusinessError): void => {
+        this.handleCastCommandError(err);
+      });
     }
     if (this.session !== undefined) {
       this.updateSessionState();
@@ -1036,6 +1640,9 @@ export class AudioService {
   syncState(): void {
     this.metadataWriter.updateMetadata();
     this.updateSessionState();
+    if (this.castActive) {
+      void this.syncCastState();
+    }
   }
 
   private updateSessionPosition(): void {
@@ -1175,6 +1782,9 @@ export class AudioService {
 
   /** 系统音频焦点：来电/其他应用播放时暂停，焦点恢复后按需续播。 */
   private handleAudioInterrupt(event: audio.InterruptEvent): void {
+    if (this.castActive) {
+      return;
+    }
     const player: media.AVPlayer | undefined = this.player;
     if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_PAUSE) {
       if (this.state === 'playing' && player !== undefined) {
@@ -1198,10 +1808,222 @@ export class AudioService {
       const shouldResume: boolean = this.interruptedBySystem;
       this.interruptedBySystem = false;
       if (shouldResume && this.state === 'paused' && player !== undefined) {
-        player.play().catch((err: BusinessError) => {
+        this.startPlayer(player, this.token).catch((err: BusinessError) => {
           Logger.warn('Audio', `interrupt resume failed: ${err.message}`);
         });
       }
+    }
+  }
+
+  /** 设置是否允许和其他应用同时播放；实际会话更新串行执行。 */
+  setPlayWithOtherApps(enabled: boolean): void {
+    if (this.playWithOtherApps === enabled) {
+      return;
+    }
+    this.playWithOtherApps = enabled;
+    if (this.castActive) {
+      return;
+    }
+    void this.requestAudioSessionUpdate();
+  }
+
+  /** 串行更新音频会话，避免快速开关时激活/停用交错。 */
+  private requestAudioSessionUpdate(): Promise<void> {
+    this.audioSessionQueue = this.audioSessionQueue
+      .then(() => this.applyPlayWithOtherAppsSession())
+      .catch((err: BusinessError) => {
+        Logger.warn('Audio', `audio session update failed: ${err.code} ${err.message}`);
+      });
+    return this.audioSessionQueue;
+  }
+
+  private async applyPlayWithOtherAppsSession(): Promise<void> {
+    if (this.castActive) {
+      return;
+    }
+    const manager: audio.AudioSessionManager | undefined = this.getAudioSessionManager();
+    if (manager === undefined) {
+      return;
+    }
+    if (!this.playWithOtherApps) {
+      await this.restoreDefaultAudioSession(manager);
+      return;
+    }
+    if (this.audioSessionMixActive && manager.isAudioSessionActivated()) {
+      return;
+    }
+    this.bindAudioSessionCallback(manager);
+    try {
+      this.setMixSessionScene(manager);
+      await manager.activateAudioSession({
+        concurrencyMode: audio.AudioConcurrencyMode.CONCURRENCY_MIX_WITH_OTHERS
+      });
+      this.audioSessionActive = true;
+      this.audioSessionMixActive = true;
+      Logger.info('Audio', 'play with other apps enabled');
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `audio session mix enable failed: ${err.code} ${err.message}`);
+      await this.retryMixSessionActivation(manager);
+    }
+  }
+
+  /** 会话已被系统以其他策略激活时，先释放再以混音策略重新激活一次。 */
+  private async retryMixSessionActivation(manager: audio.AudioSessionManager): Promise<void> {
+    if (!this.playWithOtherApps || this.audioSessionMixActive) {
+      return;
+    }
+    try {
+      if (manager.isAudioSessionActivated()) {
+        await manager.deactivateAudioSession();
+      }
+      this.setMixSessionScene(manager);
+      await manager.activateAudioSession({
+        concurrencyMode: audio.AudioConcurrencyMode.CONCURRENCY_MIX_WITH_OTHERS
+      });
+      this.audioSessionActive = true;
+      this.audioSessionMixActive = true;
+      Logger.info('Audio', 'play with other apps enabled after retry');
+    } catch (error) {
+      const err = error as BusinessError;
+      this.audioSessionActive = false;
+      this.audioSessionMixActive = false;
+      Logger.warn('Audio', `audio session mix retry failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  private setMixSessionScene(manager: audio.AudioSessionManager): void {
+    try {
+      manager.setAudioSessionScene(audio.AudioSessionScene.AUDIO_SESSION_SCENE_MEDIA);
+    } catch (error) {
+      // 会话已激活时设置场景会失败；不影响后续 activate 尝试。
+      const err = error as BusinessError;
+      Logger.warn('Audio', `audio session scene failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  private async releasePlayWithOtherAppsSession(manager: audio.AudioSessionManager): Promise<void> {
+    if (!this.audioSessionActive) {
+      return;
+    }
+    try {
+      if (manager.isAudioSessionActivated()) {
+        await manager.deactivateAudioSession();
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `audio session mix disable failed: ${err.code} ${err.message}`);
+    }
+    this.audioSessionActive = false;
+    this.audioSessionMixActive = false;
+  }
+
+  /** 关闭开关时恢复系统默认焦点策略；播放中不释放会话，避免 AVPlayer 被暂停。 */
+  private async restoreDefaultAudioSession(manager: audio.AudioSessionManager): Promise<void> {
+    if (!this.audioSessionActive) {
+      return;
+    }
+    if (this.state !== 'playing') {
+      await this.releasePlayWithOtherAppsSession(manager);
+      return;
+    }
+    try {
+      await manager.activateAudioSession({
+        concurrencyMode: audio.AudioConcurrencyMode.CONCURRENCY_DEFAULT
+      });
+      this.audioSessionActive = true;
+      this.audioSessionMixActive = false;
+      Logger.info('Audio', 'play with other apps disabled, default focus restored');
+    } catch (error) {
+      // 保留当前会话，优先保证正在播放的音频不断；暂停/结束后再释放。
+      const err = error as BusinessError;
+      Logger.warn('Audio', `audio session default restore failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  /** 非播放状态下释放关闭开关遗留的默认会话。 */
+  private requestIdleAudioSessionRelease(): void {
+    if (this.playWithOtherApps) {
+      return;
+    }
+    this.audioSessionQueue = this.audioSessionQueue
+      .then(() => this.releaseIdleAudioSession())
+      .catch((err: BusinessError) => {
+        Logger.warn('Audio', `audio session idle release failed: ${err.code} ${err.message}`);
+      });
+  }
+
+  private async releaseIdleAudioSession(): Promise<void> {
+    if (this.playWithOtherApps || this.state === 'playing') {
+      return;
+    }
+    const manager: audio.AudioSessionManager | undefined = this.audioSessionManager;
+    if (manager !== undefined) {
+      await this.releasePlayWithOtherAppsSession(manager);
+    }
+  }
+
+  private getAudioSessionManager(): audio.AudioSessionManager | undefined {
+    if (this.audioSessionManager !== undefined) {
+      return this.audioSessionManager;
+    }
+    try {
+      this.audioSessionManager = audio.getAudioManager().getSessionManager();
+      return this.audioSessionManager;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `audio session manager unavailable: ${err.code} ${err.message}`);
+      return undefined;
+    }
+  }
+
+  private bindAudioSessionCallback(manager: audio.AudioSessionManager): void {
+    if (this.audioSessionCallbackBound) {
+      return;
+    }
+    try {
+      manager.on('audioSessionDeactivated', this.audioSessionDeactivatedCallback);
+      this.audioSessionCallbackBound = true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `audio session deactivated watch failed: ${err.code} ${err.message}`);
+    }
+  }
+
+  /** 播放前确保混音会话仍有效；系统停用后由下一次播放自动恢复。 */
+  private async startPlayer(player: media.AVPlayer, token: number): Promise<void> {
+    await this.requestAudioSessionUpdate();
+    if (token !== this.token || this.player !== player) {
+      return;
+    }
+    await player.play();
+  }
+
+  private async cleanupAudioSessionOnRelease(): Promise<void> {
+    const manager: audio.AudioSessionManager | undefined = this.audioSessionManager;
+    if (manager === undefined) {
+      return;
+    }
+    if (this.audioSessionCallbackBound) {
+      try {
+        manager.off('audioSessionDeactivated', this.audioSessionDeactivatedCallback);
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Audio', `audio session deactivated unwatch failed: ${err.code} ${err.message}`);
+      }
+      this.audioSessionCallbackBound = false;
+    }
+    if (this.audioSessionActive || this.playWithOtherApps) {
+      try {
+        if (manager.isAudioSessionActivated()) {
+          await manager.deactivateAudioSession();
+        }
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('Audio', `audio session release failed: ${err.code} ${err.message}`);
+      }
+      this.audioSessionActive = false;
+      this.audioSessionMixActive = false;
     }
   }
 
@@ -1210,7 +2032,30 @@ export class AudioService {
     this.token++;
     this.sessionToken++;
     this.desktopLyricDisplaySong = false;
+    this.clearCastSeekTimer();
+    if (this.castActive) {
+      this.castActive = false;
+      this.castDeviceId = '';
+      this.castCompleted = false;
+      this.castSeekPending = false;
+      this.lastCastPlaybackState = undefined;
+      if (this.callbacks !== undefined) {
+        this.callbacks.onOutputDeviceChanged('', false);
+      }
+      await this.cast.stop();
+    }
+    this.cast.reset();
+    const castSession: avSession.AVSession | undefined = this.session;
+    if (castSession !== undefined) {
+      this.cast.uninstallOutputDeviceWatcher(castSession);
+    }
     this.unbindDesktopLyricController();
+    this.audioSessionQueue = this.audioSessionQueue
+      .then(() => this.cleanupAudioSessionOnRelease())
+      .catch((err: BusinessError) => {
+        Logger.warn('Audio', `audio session cleanup failed: ${err.code} ${err.message}`);
+      });
+    await this.audioSessionQueue;
     const lyricSession: avSession.AVSession | undefined = this.session;
     if (lyricSession !== undefined) {
       try {

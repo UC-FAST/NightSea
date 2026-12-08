@@ -349,6 +349,26 @@ export struct PlaybackSection {
       SettingsSectionTitle({ title: $r('app.string.playback_section') })
 
       GlassCard() {
+        Row() {
+          SettingGlyph({ symbol: $r('sys.symbol.play_square') })
+          Text($r('app.string.play_with_other_apps'))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+          Toggle({ type: ToggleType.Switch, isOn: this.vm.playWithOtherApps })
+            .selectedColor(Theme.ACCENT)
+            .accessibilityText($r('app.string.play_with_other_apps'))
+            .onChange((isOn: boolean) => {
+              this.vm.setPlayWithOtherApps(isOn);
+            })
+        }
+        .width('100%')
+        .height(Theme.ROW_SINGLE)
+        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+
         if (this.vm.desktopLyricSupported || this.vm.desktopLyricEnabled) {
           Row() {
             SettingGlyph({ name: 'lyrics' })

@@ -19,7 +19,6 @@ import {
 } from '../common/Timing';
 import { Theme } from '../common/Theme';
 import { Immersive } from '../common/Immersive';
-import { VisualLevel } from '../common/VisualLevel';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
 import { CloudAudioActionResult } from '../model/CloudAudioActionResult';
 import { CoverFrame } from '../model/CoverFrame';
@@ -29,7 +28,7 @@ import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { gripState } from '../viewmodel/GripState';
 import { CacheService } from '../service/CacheService';
 import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
-import { LAYOUT_EPSILON, PLAY_ALL_BLOCK_HEIGHT } from '../common/LayoutConstants';
+import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { TimerBag } from '../common/TimerBag';
 import { Background } from '../components/Background';
 import { SongRow } from '../components/SongRow';
@@ -65,7 +64,7 @@ import { MiniPlayer } from '../components/library/MiniPlayer';
 import { PlayerStageView } from './index/components/PlayerStageView';
 import { RootOverlayView } from './index/components/RootOverlayView';
 import { LibraryFloatingHeaderHost } from './index/components/LibraryFloatingHeaderView';
-import { LibraryPageView, LibraryPageViewHost } from './index/components/LibraryPageView';
+import { LibraryActionRowHost, LibraryPageView, LibraryPageViewHost } from './index/components/LibraryPageView';
 import { LibraryRootViewHost } from './index/components/LibraryRootView';
 import { SettingsPage } from './SettingsPage';
 import { SettingsPageController, SettingsPanel } from './settings/SettingsPageController';
@@ -125,6 +124,7 @@ struct Index {
   private readonly detailPresenter: IndexDetailPresenter = new IndexDetailPresenter(this.detailHost);
   private readonly rootHost: LibraryRootViewHost = this.buildRootHost();
   private readonly headerHost: LibraryFloatingHeaderHost = this.buildHeaderHost();
+  private readonly actionRowHost: LibraryActionRowHost = this.buildActionRowHost();
   private readonly pageHost: LibraryPageViewHost = this.buildPageHost();
   private gridMetrics: GridMetrics = new GridMetrics();
   private pageNav: PageTransitionController = new PageTransitionController();
@@ -387,8 +387,6 @@ struct Index {
       playlistsEmpty: (): boolean => this.playlistsEmptyForUi(),
       visiblePlaylistsEmpty: (): boolean => this.visiblePlaylistsEmptyForUi(),
       isPlaylistDetail: (): boolean => this.isPlaylistDetail(),
-      topInset: (mode: number): number => this.libraryTopInset(mode),
-      emptyTopInset: (mode: number): number => this.emptyTopInset(mode),
       paddingRight: (mode: number): number => this.rootGridPaddingRight(mode),
       columnsTemplate: (mode: number): string => this.rootGridColumnsTemplate(mode),
       contentEndOffset: (): number => this.rootGridContentEndOffset(),
@@ -476,13 +474,6 @@ struct Index {
       groupDetail: (): boolean => this.isGroupDetail(),
       canRenamePlaylist: (): boolean => this.picker.canRenamePlaylist(),
       headerHeight: (): number => this.floatingHeaderHeight(),
-      showActionRow: (): boolean => this.actionRowHeightForMode(this.state.viewMode) > 0,
-      playAllText: (): string => I18n.t('play_all_count', this.playAllCountForView()),
-      showSource: (): boolean => this.state.viewMode === LibraryView.SONGS &&
-        this.vm.cloudSourceFilterAvailable,
-      showManage: (): boolean => this.state.viewMode === LibraryView.SONGS ||
-        this.state.viewMode === LibraryView.PLAYLISTS,
-      sortIconName: (): string => this.headerSortIconName(),
       onToggleSearch: (): void => {
         this.toggleSearch();
       },
@@ -512,29 +503,59 @@ struct Index {
       },
       onToggleSelectAll: (): void => {
         this.selectionActions.toggleSelectAll();
-      },
+      }
+    };
+    return host;
+  }
+
+  /** 一级/二级顶部操作行共用同一套数据；detail 状态在调用时读取，避免缓存过期。 */
+  private buildActionRowHost(): LibraryActionRowHost {
+    const host: LibraryActionRowHost = {
+      playAllText: (): string => this.isDetailView()
+        ? I18n.t('play_all_count', this.detailSongCountForUi(this.state.viewMode))
+        : I18n.t('play_all_count', this.playAllCountForView()),
+      showSource: (): boolean => this.isDetailView()
+        ? this.vm.cloudSourceFilterAvailable
+        : (this.state.viewMode === LibraryView.SONGS && this.vm.cloudSourceFilterAvailable),
+      showManage: (): boolean => this.isDetailView()
+        ? true
+        : (this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS),
+      sortIconName: (): string => this.isDetailView() ? 'sort' : this.headerSortIconName(),
+      sourceFilter: (): number => this.state.sourceFilter,
       onSource: (): void => {
         this.cycleSourceFilter();
       },
       onPlayAll: (): void => {
-        this.playAllFromCurrentDisplay();
+        if (this.isDetailView()) {
+          this.playDetailAll();
+        } else {
+          this.playAllFromCurrentDisplay();
+        }
       },
       onSort: (): void => {
-        if (this.state.viewMode === LibraryView.PLAYLISTS) {
-          this.requestShowSheet(SheetKind.PLAYLIST_SORT);
-          return;
-        }
-        if (this.state.viewMode === LibraryView.SONGS) {
+        if (this.isDetailView()) {
           this.requestShowSheet(SheetKind.SORT);
-          return;
+        } else {
+          this.rootSortAction();
         }
-        this.toggleGroupSort();
       },
       onManage: (): void => {
         this.enterManage();
       }
     };
     return host;
+  }
+
+  private rootSortAction(): void {
+    if (this.state.viewMode === LibraryView.PLAYLISTS) {
+      this.requestShowSheet(SheetKind.PLAYLIST_SORT);
+      return;
+    }
+    if (this.state.viewMode === LibraryView.SONGS) {
+      this.requestShowSheet(SheetKind.SORT);
+      return;
+    }
+    this.toggleGroupSort();
   }
 
   private headerSortIconName(): string {
@@ -548,12 +569,8 @@ struct Index {
     const host: LibraryPageViewHost = {
       isSearching: (): boolean => this.isSearching(),
       isPlaylistDetail: (): boolean => this.isPlaylistDetail(),
-      isGroupDetail: (mode: number): boolean => this.isGroupDetail(mode),
       managePlaylists: (): boolean => this.managePlaylists(),
       libraryOverlayOpen: (mode: number): boolean => this.libraryOverlayOpen(mode),
-      pageTopPadding: (mode: number): number => this.pageTopPadding(mode),
-      floatingHeaderBlur: (): number => this.floatingHeaderBlur(),
-      pageHeaderFraction: (mode: number): number => this.pageHeaderFraction(mode),
       detailRestoreIndex: (mode: number): number => this.detailVisibleFirst[mode],
       detailPaddingRight: (mode: number): number =>
         this.detailIndexLetters(mode).length > 0 && !this.selection.manageMode
@@ -576,9 +593,6 @@ struct Index {
       },
       onTabAnimationEnd: (index: number): void => {
         this.initialTabsIndex = index;
-      },
-      onEnterManage: (): void => {
-        this.enterManage();
       },
       onAddSelectedToPlaylist: (): void => {
         this.sheet.requestOpen(() => {
@@ -604,18 +618,6 @@ struct Index {
         } else {
           this.selectionActions.confirmDelete(this.selection.selectedIds);
         }
-      },
-      onSortDetail: (): void => {
-        this.requestShowSheet(SheetKind.SORT);
-      },
-      onManageDetail: (): void => {
-        this.enterManage();
-      },
-      onCycleSource: (): void => {
-        this.cycleSourceFilter();
-      },
-      onPlayAllDetail: (): void => {
-        this.playDetailAll();
       },
       onClearSearch: (): void => {
         this.clearSearchText();
@@ -2436,7 +2438,10 @@ struct Index {
     const source: Song[] = this.detailSources[this.state.viewMode].toArray();
     const songs: Song[] = source.length > 0 ? source : this.detailSongs();
     if (songs.length === 0) {
-      this.toast(I18n.t('playlist_has_no_songs'), TOAST_SHORT_MS);
+      const message: string = this.isSearching()
+        ? I18n.t('no_matching_song_title')
+        : (this.isPlaylistDetail() ? I18n.t('playlist_has_no_songs') : I18n.t('no_songs_title'));
+      this.toast(message, TOAST_SHORT_MS);
       return;
     }
     this.vm.playSongs(songs);
@@ -2495,6 +2500,7 @@ struct Index {
         state: this.state,
         rootHost: this.rootHost,
         headerHost: this.headerHost,
+        actionRowHost: this.actionRowHost,
         host: this.pageHost,
         songActions: this.songActions,
         indexTouch: this.indexTouch,
@@ -2895,50 +2901,12 @@ struct Index {
     return this.safeTop + titleHeight + tabsHeight;
   }
 
-  private playAllBlockHeight(): number {
-    return PLAY_ALL_BLOCK_HEIGHT;
-  }
-
   private rootTopInset(): number {
     return this.libraryHeaderBaseHeight();
   }
 
-  private actionRowHeightForMode(mode: number): number {
-    if (this.selection.manageMode || this.picker.showSongPicker) {
-      return 0;
-    }
-    if (mode === LibraryView.PLAYLISTS && this.isPlaylistDetail()) {
-      return 0;
-    }
-    if (this.isGroupDetail(mode)) {
-      return 0;
-    }
-    return this.playAllBlockHeight();
-  }
-
-  private libraryTopInset(mode: number): number {
-    return this.rootTopInset() + this.actionRowHeightForMode(mode);
-  }
-
   private floatingHeaderHeight(): number {
-    return this.libraryTopInset(this.state.viewMode);
-  }
-
-  private pageHeaderFraction(mode: number): number {
-    const pageHeight: number = Math.max(1, this.layoutHeightVp());
-    const header: number = this.libraryTopInset(mode);
-    return Math.min(0.6, Math.max(0.05, header / pageHeight));
-  }
-
-  private floatingHeaderBlur(): number {
-    return Math.max(40, Math.round(VisualLevel.glassBlur() * 2.2));
-  }
-
-  private pageTopPadding(mode: number): number {
-    if (mode === LibraryView.PLAYLISTS) {
-      return this.picker.showSongPicker || this.isPlaylistDetail() ? this.rootTopInset() : 0;
-    }
-    return this.isGroupDetail(mode) ? this.rootTopInset() : 0;
+    return this.rootTopInset();
   }
 
   /** 当前分类页上方是否盖有二级页/选歌面板：覆盖层打开时根列表只隐藏不销毁。*/
@@ -2947,10 +2915,6 @@ struct Index {
       return this.picker.showSongPicker || this.isPlaylistDetail();
     }
     return this.isGroupDetail(mode);
-  }
-
-  private emptyTopInset(mode: number): number {
-    return this.libraryTopInset(mode);
   }
 
   private rootGridPaddingRight(mode: number): number {

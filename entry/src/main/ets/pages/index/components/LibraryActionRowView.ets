@@ -22,7 +22,6 @@ export struct LibraryActionRowView {
     PlayAllHeader({
       playAllText: this.playAllText.length > 0
         ? this.playAllText : I18n.t('play_all_count', 0),
-      textShadow: true,
       showSource: this.showSource,
       showSort: true,
       showManage: this.showManage,

@@ -55,6 +55,14 @@ export class AudioMetadataWriter {
     this.lastArtworkPath = '';
   }
 
+  getLyricText(): string {
+    return this.lastLyric;
+  }
+
+  getCurrentArtwork(): image.PixelMap | undefined {
+    return this.lastArtwork !== undefined ? this.lastArtwork : this.emptyArtwork;
+  }
+
   setLyrics(lyric: string, singleLine: string): void {
     this.lastLyric = lyric;
     this.lastSingleLyric = singleLine;
@@ -167,7 +175,8 @@ export class AudioMetadataWriter {
       album: I18n.displayAlbum(song.album),
       duration: this.getDuration(),
       lyric: this.lastLyric,
-      singleLyricText: this.lastSingleLyric
+      singleLyricText: this.lastSingleLyric,
+      filter: avSession.ProtocolType.TYPE_CAST_PLUS_STREAM | avSession.ProtocolType.TYPE_DLNA
     };
     if (artwork !== undefined) {
       metadata.mediaImage = artwork;

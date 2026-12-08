@@ -1343,6 +1343,10 @@
                          "value":  "Strong"
                      },
                     {
+                        "name":  "play_with_other_apps",
+                        "value":  "Allow playback with other apps"
+                    },
+                    {
                         "name":  "desktop_lyrics",
                         "value":  "Desktop lyrics"
                     },

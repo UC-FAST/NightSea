@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.mkdir800.nightsea",
     "vendor": "mkdir800",
-    "versionCode": 1000016,
-    "versionName": "1.4.0",
+    "versionCode": 1000017,
+    "versionName": "1.4.1",
     "buildVersion": "1",
     "icon": "$media:layered_image",
     "label": "$string:app_name",

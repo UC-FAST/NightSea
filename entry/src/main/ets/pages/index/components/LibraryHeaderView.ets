@@ -57,7 +57,6 @@ export struct LibraryHeaderView {
         showSearchBar: this.showSearchBar,
         showSongPicker: this.picker.showSongPicker,
         manageMode: this.selection.manageMode,
-        viewMode: this.viewMode,
         listRowsLayout: this.listRowsLayout,
         allSelected: this.allSelected,
         detailView: this.detailView,
