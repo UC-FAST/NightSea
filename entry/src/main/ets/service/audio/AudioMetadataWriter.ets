@@ -1,5 +1,6 @@
 import { avSession } from '@kit.AVSessionKit';
 import { image } from '@kit.ImageKit';
+import { fileUri } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
@@ -61,6 +62,41 @@ export class AudioMetadataWriter {
 
   getCurrentArtwork(): image.PixelMap | undefined {
     return this.lastArtwork !== undefined ? this.lastArtwork : this.emptyArtwork;
+  }
+
+  /** 按当前歌曲解析封面，避免投播 item 复用上一首的 lastArtwork。 */
+  async getArtworkForSong(song: Song): Promise<image.PixelMap | undefined> {
+    if (song.coverPath.length === 0 || !CacheService.getInstance().hasFile(song.coverPath)) {
+      await this.prepareEmptyArtwork();
+      return this.emptyArtwork;
+    }
+    if (song.coverPath === this.lastArtworkPath && this.lastArtwork !== undefined) {
+      return this.lastArtwork;
+    }
+    const pixelMap: image.PixelMap | undefined =
+      await CacheService.getInstance().loadCover(song.coverPath);
+    if (pixelMap !== undefined) {
+      return pixelMap;
+    }
+    await this.prepareEmptyArtwork();
+    return this.emptyArtwork;
+  }
+
+  /** 投播 item 的封面 URI；本地文件转 file://，远端能否读取由投播服务决定。 */
+  getAlbumCoverUri(song: Song): string {
+    if (song.coverPath.length === 0 || !CacheService.getInstance().hasFile(song.coverPath)) {
+      return '';
+    }
+    if (song.coverPath.startsWith('file://') || song.coverPath.startsWith('content://')) {
+      return song.coverPath;
+    }
+    try {
+      return fileUri.getUriFromPath(song.coverPath);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `cover uri failed: ${err.message}`);
+      return '';
+    }
   }
 
   setLyrics(lyric: string, singleLine: string): void {

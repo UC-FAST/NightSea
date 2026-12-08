@@ -22,7 +22,8 @@ export interface AudioCastHost {
   getContext: () => common.UIAbilityContext | undefined;
   getPlaybackDuration: () => number;
   getLyric: () => string;
-  getArtwork: () => image.PixelMap | undefined;
+  getArtwork: (song: Song) => Promise<image.PixelMap | undefined>;
+  getAlbumCoverUri: (song: Song) => string;
   beforePicker: () => void;
   onOutputDeviceChanged: (deviceId: string, deviceName: string, isRemoteCast: boolean) => void;
   onCastPlaybackState: (state: avSession.AVPlaybackState) => void;
@@ -253,17 +254,34 @@ export class AudioCastController {
     }
     this.nextFd = source.fd;
     try {
-      let item: avSession.AVQueueItem = this.buildItem(song, source, position, duration, true);
+      const artwork: image.PixelMap | undefined = await this.host.getArtwork(song);
+      if (token !== this.itemToken) {
+        this.closeNextFd();
+        return;
+      }
+      const coverUri: string = this.host.getAlbumCoverUri(song);
+      let item: avSession.AVQueueItem =
+        this.buildItem(song, source, position, duration, artwork, coverUri, 2);
       try {
         await controller.prepare(item);
-      } catch (error) {
+      } catch (firstError) {
         if (token !== this.itemToken) {
           this.closeNextFd();
           return;
         }
-        Logger.warn('Cast', `prepare with optional fields failed: ${(error as BusinessError).message}`);
-        item = this.buildItem(song, source, position, duration, false);
-        await controller.prepare(item);
+        Logger.warn('Cast', `prepare with cover uri failed: ${(firstError as BusinessError).message}`);
+        item = this.buildItem(song, source, position, duration, artwork, '', 1);
+        try {
+          await controller.prepare(item);
+        } catch (secondError) {
+          if (token !== this.itemToken) {
+            this.closeNextFd();
+            return;
+          }
+          Logger.warn('Cast', `prepare with artwork failed: ${(secondError as BusinessError).message}`);
+          item = this.buildItem(song, source, position, duration, undefined, '', 0);
+          await controller.prepare(item);
+        }
       }
       if (token !== this.itemToken) {
         this.replaceActiveFd();
@@ -278,7 +296,8 @@ export class AudioCastController {
       }
       this.preparedItem = item;
       this.itemStarted = autoPlay;
-      Logger.info('Cast', `item ready asset=${song.id} autoPlay=${autoPlay}`);
+      Logger.info('Cast', `item ready asset=${song.id} autoPlay=${autoPlay} ` +
+        `coverUri=${coverUri.length > 0} artwork=${artwork !== undefined}`);
     } catch (error) {
       const err = error as BusinessError;
       this.closeNextFd();
@@ -451,7 +470,8 @@ export class AudioCastController {
   }
 
   private buildItem(song: Song, source: CastSource, startPosition: number, duration: number,
-    withOptional: boolean): avSession.AVQueueItem {
+    artwork: image.PixelMap | undefined, coverUri: string,
+    optionalLevel: number): avSession.AVQueueItem {
     const fdSrc: media.AVFileDescriptor = { fd: source.fd, offset: 0, length: source.size };
     const description: avSession.AVMediaDescription = {
       assetId: song.id,
@@ -465,14 +485,16 @@ export class AudioCastController {
     if (duration > 0) {
       description.duration = duration;
     }
-    if (withOptional) {
+    if (optionalLevel >= 1 && artwork !== undefined) {
+      description.mediaImage = artwork;
+    }
+    if (optionalLevel >= 2) {
       const lyric: string = this.host.getLyric();
       if (lyric.length > 0) {
         description.lyricContent = lyric;
       }
-      const artwork: image.PixelMap | undefined = this.host.getArtwork();
-      if (artwork !== undefined) {
-        description.mediaImage = artwork;
+      if (coverUri.length > 0) {
+        description.albumCoverUri = coverUri;
       }
     }
     const item: avSession.AVQueueItem = {

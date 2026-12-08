@@ -379,9 +379,9 @@ export class PlayerViewModel {
   private cache: CacheService = CacheService.getInstance();
   private lyricsService: LyricsService = LyricsService.getInstance();
   private lastSaveTime: number = 0;
-  /** 后台离开时的歌词状态快照：回前台只在歌词确实变化时重建歌词列表。 */
-  private backgroundLyricSongId: string = '';
-  private backgroundLyricsRef: LyricsLine[] | undefined = undefined;
+  /** App 是否在前台：后台期间歌词内容变化时置脏，回前台补一次列表重建。 */
+  private appForeground: boolean = true;
+  private lyricsDirtyWhileBackground: boolean = false;
   private desktopLyricSupportChecked: boolean = false;
   private desktopLyricUiListener: (() => void) | undefined = undefined;
   private seekTimer: number = -1;
@@ -585,6 +585,7 @@ export class PlayerViewModel {
       getCurrentLyricIndex: (): number => this.currentLyricIndex,
       setLyricsLines: (lines: LyricsLine[]): void => {
         this.lyricsLines = lines;
+        this.markLyricsDirtyIfBackgrounded();
         if (lines.length > 0) {
           this.lyricsCleared = false;
           this.lyricsFailed = false;
@@ -2388,6 +2389,7 @@ export class PlayerViewModel {
   }
 
   onBackground(): void {
+    this.appForeground = false;
     this.pendingForegroundAutoSync = false;
     this.cancelScheduledAutoFolderSync();
     this.audio.setAppForeground(false);
@@ -2395,26 +2397,23 @@ export class PlayerViewModel {
     if (!this.initialized) {
       return;
     }
-    // 记录离开前的歌词状态：回前台只在歌词确实变化时重建列表，避免普通回前台闪烁。
-    this.backgroundLyricSongId = this.currentSong()?.id ?? '';
-    this.backgroundLyricsRef = this.lyricsLines;
     this.saveProgress();
   }
 
   onForeground(): void {
+    // 先取走后台期间的歌词脏标记，再恢复前台状态：只有歌词真的变化过才重建列表。
+    const rebuildNeeded: boolean = this.lyricsDirtyWhileBackground;
+    this.lyricsDirtyWhileBackground = false;
+    this.appForeground = true;
     // 长锁屏后上一轮云同步可能卡死：先放弃无进展的旧同步，恢复 UI 与可重试状态�?
     cloudSyncService.recoverIfStalled();
     this.audio.setAppForeground(true);
     this.notifyDesktopLyricUi();
     // 锁屏/后台自动切歌时，视图暂停期间收到的 lyricsLines 通知不会被消费，
     // 歌词页 List 会停留在旧歌曲的渲染行。普通回前台只重新居中；
-    // 只有歌词确实变化过才请求歌词页卸载/重挂列表，避免每次回前台都闪烁。
-    const foregroundSongId: string = this.currentSong()?.id ?? '';
-    const lyricsChangedWhileAway: boolean = this.backgroundLyricsRef !== undefined &&
-      (this.backgroundLyricsRef !== this.lyricsLines || this.backgroundLyricSongId !== foregroundSongId);
+    // 只有后台歌词脏标记为真时才请求歌词页卸载/重挂列表，避免每次回前台都闪烁。
     this.requestLyricsRecenter();
-    if (lyricsChangedWhileAway) {
-      this.backgroundLyricsRef = undefined;
+    if (rebuildNeeded) {
       this.requestLyricsRebuild();
     }
     setTimeout(() => {
@@ -2442,12 +2441,19 @@ export class PlayerViewModel {
     this.lyricsRecenterSeq++;
   }
 
+  /** 后台期间歌词内容变化时置脏：回前台只需补一次列表重建。 */
+  private markLyricsDirtyIfBackgrounded(): void {
+    if (!this.appForeground) {
+      this.lyricsDirtyWhileBackground = true;
+    }
+  }
+
   /** 后台期间歌词发生变化时请求重建列表；普通回前台与页面切换不会触发。 */
   requestLyricsRebuild(): void {
     this.lyricsRebuildSeq++;
   }
 
-  /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关，并请求歌词页重建/居中。 */
+  /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关，并请求歌词页刷新/居中。 */
   onPageShown(): void {
     this.notifyDesktopLyricUi();
     this.requestLyricsRecenter();

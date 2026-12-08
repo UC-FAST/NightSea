@@ -173,7 +173,9 @@ export class AudioService {
       getContext: (): common.UIAbilityContext | undefined => this.context,
       getPlaybackDuration: (): number => this.lastDuration,
       getLyric: (): string => this.metadataWriter.getLyricText(),
-      getArtwork: (): image.PixelMap | undefined => this.metadataWriter.getCurrentArtwork(),
+      getArtwork: (song: Song): Promise<image.PixelMap | undefined> =>
+        this.metadataWriter.getArtworkForSong(song),
+      getAlbumCoverUri: (song: Song): string => this.metadataWriter.getAlbumCoverUri(song),
       beforePicker: (): void => {
         this.metadataWriter.updateMetadata();
       },
