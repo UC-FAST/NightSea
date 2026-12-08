@@ -1040,14 +1040,6 @@
                         "name":  "import_duplicate_played",
                        "value":  "文件已在曲库中，正在播放"
                    },
-                   {
-                       "name":  "cast",
-                       "value":  "投播"
-                   },
-                    {
-                        "name":  "cast_failed",
-                        "value":  "投播失败，请检查设备连接"
-                    },
                     {
                         "name":  "continue_song_missing",
                         "value":  "未找到《%s》"

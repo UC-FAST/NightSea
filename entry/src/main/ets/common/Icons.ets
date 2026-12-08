@@ -238,9 +238,6 @@ export struct Icon {
     if (this.name === 'lyrics') {
       return $r('sys.symbol.lyrics_square');
     }
-    if (this.name === 'cast') {
-      return $r('sys.symbol.airplayaudio');
-    }
     if (this.name === 'share') {
       return $r('sys.symbol.share');
     }

@@ -19,14 +19,8 @@ export struct PlayerTopBar {
   @Param showDots: boolean = true;
   /** 与 Swiper 共享的外部导航点控制器，普通成员按引用传入，不能加 @Prop。 */
   @Param dotsController: IndicatorComponentController = new IndicatorComponentController();
-  /** 投播入口：能力可用时显示，投播中高亮。 */
-  @Param castVisible: boolean = false;
-  @Param castActive: boolean = false;
 
   @Event onBack: () => void = () => {
-  };
-
-  @Event onCast: () => void = () => {
   };
 
   build() {
@@ -61,23 +55,6 @@ export struct PlayerTopBar {
             this.onBack();
           }
         })
-
-        if (this.castVisible) {
-          TapButton({
-            iconName: 'cast',
-            hitSize: Theme.HIT_SIZE,
-          visualSize: Theme.CONTROL_VISUAL_SIZE,
-            bg: this.castActive ? Theme.ACCENT_LT_GLOW : Theme.CONTROL_BG,
-            edgeColor: Theme.CONTROL_BORDER,
-            iconSize: 22,
-            color: this.castActive ? Theme.ACCENT : Theme.TEXT_1,
-            useMaterial: true,
-            accessibilityLabel: I18n.t('cast'),
-            onTap: () => {
-              this.onCast();
-            }
-          })
-        }
       }
       .width('100%')
       .height('100%')

@@ -311,10 +311,6 @@ export class PlayerViewModel {
   @Trace blockedIds: string[] = [];
   @Trace isImporting: boolean = false;
   @Trace isSeeking: boolean = false;
-  /** 投播能力与当前输出设备状态�?*/
-  @Trace castAvailable: boolean = false;
-  @Trace castDeviceName: string = '';
-  @Trace castActive: boolean = false;
 
   // ---- 音乐文件�?----
   /** 参与同步的音乐文件夹 URI 列表，持久化�?Preferences�?*/
@@ -965,7 +961,6 @@ export class PlayerViewModel {
         this.lyrics.loadLyricsFromCache(restoredSong);
       }
       this.audio.setVolumeBalance(this.volumeBalance, this.currentSong(), this.volumeBalanceTarget);
-      this.castAvailable = this.audio.isCastSupported();
       this.audio.setLoopMode(this.playMode);
       this.audio.setSpeed(this.playbackSpeed);
       if (this.currentIndex >= 0) {
@@ -1193,6 +1188,7 @@ export class PlayerViewModel {
         this.previous();
       },
       onSeekCommand: (timeMs: number) => {
+        Logger.info('Seek', `system seek command=${timeMs}`);
         this.seekTo(timeMs);
       },
       onLoopModeCommand: (mode: PlayModeType, isTarget: boolean) => {
@@ -1204,11 +1200,12 @@ export class PlayerViewModel {
           this.toggleFavorite(assetId);
         }
       },
-      onOutputDeviceChanged: (deviceName: string, isRemoteCast: boolean) => {
-        this.castDeviceName = deviceName;
-        this.castActive = isRemoteCast;
+      onOutputDeviceChanged: (deviceName: string, isRemote: boolean): void => {
+        Logger.info('Cast', `background output device=${deviceName} remote=${isRemote}`);
       },
-      onCastError: (message: string) => this.showToast(message, TOAST_DEFAULT_MS),
+      onCastError: (message: string): void => {
+        Logger.warn('Cast', `background cast error: ${message}`);
+      },
       onLoudnessLearned: (songId: string, gainDb: number, peak: number) => {
         const song: Song | undefined = this.songById(songId);
         if (song === undefined) {
@@ -1235,17 +1232,6 @@ export class PlayerViewModel {
       }
     };
     return callbacks;
-  }
-
-  /** 打开系统投播选择器；失败时提示，不改变当前播放�?*/
-  async openCastPicker(): Promise<void> {
-    try {
-      await this.audio.openCastPicker();
-    }
-    catch (err) {
-      Logger.warn('ViewModel', `open cast picker failed: ${(err as BusinessError).message}`);
-      this.showToast(I18n.t('cast_failed'), TOAST_DEFAULT_MS);
-    }
   }
 
   /** 分享歌曲文件到系统分享面板；失败时提示，不影响当前播放�?*/

@@ -1,5 +1,6 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
+import { Logger } from '../common/Logger';
 import { formatDuration } from '../model/Song';
 
 const SLIDER_HEIGHT: number = 28;
@@ -10,6 +11,7 @@ const TRACK_THICKNESS_ACTIVE: number = 12;
 const TRACK_RADIUS: number = TRACK_THICKNESS_ACTIVE / 2;
 const TRACK_ANIM_MS: number = 160;
 const HIT_EXPAND_Y: number = 8;
+const SEEK_COMMIT_GUARD_MS: number = 300;
 
 /**
  * 播放进度条：Slider 只承载沉浸光感、手势与无障碍（SliderStyle.NONE 无手柄），
@@ -32,6 +34,7 @@ export struct ProgressBar {
   @Local private dragging: boolean = false;
   @Local private dragValue: number = 0;
   @Local private active: boolean = false;
+  private lastCommitAt: number = 0;
 
   private setActive(next: boolean): void {
     if (this.active === next) {
@@ -47,6 +50,21 @@ export struct ProgressBar {
 
   private releaseActive(): void {
     this.setActive(false);
+  }
+
+  private commitSeek(value: number): void {
+    const now: number = Date.now();
+    if (now - this.lastCommitAt < SEEK_COMMIT_GUARD_MS) {
+      Logger.info('Seek', `seek ui duplicate ignored value=${value}`);
+      return;
+    }
+    this.lastCommitAt = now;
+    this.dragging = false;
+    this.dragValue = value;
+    this.releaseActive();
+    this.onSeek(value);
+    this.onSeekPreview(-1);
+    Logger.info('Seek', `seek ui commit value=${value}`);
   }
 
   private maxValue(): number {
@@ -97,6 +115,7 @@ export struct ProgressBar {
           if (mode === SliderChangeMode.Begin) {
             this.dragging = true;
             this.dragValue = value;
+            this.lastCommitAt = 0;
             this.holdActive();
             this.onSeekStart();
             this.onSeekPreview(value);
@@ -106,11 +125,7 @@ export struct ProgressBar {
             this.holdActive();
             this.onSeekPreview(value);
           } else if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-            this.dragging = false;
-            this.dragValue = value;
-            this.releaseActive();
-            this.onSeek(value);
-            this.onSeekPreview(-1);
+            this.commitSeek(value);
           }
         })
 

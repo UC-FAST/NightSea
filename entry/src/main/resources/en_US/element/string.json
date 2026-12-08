@@ -1036,14 +1036,6 @@
                         "name":  "import_duplicate_played",
                        "value":  "Already in your library. Playing now."
                    },
-                   {
-                       "name":  "cast",
-                       "value":  "Cast"
-                   },
-                    {
-                        "name":  "cast_failed",
-                        "value":  "Cast failed. Check the device connection."
-                    },
                     {
                         "name":  "continue_song_missing",
                         "value":  "This song isn't available on this device: %s"

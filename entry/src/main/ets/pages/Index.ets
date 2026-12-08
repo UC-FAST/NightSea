@@ -2633,11 +2633,6 @@ struct Index {
               ? I18n.t('collapse_lyrics') : I18n.t('collapse_player'),
             showDots: !this.sideBySide(),
             dotsController: this.pageDotsController,
-            castVisible: this.vm.castAvailable,
-            castActive: this.vm.castActive,
-            onCast: () => {
-              this.vm.openCastPicker();
-            },
             onBack: () => {
               this.pageNav.toPage(0);
             }
