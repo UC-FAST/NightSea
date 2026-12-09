@@ -234,10 +234,24 @@ export class Theme {
   static readonly MINI_COVER_CONTENT_SCALE: number = 1.08;
 
   // ---- 图标/文字阴影/禁用态 ----
+  static readonly ICON_SIZE_SMALL: number = 18;
   static readonly ICON_SIZE_DEFAULT: number = 24;
+  static readonly ICON_STROKE_THIN: number = 1.5;
   static readonly ICON_STROKE_DEFAULT: number = 1.8;
+  static readonly ICON_STROKE_BOLD: number = 2;
+  static readonly HAIRLINE_WIDTH: number = 1;
   static readonly TEXT_SHADOW_RADIUS: number = 6;
   static readonly TEXT_SHADOW_OFFSET_Y: number = 1;
+
+  // ---- 进度指示器 ----
+  static readonly SPINNER_SIZE_SMALL: number = 18;
+  static readonly SPINNER_SIZE_MEDIUM: number = 20;
+  static readonly SPINNER_SIZE_LARGE: number = 32;
+
+  // ---- 阴影几何 ----
+  static readonly SHADOW_CARD_RADIUS: number = 10;
+  static readonly SHADOW_MINI_RADIUS: number = 12;
+  static readonly SHADOW_OFFSET_Y: number = 4;
 
   static readonly EASE: curves.ICurve = curves.cubicBezierCurve(0.2, 0, 0, 1);
 }

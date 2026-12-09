@@ -7,7 +7,7 @@ import { playerDockHeightVp } from '../components/PlayerDock';
 import { TapButton } from '../components/TapButton';
 import { COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
-import { LAYOUT_EPSILON, SURFACE_FADE_LENGTH } from '../common/LayoutConstants';
+import { LAYOUT_EPSILON, SURFACE_FADE_LENGTH, HEADER_ACTION_ICON_SIZE } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
 import { LengthMetrics } from '@kit.ArkUI';
 import { LYRIC_RECENTER_DELAY_MS } from '../common/Timing';
@@ -625,7 +625,7 @@ export struct LyricsPage {
             angle: LYRIC_GRADIENT_ANGLE,
             colors: [[Theme.GLASS_L2, 0.0], [Theme.GLASS_L1, 1.0]]
           })
-          .border({ width: 1, color: Theme.STROKE })
+          .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
           .accessibilityText(I18n.t('lyrics_search_retry'))
           .accessibilityRole(AccessibilityRoleType.BUTTON)
           .accessibilityLevel('yes')
@@ -721,9 +721,9 @@ export struct LyricsPage {
           hitSize: Theme.HIT_SIZE_LARGE,
           visualSize: LYRIC_MENU_VISUAL,
           bg: Theme.TRANSPARENT,
-          iconSize: 22,
-          color: Theme.TEXT_1,
-          strokeWidth: 1.5,
+          iconSize: HEADER_ACTION_ICON_SIZE,
+          color: Theme.TEXT_2,
+          strokeWidth: Theme.ICON_STROKE_THIN,
           accessibilityLabel: I18n.t('lyrics_menu'),
           onTap: () => {
             this.onOpenLyricsMenu();

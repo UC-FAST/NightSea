@@ -3,7 +3,7 @@ import { VisualLevel } from '../common/VisualLevel';
 import { Immersive } from '../common/Immersive';
 
 const GLASS_GRADIENT_ANGLE: number = 160;
-const GLASS_BORDER_WIDTH: number = 1;
+const GLASS_BORDER_WIDTH: number = Theme.HAIRLINE_WIDTH;
 const GLASS_BORDER_WIDTH_MATERIAL: number = 0.5;
 const GLASS_SHADOW_RADIUS: number = 30;
 const GLASS_SHADOW_OFFSET_Y: number = 10;

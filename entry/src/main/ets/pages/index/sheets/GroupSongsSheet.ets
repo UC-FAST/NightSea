@@ -1,5 +1,4 @@
 import { I18n } from '../../../common/I18n';
-import { Theme } from '../../../common/Theme';
 import { Song } from '../../../model/Song';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { SheetHeader } from '../../../components/SheetHeader';

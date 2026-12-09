@@ -102,7 +102,7 @@ export struct LibraryTabs {
               .borderRadius(Theme.R_FULL)
               .backgroundColor(this.viewMode === mode ? Theme.ACCENT : Theme.CONTROL_BG)
               .border({
-                width: this.viewMode === mode || Theme.isDark ? 0 : 1,
+                width: this.viewMode === mode || Theme.isDark ? 0 : Theme.HAIRLINE_WIDTH,
                 color: Theme.CONTROL_BORDER,
                 radius: Theme.R_FULL
               })

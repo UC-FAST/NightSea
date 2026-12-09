@@ -1,7 +1,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
-import { TOAST_LONG_MS } from '../../common/Timing';
+import { PROGRESS_RESTORE_GUARD_MS, TOAST_LONG_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import { ContinuationSnapshot, normalizeContinuationPlaybackSpeed } from '../../model/ContinuationSnapshot';
 import { AccountService } from '../../service/AccountService';
@@ -9,8 +9,6 @@ import { ContinuationMatcher } from './ContinuationMatcher';
 import { BlocklistController } from './BlocklistController';
 import { CloudAudioController } from './CloudAudioController';
 import { CloudLibraryController } from './CloudLibraryController';
-
-const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 
 export interface ContinuationHost {
   isInitialized: () => boolean;

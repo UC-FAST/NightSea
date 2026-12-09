@@ -21,10 +21,6 @@ export struct PlaylistPickerSheet {
   @Event onNewPlaylist: () => void = () => {};
   @Event onPick: (playlistId: string) => void = () => {};
 
-  private onPlaylistVersionChanged(): void {
-    this.playlistDataVersion++;
-  }
-
   build() {
     Column() {
       SheetHeader({
@@ -43,7 +39,7 @@ export struct PlaylistPickerSheet {
       List({ space: 6 }) {
         ListItem() {
           Row({ space: 10 }) {
-            Icon({ name: 'plus', iconSize: 18, color: Theme.ACCENT, strokeWidth: 2 })
+            Icon({ name: 'plus', iconSize: Theme.ICON_SIZE_SMALL, color: Theme.ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
             Text($r('app.string.new_playlist'))
               .fontSize(Theme.F_LIST_TITLE)
               .fontColor(Theme.ACCENT)
@@ -62,7 +58,12 @@ export struct PlaylistPickerSheet {
         ForEach(this.vm.playlists, (playlist: Playlist) => {
           ListItem() {
             Row({ space: 10 }) {
-              Icon({ name: 'playlist', iconSize: 18, color: Theme.TEXT_2, strokeWidth: 1.8 })
+              Icon({
+                name: 'playlist',
+                iconSize: Theme.ICON_SIZE_SMALL,
+                color: Theme.TEXT_2,
+                strokeWidth: Theme.ICON_STROKE_DEFAULT
+              })
               Text(I18n.displayPlaylistName(playlist))
                 .fontSize(Theme.F_LIST_TITLE)
                 .fontColor(Theme.TEXT_1)

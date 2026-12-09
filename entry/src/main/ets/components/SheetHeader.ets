@@ -49,7 +49,7 @@ export struct SheetHeader {
           iconName: 'back',
           hitSize: Theme.HIT_SIZE,
           bg: Theme.WHITE_08,
-          iconSize: 18,
+          iconSize: Theme.ICON_SIZE_SMALL,
           color: Theme.TEXT_2,
           accessibilityLabel: I18n.t('back'),
           onTap: () => {
@@ -92,7 +92,7 @@ export struct SheetHeader {
           iconName: 'close',
           hitSize: Theme.HIT_SIZE,
           bg: Theme.WHITE_08,
-          iconSize: 18,
+          iconSize: Theme.ICON_SIZE_SMALL,
           color: Theme.TEXT_2,
           accessibilityLabel: I18n.t('close'),
           onTap: () => {

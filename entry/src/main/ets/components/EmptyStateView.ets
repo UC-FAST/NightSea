@@ -48,7 +48,7 @@ export struct EmptyStateView {
         name: this.iconName,
         iconSize: this.compact ? COMPACT_ICON_SIZE : REGULAR_ICON_SIZE,
         color: Theme.TEXT_3,
-        strokeWidth: 1.5
+        strokeWidth: Theme.ICON_STROKE_THIN
       })
         .accessibilityLevel('no')
       Text(this.title)
@@ -91,7 +91,7 @@ export struct EmptyStateView {
             : [[Theme.GLASS_L2, 0.0], [Theme.GLASS_L1, 1.0]]
         })
         .border({
-          width: this.isPrimaryAction() ? 0 : 1,
+          width: this.isPrimaryAction() ? 0 : Theme.HAIRLINE_WIDTH,
           color: this.isPrimaryAction() ? Theme.TRANSPARENT : Theme.STROKE
         })
         .scale({ x: this.pressed ? Theme.PRESS_CONTROL : 1, y: this.pressed ? Theme.PRESS_CONTROL : 1 })

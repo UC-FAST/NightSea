@@ -2,7 +2,7 @@ import { Song } from '../../../model/Song';
 import { LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 
 /** 底部弹层生命周期：打开、已打开、关闭动画中。 */
-export enum SheetPhase {
+enum SheetPhase {
   CLOSED = 0,
   OPEN = 1,
   DISMISSING = 2

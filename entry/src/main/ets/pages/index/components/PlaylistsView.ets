@@ -4,7 +4,7 @@ import { FAVORITE_PLAYLIST_ID, Playlist } from '../../../model/Playlist';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
-import { PlaylistRow } from '../../../components/PlaylistRow';
+import { CollectionRow } from '../../../components/CollectionRow';
 import { CollectionCard } from '../../../components/CollectionCard';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
@@ -30,8 +30,6 @@ export struct PlaylistsView {
   @Param searching: boolean = false;
   @Param letters: string[] = [];
   @Param selectedLetter: string = '';
-  /** 数据变更刷新信号：触发父组件重建；不参与 LazyForEach key，封面/摘要靠 notifyRange 原位更新。 */
-  @Param dataVersion: string = '';
   /** 封面版本：云端/联网封面落盘后驱动歌单卡片封面重建。 */
   @Event getSummary: (playlist: Playlist) => NightSeaPlaylistSummary =
     (playlist: Playlist): NightSeaPlaylistSummary => new NightSeaPlaylistSummary();
@@ -85,9 +83,9 @@ export struct PlaylistsView {
       LazyForEach(this.playlistsSource, (playlist: Playlist) => {
         GridItem() {
           if (this.listRowsLayout) {
-            PlaylistRow({
-              name: I18n.displayPlaylistName(playlist),
-              songCount: this.getSummary(playlist).count,
+            CollectionRow({
+              title: I18n.displayPlaylistName(playlist),
+              countText: I18n.plural('song_count_short', this.getSummary(playlist).count),
               coverPath: this.getSummary(playlist).cover,
               coverVersion: this.vm.coverVersion,
               favorite: playlist.id === FAVORITE_PLAYLIST_ID,
@@ -97,6 +95,7 @@ export struct PlaylistsView {
               revealAnimation: false,
               longPressActionLabel: this.selection.manageMode || this.isPlaylistDetail
                 ? '' : I18n.t('manage'),
+              trailingInset: Theme.PAGE_PADDING,
               onTap: () => {
                 if (this.selection.manageMode) {
                   if (playlist.id === FAVORITE_PLAYLIST_ID) {

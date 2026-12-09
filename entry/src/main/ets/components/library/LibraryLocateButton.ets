@@ -3,6 +3,7 @@ import { I18n } from '../../common/I18n';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../../common/WindowMetrics';
 import { Theme } from '../../common/Theme';
 import { TapButton } from '../TapButton';
+import { HEADER_ACTION_ICON_SIZE } from '../../common/LayoutConstants';
 import {
   DOCK_REVEAL_SHIFT_X, LOCATE_BOTTOM_INSET, LOCATE_DRAG_SLOP, LOCATE_LEFT_INSET, LOCATE_POS_KEY_X,
   LOCATE_POS_KEY_Y, LOCATE_POS_SIDE_KEY, LOCATE_RIGHT_INSET
@@ -295,9 +296,9 @@ export struct LibraryLocateButton {
       hitSize: Theme.HIT_SIZE_LARGE,
       visualSize: Theme.CONTROL_VISUAL_SIZE,
       bg: Theme.ACCENT,
-      iconSize: 22,
+      iconSize: HEADER_ACTION_ICON_SIZE,
       color: Theme.ON_ACCENT,
-      strokeWidth: 1.5,
+      strokeWidth: Theme.ICON_STROKE_THIN,
       useMaterial: false,
       blurBackdrop: false,
       accessibilityLabel: I18n.t('locate_current'),

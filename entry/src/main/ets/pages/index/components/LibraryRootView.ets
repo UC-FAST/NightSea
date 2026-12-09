@@ -32,7 +32,6 @@ export interface LibraryRootViewHost {
   letters: (mode: number) => string[];
   selectedLetter: (mode: number) => string;
   coverSize: (mode: number) => number;
-  playlistsDataVersion: () => string;
   playlistSummary: (playlist: Playlist) => NightSeaPlaylistSummary;
   isCurrentSong: (song: Song) => boolean;
   isHighlightedSong: (song: Song) => boolean;
@@ -163,7 +162,6 @@ export struct LibraryRootView {
       coverSize: this.host.coverSize(LibraryView.PLAYLISTS),
       refreshing: this.refreshing,
       layoutEpoch: this.layoutEpoch,
-      dataVersion: this.host.playlistsDataVersion(),
       languageVersion: this.languageVersion,
       searching: this.host.isSearching(),
       letters: this.host.letters(LibraryView.PLAYLISTS),

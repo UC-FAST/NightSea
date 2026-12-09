@@ -6,6 +6,7 @@ import { Logger } from '../common/Logger';
 import { noteFailure } from '../common/SafeTask';
 import { delay } from '../common/Delay';
 import {
+  CLOUD_SYNC_DEBOUNCE_MS,
   CLOUD_SYNC_RETRY_DELAYS_MS,
   PLAYLIST_SYNC_WAIT_MS,
   SYNC_DISABLE_WAIT_MS,
@@ -62,7 +63,6 @@ import {
   TABLE_SONG_META
 } from './cloud/CloudTableDefinitions';
 
-const SYNC_DEBOUNCE_MS: number = 300;
 /** 同步成功后抑制自身引起的云端变更通知，避免“拉取→再同步”振荡。 */
 const SYNC_CHANGE_SUPPRESS_MS: number = 3000;
 /** 同步多久没有进度视为卡死（长锁屏后 RDB 云同步可能不再回调）。 */
@@ -1643,7 +1643,7 @@ export class CloudSyncService {
         .catch((err: BusinessError) => {
           noteFailure('CloudSync', 'scheduled table sync', err);
         });
-    }, SYNC_DEBOUNCE_MS);
+    }, CLOUD_SYNC_DEBOUNCE_MS);
   }
 
   getSnapshot(): CloudSyncSnapshot {

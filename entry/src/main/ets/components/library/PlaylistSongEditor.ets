@@ -1,22 +1,23 @@
-import { I18n } from '../../common/I18n';
 import { SEARCH_DEBOUNCE_MS } from '../../common/Timing';
 import { Theme } from '../../common/Theme';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
+import { Debouncer } from '../../common/Debouncer';
 import { Song, SongSortMode } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { GripState, gripState } from '../../viewmodel/GripState';
 import { PlaylistPickerController } from '../../viewmodel/controllers/PlaylistPickerController';
-import { filterSongs, groupSongs } from '../../common/library/LibraryData';
+import {
+  filterPickerSongs, groupSongs, isCloudOnlyHiddenEmpty
+} from '../../common/library/LibraryData';
 import { LibraryView } from '../../common/library/LibraryTypes';
 import { ListSurface } from '../ListSurface';
 import { SongRow } from '../SongRow';
-import { EmptyStateView } from '../EmptyStateView';
+import { SearchField } from '../SearchField';
+import { SongPickerEmptyState } from './SongPickerEmptyState';
 import { AlphabetIndexHost } from './AlphabetIndexHost';
 import {
-  HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, INDEX_SLIDE_MS,
-  SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE
+  INDEX_BAR_RESERVED_WIDTH, INDEX_SLIDE_MS, SONG_ROW_INDEX_GAP
 } from '../../common/library/LibraryConstants';
-import { EMPTY_STATE_TOP_PADDING } from '../../common/LayoutConstants';
 
 /** 扁平化选歌行：分组标题与歌曲共用同一个 LazyForEach 数据源。 */
 class NightSeaPickerRow {
@@ -39,7 +40,7 @@ export struct PlaylistSongEditor {
   /** 索引拖动期间忽略列表滚动回写，避免 activeLetter 反复更新。 */
   private indexTouching: boolean = false;
   private appliedQuery: string = '';
-  private searchTimer: number = -1;
+  private searchDebouncer: Debouncer = new Debouncer(SEARCH_DEBOUNCE_MS);
   @Local private rows: NightSeaPickerRow[] = [];
   private rowSource: ArrayDataSource<NightSeaPickerRow> = new ArrayDataSource<NightSeaPickerRow>();
   @Local private letters: string[] = [];
@@ -65,10 +66,7 @@ export struct PlaylistSongEditor {
   }
 
   aboutToDisappear(): void {
-    if (this.searchTimer >= 0) {
-      clearTimeout(this.searchTimer);
-      this.searchTimer = -1;
-    }
+    this.searchDebouncer.cancel();
   }
 
   /** 曲库/屏蔽/排序/云端可用性/语言变化：直接重建分组行，不再维护字符串缓存键。 */
@@ -80,17 +78,13 @@ export struct PlaylistSongEditor {
 
   /** 输入即时显示，150ms 后再重算分组，避免逐键全库过滤。 */
   onSearchChanged(): void {
-    if (this.searchTimer >= 0) {
-      clearTimeout(this.searchTimer);
-    }
-    this.searchTimer = setTimeout(() => {
-      this.searchTimer = -1;
+    this.searchDebouncer.schedule(() => {
       const next: string = this.picker.pickerSearch.trim();
       if (next !== this.appliedQuery) {
         this.appliedQuery = next;
         this.rebuildRows();
       }
-    }, SEARCH_DEBOUNCE_MS);
+    });
   }
 
   /** 歌单内歌曲默认勾选，取消勾选即待移出；歌单外歌曲按本次勾选显示。 */
@@ -102,29 +96,12 @@ export struct PlaylistSongEditor {
     return this.rows.length === 0;
   }
 
-  /** 云同步关闭时，可选列表可能只剩被隐藏的 cloudOnly 歌曲。 */
-  private cloudOnlyHiddenEmptyForUi(): boolean {
-    if (this.appliedQuery.trim().length > 0 || !this.vm.isCloudSongsHidden()) {
-      return false;
-    }
-    const songs: Song[] = this.vm.songs;
-    for (let i = 0; i < songs.length; i++) {
-      if (songs[i].cloudOnly) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   private toggleRow(songId: string): void {
     this.onToggleSong(songId);
   }
 
   private clearSearch(): void {
-    if (this.searchTimer >= 0) {
-      clearTimeout(this.searchTimer);
-      this.searchTimer = -1;
-    }
+    this.searchDebouncer.cancel();
     this.picker.pickerSearch = '';
     this.appliedQuery = '';
     this.rebuildRows();
@@ -132,10 +109,8 @@ export struct PlaylistSongEditor {
 
   private rebuildRows(): void {
     const cloudHidden: boolean = this.vm.isCloudSongsHidden();
-    let filtered: Song[] = filterSongs(this.vm.songs, this.appliedQuery, this.vm.blockedIds);
-    if (cloudHidden) {
-      filtered = filtered.filter((song: Song): boolean => !song.cloudOnly);
-    }
+    const filtered: Song[] = filterPickerSongs(
+      this.vm.songs, this.appliedQuery, this.vm.blockedIds, cloudHidden);
     const groups = groupSongs(filtered, LibraryView.SONGS, SongSortMode.TITLE, true);
     const rows: NightSeaPickerRow[] = [];
     const letters: string[] = [];
@@ -214,29 +189,14 @@ export struct PlaylistSongEditor {
   build() {
     Column() {
       Row() {
-        Search({ value: this.picker.pickerSearch, placeholder: $r('app.string.search_placeholder') })
-          .layoutWeight(1)
-          .height(HEADER_CONTROL_SIZE)
-          .backgroundColor(Theme.WHITE_06)
-          .borderRadius(Theme.R_FULL)
-          .border({ width: 1, color: Theme.STROKE })
-          .fontColor(Theme.TEXT_1)
-          .textFont({ size: Theme.F_SECONDARY })
-          .placeholderColor(Theme.TEXT_3)
-          .placeholderFont({ size: Theme.F_SECONDARY })
-          .caretStyle({ width: SEARCH_CARET_WIDTH, color: Theme.ACCENT })
-          .enterKeyType(EnterKeyType.Search)
-          .searchIcon({ size: SEARCH_ICON_SIZE, color: Theme.TEXT_3 })
-          .cancelButton({
-            style: CancelButtonStyle.INPUT,
-            icon: { size: SEARCH_CLEAR_ICON_SIZE, color: Theme.TEXT_2 }
-          })
-          .accessibilityText(I18n.t('search_a11y'))
-          .accessibilityLevel('yes')
-          .onChange((value: string) => {
+        SearchField({
+          value: this.picker.pickerSearch,
+          onValueChange: (value: string) => {
             this.picker.pickerSearch = value;
             this.onSearchChanged();
-          })
+          }
+        })
+          .layoutWeight(1)
       }
       .width('100%')
       .padding({ left: this.sidePadding, right: this.sidePadding })
@@ -247,9 +207,9 @@ export struct PlaylistSongEditor {
           pullToRefresh: false,
           paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
           paddingLeft: this.letters.length > 0 && this.indexDisplayOnLeft
-            ? INDEX_BAR_RESERVED_WIDTH : this.sidePadding,
+            ? INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP : this.sidePadding,
           paddingRight: this.letters.length > 0 && !this.indexDisplayOnLeft
-            ? INDEX_BAR_RESERVED_WIDTH : this.sidePadding,
+            ? INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP : this.sidePadding,
           refreshing: this.refreshing,
           onScrollIndex: (start: number) => {
             if (this.indexTouching) {
@@ -265,27 +225,15 @@ export struct PlaylistSongEditor {
         }) {
           if (this.rowsEmptyForUi()) {
             ListItem() {
-              if (this.cloudOnlyHiddenEmptyForUi()) {
-                EmptyStateView({
-                  iconName: 'cloud-off',
-                  title: I18n.t('cloud_sync_turned_off'),
-                  compact: true,
-                  fill: false,
-                  topPadding: EMPTY_STATE_TOP_PADDING
-                })
-              } else {
-                EmptyStateView({
-                  iconName: 'search',
-                  title: I18n.t('no_matching_songs'),
-                  actionLabel: I18n.t('clear_search'),
-                  compact: true,
-                  fill: false,
-                  topPadding: EMPTY_STATE_TOP_PADDING,
-                  onAction: () => {
-                    this.clearSearch();
-                  }
-                })
-              }
+              SongPickerEmptyState({
+                query: this.appliedQuery,
+                cloudOnlyHidden: isCloudOnlyHiddenEmpty(
+                  this.vm.songs, this.appliedQuery, this.vm.isCloudSongsHidden()),
+                showNoSongs: false,
+                onClearSearch: () => {
+                  this.clearSearch();
+                }
+              })
             }
           } else {
             LazyForEach(this.rowSource, (row: NightSeaPickerRow) => {

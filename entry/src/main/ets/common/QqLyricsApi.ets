@@ -26,6 +26,13 @@ export class QqLyricsApi {
   static readonly LIMIT: number = 10;
 }
 
+/** QQ 音乐 JSON 接口统一请求头。 */
+export const QQ_JSON_HEADERS: Record<string, string> = {
+  'User-Agent': QqLyricsApi.USER_AGENT,
+  'Referer': QqLyricsApi.REFERER,
+  'Accept': 'application/json'
+};
+
 class QqSinger {
   name?: string;
 }

@@ -6,9 +6,10 @@ import { PlayControls } from './PlayControls';
 import { DockProgress } from './DockProgress';
 import { PlaybackSpeedButton } from './PlaybackSpeedButton';
 import { TapButton } from './TapButton';
+import { HEADER_ACTION_ICON_SIZE } from '../common/LayoutConstants';
 
 /** 播放页 / 歌词页共用底部控件层的高度，两个页面据此预留空间。 */
-export const PLAYER_DOCK_HEIGHT: number = 160;
+const PLAYER_DOCK_HEIGHT: number = 160;
 /** 宽屏/固定布局下控件层相对屏幕底部的抬升量。 */
 const PLAYER_DOCK_LIFT: number = 48;
 /** 底部 padding 的基准偏移；实际竖屏留白由 playerDockBottomGapVp 计算。 */
@@ -156,9 +157,9 @@ export struct PlayerDock {
                 hitSize: Theme.HIT_SIZE_LARGE,
                 visualSize: LYRICS_MENU_VISUAL,
                 bg: Theme.TRANSPARENT,
-                iconSize: 22,
-                color: Theme.TEXT_1,
-                strokeWidth: 1.5,
+                iconSize: HEADER_ACTION_ICON_SIZE,
+                color: Theme.TEXT_2,
+                strokeWidth: Theme.ICON_STROKE_THIN,
                 accessibilityLabel: I18n.t('lyrics_menu'),
                 onTap: () => {
                   this.onOpenLyricsMenu();

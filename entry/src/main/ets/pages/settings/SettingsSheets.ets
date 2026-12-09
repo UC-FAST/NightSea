@@ -13,13 +13,15 @@ import { SongActionRow } from '../../components/SongActionRow';
 import { TapButton } from '../../components/TapButton';
 import { CloudAudioSheet } from '../index/sheets/CloudAudioSheet';
 import { MusicFolderService } from '../../service/MusicFolderService';
-import { SHEET_SIDE_PADDING, SHEET_TOP_PADDING } from '../../common/LayoutConstants';
+import {
+  SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
+} from '../../common/LayoutConstants';
+import { DISABLED_ACTION_OPACITY } from '../../common/library/LibraryConstants';
 
-const SHEET_HEADER_GAP: number = 12;
 const SECTION_STACK_GAP: number = 10;
 const BLOCK_LIST_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 12;
-const SHEET_BOTTOM_PADDING: number = 12;
+const SETTINGS_SHEET_BOTTOM_PADDING: number = 12;
 const AUTO_SYNC_ROW_HEIGHT: number = 36;
 const FOLDER_LIST_GAP: number = 10;
 const FOLDER_CARD_PADDING: number = 14;
@@ -72,7 +74,7 @@ export struct SettingsCloudAudioSheet {
       vm: this.vm,
       appState: this.appState,
       contentWidth: this.contentWidth,
-      bottomInset: this.safeBottom + SHEET_BOTTOM_PADDING,
+      bottomInset: this.safeBottom + SETTINGS_SHEET_BOTTOM_PADDING,
       languageVersion: this.languageVersion,
       showBack: this.showBack,
       onClose: () => {
@@ -149,7 +151,7 @@ export struct SettingsBlockSheet {
     Column() {
       SheetHeader({
         title: $r('app.string.blocked_songs'),
-        bottomGap: SHEET_HEADER_GAP,
+        bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
         showBack: this.showBack,
         showClose: !this.showBack,
         onBack: () => {
@@ -165,7 +167,7 @@ export struct SettingsBlockSheet {
 
       if (this.blockedSongs().length === 0) {
         Column({ space: SECTION_STACK_GAP }) {
-          Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
+          Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: Theme.ICON_STROKE_THIN })
             .accessibilityLevel('no')
           Text($r('app.string.blocked_empty'))
             .fontSize(Theme.F_LIST_TITLE)
@@ -310,7 +312,7 @@ export struct SettingsFolderSheet {
     Column() {
       Row() {
         Stack() {
-          Icon({ name: 'folder', iconSize: FOLDER_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
+          Icon({ name: 'folder', iconSize: FOLDER_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: Theme.ICON_STROKE_THIN })
         }
         .width(FOLDER_ICON_BOX)
         .height(FOLDER_ICON_BOX)
@@ -351,8 +353,8 @@ export struct SettingsFolderSheet {
         if (this.vm.folderSyncing && this.vm.folderSyncUri === uri) {
           Stack() {
             LoadingProgress()
-              .width(20)
-              .height(20)
+              .width(Theme.SPINNER_SIZE_MEDIUM)
+              .height(Theme.SPINNER_SIZE_MEDIUM)
               .color(Theme.ACCENT)
           }
           .width(Theme.HIT_SIZE)
@@ -368,7 +370,7 @@ export struct SettingsFolderSheet {
             bg: Theme.TRANSPARENT,
             useMaterial: false,
             blurBackdrop: false,
-            iconSize: 20,
+            iconSize: Theme.ACTION_ICON,
             color: Theme.TEXT_2,
             accessibilityLabel: I18n.t('sync_this_folder'),
             accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
@@ -378,7 +380,7 @@ export struct SettingsFolderSheet {
               }
             }
           })
-            .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+            .opacity(this.folderActionsEnabled() ? 1 : DISABLED_ACTION_OPACITY)
         }
 
         TapButton({
@@ -388,7 +390,7 @@ export struct SettingsFolderSheet {
           bg: Theme.TRANSPARENT,
           useMaterial: false,
           blurBackdrop: false,
-          iconSize: 18,
+          iconSize: Theme.ICON_SIZE_SMALL,
           color: Theme.TEXT_3,
           accessibilityLabel: I18n.t('remove_music_folder'),
           accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
@@ -398,14 +400,14 @@ export struct SettingsFolderSheet {
             }
           }
         })
-          .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+          .opacity(this.folderActionsEnabled() ? 1 : DISABLED_ACTION_OPACITY)
       }
       .width('100%')
       .constraintSize({ minHeight: FOLDER_HEADER_MIN_HEIGHT })
 
       Row()
         .width('100%')
-        .height(1)
+        .height(Theme.HAIRLINE_WIDTH)
         .backgroundColor(Theme.WHITE_06)
         .margin({ top: 10 })
 
@@ -430,15 +432,20 @@ export struct SettingsFolderSheet {
     // 实心卡：略亮的 #222 与 Sheet 拉开层级，软 hairline 保留边界。
     .backgroundColor(Theme.CARD_SOLID)
     .borderRadius(Theme.R_CARD)
-    .border({ width: 1, color: Theme.WHITE_06 })
-    .shadow({ radius: 10, color: Theme.SHADOW_CARD, offsetX: 0, offsetY: 4 })
+    .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.WHITE_06 })
+    .shadow({
+      radius: Theme.SHADOW_CARD_RADIUS,
+      color: Theme.SHADOW_CARD,
+      offsetX: 0,
+      offsetY: Theme.SHADOW_OFFSET_Y
+    })
   }
 
   build() {
     Column() {
       SheetHeader({
         title: $r('app.string.music_folders'),
-        bottomGap: SHEET_HEADER_GAP,
+        bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
         showBack: this.showBack,
         showClose: !this.showBack,
         onBack: () => {
@@ -451,7 +458,7 @@ export struct SettingsFolderSheet {
 
       if (this.folderUris().length === 0) {
         Column({ space: SECTION_STACK_GAP }) {
-          Icon({ name: 'folder', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
+          Icon({ name: 'folder', iconSize: 40, color: Theme.TEXT_3, strokeWidth: Theme.ICON_STROKE_THIN })
             .accessibilityLevel('no')
           Text($r('app.string.no_music_folders'))
             .fontSize(Theme.F_LIST_TITLE)
@@ -475,7 +482,7 @@ export struct SettingsFolderSheet {
       }
 
       Row() {
-        Icon({ name: 'plus', iconSize: 20, color: Theme.ACCENT, strokeWidth: 2 })
+        Icon({ name: 'plus', iconSize: Theme.ACTION_ICON, color: Theme.ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
           .margin({ right: 12 })
         Text($r('app.string.add_music_folder'))
           .fontSize(Theme.F_LIST_TITLE)
@@ -487,7 +494,7 @@ export struct SettingsFolderSheet {
       .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
       .borderRadius(Theme.R_THUMB)
       .margin({ top: 8 })
-      .opacity(this.folderActionsEnabled() ? 1 : 0.4)
+      .opacity(this.folderActionsEnabled() ? 1 : DISABLED_ACTION_OPACITY)
       .accessibilityText($r('app.string.add_music_folder'))
       .accessibilityStateDescription(this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'))
       .accessibilityRole(AccessibilityRoleType.BUTTON)
@@ -504,11 +511,16 @@ export struct SettingsFolderSheet {
         Row({ space: 8 }) {
           if (this.vm.folderSyncing) {
             LoadingProgress()
-              .width(18)
-              .height(18)
+              .width(Theme.SPINNER_SIZE_SMALL)
+              .height(Theme.SPINNER_SIZE_SMALL)
               .color(Theme.ON_ACCENT)
           } else {
-            Icon({ name: 'refresh', iconSize: 18, color: Theme.ON_ACCENT, strokeWidth: 2 })
+            Icon({
+              name: 'refresh',
+              iconSize: Theme.ICON_SIZE_SMALL,
+              color: Theme.ON_ACCENT,
+              strokeWidth: Theme.ICON_STROKE_BOLD
+            })
           }
           Text(this.syncAllLabel())
             .fontSize(Theme.F_SECONDARY)
@@ -516,9 +528,9 @@ export struct SettingsFolderSheet {
         }
       }
       .width('100%')
-      .height(40)
+      .height(Theme.HIT_SIZE)
       .backgroundColor(Theme.ACCENT)
-      .opacity(this.folderUris().length > 0 ? 1 : 0.4)
+      .opacity(this.folderUris().length > 0 ? 1 : DISABLED_ACTION_OPACITY)
       .enabled(this.canSyncAll())
       .accessibilityStateDescription(this.canSyncAll() ? '' : I18n.t('disabled_a11y'))
       .accessibilityLevel('yes')
@@ -535,7 +547,7 @@ export struct SettingsFolderSheet {
       left: SHEET_SIDE_PADDING,
       right: SHEET_SIDE_PADDING,
       top: SHEET_TOP_PADDING,
-      bottom: SHEET_BOTTOM_PADDING + this.safeBottom
+      bottom: SETTINGS_SHEET_BOTTOM_PADDING + this.safeBottom
     })
   }
 }

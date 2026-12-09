@@ -1,3 +1,5 @@
+import { Theme } from '../Theme';
+
 /** 迷你播放器整体上移量（vp），与 MiniPlayerBlock 的 translate 保持一致。 */
 export const MINI_PLAYER_LIFT: number = 88;
 /** 宽屏（横屏/平板）下迷你播放器最大宽度（vp），超出后居中显示。 */
@@ -100,7 +102,7 @@ export const ALPHABET_BAR_LEFT: number = 4;
 export const INDEX_SLIDE_MS: number = 250;
 export const INDEX_SLIDE_SETTLE_MS: number = 16;
 export const INDEX_SLIDE_GAP: number = 8;
-export const CHEVRON_ICON_SIZE: number = 18;
+export const CHEVRON_ICON_SIZE: number = Theme.ICON_SIZE_SMALL;
 export const SEARCH_ICON_SIZE: number = 17;
 export const SEARCH_CLEAR_ICON_SIZE: number = 12;
 export const SEARCH_CARET_WIDTH: number = 2;

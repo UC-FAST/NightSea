@@ -29,6 +29,10 @@ export const FOREGROUND_CLOUD_SYNC_MIN_MS: number = 15000;
 export const CLOUD_MEDIA_SETTLE_MS: number = 1500;
 /** 通知栏进度更新的最小间隔。 */
 export const NOTIFICATION_PROGRESS_INTERVAL_MS: number = 200;
+/** 云同步/上传队列的请求合并窗口。 */
+export const CLOUD_SYNC_DEBOUNCE_MS: number = 300;
+/** 恢复播放进度时，距结尾不足该值则从头播放。 */
+export const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 
 /** 顶部分类标签切换/重排相关延迟。 */
 export const TAB_ANIMATION_DURATION_MS: number = 280;

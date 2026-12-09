@@ -1,5 +1,6 @@
 import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
+import { I18n } from '../../../common/I18n';
 import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
 import { SongGroup } from '../../../common/library/LibraryTypes';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
@@ -8,7 +9,7 @@ import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { LibraryViewState } from '../../../viewmodel/LibraryViewState';
 import { ManageBar } from '../../../components/library/ManageBar';
-import { LibraryActionRowView } from './LibraryActionRowView';
+import { PlayAllHeader } from '../../../components/PlayAllHeader';
 import { LibraryRootView, LibraryRootViewHost } from './LibraryRootView';
 import { LibraryFloatingHeaderView, LibraryFloatingHeaderHost } from './LibraryFloatingHeaderView';
 import { CategoryDetailView } from './CategoryDetailView';
@@ -106,9 +107,11 @@ export struct LibraryPageView {
 
   @Builder
   ActionRow() {
-    LibraryActionRowView({
-      playAllText: this.actionRowHost.playAllText(),
+    PlayAllHeader({
+      playAllText: this.actionRowHost.playAllText().length > 0
+        ? this.actionRowHost.playAllText() : I18n.t('play_all_count', 0),
       showSource: this.actionRowHost.showSource(),
+      showSort: true,
       showManage: this.actionRowHost.showManage(),
       sortIconName: this.actionRowHost.sortIconName(),
       sourceFilter: this.actionRowHost.sourceFilter(),

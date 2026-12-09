@@ -1,24 +1,24 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
-import { Icon } from '../../../common/Icons';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { SongActionRow } from '../../../components/SongActionRow';
 import { TapButton } from '../../../components/TapButton';
+import { EmptyStateView } from '../../../components/EmptyStateView';
 import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
 } from '../../../common/LayoutConstants';
 import { SHEET_INITIAL_SCROLL_DELAY_MS } from '../../../common/Timing';
-import { QUEUE_ITEM_GAP } from '../../../common/library/LibraryConstants';
+import { QUEUE_ITEM_GAP, QUEUE_LIST_MIN_HEIGHT } from '../../../common/library/LibraryConstants';
 
 @ComponentV2
 export struct QueueSheet {
   @Require @Param vm: PlayerViewModel;
   @Param currentSongId: string = '';
-  @Param listHeight: number = 200;
+  @Param listHeight: number = QUEUE_LIST_MIN_HEIGHT;
   @Param languageVersion: number = 0;
   @Event onClose: () => void = () => {};
   @Event onClear: () => void = () => {};
@@ -84,7 +84,7 @@ export struct QueueSheet {
       iconName: 'add-songlist',
       hitSize: Theme.HIT_SIZE,
       bg: Theme.WHITE_05,
-      iconSize: 18,
+      iconSize: Theme.ICON_SIZE_SMALL,
       color: Theme.TEXT_2,
       accessibilityLabel: I18n.t('save_to_playlist'),
       onTap: () => {
@@ -120,7 +120,7 @@ export struct QueueSheet {
       iconName: 'trash',
       hitSize: Theme.HIT_SIZE,
       bg: Theme.WHITE_05,
-      iconSize: 18,
+      iconSize: Theme.ICON_SIZE_SMALL,
       color: Theme.TEXT_2,
       accessibilityLabel: I18n.t('clear_queue'),
       onTap: () => {
@@ -154,16 +154,16 @@ export struct QueueSheet {
       })
 
       if (this.queueCount() === 0) {
-        Column({ space: 10 }) {
-          Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: 1.5 })
-            .accessibilityLevel('no')
-          Text($r('app.string.queue_empty'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_2)
+        Column() {
+          EmptyStateView({
+            iconName: 'music',
+            title: I18n.t('queue_empty'),
+            compact: true,
+            fill: true
+          })
         }
         .width('100%')
         .height(this.listHeight)
-        .justifyContent(FlexAlign.Center)
       } else {
         List({ space: QUEUE_ITEM_GAP, scroller: this.listScroller }) {
           LazyForEach(this.source, (song: Song) => {

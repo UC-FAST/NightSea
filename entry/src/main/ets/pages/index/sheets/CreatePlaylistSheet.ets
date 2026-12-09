@@ -35,7 +35,7 @@ export struct CreatePlaylistSheet {
         .placeholderColor(Theme.TEXT_3)
         .backgroundColor(Theme.WHITE_06)
         .borderRadius(Theme.R_FULL)
-        .border({ width: 1, color: Theme.STROKE })
+        .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
         .caretColor(Theme.ACCENT)
         .id('createPlaylistInput')
         .defaultFocus(true)

@@ -114,7 +114,6 @@ export class IndexDataSourceSync {
     this.playlistCoverRefreshTimer = setTimeout(() => {
       this.playlistCoverRefreshTimer = -1;
       if (this.host.getState().viewMode === LibraryView.PLAYLISTS && !this.host.isPlaylistDetail()) {
-        this.host.getState().bumpPlaylistCover();
         this.host.getPlaylistsSource().notifyRange(
           this.host.getRootVisibleFirst(LibraryView.PLAYLISTS),
           this.host.getRootVisibleLast(LibraryView.PLAYLISTS));

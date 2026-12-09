@@ -3,16 +3,17 @@ import { Theme } from '../../common/Theme';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { HeaderActionButton } from '../HeaderActionButton';
 import { TapButton } from '../TapButton';
+import { SearchField } from '../SearchField';
+import { HEADER_ACTION_ICON_SIZE } from '../../common/LayoutConstants';
 import {
   HEADER_CONTROL_SIZE, MANAGE_TITLE_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING,
-  SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
+  SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
 } from '../../common/library/LibraryConstants';
 
 @ComponentV2
 export struct LibraryHeader {
   @Require @Param vm: PlayerViewModel;
   @Param searchText: string = '';
-  @Param languageVersion: number = 0;
   @Param title: string = '';
   /** 外屏/短屏：收紧标题字号与页头占用。 */
   @Param compact: boolean = false;
@@ -46,29 +47,15 @@ export struct LibraryHeader {
       Row({ space: this.compact ? 8 : Theme.HEADER_GAP }) {
         if (this.showSearchBar) {
           Row({ space: SEARCH_ROW_GAP }) {
-            Search({ value: this.searchText, placeholder: $r('app.string.search_placeholder') })
-              .id('headerSearchInput')
-              .layoutWeight(1)
-              .height(HEADER_CONTROL_SIZE)
-              .backgroundColor(Theme.isDark ? Theme.WHITE_06 : Theme.BG_ELEV)
-              .borderRadius(Theme.R_FULL)
-              .border({ width: 1, color: Theme.STROKE })
-              .fontColor(Theme.TEXT_1)
-              .textFont({ size: Theme.F_SECONDARY })
-              .placeholderColor(Theme.TEXT_3)
-              .placeholderFont({ size: Theme.F_SECONDARY })
-              .caretStyle({ width: SEARCH_CARET_WIDTH, color: Theme.ACCENT })
-              .enterKeyType(EnterKeyType.Search)
-              .searchIcon({ size: SEARCH_ICON_SIZE, color: Theme.TEXT_3 })
-              .cancelButton({
-                style: CancelButtonStyle.INPUT,
-                icon: { size: SEARCH_CLEAR_ICON_SIZE, color: Theme.TEXT_2 }
-              })
-              .accessibilityText(I18n.t('search_a11y'))
-              .accessibilityLevel('yes')
-              .onChange((value: string) => {
+            SearchField({
+              value: this.searchText,
+              inputId: 'headerSearchInput',
+              surfaceColor: Theme.isDark ? Theme.WHITE_06 : Theme.BG_ELEV,
+              onValueChange: (value: string) => {
                 this.onSearchChange(value);
-              })
+              }
+            })
+              .layoutWeight(1)
 
             Text($r('app.string.cancel'))
               .fontSize(Theme.F_SECONDARY)
@@ -89,6 +76,7 @@ export struct LibraryHeader {
           }
           .layoutWeight(1)
           .height(HEADER_CONTROL_SIZE)
+          .alignItems(VerticalAlign.Center)
           .transition(TransitionEffect.OPACITY
             .combine(TransitionEffect.translate({ y: -SEARCH_TRANSLATE_OFFSET }))
             .animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
@@ -137,7 +125,7 @@ export struct LibraryHeader {
               hitSize: Theme.HIT_SIZE,
               visualSize: Theme.CONTROL_VISUAL_SIZE,
               bg: Theme.WHITE_08,
-              iconSize: 22,
+              iconSize: HEADER_ACTION_ICON_SIZE,
               color: this.allSelected ? Theme.ACCENT : Theme.TEXT_2,
               accessibilityLabel: this.allSelected ? I18n.t('deselect_all') : I18n.t('select_all'),
               onTap: () => {

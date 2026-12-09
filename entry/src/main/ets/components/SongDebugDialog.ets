@@ -98,6 +98,6 @@ export struct SongDebugDialog {
     .padding(DIALOG_PADDING)
     .backgroundColor(Theme.BG_ELEV)
     .borderRadius(Theme.R_CARD)
-    .border({ width: 1, color: Theme.STROKE })
+    .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
   }
 }

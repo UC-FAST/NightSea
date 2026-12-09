@@ -64,7 +64,6 @@ export struct SettingsPage {
   @Local private syncFailed: boolean = false;
   private syncFailedAt: number = 0;
   @Local private syncToggleBusy: boolean = false;
-  private toggleTouchedAt: number = 0;
   private cloudController: SettingsCloudController = new SettingsCloudController();
   /** 当前实际显示的二级页面；关闭时延迟清空，保证退出动画完整。 */
   @Local private panelLayer: SettingsPanel = SettingsPanel.NONE;

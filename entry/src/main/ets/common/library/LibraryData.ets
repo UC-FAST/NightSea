@@ -33,6 +33,27 @@ export function filterSongs(songs: Song[], searchText: string, blockedIds: strin
   return result;
 }
 
+export function hasCloudOnlySongs(songs: Song[]): boolean {
+  for (let i = 0; i < songs.length; i++) {
+    if (songs[i].cloudOnly) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** 云同步关闭且无查询时，列表为空是否只是因为 cloudOnly 歌曲被隐藏。 */
+export function isCloudOnlyHiddenEmpty(songs: Song[], searchText: string, cloudHidden: boolean): boolean {
+  return searchText.trim().length === 0 && cloudHidden && hasCloudOnlySongs(songs);
+}
+
+export function filterPickerSongs(
+  songs: Song[], searchText: string, blockedIds: string[], cloudHidden: boolean
+): Song[] {
+  const filtered: Song[] = filterSongs(songs, searchText, blockedIds);
+  return cloudHidden ? filtered.filter((song: Song): boolean => !song.cloudOnly) : filtered;
+}
+
 /** 歌曲视图：按歌名排序时按拼音首字母分组。 */
 function songSectionField(mode: number, sortMode: SongSortMode): string {
   if (mode !== LibraryView.SONGS) {

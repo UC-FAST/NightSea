@@ -6,7 +6,7 @@ import {
   SONG_ROW_INDEX_GAP
 } from '../../common/library/LibraryConstants';
 
-export interface GridMetricsHost {
+interface GridMetricsHost {
   contentWidthVp: () => number;
   isWide: () => boolean;
   manageMode: () => boolean;

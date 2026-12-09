@@ -4,12 +4,12 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { noteFailure } from '../../common/SafeTask';
+import { CLOUD_SYNC_DEBOUNCE_MS } from '../../common/Timing';
 import {
   TABLE_PLAYLIST_MEMBERS, TABLE_SONG_COVERS, TABLE_SONG_META
 } from './CloudTableDefinitions';
 
 const SONG_META_DEBOUNCE_MS: number = 5000;
-const SYNC_DEBOUNCE_MS: number = 300;
 
 interface CloudUploadQueueDeps {
   setContext: (context: common.UIAbilityContext) => void;
@@ -124,7 +124,7 @@ export class CloudUploadQueue {
       }).catch((err: BusinessError) => {
         noteFailure('CloudUploadQueue', 'applyPlaylistMembers', err);
       });
-    }, SYNC_DEBOUNCE_MS);
+    }, CLOUD_SYNC_DEBOUNCE_MS);
   }
 
   dispose(): void {

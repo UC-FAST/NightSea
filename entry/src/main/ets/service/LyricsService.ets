@@ -5,7 +5,7 @@ import { delay } from '../common/Delay';
 import { NETWORK_RETRY_DELAY_MS } from '../common/Timing';
 import { buildLyricUrl, buildSearchUrl, isApiRejected, LyricsApi, parseLyricText, parseSongId } from '../common/LyricsApi';
 import { buildLrclibSearchUrl, LrclibApi, parseLrclibLyrics } from '../common/LrclibApi';
-import { buildQqLyricUrl, buildQqSearchUrl, parseQqLyricText, parseQqSongMid, QqLyricsApi } from '../common/QqLyricsApi';
+import { buildQqLyricUrl, buildQqSearchUrl, parseQqLyricText, parseQqSongMid, QQ_JSON_HEADERS } from '../common/QqLyricsApi';
 import { artistVariants, titleVariants } from '../common/LyricsQuery';
 import { hasTimedLyrics, isInstrumentalLyrics } from '../model/Lyrics';
 import { MS_PER_SECOND } from '../common/Constants';
@@ -70,12 +70,6 @@ const NET_EASE_HEADERS: Record<string, string> = {
 
 const LRCLIB_HEADERS: Record<string, string> = {
   'User-Agent': LrclibApi.USER_AGENT,
-  'Accept': 'application/json'
-};
-
-const QQ_HEADERS: Record<string, string> = {
-  'User-Agent': QqLyricsApi.USER_AGENT,
-  'Referer': QqLyricsApi.REFERER,
   'Accept': 'application/json'
 };
 
@@ -398,7 +392,7 @@ export class LyricsService {
         continue;
       }
       lastUrl = searchUrl;
-      const search: FetchResult = await this.get(searchUrl, generation, searchTimeout, 0, QQ_HEADERS, false);
+      const search: FetchResult = await this.get(searchUrl, generation, searchTimeout, 0, QQ_JSON_HEADERS, false);
       if (generation !== this.generation) {
         return new SourceResult('', false, false);
       }
@@ -420,7 +414,7 @@ export class LyricsService {
         failed = true;
         continue;
       }
-      const lyric: FetchResult = await this.get(buildQqLyricUrl(songMid), generation, lyricTimeout, 0, QQ_HEADERS, false);
+      const lyric: FetchResult = await this.get(buildQqLyricUrl(songMid), generation, lyricTimeout, 0, QQ_JSON_HEADERS, false);
       if (generation !== this.generation) {
         return new SourceResult('', false, false);
       }

@@ -14,7 +14,7 @@ import {
   cloudAudioUploadResultKey
 } from '../../model/CloudAudioActionResult';
 
-export interface SongActionHost {
+interface SongActionHost {
   getSong: () => Song | undefined;
   setSong: (song: Song) => void;
   requestSheetAction: (action: () => void) => void;

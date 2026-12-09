@@ -323,7 +323,7 @@ export struct CoverArt {
           .width('100%')
           .height('100%')
           .borderRadius(this.radius)
-          .border({ width: 1, color: Theme.STROKE })
+          .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
           .hitTestBehavior(HitTestMode.None)
       }
     }

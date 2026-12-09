@@ -8,6 +8,7 @@ import { CoverArt } from '../CoverArt';
 import { MiniProgressRing } from './MiniProgressRing';
 import { PlayCircle } from '../PlayCircle';
 import { TapButton } from '../TapButton';
+import { HEADER_ACTION_ICON_SIZE } from '../../common/LayoutConstants';
 import {
   MINI_PLAYER_HORIZONTAL_GAP, MINI_PLAYER_LIFT, MINI_PLAYER_TRAILING_GAP, MINI_PLAYER_VERTICAL_PADDING,
   PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
@@ -18,6 +19,10 @@ const SWIPE_COMMIT_RATIO: number = 0.39;
 const SWIPE_MIN_THRESHOLD: number = 24;
 const SWIPE_ANIM_MS: number = 180;
 const SWIPE_SETTLE_MS: number = 160;
+const TEXT_LINE_GAP: number = 3;
+const NEXT_OPTICAL_GAP: number = 1;
+const MARQUEE_EPSILON: number = 0.5;
+const SWIPE_EPSILON: number = 0.01;
 
 @ComponentV2
 export struct MiniPlayer {
@@ -177,7 +182,7 @@ export struct MiniPlayer {
 
   @Builder
   SongInfo(title: string, artist: string, current: boolean) {
-    Column({ space: 3 }) {
+    Column({ space: TEXT_LINE_GAP }) {
       if (current) {
         Text(title)
           .width('100%')
@@ -187,7 +192,7 @@ export struct MiniPlayer {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.MARQUEE })
           .marqueeOptions({
-            start: !this.swipeAnimating && Math.abs(this.swipeOffsetX) < 0.5,
+            start: !this.swipeAnimating && Math.abs(this.swipeOffsetX) < MARQUEE_EPSILON,
             fadeout: true
           })
         Text(artist)
@@ -237,8 +242,8 @@ export struct MiniPlayer {
         }
         .width(Theme.MINI_COVER)
         .height(Theme.MINI_COVER)
-        // 保持封面与文本原有 12vp 间距。
-        .margin({ right: 12 })
+        // 保持封面与文本原有间距。
+        .margin({ right: MINI_PLAYER_HORIZONTAL_GAP })
         .opacity(this.miniCoverHidden ? 0 : 1)
         .accessibilityLevel('no')
         .onAreaChange((oldValue: Area, newValue: Area) => {
@@ -253,7 +258,7 @@ export struct MiniPlayer {
         })
 
         Stack({ alignContent: Alignment.TopStart }) {
-          if (this.hasTextWidth() && Math.abs(this.swipeOffsetX) > 0.01) {
+          if (this.hasTextWidth() && Math.abs(this.swipeOffsetX) > SWIPE_EPSILON) {
             Column() {
               this.SongInfo(this.previousTitle(), this.previousArtist(), false)
             }
@@ -267,7 +272,7 @@ export struct MiniPlayer {
             .translate({ x: this.textWidth + this.swipeOffsetX })
           }
 
-          Column({ space: 3 }) {
+          Column({ space: TEXT_LINE_GAP }) {
             Text(this.currentTitleForUi())
               .width('100%')
               .fontSize(Theme.F_LIST_TITLE)
@@ -276,7 +281,7 @@ export struct MiniPlayer {
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.MARQUEE })
               .marqueeOptions({
-                start: !this.swipeAnimating && Math.abs(this.swipeOffsetX) < 0.5,
+                start: !this.swipeAnimating && Math.abs(this.swipeOffsetX) < MARQUEE_EPSILON,
                 fadeout: true
               })
             Text(this.currentArtistForUi())
@@ -315,13 +320,13 @@ export struct MiniPlayer {
           }
         })
           // 36vp 圆圈外有 2vp 热区余量，视觉上仍保持文本到圆圈的 14vp 间距。
-          .margin({ left: 12 })
+          .margin({ left: MINI_PLAYER_HORIZONTAL_GAP })
 
         TapButton({
           iconName: 'next',
           hitSize: Theme.HIT_SIZE,
           bg: Theme.TRANSPARENT,
-          iconSize: 24,
+          iconSize: Theme.ICON_SIZE_DEFAULT,
           color: Theme.TEXT_1,
           accessibilityLabel: I18n.t('next_track'),
           onTap: () => {
@@ -329,13 +334,13 @@ export struct MiniPlayer {
           }
         })
           // 圆圈右余量 2 + 图标左余量 8 + 8 = 18vp 视觉净距。
-          .margin({ left: 8 })
+          .margin({ left: MINI_PLAYER_TRAILING_GAP })
 
         TapButton({
           iconName: 'play-queue',
           hitSize: Theme.HIT_SIZE,
           bg: Theme.TRANSPARENT,
-          iconSize: 22,
+          iconSize: HEADER_ACTION_ICON_SIZE,
           color: Theme.TEXT_1,
           accessibilityLabel: I18n.t('play_queue_title'),
           onTap: () => {
@@ -343,7 +348,7 @@ export struct MiniPlayer {
           }
         })
           // 下一首图标右余量 8 + 队列图标左余量 9 + 1 = 18vp 视觉净距。
-          .margin({ left: 1 })
+          .margin({ left: NEXT_OPTICAL_GAP })
       }
       .width('100%')
       .padding({
@@ -365,14 +370,19 @@ export struct MiniPlayer {
     })
     .borderRadius(Theme.MINI_PLAYER_RADIUS)
     .border({
-      width: Theme.isDark ? 0 : 1,
+      width: Theme.isDark ? 0 : Theme.HAIRLINE_WIDTH,
       color: Theme.CONTROL_BORDER,
       radius: Theme.MINI_PLAYER_RADIUS
     })
     .clip(true)
     .shadow(Theme.isDark
       ? { radius: 0, color: Color.Transparent, offsetX: 0, offsetY: 0 }
-      : { radius: 12, color: Theme.SHADOW_CARD, offsetX: 0, offsetY: 4 })
+      : {
+        radius: Theme.SHADOW_MINI_RADIUS,
+        color: Theme.SHADOW_CARD,
+        offsetX: 0,
+        offsetY: Theme.SHADOW_OFFSET_Y
+      })
     .gesture(
       GestureGroup(GestureMode.Exclusive,
         PanGesture({ fingers: 1, direction: PanDirection.Left, distance: 24 })

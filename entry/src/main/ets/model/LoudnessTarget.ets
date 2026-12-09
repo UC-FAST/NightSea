@@ -1,8 +1,8 @@
 /** 响度归一化目标档位（LUFS）。 */
-export const LOUDNESS_TARGET_WEAK: number = -19;
+const LOUDNESS_TARGET_WEAK: number = -19;
 export const LOUDNESS_TARGET_STANDARD: number = -14;
-export const LOUDNESS_TARGET_STRONG: number = -11;
-export const LOUDNESS_TARGETS: number[] = [
+const LOUDNESS_TARGET_STRONG: number = -11;
+const LOUDNESS_TARGETS: number[] = [
   LOUDNESS_TARGET_WEAK,
   LOUDNESS_TARGET_STANDARD,
   LOUDNESS_TARGET_STRONG

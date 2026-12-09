@@ -167,7 +167,7 @@ export struct SongActionSheet {
             name: iconName,
             iconSize: SHEET_ACTION_TILE_ICON,
             color: Theme.TEXT_1,
-            strokeWidth: 1.5
+            strokeWidth: Theme.ICON_STROKE_THIN
           })
         }
         .width(SHEET_ACTION_TILE_SIZE)
@@ -235,14 +235,14 @@ export struct SongActionSheet {
         name: iconName,
         iconSize: Theme.ACTION_ICON,
         color: danger ? Theme.DANGER : Theme.TEXT_2,
-        strokeWidth: 1.5
+        strokeWidth: Theme.ICON_STROKE_THIN
       })
       Text(label)
         .fontSize(Theme.F_LIST_TITLE)
         .fontColor(danger ? Theme.DANGER : Theme.TEXT_1)
       Blank()
       if (chevron) {
-        Icon({ name: 'chevron-right', iconSize: 16, color: Theme.TEXT_3, strokeWidth: 1.8 })
+        Icon({ name: 'chevron-right', iconSize: 16, color: Theme.TEXT_3,         strokeWidth: Theme.ICON_STROKE_DEFAULT })
       }
     }
     .width('100%')
@@ -255,36 +255,13 @@ export struct SongActionSheet {
   }
 
   @Builder
-  CloudUploadRow() {
-    Row({ space: 12 }) {
-      Icon({
-        name: 'cloud-arrow-up',
-        iconSize: Theme.ACTION_ICON,
-        color: Theme.TEXT_2,
-        strokeWidth: 1.5
-      })
-      Text($r('app.string.cloud_audio_upload_song'))
-        .fontSize(Theme.F_LIST_TITLE)
-        .fontColor(Theme.TEXT_1)
-      Blank()
-    }
-    .width('100%')
-    .height(Theme.ACTION_ROW)
-    .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
-    .borderRadius(Theme.R_THUMB)
-    .onClick(() => {
-      this.onUploadCloud();
-    })
-  }
-
-  @Builder
   LyricsSourceItem(iconName: string, label: ResourceStr, source: string, danger: boolean) {
     Row({ space: 12 }) {
       Icon({
         name: iconName,
         iconSize: Theme.ACTION_ICON,
         color: danger ? Theme.DANGER : Theme.TEXT_2,
-        strokeWidth: 1.5
+        strokeWidth: Theme.ICON_STROKE_THIN
       })
       Text(label)
         .fontSize(Theme.F_LIST_TITLE)
@@ -292,11 +269,11 @@ export struct SongActionSheet {
       Blank()
       if (!danger && source.length > 0 && this.lyricsSourceLoading === source) {
         LoadingProgress()
-          .width(18)
-          .height(18)
+          .width(Theme.SPINNER_SIZE_SMALL)
+          .height(Theme.SPINNER_SIZE_SMALL)
           .color(Theme.ACCENT)
       } else if (!danger && source.length > 0 && this.isSourceActive(source)) {
-        Icon({ name: 'check', iconSize: 18, color: Theme.ACCENT, strokeWidth: 2 })
+        Icon({ name: 'check', iconSize: Theme.ICON_SIZE_SMALL, color: Theme.ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
       }
     }
     .width('100%')
@@ -322,7 +299,7 @@ export struct SongActionSheet {
   @Builder
   OffsetStepButton(iconName: string, label: string, deltaMs: number) {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
-      Icon({ name: iconName, iconSize: 20, color: Theme.TEXT_1, strokeWidth: 1.8 })
+      Icon({ name: iconName, iconSize: 20, color: Theme.TEXT_1,         strokeWidth: Theme.ICON_STROKE_DEFAULT })
     }
     .width(Theme.HIT_SIZE_LARGE)
     .height(Theme.HIT_SIZE_LARGE)
@@ -452,7 +429,7 @@ export struct SongActionSheet {
                 name: 'lyrics',
                 iconSize: Theme.ACTION_ICON,
                 color: Theme.TEXT_2,
-                strokeWidth: 1.5
+                strokeWidth: Theme.ICON_STROKE_THIN
               })
               Text($r('app.string.desktop_lyrics'))
                 .fontSize(Theme.F_LIST_TITLE)
@@ -499,7 +476,9 @@ export struct SongActionSheet {
           })
         }
         if (this.cloudUploadAvailable && this.cloudUploadLocalOnly) {
-          this.CloudUploadRow()
+          this.ActionRow('cloud-arrow-up', $r('app.string.cloud_audio_upload_song'), false, false, () => {
+            this.onUploadCloud();
+          })
         }
         this.ActionRow('info', $r('app.string.song_info'), false, true, () => {
           this.onOpenInfo();

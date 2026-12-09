@@ -15,9 +15,9 @@ export struct SortDirectionToggle {
     Button({ type: ButtonType.Circle, stateEffect: true }) {
       Icon({
         name: this.ascending ? 'sort-direction-asc' : 'sort-direction-desc',
-        iconSize: 18,
+        iconSize: Theme.ICON_SIZE_SMALL,
         color: Theme.ON_ACCENT,
-        strokeWidth: 2
+        strokeWidth: Theme.ICON_STROKE_BOLD
       })
     }
     .width(CHIP_HEIGHT)
@@ -51,7 +51,7 @@ export struct SortOptionRow {
         .fontColor(this.selected ? Theme.ACCENT : Theme.TEXT_2)
       Blank()
       if (this.selected) {
-        Icon({ name: 'check', iconSize: 18, color: Theme.ACCENT, strokeWidth: 2 })
+        Icon({ name: 'check', iconSize: Theme.ICON_SIZE_SMALL, color: Theme.ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
       }
     }
     .width('100%')

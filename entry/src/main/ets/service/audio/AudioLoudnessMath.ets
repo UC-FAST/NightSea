@@ -4,33 +4,33 @@ import { LOUDNESS_TARGET_STANDARD } from '../../model/LoudnessTarget';
 /** 规范目标：已测量增益统一存储为相对该目标的增益，播放时再按用户档位换算。 */
 export const LOUDNESS_CANONICAL_TARGET_LUFS: number = LOUDNESS_TARGET_STANDARD;
 /** ReplayGain 2.0 参考响度。 */
-export const LOUDNESS_TAG_REPLAYGAIN_REFERENCE_LUFS: number = -18;
+const LOUDNESS_TAG_REPLAYGAIN_REFERENCE_LUFS: number = -18;
 /** EBU R128 参考响度。 */
-export const LOUDNESS_TAG_R128_REFERENCE_LUFS: number = -23;
+const LOUDNESS_TAG_R128_REFERENCE_LUFS: number = -23;
 /** 采样峰值上限；留约 0.5dB 给 true peak/重采样余量。 */
-export const LOUDNESS_PEAK_CEILING_DB: number = -1.5;
+const LOUDNESS_PEAK_CEILING_DB: number = -1.5;
 /** 峰值未知时允许的最大正增益，避免无依据 Boost 削波。 */
-export const LOUDNESS_UNKNOWN_PEAK_MAX_GAIN_DB: number = 3;
-export const LOUDNESS_GAIN_MIN_DB: number = -24;
-export const LOUDNESS_GAIN_MAX_DB: number = 12;
+const LOUDNESS_UNKNOWN_PEAK_MAX_GAIN_DB: number = 3;
+const LOUDNESS_GAIN_MIN_DB: number = -24;
+const LOUDNESS_GAIN_MAX_DB: number = 12;
 export const LOUDNESS_MIN_SAMPLES: number = 8;
 export const LOUDNESS_MIN_PLAY_MS: number = 6000;
 export const LOUDNESS_MAX_WAIT_MS: number = 45000;
 export const LOUDNESS_SILENCE_DB: number = -50;
 export const LOUDNESS_SAMPLE_LIMIT: number = 300;
-export const LOUDNESS_RAMP_MAX_STEPS: number = 10;
-export const LOUDNESS_RAMP_MIN_STEPS: number = 3;
-export const LOUDNESS_RAMP_DB_PER_STEP: number = 0.5;
-export const LOUDNESS_RAMP_DB_PER_SECOND: number = 6;
-export const LOUDNESS_RAMP_MIN_MS: number = 240;
-export const LOUDNESS_RAMP_MIN_STEP_MS: number = 80;
-export const LOUDNESS_RAMP_MAX_STEP_MS: number = 200;
+const LOUDNESS_RAMP_MAX_STEPS: number = 10;
+const LOUDNESS_RAMP_MIN_STEPS: number = 3;
+const LOUDNESS_RAMP_DB_PER_STEP: number = 0.5;
+const LOUDNESS_RAMP_DB_PER_SECOND: number = 6;
+const LOUDNESS_RAMP_MIN_MS: number = 240;
+const LOUDNESS_RAMP_MIN_STEP_MS: number = 80;
+const LOUDNESS_RAMP_MAX_STEP_MS: number = 200;
 /** 峰值与短时响度之间的经验波峰因数；没有 PCM 时只能用固定值近似。 */
-export const LOUDNESS_CREST_FACTOR_DB: number = 9.5;
+const LOUDNESS_CREST_FACTOR_DB: number = 9.5;
 /** BS.1770 绝对门限的近似：低于 -70 LUFS 的短时样本丢弃。 */
-export const LOUDNESS_ABSOLUTE_GATE_LUFS: number = -70;
+const LOUDNESS_ABSOLUTE_GATE_LUFS: number = -70;
 /** BS.1770 相对门限：低于未门限响度 10LU 的样本丢弃。 */
-export const LOUDNESS_RELATIVE_GATE_LU: number = 10;
+const LOUDNESS_RELATIVE_GATE_LU: number = 10;
 
 export enum LoudnessSourceKind {
   NONE = 0,
@@ -65,7 +65,7 @@ export function loudnessSourceKind(source: string): LoudnessSourceKind {
   return LoudnessSourceKind.NONE;
 }
 
-export function isTagSource(source: string): boolean {
+function isTagSource(source: string): boolean {
   const kind: LoudnessSourceKind = loudnessSourceKind(source);
   return kind === LoudnessSourceKind.REPLAYGAIN_TRACK ||
     kind === LoudnessSourceKind.REPLAYGAIN_ALBUM ||
@@ -77,7 +77,7 @@ export function isCalibratedSource(source: string): boolean {
   return isTagSource(source) || loudnessSourceKind(source) === LoudnessSourceKind.MEASURED_V2;
 }
 
-export function tagReferenceLufs(source: string): number {
+function tagReferenceLufs(source: string): number {
   const kind: LoudnessSourceKind = loudnessSourceKind(source);
   if (kind === LoudnessSourceKind.R128_TRACK || kind === LoudnessSourceKind.R128_ALBUM) {
     return LOUDNESS_TAG_R128_REFERENCE_LUFS;
@@ -91,11 +91,11 @@ export function tagGainForTarget(rawGainDb: number, source: string, targetLufs: 
 }
 
 /** 已测增益存的是相对规范目标的增益，按用户目标平移。 */
-export function measuredGainForTarget(canonicalGainDb: number, targetLufs: number): number {
+function measuredGainForTarget(canonicalGainDb: number, targetLufs: number): number {
   return canonicalGainDb + (targetLufs - LOUDNESS_CANONICAL_TARGET_LUFS);
 }
 
-export function clampLoudnessGain(gainDb: number): number {
+function clampLoudnessGain(gainDb: number): number {
   if (!Number.isFinite(gainDb)) {
     return 0;
   }

@@ -23,15 +23,12 @@ const COMPACT_COVER_MAX: number = 130;
 const COMPACT_INFO_MARGIN_TOP: number = 4;
 const COMPACT_TITLE_SIZE: number = 18;
 const COMPACT_ARTIST_SIZE: number = 13;
-const COMPACT_FAVORITE_BUTTON: number = 40;
-const COMPACT_FAVORITE_ICON: number = 20;
 /** 横屏单页分栏时，标题/歌手/间距占用的高度估算。 */
 const EMBEDDED_INFO_BLOCK: number = 84;
 const MIN_EMBEDDED_COVER: number = 120;
 /** 横屏单页分栏时封面的缩小系数。 */
 const EMBEDDED_COVER_SCALE: number = 0.85;
 const FAVORITE_BUTTON_SIZE: number = 48;
-const FAVORITE_ICON_SIZE: number = 24;
 const FAVORITE_BUTTON_GAP: number = 16;
 const INFO_MARGIN_TOP_COMPACT: number = 8;
 const INFO_MARGIN_TOP_WIDE: number = 16;
@@ -350,20 +347,20 @@ struct PlayerView {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Icon({
             name: this.isFavorite() ? 'heart-fill' : 'heart',
-            iconSize: this.compactOuter() ? COMPACT_FAVORITE_ICON : FAVORITE_ICON_SIZE,
+            iconSize: this.compactOuter() ? Theme.ACTION_ICON : Theme.ICON_SIZE_DEFAULT,
             color: this.isFavorite() ? Theme.ACCENT : Theme.TEXT_2,
             strokeWidth: 1.8
           })
         }
-        .width(this.compactOuter() ? COMPACT_FAVORITE_BUTTON : FAVORITE_BUTTON_SIZE)
-        .height(this.compactOuter() ? COMPACT_FAVORITE_BUTTON : FAVORITE_BUTTON_SIZE)
+        .width(this.compactOuter() ? Theme.HIT_SIZE : FAVORITE_BUTTON_SIZE)
+        .height(this.compactOuter() ? Theme.HIT_SIZE : FAVORITE_BUTTON_SIZE)
         .borderRadius(Theme.R_FULL)
         .systemMaterial(Immersive.control())
         .backgroundColor(Immersive.isAvailable()
           ? Color.Transparent
           : (this.isFavorite() ? Theme.ACCENT_LT_GLOW : Theme.WHITE_05))
         .border({
-          width: Immersive.isAvailable() ? 0 : (this.isFavorite() ? 1 : 0),
+          width: Immersive.isAvailable() ? 0 : (this.isFavorite() ? Theme.HAIRLINE_WIDTH : 0),
           color: Theme.STROKE_ACCENT
         })
         .margin({ left: FAVORITE_BUTTON_GAP })

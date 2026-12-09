@@ -11,7 +11,7 @@ export function isAsciiDigit(value: number): boolean {
   return value >= 0x30 && value <= 0x39;
 }
 
-export function isAsciiLetter(value: number): boolean {
+function isAsciiLetter(value: number): boolean {
   return (value >= 0x41 && value <= 0x5A) || (value >= 0x61 && value <= 0x7A);
 }
 

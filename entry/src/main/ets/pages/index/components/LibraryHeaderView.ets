@@ -51,7 +51,6 @@ export struct LibraryHeaderView {
       LibraryHeader({
         vm: this.vm,
         searchText: this.searchText,
-        languageVersion: this.languageVersion,
         title: this.title,
         compact: this.compact,
         showSearchBar: this.showSearchBar,

@@ -1,19 +1,16 @@
-import { I18n } from '../../../common/I18n';
 import { SEARCH_DEBOUNCE_MS } from '../../../common/Timing';
-import { Theme } from '../../../common/Theme';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
+import { Debouncer } from '../../../common/Debouncer';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
-import { filterSongs } from '../../../common/library/LibraryData';
+import { filterPickerSongs, isCloudOnlyHiddenEmpty } from '../../../common/library/LibraryData';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { SongRow } from '../../../components/SongRow';
-import { EmptyStateView } from '../../../components/EmptyStateView';
+import { SearchField } from '../../../components/SearchField';
+import { SongPickerEmptyState } from '../../../components/library/SongPickerEmptyState';
 import {
-  EMPTY_STATE_TOP_PADDING, SHEET_BOTTOM_PADDING, SHEET_SECTION_GAP, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
+  SHEET_BOTTOM_PADDING, SHEET_SECTION_GAP, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
 } from '../../../common/LayoutConstants';
-import {
-  HEADER_CONTROL_SIZE, SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE
-} from '../../../common/library/LibraryConstants';
 
 /** 外部打开 .lrc 后：搜索并选择要应用该歌词的目标歌曲。 */
 @ComponentV2
@@ -32,17 +29,14 @@ export struct LyricsApplySheet {
   @Local private appliedQuery: string = '';
   @Local private resultCount: number = 0;
   private source: ArrayDataSource<Song> = new ArrayDataSource<Song>();
-  private searchTimer: number = -1;
+  private searchDebouncer: Debouncer = new Debouncer(SEARCH_DEBOUNCE_MS);
 
   aboutToAppear(): void {
     this.rebuildSongs();
   }
 
   aboutToDisappear(): void {
-    if (this.searchTimer >= 0) {
-      clearTimeout(this.searchTimer);
-      this.searchTimer = -1;
-    }
+    this.searchDebouncer.cancel();
   }
 
   @Monitor('vm.libraryVersion', 'vm.blockedIds', 'languageVersion')
@@ -56,51 +50,28 @@ export struct LyricsApplySheet {
   }
 
   private rebuildSongs(): void {
-    let songs: Song[] = filterSongs(this.vm.songs, this.appliedQuery, this.vm.blockedIds);
-    if (this.vm.isCloudSongsHidden()) {
-      songs = songs.filter((song: Song): boolean => !song.cloudOnly);
-    }
+    const songs: Song[] = filterPickerSongs(
+      this.vm.songs, this.appliedQuery, this.vm.blockedIds, this.vm.isCloudSongsHidden());
     this.resultCount = songs.length;
     this.source.setItemsIfChanged(songs);
   }
 
   private onSearchChanged(): void {
-    if (this.searchTimer >= 0) {
-      clearTimeout(this.searchTimer);
-    }
-    this.searchTimer = setTimeout(() => {
-      this.searchTimer = -1;
+    this.searchDebouncer.schedule(() => {
       const next: string = this.searchText.trim();
       if (next === this.appliedQuery) {
         return;
       }
       this.appliedQuery = next;
       this.rebuildSongs();
-    }, SEARCH_DEBOUNCE_MS);
+    });
   }
 
   private clearSearch(): void {
-    if (this.searchTimer >= 0) {
-      clearTimeout(this.searchTimer);
-      this.searchTimer = -1;
-    }
+    this.searchDebouncer.cancel();
     this.searchText = '';
     this.appliedQuery = '';
     this.rebuildSongs();
-  }
-
-  /** 云同步关闭时，可选列表可能只剩被隐藏的 cloudOnly 歌曲。 */
-  private cloudOnlyHiddenEmpty(): boolean {
-    if (this.appliedQuery.trim().length > 0 || !this.vm.isCloudSongsHidden()) {
-      return false;
-    }
-    const songs: Song[] = this.vm.songs;
-    for (let i = 0; i < songs.length; i++) {
-      if (songs[i].cloudOnly) {
-        return true;
-      }
-    }
-    return false;
   }
 
   private applyToSong(song: Song): void {
@@ -120,66 +91,29 @@ export struct LyricsApplySheet {
       })
 
       Row() {
-        Search({ value: this.searchText, placeholder: $r('app.string.search_placeholder') })
-          .layoutWeight(1)
-          .height(HEADER_CONTROL_SIZE)
-          .backgroundColor(Theme.WHITE_06)
-          .borderRadius(Theme.R_FULL)
-          .border({ width: 1, color: Theme.STROKE })
-          .fontColor(Theme.TEXT_1)
-          .textFont({ size: Theme.F_SECONDARY })
-          .placeholderColor(Theme.TEXT_3)
-          .placeholderFont({ size: Theme.F_SECONDARY })
-          .caretStyle({ width: SEARCH_CARET_WIDTH, color: Theme.ACCENT })
-          .enterKeyType(EnterKeyType.Search)
-          .searchIcon({ size: SEARCH_ICON_SIZE, color: Theme.TEXT_3 })
-          .cancelButton({
-            style: CancelButtonStyle.INPUT,
-            icon: { size: SEARCH_CLEAR_ICON_SIZE, color: Theme.TEXT_2 }
-          })
-          .accessibilityText(I18n.t('search_a11y'))
-          .accessibilityLevel('yes')
-          .onChange((value: string) => {
+        SearchField({
+          value: this.searchText,
+          onValueChange: (value: string) => {
             this.searchText = value;
             this.onSearchChanged();
-          })
+          }
+        })
+          .layoutWeight(1)
       }
       .width('100%')
       .margin({ top: SHEET_SECTION_GAP })
 
       if (this.resultCount === 0) {
-        if (this.appliedQuery.trim().length > 0) {
-          EmptyStateView({
-            iconName: 'search',
-            title: I18n.t('no_matching_songs'),
-            actionLabel: I18n.t('clear_search'),
-            compact: true,
-            fill: false,
-            topPadding: EMPTY_STATE_TOP_PADDING,
-            onAction: () => {
-              this.clearSearch();
-            }
-          })
-            .layoutWeight(1)
-        } else if (this.cloudOnlyHiddenEmpty()) {
-          EmptyStateView({
-            iconName: 'cloud-off',
-            title: I18n.t('cloud_sync_turned_off'),
-            compact: true,
-            fill: false,
-            topPadding: EMPTY_STATE_TOP_PADDING
-          })
-            .layoutWeight(1)
-        } else {
-          EmptyStateView({
-            iconName: 'music',
-            title: I18n.t('no_songs_title'),
-            compact: true,
-            fill: false,
-            topPadding: EMPTY_STATE_TOP_PADDING
-          })
-            .layoutWeight(1)
-        }
+        SongPickerEmptyState({
+          query: this.appliedQuery,
+          cloudOnlyHidden: isCloudOnlyHiddenEmpty(
+            this.vm.songs, this.appliedQuery, this.vm.isCloudSongsHidden()),
+          showNoSongs: true,
+          onClearSearch: () => {
+            this.clearSearch();
+          }
+        })
+          .layoutWeight(1)
       } else {
         List() {
           LazyForEach(this.source, (song: Song) => {

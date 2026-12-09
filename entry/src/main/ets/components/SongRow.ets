@@ -134,7 +134,7 @@ export struct SongRow {
           name: this.isFavorite ? 'heart-fill' : 'heart',
           iconSize: ACTION_ICON_SIZE,
           color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
-          strokeWidth: 1.5
+          strokeWidth: Theme.ICON_STROKE_THIN
         })
       }
       .width(Theme.HIT_SIZE)

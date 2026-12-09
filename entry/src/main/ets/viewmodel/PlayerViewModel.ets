@@ -8,7 +8,6 @@ import { UIContext } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { noteFailure } from '../common/SafeTask';
-import { withTimeout } from '../common/AsyncTimeout';
 import { showAppToast } from '../common/Toast';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
 import {
@@ -16,7 +15,6 @@ import {
 } from '../model/LoudnessTarget';
 import { ContinuationSnapshot, normalizeContinuationPlaybackSpeed } from '../model/ContinuationSnapshot';
 import { PlayStat } from '../model/PlayStat';
-import { BlockedState } from '../model/BlockedState';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { sortSongsWith } from '../common/SongSorting';
 import { modeFromNumber, nextPlayMode, PlayModeType, playModeKey } from '../model/PlayMode';
@@ -49,7 +47,10 @@ import { SongSaveService, SongSaveStatus } from '../service/SongSaveService';
 import { SongInfoService } from '../service/SongInfoService';
 import { SongSourceService } from '../service/SongSourceService';
 import { MusicFolderService } from '../service/MusicFolderService';
-import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS, AUTO_FOLDER_SYNC_START_DELAY_MS, TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS } from '../common/Timing';
+import {
+  AUTO_FOLDER_SYNC_MIN_INTERVAL_MS, AUTO_FOLDER_SYNC_START_DELAY_MS, PROGRESS_RESTORE_GUARD_MS,
+  TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS
+} from '../common/Timing';
 import { I18n } from '../common/I18n';
 import { AccountService } from '../service/AccountService';
 import { cloudSyncService } from '../service/CloudSyncService';
@@ -82,7 +83,6 @@ const LYRIC_RECENTER_RETRY_DELAY_MS: number = 300;
 const LYRIC_RECENTER_RETRY_LONG_MS: number = 1200;
 const SEEK_IDLE_TIMEOUT_MS: number = 2000;
 const SEEK_RESUME_DEBOUNCE_MS: number = 400;
-const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
 const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
 const PLAY_WITH_OTHER_APPS_KEY: string = 'playWithOtherApps';

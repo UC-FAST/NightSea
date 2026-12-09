@@ -27,7 +27,7 @@ export struct PlaybackSpeedButton {
       bg: Theme.TRANSPARENT,
       iconSize: 24,
       color: Theme.TEXT_1,
-      strokeWidth: 1.5,
+        strokeWidth: Theme.ICON_STROKE_THIN,
       accessibilityLabel: this.accessibilityLabel(),
       onTap: () => {
         this.onTap();

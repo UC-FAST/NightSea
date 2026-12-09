@@ -22,7 +22,7 @@ export struct TapButton {
   @Param edgeColor: string = Theme.TRANSPARENT;
   @Param iconSize: number = 22;
   @Param color: string = Theme.TEXT_1;
-  @Param strokeWidth: number = 1.5;
+  @Param strokeWidth: number = Theme.ICON_STROKE_THIN;
   @Param useMaterial: boolean = true;
   /** 材质生效时仍绘制 bg 底色；用于悬浮在内容之上的按钮。 */
   @Param keepBg: boolean = false;
@@ -68,7 +68,7 @@ export struct TapButton {
       .borderRadius(this.diameter() / 2)
       .backgroundColor(this.useSystemMaterial() && !this.keepBg ? Color.Transparent : this.bg)
       .border({
-        width: this.edgeColor === Theme.TRANSPARENT ? 0 : 1,
+        width: this.edgeColor === Theme.TRANSPARENT ? 0 : Theme.HAIRLINE_WIDTH,
         color: this.edgeColor,
         radius: this.diameter() / 2
       })

@@ -21,7 +21,7 @@ export function localPathOrEmpty(uri: string): string {
 }
 
 /** file:// URI 转本地路径；非 URI 或解析失败时返回原串。 */
-export function localPathOf(uri: string): string {
+function localPathOf(uri: string): string {
   const path: string = localPathOrEmpty(uri);
   return path.length > 0 ? path : uri;
 }

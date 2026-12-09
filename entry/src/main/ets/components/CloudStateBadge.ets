@@ -121,7 +121,7 @@ export struct CloudStateBadge {
         name: cloudSyncBadgeIconName(this.displayState),
         iconSize: this.iconSize,
         color: Theme.ON_ACCENT,
-        strokeWidth: 2
+        strokeWidth: Theme.ICON_STROKE_BOLD
       })
     }
     .width(this.badgeSize)

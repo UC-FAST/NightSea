@@ -7,8 +7,6 @@ import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 
-const OVERLAY_SIZE: number = 27;
-const OVERLAY_ICON_SIZE: number = 15;
 const ACTION_SIZE: number = 28;
 const OVERLAY_MARGIN: number = 8;
 const TITLE_GAP: number = 8;
@@ -65,12 +63,12 @@ export struct SongCard {
   @Builder
   MoreButton() {
     Row() {
-      Icon({ name: 'more-grid', iconSize: OVERLAY_ICON_SIZE, color: Theme.TEXT_1, strokeWidth: 1.5 })
+      Icon({ name: 'more-grid', iconSize: Theme.BADGE_ICON_CARD, color: Theme.TEXT_1, strokeWidth: 1.5 })
     }
-    .width(OVERLAY_SIZE)
-    .height(OVERLAY_SIZE)
+    .width(Theme.BADGE_SIZE_CARD)
+    .height(Theme.BADGE_SIZE_CARD)
     .justifyContent(FlexAlign.Center)
-    .borderRadius(OVERLAY_SIZE / 2)
+    .borderRadius(Theme.BADGE_SIZE_CARD / 2)
     .backgroundColor(Theme.MASK_52)
     .margin(OVERLAY_MARGIN)
     .accessibilityText(I18n.t('more_actions_a11y'))
@@ -87,7 +85,7 @@ export struct SongCard {
         name: this.isFavorite ? 'heart-fill' : 'heart',
         iconSize: Theme.ACTION_ICON,
         color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
-        strokeWidth: 1.5
+          strokeWidth: Theme.ICON_STROKE_THIN
       })
     }
     .width(ACTION_SIZE)
@@ -125,10 +123,10 @@ export struct SongCard {
             .accessibilityLevel('no')
 
           Stack({ alignContent: Alignment.Center }) {
-            LoadingProgress()
-              .width(32)
-              .height(32)
-              .color(Theme.TEXT_1)
+        LoadingProgress()
+          .width(Theme.SPINNER_SIZE_LARGE)
+          .height(Theme.SPINNER_SIZE_LARGE)
+          .color(Theme.TEXT_1)
           }
           .width(this.coverSize)
           .height(this.coverSize)

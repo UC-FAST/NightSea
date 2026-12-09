@@ -6,7 +6,7 @@ const RETURN_HERO_FALLBACK_MS: number = 32;
 /** 先让迷你封面隐藏并渲染一帧，再切换页面。 */
 const OPEN_HERO_HIDE_COVER_MS: number = 32;
 
-export interface PageTransitionHost {
+interface PageTransitionHost {
   getPageIndex: () => number;
   setPageIndex: (value: number) => void;
   setClickMorphTarget: (value: number) => void;

@@ -50,7 +50,7 @@ export struct SettingGlyph {
         .margin({ right: ACTION_GAP })
         .accessibilityLevel('no')
     } else {
-      Icon({ name: this.name, iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
+      Icon({ name: this.name, iconSize: Theme.ICON_SIZE_DEFAULT, color: Theme.TEXT_2, strokeWidth: Theme.ICON_STROKE_THIN })
         .margin({ right: ACTION_GAP })
         .accessibilityLevel('no')
     }
@@ -88,7 +88,7 @@ export struct CloudSyncSection {
         .accessibilityLevel('no')
     } else {
       Stack() {
-        Icon({ name: 'person', iconSize: ACCOUNT_AVATAR_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
+        Icon({ name: 'person', iconSize: ACCOUNT_AVATAR_SIZE, color: Theme.TEXT_2, strokeWidth: Theme.ICON_STROKE_THIN })
       }
       .width(ACCOUNT_AVATAR_SIZE)
       .height(ACCOUNT_AVATAR_SIZE)
@@ -111,8 +111,8 @@ export struct CloudSyncSection {
 
           if (this.accountBusy) {
             LoadingProgress()
-              .width(20)
-              .height(20)
+              .width(Theme.SPINNER_SIZE_MEDIUM)
+              .height(Theme.SPINNER_SIZE_MEDIUM)
               .color(Theme.ACCENT)
           }
         }
@@ -165,8 +165,8 @@ export struct CloudSyncSection {
               })
           } else {
             LoadingProgress()
-              .width(20)
-              .height(20)
+              .width(Theme.SPINNER_SIZE_MEDIUM)
+              .height(Theme.SPINNER_SIZE_MEDIUM)
               .color(Theme.ACCENT)
               .accessibilityText(I18n.t('syncing'))
           }
@@ -200,14 +200,24 @@ export struct CloudSyncSection {
           Button({ type: ButtonType.Capsule, stateEffect: true }) {
             if (this.controller.isSyncRunning()) {
               LoadingProgress()
-                .width(18)
-                .height(18)
+                .width(Theme.SPINNER_SIZE_SMALL)
+                .height(Theme.SPINNER_SIZE_SMALL)
                 .color(Theme.ON_ACCENT)
             } else if (this.controller.isForceMode()) {
-              Icon({ name: 'sync-force', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
+              Icon({
+                name: 'sync-force',
+                iconSize: Theme.ACTION_ICON,
+                color: Theme.ON_ACCENT,
+                strokeWidth: Theme.ICON_STROKE_DEFAULT
+              })
                 .scale({ x: -1, y: 1 })
             } else {
-              Icon({ name: 'refresh', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
+              Icon({
+                name: 'refresh',
+                iconSize: Theme.ACTION_ICON,
+                color: Theme.ON_ACCENT,
+                strokeWidth: Theme.ICON_STROKE_DEFAULT
+              })
             }
           }
           .width(36)
@@ -300,7 +310,7 @@ export struct CloudSyncSection {
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
 
-          Icon({ name: 'chevron-right', iconSize: 18, color: Theme.TEXT_3, strokeWidth: 1.8 })
+          Icon({ name: 'chevron-right', iconSize: Theme.ICON_SIZE_SMALL, color: Theme.TEXT_3, strokeWidth: Theme.ICON_STROKE_DEFAULT })
         }
         .width('100%')
         .height(Theme.ROW_TWO_LINE)

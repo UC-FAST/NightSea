@@ -40,11 +40,4 @@ export class LibraryViewState {
   @Trace selectedPlaylistId: string = '';
   /** 歌手/专辑/文件夹各页各自打开的二级分组 key；空表示根列表。 */
   @Trace selectedGroupKeys: string[] = ['', '', '', '', ''];
-  /** 歌单卡片封面/摘要的额外重建版本。 */
-  @Trace playlistCoverVersion: number = 0;
-
-  /** 唯一歌单封面版本写入口。 */
-  bumpPlaylistCover(): void {
-    this.playlistCoverVersion++;
-  }
 }

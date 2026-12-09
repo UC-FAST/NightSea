@@ -13,7 +13,7 @@ import {
   parseSongCoverUrl,
   parseSongId
 } from '../common/LyricsApi';
-import { buildQqCoverUrl, buildQqSearchUrl, parseQqAlbumMid, QqLyricsApi } from '../common/QqLyricsApi';
+import { buildQqCoverUrl, buildQqSearchUrl, parseQqAlbumMid, QqLyricsApi, QQ_JSON_HEADERS } from '../common/QqLyricsApi';
 import { buildItunesSearchUrl, ItunesApi, parseItunesCoverUrl } from '../common/ItunesApi';
 import { normalizeAlbumName } from '../common/LyricsQuery';
 
@@ -34,12 +34,6 @@ const NET_EASE_IMAGE_HEADERS: Record<string, string> = {
   'User-Agent': LyricsApi.USER_AGENT,
   'Referer': LyricsApi.REFERER,
   'Accept': 'image/*'
-};
-
-const QQ_HEADERS: Record<string, string> = {
-  'User-Agent': QqLyricsApi.USER_AGENT,
-  'Referer': QqLyricsApi.REFERER,
-  'Accept': 'application/json'
 };
 
 const QQ_IMAGE_HEADERS: Record<string, string> = {
@@ -298,7 +292,7 @@ export class CoverService {
       return undefined;
     }
     const keywords: string = `${title.trim()} ${artist.trim()}`.trim();
-    const searchText: string = await this.getText(buildQqSearchUrl(keywords), QQ_HEADERS, false);
+    const searchText: string = await this.getText(buildQqSearchUrl(keywords), QQ_JSON_HEADERS, false);
     if (searchText.length === 0) {
       this.qqBlockedUntil = Date.now() + QQ_BACKOFF_MS;
       Logger.warn('Cover', 'qq unavailable, cooling down');

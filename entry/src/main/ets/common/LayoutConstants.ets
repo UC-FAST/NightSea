@@ -31,5 +31,13 @@ export const HEADER_ACTION_ICON_SIZE: number = 22;
 export const HEADER_ACTION_GAP: number = 12;
 export const HEADER_VERTICAL_MARGIN: number = 12;
 
+/** 播放页横屏左右分栏的舞台宽度比例。 */
+export const SIDE_BY_SIDE_STAGE_SPLIT: string = '50%';
+
+/** 卡片标题/副标题与封面的固定间距。 */
+export const CARD_TITLE_GAP: number = 8;
+export const CARD_SUBTITLE_GAP: number = 2;
+export const ROW_COVER_TRAILING_GAP: number = 12;
+
 /** 空状态默认顶部留白（vp）。 */
 export const EMPTY_STATE_TOP_PADDING: number = 48;

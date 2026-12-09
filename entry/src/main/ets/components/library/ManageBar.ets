@@ -34,7 +34,7 @@ export struct ManageBar {
                 name: 'heart',
                 iconSize: 24,
                 color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
-                strokeWidth: 1.5
+                strokeWidth: Theme.ICON_STROKE_THIN
               })
               Text($r('app.string.favorite'))
                 .fontSize(Theme.F_AUX)
@@ -56,7 +56,7 @@ export struct ManageBar {
                 name: this.removeFromPlaylist ? 'remove' : 'add-songlist',
                 iconSize: 24,
                 color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
-                strokeWidth: 1.5
+                strokeWidth: Theme.ICON_STROKE_THIN
               })
               Text(this.removeFromPlaylist
                 ? $r('app.string.remove_from_playlist')
@@ -85,7 +85,7 @@ export struct ManageBar {
                   name: 'cloud-arrow-up',
                   iconSize: 24,
                   color: this.cloudUploadableCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
-                  strokeWidth: 1.5
+                  strokeWidth: Theme.ICON_STROKE_THIN
                 })
                 Text($r('app.string.cloud_audio_upload_short'))
                   .fontSize(Theme.F_AUX)
@@ -110,7 +110,7 @@ export struct ManageBar {
                 name: 'block',
                 iconSize: 24,
                 color: Theme.DANGER,
-                strokeWidth: 1.5
+                strokeWidth: Theme.ICON_STROKE_THIN
               })
               Text($r('app.string.block'))
                 .fontSize(Theme.F_AUX)
@@ -134,7 +134,7 @@ export struct ManageBar {
               name: this.managePlaylists ? 'remove-songlist' : 'trash',
               iconSize: 24,
               color: Theme.DANGER,
-              strokeWidth: 1.5
+              strokeWidth: Theme.ICON_STROKE_THIN
             })
             Text($r('app.string.delete'))
               .fontSize(Theme.F_AUX)

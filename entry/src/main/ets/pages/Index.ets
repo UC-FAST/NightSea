@@ -31,7 +31,6 @@ import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { TimerBag } from '../common/TimerBag';
 import { Background } from '../components/Background';
-import { SongRow } from '../components/SongRow';
 import { PlayerDock, playerDockHeightVp } from '../components/PlayerDock';
 import { PlayerTopBar } from '../components/PlayerTopBar';
 import { EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
@@ -58,7 +57,6 @@ import { SelectionActionController, SelectionActionHost } from './index/Selectio
 import { EMPTY_PLAYLIST_SUMMARY, NightSeaPlaylistSummary } from './index/PlaylistSummaryCache';
 import { nextSourceFilter, normalizeSourceFilter, songMatchesSource } from './index/LibrarySourceFilter';
 import { loadTabOrder, saveTabOrder } from './index/LibraryTabStorage';
-import { AddPlaylistTile } from '../components/library/AddPlaylistTile';
 import { LibraryLocateButton } from '../components/library/LibraryLocateButton';
 import { MiniPlayer } from '../components/library/MiniPlayer';
 import { PlayerStageView } from './index/components/PlayerStageView';
@@ -80,7 +78,7 @@ import {
   INDEX_MIN_GROUPS, LIBRARY_TAB_ORDER_KEY, LIST_BOTTOM_PADDING, LIST_ROWS_LAYOUT_KEY,
   MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY, TAB_BAR_TOP_MARGIN
 } from '../common/library/LibraryConstants';
-import { filterSongs, groupKeyOfSong, isInitialGroupedMode } from '../common/library/LibraryData';
+import { filterSongs, groupKeyOfSong, hasCloudOnlySongs, isInitialGroupedMode } from '../common/library/LibraryData';
 
 /** 切换分类标签时暂停后台封面恢复的时长，避开标签跟手动画。*/
 const TAB_SWITCH_COVER_PAUSE_MS: number = 350;
@@ -399,7 +397,6 @@ struct Index {
       selectedLetter: (mode: number): string => this.state.pageActiveLetters[mode],
       coverSize: (mode: number): number => mode === LibraryView.SONGS
         ? this.gridMetrics.gridCardWidth() : this.gridMetrics.collectionCardWidth(mode),
-      playlistsDataVersion: (): string => this.playlistsViewDataVersion(),
       playlistSummary: (playlist: Playlist): NightSeaPlaylistSummary => this.playlistSummary(playlist),
       isCurrentSong: (song: Song): boolean => this.isCurrentSong(song),
       isHighlightedSong: (song: Song): boolean => this.isDefaultHighlightSong(song),
@@ -904,11 +901,6 @@ struct Index {
     if (this.sideBySide() ? this.pageIndex > 0 : this.pageIndex === 2) {
       this.vm.lyrics.ensureLyricsForCurrent();
     }
-  }
-
-  /** 导入/同步进行中：导入入口保持菜单并提示，不静默无响应。*/
-  private isImportBusy(): boolean {
-    return this.vm.isImporting || this.vm.folderSyncing;
   }
 
   /** 目标设备接续后自动进入播放页；冷启动时值先于组件创建写入，@Monitor 不会触发，这里补一次。*/
@@ -1418,10 +1410,6 @@ struct Index {
     return this.vm.songs.length === 0;
   }
 
-  private isEmptyFilteredForUi(mode: number): boolean {
-    return this.filteredSongs(mode).length === 0;
-  }
-
   /** 上传云端入口仅在已登录且云同步开关开启时可用。 */
   private cloudUploadAvailable(): boolean {
     return this.vm.cloudSourceFilterAvailable && this.appState.cloudSyncEnabled;
@@ -1429,16 +1417,7 @@ struct Index {
 
   /** 是否存在因云同步关闭而被隐藏的 cloudOnly 歌曲。 */
   private hasHiddenCloudSongs(): boolean {
-    if (this.vm.cloudSourceFilterAvailable) {
-      return false;
-    }
-    const songs: Song[] = this.vm.songs;
-    for (let i = 0; i < songs.length; i++) {
-      if (songs[i].cloudOnly) {
-        return true;
-      }
-    }
-    return false;
+    return !this.vm.cloudSourceFilterAvailable && hasCloudOnlySongs(this.vm.songs);
   }
 
   /** 是否存在本地歌曲（与 cloudOnly 是否隐藏无关）。 */
@@ -1923,11 +1902,6 @@ struct Index {
     return this.detailPresenter.visiblePlaylistsEmptyForUi();
   }
 
-  private playlistsViewDataVersion(): string {
-    return `${this.vm.playlistVersion}|${this.vm.libraryVersion}|` +
-      `${this.vm.coverVersion}|${this.state.playlistCoverVersion}|${this.vm.blockedIds.join(',')}`;
-  }
-
   private playlistSummary(playlist: Playlist): NightSeaPlaylistSummary {
     const summary: NightSeaPlaylistSummary | undefined =
       this.detailPresenter.playlistSummaries().get(playlist.id);
@@ -2365,7 +2339,6 @@ struct Index {
     this.sheet.close();
     if (mode === LibraryView.PLAYLISTS && !this.isPlaylistDetail()) {
       // 离开歌单页期间可能有封面补齐：回到歌单根列表时刷新卡片摘要与可见项。
-      this.state.bumpPlaylistCover();
       this.playlistsSource.setItemsIfChanged(this.detailPresenter.visiblePlaylists());
       this.playlistsSource.notifyRange(this.rootVisibleFirst[LibraryView.PLAYLISTS],
         this.rootVisibleLast[LibraryView.PLAYLISTS]);

@@ -5,6 +5,7 @@ import { PlayerPage } from '../../PlayerPage';
 import { LyricsPage } from '../../LyricsPage';
 import { PageEdgeFade } from '../../../components/PageEdgeFade';
 import { PlayerDock, PLAYER_DOCK_EMBEDDED_HEIGHT } from '../../../components/PlayerDock';
+import { SIDE_BY_SIDE_STAGE_SPLIT } from '../../../common/LayoutConstants';
 
 @ComponentV2
 export struct PlayerStageView {
@@ -120,7 +121,7 @@ export struct PlayerStageView {
           currentLyricIndex: this.vm.currentLyricIndex,
           songId: this.currentSongId
         })
-          .width('50%')
+          .width(SIDE_BY_SIDE_STAGE_SPLIT)
           .height('100%')
       }
       .width('100%')

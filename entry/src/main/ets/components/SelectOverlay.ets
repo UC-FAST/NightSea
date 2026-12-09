@@ -24,7 +24,7 @@ export struct SelectOverlay {
     Stack({ alignContent: Alignment.Center }) {
       if (this.selected) {
         Row() {
-          Icon({ name: 'check', iconSize: CHECK_ICON_SIZE, color: Theme.ON_ACCENT, strokeWidth: 2 })
+          Icon({ name: 'check', iconSize: CHECK_ICON_SIZE, color: Theme.ON_ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
         }
         .width(OVERLAY_SIZE)
         .height(OVERLAY_SIZE)
