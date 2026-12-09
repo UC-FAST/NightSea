@@ -2,6 +2,7 @@ import { UNKNOWN_ALBUM, UNKNOWN_ARTIST, ROOT_FOLDER_NAME } from '../Constants';
 import { firstCoverPath } from '../CoverUtil';
 import { I18n } from '../I18n';
 import { PinyinHelper } from '../PinyinHelper';
+import { hashLastOrder } from './SortKeys';
 import { Song, SongSortMode } from '../../model/Song';
 import { LibraryView, SongGroup } from './LibraryTypes';
 
@@ -180,11 +181,9 @@ function applyAlbumSubtitles(groups: SongGroup[]): void {
 export function comparePinyinAsc(a: string, b: string): number {
   const initialA: string = PinyinHelper.initial(a);
   const initialB: string = PinyinHelper.initial(b);
-  if (initialA === '#' && initialB !== '#') {
-    return 1;
-  }
-  if (initialB === '#' && initialA !== '#') {
-    return -1;
+  const hashOrder: number = hashLastOrder(initialA, initialB);
+  if (hashOrder !== 0) {
+    return hashOrder;
   }
   const latinA: string = PinyinHelper.latin(a);
   const latinB: string = PinyinHelper.latin(b);
@@ -210,11 +209,9 @@ class NightSeaSongGroupSortEntry {
 function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void {
   if (mode === LibraryView.SONGS) {
     groups.sort((a: SongGroup, b: SongGroup) => {
-      if (a.key === '#') {
-        return 1;
-      }
-      if (b.key === '#') {
-        return -1;
+      const hashOrder: number = hashLastOrder(a.key, b.key);
+      if (hashOrder !== 0) {
+        return hashOrder;
       }
       return a.key.localeCompare(b.key);
     });
@@ -232,11 +229,9 @@ function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void
       PinyinHelper.latin(title), title));
   }
   entries.sort((a: NightSeaSongGroupSortEntry, b: NightSeaSongGroupSortEntry) => {
-    if (a.initial === '#' && b.initial !== '#') {
-      return 1;
-    }
-    if (b.initial === '#' && a.initial !== '#') {
-      return -1;
+    const hashOrder: number = hashLastOrder(a.initial, b.initial);
+    if (hashOrder !== 0) {
+      return hashOrder;
     }
     const result: number = a.latin.localeCompare(b.latin);
     const ordered: number = result !== 0 ? result : a.title.localeCompare(b.title, 'zh-Hans-CN');

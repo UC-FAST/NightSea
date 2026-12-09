@@ -60,12 +60,6 @@ export struct SongRow {
     return songA11yLabel(this.title, this.subtitle(), this.cloudState);
   }
 
-  private customActions(): AccessibilityCustomAction[] {
-    return longPressCustomActions(this.longPressActionLabel, () => {
-      this.onLongPress();
-    });
-  }
-
   @Builder
   Leading() {
     Stack({ alignContent: Alignment.BottomEnd }) {
@@ -170,7 +164,9 @@ export struct SongRow {
       highlight: this.highlightCurrent(),
       accessibilityLabelOverride: this.accessibilityLabel(),
       accessibilityStateText: selectionStateText(this.selectable, this.selected),
-      customActions: this.customActions(),
+      customActions: longPressCustomActions(this.longPressActionLabel, () => {
+        this.onLongPress();
+      }),
       onTap: () => {
         this.onTap();
       },

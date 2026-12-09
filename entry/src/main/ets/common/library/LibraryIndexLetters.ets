@@ -3,6 +3,7 @@ import { Song } from '../../model/Song';
 import { SongGroup } from './LibraryTypes';
 import { PinyinHelper } from '../PinyinHelper';
 import { I18n } from '../I18n';
+import { hashLastOrder } from './SortKeys';
 
 /** 去重并按 A–Z 排序，'#' 始终排在最后。 */
 function sortInitialLetters(letters: Set<string>): string[] {
@@ -13,11 +14,9 @@ function sortInitialLetters(letters: Set<string>): string[] {
     }
   });
   list.sort((a: string, b: string) => {
-    if (a === '#') {
-      return 1;
-    }
-    if (b === '#') {
-      return -1;
+    const hashOrder: number = hashLastOrder(a, b);
+    if (hashOrder !== 0) {
+      return hashOrder;
     }
     return a.localeCompare(b);
   });

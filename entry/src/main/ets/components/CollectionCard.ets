@@ -47,21 +47,8 @@ export struct CollectionCard {
     return Theme.R_CARD;
   }
 
-  /** 「我的收藏」是固定心形封面，挂载时与图片封面保持同样的收束动效。 */
-  private revealFavorite(): void {
-    playRevealScale(this.getUIContext(), (value: number): void => {
-      this.heartScale = value;
-    });
-  }
-
   private secondaryText(): string {
     return collectionSecondaryText(this.subtitle, this.countText);
-  }
-
-  private customActions(): AccessibilityCustomAction[] {
-    return longPressCustomActions(this.longPressActionLabel, () => {
-      this.onLongPress();
-    });
   }
 
   private accessibilityLabel(): string {
@@ -83,7 +70,9 @@ export struct CollectionCard {
       .accessibilityLevel('no')
       .onAppear(() => {
         if (this.revealAnimation) {
-          this.revealFavorite();
+          playRevealScale(this.getUIContext(), (value: number): void => {
+            this.heartScale = value;
+          });
         }
       })
     } else {
@@ -154,6 +143,8 @@ export struct CollectionCard {
     .accessibilityLevel('yes')
     .accessibilityGroup(true)
     .accessibilityStateDescription(selectionStateText(this.selectable, this.selected))
-    .accessibilityCustomActions(this.customActions().length > 0 ? this.customActions() : undefined)
+    .accessibilityCustomActions(longPressCustomActions(this.longPressActionLabel, () => {
+      this.onLongPress();
+    }))
   }
 }

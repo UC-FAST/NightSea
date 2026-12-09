@@ -43,19 +43,6 @@ export struct CollectionRow {
 
   @Local private heartScale: number = 1;
 
-  /** 「我的收藏」是固定心形封面，挂载时与图片封面保持同样的收束动效。 */
-  private revealFavorite(): void {
-    playRevealScale(this.getUIContext(), (value: number): void => {
-      this.heartScale = value;
-    });
-  }
-
-  private customActions(): AccessibilityCustomAction[] {
-    return longPressCustomActions(this.longPressActionLabel, () => {
-      this.onLongPress();
-    });
-  }
-
   private accessibilityLabel(): string {
     return collectionA11yLabel(this.title,
       collectionSecondaryText(this.subtitle, this.countText), this.cloudState);
@@ -77,7 +64,9 @@ export struct CollectionRow {
         .accessibilityLevel('no')
         .onAppear(() => {
           if (this.revealAnimation) {
-            this.revealFavorite();
+            playRevealScale(this.getUIContext(), (value: number): void => {
+              this.heartScale = value;
+            });
           }
         })
 
@@ -159,7 +148,9 @@ export struct CollectionRow {
       accessibilityLabelOverride: this.accessibilityLabel(),
       accessibilityGroupContent: true,
       accessibilityStateText: selectionStateText(this.selectable, this.selected),
-      customActions: this.customActions(),
+      customActions: longPressCustomActions(this.longPressActionLabel, () => {
+        this.onLongPress();
+      }),
       onTap: () => {
         this.onTap();
       },

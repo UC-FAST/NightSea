@@ -21,14 +21,12 @@ const DOMAIN_VERSIONS = [
   'libraryVersion',
   'playlistVersion',
   'coverVersion',
-  'languageVersion',
-  'playlistCoverVersion'
+  'languageVersion'
 ];
 
 const ALLOWED_BUMPS = [
   { file: 'viewmodel/PlayerViewModel.ets', method: 'bumpRevision' },
-  { file: 'viewmodel/AppUiState.ets', method: 'bumpLanguage' },
-  { file: 'viewmodel/LibraryViewState.ets', method: 'bumpPlaylistCover' }
+  { file: 'viewmodel/AppUiState.ets', method: 'bumpLanguage' }
 ];
 
 function walk(dir) {

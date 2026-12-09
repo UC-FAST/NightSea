@@ -63,12 +63,6 @@ export struct SongCard {
     return songA11yLabel(this.title, this.subtitle(), this.cloudState);
   }
 
-  private customActions(): AccessibilityCustomAction[] {
-    return longPressCustomActions(I18n.t('more_actions_a11y'), () => {
-      this.onLongPress();
-    });
-  }
-
   @Builder
   MoreButton() {
     Row() {
@@ -216,6 +210,8 @@ export struct SongCard {
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityLevel('yes')
     .accessibilityStateDescription(selectionStateText(this.selectable, this.selected))
-    .accessibilityCustomActions(this.customActions())
+    .accessibilityCustomActions(longPressCustomActions(I18n.t('more_actions_a11y'), () => {
+      this.onLongPress();
+    }))
   }
 }
