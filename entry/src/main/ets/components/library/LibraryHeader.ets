@@ -4,9 +4,8 @@ import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { HeaderActionButton } from '../HeaderActionButton';
 import { TapButton } from '../TapButton';
 import {
-  HEADER_CONTROL_SIZE, HEADER_DONE_HORIZONTAL_GAP,   HEADER_DONE_TRAILING_GAP, HEADER_DONE_VERTICAL_PADDING,
-  MANAGE_TITLE_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING, SEARCH_CARET_WIDTH,
-  SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
+  HEADER_CONTROL_SIZE, MANAGE_TITLE_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING,
+  SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
 } from '../../common/library/LibraryConstants';
 
 @ComponentV2
@@ -18,7 +17,6 @@ export struct LibraryHeader {
   /** 外屏/短屏：收紧标题字号与页头占用。 */
   @Param compact: boolean = false;
   @Param showSearchBar: boolean = false;
-  @Param showSongPicker: boolean = false;
   @Param manageMode: boolean = false;
   @Param listRowsLayout: boolean = true;
   @Param allSelected: boolean = false;
@@ -26,9 +24,7 @@ export struct LibraryHeader {
   @Param playlistDetail: boolean = false;
   @Param groupDetail: boolean = false;
   @Param canRenamePlaylist: boolean = false;
-  @Event onCloseSongPicker: () => void = () => {};
   @Event onExitManage: () => void = () => {};
-  @Event onConfirmSongPicker: () => void = () => {};
   @Event onToggleSelectAll: () => void = () => {};
   @Event onOpenSongPicker: () => void = () => {};
   @Event onOpenRenameSheet: () => void = () => {};
@@ -97,20 +93,7 @@ export struct LibraryHeader {
             .combine(TransitionEffect.translate({ y: -SEARCH_TRANSLATE_OFFSET }))
             .animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
         } else {
-          if (this.showSongPicker) {
-            TapButton({
-              iconName: 'close',
-              hitSize: Theme.HIT_SIZE,
-              visualSize: Theme.CONTROL_VISUAL_SIZE,
-              bg: Theme.WHITE_08,
-              iconSize: Theme.ACTION_ICON,
-              color: Theme.TEXT_1,
-              accessibilityLabel: I18n.t('exit_edit'),
-              onTap: () => {
-                this.onCloseSongPicker();
-              }
-            })
-          } else if (this.detailView && !this.manageMode) {
+          if (this.detailView && !this.manageMode) {
             HeaderActionButton({
               iconName: 'back',
               onTap: () => {
@@ -148,30 +131,7 @@ export struct LibraryHeader {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
 
-          if (this.showSongPicker) {
-            Text($r('app.string.done'))
-              .fontSize(Theme.F_SECONDARY)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(Theme.ACCENT)
-              .textShadow({
-                radius: Theme.TEXT_SHADOW_RADIUS,
-                color: Theme.TEXT_SHADOW,
-                offsetX: 0,
-                offsetY: Theme.TEXT_SHADOW_OFFSET_Y
-              })
-              .padding({
-                left: HEADER_DONE_HORIZONTAL_GAP,
-                right: HEADER_DONE_TRAILING_GAP,
-                top: HEADER_DONE_VERTICAL_PADDING,
-                bottom: HEADER_DONE_VERTICAL_PADDING
-              })
-              .accessibilityText($r('app.string.done'))
-              .accessibilityRole(AccessibilityRoleType.BUTTON)
-              .accessibilityLevel('yes')
-              .onClick(() => {
-                this.onConfirmSongPicker();
-              })
-          } else if (this.manageMode) {
+          if (this.manageMode) {
             TapButton({
               iconName: 'select-all',
               hitSize: Theme.HIT_SIZE,

@@ -99,11 +99,13 @@ struct Index {
   @Local private coverMorph: number = 0;
   /** 滑动过程中由根层共享封面接管，避免两页各画一份。*/
   @Local private morphActive: boolean = false;
+  /** 播放页封面：根层坐标（PlayerView 已按页面/Swiper/嵌入偏移换算）。*/
   @Local private playerCoverFrame: CoverFrame = { x: 0, y: 0, size: 0 };
   /** 从列表进入播放页时共享封面从迷你播放器展开的进度；-1 表示未进行。*/
   @Local private openProgress: number = -1;
   /** 返回上一级时共享封面从当前页飞回迷你播放器的进度：-1 表示未进行。*/
   @Local private returnProgress: number = -1;
+  /** 迷你播放器封面：窗口坐标，使用前需减 rootOrigin。*/
   @Local private miniCoverFrame: CoverFrame = { x: 0, y: 0, size: 0 };
   @Local private miniCoverHidden: boolean = false;
   /** 返回动画的起点页：true 表示从歌词页返回。*/
@@ -850,6 +852,8 @@ struct Index {
       playerCoverSize: (): number => this.playerCoverFrame.size,
       miniCoverSize: (): number => this.miniCoverFrame.size,
       isSideBySide: (): boolean => this.sideBySide(),
+      isCoverTransitionActive: (): boolean => this.openProgress >= 0 || this.returnProgress >= 0 ||
+        this.morphActive || this.clickMorphTarget >= 0,
       startOpenHero: (): void => {
         this.startOpenHero();
       },
@@ -1084,10 +1088,6 @@ struct Index {
       } else {
         this.sheet.show(parent, SheetKind.NONE);
       }
-      return true;
-    }
-    if (this.picker.showSongPicker) {
-      this.picker.closeSongPicker();
       return true;
     }
     // 播放页在最上层：返回手势先退出播放页，保留底层二级页/搜索结果状态。
@@ -1851,8 +1851,7 @@ struct Index {
     const sheetAllowsLocate: boolean =
       this.sheet.active === SheetKind.NONE || this.sheet.active === SheetKind.QUEUE ||
         this.sheet.active === SheetKind.SONG_ACTIONS;
-    return !this.isCompactScreen && sheetAllowsLocate &&
-      !this.picker.showSongPicker && this.canLocateCurrent();
+    return !this.isCompactScreen && sheetAllowsLocate && this.canLocateCurrent();
   }
 
   /**
@@ -1936,9 +1935,6 @@ struct Index {
   }
 
   private pageTitle(): string {
-    if (this.picker.showSongPicker) {
-      return I18n.t('edit_playlist');
-    }
     if (this.selection.manageMode) {
       return I18n.t('selected_items', this.selection.selectedIds.length);
     }
@@ -2035,60 +2031,63 @@ struct Index {
   private morphX(): number {
     if (this.openProgress >= 0) {
       const start: number = this.miniCoverFrame.x - this.rootOriginX;
-      const end: number = this.playerCoverFrame.x - this.rootOriginX;
+      const end: number = this.playerCoverFrame.x;
       return start + (end - start) * this.openProgress;
     }
     if (this.returnProgress >= 0) {
       const start: number = this.returnFromLyrics
         ? Theme.PAGE_PADDING
-        : this.playerCoverFrame.x - this.rootOriginX;
+        : this.playerCoverFrame.x;
       const end: number = this.miniCoverFrame.x - this.rootOriginX;
       return start + (end - start) * this.returnProgress;
     }
-    const start: number = this.playerCoverFrame.x - this.rootOriginX;
+    const start: number = this.playerCoverFrame.x;
     return start + (Theme.PAGE_PADDING - start) * this.coverMorph;
   }
 
   private morphY(): number {
     if (this.openProgress >= 0) {
       const start: number = this.miniCoverFrame.y - this.rootOriginY;
-      const end: number = this.playerCoverFrame.y - this.rootOriginY;
+      const end: number = this.playerCoverFrame.y;
       return start + (end - start) * this.openProgress;
     }
     if (this.returnProgress >= 0) {
       const start: number = this.returnFromLyrics
-        ? this.safeTop + 48
-        : this.playerCoverFrame.y - this.rootOriginY;
+        ? this.safeTop + Theme.LYRIC_HEADER_SPACE
+        : this.playerCoverFrame.y;
       const end: number = this.miniCoverFrame.y - this.rootOriginY;
       return start + (end - start) * this.returnProgress;
     }
-    const start: number = this.playerCoverFrame.y - this.rootOriginY;
-    const end: number = this.safeTop + 48;
+    const start: number = this.playerCoverFrame.y;
+    const end: number = this.safeTop + Theme.LYRIC_HEADER_SPACE;
     return start + (end - start) * this.coverMorph;
   }
 
   private morphSize(): number {
     if (this.openProgress >= 0) {
-      return 44 + (this.playerCoverFrame.size - 44) * this.openProgress;
+      return Theme.MINI_COVER + (this.playerCoverFrame.size - Theme.MINI_COVER) * this.openProgress;
     }
     if (this.returnProgress >= 0) {
-      const start: number = this.returnFromLyrics ? 48 : this.playerCoverFrame.size;
-      return start + (44 - start) * this.returnProgress;
+      const start: number = this.returnFromLyrics
+        ? Theme.LYRIC_HEADER_COVER_SIZE : this.playerCoverFrame.size;
+      return start + (Theme.MINI_COVER - start) * this.returnProgress;
     }
-    return this.playerCoverFrame.size + (48 - this.playerCoverFrame.size) * this.coverMorph;
+    return this.playerCoverFrame.size +
+      (Theme.LYRIC_HEADER_COVER_SIZE - this.playerCoverFrame.size) * this.coverMorph;
   }
 
   private morphRadius(): number {
     // 按圆角与尺寸的比例插值，让圆角矩形在收缩/放大过程中逐步变成圆形
     const playerRatio: number = Theme.R_COVER / Math.max(1, this.playerCoverFrame.size);
-    const lyricRatio: number = Theme.R_THUMB / 48;
+    const lyricRatio: number = Theme.R_THUMB / Theme.LYRIC_HEADER_COVER_SIZE;
+    const miniRatio: number = Theme.MINI_COVER_RADIUS / Theme.MINI_COVER;
     if (this.openProgress >= 0) {
-      const ratio: number = 0.5 + (playerRatio - 0.5) * this.openProgress;
+      const ratio: number = miniRatio + (playerRatio - miniRatio) * this.openProgress;
       return ratio * this.morphSize();
     }
     if (this.returnProgress >= 0) {
       const startRatio: number = this.returnFromLyrics ? lyricRatio : playerRatio;
-      const ratio: number = startRatio + (0.5 - startRatio) * this.returnProgress;
+      const ratio: number = startRatio + (miniRatio - startRatio) * this.returnProgress;
       return ratio * this.morphSize();
     }
     const ratio: number = playerRatio + (lyricRatio - playerRatio) * this.coverMorph;
@@ -2113,7 +2112,8 @@ struct Index {
 
   /** 启动从迷你播放器展开到播放页的共享封面动画。*/
   private startOpenHero(): void {
-    if (this.openProgress !== 0 || this.playerCoverFrame.size <= 0) {
+    if (this.openProgress !== 0 || this.returnProgress >= 0 || this.pageIndex !== 1 ||
+      this.playerCoverFrame.size <= 0) {
       return;
     }
     this.getUIContext().animateTo({
@@ -2315,7 +2315,7 @@ struct Index {
     this.delayedUiTasks.schedule(() => {
       try {
         this.libraryTabsController.changeIndex(position);
-        if (!this.selection.manageMode && !this.picker.showSongPicker) {
+        if (!this.selection.manageMode) {
           this.viewTabsScroller.scrollToIndex(position, true, ScrollAlign.AUTO);
         }
         if (selectedMoved) {
@@ -2378,7 +2378,7 @@ struct Index {
     setTimeout(() => {
       this.vm.covers.setCoverRestorePaused(false);
     }, TAB_SWITCH_COVER_PAUSE_MS);
-    if (!this.selection.manageMode && !this.picker.showSongPicker) {
+    if (!this.selection.manageMode) {
       try {
         // AUTO：标签已完整可见时不滚动，被屏幕边缘裁切时只移动到刚好完整显示。
         this.viewTabsScroller.scrollToIndex(index, true, ScrollAlign.AUTO);
@@ -2531,6 +2531,8 @@ struct Index {
           safeTop: this.safeTop,
           windowWidthVp: this.layoutWidthVp(),
           windowHeightVp: this.layoutHeightVp(),
+          rootOriginX: this.rootOriginX,
+          rootOriginY: this.rootOriginY,
           compactScreen: this.isCompactScreen,
           currentSongId: this.currentSongId(),
           edgeFadeHeight: this.sharedFadeHeight(),
@@ -2548,9 +2550,11 @@ struct Index {
               this.startOpenHero();
               return;
             }
-            if (!this.morphActive && (this.sideBySide() || this.pageIndex === 1) && this.coverMorph < 0.01) {
-              this.playerCoverFrame = frame;
+            // 播放页上报的是根层坐标，任何页面/窗口尺寸下都稳定；返回动画期间不覆盖终点帧。
+            if (this.returnProgress >= 0) {
+              return;
             }
+            this.playerCoverFrame = frame;
           },
           onHeaderInfoBottom: (bottom: number) => {
             this.updateLyricHeaderBottom(bottom);
@@ -2696,7 +2700,7 @@ struct Index {
 
       // 读取 @Trace currentIndex 建立 UI 依赖：运行时首次有歌时条件重新求值。
       if (this.pageIndex === 0 && this.vm.currentIndex >= 0 && this.hasCurrent() &&
-        !this.selection.manageMode && !this.picker.showSongPicker) {
+        !this.selection.manageMode) {
         Column() {
           Column() {
             MiniPlayer({
@@ -2795,6 +2799,9 @@ struct Index {
       onDisappear: () => {
         const result: SheetDismissResult = this.sheet.finishDismiss();
         this.sheetPresenter.closeAllSheets();
+        if (result.closedKind === SheetKind.EDIT_PLAYLIST) {
+          this.picker.closeSongPicker();
+        }
         if (result.closedKind === SheetKind.SETTINGS) {
           this.refreshBlockedSources();
         }
@@ -2874,7 +2881,7 @@ struct Index {
   private hideCompactLibraryHeader(): boolean {
     return this.appState.foldableDevice && !this.appState.foldExpanded && this.isCompactScreen &&
       !this.isDetailView() && !this.state.showSearchBar &&
-      !this.selection.manageMode && !this.picker.showSongPicker;
+      !this.selection.manageMode;
   }
 
   /** 迷你播放器外壳宽度：窗口宽减去两侧页边距，最大 600vp。*/
@@ -2891,7 +2898,7 @@ struct Index {
 
   private libraryHeaderBaseHeight(): number {
     const titleHeight: number = this.hideCompactLibraryHeader() ? 0 : HEADER_CONTROL_SIZE;
-    const tabsHeight: number = (!this.selection.manageMode && !this.picker.showSongPicker)
+    const tabsHeight: number = !this.selection.manageMode
       ? TAB_BAR_TOP_MARGIN + HEADER_CONTROL_SIZE : 0;
     return this.safeTop + titleHeight + tabsHeight;
   }
@@ -2907,7 +2914,7 @@ struct Index {
   /** 当前分类页上方是否盖有二级页/选歌面板：覆盖层打开时根列表只隐藏不销毁。*/
   private libraryOverlayOpen(mode: number): boolean {
     if (mode === LibraryView.PLAYLISTS) {
-      return this.picker.showSongPicker || this.isPlaylistDetail();
+      return this.isPlaylistDetail();
     }
     return this.isGroupDetail(mode);
   }

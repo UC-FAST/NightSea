@@ -57,6 +57,9 @@ export class IndexSheetPresenter {
 
   sheetHeight(): SheetSize | Length {
     const sheet: SheetSession = this.host.getSheet();
+    if (sheet.active === SheetKind.EDIT_PLAYLIST) {
+      return SheetSize.LARGE;
+    }
     if (sheet.active === SheetKind.SETTINGS) {
       return SheetSize.LARGE;
     }

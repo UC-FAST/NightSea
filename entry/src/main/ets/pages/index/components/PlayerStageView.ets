@@ -14,6 +14,9 @@ export struct PlayerStageView {
   /** 当前窗口宽高（vp）：播放页与歌词页按窗口而非整块屏幕计算。 */
   @Param windowWidthVp: number = 0;
   @Param windowHeightVp: number = 0;
+  /** 根 Stack 在窗口中的原点，用于把播放页封面换算成根层坐标。 */
+  @Param rootOriginX: number = 0;
+  @Param rootOriginY: number = 0;
   @Param compactScreen: boolean = false;
   @Param currentSongId: string = '';
   @Param edgeFadeHeight: number = 0;
@@ -61,6 +64,8 @@ export struct PlayerStageView {
               compactScreen: this.compactScreen,
               windowWidthVp: this.windowWidthVp,
               windowHeightVp: this.windowHeightVp,
+              rootOriginX: this.rootOriginX,
+              rootOriginY: this.rootOriginY,
               onOpenLyrics: () => {
                 this.onOpenLyrics();
               },
@@ -132,6 +137,8 @@ export struct PlayerStageView {
           compactScreen: this.compactScreen,
           windowWidthVp: this.windowWidthVp,
           windowHeightVp: this.windowHeightVp,
+          rootOriginX: this.rootOriginX,
+          rootOriginY: this.rootOriginY,
           onOpenLyrics: () => {
             this.onOpenLyrics();
           },

@@ -55,7 +55,6 @@ export struct LibraryHeaderView {
         title: this.title,
         compact: this.compact,
         showSearchBar: this.showSearchBar,
-        showSongPicker: this.picker.showSongPicker,
         manageMode: this.selection.manageMode,
         listRowsLayout: this.listRowsLayout,
         allSelected: this.allSelected,
@@ -63,14 +62,8 @@ export struct LibraryHeaderView {
         playlistDetail: this.playlistDetail,
         groupDetail: this.groupDetail,
         canRenamePlaylist: this.canRenamePlaylist,
-        onCloseSongPicker: () => {
-          this.picker.closeSongPicker();
-        },
         onExitManage: () => {
           this.selection.exit();
-        },
-        onConfirmSongPicker: () => {
-          this.picker.confirmSongPicker();
         },
         onToggleSelectAll: () => {
           this.onToggleSelectAll();
@@ -105,7 +98,7 @@ export struct LibraryHeaderView {
       })
     }
 
-    if (!this.selection.manageMode && !this.picker.showSongPicker) {
+    if (!this.selection.manageMode) {
       LibraryTabs({
         tabOrder: this.tabOrder,
         viewMode: this.viewMode,

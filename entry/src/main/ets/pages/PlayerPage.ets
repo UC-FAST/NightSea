@@ -62,6 +62,9 @@ export struct PlayerPage {
   @Param windowWidthVp: number = 0;
   /** 当前窗口高度（vp）：封面按窗口高度收缩。 */
   @Param windowHeightVp: number = 0;
+  /** 根 Stack 在窗口中的原点，用于把播放页封面换算成根层坐标。 */
+  @Param rootOriginX: number = 0;
+  @Param rootOriginY: number = 0;
   @Event onOpenLyrics: () => void = () => {
   };
   @Event onOpenSongMeta: () => void = () => {
@@ -82,6 +85,8 @@ export struct PlayerPage {
       compactScreen: this.compactScreen,
       windowWidthVp: this.windowWidthVp,
       windowHeightVp: this.windowHeightVp,
+      rootOriginX: this.rootOriginX,
+      rootOriginY: this.rootOriginY,
       onOpenLyrics: this.onOpenLyrics,
       onOpenSongMeta: this.onOpenSongMeta,
       onCoverFrame: this.onCoverFrame
@@ -118,6 +123,9 @@ struct PlayerView {
   @Param windowWidthVp: number = 0;
   /** 当前窗口高度（vp）：封面按窗口高度收缩。 */
   @Param windowHeightVp: number = 0;
+  /** 根 Stack 在窗口中的原点，用于把播放页封面换算成根层坐标。 */
+  @Param rootOriginX: number = 0;
+  @Param rootOriginY: number = 0;
   /** 收藏歌单版本：播放页收藏切换后心形立即重建。 */
   @Event onOpenLyrics: () => void = () => {
   };
@@ -126,6 +134,21 @@ struct PlayerView {
   @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
   @Local private contentWidth: number = 0;
+  private pageOriginX: number = 0;
+  private pageOriginY: number = 0;
+  private pageOriginReady: boolean = false;
+  private coverGlobalX: number = 0;
+  private coverGlobalY: number = 0;
+  private coverOriginReady: boolean = false;
+  private coverOriginDirty: boolean = false;
+  private coverFrameTimer: number = -1;
+
+  aboutToDisappear(): void {
+    if (this.coverFrameTimer >= 0) {
+      clearTimeout(this.coverFrameTimer);
+      this.coverFrameTimer = -1;
+    }
+  }
 
   private viewportWidth(): number {
     return resolveWindowWidthVp(this.windowWidthVp, this.getUIContext());
@@ -133,6 +156,53 @@ struct PlayerView {
 
   private viewportHeight(): number {
     return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
+  }
+
+  /** 页面根节点原点：与封面全局坐标相减，得到与 Swiper 页面偏移无关的封面坐标。 */
+  private updatePageOrigin(area: Area): void {
+    this.pageOriginX = Number(area.globalPosition.x);
+    this.pageOriginY = Number(area.globalPosition.y);
+    this.pageOriginReady = true;
+    this.scheduleCoverFrame();
+  }
+
+  private updateCoverOrigin(area: Area): void {
+    this.coverGlobalX = Number(area.globalPosition.x);
+    this.coverGlobalY = Number(area.globalPosition.y);
+    this.coverOriginReady = true;
+    this.coverOriginDirty = true;
+    this.scheduleCoverFrame();
+  }
+
+  /** 合并同一轮布局里的页面/封面两次 onAreaChange，避免用一旧一新的坐标中间态。 */
+  private scheduleCoverFrame(): void {
+    if (this.coverFrameTimer >= 0) {
+      clearTimeout(this.coverFrameTimer);
+    }
+    this.coverFrameTimer = setTimeout(() => {
+      this.coverFrameTimer = -1;
+      // 只有封面自身尺寸/位置变化才需要上报，避免页面原点变化单独触发错误中间态。
+      if (!this.coverOriginDirty || !this.pageOriginReady || !this.coverOriginReady) {
+        return;
+      }
+      this.coverOriginDirty = false;
+      this.flushCoverFrame();
+    }, 0);
+  }
+
+  private flushCoverFrame(): void {
+    if (!this.pageOriginReady || !this.coverOriginReady) {
+      return;
+    }
+    // 非嵌入播放页的页面根节点在根层原点；嵌入左栏需补回页面根节点相对根层的偏移。
+    const pageRootX: number = this.embedded ? this.pageOriginX - this.rootOriginX : 0;
+    const pageRootY: number = this.embedded ? this.pageOriginY - this.rootOriginY : 0;
+    this.onCoverFrame({
+      x: this.coverGlobalX - this.pageOriginX + pageRootX,
+      // onAreaChange 不含祖先 translate，补回封面上移量。
+      y: this.coverGlobalY - this.pageOriginY + pageRootY - this.coverLift(),
+      size: this.coverDimension()
+    });
   }
 
   /** 宽屏时右侧播放控件栏占用的宽度（vp）。 */
@@ -237,12 +307,7 @@ struct PlayerView {
       .opacity(0)
       .hitTestBehavior(HitTestMode.None)
       .onAreaChange((oldValue: Area, newValue: Area) => {
-        // onAreaChange 不含祖先 translate，补回封面上移量，保证共享封面动画终点与视觉位置一致
-        this.onCoverFrame({
-          x: Number(newValue.globalPosition.x),
-          y: Number(newValue.globalPosition.y) - this.coverLift(),
-          size: this.coverDimension()
-        });
+        this.updateCoverOrigin(newValue);
       })
 
       Row() {
@@ -339,6 +404,9 @@ struct PlayerView {
         this.CoverAndInfo()
       }
       .width('100%')
+      .onAreaChange((oldValue: Area, newValue: Area) => {
+        this.updatePageOrigin(newValue);
+      })
     } else {
       Stack() {
         PageEdgeFade({
@@ -367,6 +435,9 @@ struct PlayerView {
       }
       .width('100%')
       .height('100%')
+      .onAreaChange((oldValue: Area, newValue: Area) => {
+        this.updatePageOrigin(newValue);
+      })
     }
   }
 }

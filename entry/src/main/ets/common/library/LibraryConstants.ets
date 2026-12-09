@@ -80,7 +80,6 @@ export const QUEUE_ITEM_GAP: number = 4;
 export const IMPORT_ROW_GAP: number = 14;
 export const IMPORT_LABEL_GAP: number = 2;
 export const IMPORT_ROW_SIDE_PADDING: number = 12;
-export const PICKER_CONTENT_END_OFFSET: number = 24;
 /** 管理栏操作间距与内边距。 */
 export const MANAGE_ACTION_GAP: number = 4;
 export const MANAGE_ACTION_PADDING: number = 6;
@@ -90,7 +89,6 @@ export const COMPACT_SHEET_TOP_RESERVE: number = 48;
 /** 队列面板底部预留与列表最小高度。 */
 export const QUEUE_SHEET_BOTTOM_RESERVE: number = 130;
 export const QUEUE_LIST_MIN_HEIGHT: number = 200;
-export const CHIP_WIDTH: number = 56;
 export const CHIP_HEIGHT: number = 32;
 export const ALPHABET_ITEM_SIZE: number = 17;
 export const ALPHABET_BAR_WIDTH: number = 24;

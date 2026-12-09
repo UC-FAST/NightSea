@@ -17,6 +17,8 @@ export class Theme {
   static BG_BASE: string = '#000000';
   static BG_ELEV: string = '#1A1A1A';
   static CARD_BG: string = 'rgba(255,255,255,0.10)';
+  /** 实心卡片底：比 BG_ELEV 略亮，避免与无材质 Sheet 融为一体。 */
+  static CARD_SOLID: string = '#222222';
   static CONTROL_BG: string = 'rgba(255,255,255,0.05)';
   static CONTROL_BORDER: string = 'rgba(0,0,0,0)';
   static ACCENT: string = '#256A3C';
@@ -65,6 +67,7 @@ export class Theme {
       Theme.BG_BASE = '#000000';
       Theme.BG_ELEV = '#1A1A1A';
       Theme.CARD_BG = 'rgba(255,255,255,0.10)';
+      Theme.CARD_SOLID = '#222222';
       Theme.CONTROL_BG = 'rgba(255,255,255,0.05)';
       Theme.CONTROL_BORDER = 'rgba(0,0,0,0)';
       Theme.ACCENT_LT_GLOW = 'rgba(37,106,60,0.12)';
@@ -105,6 +108,7 @@ export class Theme {
       Theme.BG_BASE = '#F6F7F9';
       Theme.BG_ELEV = '#FFFFFF';
       Theme.CARD_BG = '#FFFFFF';
+      Theme.CARD_SOLID = '#FFFFFF';
       Theme.CONTROL_BG = '#FFFFFF';
       Theme.CONTROL_BORDER = 'rgba(15,23,42,0.08)';
       Theme.ACCENT_LT_GLOW = 'rgba(37,106,60,0.10)';
@@ -204,6 +208,7 @@ export class Theme {
   static readonly LYRIC_SIDE_PADDING: number = 40;
   static readonly LYRIC_LINE_GAP: number = 10;
   static readonly LYRIC_HEADER_SPACE: number = 48;
+  static readonly LYRIC_HEADER_COVER_SIZE: number = 48;
 
   // ---- 顶部操作按钮 ----
   static readonly HEADER_HIT: number = 40;

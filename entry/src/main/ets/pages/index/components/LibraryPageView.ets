@@ -1,7 +1,7 @@
 import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
 import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
-import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
+import { SongGroup } from '../../../common/library/LibraryTypes';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
@@ -9,7 +9,6 @@ import { PlaylistPickerController } from '../../../viewmodel/controllers/Playlis
 import { LibraryViewState } from '../../../viewmodel/LibraryViewState';
 import { ManageBar } from '../../../components/library/ManageBar';
 import { LibraryActionRowView } from './LibraryActionRowView';
-import { PlaylistSongEditor } from '../../../components/library/PlaylistSongEditor';
 import { LibraryRootView, LibraryRootViewHost } from './LibraryRootView';
 import { LibraryFloatingHeaderView, LibraryFloatingHeaderHost } from './LibraryFloatingHeaderView';
 import { CategoryDetailView } from './CategoryDetailView';
@@ -102,7 +101,7 @@ export struct LibraryPageView {
   }
 
   private actionRowVisible(): boolean {
-    return !this.selection.manageMode && !this.picker.showSongPicker;
+    return !this.selection.manageMode;
   }
 
   @Builder
@@ -145,8 +144,7 @@ export struct LibraryPageView {
     .barMode(BarMode.Fixed)
     .animationDuration(this.tabAnimationDuration)
     // 管理、搜索和面板打开时禁止跟手切换，避免误触丢状态。
-    .scrollable(!this.selection.manageMode && !this.picker.showSongPicker &&
-      !this.host.isSearching() && !this.sheetOpen)
+    .scrollable(!this.selection.manageMode && !this.host.isSearching() && !this.sheetOpen)
     .onChange((index: number) => {
       this.host.onTabChange(index);
     })
@@ -190,70 +188,55 @@ export struct LibraryPageView {
 
           if (this.host.libraryOverlayOpen(mode)) {
             Column() {
-              if (mode === LibraryView.PLAYLISTS && this.picker.showSongPicker) {
-                PlaylistSongEditor({
-                  vm: this.vm,
-                  picker: this.picker,
-                  refreshing: this.refreshing,
-                  languageVersion: this.languageVersion,
-                  onToggleSong: (songId: string) => {
-                    this.picker.togglePickerSong(songId);
-                  },
-                  onIndexTouch: (event: TouchEvent) => {
-                    this.picker.onPickerIndexTouch(event);
-                  }
-                })
-              } else {
-                CategoryDetailView({
-                  vm: this.vm,
-                  selection: this.selection,
-                  songActions: this.songActions,
-                  indexTouch: this.indexTouch,
-                  mode: mode,
-                  detailSource: this.detailSources[mode],
-                  detailScroller: this.detailScrollers[mode],
-                  restoreIndex: this.host.detailRestoreIndex(mode),
-                  listRowsLayout: this.state.listRowsLayout,
-                  paddingRight: this.host.detailPaddingRight(mode),
-                  columnsTemplate: this.host.detailColumnsTemplate(),
-                  rowsGap: this.host.detailRowsGap(),
-                  contentEndOffset: this.host.detailContentEndOffset(),
-                  refreshing: this.refreshing,
-                  layoutEpoch: this.state.layoutEpoch,
-                  songCount: this.host.detailSongCount(mode),
-                  hasSongsNoSource: this.host.detailHasSongsNoSource(mode),
-                  sourceFilter: this.state.sourceFilter,
-                  cloudSourceFilterAvailable: this.vm.cloudSourceFilterAvailable,
-                  searching: this.host.isSearching(),
-                  playlistDetail: this.host.isPlaylistDetail(),
-                  hasHiddenCloudSongs: this.host.detailHasHiddenCloudSongs(mode),
-                  letters: this.host.detailLetters(mode),
-                  selectedLetter: this.state.pageActiveLetters[mode],
-                  coverSize: this.host.detailCardSize(),
-                  languageVersion: this.languageVersion,
-                  isCurrentSong: this.rootHost.isCurrentSong,
-                  isHighlightedSong: this.rootHost.isHighlightedSong,
-                  onClearSearch: () => {
-                    this.host.onClearSearch();
-                  },
-                  onShowAllSource: () => {
-                    this.host.onShowAllSource();
-                  },
-                  onAddSongs: () => {
-                    this.host.onAddSongs();
-                  },
-                  onRefresh: () => {
-                    this.host.onRefresh();
-                  },
-                  onVisibleRange: (first: number, last: number) => {
-                    this.host.onDetailVisibleRange(mode, first, last);
-                  },
-                  onPlaySong: (song: Song) => {
-                    this.host.onPlayDetailSong(song);
-                  },
-                  onLongPressSong: this.rootHost.onLongPressSong
-                })
-              }
+              CategoryDetailView({
+                vm: this.vm,
+                selection: this.selection,
+                songActions: this.songActions,
+                indexTouch: this.indexTouch,
+                mode: mode,
+                detailSource: this.detailSources[mode],
+                detailScroller: this.detailScrollers[mode],
+                restoreIndex: this.host.detailRestoreIndex(mode),
+                listRowsLayout: this.state.listRowsLayout,
+                paddingRight: this.host.detailPaddingRight(mode),
+                columnsTemplate: this.host.detailColumnsTemplate(),
+                rowsGap: this.host.detailRowsGap(),
+                contentEndOffset: this.host.detailContentEndOffset(),
+                refreshing: this.refreshing,
+                layoutEpoch: this.state.layoutEpoch,
+                songCount: this.host.detailSongCount(mode),
+                hasSongsNoSource: this.host.detailHasSongsNoSource(mode),
+                sourceFilter: this.state.sourceFilter,
+                cloudSourceFilterAvailable: this.vm.cloudSourceFilterAvailable,
+                searching: this.host.isSearching(),
+                playlistDetail: this.host.isPlaylistDetail(),
+                hasHiddenCloudSongs: this.host.detailHasHiddenCloudSongs(mode),
+                letters: this.host.detailLetters(mode),
+                selectedLetter: this.state.pageActiveLetters[mode],
+                coverSize: this.host.detailCardSize(),
+                languageVersion: this.languageVersion,
+                isCurrentSong: this.rootHost.isCurrentSong,
+                isHighlightedSong: this.rootHost.isHighlightedSong,
+                onClearSearch: () => {
+                  this.host.onClearSearch();
+                },
+                onShowAllSource: () => {
+                  this.host.onShowAllSource();
+                },
+                onAddSongs: () => {
+                  this.host.onAddSongs();
+                },
+                onRefresh: () => {
+                  this.host.onRefresh();
+                },
+                onVisibleRange: (first: number, last: number) => {
+                  this.host.onDetailVisibleRange(mode, first, last);
+                },
+                onPlaySong: (song: Song) => {
+                  this.host.onPlayDetailSong(song);
+                },
+                onLongPressSong: this.rootHost.onLongPressSong
+              })
             }
             .width('100%')
             .height('100%')

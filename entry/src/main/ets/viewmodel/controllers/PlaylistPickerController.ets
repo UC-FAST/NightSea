@@ -32,7 +32,6 @@ export interface PlaylistPickerHost {
 /** 新建/重命名歌单与选歌面板状态机。 */
 @ObservedV2
 export class PlaylistPickerController {
-  @Trace showSongPicker: boolean = false;
   @Trace pickerSongIds: string[] = [];
   @Trace pickerSelectedIds: string[] = [];
   @Trace pickerExistingIds: string[] = [];
@@ -236,12 +235,17 @@ export class PlaylistPickerController {
     this.host.clearSearch();
     this.host.setShowSearchBar(false);
     this.syncPickerSets();
-    this.showSongPicker = true;
+    this.host.requestSheetAction(() => {
+      this.host.setSheetParent(SheetKind.NONE);
+      this.host.setActiveSheet(SheetKind.EDIT_PLAYLIST);
+    });
   }
 
   closeSongPicker(): void {
     this.host.getUIContext().getFocusController().clearFocus();
-    this.showSongPicker = false;
+    if (this.host.getActiveSheet() === SheetKind.EDIT_PLAYLIST) {
+      this.host.setActiveSheet(SheetKind.NONE);
+    }
     this.pickerSelectedIds = [];
     this.pickerExistingIds = [];
     this.pickerRemovedIds = [];

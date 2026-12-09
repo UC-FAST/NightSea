@@ -20,6 +20,8 @@ export interface PageTransitionHost {
   playerCoverSize: () => number;
   miniCoverSize: () => number;
   isSideBySide: () => boolean;
+  /** 打开/点击翻页/手动滑页收尾/返回动画是否正在进行。 */
+  isCoverTransitionActive: () => boolean;
   startOpenHero: () => void;
   changeSwiperIndex: (index: number, animated: boolean) => void;
   getUIContext: () => UIContext;
@@ -56,6 +58,7 @@ export class PageTransitionController {
     playerCoverSize: (): number => 0,
     miniCoverSize: (): number => 0,
     isSideBySide: (): boolean => false,
+    isCoverTransitionActive: (): boolean => false,
     startOpenHero: (): void => {
     },
     changeSwiperIndex: (index: number, animated: boolean): void => {
@@ -143,6 +146,10 @@ export class PageTransitionController {
       if (this.host.getPageIndex() === 0) {
         return;
       }
+      // 打开/点击翻页/手动滑页收尾/返回动画中忽略返回，避免多个进度叠加。
+      if (this.host.isCoverTransitionActive()) {
+        return;
+      }
       this.host.setClickMorphTarget(-1);
       this.host.setDockReveal(0);
       this.host.setReturnFromLyrics(this.host.getPageIndex() === 2);
@@ -175,6 +182,10 @@ export class PageTransitionController {
       this.host.setCoverMorph(0);
       this.host.setMorphActive(false);
       this.host.setMiniCoverHidden(false);
+    }
+    // 转场进行中（含已开始的返回动画）时等它结束再允许重新展开，避免旧 onFinish 清掉新转场状态。
+    if (this.host.isCoverTransitionActive()) {
+      return;
     }
     const previous: number = this.host.getPageIndex();
     const fromList: boolean = previous === 0;

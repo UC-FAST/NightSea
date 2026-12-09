@@ -16,6 +16,7 @@ import { SongActionSheet } from './SongActionSheet';
 import { SongMetaSheet } from './SongMetaSheet';
 import { GroupSongsSheet } from './GroupSongsSheet';
 import { LyricsApplySheet } from './LyricsApplySheet';
+import { PlaylistEditSheet } from './PlaylistEditSheet';
 import { LibraryView, LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { SongActionController } from '../SongActionController';
@@ -462,6 +463,19 @@ export struct SheetHostView {
       this.SongMetaBody()
     } else if (this.session.active === SheetKind.GROUP_SONGS) {
       this.GroupSongsBody()
+    } else if (this.session.active === SheetKind.EDIT_PLAYLIST) {
+      PlaylistEditSheet({
+        vm: this.vm,
+        picker: this.picker,
+        languageVersion: this.languageVersion,
+        keyboardHeight: this.keyboardHeight,
+        onClose: () => {
+          this.picker.closeSongPicker();
+        },
+        onConfirm: () => {
+          this.picker.confirmSongPicker();
+        }
+      })
     } else if (this.session.active === SheetKind.LYRICS_APPLY) {
       LyricsApplySheet({
         vm: this.vm,

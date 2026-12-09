@@ -21,10 +21,13 @@ const BLOCK_LIST_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 12;
 const SHEET_BOTTOM_PADDING: number = 12;
 const AUTO_SYNC_ROW_HEIGHT: number = 36;
-const FOLDER_LIST_GAP: number = 8;
-const FOLDER_CARD_PADDING: number = 12;
-const FOLDER_META_ROW_HEIGHT: number = 22;
-const FOLDER_TEXT_INDENT: number = 36;
+const FOLDER_LIST_GAP: number = 10;
+const FOLDER_CARD_PADDING: number = 14;
+const FOLDER_ICON_BOX: number = 40;
+const FOLDER_ICON_SIZE: number = 20;
+const FOLDER_ICON_GAP: number = 12;
+const FOLDER_META_GAP: number = 2;
+const FOLDER_HEADER_MIN_HEIGHT: number = 48;
 
 /** 设置页内某个文件夹当前导入的歌曲数。 */
 @ComponentV2
@@ -306,14 +309,44 @@ export struct SettingsFolderSheet {
   FolderRow(uri: string) {
     Column() {
       Row() {
-        Icon({ name: 'folder', iconSize: 24, color: Theme.TEXT_2, strokeWidth: 1.5 })
-          .margin({ right: 12 })
-        Text(MusicFolderService.folderName(uri))
-          .fontSize(Theme.F_LIST_TITLE)
-          .fontColor(Theme.TEXT_1)
-          .layoutWeight(1)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Stack() {
+          Icon({ name: 'folder', iconSize: FOLDER_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
+        }
+        .width(FOLDER_ICON_BOX)
+        .height(FOLDER_ICON_BOX)
+        .borderRadius(Theme.R_THUMB)
+        .backgroundColor(Theme.WHITE_06)
+        .margin({ right: FOLDER_ICON_GAP })
+
+        Column({ space: FOLDER_META_GAP }) {
+          Text(MusicFolderService.folderName(uri))
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontColor(Theme.TEXT_1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+          Row() {
+            if (this.vm.folderSyncing && this.vm.folderSyncUri === uri && this.vm.folderSyncScanned > 0) {
+              Text(I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned))
+                .fontSize(Theme.F_AUX)
+                .fontColor(Theme.ACCENT)
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            } else {
+              Text(MusicFolderService.folderPathLabel(uri))
+                .fontSize(Theme.F_AUX)
+                .fontColor(Theme.TEXT_3)
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            SettingsFolderSongCount({ vm: this.vm, uri: uri })
+          }
+          .width('100%')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
 
         if (this.vm.folderSyncing && this.vm.folderSyncUri === uri) {
           Stack() {
@@ -368,35 +401,13 @@ export struct SettingsFolderSheet {
           .opacity(this.folderActionsEnabled() ? 1 : 0.4)
       }
       .width('100%')
-      .height(Theme.HIT_SIZE)
-
-      Row() {
-        if (this.vm.folderSyncing && this.vm.folderSyncUri === uri && this.vm.folderSyncScanned > 0) {
-          Text(I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned))
-            .fontSize(Theme.F_AUX)
-            .fontColor(Theme.ACCENT)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        } else {
-          Text(MusicFolderService.folderPathLabel(uri))
-            .fontSize(Theme.F_AUX)
-            .fontColor(Theme.TEXT_3)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-        SettingsFolderSongCount({ vm: this.vm, uri: uri })
-      }
-      .width('100%')
-      .height(FOLDER_META_ROW_HEIGHT)
-      .padding({ left: FOLDER_TEXT_INDENT })
+      .constraintSize({ minHeight: FOLDER_HEADER_MIN_HEIGHT })
 
       Row()
         .width('100%')
         .height(1)
-        .backgroundColor(Theme.STROKE)
-        .margin({ top: 6, bottom: 2 })
+        .backgroundColor(Theme.WHITE_06)
+        .margin({ top: 10 })
 
       Row() {
         Text($r('app.string.music_folder_auto_sync'))
@@ -413,18 +424,14 @@ export struct SettingsFolderSheet {
       }
       .width('100%')
       .height(AUTO_SYNC_ROW_HEIGHT)
-      .padding({ left: FOLDER_TEXT_INDENT })
     }
     .width('100%')
-    .padding({
-      left: FOLDER_CARD_PADDING,
-      right: FOLDER_CARD_PADDING,
-      top: 4,
-      bottom: 4
-    })
-    .backgroundColor(Theme.WHITE_05)
-    .borderRadius(Theme.R_ROW)
-    .border({ width: 1, color: Theme.STROKE })
+    .padding(FOLDER_CARD_PADDING)
+    // 实心卡：略亮的 #222 与 Sheet 拉开层级，软 hairline 保留边界。
+    .backgroundColor(Theme.CARD_SOLID)
+    .borderRadius(Theme.R_CARD)
+    .border({ width: 1, color: Theme.WHITE_06 })
+    .shadow({ radius: 10, color: Theme.SHADOW_CARD, offsetX: 0, offsetY: 4 })
   }
 
   build() {
@@ -492,25 +499,25 @@ export struct SettingsFolderSheet {
         }
       })
 
+      // 同步全部：主色实心胶囊 + 白色内容，与空态主操作保持一致。
       Button({ type: ButtonType.Capsule, stateEffect: true }) {
         Row({ space: 8 }) {
           if (this.vm.folderSyncing) {
             LoadingProgress()
               .width(18)
               .height(18)
-              .color(Theme.ACCENT)
+              .color(Theme.ON_ACCENT)
           } else {
-            Icon({ name: 'refresh', iconSize: 18, color: Theme.ACCENT, strokeWidth: 2 })
+            Icon({ name: 'refresh', iconSize: 18, color: Theme.ON_ACCENT, strokeWidth: 2 })
           }
           Text(this.syncAllLabel())
             .fontSize(Theme.F_SECONDARY)
-            .fontColor(Theme.ACCENT)
+            .fontColor(Theme.ON_ACCENT)
         }
       }
       .width('100%')
       .height(40)
-      .backgroundColor(Theme.ACCENT_LT_GLOW)
-      .border({ width: 1, color: Theme.STROKE_ACCENT })
+      .backgroundColor(Theme.ACCENT)
       .opacity(this.folderUris().length > 0 ? 1 : 0.4)
       .enabled(this.canSyncAll())
       .accessibilityStateDescription(this.canSyncAll() ? '' : I18n.t('disabled_a11y'))

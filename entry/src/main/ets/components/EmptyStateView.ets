@@ -24,6 +24,8 @@ export struct EmptyStateView {
   @Param actionLabel: string = '';
   @Param actionIcon: string = '';
   @Param compact: boolean = false;
+  /** 主操作：compact 操作默认使用；非紧凑空态可通过该参数显式开启。 */
+  @Param primaryAction: boolean = false;
   @Param fill: boolean = true;
   @Param topPadding: number = 0;
 
@@ -31,6 +33,14 @@ export struct EmptyStateView {
   };
 
   @Local private pressed: boolean = false;
+
+  private isPrimaryAction(): boolean {
+    return this.primaryAction || this.compact;
+  }
+
+  private actionContentColor(): string {
+    return this.isPrimaryAction() ? Theme.ON_ACCENT : Theme.TEXT_1;
+  }
 
   build() {
     Column({ space: this.compact ? COMPACT_GAP : REGULAR_GAP }) {
@@ -52,12 +62,12 @@ export struct EmptyStateView {
             Icon({
               name: this.actionIcon,
               iconSize: ACTION_ICON_SIZE,
-              color: this.compact ? Theme.ACCENT : Theme.TEXT_1
+              color: this.actionContentColor()
             })
           }
           Text(this.actionLabel)
             .fontSize(Theme.F_SECONDARY)
-            .fontColor(this.compact ? Theme.ACCENT : Theme.TEXT_1)
+            .fontColor(this.actionContentColor())
             .margin({ left: this.actionIcon.length > 0 ? ACTION_ICON_GAP : 0 })
         }
         .padding(this.compact
@@ -76,13 +86,13 @@ export struct EmptyStateView {
         .borderRadius(Theme.R_FULL)
         .linearGradient({
           angle: 160,
-          colors: this.compact
-            ? [[Theme.ACCENT_LT_GLOW, 0.0], [Theme.ACCENT_LT_GLOW, 1.0]]
+          colors: this.isPrimaryAction()
+            ? [[Theme.ACCENT, 0.0], [Theme.ACCENT, 1.0]]
             : [[Theme.GLASS_L2, 0.0], [Theme.GLASS_L1, 1.0]]
         })
         .border({
-          width: this.compact ? 0 : 1,
-          color: this.compact ? Theme.STROKE_ACCENT : Theme.STROKE
+          width: this.isPrimaryAction() ? 0 : 1,
+          color: this.isPrimaryAction() ? Theme.TRANSPARENT : Theme.STROKE
         })
         .scale({ x: this.pressed ? Theme.PRESS_CONTROL : 1, y: this.pressed ? Theme.PRESS_CONTROL : 1 })
         .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })

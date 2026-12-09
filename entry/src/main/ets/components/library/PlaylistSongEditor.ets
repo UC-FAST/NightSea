@@ -13,10 +13,10 @@ import { SongRow } from '../SongRow';
 import { EmptyStateView } from '../EmptyStateView';
 import { AlphabetIndexHost } from './AlphabetIndexHost';
 import {
-  HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, INDEX_SLIDE_MS, PICKER_CONTENT_END_OFFSET,
+  HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, INDEX_SLIDE_MS,
   SEARCH_CARET_WIDTH, SEARCH_CLEAR_ICON_SIZE, SEARCH_ICON_SIZE
 } from '../../common/library/LibraryConstants';
-import { EMPTY_STATE_TOP_PADDING, SHEET_SECTION_GAP } from '../../common/LayoutConstants';
+import { EMPTY_STATE_TOP_PADDING } from '../../common/LayoutConstants';
 
 /** 扁平化选歌行：分组标题与歌曲共用同一个 LazyForEach 数据源。 */
 class NightSeaPickerRow {
@@ -31,6 +31,8 @@ export struct PlaylistSongEditor {
   @Require @Param picker: PlaylistPickerController;
   @Param refreshing: boolean = false;
   @Param languageVersion: number = 0;
+  /** 外层容器已提供水平 padding 时传 0；默认沿用曲库页的 PAGE_PADDING。 */
+  @Param sidePadding: number = Theme.PAGE_PADDING;
 
   @Event onToggleSong: (songId: string) => void = () => {};
   @Event onIndexTouch: (event: TouchEvent) => void = () => {};
@@ -205,7 +207,7 @@ export struct PlaylistSongEditor {
     }
     .width('100%')
     .height(Theme.GROUP_HEADER)
-    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+    .padding({ left: this.sidePadding, right: this.sidePadding })
     .alignItems(VerticalAlign.Center)
   }
 
@@ -237,19 +239,17 @@ export struct PlaylistSongEditor {
           })
       }
       .width('100%')
-      .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-      .margin({ top: SHEET_SECTION_GAP })
+      .padding({ left: this.sidePadding, right: this.sidePadding })
 
       Stack({ alignContent: this.indexDisplayOnLeft ? Alignment.TopStart : Alignment.TopEnd }) {
         ListSurface({
           scroller: this.listScroller,
           pullToRefresh: false,
-          contentEndOffset: PICKER_CONTENT_END_OFFSET,
           paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
           paddingLeft: this.letters.length > 0 && this.indexDisplayOnLeft
-            ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING,
+            ? INDEX_BAR_RESERVED_WIDTH : this.sidePadding,
           paddingRight: this.letters.length > 0 && !this.indexDisplayOnLeft
-            ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING,
+            ? INDEX_BAR_RESERVED_WIDTH : this.sidePadding,
           refreshing: this.refreshing,
           onScrollIndex: (start: number) => {
             if (this.indexTouching) {

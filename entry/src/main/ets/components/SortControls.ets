@@ -1,9 +1,10 @@
 import { I18n } from '../common/I18n';
 import { Theme } from '../common/Theme';
 import { Icon } from '../common/Icons';
-import { ACTION_ROW_SIDE_PADDING, CHIP_HEIGHT, CHIP_WIDTH } from '../common/library/LibraryConstants';
+import { ACTION_ROW_SIDE_PADDING, CHIP_HEIGHT } from '../common/library/LibraryConstants';
 import { SHEET_SORT_ROW_HEIGHT } from '../common/LayoutConstants';
 
+/** 排序方向：主色实心圆形按钮 + 白色箭头。 */
 @ComponentV2
 export struct SortDirectionToggle {
   @Param ascending: boolean = true;
@@ -11,19 +12,24 @@ export struct SortDirectionToggle {
   };
 
   build() {
-    Button({ type: ButtonType.Capsule, stateEffect: true }) {
+    Button({ type: ButtonType.Circle, stateEffect: true }) {
       Icon({
         name: this.ascending ? 'sort-direction-asc' : 'sort-direction-desc',
         iconSize: 18,
-        color: Theme.ACCENT,
+        color: Theme.ON_ACCENT,
         strokeWidth: 2
       })
     }
-    .width(CHIP_WIDTH)
+    .width(CHIP_HEIGHT)
     .height(CHIP_HEIGHT)
     .padding(0)
-    .backgroundColor(Theme.ACCENT_LT_GLOW)
-    .border({ width: 1, color: Theme.STROKE_ACCENT })
+    .backgroundColor(Theme.ACCENT)
+    .responseRegion({
+      x: -(Theme.HIT_SIZE - CHIP_HEIGHT) / 2,
+      y: -(Theme.HIT_SIZE - CHIP_HEIGHT) / 2,
+      width: Theme.HIT_SIZE,
+      height: Theme.HIT_SIZE
+    })
     .accessibilityText(this.ascending ? I18n.t('sort_ascending') : I18n.t('sort_descending'))
     .onClick(() => {
       this.onToggle();
