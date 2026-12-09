@@ -1,25 +1,46 @@
 import { Song, SongSortMode } from '../../model/Song';
 
-export class SortOption {
-  mode: SongSortMode;
-  labelKey: string;
+/** 点击排序行时如何决定升/降序；KEEP 保留当前方向。 */
+export enum SortSelectionDirection {
+  KEEP = 0,
+  ASCENDING = 1,
+  DESCENDING = 2
+}
 
-  constructor(mode: SongSortMode, labelKey: string) {
+export class SortOptionSpec {
+  mode: number;
+  labelKey: string;
+  onSelectDirection: SortSelectionDirection;
+
+  constructor(mode: number, labelKey: string, onSelectDirection: SortSelectionDirection) {
     this.mode = mode;
     this.labelKey = labelKey;
+    this.onSelectDirection = onSelectDirection;
   }
 }
 
-export const SORT_OPTIONS: SortOption[] = [
-  new SortOption(SongSortMode.ADDED_AT, 'date_added'),
-  new SortOption(SongSortMode.TITLE, 'sort_name'),
-  new SortOption(SongSortMode.RECENT, 'recently_played'),
-  new SortOption(SongSortMode.PLAY_COUNT, 'play_count_label')
+/** 行点击后的升降序；方向按钮不经过这里，只做纯翻转。 */
+export function resolveAscending(direction: SortSelectionDirection, currentAscending: boolean): boolean {
+  if (direction === SortSelectionDirection.ASCENDING) {
+    return true;
+  }
+  if (direction === SortSelectionDirection.DESCENDING) {
+    return false;
+  }
+  return currentAscending;
+}
+
+export const SONG_SORT_OPTIONS: SortOptionSpec[] = [
+  new SortOptionSpec(SongSortMode.ADDED_AT, 'date_added', SortSelectionDirection.KEEP),
+  new SortOptionSpec(SongSortMode.TITLE, 'sort_name', SortSelectionDirection.KEEP),
+  new SortOptionSpec(SongSortMode.RECENT, 'recently_played', SortSelectionDirection.DESCENDING),
+  new SortOptionSpec(SongSortMode.PLAY_COUNT, 'play_count_label', SortSelectionDirection.DESCENDING)
 ];
 
 /** 专辑二级页专用：按内嵌标签音轨号排序，不加入全局排序列表。 */
-export const TRACK_NUMBER_SORT_OPTION: SortOption =
-  new SortOption(SongSortMode.TRACK_NO, 'track_number');
+export const TRACK_NUMBER_SORT_OPTION: SortOptionSpec =
+  new SortOptionSpec(SongSortMode.TRACK_NO, 'track_number', SortSelectionDirection.ASCENDING);
+export const ALBUM_SORT_OPTIONS: SortOptionSpec[] = SONG_SORT_OPTIONS.concat([TRACK_NUMBER_SORT_OPTION]);
 
 /** 列表分类方式；枚举值仅作为页面逻辑 ID，与顶栏可拖动顺序无关。 */
 export enum LibraryView {
@@ -37,20 +58,16 @@ export enum SongSourceFilter {
   CLOUD = 2
 }
 
-export class PlaylistSortOption {
-  mode: number;
-  labelKey: string;
-
-  constructor(mode: number, labelKey: string) {
-    this.mode = mode;
-    this.labelKey = labelKey;
-  }
+/** 歌单根列表排序方式。 */
+export enum PlaylistSortMode {
+  NAME = 0,
+  CREATED_AT = 1
 }
 
-/** 歌单根列表排序：0 名称，1 创建时间。 */
-export const PLAYLIST_SORT_OPTIONS: PlaylistSortOption[] = [
-  new PlaylistSortOption(0, 'sort_name'),
-  new PlaylistSortOption(1, 'date_created')
+/** 歌单根列表排序：名称保留当前方向，创建时间默认降序。 */
+export const PLAYLIST_SORT_OPTIONS: SortOptionSpec[] = [
+  new SortOptionSpec(PlaylistSortMode.NAME, 'sort_name', SortSelectionDirection.KEEP),
+  new SortOptionSpec(PlaylistSortMode.CREATED_AT, 'date_created', SortSelectionDirection.DESCENDING)
 ];
 
 export function sourceFilterIconName(value: number): string {

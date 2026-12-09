@@ -12,14 +12,13 @@ import { AppUiState } from '../../viewmodel/AppUiState';
 import { SettingsCloudController } from '../SettingsCloudController';
 import { gripIndexFromMode, gripModeFromIndex } from '../../common/GripMode';
 import { gripState } from '../../viewmodel/GripState';
+import { SettingGlyph } from './SettingGlyph';
+import { SettingsRow, SettingsRowHeight, SettingsRowTrailing } from './SettingsRow';
 
 const SECTION_GAP: number = 24;
 const SECTION_BOTTOM_GAP: number = 8;
-const ICON_GAP: number = 6;
-const ACTION_GAP: number = 12;
 const ACCOUNT_AVATAR_SIZE: number = 40;
 const ACCOUNT_TEXT_GAP: number = 12;
-const TOGGLE_TOUCH_GUARD_MS: number = 1500;
 
 /** 设置页分组标题。 */
 @ComponentV2
@@ -33,27 +32,6 @@ export struct SettingsSectionTitle {
       .fontColor(Theme.TEXT_3)
       .width('100%')
       .margin({ top: SECTION_GAP, bottom: SECTION_BOTTOM_GAP })
-  }
-}
-
-/** 设置行左侧图标。 */
-@ComponentV2
-export struct SettingGlyph {
-  @Param name: string = '';
-  @Param symbol: Resource | undefined = undefined;
-
-  build() {
-    if (this.symbol !== undefined) {
-      SymbolGlyph(this.symbol)
-        .fontSize(24)
-        .fontColor([Theme.TEXT_2])
-        .margin({ right: ACTION_GAP })
-        .accessibilityLevel('no')
-    } else {
-      Icon({ name: this.name, iconSize: Theme.ICON_SIZE_DEFAULT, color: Theme.TEXT_2, strokeWidth: Theme.ICON_STROKE_THIN })
-        .margin({ right: ACTION_GAP })
-        .accessibilityLevel('no')
-    }
   }
 }
 
@@ -74,7 +52,6 @@ export struct CloudSyncSection {
   @Param loggedIn: boolean = false;
   @Event onAccountTap: () => void = () => {
   };
-  @Local private toggleTouchedAt: number = 0;
 
   @Builder
   Avatar() {
@@ -94,6 +71,51 @@ export struct CloudSyncSection {
       .height(ACCOUNT_AVATAR_SIZE)
       .accessibilityLevel('no')
     }
+  }
+
+  @Builder
+  SyncAction() {
+    Button({ type: ButtonType.Capsule, stateEffect: true }) {
+      if (this.controller.isSyncRunning()) {
+        LoadingProgress()
+          .width(Theme.SPINNER_SIZE_SMALL)
+          .height(Theme.SPINNER_SIZE_SMALL)
+          .color(Theme.ON_ACCENT)
+      } else if (this.controller.isForceMode()) {
+        Icon({
+          name: 'sync-force',
+          iconSize: Theme.ACTION_ICON,
+          color: Theme.ON_ACCENT,
+          strokeWidth: Theme.ICON_STROKE_DEFAULT
+        })
+          .scale({ x: -1, y: 1 })
+      } else {
+        Icon({
+          name: 'refresh',
+          iconSize: Theme.ACTION_ICON,
+          color: Theme.ON_ACCENT,
+          strokeWidth: Theme.ICON_STROKE_DEFAULT
+        })
+      }
+    }
+    .width(36)
+    .height(36)
+    .padding(0)
+    .backgroundColor(Theme.ACCENT)
+    .enabled(!this.controller.isSyncRunning())
+    .accessibilityText(this.controller.isSyncRunning()
+      ? I18n.t('syncing')
+      : (this.controller.isForceMode()
+        ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_now')))
+    .onClick(() => {
+      if (this.controller.isForceMode()) {
+        this.onForceUpload();
+        return;
+      }
+      this.controller.syncManually().catch((err: BusinessError) => {
+        noteFailure('SettingsSections', 'syncManually', err);
+      });
+    })
   }
 
   build() {
@@ -132,200 +154,80 @@ export struct CloudSyncSection {
         })
 
         if (this.loggedIn) {
-          Row() {
-            SettingGlyph({ name: 'cloud-sync' })
-          Text($r('app.string.cloud_sync_enable'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-          if (this.appState.cloudSyncStateLoaded) {
-            Toggle({ type: ToggleType.Switch, isOn: this.appState.cloudSyncEnabled })
-              .selectedColor(Theme.ACCENT)
-              .accessibilityText($r('app.string.cloud_sync_enable'))
-              .enabled(!this.syncToggleBusy)
-              .onTouch((event: TouchEvent) => {
-                if (event.type === TouchType.Down) {
-                  this.toggleTouchedAt = Date.now();
-                }
-              })
-              .onChange((isOn: boolean) => {
-                if (!this.appState.cloudSyncStateLoaded) {
-                  return;
-                }
-                // 忽略状态回写/页面重建产生的程序化 onChange，只接受真实触摸。
-                if (Date.now() - this.toggleTouchedAt > TOGGLE_TOUCH_GUARD_MS) {
-                  return;
-                }
-                this.controller.toggle(isOn).catch((err: BusinessError) => {
-                  noteFailure('SettingsSections', 'toggleCloudSync', err);
-                });
-              })
-          } else {
-            LoadingProgress()
-              .width(Theme.SPINNER_SIZE_MEDIUM)
-              .height(Theme.SPINNER_SIZE_MEDIUM)
-              .color(Theme.ACCENT)
-              .accessibilityText(I18n.t('syncing'))
-          }
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-
-        Row() {
-          SettingGlyph({ name: 'refresh' })
-          Column({ space: 2 }) {
-            Text(this.controller.syncRowTitle())
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(Theme.TEXT_1)
-              .width('100%')
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(this.controller.syncRowSubtitle(
-              this.appState.cloudSyncProgressTable,
-              this.appState.cloudSyncProgressDone,
-              this.appState.cloudSyncProgressTotal))
-              .fontSize(Theme.F_AUX)
-              .fontColor(Theme.TEXT_3)
-              .width('100%')
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-
-          Button({ type: ButtonType.Capsule, stateEffect: true }) {
-            if (this.controller.isSyncRunning()) {
-              LoadingProgress()
-                .width(Theme.SPINNER_SIZE_SMALL)
-                .height(Theme.SPINNER_SIZE_SMALL)
-                .color(Theme.ON_ACCENT)
-            } else if (this.controller.isForceMode()) {
-              Icon({
-                name: 'sync-force',
-                iconSize: Theme.ACTION_ICON,
-                color: Theme.ON_ACCENT,
-                strokeWidth: Theme.ICON_STROKE_DEFAULT
-              })
-                .scale({ x: -1, y: 1 })
-            } else {
-              Icon({
-                name: 'refresh',
-                iconSize: Theme.ACTION_ICON,
-                color: Theme.ON_ACCENT,
-                strokeWidth: Theme.ICON_STROKE_DEFAULT
-              })
+          SettingsRow({
+            glyphName: 'cloud-sync',
+            title: $r('app.string.cloud_sync_enable'),
+            trailing: SettingsRowTrailing.TOGGLE,
+            toggleValue: this.appState.cloudSyncEnabled,
+            toggleBusy: !this.appState.cloudSyncStateLoaded,
+            toggleEnabled: !this.syncToggleBusy,
+            toggleAccessibilityLabel: I18n.t('cloud_sync_enable'),
+            guardToggleChanges: true,
+            onToggle: (isOn: boolean) => {
+              if (!this.appState.cloudSyncStateLoaded) {
+                return;
+              }
+              this.controller.toggle(isOn).catch((err: BusinessError) => {
+                noteFailure('SettingsSections', 'toggleCloudSync', err);
+              });
             }
-          }
-          .width(36)
-          .height(36)
-          .padding(0)
-          .backgroundColor(Theme.ACCENT)
-          .enabled(this.appState.cloudSyncEnabled && !this.controller.isSyncRunning())
-          .accessibilityText(this.controller.isSyncRunning()
-            ? I18n.t('syncing')
-            : (this.controller.isForceMode()
-              ? I18n.t('cloud_sync_force_a11y') : I18n.t('cloud_sync_now')))
-          .onClick(() => {
-            if (this.controller.isForceMode()) {
-              this.onForceUpload();
-              return;
-            }
-            this.controller.syncManually().catch((err: BusinessError) => {
-              noteFailure('SettingsSections', 'syncManually', err);
-            });
           })
         }
-        .width('100%')
-        .height(Theme.ROW_TWO_LINE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .opacity(this.appState.cloudSyncEnabled ? 1 : 0.45)
 
-        Row() {
-          SettingGlyph({ name: 'wifi-transfer' })
-          Text($r('app.string.cloud_audio_wifi_only'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-          Toggle({ type: ToggleType.Switch, isOn: this.vm.audioWifiOnlyEnabled })
-            .selectedColor(Theme.ACCENT)
-            .accessibilityText($r('app.string.cloud_audio_wifi_only'))
-            .enabled(this.appState.cloudSyncEnabled)
-            .onChange((isOn: boolean) => {
-              this.vm.cloudAudio.setAudioWifiOnlyEnabled(isOn);
-            })
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .enabled(this.appState.cloudSyncEnabled)
-        .opacity(this.appState.cloudSyncEnabled ? 1 : 0.45)
-
-        Row() {
-          SettingGlyph({ name: 'cloud-arrow-up' })
-          Text($r('app.string.cloud_audio_auto_upload_imported'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-          Toggle({ type: ToggleType.Switch, isOn: this.vm.autoUploadImportedEnabled })
-            .selectedColor(Theme.ACCENT)
-            .accessibilityText($r('app.string.cloud_audio_auto_upload_imported'))
-            .enabled(this.appState.cloudSyncEnabled)
-            .onChange((isOn: boolean) => {
-              this.vm.cloudAudio.setAutoUploadImportedEnabled(isOn);
-            })
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .enabled(this.appState.cloudSyncEnabled)
-        .opacity(this.appState.cloudSyncEnabled ? 1 : 0.45)
-
-        Row() {
-          SettingGlyph({ name: 'cloud' })
-          Column({ space: 2 }) {
-            Text($r('app.string.cloud_audio_title'))
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(Theme.TEXT_1)
-              .width('100%')
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
-              formatBytes(this.vm.cloudAudioBytes)))
-              .fontSize(Theme.F_AUX)
-              .fontColor(Theme.TEXT_3)
-              .width('100%')
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
+        SettingsRow({
+          glyphName: 'refresh',
+          title: this.controller.syncRowTitle(),
+          subtitle: this.controller.syncRowSubtitle(
+            this.appState.cloudSyncProgressTable,
+            this.appState.cloudSyncProgressDone,
+            this.appState.cloudSyncProgressTotal),
+          rowHeight: SettingsRowHeight.ROW_TWO_LINE,
+          trailing: SettingsRowTrailing.ACTION,
+          rowEnabled: this.appState.cloudSyncEnabled,
+          trailingAction: (): void => {
+            this.SyncAction()
           }
-          .layoutWeight(1)
-          .alignItems(HorizontalAlign.Start)
-
-          Icon({ name: 'chevron-right', iconSize: Theme.ICON_SIZE_SMALL, color: Theme.TEXT_3, strokeWidth: Theme.ICON_STROKE_DEFAULT })
-        }
-        .width('100%')
-        .height(Theme.ROW_TWO_LINE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .accessibilityText(`${I18n.t('cloud_audio_title')}` +
-          `${I18n.t('clause_separator')}` +
-          `${I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
-            formatBytes(this.vm.cloudAudioBytes))}`)
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .accessibilityGroup(true)
-        .onClick(() => {
-          this.onOpenCloudAudio();
         })
-        }
+
+        SettingsRow({
+          glyphName: 'wifi-transfer',
+          title: $r('app.string.cloud_audio_wifi_only'),
+          trailing: SettingsRowTrailing.TOGGLE,
+          rowEnabled: this.appState.cloudSyncEnabled,
+          toggleValue: this.vm.audioWifiOnlyEnabled,
+          toggleAccessibilityLabel: I18n.t('cloud_audio_wifi_only'),
+          onToggle: (isOn: boolean) => {
+            this.vm.cloudAudio.setAudioWifiOnlyEnabled(isOn);
+          }
+        })
+
+        SettingsRow({
+          glyphName: 'cloud-arrow-up',
+          title: $r('app.string.cloud_audio_auto_upload_imported'),
+          trailing: SettingsRowTrailing.TOGGLE,
+          rowEnabled: this.appState.cloudSyncEnabled,
+          toggleValue: this.vm.autoUploadImportedEnabled,
+          toggleAccessibilityLabel: I18n.t('cloud_audio_auto_upload_imported'),
+          onToggle: (isOn: boolean) => {
+            this.vm.cloudAudio.setAutoUploadImportedEnabled(isOn);
+          }
+        })
+
+        SettingsRow({
+          glyphName: 'cloud',
+          title: $r('app.string.cloud_audio_title'),
+          subtitle: I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
+            formatBytes(this.vm.cloudAudioBytes)),
+          rowHeight: SettingsRowHeight.ROW_TWO_LINE,
+          trailing: SettingsRowTrailing.CHEVRON,
+          accessibilityLabel: `${I18n.t('cloud_audio_title')}` +
+            `${I18n.t('clause_separator')}` +
+            `${I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
+              formatBytes(this.vm.cloudAudioBytes))}`,
+          onTap: () => {
+            this.onOpenCloudAudio();
+          }
+        })
       }
     }
     .width('100%')
@@ -359,75 +261,45 @@ export struct PlaybackSection {
       SettingsSectionTitle({ title: $r('app.string.playback_section') })
 
       GlassCard() {
-        Row() {
-          SettingGlyph({ symbol: $r('sys.symbol.play_square') })
-          Text($r('app.string.play_with_other_apps'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-          Toggle({ type: ToggleType.Switch, isOn: this.vm.playWithOtherApps })
-            .selectedColor(Theme.ACCENT)
-            .accessibilityText($r('app.string.play_with_other_apps'))
-            .onChange((isOn: boolean) => {
-              this.vm.setPlayWithOtherApps(isOn);
-            })
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        SettingsRow({
+          glyphSymbol: $r('sys.symbol.play_square'),
+          title: $r('app.string.play_with_other_apps'),
+          trailing: SettingsRowTrailing.TOGGLE,
+          toggleValue: this.vm.playWithOtherApps,
+          toggleAccessibilityLabel: I18n.t('play_with_other_apps'),
+          onToggle: (isOn: boolean) => {
+            this.vm.setPlayWithOtherApps(isOn);
+          }
+        })
 
         if (this.vm.desktopLyricSupported || this.vm.desktopLyricEnabled) {
-          Row() {
-            SettingGlyph({ name: 'lyrics' })
-            Text($r('app.string.desktop_lyrics'))
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(Theme.TEXT_1)
-              .layoutWeight(1)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          SettingsRow({
+            glyphName: 'lyrics',
+            title: $r('app.string.desktop_lyrics'),
+            trailing: SettingsRowTrailing.TOGGLE,
+            toggleValue: this.vm.desktopLyricEnabled,
+            toggleAccessibilityLabel: I18n.t('desktop_lyrics'),
+            onToggle: (isOn: boolean) => {
+              this.vm.setDesktopLyricEnabled(isOn);
+            }
+          })
+        }
 
-            Toggle({ type: ToggleType.Switch, isOn: this.vm.desktopLyricEnabled })
-              .selectedColor(Theme.ACCENT)
-              .accessibilityText($r('app.string.desktop_lyrics'))
-              .onChange((isOn: boolean) => {
-                this.vm.setDesktopLyricEnabled(isOn);
-              })
+        SettingsRow({
+          glyphName: 'block',
+          title: $r('app.string.blocked_songs'),
+          trailing: SettingsRowTrailing.TEXT_CHEVRON,
+          trailingText: this.blockedCount() > 0
+            ? I18n.plural('song_count_short', this.blockedCount())
+            : I18n.t('none_blocked'),
+          accessibilityLabel: `${I18n.t('blocked_songs')}` +
+            `${I18n.t('clause_separator')}` +
+            `${this.blockedCount() > 0
+              ? I18n.plural('song_count_short', this.blockedCount())
+              : I18n.t('none_blocked')}`,
+          onTap: () => {
+            this.onOpenBlocked();
           }
-          .width('100%')
-          .height(Theme.ROW_SINGLE)
-          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        }
-
-        Row() {
-          SettingGlyph({ name: 'block' })
-          Text($r('app.string.blocked_songs'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-          Blank()
-          Text(this.blockedCount() > 0
-            ? I18n.plural('song_count_short', this.blockedCount())
-            : I18n.t('none_blocked'))
-            .fontSize(Theme.F_SECONDARY)
-            .fontColor(Theme.TEXT_2)
-            .margin({ right: ICON_GAP })
-          Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .accessibilityText(`${I18n.t('blocked_songs')}` +
-          `${I18n.t('clause_separator')}` +
-          `${this.blockedCount() > 0
-            ? I18n.plural('song_count_short', this.blockedCount())
-            : I18n.t('none_blocked')}`)
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .accessibilityGroup(true)
-        .onClick(() => {
-          this.onOpenBlocked();
         })
 
         Column() {
@@ -482,26 +354,14 @@ export struct NotificationSection {
       SettingsSectionTitle({ title: $r('app.string.notification_section') })
 
       GlassCard() {
-        Row() {
-          SettingGlyph({ symbol: $r('sys.symbol.bell') })
-          Text($r('app.string.notification_management'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-          Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .accessibilityText(I18n.t('notification_management'))
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .accessibilityGroup(true)
-        .onClick(() => {
-          this.onOpen();
+        SettingsRow({
+          glyphSymbol: $r('sys.symbol.bell'),
+          title: $r('app.string.notification_management'),
+          trailing: SettingsRowTrailing.CHEVRON,
+          accessibilityLabel: I18n.t('notification_management'),
+          onTap: () => {
+            this.onOpen();
+          }
         })
       }
 
@@ -613,59 +473,30 @@ export struct StorageSection {
       SettingsSectionTitle({ title: $r('app.string.storage') })
 
       GlassCard() {
-        Row() {
-          SettingGlyph({ name: 'folder' })
-          Text($r('app.string.music_folder'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-          Blank()
-          if (this.vm.folderSyncing) {
-            LoadingProgress()
-              .width(16)
-              .height(16)
-              .color(Theme.ACCENT)
-              .margin({ right: 6 })
+        SettingsRow({
+          glyphName: 'folder',
+          title: $r('app.string.music_folder'),
+          trailing: SettingsRowTrailing.TEXT_CHEVRON,
+          trailingLoading: this.vm.folderSyncing,
+          trailingText: this.folderSummary(),
+          accessibilityLabel: `${I18n.t('music_folder')}` +
+            `${I18n.t('clause_separator')}${this.folderSummary()}`,
+          onTap: () => {
+            this.onOpenFolders();
           }
-          Text(this.folderSummary())
-            .fontSize(Theme.F_SECONDARY)
-            .fontColor(Theme.TEXT_2)
-            .margin({ right: ICON_GAP })
-          Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .accessibilityText(`${I18n.t('music_folder')}` +
-          `${I18n.t('clause_separator')}${this.folderSummary()}`)
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .accessibilityGroup(true)
-        .onClick(() => {
-          this.onOpenFolders();
         })
 
-        Row() {
-          SettingGlyph({ name: 'trash' })
-          Text($r('app.string.clear_cache'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-          Blank()
-          Text(formatBytes(this.cacheSize))
-            .fontSize(Theme.F_SECONDARY)
-            .fontColor(Theme.TEXT_3)
-            .margin({ right: 6 })
-          Icon({ name: 'chevron-right', iconSize: 20, color: Theme.TEXT_3 })
-        }
-        .width('100%')
-        .height(Theme.ROW_SINGLE)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
-        .accessibilityText(`${I18n.t('clear_cache')}` +
-          `${I18n.t('clause_separator')}${formatBytes(this.cacheSize)}`)
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .accessibilityGroup(true)
-        .onClick(() => {
-          this.onClearCache();
+        SettingsRow({
+          glyphName: 'trash',
+          title: $r('app.string.clear_cache'),
+          trailing: SettingsRowTrailing.TEXT_CHEVRON,
+          trailingText: formatBytes(this.cacheSize),
+          trailingTextColor: Theme.TEXT_3,
+          accessibilityLabel: `${I18n.t('clear_cache')}` +
+            `${I18n.t('clause_separator')}${formatBytes(this.cacheSize)}`,
+          onTap: () => {
+            this.onClearCache();
+          }
         })
       }
     }
