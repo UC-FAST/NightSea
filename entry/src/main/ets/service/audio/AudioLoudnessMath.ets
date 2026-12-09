@@ -1,6 +1,5 @@
 import { MS_PER_SECOND } from '../../common/Constants';
 import { LOUDNESS_TARGET_STANDARD } from '../../model/LoudnessTarget';
-import { Song } from '../../model/Song';
 
 /** 规范目标：已测量增益统一存储为相对该目标的增益，播放时再按用户档位换算。 */
 export const LOUDNESS_CANONICAL_TARGET_LUFS: number = LOUDNESS_TARGET_STANDARD;
@@ -78,11 +77,6 @@ export function isCalibratedSource(source: string): boolean {
   return isTagSource(source) || loudnessSourceKind(source) === LoudnessSourceKind.MEASURED_V2;
 }
 
-/** 只有已校准且来源为 ReplayGain/R128 标签的歌曲才跳过重新测量。 */
-export function hasLoudnessTagGain(song: Song): boolean {
-  return song.loudnessReady && isTagSource(song.loudnessSource);
-}
-
 export function tagReferenceLufs(source: string): number {
   const kind: LoudnessSourceKind = loudnessSourceKind(source);
   if (kind === LoudnessSourceKind.R128_TRACK || kind === LoudnessSourceKind.R128_ALBUM) {
@@ -140,13 +134,6 @@ export function appliedGain(gainDb: number, source: string, peakLinear: number, 
   return peakLimitedGain(base, peakLinear);
 }
 
-export function appliedGainForSong(song: Song, targetLufs: number): number {
-  if (!song.loudnessReady) {
-    return 0;
-  }
-  return appliedGain(song.loudnessGainDb, song.loudnessSource, song.loudnessPeak, targetLufs);
-}
-
 function meanLufs(values: number[]): number {
   let energy: number = 0;
   for (let i = 0; i < values.length; i++) {
@@ -195,12 +182,6 @@ export function computeCanonicalGain(peaksDb: number[]): number | undefined {
     return undefined;
   }
   return clampLoudnessGain(LOUDNESS_CANONICAL_TARGET_LUFS - lufs);
-}
-
-/** 兼容旧调用；样本不足时返回 0。 */
-export function computeLoudnessGain(samples: number[]): number {
-  const gain: number | undefined = computeCanonicalGain(samples);
-  return gain === undefined ? 0 : gain;
 }
 
 export function loudnessRampSteps(delta: number): number {

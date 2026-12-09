@@ -19,29 +19,11 @@
                                  ]
                    },
                    {
-                       "name":  "artist_count",
-                       "value":  [
-                                     {
-                                         "quantity":  "other",
-                                         "value":  "%d 位歌手"
-                                     }
-                                 ]
-                   },
-                   {
                        "name":  "album_count",
                        "value":  [
                                      {
                                          "quantity":  "other",
                                          "value":  "%d 张专辑"
-                                     }
-                                 ]
-                   },
-                   {
-                       "name":  "playlist_count",
-                       "value":  [
-                                     {
-                                         "quantity":  "other",
-                                         "value":  "%d 个歌单"
                                      }
                                  ]
                    },
@@ -78,15 +60,6 @@
                                      {
                                          "quantity":  "other",
                                          "value":  "共 %d 首"
-                                     }
-                                 ]
-                   },
-                   {
-                       "name":  "search_result_count",
-                       "value":  [
-                                     {
-                                         "quantity":  "other",
-                                         "value":  "找到 %d 首歌曲"
                                      }
                                  ]
                    },

@@ -27,19 +27,6 @@
                                  ]
                    },
                    {
-                       "name":  "artist_count",
-                       "value":  [
-                                     {
-                                         "quantity":  "one",
-                                         "value":  "%d artist"
-                                     },
-                                     {
-                                         "quantity":  "other",
-                                         "value":  "%d artists"
-                                     }
-                                 ]
-                   },
-                   {
                        "name":  "album_count",
                        "value":  [
                                      {
@@ -49,19 +36,6 @@
                                      {
                                          "quantity":  "other",
                                          "value":  "%d albums"
-                                     }
-                                 ]
-                   },
-                   {
-                       "name":  "playlist_count",
-                       "value":  [
-                                     {
-                                         "quantity":  "one",
-                                         "value":  "%d playlist"
-                                     },
-                                     {
-                                         "quantity":  "other",
-                                         "value":  "%d playlists"
                                      }
                                  ]
                    },
@@ -114,19 +88,6 @@
                                      {
                                          "quantity":  "other",
                                          "value":  "%d songs in queue"
-                                     }
-                                 ]
-                   },
-                   {
-                       "name":  "search_result_count",
-                       "value":  [
-                                     {
-                                         "quantity":  "one",
-                                         "value":  "%d song found"
-                                     },
-                                     {
-                                         "quantity":  "other",
-                                         "value":  "%d songs found"
                                      }
                                  ]
                    },

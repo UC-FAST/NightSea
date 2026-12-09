@@ -40,7 +40,6 @@ export const VIEW_TAB_FADE_WIDTH: number = 24;
 /** 顶部/面板控件与输入框的统一高度。 */
 export const HEADER_CONTROL_SIZE: number = 40;
 export const LIST_BOTTOM_PADDING: number = 24;
-export const TRANSITION_OFFSET_Y: number = 24;
 export const DOCK_REVEAL_LIFT: number = 20;
 export const DOCK_REVEAL_SHIFT_X: number = 16;
 /** 定位按钮默认距左/距右/距底（vp）：左右对称，底部让出迷你播放器。 */

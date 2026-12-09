@@ -3,7 +3,7 @@ export const LAYOUT_EPSILON: number = 0.5;
 /** 下拉刷新提示行的最小高度（vp）。 */
 export const REFRESH_HINT_MIN_HEIGHT: number = 20;
 /** List/Grid/队列等滚动容器的边缘渐隐长度（vp）。 */
-export const SURFACE_FADE_LENGTH: number = 40;
+export const SURFACE_FADE_LENGTH: number = 20;
 
 /** 半模态/底部面板通用间距与行高。 */
 export const SHEET_SIDE_PADDING: number = 20;
@@ -26,8 +26,6 @@ export const SHEET_FIELD_SIDE_PADDING: number = 14;
 export const SHEET_ACTION_TILE_SIZE: number = 64;
 export const SHEET_ACTION_TILE_ICON: number = 24;
 
-/** 曲库操作行整体高度（包含上下各 12vp 外边距）。 */
-export const PLAY_ALL_BLOCK_HEIGHT: number = 68;
 export const PLAY_ALL_TITLE_SIZE: number = 18;
 export const HEADER_ACTION_ICON_SIZE: number = 22;
 export const HEADER_ACTION_GAP: number = 12;

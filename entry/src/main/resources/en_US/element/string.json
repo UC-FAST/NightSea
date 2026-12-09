@@ -964,10 +964,6 @@
                         "value":  "Source"
                     },
                     {
-                        "name":  "source_all",
-                        "value":  "All"
-                    },
-                    {
                         "name":  "source_local",
                         "value":  "Local"
                     },
@@ -1307,10 +1303,6 @@
                           "value":  "Playback speed, current %s"
                       },
                       {
-                          "name":  "playback_speed_option_a11y",
-                          "value":  "Switch to %s"
-                      },
-                      {
                           "name":  "playback_speed_slider",
                           "value":  "Playback speed slider"
                       },
@@ -1430,10 +1422,6 @@
                    {
                        "name":  "unfavorite_a11y",
                        "value":  "Remove from favorites"
-                   },
-                   {
-                       "name":  "select_item_a11y",
-                       "value":  "Select %s"
                    },
                    {
                        "name":  "selected_a11y",
@@ -1584,10 +1572,6 @@
                    {
                        "name":  "cloud_sync_syncing",
                        "value":  "Syncing…"
-                   },
-                   {
-                       "name":  "pull_refresh_syncing",
-                       "value":  "Syncing"
                    },
                    {
                        "name":  "cloud_sync_progress",
@@ -1750,10 +1734,6 @@
                     {
                         "name":  "cloud_audio_upload_short",
                         "value":  "Upload"
-                    },
-                    {
-                        "name":  "cloud_audio_song_uploaded",
-                        "value":  "Uploaded to cloud"
                     },
                     {
                         "name":  "cloud_audio_upload_selected",

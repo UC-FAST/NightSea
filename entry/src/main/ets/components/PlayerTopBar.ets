@@ -5,6 +5,7 @@ import { TapButton } from './TapButton';
 
 const DOT_SIZE: number = 6;
 const DOT_GAP: number = 5;
+const SELECTED_DOT_WIDTH: number = 12;
 
 /**
  * 播放页 / 歌词页共用顶部栏：居中双点页面指示 + 左侧收起按钮。
@@ -33,7 +34,7 @@ export struct PlayerTopBar {
           .style(new DotIndicator()
             .itemWidth(DOT_SIZE)
             .itemHeight(DOT_SIZE)
-            .selectedItemWidth(DOT_SIZE)
+            .selectedItemWidth(SELECTED_DOT_WIDTH)
             .selectedItemHeight(DOT_SIZE)
             .color(Theme.TEXT_3)
             .selectedColor(Theme.ACCENT)

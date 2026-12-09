@@ -968,10 +968,6 @@
                         "value":  "来源"
                     },
                     {
-                        "name":  "source_all",
-                        "value":  "全部"
-                    },
-                    {
                         "name":  "source_local",
                         "value":  "本地"
                     },
@@ -1311,10 +1307,6 @@
                           "value":  "播放速度，当前 %s"
                       },
                       {
-                          "name":  "playback_speed_option_a11y",
-                          "value":  "切换到 %s"
-                      },
-                      {
                           "name":  "playback_speed_slider",
                           "value":  "播放速度滑块"
                       },
@@ -1434,10 +1426,6 @@
                    {
                        "name":  "unfavorite_a11y",
                        "value":  "取消收藏"
-                   },
-                   {
-                       "name":  "select_item_a11y",
-                       "value":  "选择 %s"
                    },
                    {
                        "name":  "selected_a11y",
@@ -1588,10 +1576,6 @@
                     {
                         "name":  "cloud_sync_syncing",
                         "value":  "同步中…"
-                    },
-                    {
-                        "name":  "pull_refresh_syncing",
-                        "value":  "同步中"
                     },
                     {
                         "name":  "cloud_sync_progress",
@@ -1754,10 +1738,6 @@
                     {
                         "name":  "cloud_audio_upload_short",
                         "value":  "上传"
-                    },
-                    {
-                        "name":  "cloud_audio_song_uploaded",
-                        "value":  "已上传云端"
                     },
                     {
                         "name":  "cloud_audio_upload_selected",
