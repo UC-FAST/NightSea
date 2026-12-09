@@ -11,6 +11,7 @@ import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { SheetHeader } from '../../components/SheetHeader';
 import { SongActionRow } from '../../components/SongActionRow';
 import { TapButton } from '../../components/TapButton';
+import { EmptyStateView } from '../../components/EmptyStateView';
 import { CloudAudioSheet } from '../index/sheets/CloudAudioSheet';
 import { MusicFolderService } from '../../service/MusicFolderService';
 import {
@@ -18,7 +19,6 @@ import {
 } from '../../common/LayoutConstants';
 import { DISABLED_ACTION_OPACITY } from '../../common/library/LibraryConstants';
 
-const SECTION_STACK_GAP: number = 10;
 const BLOCK_LIST_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 12;
 const SETTINGS_SHEET_BOTTOM_PADDING: number = 12;
@@ -166,16 +166,15 @@ export struct SettingsBlockSheet {
       })
 
       if (this.blockedSongs().length === 0) {
-        Column({ space: SECTION_STACK_GAP }) {
-          Icon({ name: 'music', iconSize: 40, color: Theme.TEXT_3, strokeWidth: Theme.ICON_STROKE_THIN })
-            .accessibilityLevel('no')
-          Text($r('app.string.blocked_empty'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_2)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
+        EmptyStateView({
+          iconName: 'music',
+          title: I18n.t('blocked_empty'),
+          compact: true,
+          fill: true,
+          gap: 10,
+          iconColor: Theme.TEXT_3,
+          titleColor: Theme.TEXT_2
+        })
       } else {
         List({ space: BLOCK_LIST_GAP }) {
           ForEach(this.blockedSongs(), (song: Song) => {
@@ -457,16 +456,15 @@ export struct SettingsFolderSheet {
       })
 
       if (this.folderUris().length === 0) {
-        Column({ space: SECTION_STACK_GAP }) {
-          Icon({ name: 'folder', iconSize: 40, color: Theme.TEXT_3, strokeWidth: Theme.ICON_STROKE_THIN })
-            .accessibilityLevel('no')
-          Text($r('app.string.no_music_folders'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_2)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
+        EmptyStateView({
+          iconName: 'folder',
+          title: I18n.t('no_music_folders'),
+          compact: true,
+          fill: true,
+          gap: 10,
+          iconColor: Theme.TEXT_3,
+          titleColor: Theme.TEXT_2
+        })
       } else {
         List({ space: FOLDER_LIST_GAP }) {
           ForEach(this.folderUris(), (uri: string) => {

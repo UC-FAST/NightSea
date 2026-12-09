@@ -28,6 +28,11 @@ export struct EmptyStateView {
   @Param primaryAction: boolean = false;
   @Param fill: boolean = true;
   @Param topPadding: number = 0;
+  @Param iconColor: string = Theme.TEXT_3;
+  @Param titleColor: string = Theme.TEXT_1;
+  /** 负值使用 compact/regular 的默认间距。 */
+  @Param gap: number = -1;
+  @Param showIcon: boolean = true;
 
   @Event onAction: () => void = () => {
   };
@@ -43,17 +48,19 @@ export struct EmptyStateView {
   }
 
   build() {
-    Column({ space: this.compact ? COMPACT_GAP : REGULAR_GAP }) {
-      Icon({
-        name: this.iconName,
-        iconSize: this.compact ? COMPACT_ICON_SIZE : REGULAR_ICON_SIZE,
-        color: Theme.TEXT_3,
-        strokeWidth: Theme.ICON_STROKE_THIN
-      })
-        .accessibilityLevel('no')
+    Column({ space: this.gap >= 0 ? this.gap : (this.compact ? COMPACT_GAP : REGULAR_GAP) }) {
+      if (this.showIcon) {
+        Icon({
+          name: this.iconName,
+          iconSize: this.compact ? COMPACT_ICON_SIZE : REGULAR_ICON_SIZE,
+          color: this.iconColor,
+          strokeWidth: Theme.ICON_STROKE_THIN
+        })
+          .accessibilityLevel('no')
+      }
       Text(this.title)
         .fontSize(this.compact ? Theme.F_LIST_TITLE : Theme.F_SONG)
-        .fontColor(Theme.TEXT_1)
+        .fontColor(this.titleColor)
         .textAlign(TextAlign.Center)
 
       if (this.actionLabel.length > 0) {

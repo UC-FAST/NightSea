@@ -5,10 +5,15 @@ import { CoverArt } from './CoverArt';
 import { MediaRow } from './MediaRow';
 import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
+import { DownloadingOverlay } from './DownloadingOverlay';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
+import { songPlayingBadgeVisible, songSubtitle, songTextHighlighted } from '../common/MediaText';
+import {
+  favoriteActionA11yLabel, longPressCustomActions, selectionStateText, songA11yLabel
+} from '../common/MediaA11y';
+import { ROW_COVER_TRAILING_GAP } from '../common/LayoutConstants';
 
 const ACTION_ICON_SIZE: number = 22;
-const COVER_TRAILING_GAP: number = 12;
 const SELECT_LEADING_GAP: number = 8;
 const MORE_ACTION_GAP: number = 4;
 /** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
@@ -44,12 +49,21 @@ export struct SongRow {
   };
 
   private highlightCurrent(): boolean {
-    return (this.isCurrent && !this.selectable) || this.highlighted;
+    return songTextHighlighted(this.isCurrent, this.selectable, this.highlighted);
   }
 
   private subtitle(): string {
-    const name: string = I18n.displayArtist(this.artist);
-    return this.album.length > 0 ? `${name} - ${I18n.displayAlbum(this.album)}` : name;
+    return songSubtitle(this.artist, this.album);
+  }
+
+  private accessibilityLabel(): string {
+    return songA11yLabel(this.title, this.subtitle(), this.cloudState);
+  }
+
+  private customActions(): AccessibilityCustomAction[] {
+    return longPressCustomActions(this.longPressActionLabel, () => {
+      this.onLongPress();
+    });
   }
 
   @Builder
@@ -67,28 +81,16 @@ export struct SongRow {
         .accessibilityLevel('no')
 
       if (this.downloading) {
-        Column()
-          .width(Theme.ROW_COVER)
-          .height(Theme.ROW_COVER)
-          .borderRadius(Theme.ROW_COVER / 2)
-          .backgroundColor(Theme.MASK_52)
-          .hitTestBehavior(HitTestMode.None)
-          .accessibilityLevel('no')
-
-        Stack({ alignContent: Alignment.Center }) {
-          LoadingProgress()
-            .width(28)
-            .height(28)
-            .color(Theme.ACCENT)
-        }
-        .width(Theme.ROW_COVER)
-        .height(Theme.ROW_COVER)
-        .hitTestBehavior(HitTestMode.None)
-        .accessibilityLevel('no')
+        DownloadingOverlay({
+          coverDimension: Theme.ROW_COVER,
+          coverRadius: Theme.ROW_COVER / 2,
+          spinnerSize: 28,
+          spinnerColor: Theme.ACCENT
+        })
       }
 
       PlayingBadge({
-        visible: this.isCurrent && !this.selectable,
+        visible: songPlayingBadgeVisible(this.isCurrent, this.selectable),
         playing: this.playing,
         badgeSize: Theme.BADGE_SIZE_SMALL,
         iconSize: Theme.BADGE_ICON_SMALL,
@@ -106,7 +108,7 @@ export struct SongRow {
     }
     .width(Theme.ROW_COVER)
     .height(Theme.ROW_COVER)
-    .margin({ right: COVER_TRAILING_GAP })
+    .margin({ right: ROW_COVER_TRAILING_GAP })
   }
 
   @Builder
@@ -140,14 +142,14 @@ export struct SongRow {
       .width(Theme.HIT_SIZE)
       .height('100%')
       .justifyContent(FlexAlign.Center)
-      .accessibilityText(this.isFavorite ? I18n.t('unfavorite_a11y') : I18n.t('favorite'))
+      .accessibilityText(favoriteActionA11yLabel(this.isFavorite))
       .accessibilityRole(AccessibilityRoleType.BUTTON)
       .onClick(() => {
         this.onFavorite();
       })
 
       Row() {
-        Icon({ name: 'more', iconSize: ACTION_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: 1.5 })
+        Icon({ name: 'more', iconSize: ACTION_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: Theme.ICON_STROKE_THIN })
       }
       .width(Theme.HIT_SIZE)
       .height('100%')
@@ -166,17 +168,9 @@ export struct SongRow {
       title: I18n.displaySongTitle(this.title),
       subtitle: this.subtitle(),
       highlight: this.highlightCurrent(),
-      accessibilityStateText: this.selectable
-        ? (this.selected ? I18n.t('selected_a11y') : I18n.t('not_selected_a11y'))
-        : '',
-      customActions: this.longPressActionLabel.length > 0
-        ? [{
-          name: this.longPressActionLabel,
-          onAction: () => {
-            this.onLongPress();
-          }
-        }]
-        : [],
+      accessibilityLabelOverride: this.accessibilityLabel(),
+      accessibilityStateText: selectionStateText(this.selectable, this.selected),
+      customActions: this.customActions(),
       onTap: () => {
         this.onTap();
       },

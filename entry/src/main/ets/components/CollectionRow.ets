@@ -1,14 +1,16 @@
 import { Theme } from '../common/Theme';
-import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { MediaRow } from './MediaRow';
 import { CloudStateBadge } from './CloudStateBadge';
-import { CloudSyncBadgeState, cloudSyncBadgeLabelKey } from '../model/CloudSyncBadgeState';
+import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
+import { collectionSecondaryText } from '../common/MediaText';
+import { collectionA11yLabel, longPressCustomActions, selectionStateText } from '../common/MediaA11y';
+import { playRevealScale } from '../common/RevealScale';
+import { ROW_COVER_TRAILING_GAP } from '../common/LayoutConstants';
 
 const FAVORITE_ICON_SIZE: number = 22;
 const ARROW_ICON_SIZE: number = 16;
-const COVER_TRAILING_GAP: number = 12;
 const TRAILING_ACTION_GAP: number = 4;
 
 /**
@@ -43,37 +45,20 @@ export struct CollectionRow {
 
   /** 「我的收藏」是固定心形封面，挂载时与图片封面保持同样的收束动效。 */
   private revealFavorite(): void {
-    this.heartScale = Theme.REVEAL_SCALE;
-    this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
-      this.heartScale = 1;
+    playRevealScale(this.getUIContext(), (value: number): void => {
+      this.heartScale = value;
     });
   }
 
   private customActions(): AccessibilityCustomAction[] {
-    if (this.longPressActionLabel.length === 0) {
-      return [];
-    }
-    return [{
-      name: this.longPressActionLabel,
-      onAction: () => {
-        this.onLongPress();
-      }
-    }];
+    return longPressCustomActions(this.longPressActionLabel, () => {
+      this.onLongPress();
+    });
   }
 
   private accessibilityLabel(): string {
-    const parts: string[] = [this.title];
-    if (this.subtitle.length > 0) {
-      parts.push(this.subtitle);
-    }
-    if (this.countText.length > 0) {
-      parts.push(this.countText);
-    }
-    const cloudKey: string = cloudSyncBadgeLabelKey(this.cloudState);
-    if (cloudKey.length > 0) {
-      parts.push(I18n.t(cloudKey));
-    }
-    return parts.join(I18n.t('clause_separator'));
+    return collectionA11yLabel(this.title,
+      collectionSecondaryText(this.subtitle, this.countText), this.cloudState);
   }
 
   @Builder
@@ -106,7 +91,7 @@ export struct CollectionRow {
       }
       .width(Theme.ROW_COVER)
       .height(Theme.ROW_COVER)
-      .margin({ right: COVER_TRAILING_GAP })
+      .margin({ right: ROW_COVER_TRAILING_GAP })
     } else {
       Stack({ alignContent: Alignment.BottomEnd }) {
         CoverArt({
@@ -129,7 +114,7 @@ export struct CollectionRow {
       }
       .width(Theme.ROW_COVER)
       .height(Theme.ROW_COVER)
-      .margin({ right: COVER_TRAILING_GAP })
+      .margin({ right: ROW_COVER_TRAILING_GAP })
     }
   }
 
@@ -173,9 +158,7 @@ export struct CollectionRow {
       maxTitleLines: 1,
       accessibilityLabelOverride: this.accessibilityLabel(),
       accessibilityGroupContent: true,
-      accessibilityStateText: this.selectable
-        ? (this.selected ? I18n.t('selected_a11y') : I18n.t('not_selected_a11y'))
-        : '',
+      accessibilityStateText: selectionStateText(this.selectable, this.selected),
       customActions: this.customActions(),
       onTap: () => {
         this.onTap();

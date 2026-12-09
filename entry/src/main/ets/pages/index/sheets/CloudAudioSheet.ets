@@ -15,6 +15,7 @@ import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { CoverArt } from '../../../components/CoverArt';
 import { Icon } from '../../../common/Icons';
 import { SheetHeader } from '../../../components/SheetHeader';
+import { EmptyStateView } from '../../../components/EmptyStateView';
 import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
 } from '../../../common/LayoutConstants';
@@ -555,14 +556,14 @@ export struct CloudAudioSheet {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
       } else if (this.entries.length === 0) {
-        Column() {
-          Text(I18n.t('cloud_audio_empty'))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_2)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
+        EmptyStateView({
+          title: I18n.t('cloud_audio_empty'),
+          compact: true,
+          fill: true,
+          showIcon: false,
+          gap: 0,
+          titleColor: Theme.TEXT_2
+        })
       } else {
         Grid() {
           LazyForEach(this.entrySource, (entry: CloudAudioEntry) => {

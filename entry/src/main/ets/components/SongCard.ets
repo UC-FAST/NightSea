@@ -5,12 +5,16 @@ import { CoverArt } from './CoverArt';
 import { SelectOverlay } from './SelectOverlay';
 import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
+import { DownloadingOverlay } from './DownloadingOverlay';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
+import { songSubtitle, songTextHighlighted, songPlayingBadgeVisible } from '../common/MediaText';
+import {
+  favoriteActionA11yLabel, longPressCustomActions, selectionStateText, songA11yLabel
+} from '../common/MediaA11y';
+import { CARD_SUBTITLE_GAP, CARD_TITLE_GAP } from '../common/LayoutConstants';
 
 const ACTION_SIZE: number = 28;
 const OVERLAY_MARGIN: number = 8;
-const TITLE_GAP: number = 8;
-const SUBTITLE_GAP: number = 2;
 const FAVORITE_ACTION_GAP: number = 4;
 
 @ComponentV2
@@ -44,26 +48,31 @@ export struct SongCard {
   @Local private longPressed: boolean = false;
 
   private highlightCurrent(): boolean {
-    return this.isCurrent && !this.selectable;
+    return songPlayingBadgeVisible(this.isCurrent, this.selectable);
   }
 
   private isTextHighlighted(): boolean {
-    return this.highlightCurrent() || this.highlighted;
+    return songTextHighlighted(this.isCurrent, this.selectable, this.highlighted);
   }
 
   private subtitle(): string {
-    const name: string = I18n.displayArtist(this.artist);
-    return this.album.length > 0 ? `${name} - ${I18n.displayAlbum(this.album)}` : name;
+    return songSubtitle(this.artist, this.album);
   }
 
   private accessibilityLabel(): string {
-    return `${I18n.displaySongTitle(this.title)}${I18n.t('clause_separator')}${this.subtitle()}`;
+    return songA11yLabel(this.title, this.subtitle(), this.cloudState);
+  }
+
+  private customActions(): AccessibilityCustomAction[] {
+    return longPressCustomActions(I18n.t('more_actions_a11y'), () => {
+      this.onLongPress();
+    });
   }
 
   @Builder
   MoreButton() {
     Row() {
-      Icon({ name: 'more-grid', iconSize: Theme.BADGE_ICON_CARD, color: Theme.TEXT_1, strokeWidth: 1.5 })
+      Icon({ name: 'more-grid', iconSize: Theme.BADGE_ICON_CARD, color: Theme.TEXT_1, strokeWidth: Theme.ICON_STROKE_THIN })
     }
     .width(Theme.BADGE_SIZE_CARD)
     .height(Theme.BADGE_SIZE_CARD)
@@ -85,14 +94,14 @@ export struct SongCard {
         name: this.isFavorite ? 'heart-fill' : 'heart',
         iconSize: Theme.ACTION_ICON,
         color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
-          strokeWidth: Theme.ICON_STROKE_THIN
+        strokeWidth: Theme.ICON_STROKE_THIN
       })
     }
     .width(ACTION_SIZE)
     .height(ACTION_SIZE)
     .justifyContent(FlexAlign.Center)
-          .margin({ left: FAVORITE_ACTION_GAP })
-    .accessibilityText(this.isFavorite ? I18n.t('unfavorite_a11y') : I18n.t('favorite'))
+    .margin({ left: FAVORITE_ACTION_GAP })
+    .accessibilityText(favoriteActionA11yLabel(this.isFavorite))
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .onClick(() => {
       this.onFavorite();
@@ -114,24 +123,12 @@ export struct SongCard {
           .accessibilityLevel('no')
 
         if (this.downloading) {
-          Column()
-            .width(this.coverSize)
-            .height(this.coverSize)
-            .borderRadius(Theme.R_CARD)
-            .backgroundColor(Theme.MASK_52)
-            .hitTestBehavior(HitTestMode.None)
-            .accessibilityLevel('no')
-
-          Stack({ alignContent: Alignment.Center }) {
-        LoadingProgress()
-          .width(Theme.SPINNER_SIZE_LARGE)
-          .height(Theme.SPINNER_SIZE_LARGE)
-          .color(Theme.TEXT_1)
-          }
-          .width(this.coverSize)
-          .height(this.coverSize)
-          .hitTestBehavior(HitTestMode.None)
-          .accessibilityLevel('no')
+          DownloadingOverlay({
+            coverDimension: this.coverSize,
+            coverRadius: Theme.R_CARD,
+            spinnerSize: Theme.SPINNER_SIZE_LARGE,
+            spinnerColor: Theme.TEXT_1
+          })
         }
 
         if (this.selectable) {
@@ -171,7 +168,7 @@ export struct SongCard {
           .accessibilityLevel('no')
       }
       .width('100%')
-      .margin({ top: TITLE_GAP })
+      .margin({ top: CARD_TITLE_GAP })
 
       Row() {
         Text(this.subtitle())
@@ -188,7 +185,7 @@ export struct SongCard {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
-      .margin({ top: SUBTITLE_GAP })
+      .margin({ top: CARD_SUBTITLE_GAP })
     }
     .width(this.coverSize)
     .alignItems(HorizontalAlign.Start)
@@ -218,16 +215,7 @@ export struct SongCard {
     .accessibilityText(this.accessibilityLabel())
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityLevel('yes')
-    .accessibilityStateDescription(this.selectable
-      ? (this.selected ? I18n.t('selected_a11y') : I18n.t('not_selected_a11y'))
-      : '')
-    .accessibilityCustomActions([
-      {
-        name: I18n.t('more_actions_a11y'),
-        onAction: () => {
-          this.onLongPress();
-        }
-      }
-    ])
+    .accessibilityStateDescription(selectionStateText(this.selectable, this.selected))
+    .accessibilityCustomActions(this.customActions())
   }
 }
