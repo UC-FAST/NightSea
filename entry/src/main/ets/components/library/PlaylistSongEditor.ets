@@ -30,7 +30,6 @@ class NightSeaPickerRow {
 export struct PlaylistSongEditor {
   @Require @Param vm: PlayerViewModel;
   @Require @Param picker: PlaylistPickerController;
-  @Param refreshing: boolean = false;
   @Param languageVersion: number = 0;
   /** 外层容器已提供水平 padding 时传 0；默认沿用曲库页的 PAGE_PADDING。 */
   @Param sidePadding: number = Theme.PAGE_PADDING;
@@ -204,13 +203,11 @@ export struct PlaylistSongEditor {
       Stack({ alignContent: this.indexDisplayOnLeft ? Alignment.TopStart : Alignment.TopEnd }) {
         ListSurface({
           scroller: this.listScroller,
-          pullToRefresh: false,
           paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
           paddingLeft: this.letters.length > 0 && this.indexDisplayOnLeft
             ? INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP : this.sidePadding,
           paddingRight: this.letters.length > 0 && !this.indexDisplayOnLeft
             ? INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP : this.sidePadding,
-          refreshing: this.refreshing,
           onScrollIndex: (start: number) => {
             if (this.indexTouching) {
               return;
