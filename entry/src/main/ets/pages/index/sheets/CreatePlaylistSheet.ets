@@ -1,11 +1,11 @@
 import { Theme } from '../../../common/Theme';
 import { I18n } from '../../../common/I18n';
 import { INPUT_FOCUS_DELAY_MS } from '../../../common/Timing';
-import { SheetHeader } from '../../../components/SheetHeader';
+import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import {
-  SHEET_BOTTOM_PADDING, SHEET_BUTTON_GAP, SHEET_BUTTON_HEIGHT, SHEET_FIELD_SIDE_PADDING, SHEET_FORM_TOP_GAP,
-  SHEET_INPUT_HEIGHT, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
+  SHEET_BUTTON_GAP, SHEET_BUTTON_HEIGHT, SHEET_FIELD_SIDE_PADDING, SHEET_FORM_TOP_GAP,
+  SHEET_INPUT_HEIGHT
 } from '../../../common/LayoutConstants';
 
 @ComponentV2
@@ -17,15 +17,9 @@ export struct CreatePlaylistSheet {
   @Event onCancel: () => void = () => {};
   @Event onConfirm: () => void = () => {};
 
-  build() {
+  @Builder
+  CreateContent() {
     Column() {
-      SheetHeader({
-        title: this.renaming ? $r('app.string.rename_playlist') : $r('app.string.new_playlist'),
-        subtitle: this.subtitle,
-        showClose: false,
-        bottomGap: 0
-      })
-
       TextInput({ text: this.picker.createName, placeholder: $r('app.string.playlist_name') })
         .height(SHEET_INPUT_HEIGHT)
         .margin({ top: SHEET_FORM_TOP_GAP })
@@ -83,16 +77,24 @@ export struct CreatePlaylistSheet {
       .margin({ top: SHEET_FORM_TOP_GAP })
     }
     .width('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: SHEET_TOP_PADDING,
-      bottom: SHEET_BOTTOM_PADDING + this.keyboardHeight
-    })
     .onAppear(() => {
       setTimeout(() => {
         focusControl.requestFocus('createPlaylistInput');
       }, INPUT_FOCUS_DELAY_MS);
+    })
+  }
+
+  build() {
+    SheetScaffold({
+      headerTitle: this.renaming ? $r('app.string.rename_playlist') : $r('app.string.new_playlist'),
+      headerSubtitle: this.subtitle,
+      showClose: false,
+      headerBottomGap: 0,
+      padPreset: SheetPadPreset.STANDARD,
+      bottomInset: this.keyboardHeight,
+      content: (): void => {
+        this.CreateContent()
+      }
     })
   }
 }

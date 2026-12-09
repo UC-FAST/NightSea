@@ -1,9 +1,8 @@
 import { Theme } from '../../../common/Theme';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
-import { SheetHeader } from '../../../components/SheetHeader';
+import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 import { PlaylistSongEditor } from '../../../components/library/PlaylistSongEditor';
-import { SHEET_SIDE_PADDING } from '../../../common/LayoutConstants';
 import {
   HEADER_DONE_HORIZONTAL_GAP, HEADER_DONE_TRAILING_GAP, HEADER_DONE_VERTICAL_PADDING
 } from '../../../common/library/LibraryConstants';
@@ -41,43 +40,43 @@ export struct PlaylistEditSheet {
       })
   }
 
-  build() {
+  @Builder
+  EditContent() {
     Column() {
-      SheetHeader({
-        title: $r('app.string.edit_playlist'),
-        bottomGap: 0,
-        onClose: () => {
-          this.onClose();
+      PlaylistSongEditor({
+        vm: this.vm,
+        picker: this.picker,
+        languageVersion: this.languageVersion,
+        sidePadding: 0,
+        onToggleSong: (songId: string) => {
+          this.picker.togglePickerSong(songId);
         },
-        trailing: (): void => {
-          this.DoneAction()
+        onIndexTouch: (event: TouchEvent) => {
+          this.picker.onPickerIndexTouch(event);
         }
       })
-
-      Column() {
-        PlaylistSongEditor({
-          vm: this.vm,
-          picker: this.picker,
-          languageVersion: this.languageVersion,
-          sidePadding: 0,
-          onToggleSong: (songId: string) => {
-            this.picker.togglePickerSong(songId);
-          },
-          onIndexTouch: (event: TouchEvent) => {
-            this.picker.onPickerIndexTouch(event);
-          }
-        })
-      }
-      .layoutWeight(1)
-      .width('100%')
     }
+    .layoutWeight(1)
     .width('100%')
-    .height('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: TITLE_TOP_GAP,
-      bottom: this.keyboardHeight
+  }
+
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.edit_playlist'),
+      headerBottomGap: 0,
+      padPreset: SheetPadPreset.FLUSH,
+      topPadding: TITLE_TOP_GAP,
+      fillHeight: true,
+      bottomInset: this.keyboardHeight,
+      onClose: () => {
+        this.onClose();
+      },
+      trailing: (): void => {
+        this.DoneAction()
+      },
+      content: (): void => {
+        this.EditContent()
+      }
     })
   }
 }

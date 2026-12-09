@@ -1,14 +1,12 @@
 import { Theme } from '../../../common/Theme';
 import { I18n } from '../../../common/I18n';
 import { Icon } from '../../../common/Icons';
-import { SheetHeader } from '../../../components/SheetHeader';
+import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 import {
   CHEVRON_ICON_SIZE, DISABLED_IMPORT_OPACITY, HEADER_CONTROL_SIZE, IMPORT_LABEL_GAP, IMPORT_ROW_GAP,
   IMPORT_ROW_SIDE_PADDING
 } from '../../../common/library/LibraryConstants';
-import {
-  SHEET_BOTTOM_PADDING, SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_ROW_HEIGHT, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
-} from '../../../common/LayoutConstants';
+import { SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_ROW_HEIGHT } from '../../../common/LayoutConstants';
 
 @ComponentV2
 export struct ImportSheet {
@@ -63,38 +61,36 @@ export struct ImportSheet {
     })
   }
 
-  build() {
-    Column() {
-      SheetHeader({
-        title: $r('app.string.import_music'),
-        bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
-        onClose: () => {
-          this.onClose();
-        }
+  @Builder
+  ImportContent() {
+    this.ImportRow('music', $r('app.string.import_files'), $r('app.string.import_folder'),
+      false, false, '', () => {
+        this.onImportFiles();
       })
 
-      this.ImportRow('music', $r('app.string.import_files'), $r('app.string.import_folder'),
-        false, false, '', () => {
-          this.onImportFiles();
-        })
+    this.ImportRow('folder', $r('app.string.import_folder'), $r('app.string.folder_unsupported'),
+      !this.folderSupported, !this.folderSupported,
+      this.folderSupported ? '' : I18n.t('folder_unsupported'), () => {
+        this.onImportFolder();
+      })
 
-      this.ImportRow('folder', $r('app.string.import_folder'), $r('app.string.folder_unsupported'),
-        !this.folderSupported, !this.folderSupported,
-        this.folderSupported ? '' : I18n.t('folder_unsupported'), () => {
-          this.onImportFolder();
-        })
+    this.ImportRow('refresh', $r('app.string.sync_folders'), $r('app.string.folder_unsupported'),
+      false, false, '', () => {
+        this.onSyncFolder();
+      })
+  }
 
-      this.ImportRow('refresh', $r('app.string.sync_folders'), $r('app.string.folder_unsupported'),
-        false, false, '', () => {
-          this.onSyncFolder();
-        })
-    }
-    .width('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: SHEET_TOP_PADDING,
-      bottom: SHEET_BOTTOM_PADDING
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.import_music'),
+      headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
+      padPreset: SheetPadPreset.STANDARD,
+      onClose: () => {
+        this.onClose();
+      },
+      content: (): void => {
+        this.ImportContent()
+      }
     })
   }
 }

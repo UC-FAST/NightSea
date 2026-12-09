@@ -4,12 +4,12 @@ import { Theme } from '../../../common/Theme';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
-import { SheetHeader } from '../../../components/SheetHeader';
+import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 import { SongActionRow } from '../../../components/SongActionRow';
 import { TapButton } from '../../../components/TapButton';
 import { EmptyStateView } from '../../../components/EmptyStateView';
 import {
-  SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
+  SHEET_HEADER_BOTTOM_GAP_LARGE, SURFACE_FADE_LENGTH
 } from '../../../common/LayoutConstants';
 import { SHEET_INITIAL_SCROLL_DELAY_MS } from '../../../common/Timing';
 import { QUEUE_ITEM_GAP, QUEUE_LIST_MIN_HEIGHT } from '../../../common/library/LibraryConstants';
@@ -139,71 +139,74 @@ export struct QueueSheet {
     }
   }
 
-  build() {
-    Column() {
-      SheetHeader({
-        title: $r('app.string.play_queue_title'),
-        subtitle: I18n.plural('queue_count', this.queueCount()),
-        bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
-        onClose: () => {
-          this.onClose();
-        },
-        trailing: (): void => {
-          this.HeaderActions()
-        }
-      })
-
-      if (this.queueCount() === 0) {
-        Column() {
-          EmptyStateView({
-            iconName: 'music',
-            title: I18n.t('queue_empty'),
-            compact: true,
-            fill: true
-          })
-        }
-        .width('100%')
-        .height(this.listHeight)
-      } else {
-        List({ space: QUEUE_ITEM_GAP, scroller: this.listScroller }) {
-          LazyForEach(this.source, (song: Song) => {
-            ListItem() {
-              SongActionRow({
-                title: song.title,
-                artist: song.artist,
-                album: song.album,
-                coverPath: song.coverPath,
-                coverVersion: this.vm.coverVersion,
-                isCurrent: song.id === this.currentSongId,
-                playing: this.vm.isPlaying,
-                actionIcon: 'close',
-                actionAccessibility: I18n.t('remove_from_queue'),
-                onTap: () => {
-                  if (song.id === this.currentSongId) {
-                    this.vm.toggle();
-                    return;
-                  }
-                  this.onPlay(song.id);
-                },
-                onAction: () => {
-                  this.onRemove(song);
-                }
-              })
-            }
-          }, (song: Song) => `${song.id}-${this.languageVersion}`)
-        }
-        .width('100%')
-        .height(this.listHeight)
-        .onAppear(() => {
-          this.scrollToCurrentOnOpen();
+  @Builder
+  QueueContent() {
+    if (this.queueCount() === 0) {
+      Column() {
+        EmptyStateView({
+          iconName: 'music',
+          title: I18n.t('queue_empty'),
+          compact: true,
+          fill: true
         })
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
       }
+      .width('100%')
+      .height(this.listHeight)
+    } else {
+      List({ space: QUEUE_ITEM_GAP, scroller: this.listScroller }) {
+        LazyForEach(this.source, (song: Song) => {
+          ListItem() {
+            SongActionRow({
+              title: song.title,
+              artist: song.artist,
+              album: song.album,
+              coverPath: song.coverPath,
+              coverVersion: this.vm.coverVersion,
+              isCurrent: song.id === this.currentSongId,
+              playing: this.vm.isPlaying,
+              actionIcon: 'close',
+              actionAccessibility: I18n.t('remove_from_queue'),
+              onTap: () => {
+                if (song.id === this.currentSongId) {
+                  this.vm.toggle();
+                  return;
+                }
+                this.onPlay(song.id);
+              },
+              onAction: () => {
+                this.onRemove(song);
+              }
+            })
+          }
+        }, (song: Song) => `${song.id}-${this.languageVersion}`)
+      }
+      .width('100%')
+      .height(this.listHeight)
+      .onAppear(() => {
+        this.scrollToCurrentOnOpen();
+      })
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
     }
-    .width('100%')
-    .backgroundColor(Theme.BG_ELEV)
-    .padding({ left: SHEET_SIDE_PADDING, right: SHEET_SIDE_PADDING, top: SHEET_TOP_PADDING, bottom: 0 })
+  }
+
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.play_queue_title'),
+      headerSubtitle: I18n.plural('queue_count', this.queueCount()),
+      headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
+      padPreset: SheetPadPreset.COMPACT,
+      surfaceColor: Theme.BG_ELEV,
+      onClose: () => {
+        this.onClose();
+      },
+      trailing: (): void => {
+        this.HeaderActions()
+      },
+      content: (): void => {
+        this.QueueContent()
+      }
+    })
   }
 }

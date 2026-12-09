@@ -8,15 +8,13 @@ import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import { AppUiState } from '../../viewmodel/AppUiState';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
-import { SheetHeader } from '../../components/SheetHeader';
+import { SheetScaffold, SheetPadPreset } from '../../components/SheetScaffold';
 import { SongActionRow } from '../../components/SongActionRow';
 import { TapButton } from '../../components/TapButton';
 import { EmptyStateView } from '../../components/EmptyStateView';
 import { CloudAudioSheet } from '../index/sheets/CloudAudioSheet';
 import { MusicFolderService } from '../../service/MusicFolderService';
-import {
-  SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
-} from '../../common/LayoutConstants';
+import { SHEET_HEADER_BOTTOM_GAP_LARGE } from '../../common/LayoutConstants';
 import { DISABLED_ACTION_OPACITY } from '../../common/library/LibraryConstants';
 
 const BLOCK_LIST_GAP: number = 4;
@@ -147,65 +145,64 @@ export struct SettingsBlockSheet {
     }
   }
 
-  build() {
-    Column() {
-      SheetHeader({
-        title: $r('app.string.blocked_songs'),
-        bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
-        showBack: this.showBack,
-        showClose: !this.showBack,
-        onBack: () => {
-          this.onClose();
-        },
-        onClose: () => {
-          this.onClose();
-        },
-        trailing: (): void => {
-          this.RestoreAllAction()
-        }
+  @Builder
+  BlockedContent() {
+    if (this.blockedSongs().length === 0) {
+      EmptyStateView({
+        iconName: 'music',
+        title: I18n.t('blocked_empty'),
+        compact: true,
+        fill: true,
+        gap: 10,
+        iconColor: Theme.TEXT_3,
+        titleColor: Theme.TEXT_2
       })
-
-      if (this.blockedSongs().length === 0) {
-        EmptyStateView({
-          iconName: 'music',
-          title: I18n.t('blocked_empty'),
-          compact: true,
-          fill: true,
-          gap: 10,
-          iconColor: Theme.TEXT_3,
-          titleColor: Theme.TEXT_2
-        })
-      } else {
-        List({ space: BLOCK_LIST_GAP }) {
-          ForEach(this.blockedSongs(), (song: Song) => {
-            ListItem() {
-              SongActionRow({
-                title: song.title,
-                artist: song.artist,
-                album: song.album,
-                coverPath: song.coverPath,
-                coverVersion: this.vm.coverVersion,
-                actionIcon: 'close',
-                actionAccessibility: I18n.t('restore_playback'),
-                onAction: () => {
-                  this.vm.blocklist.unblockSong(song.id);
-                }
-              })
-            }
-          }, (song: Song) => `${song.id}-${this.languageVersion}`)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
+    } else {
+      List({ space: BLOCK_LIST_GAP }) {
+        ForEach(this.blockedSongs(), (song: Song) => {
+          ListItem() {
+            SongActionRow({
+              title: song.title,
+              artist: song.artist,
+              album: song.album,
+              coverPath: song.coverPath,
+              coverVersion: this.vm.coverVersion,
+              actionIcon: 'close',
+              actionAccessibility: I18n.t('restore_playback'),
+              onAction: () => {
+                this.vm.blocklist.unblockSong(song.id);
+              }
+            })
+          }
+        }, (song: Song) => `${song.id}-${this.languageVersion}`)
       }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
     }
-    .width('100%')
-    .height('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: SHEET_TOP_PADDING
+  }
+
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.blocked_songs'),
+      headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
+      showBack: this.showBack,
+      showClose: !this.showBack,
+      padPreset: SheetPadPreset.COMPACT,
+      fillHeight: true,
+      onBack: () => {
+        this.onClose();
+      },
+      onClose: () => {
+        this.onClose();
+      },
+      trailing: (): void => {
+        this.RestoreAllAction()
+      },
+      content: (): void => {
+        this.BlockedContent()
+      }
     })
   }
 }
@@ -440,112 +437,115 @@ export struct SettingsFolderSheet {
     })
   }
 
-  build() {
-    Column() {
-      SheetHeader({
-        title: $r('app.string.music_folders'),
-        bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
-        showBack: this.showBack,
-        showClose: !this.showBack,
-        onBack: () => {
-          this.onClose();
-        },
-        onClose: () => {
-          this.onClose();
-        }
+  @Builder
+  FolderContent() {
+    if (this.folderUris().length === 0) {
+      EmptyStateView({
+        iconName: 'folder',
+        title: I18n.t('no_music_folders'),
+        compact: true,
+        fill: true,
+        gap: 10,
+        iconColor: Theme.TEXT_3,
+        titleColor: Theme.TEXT_2
       })
-
-      if (this.folderUris().length === 0) {
-        EmptyStateView({
-          iconName: 'folder',
-          title: I18n.t('no_music_folders'),
-          compact: true,
-          fill: true,
-          gap: 10,
-          iconColor: Theme.TEXT_3,
-          titleColor: Theme.TEXT_2
-        })
-      } else {
-        List({ space: FOLDER_LIST_GAP }) {
-          ForEach(this.folderUris(), (uri: string) => {
-            ListItem() {
-              this.FolderRow(uri)
-            }
-          }, (uri: string) => MusicFolderService.dedupKey(uri))
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
-
-      Row() {
-        Icon({ name: 'plus', iconSize: Theme.ACTION_ICON, color: Theme.ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
-          .margin({ right: 12 })
-        Text($r('app.string.add_music_folder'))
-          .fontSize(Theme.F_LIST_TITLE)
-          .fontColor(Theme.ACCENT)
-        Blank()
-      }
-      .width('100%')
-      .height(Theme.ROW_SINGLE)
-      .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
-      .borderRadius(Theme.R_THUMB)
-      .margin({ top: 8 })
-      .opacity(this.folderActionsEnabled() ? 1 : DISABLED_ACTION_OPACITY)
-      .accessibilityText($r('app.string.add_music_folder'))
-      .accessibilityStateDescription(this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'))
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
-      .accessibilityLevel('yes')
-      .accessibilityGroup(true)
-      .onClick(() => {
-        if (this.folderActionsEnabled()) {
-          this.vm.musicFolders.addMusicFolder();
-        }
-      })
-
-      // 同步全部：主色实心胶囊 + 白色内容，与空态主操作保持一致。
-      Button({ type: ButtonType.Capsule, stateEffect: true }) {
-        Row({ space: 8 }) {
-          if (this.vm.folderSyncing) {
-            LoadingProgress()
-              .width(Theme.SPINNER_SIZE_SMALL)
-              .height(Theme.SPINNER_SIZE_SMALL)
-              .color(Theme.ON_ACCENT)
-          } else {
-            Icon({
-              name: 'refresh',
-              iconSize: Theme.ICON_SIZE_SMALL,
-              color: Theme.ON_ACCENT,
-              strokeWidth: Theme.ICON_STROKE_BOLD
-            })
+    } else {
+      List({ space: FOLDER_LIST_GAP }) {
+        ForEach(this.folderUris(), (uri: string) => {
+          ListItem() {
+            this.FolderRow(uri)
           }
-          Text(this.syncAllLabel())
-            .fontSize(Theme.F_SECONDARY)
-            .fontColor(Theme.ON_ACCENT)
-        }
+        }, (uri: string) => MusicFolderService.dedupKey(uri))
       }
       .width('100%')
-      .height(Theme.HIT_SIZE)
-      .backgroundColor(Theme.ACCENT)
-      .opacity(this.folderUris().length > 0 ? 1 : DISABLED_ACTION_OPACITY)
-      .enabled(this.canSyncAll())
-      .accessibilityStateDescription(this.canSyncAll() ? '' : I18n.t('disabled_a11y'))
-      .accessibilityLevel('yes')
-      .onClick(() => {
-        if (this.canSyncAll()) {
-          this.vm.folderSync.syncAllMusicFolders(true);
-        }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+    }
+
+    Row() {
+      Icon({
+        name: 'plus',
+        iconSize: Theme.ACTION_ICON,
+        color: Theme.ACCENT,
+        strokeWidth: Theme.ICON_STROKE_BOLD
       })
-      .margin({ top: 8 })
+        .margin({ right: 12 })
+      Text($r('app.string.add_music_folder'))
+        .fontSize(Theme.F_LIST_TITLE)
+        .fontColor(Theme.ACCENT)
+      Blank()
     }
     .width('100%')
-    .height('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: SHEET_TOP_PADDING,
-      bottom: SETTINGS_SHEET_BOTTOM_PADDING + this.safeBottom
+    .height(Theme.ROW_SINGLE)
+    .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
+    .borderRadius(Theme.R_THUMB)
+    .margin({ top: 8 })
+    .opacity(this.folderActionsEnabled() ? 1 : DISABLED_ACTION_OPACITY)
+    .accessibilityText($r('app.string.add_music_folder'))
+    .accessibilityStateDescription(this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'))
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
+    .accessibilityGroup(true)
+    .onClick(() => {
+      if (this.folderActionsEnabled()) {
+        this.vm.musicFolders.addMusicFolder();
+      }
+    })
+
+    Button({ type: ButtonType.Capsule, stateEffect: true }) {
+      Row({ space: 8 }) {
+        if (this.vm.folderSyncing) {
+          LoadingProgress()
+            .width(Theme.SPINNER_SIZE_SMALL)
+            .height(Theme.SPINNER_SIZE_SMALL)
+            .color(Theme.ON_ACCENT)
+        } else {
+          Icon({
+            name: 'refresh',
+            iconSize: Theme.ICON_SIZE_SMALL,
+            color: Theme.ON_ACCENT,
+            strokeWidth: Theme.ICON_STROKE_BOLD
+          })
+        }
+        Text(this.syncAllLabel())
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.ON_ACCENT)
+      }
+    }
+    .width('100%')
+    .height(Theme.HIT_SIZE)
+    .backgroundColor(Theme.ACCENT)
+    .opacity(this.folderUris().length > 0 ? 1 : DISABLED_ACTION_OPACITY)
+    .enabled(this.canSyncAll())
+    .accessibilityStateDescription(this.canSyncAll() ? '' : I18n.t('disabled_a11y'))
+    .accessibilityLevel('yes')
+    .onClick(() => {
+      if (this.canSyncAll()) {
+        this.vm.folderSync.syncAllMusicFolders(true);
+      }
+    })
+    .margin({ top: 8 })
+  }
+
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.music_folders'),
+      headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
+      showBack: this.showBack,
+      showClose: !this.showBack,
+      padPreset: SheetPadPreset.COMPACT,
+      fillHeight: true,
+      bottomInset: SETTINGS_SHEET_BOTTOM_PADDING + this.safeBottom,
+      onBack: () => {
+        this.onClose();
+      },
+      onClose: () => {
+        this.onClose();
+      },
+      content: (): void => {
+        this.FolderContent()
+      }
     })
   }
 }

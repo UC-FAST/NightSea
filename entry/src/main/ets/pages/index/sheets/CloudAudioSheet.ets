@@ -14,10 +14,10 @@ import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { CoverArt } from '../../../components/CoverArt';
 import { Icon } from '../../../common/Icons';
-import { SheetHeader } from '../../../components/SheetHeader';
+import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 import { EmptyStateView } from '../../../components/EmptyStateView';
 import {
-  SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
+  SHEET_HEADER_BOTTOM_GAP_LARGE, SURFACE_FADE_LENGTH
 } from '../../../common/LayoutConstants';
 
 const CLOUD_AUDIO_ROW_GAP: number = 4;
@@ -525,72 +525,71 @@ export struct CloudAudioSheet {
     .height(48)
   }
 
-  build() {
-    Column() {
-      SheetHeader({
-        title: $r('app.string.cloud_audio_title'),
-        subtitle: I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
-          formatBytes(this.vm.cloudAudioBytes)),
-        bottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
-        showBack: this.showBack,
-        showClose: !this.showBack,
-        onBack: () => {
-          this.onClose();
-        },
-        onClose: () => {
-          this.onClose();
-        },
-        trailing: (): void => {
-          this.HeaderTrailing()
-        }
-      })
-
-      if (this.loading) {
-        Column() {
-          LoadingProgress()
-            .width(24)
-            .height(24)
-            .color(Theme.ACCENT)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .justifyContent(FlexAlign.Center)
-      } else if (this.entries.length === 0) {
-        EmptyStateView({
-          title: I18n.t('cloud_audio_empty'),
-          compact: true,
-          fill: true,
-          showIcon: false,
-          gap: 0,
-          titleColor: Theme.TEXT_2
-        })
-      } else {
-        Grid() {
-          LazyForEach(this.entrySource, (entry: CloudAudioEntry) => {
-            GridItem() {
-              this.EntryRow(entry)
-            }
-          }, (entry: CloudAudioEntry) => `${entry.songKey}-${entry.uploaded}-${this.languageVersion}`)
-        }
-        .columnsTemplate(this.columnsTemplate())
-        .columnsGap(CLOUD_AUDIO_GRID_GAP)
-        .rowsGap(CLOUD_AUDIO_ROW_GAP)
-        .width('100%')
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
+  @Builder
+  CloudAudioContent() {
+    if (this.loading) {
+      Column() {
+        LoadingProgress()
+          .width(24)
+          .height(24)
+          .color(Theme.ACCENT)
       }
-
-      this.ActionBar()
+      .width('100%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
+    } else if (this.entries.length === 0) {
+      EmptyStateView({
+        title: I18n.t('cloud_audio_empty'),
+        compact: true,
+        fill: true,
+        showIcon: false,
+        gap: 0,
+        titleColor: Theme.TEXT_2
+      })
+    } else {
+      Grid() {
+        LazyForEach(this.entrySource, (entry: CloudAudioEntry) => {
+          GridItem() {
+            this.EntryRow(entry)
+          }
+        }, (entry: CloudAudioEntry) => `${entry.songKey}-${entry.uploaded}-${this.languageVersion}`)
+      }
+      .columnsTemplate(this.columnsTemplate())
+      .columnsGap(CLOUD_AUDIO_GRID_GAP)
+      .rowsGap(CLOUD_AUDIO_ROW_GAP)
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
     }
-    .width('100%')
-    .height('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: SHEET_TOP_PADDING,
-      bottom: this.bottomInset
+
+    this.ActionBar()
+  }
+
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.cloud_audio_title'),
+      headerSubtitle: I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
+        formatBytes(this.vm.cloudAudioBytes)),
+      headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
+      showBack: this.showBack,
+      showClose: !this.showBack,
+      padPreset: SheetPadPreset.COMPACT,
+      fillHeight: true,
+      bottomInset: this.bottomInset,
+      onBack: () => {
+        this.onClose();
+      },
+      onClose: () => {
+        this.onClose();
+      },
+      trailing: (): void => {
+        this.HeaderTrailing()
+      },
+      content: (): void => {
+        this.CloudAudioContent()
+      }
     })
   }
 }

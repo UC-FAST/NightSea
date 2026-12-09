@@ -4,13 +4,11 @@ import { Debouncer } from '../../../common/Debouncer';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { filterPickerSongs, isCloudOnlyHiddenEmpty } from '../../../common/library/LibraryData';
-import { SheetHeader } from '../../../components/SheetHeader';
+import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 import { SongRow } from '../../../components/SongRow';
 import { SearchField } from '../../../components/SearchField';
 import { SongPickerEmptyState } from '../../../components/library/SongPickerEmptyState';
-import {
-  SHEET_BOTTOM_PADDING, SHEET_SECTION_GAP, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
-} from '../../../common/LayoutConstants';
+import { SHEET_SECTION_GAP } from '../../../common/LayoutConstants';
 
 /** 外部打开 .lrc 后：搜索并选择要应用该歌词的目标歌曲。 */
 @ComponentV2
@@ -80,74 +78,73 @@ export struct LyricsApplySheet {
     }
   }
 
-  build() {
-    Column() {
-      SheetHeader({
-        title: $r('app.string.apply_lyrics_title'),
-        subtitle: this.fileName,
-        onClose: () => {
-          this.onClose();
+  @Builder
+  ApplyContent() {
+    Row() {
+      SearchField({
+        value: this.searchText,
+        onValueChange: (value: string) => {
+          this.searchText = value;
+          this.onSearchChanged();
         }
       })
-
-      Row() {
-        SearchField({
-          value: this.searchText,
-          onValueChange: (value: string) => {
-            this.searchText = value;
-            this.onSearchChanged();
-          }
-        })
-          .layoutWeight(1)
-      }
-      .width('100%')
-      .margin({ top: SHEET_SECTION_GAP })
-
-      if (this.resultCount === 0) {
-        SongPickerEmptyState({
-          query: this.appliedQuery,
-          cloudOnlyHidden: isCloudOnlyHiddenEmpty(
-            this.vm.songs, this.appliedQuery, this.vm.isCloudSongsHidden()),
-          showNoSongs: true,
-          onClearSearch: () => {
-            this.clearSearch();
-          }
-        })
-          .layoutWeight(1)
-      } else {
-        List() {
-          LazyForEach(this.source, (song: Song) => {
-            ListItem() {
-              SongRow({
-                title: song.title,
-                artist: song.artist,
-                album: song.album,
-                coverPath: song.coverPath,
-                coverVersion: this.coverVersion,
-                isCurrent: song.id === this.currentSongId,
-                playing: song.id === this.currentSongId && this.vm.isPlaying,
-                showActions: false,
-                onTap: () => {
-                  this.applyToSong(song);
-                }
-              })
-            }
-          }, (song: Song) => `${song.id}-${this.coverVersion}-${this.languageVersion}`)
-        }
-        .width('100%')
         .layoutWeight(1)
-        .margin({ top: SHEET_SECTION_GAP })
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-      }
     }
     .width('100%')
-    .height('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: SHEET_TOP_PADDING,
-      bottom: SHEET_BOTTOM_PADDING + this.keyboardHeight
+    .margin({ top: SHEET_SECTION_GAP })
+
+    if (this.resultCount === 0) {
+      SongPickerEmptyState({
+        query: this.appliedQuery,
+        cloudOnlyHidden: isCloudOnlyHiddenEmpty(
+          this.vm.songs, this.appliedQuery, this.vm.isCloudSongsHidden()),
+        showNoSongs: true,
+        onClearSearch: () => {
+          this.clearSearch();
+        }
+      })
+        .layoutWeight(1)
+    } else {
+      List() {
+        LazyForEach(this.source, (song: Song) => {
+          ListItem() {
+            SongRow({
+              title: song.title,
+              artist: song.artist,
+              album: song.album,
+              coverPath: song.coverPath,
+              coverVersion: this.coverVersion,
+              isCurrent: song.id === this.currentSongId,
+              playing: song.id === this.currentSongId && this.vm.isPlaying,
+              showActions: false,
+              onTap: () => {
+                this.applyToSong(song);
+              }
+            })
+          }
+        }, (song: Song) => `${song.id}-${this.coverVersion}-${this.languageVersion}`)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .margin({ top: SHEET_SECTION_GAP })
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+    }
+  }
+
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.apply_lyrics_title'),
+      headerSubtitle: this.fileName,
+      padPreset: SheetPadPreset.STANDARD,
+      fillHeight: true,
+      bottomInset: this.keyboardHeight,
+      onClose: () => {
+        this.onClose();
+      },
+      content: (): void => {
+        this.ApplyContent()
+      }
     })
   }
 }

@@ -1,10 +1,7 @@
 import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
 import { Icon } from '../../../common/Icons';
-import { SheetHeader } from '../../../components/SheetHeader';
-import {
-  SHEET_CONTENT_BOTTOM_PADDING, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
-} from '../../../common/LayoutConstants';
+import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 
 const META_ROW_GAP: number = 2;
 const META_ROW_INNER_GAP: number = 2;
@@ -77,32 +74,31 @@ export struct SongMetaSheet {
     })
   }
 
-  build() {
-    Column({ space: META_ROW_GAP }) {
-      SheetHeader({
-        title: $r('app.string.album_artist_title'),
-        subtitle: I18n.displaySongTitle(this.songTitle),
-        onClose: () => {
-          this.onClose();
-        }
+  @Builder
+  MetaContent() {
+    this.GroupRow($r('sys.symbol.album_sws'), I18n.t('album'), I18n.displayAlbum(this.albumName),
+      this.albumCount, () => {
+        this.onOpenAlbum();
       })
 
-      this.GroupRow($r('sys.symbol.album_sws'), I18n.t('album'), I18n.displayAlbum(this.albumName),
-        this.albumCount, () => {
-          this.onOpenAlbum();
-        })
+    this.GroupRow($r('sys.symbol.person_wave_3'), I18n.t('artist'),
+      I18n.displayArtist(this.artistName), this.artistCount, () => {
+        this.onOpenArtist();
+      })
+  }
 
-      this.GroupRow($r('sys.symbol.person_wave_3'), I18n.t('artist'),
-        I18n.displayArtist(this.artistName), this.artistCount, () => {
-          this.onOpenArtist();
-        })
-    }
-    .width('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: SHEET_TOP_PADDING,
-      bottom: SHEET_CONTENT_BOTTOM_PADDING
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.album_artist_title'),
+      headerSubtitle: I18n.displaySongTitle(this.songTitle),
+      padPreset: SheetPadPreset.CONTENT,
+      bodySpacing: META_ROW_GAP,
+      onClose: () => {
+        this.onClose();
+      },
+      content: (): void => {
+        this.MetaContent()
+      }
     })
   }
 }

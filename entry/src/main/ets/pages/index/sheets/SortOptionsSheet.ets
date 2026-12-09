@@ -1,10 +1,7 @@
 import { I18n } from '../../../common/I18n';
-import { SheetHeader } from '../../../components/SheetHeader';
 import { SortDirectionToggle, SortOptionRow } from '../../../components/SortControls';
 import { resolveAscending, SortOptionSpec } from '../../../common/library/LibraryTypes';
-import {
-  SHEET_CONTENT_BOTTOM_PADDING, SHEET_SIDE_PADDING, SHEET_SORT_TOP_PADDING
-} from '../../../common/LayoutConstants';
+import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 
 /** 通用排序面板：方向按钮只翻转，行点击按选项方向策略应用。 */
 @ComponentV2
@@ -40,28 +37,26 @@ export struct SortOptionsSheet {
     })
   }
 
-  build() {
-    Column() {
-      SheetHeader({
-        title: $r('app.string.sort_by'),
-        onClose: () => {
-          this.onClose();
-        },
-        trailing: (): void => {
-          this.DirectionToggle()
-        }
-      })
+  @Builder
+  OptionsContent() {
+    ForEach(this.options, (opt: SortOptionSpec) => {
+      this.SortRow(opt)
+    }, (opt: SortOptionSpec) => `${opt.mode}`)
+  }
 
-      ForEach(this.options, (opt: SortOptionSpec) => {
-        this.SortRow(opt)
-      }, (opt: SortOptionSpec) => `${opt.mode}`)
-    }
-    .width('100%')
-    .padding({
-      left: SHEET_SIDE_PADDING,
-      right: SHEET_SIDE_PADDING,
-      top: SHEET_SORT_TOP_PADDING,
-      bottom: SHEET_CONTENT_BOTTOM_PADDING
+  build() {
+    SheetScaffold({
+      headerTitle: $r('app.string.sort_by'),
+      padPreset: SheetPadPreset.TIGHT,
+      onClose: () => {
+        this.onClose();
+      },
+      trailing: (): void => {
+        this.DirectionToggle()
+      },
+      content: (): void => {
+        this.OptionsContent()
+      }
     })
   }
 }
