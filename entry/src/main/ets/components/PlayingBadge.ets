@@ -4,6 +4,7 @@ import { Icon } from '../common/Icons';
 const ICON_SWITCH_MS: number = 160;
 const ICON_SWITCH_SCALE: number = 0.72;
 
+/** 封面左下角播放/暂停 badge：图标切换与切歌时的出现/消失均使用 animateTo。 */
 @ComponentV2
 export struct PlayingBadge {
   @Param visible: boolean = false;
@@ -16,69 +17,87 @@ export struct PlayingBadge {
   @Local private badgeScale: number = 0;
   @Local private badgeOpacity: number = 0;
   @Local private showPause: boolean = false;
+  private visibilityTimer: number = -1;
 
   aboutToAppear(): void {
-    this.badgeScale = this.visible ? 1 : 0;
-    this.badgeOpacity = this.visible ? 1 : 0;
+    // 列表项可能带着 visible=true 新建或重挂载：先归零，交给 onAppear 播放出现动画。
+    this.badgeScale = 0;
+    this.badgeOpacity = 0;
     this.showPause = this.playing;
+  }
+
+  aboutToDisappear(): void {
+    // 避免延迟动画在组件销毁后继续访问 UIContext。
+    if (this.visibilityTimer >= 0) {
+      clearTimeout(this.visibilityTimer);
+      this.visibilityTimer = -1;
+    }
+  }
+
+  /**
+   * 延后一帧再启动出现/消失动画。
+   * 直接在 @Monitor('visible') 的同一帧调用动画，会被切歌时的列表项刷新吞掉，
+   * 表现为 badge 直接出现/消失。
+   */
+  private scheduleVisibilityAnimation(visible: boolean): void {
+    if (this.visibilityTimer >= 0) {
+      clearTimeout(this.visibilityTimer);
+    }
+    this.visibilityTimer = setTimeout(() => {
+      this.visibilityTimer = -1;
+      if (visible) {
+        this.showPause = this.playing;
+        this.playAppear();
+      } else {
+        this.playDisappear();
+      }
+    }, 0);
   }
 
   @Monitor('playing')
   private onPlayingChanged(mon?: IMonitor): void {
-    this.showPause = this.playing;
+    if (!this.visible) {
+      this.showPause = this.playing;
+      return;
+    }
+    if (this.showPause === this.playing) {
+      return;
+    }
+    // 用显式 animateTo；原先依赖图标层 .animation 的写法在 V2 下不会产生过渡。
+    this.getUIContext().animateTo({
+      duration: ICON_SWITCH_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.showPause = this.playing;
+    });
   }
 
   @Monitor('visible')
   private onVisibleChanged(mon?: IMonitor): void {
-    if (this.visible) {
-      this.showPause = this.playing;
-      this.playAppear();
-    } else {
-      this.playDisappear();
-    }
+    this.scheduleVisibilityAnimation(this.visible);
   }
 
   private playAppear(): void {
-    const keyframes: KeyframeState[] = [
-      {
-        duration: 0,
-        event: () => {
-          this.badgeScale = 0;
-          this.badgeOpacity = 0;
-        }
-      },
-      {
-        duration: Theme.BADGE_APPEAR_MS,
-        curve: Theme.EASE,
-        event: () => {
-          this.badgeScale = Theme.BADGE_OVERSHOOT;
-          this.badgeOpacity = 1;
-        }
-      },
-      {
-        duration: Theme.BADGE_SETTLE_MS,
-        curve: Theme.EASE,
-        event: () => {
-          this.badgeScale = 1;
-          this.badgeOpacity = 1;
-        }
-      }
-    ];
-    this.getUIContext().keyframeAnimateTo({}, keyframes);
+    this.badgeScale = 0;
+    this.badgeOpacity = 0;
+    // 不使用 keyframeAnimateTo：切歌路径下关键帧会立即执行完，看不到动画。
+    this.getUIContext().animateTo({
+      duration: Theme.BADGE_APPEAR_MS + Theme.BADGE_SETTLE_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.badgeScale = 1;
+      this.badgeOpacity = 1;
+    });
   }
 
   private playDisappear(): void {
-    const keyframes: KeyframeState[] = [
-      {
-        duration: Theme.BADGE_DISAPPEAR_MS,
-        curve: Theme.BADGE_DISAPPEAR_CURVE,
-        event: () => {
-          this.badgeScale = 0;
-          this.badgeOpacity = 0;
-        }
-      }
-    ];
-    this.getUIContext().keyframeAnimateTo({}, keyframes);
+    this.getUIContext().animateTo({
+      duration: Theme.BADGE_DISAPPEAR_MS,
+      curve: Theme.BADGE_DISAPPEAR_CURVE
+    }, () => {
+      this.badgeScale = 0;
+      this.badgeOpacity = 0;
+    });
   }
 
   build() {
@@ -99,7 +118,6 @@ export struct PlayingBadge {
           x: this.showPause ? ICON_SWITCH_SCALE : 1,
           y: this.showPause ? ICON_SWITCH_SCALE : 1
         })
-        .animation({ duration: ICON_SWITCH_MS, curve: Theme.EASE })
 
         Stack({ alignContent: Alignment.Center }) {
           Icon({
@@ -116,7 +134,6 @@ export struct PlayingBadge {
           x: this.showPause ? 1 : ICON_SWITCH_SCALE,
           y: this.showPause ? 1 : ICON_SWITCH_SCALE
         })
-        .animation({ duration: ICON_SWITCH_MS, curve: Theme.EASE })
       }
       .width(this.badgeSize)
       .height(this.badgeSize)
@@ -131,5 +148,10 @@ export struct PlayingBadge {
     .opacity(this.badgeOpacity)
     .hitTestBehavior(HitTestMode.None)
     .accessibilityLevel('no')
+    .onAppear(() => {
+      if (this.visible) {
+        this.scheduleVisibilityAnimation(true);
+      }
+    })
   }
 }
