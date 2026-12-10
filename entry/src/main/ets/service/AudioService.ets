@@ -353,13 +353,23 @@ export class AudioService {
       requestCode: 1002,
       actionFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
     };
-    const agent = await wantAgent.getWantAgent(info);
-    await session.setLaunchAbility(agent);
+    try {
+      const agent = await wantAgent.getWantAgent(info);
+      await session.setLaunchAbility(agent);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `bind launch ability failed: ${err.code} ${err.message}`);
+    }
   }
 
   private async declareCastAbility(session: avSession.AVSession): Promise<void> {
     const extras: Record<string, Object> = { 'requireAbilityList': ['url-cast'] };
-    await session.setExtras(extras);
+    try {
+      await session.setExtras(extras);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `declare cast ability failed: ${err.code} ${err.message}`);
+    }
   }
 
   /** 当前设备是否支持 AVSession 投播能力。 */
@@ -1998,7 +2008,13 @@ export class AudioService {
     if (token !== this.token || this.player !== player) {
       return;
     }
-    await player.play();
+    try {
+      await player.play();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Audio', `player play failed: ${err.code} ${err.message}`);
+      this.handleError(err);
+    }
   }
 
   private async cleanupAudioSessionOnRelease(): Promise<void> {

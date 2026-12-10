@@ -140,54 +140,79 @@ export class AudioCastController {
   }
 
   async play(): Promise<void> {
-    const controller: avSession.AVCastController = await this.ensureController();
-    const item: avSession.AVQueueItem | undefined = this.preparedItem;
-    if (!this.itemStarted && item !== undefined) {
-      await controller.start(item);
-      this.itemStarted = true;
-      return;
+    try {
+      const controller: avSession.AVCastController = await this.ensureController();
+      const item: avSession.AVQueueItem | undefined = this.preparedItem;
+      if (!this.itemStarted && item !== undefined) {
+        await controller.start(item);
+        this.itemStarted = true;
+        return;
+      }
+      const command: avSession.AVCastControlCommand = { command: 'play' };
+      await controller.sendControlCommand(command);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `play failed: ${err.code} ${err.message}`);
     }
-    const command: avSession.AVCastControlCommand = { command: 'play' };
-    await controller.sendControlCommand(command);
   }
 
   async pause(): Promise<void> {
     if (!this.itemStarted) {
       return;
     }
-    const controller: avSession.AVCastController = await this.ensureController();
-    const command: avSession.AVCastControlCommand = { command: 'pause' };
-    await controller.sendControlCommand(command);
+    try {
+      const controller: avSession.AVCastController = await this.ensureController();
+      const command: avSession.AVCastControlCommand = { command: 'pause' };
+      await controller.sendControlCommand(command);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `pause failed: ${err.code} ${err.message}`);
+    }
   }
 
   async seek(positionMs: number): Promise<void> {
     if (!this.itemStarted) {
       return;
     }
-    const controller: avSession.AVCastController = await this.ensureController();
-    const command: avSession.AVCastControlCommand = {
-      command: 'seek',
-      parameter: positionMs
-    };
-    await controller.sendControlCommand(command);
+    try {
+      const controller: avSession.AVCastController = await this.ensureController();
+      const command: avSession.AVCastControlCommand = {
+        command: 'seek',
+        parameter: positionMs
+      };
+      await controller.sendControlCommand(command);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `seek failed: ${err.code} ${err.message}`);
+    }
   }
 
   async setLoopMode(mode: avSession.LoopMode): Promise<void> {
-    const controller: avSession.AVCastController = await this.ensureController();
-    const command: avSession.AVCastControlCommand = {
-      command: 'setLoopMode',
-      parameter: mode
-    };
-    await controller.sendControlCommand(command);
+    try {
+      const controller: avSession.AVCastController = await this.ensureController();
+      const command: avSession.AVCastControlCommand = {
+        command: 'setLoopMode',
+        parameter: mode
+      };
+      await controller.sendControlCommand(command);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `set loop mode failed: ${err.code} ${err.message}`);
+    }
   }
 
   async setSpeed(speed: media.PlaybackSpeed): Promise<void> {
-    const controller: avSession.AVCastController = await this.ensureController();
-    const command: avSession.AVCastControlCommand = {
-      command: 'setSpeed',
-      parameter: speed
-    };
-    await controller.sendControlCommand(command);
+    try {
+      const controller: avSession.AVCastController = await this.ensureController();
+      const command: avSession.AVCastControlCommand = {
+        command: 'setSpeed',
+        parameter: speed
+      };
+      await controller.sendControlCommand(command);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `set speed failed: ${err.code} ${err.message}`);
+    }
   }
 
   async getPlaybackState(): Promise<avSession.AVPlaybackState | undefined> {
@@ -333,7 +358,14 @@ export class AudioCastController {
     if (session === undefined) {
       throw new Error('audio session not ready');
     }
-    const controller: avSession.AVCastController = await session.getAVCastController();
+    let controller: avSession.AVCastController;
+    try {
+      controller = await session.getAVCastController();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `get controller failed: ${err.code} ${err.message}`);
+      throw new Error(err.message);
+    }
     this.controller = controller;
     this.bindControllerEvents(controller);
     Logger.info('Cast', 'controller ready');
@@ -366,21 +398,46 @@ export class AudioCastController {
     } catch (err) {
       Logger.warn('Cast', `off play previous failed: ${(err as BusinessError).message}`);
     }
-    controller.on('playbackStateChange', 'all', (state: avSession.AVPlaybackState): void => {
-      this.host.onCastPlaybackState(state);
-    });
-    controller.on('seekDone', (positionMs: number): void => {
-      this.host.onCastSeekDone(positionMs);
-    });
-    controller.on('endOfStream', (): void => {
-      this.host.onCastCompleted();
-    });
-    controller.on('playNext', (): void => {
-      this.host.onCastPlayNext();
-    });
-    controller.on('playPrevious', (): void => {
-      this.host.onCastPlayPrevious();
-    });
+    try {
+      controller.on('playbackStateChange', 'all', (state: avSession.AVPlaybackState): void => {
+        this.host.onCastPlaybackState(state);
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `on playback state failed: ${err.code} ${err.message}`);
+    }
+    try {
+      controller.on('seekDone', (positionMs: number): void => {
+        this.host.onCastSeekDone(positionMs);
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `on seek done failed: ${err.code} ${err.message}`);
+    }
+    try {
+      controller.on('endOfStream', (): void => {
+        this.host.onCastCompleted();
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `on end of stream failed: ${err.code} ${err.message}`);
+    }
+    try {
+      controller.on('playNext', (): void => {
+        this.host.onCastPlayNext();
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `on play next failed: ${err.code} ${err.message}`);
+    }
+    try {
+      controller.on('playPrevious', (): void => {
+        this.host.onCastPlayPrevious();
+      });
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cast', `on play previous failed: ${err.code} ${err.message}`);
+    }
   }
 
   private async releaseController(): Promise<void> {

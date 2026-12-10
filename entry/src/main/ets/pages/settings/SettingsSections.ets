@@ -405,6 +405,12 @@ export struct GripSection {
     return gripIndexFromMode(gripState.mode, gripState.supported);
   }
 
+  private titleText(): Resource {
+    return gripState.supported
+      ? $r('app.string.grip_smart_title')
+      : $r('app.string.grip_manual_title');
+  }
+
   build() {
     Column() {
       SettingsSectionTitle({ title: $r('app.string.interaction_section') })
@@ -413,7 +419,7 @@ export struct GripSection {
         Column() {
           Row() {
             SettingGlyph({ symbol: $r('sys.symbol.phone_and_hand') })
-            Text($r('app.string.grip_smart_title'))
+            Text(this.titleText())
               .fontSize(Theme.F_LIST_TITLE)
               .fontColor(Theme.TEXT_1)
               .layoutWeight(1)
@@ -434,7 +440,7 @@ export struct GripSection {
               }
             })
               .width('100%')
-              .accessibilityText($r('app.string.grip_smart_title'))
+              .accessibilityText(this.titleText())
           }
           .width('100%')
           .padding({

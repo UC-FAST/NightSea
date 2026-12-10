@@ -6,7 +6,10 @@
     ]
   },
   "production": {
-    "addedSysCaps": [],
+    "addedSysCaps": [
+      "SystemCapability.Multimedia.Media",
+      "SystemCapability.Multimedia.Audio.Core"
+    ],
     "removedSysCaps": []
   }
 }

@@ -36,7 +36,7 @@ import { PlayerDock, playerDockHeightVp } from '../components/PlayerDock';
 import { PlayerTopBar } from '../components/PlayerTopBar';
 import { EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
 import { I18n } from '../common/I18n';
-import { filterLocalOnlyUploadable } from '../common/CloudUploadEligibility';
+import { filterLocalOnlyUploadable, isLocalOnlyUploadable } from '../common/CloudUploadEligibility';
 import { ArrayDataSource } from '../common/ArrayDataSource';
 import { Debouncer } from '../common/Debouncer';
 import { DebugBadge } from '../components/DebugBadge';
@@ -1439,6 +1439,11 @@ struct Index {
     return this.vm.cloudSourceFilterAvailable && this.appState.cloudSyncEnabled;
   }
 
+  private currentSongUploadable(): boolean {
+    return this.cloudUploadAvailable() &&
+      isLocalOnlyUploadable(this.vm.currentSong(), this.vm.cloudBadge);
+  }
+
   /** 是否存在因云同步关闭而被隐藏的 cloudOnly 歌曲。 */
   private hasHiddenCloudSongs(): boolean {
     return !this.vm.cloudSourceFilterAvailable && hasCloudOnlySongs(this.vm.songs);
@@ -2197,6 +2202,54 @@ struct Index {
     });
   }
 
+  private preparePlayerMenuAction(): Song | undefined {
+    const song: Song | undefined = this.vm.currentSong();
+    if (song === undefined) {
+      return undefined;
+    }
+    this.sheet.actionSong = song;
+    this.sheet.lyricsMenu = false;
+    this.sheet.actionPlaylistId = '';
+    this.sheet.parent = SheetKind.NONE;
+    return song;
+  }
+
+  private openPlayerMenuPlaylist(): void {
+    const song: Song | undefined = this.preparePlayerMenuAction();
+    if (song === undefined) {
+      return;
+    }
+    this.sheet.requestOpen(() => {
+      this.picker.pickerSongIds = [song.id];
+      this.sheet.show(SheetKind.PLAYLIST_PICKER, SheetKind.NONE);
+    });
+  }
+
+  private sharePlayerMenuSong(): void {
+    if (this.preparePlayerMenuAction() === undefined) {
+      return;
+    }
+    this.songActions.share();
+  }
+
+  private uploadPlayerMenuSong(): void {
+    if (this.preparePlayerMenuAction() === undefined) {
+      return;
+    }
+    this.songActions.uploadCloud();
+  }
+
+  private openPlayerMenuInfo(): void {
+    const song: Song | undefined = this.preparePlayerMenuAction();
+    if (song === undefined) {
+      return;
+    }
+    this.sheet.requestOpen(() => {
+      this.sheet.infoSong = song;
+      this.sheet.show(SheetKind.SONG_INFO, SheetKind.NONE);
+    });
+  }
+
   /** 菜单内选择专辑/歌手：在同一半模态内进入歌曲列表。 */
   private openMetaGroup(mode: number, key: string): void {
     if (key.length === 0 || this.groupSongCount(mode, key) === 0) {
@@ -2647,8 +2700,22 @@ struct Index {
               ? I18n.t('collapse_lyrics') : I18n.t('collapse_player'),
             showDots: !this.sideBySide(),
             dotsController: this.pageDotsController,
+            songId: this.currentSongId(),
+            canUpload: this.currentSongUploadable(),
             onBack: () => {
               this.pageNav.toPage(0);
+            },
+            onMenuAddToPlaylist: () => {
+              this.openPlayerMenuPlaylist();
+            },
+            onMenuShare: () => {
+              this.sharePlayerMenuSong();
+            },
+            onMenuUpload: () => {
+              this.uploadPlayerMenuSong();
+            },
+            onMenuInfo: () => {
+              this.openPlayerMenuInfo();
             }
           })
         }

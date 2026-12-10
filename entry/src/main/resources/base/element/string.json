@@ -1049,6 +1049,10 @@
                         "value":  "分享"
                     },
                     {
+                        "name":  "more_actions",
+                        "value":  "更多操作"
+                    },
+                    {
                         "name":  "share_failed",
                         "value":  "分享失败，请重试"
                     },
@@ -1353,6 +1357,10 @@
                     {
                         "name":  "grip_smart_title",
                         "value":  "智感握姿"
+                    },
+                    {
+                        "name":  "grip_manual_title",
+                        "value":  "惯用手"
                     },
                     {
                         "name":  "grip_mode_auto",

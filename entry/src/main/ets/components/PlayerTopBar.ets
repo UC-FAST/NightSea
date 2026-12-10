@@ -2,10 +2,14 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { TapButton } from './TapButton';
+import { PlayerMenu } from './PlayerMenu';
 
 const DOT_SIZE: number = 6;
 const DOT_GAP: number = 5;
 const SELECTED_DOT_WIDTH: number = 12;
+const MENU_PRESS_MS: number = 90;
+const MENU_RETURN_MS: number = 150;
+const MENU_PRESS_SCALE: number = 0.9;
 
 /**
  * 播放页 / 歌词页共用顶部栏：居中双点页面指示 + 左侧收起按钮。
@@ -20,9 +24,100 @@ export struct PlayerTopBar {
   @Param showDots: boolean = true;
   /** 与 Swiper 共享的外部导航点控制器，普通成员按引用传入，不能加 @Prop。 */
   @Param dotsController: IndicatorComponentController = new IndicatorComponentController();
+  @Param songId: string = '';
+  @Param canUpload: boolean = false;
 
   @Event onBack: () => void = () => {
   };
+  @Event onMenuAddToPlaylist: () => void = () => {
+  };
+  @Event onMenuShare: () => void = () => {
+  };
+  @Event onMenuUpload: () => void = () => {
+  };
+  @Event onMenuInfo: () => void = () => {
+  };
+
+  @Local private menuVisible: boolean = false;
+  @Local private menuPressScale: number = 1;
+  private menuAnimToken: number = 0;
+
+  aboutToDisappear(): void {
+    this.menuAnimToken++;
+    this.menuVisible = false;
+    this.menuPressScale = 1;
+  }
+
+  @Monitor('songId')
+  onSongChanged(mon?: IMonitor): void {
+    this.menuVisible = false;
+  }
+
+  @Monitor('lyricsActive')
+  onLyricsActiveChanged(mon?: IMonitor): void {
+    this.menuVisible = false;
+  }
+
+  private playMenuPress(): void {
+    const token: number = ++this.menuAnimToken;
+    this.getUIContext().animateTo({
+      duration: MENU_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.menuAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: MENU_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.menuPressScale = 1;
+        });
+      }
+    }, () => {
+      this.menuPressScale = MENU_PRESS_SCALE;
+    });
+  }
+
+  private openMenu(): void {
+    if (this.songId.length === 0) {
+      return;
+    }
+    this.playMenuPress();
+    this.menuVisible = true;
+  }
+
+  private closeMenu(action: () => void): void {
+    this.menuVisible = false;
+    action();
+  }
+
+  @Builder
+  PlayerMenuBuilder() {
+    PlayerMenu({
+      canUpload: this.canUpload,
+      onAddToPlaylist: () => {
+        this.closeMenu(() => {
+          this.onMenuAddToPlaylist();
+        });
+      },
+      onShare: () => {
+        this.closeMenu(() => {
+          this.onMenuShare();
+        });
+      },
+      onUpload: () => {
+        this.closeMenu(() => {
+          this.onMenuUpload();
+        });
+      },
+      onInfo: () => {
+        this.closeMenu(() => {
+          this.onMenuInfo();
+        });
+      }
+    })
+  }
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
@@ -45,7 +140,7 @@ export struct PlayerTopBar {
         TapButton({
           iconName: 'chevron-down',
           hitSize: Theme.HIT_SIZE,
-            visualSize: Theme.CONTROL_VISUAL_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
           bg: Theme.CONTROL_BG,
           edgeColor: Theme.CONTROL_BORDER,
           iconSize: Theme.HEADER_ICON_PRIMARY,
@@ -57,17 +152,40 @@ export struct PlayerTopBar {
           }
         })
 
-        // 分享入口占位：暂不实现功能。
-        TapButton({
-          iconName: 'share-grid',
-          hitSize: Theme.HIT_SIZE,
-          visualSize: Theme.CONTROL_VISUAL_SIZE,
-          bg: Theme.CONTROL_BG,
-          edgeColor: Theme.CONTROL_BORDER,
-          iconSize: 22,
-          color: Theme.TEXT_1,
-          useMaterial: true,
-          accessibilityLabel: I18n.t('share_song')
+        Stack() {
+          TapButton({
+            iconName: 'more',
+            hitSize: Theme.HIT_SIZE,
+            visualSize: Theme.CONTROL_VISUAL_SIZE,
+            bg: Theme.CONTROL_BG,
+            edgeColor: Theme.CONTROL_BORDER,
+            iconSize: 22,
+            color: Theme.TEXT_1,
+            useMaterial: true,
+            accessibilityLabel: I18n.t('more_actions'),
+            onTap: () => {
+              this.openMenu();
+            }
+          })
+            .scale({ x: this.menuPressScale, y: this.menuPressScale })
+        }
+        .width(Theme.HIT_SIZE)
+        .height(Theme.HIT_SIZE)
+        .bindPopup(this.menuVisible, {
+          builder: this.PlayerMenuBuilder,
+          placement: Placement.BottomRight,
+          enableArrow: false,
+          autoCancel: true,
+          mask: true,
+          popupColor: Theme.CARD_SOLID,
+          backgroundBlurStyle: BlurStyle.NONE,
+          radius: Theme.R_CARD,
+          shadow: ShadowStyle.OUTER_DEFAULT_MD,
+          targetSpace: 8,
+          focusable: true,
+          onStateChange: (event: PopupStateChangeParam) => {
+            this.menuVisible = event.isVisible;
+          }
         })
       }
       .width('100%')

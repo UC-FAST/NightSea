@@ -1045,6 +1045,10 @@
                         "value":  "Share"
                     },
                     {
+                        "name":  "more_actions",
+                        "value":  "More actions"
+                    },
+                    {
                         "name":  "share_failed",
                         "value":  "Share failed. Try again."
                     },
@@ -1349,6 +1353,10 @@
                     {
                         "name":  "grip_smart_title",
                         "value":  "Smart Grip"
+                    },
+                    {
+                        "name":  "grip_manual_title",
+                        "value":  "Dominant hand"
                     },
                     {
                         "name":  "grip_mode_auto",
