@@ -19,7 +19,6 @@ export struct LibraryRootGrid {
   @Param letters: string[] = [];
   @Param contextKey: string = 'root';
   @Param selectedLetter: string = '';
-  @Param manageMode: boolean = false;
   @Param listRowsLayout: boolean = true;
   @Param contentOpacity: number = 1;
   @Param blockTouches: boolean = false;

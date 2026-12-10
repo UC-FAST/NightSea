@@ -17,6 +17,14 @@ const COMPACT_NAV_HIT_SIZE: number = 48;
 const COMPACT_NAV_ICON_SIZE: number = 24; // 22 → 24：与普通模式同步适度放大
 const COMPACT_MODE_HIT_SIZE: number = 40;
 const COMPACT_MODE_ICON_SIZE: number = 18;
+const MODE_POP_UP_MS: number = 110;
+const MODE_POP_DOWN_MS: number = 140;
+const MODE_POP_SCALE: number = 1.14;
+const MODE_POP_TILT: number = 10;
+const NAV_PRESS_MS: number = 90;
+const NAV_RETURN_MS: number = 150;
+const NAV_PRESS_SCALE: number = 0.9;
+const NAV_NUDGE_VP: number = 4;
 
 /**
  * 五个控件尺寸层级：主播放 74 > 上一首/下一首 28 图标 > 模式/列表 20 图标，
@@ -31,6 +39,90 @@ export struct PlayControls {
   @Event onShowList: () => void = () => {
   };
   @Local private pressed: boolean = false;
+  @Local private modeScale: number = 1;
+  @Local private modeTilt: number = 0;
+  private modeAnimToken: number = 0;
+  @Local private prevScale: number = 1;
+  @Local private prevShift: number = 0;
+  private prevAnimToken: number = 0;
+  @Local private nextScale: number = 1;
+  @Local private nextShift: number = 0;
+  private nextAnimToken: number = 0;
+
+  aboutToDisappear(): void {
+    this.modeAnimToken++;
+    this.prevAnimToken++;
+    this.nextAnimToken++;
+  }
+
+  private playModePop(): void {
+    const token: number = ++this.modeAnimToken;
+    this.getUIContext().animateTo({
+      duration: MODE_POP_UP_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.modeAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: MODE_POP_DOWN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.modeScale = 1;
+          this.modeTilt = 0;
+        });
+      }
+    }, () => {
+      this.modeScale = MODE_POP_SCALE;
+      this.modeTilt = MODE_POP_TILT;
+    });
+  }
+
+  private playPrev(): void {
+    const token: number = ++this.prevAnimToken;
+    this.getUIContext().animateTo({
+      duration: NAV_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.prevAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: NAV_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.prevScale = 1;
+          this.prevShift = 0;
+        });
+      }
+    }, () => {
+      this.prevScale = NAV_PRESS_SCALE;
+      this.prevShift = -NAV_NUDGE_VP;
+    });
+  }
+
+  private playNext(): void {
+    const token: number = ++this.nextAnimToken;
+    this.getUIContext().animateTo({
+      duration: NAV_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.nextAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: NAV_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.nextScale = 1;
+          this.nextShift = 0;
+        });
+      }
+    }, () => {
+      this.nextScale = NAV_PRESS_SCALE;
+      this.nextShift = NAV_NUDGE_VP;
+    });
+  }
 
   build() {
     Row() {
@@ -45,9 +137,12 @@ export struct PlayControls {
         accessibilityHint: I18n.t('play_mode_state_a11y',
           I18n.t(playModeKey(this.vm.playMode))),
         onTap: () => {
+          this.playModePop();
           this.vm.cyclePlayMode();
         }
       })
+        .scale({ x: this.modeScale, y: this.modeScale })
+        .rotate({ angle: this.modeTilt })
 
       TapButton({
         iconName: 'prev',
@@ -57,9 +152,12 @@ export struct PlayControls {
         color: Theme.TEXT_1,
         accessibilityLabel: I18n.t('previous_track'),
         onTap: () => {
+          this.playPrev();
           this.vm.previous();
         }
       })
+        .scale({ x: this.prevScale, y: this.prevScale })
+        .translate({ x: this.prevShift })
 
       this.MainButton()
 
@@ -71,9 +169,12 @@ export struct PlayControls {
         color: Theme.TEXT_1,
         accessibilityLabel: I18n.t('next_track'),
         onTap: () => {
+          this.playNext();
           this.vm.next();
         }
       })
+        .scale({ x: this.nextScale, y: this.nextScale })
+        .translate({ x: this.nextShift })
 
       TapButton({
         iconName: 'play-queue',

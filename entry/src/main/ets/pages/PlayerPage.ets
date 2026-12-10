@@ -15,6 +15,12 @@ import { PageEdgeFade, EDGE_FADE_TOP_BASE } from '../components/PageEdgeFade';
 
 
 const COVER_LIFT: number = 24;
+const FAVORITE_POP_UP_MS: number = 110;
+const FAVORITE_POP_DOWN_MS: number = 140;
+const FAVORITE_POP_SCALE: number = 1.18;
+const INFO_PRESS_MS: number = 90;
+const INFO_RETURN_MS: number = 150;
+const INFO_PRESS_SCALE: number = 0.94;
 /** 外屏/短屏：缩小顶栏占位与信息区，封面按剩余高度收缩。 */
 const COMPACT_HEADER_SPACER: number = 24;
 const COMPACT_INFO_BLOCK: number = 56;
@@ -131,6 +137,10 @@ struct PlayerView {
   @Event onCoverFrame: (frame: CoverFrame) => void = () => {
   };
   @Local private contentWidth: number = 0;
+  @Local private favoriteScale: number = 1;
+  @Local private infoPressScale: number = 1;
+  private favoriteAnimToken: number = 0;
+  private infoAnimToken: number = 0;
   private pageOriginX: number = 0;
   private pageOriginY: number = 0;
   private pageOriginReady: boolean = false;
@@ -141,6 +151,8 @@ struct PlayerView {
   private coverFrameTimer: number = -1;
 
   aboutToDisappear(): void {
+    this.favoriteAnimToken++;
+    this.infoAnimToken++;
     if (this.coverFrameTimer >= 0) {
       clearTimeout(this.coverFrameTimer);
       this.coverFrameTimer = -1;
@@ -287,6 +299,49 @@ struct PlayerView {
       return;
     }
     this.vm.toggleFavorite(song.id);
+    this.playFavoritePop();
+  }
+
+  private playFavoritePop(): void {
+    const token: number = ++this.favoriteAnimToken;
+    this.getUIContext().animateTo({
+      duration: FAVORITE_POP_UP_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.favoriteAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: FAVORITE_POP_DOWN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.favoriteScale = 1;
+        });
+      }
+    }, () => {
+      this.favoriteScale = FAVORITE_POP_SCALE;
+    });
+  }
+
+  private playInfoPress(): void {
+    const token: number = ++this.infoAnimToken;
+    this.getUIContext().animateTo({
+      duration: INFO_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.infoAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: INFO_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.infoPressScale = 1;
+        });
+      }
+    }, () => {
+      this.infoPressScale = INFO_PRESS_SCALE;
+    });
   }
 
   @Builder
@@ -323,6 +378,7 @@ struct PlayerView {
             .accessibilityRole(AccessibilityRoleType.BUTTON)
             .accessibilityLevel('yes')
             .onClick(() => {
+              this.playInfoPress();
               this.onOpenSongMeta();
             })
 
@@ -338,11 +394,18 @@ struct PlayerView {
             .accessibilityRole(AccessibilityRoleType.BUTTON)
             .accessibilityLevel('yes')
             .onClick(() => {
+              this.playInfoPress();
               this.onOpenSongMeta();
             })
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
+        .scale({
+          x: this.infoPressScale,
+          y: this.infoPressScale,
+          centerX: '0%',
+          centerY: '50%'
+        })
 
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Icon({
@@ -351,6 +414,7 @@ struct PlayerView {
             color: this.isFavorite() ? Theme.ACCENT : Theme.TEXT_2,
             strokeWidth: 1.8
           })
+            .scale({ x: this.favoriteScale, y: this.favoriteScale })
         }
         .width(this.compactOuter() ? Theme.HIT_SIZE : FAVORITE_BUTTON_SIZE)
         .height(this.compactOuter() ? Theme.HIT_SIZE : FAVORITE_BUTTON_SIZE)
@@ -364,8 +428,6 @@ struct PlayerView {
           color: Theme.STROKE_ACCENT
         })
         .margin({ left: FAVORITE_BUTTON_GAP })
-        .scale({ x: this.isFavorite() ? 1 : Theme.PRESS_CONTROL, y: this.isFavorite() ? 1 : Theme.PRESS_CONTROL })
-        .animation({ duration: Theme.D_HEART, curve: Theme.EASE })
         .accessibilityText(this.isFavorite() ? I18n.t('unfavorite_a11y') : I18n.t('favorite'))
         .accessibilityRole(AccessibilityRoleType.BUTTON)
         .accessibilityLevel('yes')

@@ -22,6 +22,7 @@ export interface LibraryActionRowHost {
   showSource: () => boolean;
   showManage: () => boolean;
   sortIconName: () => string;
+  sortAscending: () => boolean;
   sourceFilter: () => number;
   allSelected: () => boolean;
   onToggleSelectAll: () => void;
@@ -118,6 +119,7 @@ export struct LibraryPageView {
       showSort: true,
       showManage: this.actionRowHost.showManage(),
       sortIconName: this.actionRowHost.sortIconName(),
+      sortAscending: this.actionRowHost.sortAscending(),
       sourceFilter: this.actionRowHost.sourceFilter(),
       onToggleSelectAll: () => {
         this.actionRowHost.onToggleSelectAll();

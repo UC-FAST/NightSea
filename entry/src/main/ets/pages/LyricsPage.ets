@@ -1,10 +1,10 @@
 import { Theme } from '../common/Theme';
 import { LyricsLine } from '../model/Lyrics';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
-import { Icon } from '../common/Icons';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
 import { playerDockHeightVp } from '../components/PlayerDock';
 import { TapButton } from '../components/TapButton';
+import { PillActionButton } from '../components/PillActionButton';
 import { COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON, SURFACE_FADE_LENGTH, HEADER_ACTION_ICON_SIZE } from '../common/LayoutConstants';
@@ -31,11 +31,6 @@ const LYRIC_REBUILD_DELAY_MS: number = 300;
 const LYRIC_REMOUNT_DELAY_MS: number = 48;
 const LYRIC_EMPTY_GAP: number = 14;
 const LYRIC_EMPTY_ICON_SIZE: number = 34;
-const LYRIC_REFRESH_ICON_SIZE: number = 20;
-const LYRIC_REFRESH_TEXT_GAP: number = 6;
-const LYRIC_REFRESH_PADDING_X: number = 18;
-const LYRIC_REFRESH_PADDING_Y: number = 11;
-const LYRIC_GRADIENT_ANGLE: number = 160;
 
 const LYRIC_HEADER_COVER_GAP: number = 12;
 const LYRIC_TITLE_GAP: number = 3;
@@ -46,10 +41,17 @@ const LYRIC_MAX_TEXT_WIDTH: number = 620;
 const COMPACT_FADE_TAIL: number = 8;
 const COMPACT_EMPTY_GAP: number = 10;
 const COMPACT_EMPTY_ICON: number = 26;
-const COMPACT_REFRESH_PADDING_X: number = 14;
-const COMPACT_REFRESH_PADDING_Y: number = 9;
 const LYRIC_MENU_VISUAL: number = 36;
 const LYRIC_MENU_DOCK_CLEARANCE: number = 2;
+const LYRICS_MENU_PRESS_MS: number = 90;
+const LYRICS_MENU_RETURN_MS: number = 150;
+const LYRICS_MENU_PRESS_SCALE: number = 0.9;
+const INFO_PRESS_MS: number = 90;
+const INFO_RETURN_MS: number = 150;
+const INFO_PRESS_SCALE: number = 0.94;
+const FAVORITE_POP_UP_MS: number = 110;
+const FAVORITE_POP_DOWN_MS: number = 140;
+const FAVORITE_POP_SCALE: number = 1.18;
 
 /**
  * 歌词页：与播放页共用同一套背景和上下渐隐；歌词在渐隐下层，顶部歌曲信息与空状态在渐隐上层。
@@ -78,6 +80,8 @@ export struct LyricsPage {
   };
   @Event onOpenLyricsMenu: () => void = () => {
   };
+  @Event onOpenSongMeta: () => void = () => {
+  };
   @Local private blankHeight: number = 240;
   /** 紧凑模式可视区：顶栏下缘到控件层上缘，供歌词聚焦与空态居中。 */
   @Local private compactBandTop: number = 0;
@@ -85,7 +89,6 @@ export struct LyricsPage {
   @Local private compactTopBlank: number = 0;
   @Local private compactBottomBlank: number = 0;
   @Local private textSidePadding: number = Theme.LYRIC_SIDE_PADDING;
-  @Local private refreshPressed: boolean = false;
   /**
    * 歌词行本地镜像：普通前后台/页面刷新通过它就地更新；
    * 锁屏期间 List 节点可能不响应状态刷新，后台切歌的旧行由 lyricsRebuildSeq 卸载重挂处理。
@@ -97,6 +100,12 @@ export struct LyricsPage {
   @Local private headerInfoBottomVp: number = 0;
   /** 歌曲信息行的实测高度，用于让歌词区顶部让位。 */
   @Local private headerInfoHeightVp: number = 0;
+  @Local private favoriteScale: number = 1;
+  @Local private lyricsMenuPressScale: number = 1;
+  @Local private infoPressScale: number = 1;
+  private favoriteAnimToken: number = 0;
+  private lyricsMenuAnimToken: number = 0;
+  private infoAnimToken: number = 0;
   private scroller: Scroller = new Scroller();
   private userScrolling: boolean = false;
   private autoScrolling: boolean = false;
@@ -124,6 +133,9 @@ export struct LyricsPage {
   }
 
   aboutToDisappear(): void {
+    this.favoriteAnimToken++;
+    this.lyricsMenuAnimToken++;
+    this.infoAnimToken++;
     this.disposed = true;
     this.userScrolling = false;
     this.autoScrolling = false;
@@ -254,6 +266,70 @@ export struct LyricsPage {
       return;
     }
     this.vm.toggleFavorite(this.songId);
+    this.playFavoritePop();
+  }
+
+  private playFavoritePop(): void {
+    const token: number = ++this.favoriteAnimToken;
+    this.getUIContext().animateTo({
+      duration: FAVORITE_POP_UP_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.favoriteAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: FAVORITE_POP_DOWN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.favoriteScale = 1;
+        });
+      }
+    }, () => {
+      this.favoriteScale = FAVORITE_POP_SCALE;
+    });
+  }
+
+  private playLyricsMenuPress(): void {
+    const token: number = ++this.lyricsMenuAnimToken;
+    this.getUIContext().animateTo({
+      duration: LYRICS_MENU_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.lyricsMenuAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: LYRICS_MENU_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.lyricsMenuPressScale = 1;
+        });
+      }
+    }, () => {
+      this.lyricsMenuPressScale = LYRICS_MENU_PRESS_SCALE;
+    });
+  }
+
+  private playInfoPress(): void {
+    const token: number = ++this.infoAnimToken;
+    this.getUIContext().animateTo({
+      duration: INFO_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.infoAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: INFO_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.infoPressScale = 1;
+        });
+      }
+    }, () => {
+      this.infoPressScale = INFO_PRESS_SCALE;
+    });
   }
 
   private updateMetrics(): void {
@@ -624,40 +700,13 @@ export struct LyricsPage {
               .fontSize(Theme.F_AUX)
               .fontColor(Theme.TEXT_3)
           }
-          Row() {
-            Icon({ name: 'refresh', iconSize: LYRIC_REFRESH_ICON_SIZE, color: Theme.TEXT_1 })
-            Text($r('app.string.lyrics_search_retry'))
-              .fontSize(Theme.F_SECONDARY)
-              .fontColor(Theme.TEXT_1)
-              .margin({ left: LYRIC_REFRESH_TEXT_GAP })
-          }
-          .padding({
-            left: this.compactLyrics() ? COMPACT_REFRESH_PADDING_X : LYRIC_REFRESH_PADDING_X,
-            right: this.compactLyrics() ? COMPACT_REFRESH_PADDING_X : LYRIC_REFRESH_PADDING_X,
-            top: this.compactLyrics() ? COMPACT_REFRESH_PADDING_Y : LYRIC_REFRESH_PADDING_Y,
-            bottom: this.compactLyrics() ? COMPACT_REFRESH_PADDING_Y : LYRIC_REFRESH_PADDING_Y
-          })
-          .borderRadius(Theme.R_FULL)
-          .linearGradient({
-            angle: LYRIC_GRADIENT_ANGLE,
-            colors: [[Theme.GLASS_L2, 0.0], [Theme.GLASS_L1, 1.0]]
-          })
-          .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
-          .accessibilityText(I18n.t('lyrics_search_retry'))
-          .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityLevel('yes')
-          .accessibilityGroup(true)
-          .scale({ x: this.refreshPressed ? Theme.PRESS_CONTROL : 1, y: this.refreshPressed ? Theme.PRESS_CONTROL : 1 })
-          .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
-          .onTouch((event: TouchEvent) => {
-            if (event.type === TouchType.Down) {
-              this.refreshPressed = true;
-            } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-              this.refreshPressed = false;
+          PillActionButton({
+            label: I18n.t('lyrics_search_retry'),
+            iconName: 'refresh',
+            compact: this.compactLyrics(),
+            onTap: () => {
+              this.vm.lyrics.refreshLyrics();
             }
-          })
-          .onClick(() => {
-            this.vm.lyrics.refreshLyrics();
           })
         }
         .width('100%')
@@ -688,6 +737,13 @@ export struct LyricsPage {
                 .textOverflow({ overflow: TextOverflow.MARQUEE })
                 .marqueeOptions({ start: true, fadeout: true })
                 .textShadow({ radius: LYRIC_TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: 1 })
+                .accessibilityDescription(I18n.t('open_song_meta_a11y'))
+                .accessibilityRole(AccessibilityRoleType.BUTTON)
+                .accessibilityLevel('yes')
+                .onClick(() => {
+                  this.playInfoPress();
+                  this.onOpenSongMeta();
+                })
               Text(I18n.displayArtist(this.vm.currentSong()?.artist ?? ''))
                 .width('100%')
                 .fontSize(Theme.F_SECONDARY)
@@ -696,9 +752,22 @@ export struct LyricsPage {
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .textShadow({ radius: LYRIC_TEXT_SHADOW_RADIUS, color: Theme.TEXT_SHADOW, offsetX: 0, offsetY: 1 })
+                .accessibilityDescription(I18n.t('open_song_meta_a11y'))
+                .accessibilityRole(AccessibilityRoleType.BUTTON)
+                .accessibilityLevel('yes')
+                .onClick(() => {
+                  this.playInfoPress();
+                  this.onOpenSongMeta();
+                })
             }
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Start)
+            .scale({
+              x: this.infoPressScale,
+              y: this.infoPressScale,
+              centerX: '0%',
+              centerY: '50%'
+            })
 
             if (this.songId.length > 0) {
               TapButton({
@@ -717,6 +786,7 @@ export struct LyricsPage {
                   this.toggleFavorite();
                 }
               })
+                .scale({ x: this.favoriteScale, y: this.favoriteScale })
             }
           }
           .width('100%')
@@ -762,10 +832,12 @@ export struct LyricsPage {
           strokeWidth: Theme.ICON_STROKE_THIN,
           accessibilityLabel: I18n.t('lyrics_menu'),
           onTap: () => {
+            this.playLyricsMenuPress();
             this.onOpenLyricsMenu();
           }
         })
           .position({ x: '100%', y: '100%' })
+          .scale({ x: this.lyricsMenuPressScale, y: this.lyricsMenuPressScale })
           .translate({
             x: -(Theme.PAGE_PADDING + Theme.HIT_SIZE_LARGE -
               (Theme.HIT_SIZE_LARGE - LYRIC_MENU_VISUAL) / 2),

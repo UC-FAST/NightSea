@@ -18,6 +18,8 @@ export struct SheetHeader {
   /** 非空时给标题挂读屏自定义动作（如长按复制歌名）。 */
   @Param titleLongPressA11y: string = '';
   @Param bottomGap: number = SHEET_HEADER_BOTTOM_GAP;
+  /** 返回/关闭按钮图标颜色；播放队列等需要更醒目图标的弹层可覆盖。 */
+  @Param actionColor: string = Theme.TEXT_2;
   @Event onBack: () => void = () => {
   };
   @Event onClose: () => void = () => {
@@ -50,7 +52,7 @@ export struct SheetHeader {
           hitSize: Theme.HIT_SIZE,
           bg: Theme.WHITE_08,
           iconSize: Theme.ICON_SIZE_SMALL,
-          color: Theme.TEXT_2,
+          color: this.actionColor,
           accessibilityLabel: I18n.t('back'),
           onTap: () => {
             this.onBack();
@@ -93,7 +95,7 @@ export struct SheetHeader {
           hitSize: Theme.HIT_SIZE,
           bg: Theme.WHITE_08,
           iconSize: Theme.ICON_SIZE_SMALL,
-          color: Theme.TEXT_2,
+          color: this.actionColor,
           accessibilityLabel: I18n.t('close'),
           onTap: () => {
             this.onClose();

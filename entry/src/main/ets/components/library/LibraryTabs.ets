@@ -8,6 +8,10 @@ import {
   TAB_ITEM_VERTICAL_PADDING, VIEW_TAB_FADE_WIDTH
 } from '../../common/library/LibraryConstants';
 
+const TAB_PRESS_MS: number = 90;
+const TAB_RETURN_MS: number = 150;
+const TAB_PRESS_SCALE: number = 0.92;
+
 @ComponentV2
 export struct LibraryTabs {
   @Param tabOrder: number[] = [];
@@ -19,6 +23,9 @@ export struct LibraryTabs {
   @Event onReorder: (order: number[]) => void = () => {};
   @Local private displayOrder: number[] = [];
   @Local private reordering: boolean = false;
+  @Local private animatingMode: number = -1;
+  @Local private tabScale: number = 1;
+  private tabAnimToken: number = 0;
   private suppressClick: boolean = false;
   private suppressClickTimer: number = -1;
 
@@ -27,10 +34,41 @@ export struct LibraryTabs {
   }
 
   aboutToDisappear(): void {
+    this.tabAnimToken++;
     if (this.suppressClickTimer >= 0) {
       clearTimeout(this.suppressClickTimer);
       this.suppressClickTimer = -1;
     }
+  }
+
+  private resetTabAnimation(): void {
+    this.tabAnimToken++;
+    this.animatingMode = -1;
+    this.tabScale = 1;
+  }
+
+  private playTabPress(mode: number): void {
+    const token: number = ++this.tabAnimToken;
+    this.animatingMode = mode;
+    this.tabScale = 1;
+    this.getUIContext().animateTo({
+      duration: TAB_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.tabAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: TAB_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.tabScale = 1;
+          this.animatingMode = -1;
+        });
+      }
+    }, () => {
+      this.tabScale = TAB_PRESS_SCALE;
+    });
   }
 
   @Monitor('tabOrder')
@@ -44,6 +82,7 @@ export struct LibraryTabs {
     if (this.disabled) {
       return;
     }
+    this.resetTabAnimation();
     this.reordering = true;
     this.suppressClick = true;
     if (this.suppressClickTimer >= 0) {
@@ -122,8 +161,13 @@ export struct LibraryTabs {
                 ? I18n.t('selected_a11y')
                 : I18n.t('not_selected_a11y'))
               .accessibilityLevel('yes')
+              .scale({
+                x: this.animatingMode === mode ? this.tabScale : 1,
+                y: this.animatingMode === mode ? this.tabScale : 1
+              })
               .onClick(() => {
                 if (!this.suppressClick && !this.reordering && !this.disabled) {
+                  this.playTabPress(mode);
                   this.onSelect(mode);
                 }
               })

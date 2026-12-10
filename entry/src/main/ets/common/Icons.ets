@@ -121,9 +121,6 @@ export struct Icon {
     if (this.name === 'chevron-down') {
       return $r('sys.symbol.chevron_down');
     }
-    if (this.name === 'chevron-up') {
-      return $r('sys.symbol.chevron_up');
-    }
     if (this.name === 'cloud') {
       return $r('sys.symbol.icloud');
     }
@@ -159,18 +156,6 @@ export struct Icon {
     }
     if (this.name === 'cloud-arrow-up') {
       return $r('sys.symbol.cloud_and_arrow_up');
-    }
-    if (this.name === 'arrow-up') {
-      return $r('sys.symbol.arrow_up');
-    }
-    if (this.name === 'arrow-down') {
-      return $r('sys.symbol.arrow_down');
-    }
-    if (this.name === 'sort-direction-asc') {
-      return $r('sys.symbol.text_and_arrow_up');
-    }
-    if (this.name === 'sort-direction-desc') {
-      return $r('sys.symbol.text_and_arrow_down');
     }
     if (this.name === 'folder') {
       return $r('sys.symbol.folder');

@@ -7,6 +7,9 @@ import { TapButton } from './TapButton';
 const SPEED_ICON_FADE_IN_MS: number = 160;
 const SPEED_ICON_ENTER_OPACITY: number = 0.45;
 const SPEED_ICON_ENTER_SCALE: number = 0.86;
+const SPEED_PRESS_MS: number = 90;
+const SPEED_PRESS_RETURN_MS: number = 150;
+const SPEED_PRESS_SCALE: number = 0.9;
 
 /**
  * 播放进度条上方左侧的倍速入口：直接使用当前档位对应的系统速度图标。
@@ -22,9 +25,36 @@ export struct PlaybackSpeedButton {
   @Local private displayedSpeed: number = DEFAULT_PLAYBACK_SPEED;
   @Local private iconOpacity: number = 1;
   @Local private iconScale: number = 1;
+  @Local private pressScale: number = 1;
+  private pressAnimToken: number = 0;
 
   aboutToAppear(): void {
     this.displayedSpeed = this.playbackSpeed;
+  }
+
+  aboutToDisappear(): void {
+    this.pressAnimToken++;
+  }
+
+  private playPress(): void {
+    const token: number = ++this.pressAnimToken;
+    this.getUIContext().animateTo({
+      duration: SPEED_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.pressAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: SPEED_PRESS_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.pressScale = 1;
+        });
+      }
+    }, () => {
+      this.pressScale = SPEED_PRESS_SCALE;
+    });
   }
 
   /** 档位变化：图标立即切换，再从略小略淡的状态淡入复原。 */
@@ -57,10 +87,11 @@ export struct PlaybackSpeedButton {
       strokeWidth: Theme.ICON_STROKE_THIN,
       accessibilityLabel: this.accessibilityLabel(),
       onTap: () => {
+        this.playPress();
         this.onTap();
       }
     })
       .opacity(this.iconOpacity)
-      .scale({ x: this.iconScale, y: this.iconScale })
+      .scale({ x: this.iconScale * this.pressScale, y: this.iconScale * this.pressScale })
   }
 }

@@ -1,4 +1,5 @@
 import { I18n } from '../../../common/I18n';
+import { Theme } from '../../../common/Theme';
 import { SortDirectionToggle, SortOptionRow } from '../../../components/SortControls';
 import { resolveAscending, SortOptionSpec } from '../../../common/library/LibraryTypes';
 import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
@@ -15,11 +16,27 @@ export struct SortOptionsSheet {
   };
   @Event onSelect: (mode: number, ascending: boolean) => void = () => {
   };
+  @Local private sortFlipScaleY: number = 1;
+
+  aboutToAppear(): void {
+    this.sortFlipScaleY = this.ascending ? -1 : 1;
+  }
+
+  @Monitor('ascending')
+  onAscendingChanged(): void {
+    this.getUIContext().animateTo({
+      duration: 180,
+      curve: Theme.EASE
+    }, () => {
+      this.sortFlipScaleY = this.ascending ? -1 : 1;
+    });
+  }
 
   @Builder
   DirectionToggle() {
     SortDirectionToggle({
       ascending: this.ascending,
+      scaleY: this.sortFlipScaleY,
       onToggle: () => {
         this.onToggleDirection();
       }

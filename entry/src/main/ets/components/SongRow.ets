@@ -18,6 +18,9 @@ const SELECT_LEADING_GAP: number = 8;
 const MORE_ACTION_GAP: number = 4;
 /** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
 const MORE_ACTION_RIGHT_INSET: number = 4;
+const FAVORITE_POP_UP_MS: number = 110;
+const FAVORITE_POP_DOWN_MS: number = 140;
+const FAVORITE_POP_SCALE: number = 1.18;
 
 @ComponentV2
 export struct SongRow {
@@ -47,6 +50,34 @@ export struct SongRow {
   };
   @Event onMore: () => void = () => {
   };
+
+  @Local private favoriteScale: number = 1;
+  private favoriteAnimToken: number = 0;
+
+  aboutToDisappear(): void {
+    this.favoriteAnimToken++;
+  }
+
+  private playFavoritePop(): void {
+    const token: number = ++this.favoriteAnimToken;
+    this.getUIContext().animateTo({
+      duration: FAVORITE_POP_UP_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.favoriteAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: FAVORITE_POP_DOWN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.favoriteScale = 1;
+        });
+      }
+    }, () => {
+      this.favoriteScale = FAVORITE_POP_SCALE;
+    });
+  }
 
   private highlightCurrent(): boolean {
     return songTextHighlighted(this.isCurrent, this.selectable, this.highlighted);
@@ -132,6 +163,7 @@ export struct SongRow {
           color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
           strokeWidth: Theme.ICON_STROKE_THIN
         })
+          .scale({ x: this.favoriteScale, y: this.favoriteScale })
       }
       .width(Theme.HIT_SIZE)
       .height('100%')
@@ -139,6 +171,7 @@ export struct SongRow {
       .accessibilityText(favoriteActionA11yLabel(this.isFavorite))
       .accessibilityRole(AccessibilityRoleType.BUTTON)
       .onClick(() => {
+        this.playFavoritePop();
         this.onFavorite();
       })
 

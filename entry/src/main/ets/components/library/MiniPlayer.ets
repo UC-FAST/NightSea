@@ -23,6 +23,10 @@ const TEXT_LINE_GAP: number = 3;
 const NEXT_OPTICAL_GAP: number = 1;
 const MARQUEE_EPSILON: number = 0.5;
 const SWIPE_EPSILON: number = 0.01;
+const MINI_PRESS_MS: number = 90;
+const MINI_RETURN_MS: number = 150;
+const MINI_PRESS_SCALE: number = 0.9;
+const MINI_NEXT_NUDGE_VP: number = 4;
 
 @ComponentV2
 export struct MiniPlayer {
@@ -35,6 +39,11 @@ export struct MiniPlayer {
   @Local private textWidth: number = 0;
   @Local private swipeOffsetX: number = 0;
   private swipeAnimating: boolean = false;
+  @Local private playScale: number = 1;
+  private playAnimToken: number = 0;
+  @Local private nextScale: number = 1;
+  @Local private nextShift: number = 0;
+  private nextAnimToken: number = 0;
   @Event onOpenPlayer: () => void = () => {};
   @Event onOpenQueue: () => void = () => {};
   @Event onCoverArea: (x: number, y: number, size: number) => void = () => {};
@@ -42,6 +51,55 @@ export struct MiniPlayer {
   aboutToAppear(): void {
     const song: Song | undefined = this.vm.currentSong();
     Logger.info('MINI_DEBUG', `mini player appeared song=${song !== undefined ? song.id : ''}`);
+  }
+
+  aboutToDisappear(): void {
+    this.playAnimToken++;
+    this.nextAnimToken++;
+  }
+
+  private playPress(): void {
+    const token: number = ++this.playAnimToken;
+    this.getUIContext().animateTo({
+      duration: MINI_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.playAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: MINI_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.playScale = 1;
+        });
+      }
+    }, () => {
+      this.playScale = MINI_PRESS_SCALE;
+    });
+  }
+
+  private playNext(): void {
+    const token: number = ++this.nextAnimToken;
+    this.getUIContext().animateTo({
+      duration: MINI_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.nextAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: MINI_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.nextScale = 1;
+          this.nextShift = 0;
+        });
+      }
+    }, () => {
+      this.nextScale = MINI_PRESS_SCALE;
+      this.nextShift = MINI_NEXT_NUDGE_VP;
+    });
   }
 
   @Monitor('currentSongId')
@@ -316,9 +374,11 @@ export struct MiniPlayer {
           hitSize: Theme.HIT_SIZE,
           playing: this.vm.isPlaying,
           onTap: () => {
+            this.playPress();
             this.vm.toggle();
           }
         })
+          .scale({ x: this.playScale, y: this.playScale })
           // 36vp 圆圈外有 2vp 热区余量，视觉上仍保持文本到圆圈的 14vp 间距。
           .margin({ left: MINI_PLAYER_HORIZONTAL_GAP })
 
@@ -330,9 +390,12 @@ export struct MiniPlayer {
           color: Theme.TEXT_1,
           accessibilityLabel: I18n.t('next_track'),
           onTap: () => {
+            this.playNext();
             this.vm.next();
           }
         })
+          .scale({ x: this.nextScale, y: this.nextScale })
+          .translate({ x: this.nextShift })
           // 圆圈右余量 2 + 图标左余量 8 + 8 = 18vp 视觉净距。
           .margin({ left: MINI_PLAYER_TRAILING_GAP })
 

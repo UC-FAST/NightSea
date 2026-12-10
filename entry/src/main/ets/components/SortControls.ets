@@ -8,17 +8,21 @@ import { SHEET_SORT_ROW_HEIGHT } from '../common/LayoutConstants';
 @ComponentV2
 export struct SortDirectionToggle {
   @Param ascending: boolean = true;
+  @Param scaleY: number = 1;
   @Event onToggle: () => void = () => {
   };
 
   build() {
     Button({ type: ButtonType.Circle, stateEffect: true }) {
-      Icon({
-        name: this.ascending ? 'sort-direction-asc' : 'sort-direction-desc',
-        iconSize: Theme.ICON_SIZE_SMALL,
-        color: Theme.ON_ACCENT,
-        strokeWidth: Theme.ICON_STROKE_BOLD
-      })
+      Stack() {
+        Icon({
+          name: 'sort',
+          iconSize: Theme.ICON_SIZE_SMALL,
+          color: Theme.ON_ACCENT,
+          strokeWidth: Theme.ICON_STROKE_BOLD
+        })
+      }
+      .scale({ x: 1, y: this.scaleY })
     }
     .width(CHIP_HEIGHT)
     .height(CHIP_HEIGHT)

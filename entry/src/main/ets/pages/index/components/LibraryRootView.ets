@@ -261,7 +261,6 @@ export struct LibraryRootView {
           actionLabel: I18n.t('source_show_all'),
           actionIcon: 'refresh',
           compact: true,
-          primaryAction: true,
           onAction: () => {
             this.host.onShowAllSource();
           }

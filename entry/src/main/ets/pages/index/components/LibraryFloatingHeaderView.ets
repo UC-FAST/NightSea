@@ -9,7 +9,6 @@ import { LibraryHeaderView } from './LibraryHeaderView';
 export interface LibraryFloatingHeaderHost {
   pageTitle: () => string;
   hideHeader: () => boolean;
-  allSelected: () => boolean;
   detailView: () => boolean;
   playlistDetail: () => boolean;
   groupDetail: () => boolean;
@@ -66,7 +65,6 @@ export struct LibraryFloatingHeaderView {
             vm: this.vm,
             selection: this.selection,
             picker: this.picker,
-            allSelected: this.host.allSelected(),
             searchText: this.state.searchText,
             languageVersion: this.languageVersion,
             title: this.host.pageTitle(),

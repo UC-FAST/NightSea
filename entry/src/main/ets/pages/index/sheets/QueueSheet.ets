@@ -85,7 +85,7 @@ export struct QueueSheet {
       hitSize: Theme.HIT_SIZE,
       bg: Theme.WHITE_05,
       iconSize: Theme.ICON_SIZE_SMALL,
-      color: Theme.TEXT_2,
+      color: Theme.TEXT_1,
       accessibilityLabel: I18n.t('save_to_playlist'),
       onTap: () => {
         this.onSaveToPlaylist();
@@ -121,7 +121,7 @@ export struct QueueSheet {
       hitSize: Theme.HIT_SIZE,
       bg: Theme.WHITE_05,
       iconSize: Theme.ICON_SIZE_SMALL,
-      color: Theme.TEXT_2,
+      color: Theme.DANGER,
       accessibilityLabel: I18n.t('clear_queue'),
       onTap: () => {
         this.confirmClearQueue();
@@ -197,7 +197,7 @@ export struct QueueSheet {
       headerSubtitle: I18n.plural('queue_count', this.queueCount()),
       headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
       padPreset: SheetPadPreset.COMPACT,
-      surfaceColor: Theme.BG_ELEV,
+      headerActionColor: Theme.TEXT_1,
       onClose: () => {
         this.onClose();
       },

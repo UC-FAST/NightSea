@@ -151,7 +151,6 @@ export struct SongListView {
       contentEndOffset: this.contentEndOffset,
       letters: this.letters,
       selectedLetter: this.selectedLetter,
-      manageMode: this.selection.manageMode,
       listRowsLayout: this.listRowsLayout,
       contentOpacity: this.layoutSwitching ? 0 : 1,
       blockTouches: this.layoutSwitching,

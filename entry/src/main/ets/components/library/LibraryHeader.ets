@@ -8,6 +8,8 @@ import {
   SEARCH_CANCEL_TRAILING_PADDING, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
 } from '../../common/library/LibraryConstants';
 
+const SEARCH_TOGGLE_DELAY_MS: number = 90;
+
 @ComponentV2
 export struct LibraryHeader {
   @Require @Param vm: PlayerViewModel;
@@ -18,7 +20,6 @@ export struct LibraryHeader {
   @Param showSearchBar: boolean = false;
   @Param manageMode: boolean = false;
   @Param listRowsLayout: boolean = true;
-  @Param allSelected: boolean = false;
   @Param detailView: boolean = false;
   @Param playlistDetail: boolean = false;
   @Param groupDetail: boolean = false;
@@ -34,6 +35,25 @@ export struct LibraryHeader {
   @Event onOpenSettings: () => void = () => {};
   @Event onCloseDetailView: () => void = () => {};
   @Event onSearchChange: (value: string) => void = () => {};
+
+  private searchToggleTimer: number = -1;
+
+  aboutToDisappear(): void {
+    if (this.searchToggleTimer >= 0) {
+      clearTimeout(this.searchToggleTimer);
+      this.searchToggleTimer = -1;
+    }
+  }
+
+  private scheduleSearchToggle(): void {
+    if (this.searchToggleTimer >= 0) {
+      clearTimeout(this.searchToggleTimer);
+    }
+    this.searchToggleTimer = setTimeout(() => {
+      this.searchToggleTimer = -1;
+      this.onToggleSearch();
+    }, SEARCH_TOGGLE_DELAY_MS);
+  }
 
   /** 普通导入或手动文件夹同步显示 loading；回前台/冷启动自动同步不占用导入入口。 */
   private importingState(): boolean {
@@ -108,7 +128,7 @@ export struct LibraryHeader {
               iconName: 'search',
               disabled: false,
               onTap: () => {
-                this.onToggleSearch();
+                this.scheduleSearchToggle();
               }
             })
             HeaderActionButton({
@@ -124,7 +144,7 @@ export struct LibraryHeader {
               iconName: 'search',
               disabled: false,
               onTap: () => {
-                this.onToggleSearch();
+                this.scheduleSearchToggle();
               }
             })
           } else {
@@ -132,7 +152,7 @@ export struct LibraryHeader {
               iconName: 'search',
               disabled: false,
               onTap: () => {
-                this.onToggleSearch();
+                this.scheduleSearchToggle();
               }
             })
 

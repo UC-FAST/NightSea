@@ -7,6 +7,7 @@ import { noteFailure } from '../common/SafeTask';
 import {
   DETAIL_SCROLL_DELAY_MS,
   LIST_LAYOUT_SETTLE_MS,
+  LOCATE_FAIL_FEEDBACK_MS,
   REFRESH_INDICATOR_MIN_MS,
   SEARCH_DEBOUNCE_MS,
   SEARCH_FOCUS_DELAY_MS,
@@ -72,10 +73,10 @@ import { SheetHostView } from './index/sheets/SheetHostView';
 import { SheetDismissResult, SheetSession } from './index/sheets/SheetSession';
 import { LibraryViewState } from '../viewmodel/LibraryViewState';
 import {
-  COMPACT_SHEET_MIN_HEIGHT, COMPACT_SHEET_TOP_RESERVE, DOCK_REVEAL_LIFT, GRID_GAP, GRID_ROW_GAP,
+  DOCK_REVEAL_LIFT, GRID_ROW_GAP,
   HEADER_CONTROL_SIZE,
   INDEX_BAR_RESERVED_WIDTH,
-  INDEX_MIN_GROUPS, LIBRARY_TAB_ORDER_KEY, LIST_BOTTOM_PADDING, LIST_ROWS_LAYOUT_KEY,
+  LIST_BOTTOM_PADDING, LIST_ROWS_LAYOUT_KEY,
   MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY, TAB_BAR_TOP_MARGIN
 } from '../common/library/LibraryConstants';
 import { filterSongs, groupKeyOfSong, hasCloudOnlySongs, isInitialGroupedMode } from '../common/library/LibraryData';
@@ -469,7 +470,6 @@ struct Index {
     const host: LibraryFloatingHeaderHost = {
       pageTitle: (): string => this.pageTitle(),
       hideHeader: (): boolean => this.hideCompactLibraryHeader(),
-      allSelected: (): boolean => this.selectionActions.allSelected(),
       detailView: (): boolean => this.isDetailView(),
       playlistDetail: (): boolean => this.isPlaylistDetail(),
       groupDetail: (): boolean => this.isGroupDetail(),
@@ -522,6 +522,7 @@ struct Index {
         ? true
         : (this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS),
       sortIconName: (): string => this.isDetailView() ? 'sort' : this.headerSortIconName(),
+      sortAscending: (): boolean => this.headerSortAscending(),
       sourceFilter: (): number => this.state.sourceFilter,
       allSelected: (): boolean => this.selectionActions.allSelected(),
       onToggleSelectAll: (): void => {
@@ -572,10 +573,20 @@ struct Index {
   }
 
   private headerSortIconName(): string {
-    if (this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS) {
-      return 'sort';
+    return 'sort';
+  }
+
+  private headerSortAscending(): boolean {
+    if (this.isDetailView()) {
+      return this.sortSheetAscending();
     }
-    return this.state.groupSortAscending ? 'sort-direction-asc' : 'sort-direction-desc';
+    if (this.state.viewMode === LibraryView.PLAYLISTS) {
+      return this.state.playlistSortAscending;
+    }
+    if (this.state.viewMode === LibraryView.SONGS) {
+      return this.vm.sortAscending;
+    }
+    return this.state.groupSortAscending;
   }
 
   private buildPageHost(): LibraryPageViewHost {
@@ -1720,7 +1731,7 @@ struct Index {
   /** 定位失败：提示原因并驱动悬浮定位按钮短暂显示失败图标。 */
   private reportLocateFailure(messageKey: string): void {
     this.locateFailureVersion++;
-    this.toast(I18n.t(messageKey), TOAST_SHORT_MS);
+    this.toast(I18n.t(messageKey), LOCATE_FAIL_FEEDBACK_MS);
   }
 
   /** 定位到当前播放歌曲：根分组页打开对应二级页，二级页内直接居中歌曲。*/
@@ -2477,7 +2488,7 @@ struct Index {
         vm: this.vm,
         songId: this.backgroundSongId(),
         coverVersion: this.coverVersionForUi(),
-        uiVersion: this.vm.currentIndex
+        uiVersion: this.vm.backgroundSongVersion
       })
 
       // 根层原点标记：封面实测坐标是窗口坐标，需要换算成根层坐标后再定位共享封面

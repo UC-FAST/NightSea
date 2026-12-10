@@ -19,6 +19,8 @@ export struct SheetScaffold {
   @Param headerSubtitle: string = '';
   @Param showBack: boolean = false;
   @Param showClose: boolean = true;
+  /** 透传给 SheetHeader 的返回/关闭图标颜色。 */
+  @Param headerActionColor: string = Theme.TEXT_2;
   @Param titleMarquee: boolean = false;
   @Param titleLongPressA11y: string = '';
   @Param headerBottomGap: number = 8;
@@ -94,6 +96,7 @@ export struct SheetScaffold {
       subtitle: this.headerSubtitle,
       showBack: this.showBack,
       showClose: this.showClose,
+      actionColor: this.headerActionColor,
       titleMarquee: this.titleMarquee,
       titleLongPressA11y: this.titleLongPressA11y,
       bottomGap: this.headerBottomGap,

@@ -9,7 +9,6 @@ export struct LibraryHeaderView {
   @Require @Param vm: PlayerViewModel;
   @Require @Param selection: LibrarySelection;
   @Require @Param picker: PlaylistPickerController;
-  @Param allSelected: boolean = false;
   @Param searchText: string = '';
   @Param languageVersion: number = 0;
   @Param title: string = '';
@@ -56,7 +55,6 @@ export struct LibraryHeaderView {
         showSearchBar: this.showSearchBar,
         manageMode: this.selection.manageMode,
         listRowsLayout: this.listRowsLayout,
-        allSelected: this.allSelected,
         detailView: this.detailView,
         playlistDetail: this.playlistDetail,
         groupDetail: this.groupDetail,

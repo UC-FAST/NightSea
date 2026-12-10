@@ -54,7 +54,6 @@ export const LOCATE_DRAG_SLOP: number = 8;
 export const LOCATE_POS_KEY_X: string = 'locateButtonX';
 export const LOCATE_POS_KEY_Y: string = 'locateButtonY';
 export const LOCATE_POS_SIDE_KEY: string = 'locateButtonSide';
-export const MANAGE_TITLE_SIZE: number = 24;
 /** 字母索引条基础占用宽度（索引条 24 + 贴边 4）；索引可见时内容另加 SONG_ROW_INDEX_GAP。 */
 export const INDEX_BAR_RESERVED_WIDTH: number = 28;
 /** 索引可见时，列表/网格内容与字母索引条之间的额外间距（vp）；歌曲行、集合行与卡片共用。 */

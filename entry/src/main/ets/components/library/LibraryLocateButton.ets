@@ -1,5 +1,6 @@
 import { getPreferenceAccess } from '../../common/PreferenceAccess';
 import { I18n } from '../../common/I18n';
+import { LOCATE_FAIL_FEEDBACK_MS } from '../../common/Timing';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../../common/WindowMetrics';
 import { Theme } from '../../common/Theme';
 import { TapButton } from '../TapButton';
@@ -10,8 +11,11 @@ import {
 } from '../../common/library/LibraryConstants';
 
 const GRIP_MIRROR_ANIM_MS: number = 260;
-/** 定位失败图标保持时长：2s 后恢复默认定位图标。 */
-const LOCATE_FAIL_MARK_MS: number = 2000;
+/** 与定位失败 Toast 共用时长，避免图标与提示消失时间不一致。 */
+const LOCATE_FAIL_MARK_MS: number = LOCATE_FAIL_FEEDBACK_MS;
+const LOCATE_TAP_PRESS_MS: number = 90;
+const LOCATE_TAP_RETURN_MS: number = 150;
+const LOCATE_TAP_PRESS_SCALE: number = 0.9;
 
 enum LocateSide {
   UNKNOWN = 0,
@@ -37,6 +41,8 @@ export struct LibraryLocateButton {
   @Local private locateY: number = -1;
   @Local private locateDragging: boolean = false;
   @Local private locateFailed: boolean = false;
+  @Local private locateTapScale: number = 1;
+  private locateTapAnimToken: number = 0;
   @Local private appliedSide: number = LocateSide.UNKNOWN;
   private locatePressing: boolean = false;
   private locateSuppressTap: boolean = false;
@@ -59,6 +65,7 @@ export struct LibraryLocateButton {
   }
 
   aboutToDisappear(): void {
+    this.locateTapAnimToken++;
     this.clearTimer();
     this.clearLocateFailTimer();
   }
@@ -252,6 +259,8 @@ export struct LibraryLocateButton {
     if (this.locateDragging) {
       return;
     }
+    this.locateTapAnimToken++;
+    this.locateTapScale = 1;
     this.locateSuppressTap = true;
     this.locateStartX = this.displayX();
     this.locateStartY = this.displayY();
@@ -259,6 +268,27 @@ export struct LibraryLocateButton {
     this.locateDragOriginY = this.locatePointerY;
     this.getUIContext().animateTo({ duration: Theme.D_PRESS, curve: Theme.EASE }, () => {
       this.locateDragging = true;
+    });
+  }
+
+  private playLocateTap(): void {
+    const token: number = ++this.locateTapAnimToken;
+    this.getUIContext().animateTo({
+      duration: LOCATE_TAP_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.locateTapAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: LOCATE_TAP_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.locateTapScale = 1;
+        });
+      }
+    }, () => {
+      this.locateTapScale = LOCATE_TAP_PRESS_SCALE;
     });
   }
 
@@ -335,11 +365,15 @@ export struct LibraryLocateButton {
         if (this.locateSuppressTap) {
           return;
         }
+        this.playLocateTap();
         this.onLocate();
       }
     })
       .position({ x: this.displayX(), y: this.displayY() })
-      .scale({ x: this.locateDragging ? 1.1 : 1, y: this.locateDragging ? 1.1 : 1 })
+      .scale({
+        x: (this.locateDragging ? 1.1 : 1) * this.locateTapScale,
+        y: (this.locateDragging ? 1.1 : 1) * this.locateTapScale
+      })
       .translate({ x: -this.dockReveal * DOCK_REVEAL_SHIFT_X })
       .opacity(1 - this.dockReveal)
       .visibility(this.dockReveal < 0.999 ? Visibility.Visible : Visibility.Hidden)

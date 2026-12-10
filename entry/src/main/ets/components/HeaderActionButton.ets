@@ -3,6 +3,10 @@ import { I18n } from '../common/I18n';
 import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 import { TapButton } from './TapButton';
 
+const HEADER_PRESS_MS: number = 90;
+const HEADER_RETURN_MS: number = 150;
+const HEADER_PRESS_SCALE: number = 0.9;
+
 /**
  * 顶部圆形操作按钮。
  *
@@ -15,6 +19,34 @@ export struct HeaderActionButton {
   @Param disabled: boolean = false;
   @Event onTap: () => void = () => {
   };
+
+  @Local private pressScale: number = 1;
+  private pressAnimToken: number = 0;
+
+  aboutToDisappear(): void {
+    this.pressAnimToken++;
+  }
+
+  private playPress(): void {
+    const token: number = ++this.pressAnimToken;
+    this.getUIContext().animateTo({
+      duration: HEADER_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.pressAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: HEADER_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.pressScale = 1;
+        });
+      }
+    }, () => {
+      this.pressScale = HEADER_PRESS_SCALE;
+    });
+  }
 
   /** 图标路径在 24 网格中的占比不同，按语义分配两档尺寸做视觉平衡。 */
   private iconSize(): number {
@@ -61,10 +93,12 @@ export struct HeaderActionButton {
       accessibilityLabel: this.accessibilityLabel(),
       onTap: () => {
         if (!this.disabled) {
+          this.playPress();
           this.onTap();
         }
       }
     })
+      .scale({ x: this.pressScale, y: this.pressScale })
       .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
       .enabled(!this.disabled)
   }

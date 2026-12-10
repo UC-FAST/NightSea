@@ -59,8 +59,7 @@ import {
   PLAYLIST_SYNC_RETRY_DELAY_MS,
   TABLE_BLOCKED_STATES,
   TABLE_PLAYLISTS,
-  TABLE_SONG_FILES,
-  TABLE_SONG_META
+  TABLE_SONG_FILES
 } from './cloud/CloudTableDefinitions';
 
 /** 同步成功后抑制自身引起的云端变更通知，避免“拉取→再同步”振荡。 */

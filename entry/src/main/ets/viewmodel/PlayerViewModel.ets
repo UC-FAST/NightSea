@@ -187,8 +187,17 @@ export class PlayerViewModel {
   }
 
   /** 统一更新当前歌曲索引；@Trace 字段变化会通知全部读取方�?*/
-  private applyCurrentIndex(index: number): void {
+  private applyCurrentIndex(index: number, preserveBackground: boolean = false): void {
+    const previousId: string = this.songIdAtIndex(this.currentIndex);
     this.currentIndex = index;
+    const nextId: string = this.songIdAtIndex(index);
+    if (!preserveBackground && previousId !== nextId) {
+      this.backgroundSongVersion++;
+    }
+  }
+
+  private songIdAtIndex(index: number): string {
+    return index >= 0 && index < this.songs.length ? this.songs[index].id : '';
   }
 
   private showToast(message: string, duration: number = TOAST_DEFAULT_MS): void {
@@ -271,6 +280,8 @@ export class PlayerViewModel {
   // ---- 播放列表 ----
   @Trace songs: Song[] = [];
   @Trace currentIndex: number = -1;
+  /** 当前歌曲身份版本：只有当前歌曲 ID 变化时才递增，排序索引重映射不递增。 */
+  @Trace backgroundSongVersion: number = 0;
   @Trace sortMode: SongSortMode = SongSortMode.ADDED_AT;
   @Trace sortAscending: boolean = false;
   /** 设置页“平衡歌曲音量”开关；默认关闭�?*/
@@ -2290,7 +2301,7 @@ export class PlayerViewModel {
     this.songs = sorted;
     this.rebuildSongIndex();
     if (currentId.length > 0) {
-      this.applyCurrentIndex(this.indexOfId(currentId));
+      this.applyCurrentIndex(this.indexOfId(currentId), true);
     }
     // 随机播放顺序依赖歌曲下标：排序后按需重建，避免每次排序都�?O(n) 洗牌�?
     this.libraryShuffle.invalidate();

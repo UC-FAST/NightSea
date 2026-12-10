@@ -44,7 +44,6 @@ export class Theme {
 
   static TRANSPARENT: string = 'rgba(0,0,0,0)';
   static MASK_52: string = 'rgba(0,0,0,0.52)';
-  static MASK_92: string = 'rgba(0,0,0,0.92)';
   static DANGER: string = '#E84026';
 
   // ---- 背景专用：封面模糊层与压暗/雾化 ----
@@ -53,9 +52,6 @@ export class Theme {
   static BG_TOP_STRONG: string = 'rgba(0,0,0,0.56)';
   static BG_TOP_SOFT: string = 'rgba(0,0,0,0.22)';
   static BG_HIGHLIGHT: string = 'rgba(255,255,255,0.04)';
-  static PLACEHOLDER_1: string = 'rgba(38,38,38,1)';
-  static PLACEHOLDER_2: string = 'rgba(16,16,16,1)';
-  static PLACEHOLDER_ICON: string = 'rgba(255,255,255,0.28)';
   static BG_VEIL_1: string = 'rgba(0,0,0,0.04)';
   static BG_VEIL_2: string = 'rgba(0,0,0,0.16)';
   static BG_VEIL_3: string = 'rgba(0,0,0,0.42)';
@@ -90,12 +86,8 @@ export class Theme {
       Theme.TRACK_UNPLAYED = 'rgba(255,255,255,0.20)';
 
       Theme.MASK_52 = 'rgba(0,0,0,0.52)';
-      Theme.MASK_92 = 'rgba(0,0,0,0.92)';
       Theme.DANGER = '#E84026';
 
-      Theme.PLACEHOLDER_1 = 'rgba(38,38,38,1)';
-      Theme.PLACEHOLDER_2 = 'rgba(16,16,16,1)';
-      Theme.PLACEHOLDER_ICON = 'rgba(255,255,255,0.28)';
       Theme.BG_COVER_OPACITY = 0.34;
       Theme.BG_GLOW = 'rgba(37,106,60,0)';
       Theme.BG_TOP_STRONG = 'rgba(0,0,0,0.56)';
@@ -131,12 +123,8 @@ export class Theme {
       Theme.TRACK_UNPLAYED = 'rgba(15,23,42,0.16)';
 
       Theme.MASK_52 = 'rgba(255,255,255,0.55)';
-      Theme.MASK_92 = 'rgba(255,255,255,0.88)';
       Theme.DANGER = '#E84026';
 
-      Theme.PLACEHOLDER_1 = '#E7EAF3';
-      Theme.PLACEHOLDER_2 = '#D6DBE8';
-      Theme.PLACEHOLDER_ICON = 'rgba(0,0,0,0.26)';
       Theme.BG_COVER_OPACITY = 0;
       Theme.BG_GLOW = 'rgba(37,106,60,0.06)';
       Theme.BG_TOP_STRONG = 'rgba(246,247,249,0.94)';
@@ -219,7 +207,6 @@ export class Theme {
   // ---- 动效 ----
   static readonly D_PRESS: number = 120;
   static readonly D_TRANSITION: number = 450;
-  static readonly D_HEART: number = 150;
   static readonly D_COVER_FADE: number = 220;
   static readonly LONG_PRESS_MS: number = 500;
   static readonly PRESS_ROW: number = 0.985;

@@ -118,6 +118,9 @@ export struct PlayerStageView {
           onOpenLyricsMenu: () => {
             this.onOpenLyricsMenu();
           },
+          onOpenSongMeta: () => {
+            this.onOpenSongMeta();
+          },
           currentLyricIndex: this.vm.currentLyricIndex,
           songId: this.currentSongId
         })
@@ -167,6 +170,9 @@ export struct PlayerStageView {
           },
           onOpenLyricsMenu: () => {
             this.onOpenLyricsMenu();
+          },
+          onOpenSongMeta: () => {
+            this.onOpenSongMeta();
           },
           currentLyricIndex: this.vm.currentLyricIndex,
           songId: this.currentSongId

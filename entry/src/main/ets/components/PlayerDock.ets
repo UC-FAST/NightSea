@@ -33,6 +33,9 @@ export const PLAYER_DOCK_EMBEDDED_HEIGHT: number =
 const LYRICS_MENU_VISUAL: number = 36;
 /** 视觉圆与 44vp 热区之间的内缩，用于让视觉右边缘对齐 PAGE_PADDING。 */
 const LYRICS_MENU_VISUAL_INSET: number = (Theme.HIT_SIZE_LARGE - LYRICS_MENU_VISUAL) / 2;
+const LYRICS_MENU_PRESS_MS: number = 90;
+const LYRICS_MENU_RETURN_MS: number = 150;
+const LYRICS_MENU_PRESS_SCALE: number = 0.9;
 
 /** 竖屏播放控件底部留白：按屏幕高度比例计算。 */
 function playerDockBottomGapVp(screenHeightVp: number): number {
@@ -86,6 +89,34 @@ export struct PlayerDock {
   };
   @Event onOpenLyricsMenu: () => void = () => {
   };
+
+  @Local private lyricsMenuScale: number = 1;
+  private lyricsMenuAnimToken: number = 0;
+
+  aboutToDisappear(): void {
+    this.lyricsMenuAnimToken++;
+  }
+
+  private playLyricsMenuPress(): void {
+    const token: number = ++this.lyricsMenuAnimToken;
+    this.getUIContext().animateTo({
+      duration: LYRICS_MENU_PRESS_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.lyricsMenuAnimToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: LYRICS_MENU_RETURN_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.lyricsMenuScale = 1;
+        });
+      }
+    }, () => {
+      this.lyricsMenuScale = LYRICS_MENU_PRESS_SCALE;
+    });
+  }
 
   private screenHeightVp(): number {
     return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
@@ -168,9 +199,11 @@ export struct PlayerDock {
                 strokeWidth: Theme.ICON_STROKE_THIN,
                 accessibilityLabel: I18n.t('lyrics_menu'),
                 onTap: () => {
+                  this.playLyricsMenuPress();
                   this.onOpenLyricsMenu();
                 }
               })
+                .scale({ x: this.lyricsMenuScale, y: this.lyricsMenuScale })
                 .translate({ x: this.lyricsSlideOffset() })
             }
           }
