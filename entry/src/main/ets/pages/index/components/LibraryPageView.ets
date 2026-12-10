@@ -23,6 +23,8 @@ export interface LibraryActionRowHost {
   showManage: () => boolean;
   sortIconName: () => string;
   sourceFilter: () => number;
+  allSelected: () => boolean;
+  onToggleSelectAll: () => void;
   onSource: () => void;
   onPlayAll: () => void;
   onSort: () => void;
@@ -102,7 +104,7 @@ export struct LibraryPageView {
   }
 
   private actionRowVisible(): boolean {
-    return !this.selection.manageMode;
+    return true;
   }
 
   @Builder
@@ -110,11 +112,16 @@ export struct LibraryPageView {
     PlayAllHeader({
       playAllText: this.actionRowHost.playAllText().length > 0
         ? this.actionRowHost.playAllText() : I18n.t('play_all_count', 0),
+      manageMode: this.selection.manageMode,
+      allSelected: this.actionRowHost.allSelected(),
       showSource: this.actionRowHost.showSource(),
       showSort: true,
       showManage: this.actionRowHost.showManage(),
       sortIconName: this.actionRowHost.sortIconName(),
       sourceFilter: this.actionRowHost.sourceFilter(),
+      onToggleSelectAll: () => {
+        this.actionRowHost.onToggleSelectAll();
+      },
       onSource: () => {
         this.actionRowHost.onSource();
       },
@@ -263,8 +270,7 @@ export struct LibraryPageView {
           .height(this.headerHost.headerHeight())
         if (this.actionRowVisible()) {
           this.ActionRow()
-        }
-        Column() {
+        }        Column() {
           this.LibraryBody()
         }
         .width('100%')

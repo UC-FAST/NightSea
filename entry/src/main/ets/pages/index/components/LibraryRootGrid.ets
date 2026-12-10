@@ -48,15 +48,15 @@ export struct LibraryRootGrid {
   }
 
   private indexBarVisible(): boolean {
-    return !this.manageMode && this.letters.length > 0;
+    return this.letters.length > 0;
+  }
+
+  private reserveIndexSpace(): boolean {
+    return this.letters.length > 0;
   }
 
   private indexSidePadding(): number {
-    return this.paddingRight + (this.indexBarVisible() ? this.indexListGap : 0);
-  }
-
-  private topPadding(): number {
-    return this.manageMode && !this.listRowsLayout ? Theme.PAGE_PADDING : 0;
+    return this.paddingRight + (this.reserveIndexSpace() ? this.indexListGap : 0);
   }
 
   build() {
@@ -67,7 +67,7 @@ export struct LibraryRootGrid {
           restoreIndex: this.restoreIndex,
           layoutVersion: this.layoutVersion,
           pullToRefresh: true,
-          paddingTop: this.topPadding(),
+          paddingTop: 0,
           paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
           contentStartOffset: this.topInset,
           paddingLeft: this.indexDisplayOnLeft ? this.indexSidePadding() : Theme.PAGE_PADDING,

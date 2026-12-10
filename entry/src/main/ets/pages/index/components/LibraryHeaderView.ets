@@ -97,20 +97,19 @@ export struct LibraryHeaderView {
       })
     }
 
-    if (!this.selection.manageMode) {
-      LibraryTabs({
-        tabOrder: this.tabOrder,
-        viewMode: this.viewMode,
-        languageVersion: this.languageVersion,
-        scroller: this.tabScroller,
-        onSelect: (mode: number) => {
-          this.onSelectTab(mode);
-        },
-        onReorder: (order: number[]) => {
-          this.onReorderTabs(order);
-        }
-      })
-    }
+    LibraryTabs({
+      tabOrder: this.tabOrder,
+      viewMode: this.viewMode,
+      languageVersion: this.languageVersion,
+      scroller: this.tabScroller,
+      disabled: this.selection.manageMode,
+      onSelect: (mode: number) => {
+        this.onSelectTab(mode);
+      },
+      onReorder: (order: number[]) => {
+        this.onReorderTabs(order);
+      }
+    })
     }
     .width('100%')
   }

@@ -3,6 +3,7 @@ import { I18n } from '../common/I18n';
 import { PlayCircle } from './PlayCircle';
 import { TapButton } from './TapButton';
 import { sourceFilterIconName } from '../common/library/LibraryTypes';
+import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 import {
   HEADER_ACTION_GAP, HEADER_ACTION_ICON_SIZE, HEADER_VERTICAL_MARGIN, PLAY_ALL_TITLE_SIZE
 } from '../common/LayoutConstants';
@@ -15,6 +16,8 @@ export struct PlayAllHeader {
   @Param showSort: boolean = false;
   @Param showSource: boolean = true;
   @Param showManage: boolean = true;
+  @Param manageMode: boolean = false;
+  @Param allSelected: boolean = false;
   @Param title: string = '';
   @Param sortIconName: string = 'sort';
   @Param sourceFilter: number = 0;
@@ -27,6 +30,8 @@ export struct PlayAllHeader {
   };
   @Event onManage: () => void = () => {
   };
+  @Event onToggleSelectAll: () => void = () => {
+  };
 
   build() {
     Row({ space: HEADER_ACTION_GAP }) {
@@ -34,9 +39,13 @@ export struct PlayAllHeader {
         diameter: Theme.HIT_SIZE_LARGE,
         accessibilityLabel: this.playAllText.length > 0 ? this.playAllText : I18n.t('play_all'),
         onTap: () => {
-          this.onPlayAll();
+          if (!this.manageMode) {
+            this.onPlayAll();
+          }
         }
       })
+        .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
+        .enabled(!this.manageMode)
 
       Row() {
         // 不能用带格式参数的 $r：Text 复用同一资源 id 时不会按新参数重解析，导入后数字会停留在旧值。
@@ -57,13 +66,16 @@ export struct PlayAllHeader {
       .height(Theme.HIT_SIZE_LARGE)
       .layoutWeight(1)
       .alignItems(VerticalAlign.Center)
+      .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
       // 播放动作已由左侧 PlayCircle 暴露，标题行及其文本不再单独获得焦点。
       .accessibilityLevel('no-hide-descendants')
       .onClick(() => {
-        this.onPlayAll();
+        if (!this.manageMode) {
+          this.onPlayAll();
+        }
       })
 
-      if (this.showSource) {
+      if (this.showSource && !this.manageMode) {
         TapButton({
           iconName: sourceFilterIconName(this.sourceFilter),
           hitSize: Theme.HIT_SIZE,
@@ -71,12 +83,16 @@ export struct PlayAllHeader {
           bg: Theme.TRANSPARENT,
           blurBackdrop: false,
           iconSize: HEADER_ACTION_ICON_SIZE,
-          color: Theme.TEXT_1,
+          color: this.manageMode ? Theme.TEXT_3 : Theme.TEXT_1,
           accessibilityLabel: I18n.t('source_filter'),
           onTap: () => {
-            this.onSource();
+            if (!this.manageMode) {
+              this.onSource();
+            }
           }
         })
+          .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
+          .enabled(!this.manageMode)
       }
 
       if (this.showSort) {
@@ -95,7 +111,35 @@ export struct PlayAllHeader {
         })
       }
 
-      if (this.showManage) {
+      if (this.manageMode) {
+        TapButton({
+          iconName: 'select-all',
+          hitSize: Theme.HIT_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
+          bg: Theme.TRANSPARENT,
+          blurBackdrop: false,
+          iconSize: HEADER_ACTION_ICON_SIZE,
+          color: Theme.TEXT_1,
+          accessibilityLabel: this.allSelected ? I18n.t('deselect_all') : I18n.t('select_all'),
+          onTap: () => {
+            this.onToggleSelectAll();
+          }
+        })
+
+        TapButton({
+          iconName: 'check',
+          hitSize: Theme.HIT_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
+          bg: Theme.TRANSPARENT,
+          blurBackdrop: false,
+          iconSize: HEADER_ACTION_ICON_SIZE,
+          color: Theme.TEXT_1,
+          accessibilityLabel: I18n.t('done'),
+          onTap: () => {
+            this.onManage();
+          }
+        })
+      } else if (this.showManage) {
         TapButton({
           iconName: 'checklist',
           hitSize: Theme.HIT_SIZE,

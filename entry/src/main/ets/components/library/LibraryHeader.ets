@@ -2,12 +2,10 @@ import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { HeaderActionButton } from '../HeaderActionButton';
-import { TapButton } from '../TapButton';
 import { SearchField } from '../SearchField';
-import { HEADER_ACTION_ICON_SIZE } from '../../common/LayoutConstants';
 import {
-  HEADER_CONTROL_SIZE, MANAGE_TITLE_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING,
-  SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
+  DISABLED_ACTION_OPACITY, HEADER_CONTROL_SIZE, SEARCH_CANCEL_LEADING_PADDING,
+  SEARCH_CANCEL_TRAILING_PADDING, SEARCH_ROW_GAP, SEARCH_TRANSLATE_OFFSET
 } from '../../common/library/LibraryConstants';
 
 @ComponentV2
@@ -81,32 +79,18 @@ export struct LibraryHeader {
             .combine(TransitionEffect.translate({ y: -SEARCH_TRANSLATE_OFFSET }))
             .animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
         } else {
-          if (this.detailView && !this.manageMode) {
+          if (this.detailView) {
             HeaderActionButton({
               iconName: 'back',
+              disabled: this.manageMode,
               onTap: () => {
                 this.onCloseDetailView();
               }
             })
           }
 
-          if (this.manageMode) {
-            TapButton({
-              iconName: 'close',
-              hitSize: Theme.HIT_SIZE,
-              visualSize: Theme.CONTROL_VISUAL_SIZE,
-              bg: Theme.WHITE_08,
-              iconSize: Theme.ACTION_ICON,
-              color: Theme.TEXT_1,
-              accessibilityLabel: I18n.t('exit_manage'),
-              onTap: () => {
-                this.onExitManage();
-              }
-            })
-          }
-
           Text(this.title)
-            .fontSize(this.compact ? Theme.F_PAGE_TITLE_COMPACT : (this.manageMode ? MANAGE_TITLE_SIZE : Theme.F_PAGE_TITLE))
+            .fontSize(this.compact ? Theme.F_PAGE_TITLE_COMPACT : Theme.F_PAGE_TITLE)
             .fontWeight(FontWeight.Bold)
             .fontColor(Theme.TEXT_1)
             .textShadow({
@@ -119,95 +103,89 @@ export struct LibraryHeader {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
 
-          if (this.manageMode) {
-            TapButton({
-              iconName: 'select-all',
-              hitSize: Theme.HIT_SIZE,
-              visualSize: Theme.CONTROL_VISUAL_SIZE,
-              bg: Theme.WHITE_08,
-              iconSize: HEADER_ACTION_ICON_SIZE,
-              color: this.allSelected ? Theme.ACCENT : Theme.TEXT_2,
-              accessibilityLabel: this.allSelected ? I18n.t('deselect_all') : I18n.t('select_all'),
+          if (this.playlistDetail) {
+            HeaderActionButton({
+              iconName: 'search',
+              disabled: false,
               onTap: () => {
-                this.onToggleSelectAll();
+                this.onToggleSearch();
+              }
+            })
+            HeaderActionButton({
+              iconName: 'plus',
+              disabled: this.manageMode,
+              onTap: () => {
+                this.onOpenSongPicker();
+              }
+            })
+          } else if (this.groupDetail) {
+            // 歌手/专辑/文件夹二级页：搜索 + 布局切换
+            HeaderActionButton({
+              iconName: 'search',
+              disabled: false,
+              onTap: () => {
+                this.onToggleSearch();
               }
             })
           } else {
-            if (this.playlistDetail) {
-              HeaderActionButton({
-                iconName: 'search',
-                onTap: () => {
-                  this.onToggleSearch();
-                }
-              })
-              HeaderActionButton({
-                iconName: 'plus',
-                onTap: () => {
-                  this.onOpenSongPicker();
-                }
-              })
-            } else if (this.groupDetail) {
-              // 歌手/专辑/文件夹二级页：搜索 + 布局切换
-              HeaderActionButton({
-                iconName: 'search',
-                onTap: () => {
-                  this.onToggleSearch();
-                }
-              })
-            } else {
-              HeaderActionButton({
-                iconName: 'search',
-                onTap: () => {
-                  this.onToggleSearch();
-                }
-              })
-
-              if (this.importingState()) {
-                Stack() {
-                  LoadingProgress()
-                    .width(HEADER_CONTROL_SIZE)
-                    .height(HEADER_CONTROL_SIZE)
-                    .color(Theme.ACCENT)
-                }
-                .width(HEADER_CONTROL_SIZE)
-                .height(HEADER_CONTROL_SIZE)
-                .accessibilityText(I18n.t('import_in_progress'))
-                .accessibilityGroup(true)
-                .accessibilityLevel('yes')
-              } else {
-                HeaderActionButton({
-                  iconName: 'plus',
-                  onTap: () => {
-                    this.onOpenImport();
-                  }
-                })
-              }
-            }
-
             HeaderActionButton({
-              iconName: this.listRowsLayout ? 'grid' : 'list',
+              iconName: 'search',
+              disabled: false,
               onTap: () => {
-                this.onToggleListLayout();
+                this.onToggleSearch();
               }
             })
 
-            if (this.detailView) {
-              if (this.playlistDetail && this.canRenamePlaylist) {
-                HeaderActionButton({
-                  iconName: 'edit',
-                  onTap: () => {
-                    this.onOpenRenameSheet();
-                  }
-                })
+            if (this.importingState()) {
+              Stack() {
+                LoadingProgress()
+                  .width(HEADER_CONTROL_SIZE)
+                  .height(HEADER_CONTROL_SIZE)
+                  .color(Theme.ACCENT)
               }
+              .width(HEADER_CONTROL_SIZE)
+              .height(HEADER_CONTROL_SIZE)
+              .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
+              .accessibilityText(I18n.t('import_in_progress'))
+              .accessibilityGroup(true)
+              .accessibilityLevel('yes')
             } else {
               HeaderActionButton({
-                iconName: 'settings',
+                iconName: 'plus',
+                disabled: this.manageMode,
                 onTap: () => {
-                  this.onOpenSettings();
+                  this.onOpenImport();
                 }
               })
             }
+          }
+
+          HeaderActionButton({
+            iconName: this.listRowsLayout ? 'grid' : 'list',
+            disabled: this.manageMode,
+            onTap: () => {
+              this.onToggleListLayout();
+            }
+          })
+
+          if (this.detailView) {
+            if (this.playlistDetail && this.canRenamePlaylist) {
+              HeaderActionButton({
+                iconName: 'edit',
+                disabled: this.manageMode,
+                onTap: () => {
+                  this.onOpenRenameSheet();
+                }
+              })
+            }
+          } else {
+            HeaderActionButton({
+              iconName: 'settings',
+              disabled: this.manageMode,
+              onTap: () => {
+                this.onOpenSettings();
+              }
+            })
           }
         }
       }

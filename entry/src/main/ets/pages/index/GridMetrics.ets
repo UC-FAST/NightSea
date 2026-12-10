@@ -9,7 +9,6 @@ import {
 interface GridMetricsHost {
   contentWidthVp: () => number;
   isWide: () => boolean;
-  manageMode: () => boolean;
   hasIndexLetters: (mode: number) => boolean;
   detailPaddingRight: () => number;
 }
@@ -18,7 +17,6 @@ export class GridMetrics {
   private host: GridMetricsHost = {
     contentWidthVp: (): number => 0,
     isWide: (): boolean => false,
-    manageMode: (): boolean => false,
     hasIndexLetters: (mode: number): boolean => false,
     detailPaddingRight: (): number => Theme.PAGE_PADDING
   };
@@ -36,12 +34,11 @@ export class GridMetrics {
   }
 
   rightPadding(mode: number): number {
-    return this.host.hasIndexLetters(mode) && !this.host.manageMode()
-      ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
+    return this.host.hasIndexLetters(mode) ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
   }
 
   private cardIndexGap(mode: number): number {
-    return this.host.hasIndexLetters(mode) && !this.host.manageMode() ? SONG_ROW_INDEX_GAP : 0;
+    return this.host.hasIndexLetters(mode) ? SONG_ROW_INDEX_GAP : 0;
   }
 
   availableWidth(rightPadding: number): number {

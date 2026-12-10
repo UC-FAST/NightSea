@@ -157,6 +157,7 @@ struct Index {
   private manageSavedFirst: number = 0;
   private manageSavedOffsetY: number = 0;
   private manageSavedAtTop: boolean = true;
+  private manageSavedSearchText: string = '';
   private detailVisibleLast: number[] = [24, 24, 24, 24, 24];
   /** LazyForEach 数据源同步：setItems / notifyRange 的唯一入口。 */
   private readonly dataSourceSync: IndexDataSourceSync =
@@ -363,7 +364,6 @@ struct Index {
       isPlaylistDetail: (mode: number): boolean => this.isPlaylistDetail(mode),
       getPlaylistSortMode: (): number => this.state.playlistSortMode,
       getPlaylistSortAscending: (): boolean => this.state.playlistSortAscending,
-      isManageMode: (): boolean => this.selection.manageMode,
       getPlaylistVersion: (): number => this.vm.playlistVersion,
       getLibraryVersion: (): number => this.vm.libraryVersion,
       getBlockedIds: (): string[] => this.vm.blockedIds,
@@ -523,6 +523,10 @@ struct Index {
         : (this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS),
       sortIconName: (): string => this.isDetailView() ? 'sort' : this.headerSortIconName(),
       sourceFilter: (): number => this.state.sourceFilter,
+      allSelected: (): boolean => this.selectionActions.allSelected(),
+      onToggleSelectAll: (): void => {
+        this.selectionActions.toggleSelectAll();
+      },
       onSource: (): void => {
         this.cycleSourceFilter();
       },
@@ -534,6 +538,10 @@ struct Index {
         }
       },
       onSort: (): void => {
+        if (this.selection.manageMode) {
+          // 排序会改变列表顺序，退出管理时不再恢复进入前的旧滚动位置。
+          this.manageSavedScroller = null;
+        }
         if (this.isDetailView()) {
           this.requestShowSheet(SheetKind.SORT);
         } else {
@@ -541,7 +549,11 @@ struct Index {
         }
       },
       onManage: (): void => {
-        this.enterManage();
+        if (this.selection.manageMode) {
+          this.exitManage();
+        } else {
+          this.enterManage();
+        }
       }
     };
     return host;
@@ -574,7 +586,7 @@ struct Index {
       libraryOverlayOpen: (mode: number): boolean => this.libraryOverlayOpen(mode),
       detailRestoreIndex: (mode: number): number => this.detailVisibleFirst[mode],
       detailPaddingRight: (mode: number): number =>
-        this.detailIndexLetters(mode).length > 0 && !this.selection.manageMode
+        this.detailIndexLetters(mode).length > 0
           ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING,
       detailColumnsTemplate: (): string => this.gridMetrics.templateFor(this.state.listRowsLayout
         ? this.gridMetrics.collectionColumns() : this.gridMetrics.detailColumns()),
@@ -864,7 +876,6 @@ struct Index {
     this.gridMetrics.bind({
       contentWidthVp: (): number => this.layoutWidthVp(),
       isWide: (): boolean => this.isWide,
-      manageMode: (): boolean => this.selection.manageMode,
       hasIndexLetters: (mode: number): boolean => this.indexLetters(mode).length > 0,
       detailPaddingRight: (): number => this.detailPaddingRight(this.state.viewMode)
     });
@@ -1464,7 +1475,7 @@ struct Index {
 
   /** 二级页索引侧基础预留：索引可见时为索引槽宽度，否则为页面留白。 */
   private detailPaddingRight(mode: number): number {
-    return this.detailIndexLetters(mode).length > 0 && !this.selection.manageMode
+    return this.detailIndexLetters(mode).length > 0
       ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
   }
 
@@ -2869,8 +2880,7 @@ struct Index {
 
   private hideCompactLibraryHeader(): boolean {
     return this.appState.foldableDevice && !this.appState.foldExpanded && this.isCompactScreen &&
-      !this.isDetailView() && !this.state.showSearchBar &&
-      !this.selection.manageMode;
+      !this.isDetailView() && !this.state.showSearchBar;
   }
 
   /** 迷你播放器外壳宽度：窗口宽减去两侧页边距，最大 600vp。*/
@@ -2887,8 +2897,7 @@ struct Index {
 
   private libraryHeaderBaseHeight(): number {
     const titleHeight: number = this.hideCompactLibraryHeader() ? 0 : HEADER_CONTROL_SIZE;
-    const tabsHeight: number = !this.selection.manageMode
-      ? TAB_BAR_TOP_MARGIN + HEADER_CONTROL_SIZE : 0;
+    const tabsHeight: number = TAB_BAR_TOP_MARGIN + HEADER_CONTROL_SIZE;
     return this.safeTop + titleHeight + tabsHeight;
   }
 
@@ -3044,13 +3053,9 @@ struct Index {
     if (this.selection.manageMode) {
       return;
     }
-    // 管理态会重建 LibraryPageView；先把 Tabs 位置对齐到当前分类，避免回退到旧标签。
-    this.initialTabsIndex = this.tabIndexForMode(this.state.viewMode);
     this.saveManageScroll();
     this.getUIContext().getFocusController().clearFocus();
     this.selection.enter();
-    this.state.showSearchBar = false;
-    this.clearSearchText();
     const scroller: Scroller | null = this.manageSavedScroller;
     if (scroller !== null && this.manageSavedAtTop) {
       this.delayedUiTasks.schedule(() => {
@@ -3073,11 +3078,18 @@ struct Index {
       this.manageSavedOffsetY = 0;
     }
     this.manageSavedAtTop = this.manageSavedFirst <= 0 && this.manageSavedOffsetY <= 0.5;
+    this.manageSavedSearchText = this.state.appliedSearchText;
   }
 
   private restoreManageScroll(): void {
     const scroller: Scroller | null = this.manageSavedScroller;
     if (scroller === null) {
+      return;
+    }
+    const savedSearch: string = this.manageSavedSearchText;
+    this.manageSavedSearchText = '';
+    if (this.state.appliedSearchText !== savedSearch) {
+      this.manageSavedScroller = null;
       return;
     }
     const first: number = this.manageSavedFirst;

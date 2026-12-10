@@ -135,7 +135,12 @@ export struct SongCard {
         }
 
         if (this.selectable) {
-          SelectOverlay({ selected: this.selected, coverSize: this.coverSize })
+          SelectOverlay({
+            selected: this.selected,
+            coverSize: this.coverSize,
+            overlaySize: Theme.BADGE_SIZE_CARD,
+            iconSize: Theme.BADGE_ICON_CARD
+          })
         } else if (this.showActions) {
           this.MoreButton()
         }

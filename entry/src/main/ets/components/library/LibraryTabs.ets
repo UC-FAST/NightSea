@@ -3,7 +3,7 @@ import { TAB_REORDER_CLICK_GUARD_MS, TAB_REORDER_IDLE_RESET_MS } from '../../com
 import { Theme } from '../../common/Theme';
 import { VIEW_TABS } from '../../common/library/LibraryTypes';
 import {
-  HEADER_CONTROL_SIZE,
+  DISABLED_ACTION_OPACITY, HEADER_CONTROL_SIZE,
   TAB_BAR_TOP_MARGIN, TAB_ITEM_HORIZONTAL_MARGIN, TAB_ITEM_HORIZONTAL_PADDING,
   TAB_ITEM_VERTICAL_PADDING, VIEW_TAB_FADE_WIDTH
 } from '../../common/library/LibraryConstants';
@@ -14,6 +14,7 @@ export struct LibraryTabs {
   @Param viewMode: number = 0;
   @Param languageVersion: number = 0;
   @Param scroller: ListScroller = new ListScroller();
+  @Param disabled: boolean = false;
   @Event onSelect: (mode: number) => void = () => {};
   @Event onReorder: (order: number[]) => void = () => {};
   @Local private displayOrder: number[] = [];
@@ -40,6 +41,9 @@ export struct LibraryTabs {
   }
 
   private beginReorder(): void {
+    if (this.disabled) {
+      return;
+    }
     this.reordering = true;
     this.suppressClick = true;
     if (this.suppressClickTimer >= 0) {
@@ -54,6 +58,9 @@ export struct LibraryTabs {
   }
 
   private moveTab(from: number, to: number): void {
+    if (this.disabled) {
+      return;
+    }
     if (from < 0 || from >= this.displayOrder.length ||
       to < 0 || to >= this.displayOrder.length || from === to) {
       return;
@@ -67,6 +74,9 @@ export struct LibraryTabs {
   }
 
   private endReorder(): void {
+    if (this.disabled) {
+      return;
+    }
     this.reordering = false;
     this.suppressClick = true;
     if (this.suppressClickTimer >= 0) {
@@ -113,7 +123,7 @@ export struct LibraryTabs {
                 : I18n.t('not_selected_a11y'))
               .accessibilityLevel('yes')
               .onClick(() => {
-                if (!this.suppressClick && !this.reordering) {
+                if (!this.suppressClick && !this.reordering && !this.disabled) {
                   this.onSelect(mode);
                 }
               })
@@ -139,6 +149,7 @@ export struct LibraryTabs {
       .scrollBar(BarState.Off)
       .width('100%')
       .height('100%')
+      .enabled(!this.disabled)
 
       Row() {
         Column()
@@ -167,6 +178,7 @@ export struct LibraryTabs {
     .width('100%')
     .height(HEADER_CONTROL_SIZE)
     .margin({ top: TAB_BAR_TOP_MARGIN })
+    .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
     .renderGroup(true)
   }
 }

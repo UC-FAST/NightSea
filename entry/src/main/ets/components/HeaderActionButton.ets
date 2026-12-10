@@ -1,5 +1,6 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
+import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 import { TapButton } from './TapButton';
 
 /**
@@ -11,6 +12,7 @@ import { TapButton } from './TapButton';
 @ComponentV2
 export struct HeaderActionButton {
   @Param iconName: string = '';
+  @Param disabled: boolean = false;
   @Event onTap: () => void = () => {
   };
 
@@ -54,12 +56,16 @@ export struct HeaderActionButton {
       bg: Theme.CONTROL_BG,
       edgeColor: Theme.CONTROL_BORDER,
       iconSize: this.iconSize(),
-      color: Theme.TEXT_1,
+      color: this.disabled ? Theme.TEXT_3 : Theme.TEXT_1,
       useMaterial: true,
       accessibilityLabel: this.accessibilityLabel(),
       onTap: () => {
-        this.onTap();
+        if (!this.disabled) {
+          this.onTap();
+        }
       }
     })
+      .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
+      .enabled(!this.disabled)
   }
 }

@@ -23,7 +23,6 @@ export interface IndexDetailHost {
   isPlaylistDetail: (mode: number) => boolean;
   getPlaylistSortMode: () => number;
   getPlaylistSortAscending: () => boolean;
-  isManageMode: () => boolean;
   getPlaylistVersion: () => number;
   getLibraryVersion: () => number;
   getBlockedIds: () => string[];
@@ -87,7 +86,7 @@ export class IndexDetailPresenter {
 
   /** 二级页首字母：按当前有效排序（局部优先，否则曲库）；仅歌名排序时显示，避免同字母歌曲不连续。*/
   detailIndexLetters(mode: number): string[] {
-    if (!this.isDetailView(mode) || this.isSearching() || this.host.isManageMode()) {
+    if (!this.isDetailView(mode) || this.isSearching()) {
       return [];
     }
     if (this.effectiveSortMode(mode) !== SongSortMode.TITLE) {
@@ -97,7 +96,7 @@ export class IndexDetailPresenter {
   }
 
   detailLetterFirstIndex(mode: number, letter: string): number {
-    if (!this.isDetailView(mode) || this.isSearching() || this.host.isManageMode()) {
+    if (!this.isDetailView(mode) || this.isSearching()) {
       return -1;
     }
     if (this.effectiveSortMode(mode) !== SongSortMode.TITLE) {
