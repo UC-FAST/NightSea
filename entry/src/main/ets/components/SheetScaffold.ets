@@ -31,6 +31,8 @@ export struct SheetScaffold {
   @Param bodySpacing: number = 0;
   @Param fillHeight: boolean = false;
   @Param surfaceColor: string = Theme.TRANSPARENT;
+  /** 内容区左右贴到弹层边缘；标题栏仍保留 SHEET_SIDE_PADDING。 */
+  @Param flushContentSides: boolean = false;
 
   @Event onBack: () => void = () => {
   };
@@ -72,6 +74,10 @@ export struct SheetScaffold {
     return 0;
   }
 
+  private sidePadding(): number {
+    return this.flushContentSides ? 0 : SHEET_SIDE_PADDING;
+  }
+
   private resolvedTop(): number {
     return this.topPadding >= 0 ? this.topPadding : this.presetTop();
   }
@@ -106,30 +112,43 @@ export struct SheetScaffold {
     })
   }
 
+  @Builder
+  HeaderSection() {
+    if (this.flushContentSides) {
+      Column() {
+        this.Header()
+      }
+      .width('100%')
+      .padding({ left: SHEET_SIDE_PADDING, right: SHEET_SIDE_PADDING })
+    } else {
+      this.Header()
+    }
+  }
+
   build() {
     if (this.fillHeight) {
       Column({ space: this.bodySpacing }) {
-        this.Header()
+        this.HeaderSection()
         this.content()
       }
       .width('100%')
       .height('100%')
       .padding({
-        left: SHEET_SIDE_PADDING,
-        right: SHEET_SIDE_PADDING,
+        left: this.sidePadding(),
+        right: this.sidePadding(),
         top: this.resolvedTop(),
         bottom: this.resolvedBottom()
       })
       .backgroundColor(this.surfaceColor)
     } else {
       Column({ space: this.bodySpacing }) {
-        this.Header()
+        this.HeaderSection()
         this.content()
       }
       .width('100%')
       .padding({
-        left: SHEET_SIDE_PADDING,
-        right: SHEET_SIDE_PADDING,
+        left: this.sidePadding(),
+        right: this.sidePadding(),
         top: this.resolvedTop(),
         bottom: this.resolvedBottom()
       })

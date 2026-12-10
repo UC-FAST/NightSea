@@ -206,6 +206,8 @@ struct Index {
   @Local private safeBottom: number = 0;
   /** 播放控件层不透明度：0=列表页隐藏，1=播放页/歌词页显示，滑动过程中跟随手指插值。*/
   @Local private dockReveal: number = 0;
+  /** 定位失败信号版本：递增后驱动悬浮定位按钮短暂显示失败图标。 */
+  @Local private locateFailureVersion: number = 0;
   /** 宽屏（平板/横屏）：列表页左右分栏，播放页/歌词页让出右侧播放控件区。*/
   @Local private isWide: boolean = false;
   /** 当前是否为横屏；横屏宽屏时播放页改为单页左右分栏。*/
@@ -1704,6 +1706,12 @@ struct Index {
     this.scrollToFlatIndex(mode, index, smooth);
   }
 
+  /** 定位失败：提示原因并驱动悬浮定位按钮短暂显示失败图标。 */
+  private reportLocateFailure(messageKey: string): void {
+    this.locateFailureVersion++;
+    this.toast(I18n.t(messageKey), TOAST_SHORT_MS);
+  }
+
   /** 定位到当前播放歌曲：根分组页打开对应二级页，二级页内直接居中歌曲。*/
   private locateCurrentSong(): void {
     if (!this.hasCurrent()) {
@@ -1717,11 +1725,11 @@ struct Index {
       if (flatIndex >= 0) {
         try {
           this.pageScrollers[mode].scrollToIndex(flatIndex, true, ScrollAlign.CENTER);
-        } catch (err) { // silent-ok: 定位当前歌曲失败时提示文案已覆盖
+        } catch (err) { // silent-ok: 列表未就绪时滚动失败，保持当前位置
         }
         return;
       }
-      this.toast(I18n.t('current_song_not_in_list'), TOAST_SHORT_MS);
+      this.reportLocateFailure('current_song_not_in_list');
       return;
     }
     if (mode === LibraryView.PLAYLISTS) {
@@ -1734,7 +1742,7 @@ struct Index {
         this.scrollDetailToSong(mode, index);
         return;
       }
-      this.toast(I18n.t('current_song_not_in_list'), TOAST_SHORT_MS);
+      this.reportLocateFailure('current_song_not_in_list');
       return;
     }
     const groups: SongGroup[] = this.buildGroups(mode);
@@ -1742,21 +1750,24 @@ struct Index {
       const songs: Song[] = groups[g].songs;
       for (let i = 0; i < songs.length; i++) {
         if (songs[i].id === currentId) {
+          const groupKey: string = groups[g].key;
           this.openGroup(groups[g]);
           this.delayedUiTasks.schedule(() => {
             const index: number = this.detailSongIndex(currentId);
             if (index >= 0) {
               this.scrollDetailToSong(mode, index);
+            } else if (this.isGroupDetail(mode) && this.state.selectedGroupKeys[mode] === groupKey) {
+              this.reportLocateFailure('current_song_not_in_list');
             }
           }, DETAIL_SCROLL_DELAY_MS);
           return;
         }
       }
     }
-    this.toast(I18n.t('current_song_not_in_list'), TOAST_SHORT_MS);
+    this.reportLocateFailure('current_song_not_in_list');
   }
 
-  /** 歌单页定位：切到包含当前歌曲的歌单并居中；不在任何歌单内时不动作。*/
+  /** 歌单页定位：切到包含当前歌曲的歌单并居中；不在任何歌单内时提示。*/
   private locateInPlaylists(): void {
     const songId: string = this.currentSongId();
     let target: Playlist | undefined = undefined;
@@ -1768,20 +1779,26 @@ struct Index {
       }
     }
     if (target === undefined) {
+      this.reportLocateFailure('current_song_not_in_any_playlist');
       return;
     }
-    if (this.state.selectedPlaylistId === target.id) {
+    const targetId: string = target.id;
+    if (this.state.selectedPlaylistId === targetId) {
       const index: number = this.detailSongIndex(songId);
       if (index >= 0) {
         this.scrollPlaylistSong(index);
+      } else {
+        this.reportLocateFailure('current_song_not_in_list');
       }
       return;
     }
-    this.openPlaylist(target.id);
+    this.openPlaylist(targetId);
     this.delayedUiTasks.schedule(() => {
       const index: number = this.detailSongIndex(songId);
       if (index >= 0) {
         this.scrollPlaylistSong(index);
+      } else if (this.isPlaylistDetail() && this.state.selectedPlaylistId === targetId) {
+        this.reportLocateFailure('current_song_not_in_list');
       }
     }, DETAIL_SCROLL_DELAY_MS);
   }
@@ -1826,11 +1843,9 @@ struct Index {
   }
 
   private canShowLocateButton(): boolean {
-    // 歌曲操作/队列弹层打开时保留定位按钮挂载，由系统弹层覆盖；关闭后无需重新挂载。
-    const sheetAllowsLocate: boolean =
-      this.sheet.active === SheetKind.NONE || this.sheet.active === SheetKind.QUEUE ||
-        this.sheet.active === SheetKind.SONG_ACTIONS;
-    return !this.isCompactScreen && sheetAllowsLocate && this.canLocateCurrent();
+    // 所有半模态打开期间保持定位按钮挂载，由系统弹层覆盖；
+    // 关闭后直接恢复原位置，避免重新挂载时再次读取坐标造成重绘。
+    return !this.isCompactScreen && this.canLocateCurrent();
   }
 
   /**
@@ -2665,6 +2680,7 @@ struct Index {
           windowWidthVp: this.layoutWidthVp(),
           windowHeightVp: this.layoutHeightVp(),
           holdingSide: gripState.holdingSide,
+          locateFailureVersion: this.locateFailureVersion,
           onLocate: () => {
             this.locateCurrentSong();
           }

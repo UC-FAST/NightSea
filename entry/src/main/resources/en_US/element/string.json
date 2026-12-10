@@ -124,10 +124,14 @@
                        "name":  "folder_music",
                        "value":  "Music"
                    },
-                   {
-                       "name":  "current_song_not_in_list",
-                       "value":  "The current song isn\u0027t in this list"
-                   },
+                    {
+                        "name":  "current_song_not_in_list",
+                        "value":  "The current song isn\u0027t in this list"
+                    },
+                    {
+                        "name":  "current_song_not_in_any_playlist",
+                        "value":  "The current song isn\u0027t in any playlist"
+                    },
                    {
                        "name":  "no_songs_imported",
                        "value":  "Import your local music first"

@@ -38,11 +38,12 @@
 | `missing_song_count` | 已移除 %d 首文件缺失的歌曲 | 启动/刷新时清理文件缺失的歌曲 | 2.5s (LONG) | `PlayerViewModel.ets › notifyMissingSongs()` |
 | `continue_song_missing` | 未找到《%s》 | 应用接续时目标设备无法匹配歌曲 | 2.5s (LONG) | `PlayerViewModel.ets › applyContinuation()` / `flushContinueToast()` |
 
-## 3. 曲库浏览、定位与来源筛选（4）
+## 3. 曲库浏览、定位与来源筛选（5）
 
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
 | `current_song_not_in_list` | 当前播放的歌曲不在当前列表中 | 点击“定位当前播放”但歌曲不在当前列表/分组 | 1.5s (SHORT) | `Index.ets › locateCurrentSong()` |
+| `current_song_not_in_any_playlist` | 当前播放的歌曲不在任何歌单中 | 歌单页点击“定位当前播放”但歌曲不在任何歌单 | 1.5s (SHORT) | `Index.ets › locateInPlaylists()` |
 | `source_toast_all` | 全部歌曲 | 来源筛选切到“全部” | 1.5s (SHORT) | `Index.ets › cycleSourceFilter()`；key 由 `LibraryTypes.sourceFilterToastKey()` 映射 |
 | `source_toast_local` | 已下载 | 来源筛选切到“本地” | 1.5s (SHORT) | `Index.ets › cycleSourceFilter()`；key 由 `LibraryTypes.sourceFilterToastKey()` 映射 |
 | `source_toast_cloud` | 仅云端 | 来源筛选切到“云端” | 1.5s (SHORT) | `Index.ets › cycleSourceFilter()`；key 由 `LibraryTypes.sourceFilterToastKey()` 映射 |

@@ -6,6 +6,7 @@ import { PlaylistSongEditor } from '../../../components/library/PlaylistSongEdit
 import {
   HEADER_DONE_HORIZONTAL_GAP, HEADER_DONE_TRAILING_GAP, HEADER_DONE_VERTICAL_PADDING
 } from '../../../common/library/LibraryConstants';
+import { SHEET_SIDE_PADDING } from '../../../common/LayoutConstants';
 
 const TITLE_TOP_GAP: number = 8;
 
@@ -47,7 +48,7 @@ export struct PlaylistEditSheet {
         vm: this.vm,
         picker: this.picker,
         languageVersion: this.languageVersion,
-        sidePadding: 0,
+        sidePadding: SHEET_SIDE_PADDING,
         onToggleSong: (songId: string) => {
           this.picker.togglePickerSong(songId);
         },
@@ -65,6 +66,7 @@ export struct PlaylistEditSheet {
       headerTitle: $r('app.string.edit_playlist'),
       headerBottomGap: 0,
       padPreset: SheetPadPreset.FLUSH,
+      flushContentSides: true,
       topPadding: TITLE_TOP_GAP,
       fillHeight: true,
       bottomInset: this.keyboardHeight,

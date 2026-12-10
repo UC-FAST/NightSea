@@ -80,6 +80,13 @@ export struct GridSurface {
     this.paddingSlide.applyRight(this.paddingRight);
   }
 
+  @Monitor('paddingAnimationMs')
+  onPaddingAnimationMsChanged(): void {
+    if (this.paddingAnimationMs <= 0) {
+      this.paddingSlide.cancelPendingSlide();
+    }
+  }
+
   /** 布局切换后记录目标索引；等 Grid 完成新列布局后再定位，避免按旧布局计算。 */
   @Monitor('layoutVersion')
   onLayoutVersionChanged(mon?: IMonitor): void {

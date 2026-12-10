@@ -52,6 +52,12 @@ export class PaddingSlideState {
     this.rightValue = right;
   }
 
+  /** 取消尚未提交的 padding 位移动画，并立即回到无偏移状态。 */
+  cancelPendingSlide(): void {
+    this.clearTimer();
+    this.offsetX = 0;
+  }
+
   dispose(): void {
     this.clearTimer();
   }

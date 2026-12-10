@@ -2,6 +2,9 @@ import { Theme } from './Theme';
 
 /** 右向三角形视觉重心偏左，按图标尺寸的 4% 向右补偿。 */
 const PLAY_OPTICAL_SHIFT: number = 0.04;
+/** 带感叹号徽标的定位图标视觉重心偏左上，显示时向右下补偿。 */
+const LOCATE_FAILED_SHIFT_X: number = 0.5;
+const LOCATE_FAILED_SHIFT_Y: number = 0.5;
 const BOLD_STROKE_THRESHOLD: number = 2.1;
 const MEDIUM_STROKE_THRESHOLD: number = 1.7;
 const REGULAR_STROKE_THRESHOLD: number = 1.4;
@@ -218,7 +221,10 @@ export struct Icon {
       return $r('sys.symbol.minus_circle');
     }
     if (this.name === 'locate') {
-      return $r('sys.symbol.scope');
+      return $r('sys.symbol.position');
+    }
+    if (this.name === 'locate-failed') {
+      return $r('sys.symbol.position_badge_exclamationmark');
     }
     if (this.name === 'heart') {
       return $r('sys.symbol.heart');
@@ -240,6 +246,9 @@ export struct Icon {
     }
     if (this.name === 'share') {
       return $r('sys.symbol.share');
+    }
+    if (this.name === 'share-grid') {
+      return $r('sys.symbol.dot_grid_1x2');
     }
     if (this.name === 'person') {
       return $r('sys.symbol.person_crop_circle_dashed');
@@ -281,6 +290,20 @@ export struct Icon {
     return FontWeight.Lighter;
   }
 
+  private translateX(): number {
+    if (this.name === 'play') {
+      return this.iconSize * PLAY_OPTICAL_SHIFT;
+    }
+    if (this.name === 'locate-failed') {
+      return LOCATE_FAILED_SHIFT_X;
+    }
+    return 0;
+  }
+
+  private translateY(): number {
+    return this.name === 'locate-failed' ? LOCATE_FAILED_SHIFT_Y : 0;
+  }
+
   build() {
     SymbolGlyph(this.symbol())
       .fontSize(`${this.iconSize}vp`)
@@ -289,7 +312,7 @@ export struct Icon {
       .renderingStrategy(SymbolRenderingStrategy.SINGLE)
       .width(this.iconSize)
       .height(this.iconSize)
-      .translate({ x: this.name === 'play' ? this.iconSize * PLAY_OPTICAL_SHIFT : 0 })
+      .translate({ x: this.translateX(), y: this.translateY() })
       // 图标只做视觉，语义统一由父级按钮/行提供。
       .accessibilityLevel('no')
   }

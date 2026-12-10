@@ -24,6 +24,8 @@ const ACCOUNT_TEXT_GAP: number = 12;
 @ComponentV2
 export struct SettingsSectionTitle {
   @Param title: ResourceStr = '';
+  /** 首个分组传 0 可紧贴标题栏；其余分组保持默认 SECTION_GAP。 */
+  @Param topGap: number = SECTION_GAP;
 
   build() {
     Text(this.title)
@@ -31,7 +33,7 @@ export struct SettingsSectionTitle {
       .fontWeight(FontWeight.Bold)
       .fontColor(Theme.TEXT_3)
       .width('100%')
-      .margin({ top: SECTION_GAP, bottom: SECTION_BOTTOM_GAP })
+      .margin({ top: this.topGap, bottom: SECTION_BOTTOM_GAP })
   }
 }
 
@@ -239,6 +241,8 @@ export struct CloudSyncSection {
 @ComponentV2
 export struct PlaybackSection {
   @Require @Param vm: PlayerViewModel;
+  /** 双栏布局下作为右列首项时传 true，让“播放”标题与左列“同步”顶部对齐。 */
+  @Param firstSection: boolean = false;
   @Event onOpenBlocked: () => void = () => {
   };
   private readonly loudnessItems: SegmentButtonV2Items = new SegmentButtonV2Items([
@@ -258,7 +262,10 @@ export struct PlaybackSection {
 
   build() {
     Column() {
-      SettingsSectionTitle({ title: $r('app.string.playback_section') })
+      SettingsSectionTitle({
+        title: $r('app.string.playback_section'),
+        topGap: this.firstSection ? 0 : SECTION_GAP
+      })
 
       GlassCard() {
         SettingsRow({

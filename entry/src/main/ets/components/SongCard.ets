@@ -102,6 +102,15 @@ export struct SongCard {
     })
   }
 
+  private setPressed(pressed: boolean): void {
+    this.getUIContext().animateTo({
+      duration: Theme.D_PRESS,
+      curve: Theme.EASE
+    }, () => {
+      this.pressed = pressed;
+    });
+  }
+
   build() {
     Column() {
       Stack({ alignContent: Alignment.TopEnd }) {
@@ -184,13 +193,12 @@ export struct SongCard {
     .width(this.coverSize)
     .alignItems(HorizontalAlign.Start)
     .scale({ x: this.pressed ? Theme.PRESS_ROW : 1, y: this.pressed ? Theme.PRESS_ROW : 1 })
-    .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
     .onTouch((event: TouchEvent) => {
       if (event.type === TouchType.Down) {
         this.longPressed = false;
-        this.pressed = true;
+        this.setPressed(true);
       } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-        this.pressed = false;
+        this.setPressed(false);
       }
     })
     .onClick(() => {
@@ -203,7 +211,7 @@ export struct SongCard {
     .gesture(LongPressGesture({ repeat: false, duration: Theme.LONG_PRESS_MS })
       .onAction(() => {
         this.longPressed = true;
-        this.pressed = false;
+        this.setPressed(false);
         this.onLongPress();
       }))
     .accessibilityText(this.accessibilityLabel())

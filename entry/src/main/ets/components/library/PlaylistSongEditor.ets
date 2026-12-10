@@ -31,7 +31,7 @@ export struct PlaylistSongEditor {
   @Require @Param vm: PlayerViewModel;
   @Require @Param picker: PlaylistPickerController;
   @Param languageVersion: number = 0;
-  /** 外层容器已提供水平 padding 时传 0；默认沿用曲库页的 PAGE_PADDING。 */
+  /** 搜索框与列表内容的左右内边距；全宽弹层传 SHEET_SIDE_PADDING。 */
   @Param sidePadding: number = Theme.PAGE_PADDING;
 
   @Event onToggleSong: (songId: string) => void = () => {};
@@ -171,6 +171,7 @@ export struct PlaylistSongEditor {
 
   private listScroller: Scroller = new Scroller();
 
+  /** 水平内边距由 ListSurface 统一提供，避免与外层 padding 叠加。 */
   @Builder
   GroupHeader(letter: string) {
     Row() {
@@ -181,7 +182,6 @@ export struct PlaylistSongEditor {
     }
     .width('100%')
     .height(Theme.GROUP_HEADER)
-    .padding({ left: this.sidePadding, right: this.sidePadding })
     .alignItems(VerticalAlign.Center)
   }
 

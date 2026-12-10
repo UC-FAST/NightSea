@@ -128,10 +128,14 @@
                        "name":  "folder_music",
                        "value":  "音乐"
                    },
-                   {
-                       "name":  "current_song_not_in_list",
-                       "value":  "当前播放的歌曲不在当前列表中"
-                   },
+                    {
+                        "name":  "current_song_not_in_list",
+                        "value":  "当前播放的歌曲不在当前列表中"
+                    },
+                    {
+                        "name":  "current_song_not_in_any_playlist",
+                        "value":  "当前播放的歌曲不在任何歌单中"
+                    },
                    {
                        "name":  "no_songs_imported",
                        "value":  "请先导入本地音乐"

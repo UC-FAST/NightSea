@@ -10,6 +10,8 @@ import {
 } from '../../common/library/LibraryConstants';
 
 const GRIP_MIRROR_ANIM_MS: number = 260;
+/** 定位失败图标保持时长：2s 后恢复默认定位图标。 */
+const LOCATE_FAIL_MARK_MS: number = 2000;
 
 enum LocateSide {
   UNKNOWN = 0,
@@ -27,15 +29,19 @@ export struct LibraryLocateButton {
   @Param windowWidthVp: number = 0;
   @Param windowHeightVp: number = 0;
   @Param holdingSide: number = 0;
+  /** 定位失败信号版本：由父级在失败时递增，按钮据此短暂显示失败图标。 */
+  @Param locateFailureVersion: number = 0;
   @Event onLocate: () => void = () => {};
 
   @Local private locateX: number = -1;
   @Local private locateY: number = -1;
   @Local private locateDragging: boolean = false;
+  @Local private locateFailed: boolean = false;
   @Local private appliedSide: number = LocateSide.UNKNOWN;
   private locatePressing: boolean = false;
   private locateSuppressTap: boolean = false;
   private locateLongPressTimer: number = -1;
+  private locateFailTimer: number = -1;
   private locateDownX: number = 0;
   private locateDownY: number = 0;
   private locatePointerX: number = 0;
@@ -54,6 +60,7 @@ export struct LibraryLocateButton {
 
   aboutToDisappear(): void {
     this.clearTimer();
+    this.clearLocateFailTimer();
   }
 
   private layoutWidthVp(): number {
@@ -178,6 +185,12 @@ export struct LibraryLocateButton {
     this.mirrorTo(side);
   }
 
+  /** 定位失败：短暂切换为带感叹号的定位图标，2s 后恢复。 */
+  @Monitor('locateFailureVersion')
+  onLocateFailureChanged(mon?: IMonitor): void {
+    this.markLocateFailed();
+  }
+
   /** 左右手切换：以可移动范围中心线为轴，按钮平滑滑到镜像位置（Y 不变）。 */
   private mirrorTo(nextSide: number): void {
     const oldX: number = this.displayX();
@@ -217,6 +230,22 @@ export struct LibraryLocateButton {
       clearTimeout(this.locateLongPressTimer);
       this.locateLongPressTimer = -1;
     }
+  }
+
+  private clearLocateFailTimer(): void {
+    if (this.locateFailTimer >= 0) {
+      clearTimeout(this.locateFailTimer);
+      this.locateFailTimer = -1;
+    }
+  }
+
+  private markLocateFailed(): void {
+    this.locateFailed = true;
+    this.clearLocateFailTimer();
+    this.locateFailTimer = setTimeout(() => {
+      this.locateFailTimer = -1;
+      this.locateFailed = false;
+    }, LOCATE_FAIL_MARK_MS);
   }
 
   private startDrag(): void {
@@ -292,7 +321,7 @@ export struct LibraryLocateButton {
 
   build() {
     TapButton({
-      iconName: 'locate',
+      iconName: this.locateFailed ? 'locate-failed' : 'locate',
       hitSize: Theme.HIT_SIZE_LARGE,
       visualSize: Theme.CONTROL_VISUAL_SIZE,
       bg: Theme.ACCENT,

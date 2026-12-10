@@ -239,6 +239,23 @@ export struct LyricsPage {
     return this.lyricsMenuBottom() + Theme.HIT_SIZE_LARGE;
   }
 
+  private lyricsButtonColor(): string {
+    const noLyrics: boolean =
+      (!this.vm.lyricsLoading || this.vm.lyricsCleared) && this.lyricLines.length === 0;
+    return noLyrics ? Theme.TEXT_1 : Theme.TEXT_2;
+  }
+
+  private isFavorite(): boolean {
+    return this.songId.length > 0 && this.vm.isFavoriteForUi(this.songId);
+  }
+
+  private toggleFavorite(): void {
+    if (this.songId.length === 0) {
+      return;
+    }
+    this.vm.toggleFavorite(this.songId);
+  }
+
   private updateMetrics(): void {
     const width: number = this.viewportWidth();
     const height: number = this.viewportHeight();
@@ -682,6 +699,25 @@ export struct LyricsPage {
             }
             .layoutWeight(1)
             .alignItems(HorizontalAlign.Start)
+
+            if (this.songId.length > 0) {
+              TapButton({
+                iconName: this.isFavorite() ? 'heart-fill' : 'heart',
+                hitSize: Theme.HIT_SIZE_LARGE,
+                visualSize: Theme.CONTROL_VISUAL_SIZE,
+                bg: Theme.TRANSPARENT,
+                edgeColor: Theme.TRANSPARENT,
+                useMaterial: false,
+                blurBackdrop: false,
+                iconSize: HEADER_ACTION_ICON_SIZE,
+                color: this.isFavorite() ? Theme.ACCENT : Theme.TEXT_2,
+                strokeWidth: 1.8,
+                accessibilityLabel: this.isFavorite() ? I18n.t('unfavorite_a11y') : I18n.t('favorite'),
+                onTap: () => {
+                  this.toggleFavorite();
+                }
+              })
+            }
           }
           .width('100%')
           .onAreaChange((oldArea: Area, newArea: Area) => {
@@ -722,7 +758,7 @@ export struct LyricsPage {
           visualSize: LYRIC_MENU_VISUAL,
           bg: Theme.TRANSPARENT,
           iconSize: HEADER_ACTION_ICON_SIZE,
-          color: Theme.TEXT_2,
+          color: this.lyricsButtonColor(),
           strokeWidth: Theme.ICON_STROKE_THIN,
           accessibilityLabel: I18n.t('lyrics_menu'),
           onTap: () => {

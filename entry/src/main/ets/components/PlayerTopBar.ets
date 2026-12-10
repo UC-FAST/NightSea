@@ -56,6 +56,19 @@ export struct PlayerTopBar {
             this.onBack();
           }
         })
+
+        // 分享入口占位：暂不实现功能。
+        TapButton({
+          iconName: 'share-grid',
+          hitSize: Theme.HIT_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
+          bg: Theme.CONTROL_BG,
+          edgeColor: Theme.CONTROL_BORDER,
+          iconSize: 22,
+          color: Theme.TEXT_1,
+          useMaterial: true,
+          accessibilityLabel: I18n.t('share_song')
+        })
       }
       .width('100%')
       .height('100%')

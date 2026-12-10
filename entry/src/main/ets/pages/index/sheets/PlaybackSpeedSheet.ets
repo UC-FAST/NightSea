@@ -11,6 +11,9 @@ const SPEED_SHEET_EXTRA_BOTTOM_PADDING: number = 24;
 const SPEED_SLIDER_TRACK_INSET: number = 9;
 const SPEED_LABEL_WIDTH: number = 40;
 const SPEED_LABEL_ROW_HEIGHT: number = 14;
+const SPEED_LABEL_ANIM_MS: number = 140;
+const SPEED_LABEL_ENTER_OPACITY: number = 0.35;
+const SPEED_LABEL_ENTER_SCALE: number = 0.92;
 
 /** 倍速面板：0.5x–2.0x 滑块，吸附七个固定档位，下方显示七档刻度，松手/点击后提交。 */
 @ComponentV2
@@ -21,15 +24,20 @@ export struct PlaybackSpeedSheet {
   @Event onSelect: (speed: number) => void = () => {
   };
   @Local private displaySpeed: number = DEFAULT_PLAYBACK_SPEED;
+  @Local private selectedSpeed: number = DEFAULT_PLAYBACK_SPEED;
   @Local private sliderWidth: number = 0;
+  @Local private labelOpacity: number = 1;
+  @Local private labelScale: number = 1;
 
   aboutToAppear(): void {
     this.displaySpeed = snapPlaybackSpeed(this.currentSpeed);
+    this.selectedSpeed = this.displaySpeed;
   }
 
   @Monitor('currentSpeed')
   onCurrentSpeedChanged(mon?: IMonitor): void {
     this.displaySpeed = snapPlaybackSpeed(this.currentSpeed);
+    this.selectedSpeed = this.displaySpeed;
   }
 
   private labelCenterX(index: number): number {
@@ -40,6 +48,18 @@ export struct PlaybackSpeedSheet {
     return SPEED_SLIDER_TRACK_INSET + step * index;
   }
 
+  private playSpeedLabelSwitch(): void {
+    this.labelOpacity = SPEED_LABEL_ENTER_OPACITY;
+    this.labelScale = SPEED_LABEL_ENTER_SCALE;
+    this.getUIContext().animateTo({
+      duration: SPEED_LABEL_ANIM_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.labelOpacity = 1;
+      this.labelScale = 1;
+    });
+  }
+
   @Builder
   SpeedContent() {
     Column({ space: 10 }) {
@@ -47,6 +67,8 @@ export struct PlaybackSpeedSheet {
         .fontSize(Theme.F_PAGE_TITLE)
         .fontWeight(FontWeight.Bold)
         .fontColor(Theme.ACCENT)
+        .opacity(this.labelOpacity)
+        .scale({ x: this.labelScale, y: this.labelScale })
       Slider({
         value: this.displaySpeed,
         min: PLAYBACK_SPEED_MIN,
@@ -68,9 +90,15 @@ export struct PlaybackSpeedSheet {
         .accessibilityText(I18n.t('playback_speed_slider'))
         .accessibilityDescription(playbackSpeedLabel(this.displaySpeed))
         .onChange((value: number, mode: SliderChangeMode) => {
-          this.displaySpeed = snapPlaybackSpeed(value);
-          if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
-            this.onSelect(this.displaySpeed);
+          const next: number = snapPlaybackSpeed(value);
+          const labelChanged: boolean = next !== this.displaySpeed;
+          this.displaySpeed = next;
+          if (labelChanged) {
+            this.playSpeedLabelSwitch();
+          }
+          if (mode !== SliderChangeMode.Begin && next !== this.selectedSpeed) {
+            this.selectedSpeed = next;
+            this.onSelect(next);
           }
         })
       if (this.sliderWidth > 0) {

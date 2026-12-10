@@ -368,6 +368,7 @@ export struct SettingsPage {
     Column() {
       SheetHeader({
         title: $r('app.string.settings'),
+        bottomGap: 0,
         onClose: () => {
           this.onBack();
         }
@@ -395,7 +396,10 @@ export struct SettingsPage {
   @Builder
   CloudSection() {
     Column() {
-      SettingsSectionTitle({ title: $r('app.string.cloud_sync_section') })
+      SettingsSectionTitle({
+        title: $r('app.string.cloud_sync_section'),
+        topGap: 0
+      })
 
       CloudSyncSection({
         vm: this.vm,
@@ -467,6 +471,7 @@ export struct SettingsPage {
       Column() {
         PlaybackSection({
           vm: this.vm,
+          firstSection: true,
           onOpenBlocked: () => {
             this.controller.open(SettingsPanel.BLOCKED);
           }

@@ -109,6 +109,12 @@ export struct PlayerDock {
     return playerDockHeightVp(this.screenHeightVp(), this.compact);
   }
 
+  private lyricsButtonColor(): string {
+    const noLyrics: boolean =
+      (!this.vm.lyricsLoading || this.vm.lyricsCleared) && this.vm.lyricsLines.length === 0;
+    return noLyrics ? Theme.TEXT_1 : Theme.TEXT_2;
+  }
+
   build() {
     if (this.embedded) {
       Column() {
@@ -158,7 +164,7 @@ export struct PlayerDock {
                 visualSize: LYRICS_MENU_VISUAL,
                 bg: Theme.TRANSPARENT,
                 iconSize: HEADER_ACTION_ICON_SIZE,
-                color: Theme.TEXT_2,
+                color: this.lyricsButtonColor(),
                 strokeWidth: Theme.ICON_STROKE_THIN,
                 accessibilityLabel: I18n.t('lyrics_menu'),
                 onTap: () => {
