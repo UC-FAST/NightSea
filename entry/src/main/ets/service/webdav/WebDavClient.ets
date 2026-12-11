@@ -1,0 +1,145 @@
+import { http } from '@kit.NetworkKit';
+import { util } from '@kit.ArkTS';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { Logger } from '../../common/Logger';
+import {
+  buildWebDavBaseUrl,
+  buildWebDavUrl,
+  normalizeRemotePath
+} from '../../common/WebDavPath';
+import { WebDavConnection, WebDavEntry, WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
+import { buildPropfindBody, parseWebDavMultiStatus } from './WebDavXml';
+import { HttpDownloader } from './HttpDownloader';
+
+const CONNECT_TIMEOUT_MS: number = 15000;
+const READ_TIMEOUT_MS: number = 30000;
+
+function errorKindForStatus(status: number): WebDavErrorKind {
+  if (status === 401 || status === 403) {
+    return WebDavErrorKind.AUTH;
+  }
+  if (status === 404) {
+    return WebDavErrorKind.NOT_FOUND;
+  }
+  if (status === 405 || status === 501) {
+    return WebDavErrorKind.UNSUPPORTED;
+  }
+  return WebDavErrorKind.PROTOCOL;
+}
+
+/** 单连接 WebDAV 客户端；密码只在内存中使用，不写日志。 */
+export class WebDavClient {
+  private connection: WebDavConnection;
+  private password: string;
+  private baseAuth: string = '';
+
+  constructor(connection: WebDavConnection, password: string) {
+    this.connection = connection;
+    this.password = password;
+    this.baseAuth = WebDavClient.buildBasicAuth(connection.username, password);
+  }
+
+  private static buildBasicAuth(username: string, password: string): string {
+    if (username.length === 0) {
+      return '';
+    }
+    try {
+      const bytes: Uint8Array = new util.TextEncoder().encodeInto(`${username}:${password}`);
+      const encoded: string = new util.Base64Helper().encodeToStringSync(bytes);
+      return `Basic ${encoded}`;
+    } catch (err) {
+      Logger.warn('WebDav', 'build basic auth failed');
+      return '';
+    }
+  }
+
+  private headers(depth: number): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Depth': `${depth}`,
+      'Content-Type': 'application/xml; charset=utf-8'
+    };
+    if (this.baseAuth.length > 0) {
+      headers['Authorization'] = this.baseAuth;
+    }
+    return headers;
+  }
+
+  private async propfind(path: string, depth: number): Promise<string> {
+    const request: http.HttpRequest = http.createHttp();
+    try {
+      const options: http.HttpRequestOptions = {
+        method: http.RequestMethod.POST,
+        customMethod: 'PROPFIND',
+        header: this.headers(depth),
+        extraData: buildPropfindBody(),
+        connectTimeout: CONNECT_TIMEOUT_MS,
+        readTimeout: READ_TIMEOUT_MS,
+        expectDataType: http.HttpDataType.STRING
+      };
+      if (this.connection.allowSelfSigned) {
+        options.remoteValidation = 'skip';
+      }
+      const response: http.HttpResponse =
+        await request.request(buildWebDavUrl(this.connection, path, true), options);
+      const status: number = response.responseCode;
+      if (status === 401 || status === 403) {
+        throw new WebDavError(WebDavErrorKind.AUTH, `http ${status}`);
+      }
+      if (status === 404) {
+        throw new WebDavError(WebDavErrorKind.NOT_FOUND, `http ${status}`);
+      }
+      if (status === 405 || status === 501) {
+        throw new WebDavError(WebDavErrorKind.UNSUPPORTED, `http ${status}`);
+      }
+      if (status !== 207 && status !== 200) {
+        throw new WebDavError(errorKindForStatus(status), `http ${status}`);
+      }
+      if (typeof response.result !== 'string') {
+        throw new WebDavError(WebDavErrorKind.PROTOCOL, 'non-text propfind response');
+      }
+      return response.result as string;
+    } catch (err) {
+      if (err instanceof WebDavError) {
+        throw err;
+      }
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('WebDav', `propfind failed: ${error.code} ${error.message}`);
+      if (error.code === 2300060) {
+        throw new WebDavError(WebDavErrorKind.AUTH, error.message);
+      }
+      throw new WebDavError(WebDavErrorKind.NETWORK, error.message);
+    } finally {
+      request.destroy();
+    }
+  }
+
+  /** 连接测试：basePath 必须返回一个 Multi-Status 文档。 */
+  async connect(): Promise<void> {
+    const body: string = await this.propfind('/', 0);
+    if (body.indexOf('multistatus') < 0) {
+      throw new WebDavError(WebDavErrorKind.UNSUPPORTED, 'not a webdav multistatus');
+    }
+  }
+
+  async list(path: string): Promise<WebDavEntry[]> {
+    const normalized: string = normalizeRemotePath(path);
+    const body: string = await this.propfind(normalized, 1);
+    return parseWebDavMultiStatus(body, buildWebDavBaseUrl(this.connection), normalized);
+  }
+
+  async download(entry: WebDavEntry, destPath: string,
+    onProgress: (received: number, total: number) => void,
+    isCancelled: () => boolean): Promise<number> {
+    const url: string = buildWebDavUrl(this.connection, entry.path, false);
+    const headers: Record<string, string> = {};
+    if (this.baseAuth.length > 0) {
+      headers['Authorization'] = this.baseAuth;
+    }
+    return HttpDownloader.download(url, destPath, headers, this.connection.allowSelfSigned,
+      onProgress, isCancelled);
+  }
+
+  close(): void {
+    // 请求级连接由 @ohos.net.http 管理，无需持有长连接。
+  }
+}

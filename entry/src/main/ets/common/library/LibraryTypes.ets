@@ -120,7 +120,9 @@ export enum SheetKind {
   SONG_META = 11,
   GROUP_SONGS = 12,
   LYRICS_APPLY = 13,
-  EDIT_PLAYLIST = 14
+  EDIT_PLAYLIST = 14,
+  WEBDAV_IMPORT = 15,
+  SYNC_FOLDERS = 16
 }
 
 /** 歌词菜单内部子页；歌词源与偏移只在 SONG_ACTIONS 的歌词模式内切换。 */

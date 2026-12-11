@@ -1,4 +1,5 @@
 import { I18n } from '../../../common/I18n';
+import { Theme } from '../../../common/Theme';
 import { isLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
 import { Song, SongSortMode } from '../../../model/Song';
@@ -10,6 +11,7 @@ import { PlaylistSortSheet } from './PlaylistSortSheet';
 import { QueueSheet } from './QueueSheet';
 import { PlaybackSpeedSheet } from './PlaybackSpeedSheet';
 import { ImportSheet } from './ImportSheet';
+import { WebDavImportSheet } from './webdav/WebDavImportSheet';
 import { CreatePlaylistSheet } from './CreatePlaylistSheet';
 import { PlaylistPickerSheet } from './PlaylistPickerSheet';
 import { SongActionSheet } from './SongActionSheet';
@@ -17,11 +19,14 @@ import { SongMetaSheet } from './SongMetaSheet';
 import { GroupSongsSheet } from './GroupSongsSheet';
 import { LyricsApplySheet } from './LyricsApplySheet';
 import { PlaylistEditSheet } from './PlaylistEditSheet';
+import { SettingsFolderSheet } from '../../settings/SettingsSheets';
 import { LibraryView, LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { SongActionController } from '../SongActionController';
 import { QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE } from '../../../common/library/LibraryConstants';
 import { SheetSession } from './SheetSession';
+
+const IMPORT_SUB_ENTRY_SLIDE_MS: number = 300;
 
 /** 弹层路由壳：按 SheetSession.active 选择内容，所有弹层共享同一份会话状态。 */
 @ComponentV2
@@ -37,6 +42,7 @@ export struct SheetHostView {
   @Param compactWide: boolean = false;
   @Param compactScreen: boolean = false;
   @Param safeTop: number = 0;
+  @Param safeBottom: number = 0;
   /** 已登录且云同步开启时才显示上传入口。 */
   @Param cloudUploadAvailable: boolean = false;
   @Param currentSongId: string = '';
@@ -55,12 +61,37 @@ export struct SheetHostView {
   };
   @Event onPlaylistSortSelect: (mode: number, ascending: boolean) => void = () => {
   };
-  @Event onSyncFolder: () => void = () => {
-  };
   @Event onToast: (message: string, duration: number) => void = () => {
   };
   @Event onOpenMetaGroup: (mode: number, key: string) => void = () => {
   };
+  /** 仅从导入菜单进入 WebDAV/同步文件夹时启用一次横向滑入；避免影响普通开关面板动画。 */
+  @Local private importSubEntrySlide: boolean = false;
+  @Local private importSubEntryOffset: string = '0%';
+  private importSubEntryResetTimer: number = -1;
+
+  aboutToDisappear(): void {
+    if (this.importSubEntryResetTimer >= 0) {
+      clearTimeout(this.importSubEntryResetTimer);
+      this.importSubEntryResetTimer = -1;
+    }
+  }
+
+  private scheduleImportSubEntryReset(): void {
+    if (this.importSubEntryResetTimer >= 0) {
+      clearTimeout(this.importSubEntryResetTimer);
+    }
+    this.importSubEntryResetTimer = setTimeout(() => {
+      this.importSubEntryResetTimer = -1;
+      this.importSubEntrySlide = false;
+    }, IMPORT_SUB_ENTRY_SLIDE_MS + 50);
+  }
+
+  private beginImportSubEntry(): void {
+    this.importSubEntrySlide = true;
+    this.importSubEntryOffset = '100%';
+    this.scheduleImportSubEntryReset();
+  }
 
   /** 自动切歌后歌词菜单跟随当前曲；普通歌曲操作面板仍保持打开时的歌曲。 */
   @Monitor('currentSongId')
@@ -369,34 +400,100 @@ export struct SheetHostView {
         }
       })
     } else if (this.session.active === SheetKind.IMPORT) {
-      ImportSheet({
-        folderSupported: this.vm.musicFolders.canPickMusicFolder(),
-        onClose: () => {
-          this.session.close();
-        },
-        onImportFiles: () => {
-          if (this.vm.isImporting || this.vm.folderSyncing) {
-            this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
-            return;
+      Column() {
+        ImportSheet({
+          folderSupported: this.vm.musicFolders.canPickMusicFolder(),
+          onClose: () => {
+            this.session.close();
+          },
+          onImportFiles: () => {
+            if (this.vm.isImporting || this.vm.folderSyncing) {
+              this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+              return;
+            }
+            this.session.close();
+            this.vm.importer.importSongs();
+          },
+          onImportFolder: () => {
+            if (this.vm.isImporting || this.vm.folderSyncing) {
+              this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+              return;
+            }
+            if (!this.vm.musicFolders.canPickMusicFolder()) {
+              this.onToast(I18n.t('folder_unsupported'), TOAST_DEFAULT_MS);
+              return;
+            }
+            this.session.close();
+            this.vm.musicFolders.addMusicFolder();
+          },
+          onImportWebDav: () => {
+            if (this.vm.isImporting || this.vm.folderSyncing) {
+              this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+              return;
+            }
+            this.beginImportSubEntry();
+            this.session.show(SheetKind.WEBDAV_IMPORT, SheetKind.NONE);
+          },
+          onSyncFolder: () => {
+            if (this.vm.isImporting || this.vm.folderSyncing) {
+              this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
+              return;
+            }
+            this.beginImportSubEntry();
+            this.session.show(SheetKind.SYNC_FOLDERS, SheetKind.NONE);
           }
-          this.session.close();
-          this.vm.importer.importSongs();
-        },
-        onImportFolder: () => {
-          if (this.vm.isImporting || this.vm.folderSyncing) {
-            this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
-            return;
+        })
+      }
+      .width('100%')
+      .transition(this.importSubEntrySlide
+        ? TransitionEffect.move(TransitionEdge.START).animation({
+          duration: IMPORT_SUB_ENTRY_SLIDE_MS,
+          curve: Theme.EASE
+        })
+        : TransitionEffect.IDENTITY)
+    } else if (this.session.active === SheetKind.WEBDAV_IMPORT) {
+      Column() {
+        WebDavImportSheet({
+          controller: this.vm.webdavImporter,
+          sync: this.vm.webdavSync,
+          languageVersion: this.languageVersion,
+          keyboardHeight: this.keyboardHeight,
+          onClose: () => {
+            this.session.close();
           }
-          if (!this.vm.musicFolders.canPickMusicFolder()) {
-            this.onToast(I18n.t('folder_unsupported'), TOAST_DEFAULT_MS);
-            return;
+        })
+      }
+      .width('100%')
+      .translate({ x: this.importSubEntryOffset })
+      .onAppear(() => {
+        this.getUIContext().animateTo({
+          duration: IMPORT_SUB_ENTRY_SLIDE_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.importSubEntryOffset = '0%';
+        });
+      })
+    } else if (this.session.active === SheetKind.SYNC_FOLDERS) {
+      Column() {
+        SettingsFolderSheet({
+          vm: this.vm,
+          safeBottom: this.safeBottom,
+          languageVersion: this.languageVersion,
+          showBack: true,
+          onClose: () => {
+            this.session.close();
           }
-          this.session.close();
-          this.vm.musicFolders.addMusicFolder();
-        },
-        onSyncFolder: () => {
-          this.onSyncFolder();
-        }
+        })
+      }
+      .width('100%')
+      .translate({ x: this.importSubEntryOffset })
+      .onAppear(() => {
+        this.getUIContext().animateTo({
+          duration: IMPORT_SUB_ENTRY_SLIDE_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.importSubEntryOffset = '0%';
+        });
       })
     } else if (this.session.active === SheetKind.CREATE) {
       CreatePlaylistSheet({

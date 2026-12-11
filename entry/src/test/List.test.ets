@@ -46,6 +46,9 @@ import trackTagParsingTest from './TrackTagParsing.test';
 import audioTagBytesTest from './AudioTagBytes.test';
 import songNormalizeTest from './SongNormalize.test';
 import audioCastMathTest from './AudioCastMath.test';
+import webDavPathTest from './WebDavPath.test';
+import webDavXmlTest from './WebDavXml.test';
+import webDavSyncFolderTest from './WebDavSyncFolder.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -96,4 +99,7 @@ export default function testsuite() {
   audioTagBytesTest();
   songNormalizeTest();
   audioCastMathTest();
+  webDavPathTest();
+  webDavXmlTest();
+  webDavSyncFolderTest();
 }

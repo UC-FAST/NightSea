@@ -47,9 +47,11 @@ export class AudioImportStore {
   /** 从用户选择的音乐文件夹导入，保留来源文件夹与相对分类名。 */
   async importAudioFromFolder(uri: string, id: string, folderName: string,
     sourceFolder: string, sourceSize: number = 0, sourceModifiedAt: number = 0,
-    copyToSandbox: boolean = true): Promise<Song | undefined> {
+    copyToSandbox: boolean = true, logicalSourcePath: string = '',
+    preferredTitle: string = ''): Promise<Song | undefined> {
     const song: Song | undefined =
-      await this.buildSongFromPath(uri, id, folderName, sourceFolder, copyToSandbox, false, Date.now(), undefined);
+      await this.buildSongFromPath(uri, id, folderName, sourceFolder, copyToSandbox, false, Date.now(),
+        undefined, logicalSourcePath, preferredTitle);
     if (song !== undefined) {
       song.size = sourceSize > 0 ? sourceSize : song.size;
       song.modifiedAt = sourceModifiedAt > 0 ? sourceModifiedAt : song.modifiedAt;
@@ -271,7 +273,8 @@ export class AudioImportStore {
 
   private async buildSongFromPath(sourcePath: string, id: string, folderName: string,
     sourceFolder: string, copyToSandbox: boolean, overwrite: boolean,
-    addedAt: number, previous: Song | undefined): Promise<Song | undefined> {
+    addedAt: number, previous: Song | undefined, logicalSourcePath: string = '',
+    preferredTitle: string = ''): Promise<Song | undefined> {
     try {
       let dest: string = sourcePath;
       if (copyToSandbox) {
@@ -306,7 +309,8 @@ export class AudioImportStore {
       }
       const sourceStat: fileIo.Stat = this.statSource(sourcePath) ?? stat;
       let title: string = previous !== undefined && previous.title.length > 0
-        ? previous.title : titleFromUri(sourcePath);
+        ? previous.title
+        : (preferredTitle.length > 0 ? preferredTitle : titleFromUri(sourcePath));
       let artist: string = previous !== undefined && previous.artist.length > 0
         ? previous.artist : UNKNOWN_ARTIST;
       let album: string = previous !== undefined ? previous.album : '';
@@ -376,7 +380,7 @@ export class AudioImportStore {
       song.coverPath = coverPath;
       song.addedAt = addedAt;
       song.sourceFolder = sourceFolder;
-      song.sourcePath = sourcePath;
+      song.sourcePath = logicalSourcePath.length > 0 ? logicalSourcePath : sourcePath;
       song.folder = folderName;
       song.size = sourceStat.size;
       song.modifiedAt = sourceStat.mtime * MS_PER_SECOND;

@@ -18,6 +18,7 @@ import { LibraryMutationHost } from '../controllers/LibraryMutationController';
 import { LyricsHost } from '../controllers/LyricsController';
 import { PlaybackNavigatorHost } from '../controllers/PlaybackNavigator';
 import { PlaylistHost } from '../controllers/PlaylistController';
+import { WebDavImportHost } from '../../service/webdav/WebDavImportController';
 import { PlayerHostContext } from './PlayerHostContext';
 
 export interface PlayerHosts {
@@ -34,6 +35,7 @@ export interface PlayerHosts {
   blocklist: BlocklistHost;
   libraryMutation: LibraryMutationHost;
   lyrics: LyricsHost;
+  webdavImport: WebDavImportHost;
 }
 
 function toast(ctx: PlayerHostContext, message: string, durationMs?: number): void {
@@ -369,6 +371,14 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     showToast: (message: string, durationMs?: number): void => toast(ctx, message, durationMs)
   };
 
+  const webdavImport: WebDavImportHost = {
+    getContext: () => ctx.getContext(),
+    showToast: (message: string, durationMs?: number): void => toast(ctx, message, durationMs),
+    isImporting: (): boolean => ctx.isImporting(),
+    isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
+    getSongs: (): Song[] => ctx.getSongs()
+  };
+
   const hosts: PlayerHosts = {
     continuation: continuation,
     playbackNavigator: playbackNavigator,
@@ -382,7 +392,8 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     cover: cover,
     blocklist: blocklist,
     libraryMutation: libraryMutation,
-    lyrics: lyrics
+    lyrics: lyrics,
+    webdavImport: webdavImport
   };
   return hosts;
 }

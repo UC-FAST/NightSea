@@ -14,6 +14,7 @@ export struct ImportSheet {
   @Event onClose: () => void = () => {};
   @Event onImportFiles: () => void = () => {};
   @Event onImportFolder: () => void = () => {};
+  @Event onImportWebDav: () => void = () => {};
   @Event onSyncFolder: () => void = () => {};
 
   @Builder
@@ -77,6 +78,12 @@ export struct ImportSheet {
     this.ImportRow('refresh', $r('app.string.sync_folders'), $r('app.string.folder_unsupported'),
       false, false, '', () => {
         this.onSyncFolder();
+      })
+
+    this.ImportRow('externaldrive-3', $r('app.string.import_from_webdav'),
+      $r('app.string.import_from_webdav_hint'),
+      false, false, '', () => {
+        this.onImportWebDav();
       })
   }
 

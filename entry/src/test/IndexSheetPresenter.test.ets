@@ -19,6 +19,9 @@ class SheetPresenterState {
   safeTop: number = 44;
   resetKeyboardCalls: number = 0;
   cancelCalls: number = 0;
+  settingsPanelOpen: boolean = false;
+  settingsPanelBack: boolean = false;
+  closeSettingsPanelCalls: number = 0;
 }
 
 function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
@@ -52,11 +55,14 @@ function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
     resetKeyboard: (): void => {
       state.resetKeyboardCalls++;
     },
-    isSettingsPanelOpen: (): boolean => false,
+    isSettingsPanelOpen: (): boolean => state.settingsPanelOpen,
+    handleSettingsPanelBack: (): boolean => state.settingsPanelBack,
     closeSettingsPanel: (): void => {
+      state.closeSettingsPanelCalls++;
     },
     resetSettingsPanel: (): void => {
-    }
+    },
+    handleWebDavImportBack: (): boolean => false
   };
   return host;
 }
@@ -103,6 +109,8 @@ export default function indexSheetPresenterTest() {
       expect(presenter.sheetHeight()).assertEqual(Math.max(200, state.height - state.safeTop - 8));
       state.sheet.active = SheetKind.IMPORT;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
+      state.sheet.active = SheetKind.SYNC_FOLDERS;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.LARGE);
 
       state.compactScreen = false;
       state.sheet.active = SheetKind.QUEUE;
@@ -139,6 +147,25 @@ export default function indexSheetPresenterTest() {
       expect(state.pendingAddSongs).assertFalse();
       expect(state.createName).assertEqual('');
       expect(state.resetKeyboardCalls).assertEqual(1);
+    });
+
+    it('handles_settings_nas_back_navigation', 0, () => {
+      const state: SheetPresenterState = new SheetPresenterState();
+      const presenter: IndexSheetPresenter = new IndexSheetPresenter(buildHost(state));
+      const dismissed: boolean[] = [false];
+
+      state.sheet.active = SheetKind.SETTINGS;
+      state.settingsPanelOpen = true;
+      state.settingsPanelBack = true;
+      presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
+      expect(dismissed[0]).assertFalse();
+      expect(state.closeSettingsPanelCalls).assertEqual(0);
+
+      dismissed[0] = false;
+      state.settingsPanelBack = false;
+      presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
+      expect(dismissed[0]).assertFalse();
+      expect(state.closeSettingsPanelCalls).assertEqual(1);
     });
 
     it('handles_back_navigation_and_dismiss', 0, () => {

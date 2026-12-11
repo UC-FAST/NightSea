@@ -59,7 +59,7 @@ export struct Icon {
       return $r('sys.symbol.forward_end_fill');
     }
     if (this.name === 'back') {
-      return $r('sys.symbol.chevron_left');
+      return $r('sys.symbol.chevron_backward');
     }
     if (this.name === 'chevron-backward') {
       return $r('sys.symbol.chevron_backward');
@@ -93,6 +93,9 @@ export struct Icon {
     }
     if (this.name === 'sdcard') {
       return $r('sys.symbol.externaldrive');
+    }
+    if (this.name === 'externaldrive-3') {
+      return $r('sys.symbol.externaldrive_3');
     }
     if (this.name === 'mode-sequence') {
       return $r('sys.symbol.order_play');

@@ -31,6 +31,8 @@ import { LibraryMutationController } from './controllers/LibraryMutationControll
 import { BlocklistController } from './controllers/BlocklistController';
 import { CoverController } from './controllers/CoverController';
 import { ImportController } from './controllers/ImportController';
+import { WebDavImportController } from '../service/webdav/WebDavImportController';
+import { WebDavFolderSyncController } from '../service/webdav/WebDavFolderSyncController';
 import { MusicFolderRegistry } from './controllers/MusicFolderRegistry';
 import { MusicFolderSyncController } from './controllers/MusicFolderSyncController';
 import { PlaylistController } from './controllers/PlaylistController';
@@ -434,8 +436,12 @@ export class PlayerViewModel {
   readonly covers: CoverController =
     new CoverController(this.cache, this.audio, this.hosts.cover);
   readonly importer: ImportController = new ImportController(this.cache, this.hosts.importHost);
+  readonly webdavImporter: WebDavImportController =
+    new WebDavImportController(this.importer, this.hosts.webdavImport);
   readonly folderSync: MusicFolderSyncController =
     new MusicFolderSyncController(this.cache, this.importer, this.hosts.folderSync);
+  readonly webdavSync: WebDavFolderSyncController =
+    new WebDavFolderSyncController(this.cache, this.hosts.folderSync);
   readonly musicFolders: MusicFolderRegistry = new MusicFolderRegistry(this.cache, this.hosts.folderRegistry);
   readonly playlistManager: PlaylistController = new PlaylistController(this.cache, this.hosts.playlist);
   readonly cloudAudio: CloudAudioController = new CloudAudioController(this.cache, this.hosts.cloudAudio);
@@ -932,6 +938,9 @@ export class PlayerViewModel {
       this.playbackSpeed = isPlaybackSpeedSupported(savedPlaybackSpeed)
         ? savedPlaybackSpeed : DEFAULT_PLAYBACK_SPEED;
       this.musicFolders.initialize();
+      if (this.context !== undefined) {
+        this.webdavSync.initialize(this.context);
+      }
       this.autoSyncFolderKeys = this.loadAutoSyncFolderKeys();
       const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
         !song.cloudOnly && !this.cache.isOwnedAudioPath(song.filePath));
@@ -2371,6 +2380,7 @@ export class PlayerViewModel {
       }
     }
     if (uris.length === 0) {
+      this.runAutoWebDavSync();
       return;
     }
     this.lastAutoFolderSyncAttemptAt = now;
@@ -2382,7 +2392,17 @@ export class PlayerViewModel {
       })
       .finally(() => {
         this.folderAutoSyncing = false;
+        this.runAutoWebDavSync();
       });
+  }
+
+  private runAutoWebDavSync(): void {
+    if (!this.initialized || this.folderSyncing || this.isImporting) {
+      return;
+    }
+    void this.webdavSync.syncAuto().catch((err: BusinessError) => {
+      noteFailure('ViewModel', 'auto sync WebDAV folders', err);
+    });
   }
 
   onBackground(): void {

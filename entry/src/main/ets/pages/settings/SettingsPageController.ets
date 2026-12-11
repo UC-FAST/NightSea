@@ -3,7 +3,8 @@ export enum SettingsPanel {
   NONE = 0,
   BLOCKED = 1,
   FOLDERS = 2,
-  CLOUD_AUDIO = 3
+  CLOUD_AUDIO = 3,
+  NAS = 4
 }
 
 /** 设置页二级面板状态：主设置与面板同处一个半模态，避免嵌套 Sheet。 */

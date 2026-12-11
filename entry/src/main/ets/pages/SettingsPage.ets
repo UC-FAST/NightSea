@@ -20,7 +20,7 @@ import {
   StorageSection
 } from './settings/SettingsSections';
 import {
-  SettingsBlockSheet, SettingsCloudAudioSheet, SettingsFolderSheet
+  SettingsBlockSheet, SettingsCloudAudioSheet, SettingsFolderSheet, SettingsNasSheet
 } from './settings/SettingsSheets';
 
 const SETTINGS_MAX_WIDTH: number = 720;
@@ -50,6 +50,7 @@ export struct SettingsPage {
   @Param windowWidthVp: number = 0;
   @Param landscape: boolean = false;
   @Param languageVersion: number = 0;
+  @Param keyboardHeight: number = 0;
   /** 设置半模态内部的二级面板状态。 */
   @Require @Param controller: SettingsPageController;
   @Event onBack: () => void = () => {
@@ -356,6 +357,17 @@ export struct SettingsPage {
           this.onCloudAudioChanged();
         }
       })
+    } else if (this.panelLayer === SettingsPanel.NAS) {
+      SettingsNasSheet({
+        controller: this.vm.webdavImporter,
+        sync: this.vm.webdavSync,
+        safeBottom: this.safeBottom,
+        keyboardHeight: this.keyboardHeight,
+        languageVersion: this.languageVersion,
+        onClose: () => {
+          this.controller.back();
+        }
+      })
     } else {
       Column()
         .width('100%')
@@ -447,6 +459,9 @@ export struct SettingsPage {
         onOpenFolders: () => {
           this.controller.open(SettingsPanel.FOLDERS);
         },
+        onOpenNas: () => {
+          this.controller.open(SettingsPanel.NAS);
+        },
         onClearCache: () => {
           this.confirmClearCache();
         }
@@ -487,6 +502,9 @@ export struct SettingsPage {
           cacheSize: this.cacheSize,
           onOpenFolders: () => {
             this.controller.open(SettingsPanel.FOLDERS);
+          },
+          onOpenNas: () => {
+            this.controller.open(SettingsPanel.NAS);
           },
           onClearCache: () => {
             this.confirmClearCache();

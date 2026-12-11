@@ -457,12 +457,14 @@ export struct GripSection {
   }
 }
 
-/** 存储设置：音乐文件夹与清除缓存入口。 */
+/** 存储设置：音乐文件夹、NAS 与清除缓存入口。 */
 @ComponentV2
 export struct StorageSection {
   @Require @Param vm: PlayerViewModel;
   @Param cacheSize: number = 0;
   @Event onOpenFolders: () => void = () => {
+  };
+  @Event onOpenNas: () => void = () => {
   };
   @Event onClearCache: () => void = () => {
   };
@@ -496,6 +498,16 @@ export struct StorageSection {
             `${I18n.t('clause_separator')}${this.folderSummary()}`,
           onTap: () => {
             this.onOpenFolders();
+          }
+        })
+
+        SettingsRow({
+          glyphName: 'externaldrive-3',
+          title: $r('app.string.nas_management'),
+          trailing: SettingsRowTrailing.CHEVRON,
+          accessibilityLabel: I18n.t('nas_management'),
+          onTap: () => {
+            this.onOpenNas();
           }
         })
 

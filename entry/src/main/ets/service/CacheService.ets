@@ -810,9 +810,10 @@ export class CacheService implements CoverAccess, PreferenceAccess {
 
   async importAudioFromFolder(uri: string, id: string, folderName: string,
     sourceFolder: string, sourceSize: number = 0, sourceModifiedAt: number = 0,
-    copyToSandbox: boolean = true): Promise<Song | undefined> {
+    copyToSandbox: boolean = true, logicalSourcePath: string = '',
+    preferredTitle: string = ''): Promise<Song | undefined> {
     return this.audioImportStore.importAudioFromFolder(uri, id, folderName,
-      sourceFolder, sourceSize, sourceModifiedAt, copyToSandbox);
+      sourceFolder, sourceSize, sourceModifiedAt, copyToSandbox, logicalSourcePath, preferredTitle);
   }
 
   async refreshAudioFromFolder(uri: string, existing: Song, folderName: string,

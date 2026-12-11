@@ -22,8 +22,11 @@ export interface IndexSheetPresenterHost {
   getSafeTop: () => number;
   resetKeyboard: () => void;
   isSettingsPanelOpen: () => boolean;
+  /** 设置二级面板内部回退；true 表示已消费返回，不要关闭设置面板。 */
+  handleSettingsPanelBack: () => boolean;
   closeSettingsPanel: () => void;
   resetSettingsPanel: () => void;
+  handleWebDavImportBack: () => boolean;
 }
 
 /**
@@ -55,8 +58,18 @@ export class IndexSheetPresenter {
     return [this.sheetHeight()];
   }
 
+  sheetKeyboardAvoidMode(): SheetKeyboardAvoidMode {
+    if (this.host.getSheet().active === SheetKind.WEBDAV_IMPORT) {
+      return SheetKeyboardAvoidMode.NONE;
+    }
+    return SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL;
+  }
+
   sheetHeight(): SheetSize | Length {
     const sheet: SheetSession = this.host.getSheet();
+    if (sheet.active === SheetKind.WEBDAV_IMPORT || sheet.active === SheetKind.SYNC_FOLDERS) {
+      return SheetSize.LARGE;
+    }
     if (sheet.active === SheetKind.EDIT_PLAYLIST) {
       return SheetSize.LARGE;
     }
@@ -112,6 +125,9 @@ export class IndexSheetPresenter {
     const sheet: SheetSession = this.host.getSheet();
     if (sheet.active === SheetKind.SETTINGS && action.reason === DismissReason.PRESS_BACK &&
       this.host.isSettingsPanelOpen()) {
+      if (this.host.handleSettingsPanelBack()) {
+        return;
+      }
       this.host.closeSettingsPanel();
       return;
     }
@@ -122,6 +138,9 @@ export class IndexSheetPresenter {
     }
     // 返回手势：歌词二级菜单回到歌曲操作面板；歌单选择/歌曲信息回到上一级菜单。
     if (action.reason === DismissReason.PRESS_BACK) {
+      if (sheet.active === SheetKind.WEBDAV_IMPORT && this.host.handleWebDavImportBack()) {
+        return;
+      }
       if (sheet.active === SheetKind.GROUP_SONGS && sheet.parent === SheetKind.SONG_META) {
         sheet.back();
         return;

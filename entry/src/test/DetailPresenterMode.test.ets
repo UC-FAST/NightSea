@@ -53,7 +53,6 @@ function buildHost(state: DetailState): IndexDetailHost {
     isPlaylistDetail: (mode: number): boolean => false,
     getPlaylistSortMode: (): number => 0,
     getPlaylistSortAscending: (): boolean => true,
-    isManageMode: (): boolean => false,
     applySourceFilter: (songs: Song[]): Song[] => {
       if (state.sourceFilter === SongSourceFilter.LOCAL) {
         return songs.filter((song: Song): boolean => !song.cloudOnly);

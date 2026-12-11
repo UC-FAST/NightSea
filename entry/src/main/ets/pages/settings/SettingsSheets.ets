@@ -14,6 +14,12 @@ import { TapButton } from '../../components/TapButton';
 import { EmptyStateView } from '../../components/EmptyStateView';
 import { CloudAudioSheet } from '../index/sheets/CloudAudioSheet';
 import { MusicFolderService } from '../../service/MusicFolderService';
+import {
+  WebDavImportController,
+  WebDavImportView
+} from '../../service/webdav/WebDavImportController';
+import { WebDavFolderSyncController } from '../../service/webdav/WebDavFolderSyncController';
+import { WebDavContentView } from '../index/sheets/webdav/WebDavContentView';
 import { SHEET_HEADER_BOTTOM_GAP_LARGE } from '../../common/LayoutConstants';
 import { DISABLED_ACTION_OPACITY } from '../../common/library/LibraryConstants';
 
@@ -545,6 +551,81 @@ export struct SettingsFolderSheet {
       },
       content: (): void => {
         this.FolderContent()
+      }
+    })
+  }
+}
+
+/** NAS（WebDAV）连接管理面板：复用导入流程的连接列表、表单与浏览视图。 */
+@ComponentV2
+export struct SettingsNasSheet {
+  @Require @Param controller: WebDavImportController;
+  @Require @Param sync: WebDavFolderSyncController;
+  @Param safeBottom: number = 0;
+  @Param keyboardHeight: number = 0;
+  @Param languageVersion: number = 0;
+  @Event onClose: () => void = () => {
+  };
+
+  aboutToAppear(): void {
+    this.controller.open();
+  }
+
+  aboutToDisappear(): void {
+    this.controller.cancel();
+  }
+
+  private title(): ResourceStr {
+    if (this.controller.view === WebDavImportView.BROWSE) {
+      return this.controller.activeConnectionName.length > 0
+        ? this.controller.activeConnectionName
+        : $r('app.string.webdav_title');
+    }
+    if (this.controller.view === WebDavImportView.FORM) {
+      return this.controller.editingConnection !== undefined &&
+        this.controller.editingConnection.id.length > 0
+        ? $r('app.string.webdav_edit_connection')
+        : $r('app.string.webdav_add_connection');
+    }
+    return $r('app.string.nas_management');
+  }
+
+  private bottomInset(): number {
+    if (this.controller.view === WebDavImportView.FORM && this.keyboardHeight > 0) {
+      return this.keyboardHeight;
+    }
+    return this.safeBottom + SETTINGS_SHEET_BOTTOM_PADDING;
+  }
+
+  @Builder
+  Content() {
+    WebDavContentView({
+      controller: this.controller,
+      sync: this.sync,
+      languageVersion: this.languageVersion
+    })
+  }
+
+  build() {
+    SheetScaffold({
+      headerTitle: this.title(),
+      headerBottomGap: this.controller.view === WebDavImportView.FORM ? 0 : SHEET_HEADER_BOTTOM_GAP_LARGE,
+      showBack: true,
+      showClose: false,
+      padPreset: SheetPadPreset.STANDARD,
+      fillHeight: true,
+      bottomPadding: this.controller.view === WebDavImportView.FORM ? 16 : -1,
+      bottomInset: this.bottomInset(),
+      onBack: () => {
+        if (!this.controller.handleBack()) {
+          this.onClose();
+        }
+      },
+      onClose: () => {
+        this.onClose();
+      },
+      content: (): void => {
+        this.Content()
       }
     })
   }

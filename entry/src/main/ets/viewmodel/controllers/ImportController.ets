@@ -41,6 +41,27 @@ function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
 }
 const FS_ERROR_USER_CANCEL: number = 13900042;
 
+/** 一次导入的来源描述；Picker/分享来源与 WebDAV 下载来源共用同一套导入循环。 */
+export class ImportSource {
+  /** 本地可读文件路径或 URI。 */
+  uri: string = '';
+  /** 去重键：Picker 为 dedupKey(uri)，WebDAV 为 dedupKey(webdav://...)。 */
+  identityKey: string = '';
+  /** 曲库文件夹分类；useFolderImport 为 true 时生效。 */
+  folderName: string = '';
+  /** 来源根（远端逻辑路径），用于 Song.sourceFolder。 */
+  sourceFolder: string = '';
+  size: number = 0;
+  modifiedAt: number = 0;
+  /** 写回 Song.sourcePath 的逻辑来源；空串表示保留本地路径。 */
+  logicalSourcePath: string = '';
+  /** 元数据没有标题时使用的展示标题（远端文件名去扩展名）。 */
+  title: string = '';
+  /** true 时调用 importAudioFromFolder，保留目录分类与远端来源。 */
+  useFolderImport: boolean = false;
+  copyToSandbox: boolean = true;
+}
+
 /** 导入控制器需要宿主提供的观察状态与曲库联动口。 */
 export interface ImportHost {
   getContext: () => common.UIAbilityContext | undefined;
@@ -312,8 +333,24 @@ export class ImportController {
     });
   }
 
+  private sourcesFromUris(uris: string[]): ImportSource[] {
+    const sources: ImportSource[] = [];
+    for (let i = 0; i < uris.length; i++) {
+      const source: ImportSource = new ImportSource();
+      source.uri = uris[i];
+      source.identityKey = MusicFolderService.dedupKey(uris[i]);
+      sources.push(source);
+    }
+    return sources;
+  }
+
   /** 通用 URI 导入：选择器、文件管理器、系统分享共用；返回是否真正启动。 */
   private async importUris(uris: string[], playFirst: boolean): Promise<boolean> {
+    return this.importSources(this.sourcesFromUris(uris), playFirst);
+  }
+
+  /** WebDAV 等远端来源复用同一导入循环；返回是否真正启动。 */
+  async importSources(sources: ImportSource[], playFirst: boolean): Promise<boolean> {
     if (this.host.isImporting()) {
       return false;
     }
@@ -335,7 +372,7 @@ export class ImportController {
         Logger.warn('Import', `background task setup skipped: ${(err as Error).message}`);
       }
       void this.host.ensureNotificationPermission();
-      void importNotificationService.start(uris.length);
+      void importNotificationService.start(sources.length);
       this.touchImportProgress();
       if (!this.isImportSessionActive(session)) {
         return false;
@@ -360,18 +397,19 @@ export class ImportController {
       let existingFallback: Song | undefined = undefined;
       let blockedDuplicate: boolean = false;
       let failedCount: number = 0;
-      for (let i = 0; i < uris.length; i++) {
+      for (let i = 0; i < sources.length; i++) {
         if (!this.isImportSessionActive(session)) {
           Logger.warn('Import', `session ${session} aborted before file ${i}`);
           return false;
         }
         this.touchImportProgress();
-        importNotificationService.update(i, uris.length);
-        const uri: string = uris[i];
+        importNotificationService.update(i, sources.length);
+        const source: ImportSource = sources[i];
+        const uri: string = source.uri;
         if (uri.length === 0) {
           continue;
         }
-        const sourceKey: string = MusicFolderService.dedupKey(uri);
+        const sourceKey: string = source.identityKey;
         if (sourceKey.length > 0) {
           const existing: Song | undefined = existingByKey.get(sourceKey);
           if (existing !== undefined) {
@@ -410,33 +448,45 @@ export class ImportController {
           }
         }
         const songId: string = CacheService.newSongId();
-        let copyToSandbox: boolean = true;
-        if (DIRECT_SOURCE_IMPORT_ENABLED && uri.startsWith('file://')) {
-          try {
-            const persisted: boolean = await withTimeout(MusicFolderService.persistPermission(uri),
-              IMPORT_SETUP_TIMEOUT_MS, `persist file ${i}`);
-            copyToSandbox = !persisted;
-          } catch (err) {
-            Logger.warn('Import', `persist file ${i} failed: ${(err as Error).message}`);
-            copyToSandbox = true;
-          }
-        }
         let song: Song | undefined = undefined;
-        try {
-          song = await withTimeout(this.cache.importAudio(uri, songId, copyToSandbox),
-            IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
-        } catch (err) {
-          Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
-          song = undefined;
-        }
-        if (song === undefined && !copyToSandbox) {
-          await MusicFolderService.revokePermission(uri);
+        if (source.useFolderImport) {
           try {
-            song = await withTimeout(this.cache.importAudio(uri, songId, true),
-              IMPORT_FILE_TIMEOUT_MS, `import file ${i} fallback copy`);
+            song = await withTimeout(this.cache.importAudioFromFolder(uri, songId, source.folderName,
+              source.sourceFolder, source.size, source.modifiedAt, true, source.logicalSourcePath,
+              source.title),
+              IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
           } catch (err) {
-            Logger.warn('Import', `import file ${i} fallback failed: ${(err as Error).message}`);
+            Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
             song = undefined;
+          }
+        } else {
+          let copyToSandbox: boolean = source.copyToSandbox;
+          if (DIRECT_SOURCE_IMPORT_ENABLED && uri.startsWith('file://')) {
+            try {
+              const persisted: boolean = await withTimeout(MusicFolderService.persistPermission(uri),
+                IMPORT_SETUP_TIMEOUT_MS, `persist file ${i}`);
+              copyToSandbox = !persisted;
+            } catch (err) {
+              Logger.warn('Import', `persist file ${i} failed: ${(err as Error).message}`);
+              copyToSandbox = true;
+            }
+          }
+          try {
+            song = await withTimeout(this.cache.importAudio(uri, songId, copyToSandbox),
+              IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
+          } catch (err) {
+            Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
+            song = undefined;
+          }
+          if (song === undefined && !copyToSandbox) {
+            await MusicFolderService.revokePermission(uri);
+            try {
+              song = await withTimeout(this.cache.importAudio(uri, songId, true),
+                IMPORT_FILE_TIMEOUT_MS, `import file ${i} fallback copy`);
+            } catch (err) {
+              Logger.warn('Import', `import file ${i} fallback failed: ${(err as Error).message}`);
+              song = undefined;
+            }
           }
         }
         if (!this.isImportSessionActive(session)) {
@@ -455,7 +505,7 @@ export class ImportController {
         } else {
           failedCount++;
         }
-        Logger.info('Import', `file ${i + 1}/${uris.length} done, added=${added.length}, failed=${failedCount}`);
+        Logger.info('Import', `file ${i + 1}/${sources.length} done, added=${added.length}, failed=${failedCount}`);
       }
 
       if (!this.isImportSessionActive(session)) {

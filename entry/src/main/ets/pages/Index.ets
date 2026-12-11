@@ -320,12 +320,19 @@ struct Index {
         this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.OFFSET);
       },
       isSettingsPanelOpen: (): boolean => this.settingsController.isSubpanelOpen(),
+      handleSettingsPanelBack: (): boolean => {
+        if (this.settingsController.panel !== SettingsPanel.NAS) {
+          return false;
+        }
+        return this.vm.webdavImporter.handleBack();
+      },
       closeSettingsPanel: (): void => {
         this.settingsController.back();
       },
       resetSettingsPanel: (): void => {
         this.settingsController.reset();
-      }
+      },
+      handleWebDavImportBack: (): boolean => this.vm.webdavImporter.handleBack()
     };
     return host;
   }
@@ -2311,16 +2318,10 @@ struct Index {
     });
   }
 
-  private openSettings(openFolderSheet: boolean = false): void {
+  private openSettings(): void {
     this.sheet.requestOpen(() => {
-      this.settingsController.reset(openFolderSheet ? SettingsPanel.FOLDERS : SettingsPanel.NONE);
+      this.settingsController.reset();
       this.sheet.show(SheetKind.SETTINGS, SheetKind.NONE);
-    });
-  }
-
-  private onSyncFolder(): void {
-    this.sheet.closeThenOpen(() => {
-      this.openSettings(true);
     });
   }
 
@@ -2860,6 +2861,7 @@ struct Index {
       width: this.sheetPresenter.sheetWidth(),
       height: this.sheetPresenter.sheetHeight(),
       detents: this.sheetPresenter.sheetDetents(),
+      keyboardAvoidMode: this.sheetPresenter.sheetKeyboardAvoidMode(),
       dragBar: true,
       showClose: false,
       backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
@@ -2883,6 +2885,9 @@ struct Index {
         if (result.closedKind === SheetKind.SETTINGS) {
           this.refreshBlockedSources();
         }
+        if (result.closedKind === SheetKind.WEBDAV_IMPORT) {
+          this.vm.webdavImporter.cancel();
+        }
         const reopen: (() => void) | undefined = result.reopenAction;
         if (reopen !== undefined) {
           this.delayedUiTasks.schedule(reopen, 0);
@@ -2902,6 +2907,7 @@ struct Index {
         windowWidthVp: this.layoutWidthVp(),
         landscape: this.isLandscape,
         languageVersion: this.appState.languageVersion,
+        keyboardHeight: this.keyboardHeight,
         controller: this.settingsController,
         onBack: () => {
           this.closeSettings();
@@ -2919,6 +2925,7 @@ struct Index {
       compactWide: this.compactWide(),
       compactScreen: this.isCompactScreen,
       safeTop: this.safeTop,
+      safeBottom: this.safeBottom,
       cloudUploadAvailable: this.cloudUploadAvailable(),
       currentSongId: this.currentSongId(),
       metaGroupSongs: this.metaGroupSongs(),
@@ -2945,9 +2952,6 @@ struct Index {
       },
       onPlaylistSortSelect: (mode: number, ascending: boolean) => {
         this.selectPlaylistSort(mode, ascending);
-      },
-      onSyncFolder: () => {
-        this.onSyncFolder();
       },
       onToast: (message: string, duration: number) => {
         this.toast(message, duration);
