@@ -41,7 +41,7 @@ export struct QueueSheet {
     }
   }
 
-  @Monitor('vm.queueIds', 'vm.libraryVersion', 'vm.blockedIds', 'vm.cloudBadge',
+  @Monitor('vm.queueIds', 'vm.onlineQueueVersion', 'vm.libraryVersion', 'vm.blockedIds', 'vm.cloudBadge',
     'vm.cloudAudioDownloadingIds', 'vm.cloudSourceFilterAvailable')
   onQueueVersionChanged(mon?: IMonitor): void {
     this.source.setItemsIfChanged(this.vm.currentQueueSongs());
@@ -132,10 +132,12 @@ export struct QueueSheet {
   @Builder
   HeaderActions() {
     Row({ space: 8 }) {
-      if (this.queueCount() > 0) {
-        this.SaveAction()
+      if (!this.vm.isOnlinePlayback()) {
+        if (this.queueCount() > 0) {
+          this.SaveAction()
+        }
+        this.ClearAction()
       }
-      this.ClearAction()
     }
   }
 
@@ -166,6 +168,7 @@ export struct QueueSheet {
               playing: this.vm.isPlaying,
               actionIcon: 'close',
               actionAccessibility: I18n.t('remove_from_queue'),
+              showAction: !this.vm.isOnlinePlayback(),
               onTap: () => {
                 if (song.id === this.currentSongId) {
                   this.vm.toggle();

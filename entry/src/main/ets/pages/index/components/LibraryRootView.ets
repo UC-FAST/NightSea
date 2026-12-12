@@ -15,6 +15,7 @@ import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
 export interface LibraryRootViewHost {
   isLibraryEmpty: () => boolean;
   isSearching: () => boolean;
+  nasGroupsEmpty: () => boolean;
   cloudSourceFilterAvailable: () => boolean;
   hasHiddenCloudSongs: () => boolean;
   hasLocalSongs: () => boolean;
@@ -41,6 +42,7 @@ export interface LibraryRootViewHost {
   onShowAllSource: () => void;
   onUnblockAll: () => void;
   onNewPlaylist: () => void;
+  onAddConnection: () => void;
   onPullRefresh: () => void;
   onVisibleRange: (mode: number, first: number, last: number) => void;
   onPlaylistScrollIndex: (first: number, last: number) => void;
@@ -49,6 +51,8 @@ export interface LibraryRootViewHost {
   onFavoriteSong: (song: Song) => void;
   onMoreSong: (song: Song) => void;
   onTapGroup: (group: SongGroup) => void;
+  onLongPressGroup: (group: SongGroup) => void;
+  onToggleGroup: (group: SongGroup) => void;
   onIndexSelect: (mode: number, letter: string) => void;
   onIndexTouch: (event: TouchEvent) => void;
   onOpenPlaylist: (playlistId: string) => void;
@@ -131,6 +135,11 @@ export struct LibraryRootView {
         selectedLetter: this.host.selectedLetter(this.mode),
         coverSize: this.host.coverSize(this.mode),
         languageVersion: this.languageVersion,
+        addTileLabel: this.mode === LibraryView.NAS && !this.host.isSearching() &&
+          !this.selection.manageMode ? I18n.t('webdav_add_connection') : '',
+        onAddTile: (): void => {
+          this.host.onAddConnection();
+        },
         getGroupKey: (group: SongGroup): string => this.host.groupKey(group, this.mode),
         onPullRefresh: () => {
           this.host.onPullRefresh();
@@ -139,6 +148,8 @@ export struct LibraryRootView {
           this.host.onVisibleRange(this.mode, first, last);
         },
         onTapGroup: this.host.onTapGroup,
+        onLongPressGroup: this.host.onLongPressGroup,
+        onToggleGroup: this.host.onToggleGroup,
         onIndexSelect: (letter: string) => {
           this.host.onIndexSelect(this.mode, letter);
         },
@@ -189,8 +200,42 @@ export struct LibraryRootView {
     })
   }
 
+  @Builder
+  NasBody() {
+    if (this.host.nasGroupsEmpty()) {
+      if (this.host.isSearching()) {
+        EmptyStateView({
+          iconName: 'search',
+          title: I18n.t('no_matching_songs'),
+          actionLabel: I18n.t('clear_search'),
+          fill: false,
+          topPadding: EMPTY_STATE_TOP_PADDING,
+          compact: true,
+          onAction: () => {
+            this.host.onClearSearch();
+          }
+        })
+      } else {
+        EmptyStateView({
+          iconName: 'cloud',
+          title: I18n.t('webdav_empty_connections'),
+          actionLabel: I18n.t('import_music'),
+          actionIcon: 'plus',
+          compact: this.compactScreen,
+          onAction: () => {
+            this.host.onImport();
+          }
+        })
+      }
+    } else {
+      this.SongListBody()
+    }
+  }
+
   build() {
-    if (this.mode === LibraryView.PLAYLISTS) {
+    if (this.mode === LibraryView.NAS) {
+      this.NasBody()
+    } else if (this.mode === LibraryView.PLAYLISTS) {
       if (this.host.playlistsEmpty()) {
         EmptyStateView({
           iconName: 'playlist',

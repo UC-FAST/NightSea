@@ -392,8 +392,11 @@ export struct WebDavConnectionFormView {
           .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
           .clip(true)
 
-          this.ToggleRow($r('app.string.webdav_https'), this.useTls, (value: boolean): void => {
-            this.useTls = value;
+          this.ToggleRow($r('app.string.webdav_http'), !this.useTls, (value: boolean): void => {
+            this.useTls = !value;
+            if (!this.useTls) {
+              this.allowSelfSigned = false;
+            }
           })
 
           if (this.useTls) {

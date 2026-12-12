@@ -245,7 +245,7 @@ function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void
 /** 分组 key 为完整名称、需要按名称首字母定位的分类。 */
 export function isInitialGroupedMode(mode: number): boolean {
   return mode === LibraryView.FOLDERS || mode === LibraryView.ARTISTS ||
-    mode === LibraryView.ALBUMS;
+    mode === LibraryView.ALBUMS || mode === LibraryView.NAS;
 }
 
 export function flattenSongGroups(groups: SongGroup[]): Song[] {

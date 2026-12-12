@@ -138,8 +138,30 @@ export struct SheetHostView {
     return song !== undefined ? song.cloudOnly : false;
   }
 
+  private actionSongOnlineOnly(): boolean {
+    const song: Song | undefined = this.session.actionSong;
+    return song !== undefined ? song.onlineOnly : false;
+  }
+
   private actionSongLocalOnlyUploadable(): boolean {
     return isLocalOnlyUploadable(this.session.actionSong, this.vm.cloudBadge);
+  }
+
+  private infoSongOnlineOnly(): boolean {
+    return this.session.infoSong.onlineOnly;
+  }
+
+  private infoSongConnectionName(): string {
+    const connectionId: string = this.session.infoSong.remoteConnectionId;
+    if (connectionId.length === 0) {
+      return '';
+    }
+    for (let i = 0; i < this.vm.nasImporter.connections.length; i++) {
+      if (this.vm.nasImporter.connections[i].id === connectionId) {
+        return this.vm.nasImporter.connections[i].name;
+      }
+    }
+    return '';
   }
 
   private metaSongTitle(): string {
@@ -234,6 +256,7 @@ export struct SheetHostView {
       lyricsSourceLoading: this.session.lyricsSourceLoading,
       lyricsSourceSignature: this.vm.lyricsSourceSignature,
       cloudOnly: this.actionSongCloudOnly(),
+      onlineOnly: this.actionSongOnlineOnly(),
       cloudUploadAvailable: this.cloudUploadAvailable,
       cloudUploadLocalOnly: this.actionSongLocalOnlyUploadable(),
       removeFromPlaylist: this.session.actionPlaylistId.length > 0,
@@ -267,6 +290,9 @@ export struct SheetHostView {
       },
       onDownloadCloud: () => {
         this.songActions.downloadCloud();
+      },
+      onDownloadImport: () => {
+        this.songActions.downloadOnlineImport();
       },
       onOpenInfo: () => {
         this.songActions.info();
@@ -315,6 +341,8 @@ export struct SheetHostView {
       initialFileSize: this.session.infoSong.size,
       playCount: this.vm.playCount(this.session.infoSong.id),
       cloudOnly: this.session.infoSong.cloudOnly,
+      onlineOnly: this.infoSongOnlineOnly(),
+      onlineConnectionName: this.infoSongConnectionName(),
       loudnessGainDb: this.session.infoSong.id === this.vm.currentLoudnessSongId
         ? this.vm.currentLoudnessGainDb : this.session.infoSong.loudnessGainDb,
       loudnessPeak: this.session.infoSong.id === this.vm.currentLoudnessSongId
@@ -455,7 +483,6 @@ export struct SheetHostView {
       Column() {
         WebDavImportSheet({
           controller: this.vm.webdavImporter,
-          sync: this.vm.webdavSync,
           languageVersion: this.languageVersion,
           keyboardHeight: this.keyboardHeight,
           onClose: () => {

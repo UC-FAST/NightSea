@@ -10,6 +10,7 @@ import {
 import { WebDavConnection, WebDavEntry, WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
 import { buildPropfindBody, parseWebDavMultiStatus } from './WebDavXml';
 import { HttpDownloader } from './HttpDownloader';
+import { WebDavStreamSource } from './WebDavStreamSource';
 
 const CONNECT_TIMEOUT_MS: number = 15000;
 const READ_TIMEOUT_MS: number = 30000;
@@ -137,6 +138,17 @@ export class WebDavClient {
     }
     return HttpDownloader.download(url, destPath, headers, this.connection.allowSelfSigned,
       onProgress, isCancelled);
+  }
+
+  /** 构造远端音频流地址与 Basic Auth 请求头；不发起网络请求。 */
+  streamSource(remotePath: string): WebDavStreamSource {
+    const source: WebDavStreamSource = new WebDavStreamSource();
+    source.url = buildWebDavUrl(this.connection, remotePath, false);
+    source.allowSelfSigned = this.connection.allowSelfSigned;
+    if (this.baseAuth.length > 0) {
+      source.headers['Authorization'] = this.baseAuth;
+    }
+    return source;
   }
 
   close(): void {

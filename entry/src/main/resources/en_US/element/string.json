@@ -157,6 +157,10 @@
                        "value":  "Folders"
                    },
                    {
+                       "name":  "tab_nas",
+                       "value":  "NAS"
+                   },
+                   {
                        "name":  "home_title",
                        "value":  "My Music"
                    },
@@ -628,22 +632,22 @@
                        "name":  "picker_open_failed",
                        "value":  "Couldn't open the file picker. Try again."
                    },
-                   {
-                       "name":  "import_from_webdav",
-                       "value":  "Import from WebDAV"
-                   },
-                   {
-                       "name":  "import_from_webdav_hint",
-                       "value":  "NAS / WebDAV"
-                   },
-                   {
-                       "name":  "webdav_title",
-                       "value":  "Import from WebDAV"
-                   },
-                   {
-                       "name":  "nas_management",
-                       "value":  "NAS management"
-                   },
+                    {
+                        "name":  "import_from_webdav",
+                        "value":  "Add WebDAV connection"
+                    },
+                    {
+                        "name":  "import_from_webdav_hint",
+                        "value":  "NAS / WebDAV"
+                    },
+                    {
+                        "name":  "webdav_title",
+                        "value":  "Add WebDAV connection"
+                    },
+                    {
+                        "name":  "nas_management",
+                        "value":  "NAS connection management"
+                    },
                    {
                        "name":  "webdav_add_connection",
                        "value":  "Add connection"
@@ -713,8 +717,8 @@
                        "value":  "Leave blank to keep the saved password"
                    },
                    {
-                       "name":  "webdav_https",
-                       "value":  "Use HTTPS"
+                       "name":  "webdav_http",
+                       "value":  "Use HTTP"
                    },
                    {
                        "name":  "webdav_allow_self_signed",
@@ -789,92 +793,12 @@
                        "value":  "Clear selection"
                    },
                    {
-                       "name":  "webdav_sync_folders",
-                       "value":  "Synced folders"
-                   },
-                   {
-                       "name":  "webdav_sync_hint",
-                       "value":  "Use “Sync this folder” while browsing NAS"
-                   },
-                   {
-                       "name":  "webdav_sync_song_count",
-                       "value":  "%d songs"
-                   },
-                   {
-                       "name":  "webdav_sync_this_folder",
-                       "value":  "Sync this folder"
-                   },
-                   {
-                       "name":  "webdav_sync_added",
-                       "value":  "Sync folder added"
-                   },
-                   {
-                       "name":  "webdav_sync_connection_missing",
-                       "value":  "Connection no longer exists"
-                   },
-                   {
-                       "name":  "webdav_sync_overlap",
-                       "value":  "Choose a different or non-nested folder"
-                   },
-                   {
-                       "name":  "webdav_sync_no_folders",
-                       "value":  "No synced folders"
-                   },
-                   {
-                       "name":  "webdav_sync_cancelled",
-                       "value":  "Sync cancelled"
-                   },
-                   {
-                       "name":  "webdav_sync_partial_kept",
-                       "value":  "Scan incomplete; existing songs kept"
-                   },
-                   {
-                       "name":  "webdav_sync_no_changes",
-                       "value":  "Up to date"
-                   },
-                   {
-                       "name":  "webdav_sync_failed",
-                       "value":  "Sync failed"
-                   },
-                   {
-                       "name":  "webdav_sync_partial_failed",
-                       "value":  "%d songs failed; others completed"
-                   },
-                   {
-                       "name":  "webdav_sync_done",
-                       "value":  "Sync complete: %d updated, %d removed"
-                   },
-                   {
-                       "name":  "webdav_sync_auto",
-                       "value":  "Auto sync"
-                   },
-                   {
-                       "name":  "webdav_sync_cancel",
-                       "value":  "Cancel sync"
-                   },
-                   {
-                       "name":  "webdav_sync_now",
-                       "value":  "Sync now"
-                   },
-                   {
-                       "name":  "webdav_sync_remove_title",
-                       "value":  "Remove sync folder"
-                   },
-                   {
-                       "name":  "webdav_sync_remove_message",
-                       "value":  "Downloaded songs remain on this device"
-                   },
-                   {
                        "name":  "webdav_download_import",
                        "value":  "Download and import"
                    },
                    {
                        "name":  "webdav_downloading",
                        "value":  "Downloading %s"
-                   },
-                   {
-                       "name":  "webdav_importing",
-                       "value":  "Importing…"
                    },
                    {
                        "name":  "webdav_import_skipped",
@@ -895,6 +819,18 @@
                    {
                        "name":  "webdav_http_insecure",
                        "value":  "HTTP sends credentials in clear text; use only on a trusted LAN"
+                   },
+                   {
+                       "name":  "online_playback_failed",
+                       "value":  "Online playback failed"
+                   },
+                   {
+                       "name":  "online_playback_unavailable",
+                       "value":  "Unable to resolve the online playback address for this NAS file"
+                   },
+                   {
+                       "name":  "webdav_stream_self_signed_unsupported",
+                       "value":  "This connection uses a self-signed certificate and cannot be played online; download it instead or use a trusted certificate"
                    },
                    {
                        "name":  "webdav_self_signed_warning",
@@ -1127,12 +1063,20 @@
                        "name":  "info_cover_source",
                        "value":  "Cover source"
                    },
-                   {
-                       "name":  "info_file_path",
-                       "value":  "File path"
-                   },
-                   {
-                       "name":  "debug_info_title",
+                    {
+                        "name":  "info_file_path",
+                        "value":  "File path"
+                    },
+                    {
+                        "name":  "info_connection",
+                        "value":  "Connection"
+                    },
+                    {
+                        "name":  "info_remote_path",
+                        "value":  "Remote path"
+                    },
+                    {
+                        "name":  "debug_info_title",
                        "value":  "Debug info"
                    },
                    {

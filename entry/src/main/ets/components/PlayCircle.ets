@@ -14,6 +14,8 @@ export struct PlayCircle {
   /** 触控热区，默认与视觉尺寸一致；大于 diameter 时只扩大热区。 */
   @Param hitSize: number = 0;
   @Param playing: boolean = false;
+  /** 不可用状态：灰色圆底与灰色图标，调用方仍负责拦截点击。 */
+  @Param dimmed: boolean = false;
   /** 无障碍朗读文本；为空时沿用播放/暂停文案。 */
   @Param accessibilityLabel: string = '';
   @Event onTap: () => void = () => {
@@ -34,12 +36,12 @@ export struct PlayCircle {
           .width(this.diameter)
           .height(this.diameter)
           .borderRadius(this.diameter / 2)
-          .backgroundColor(Theme.ACCENT)
+          .backgroundColor(this.dimmed ? Theme.WHITE_08 : Theme.ACCENT)
 
         Icon({
           name: this.playing ? 'pause' : 'play',
           iconSize: this.glyphSize(),
-          color: Theme.ON_ACCENT,
+          color: this.dimmed ? Theme.TEXT_3 : Theme.ON_ACCENT,
           strokeWidth: this.playing ? 1.2 : 2
         })
       }
@@ -52,6 +54,7 @@ export struct PlayCircle {
     .accessibilityText(this.accessibilityLabel.length > 0
       ? this.accessibilityLabel
       : (this.playing ? I18n.t('pause') : I18n.t('play')))
+    .accessibilityStateDescription(this.dimmed ? I18n.t('disabled_a11y') : '')
     .onClick(() => {
       this.onTap();
     })

@@ -19,6 +19,7 @@ export interface IndexListHost {
   getSortAscending: () => boolean;
   getGroupSortAscending: () => boolean;
   getCoverVersion: () => number;
+  getNasGroups: () => SongGroup[];
   isDetailView: (mode: number) => boolean;
   isGroupDetail: (mode: number) => boolean;
 }
@@ -58,6 +59,9 @@ export class IndexListPresenter {
   }
 
   buildGroups(mode: number): SongGroup[] {
+    if (mode === LibraryView.NAS) {
+      return this.host.getNasGroups();
+    }
     this.noteGroupCoverDependency(mode);
     const ascending: boolean = this.isGroupListMode(mode) && !this.host.isGroupDetail(mode)
       ? this.host.getGroupSortAscending()
@@ -75,7 +79,7 @@ export class IndexListPresenter {
 
   private isGroupListMode(mode: number): boolean {
     return mode === LibraryView.ARTISTS || mode === LibraryView.ALBUMS ||
-      mode === LibraryView.FOLDERS;
+      mode === LibraryView.FOLDERS || mode === LibraryView.NAS;
   }
 
   private isSearching(): boolean {

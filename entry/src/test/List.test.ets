@@ -48,7 +48,16 @@ import songNormalizeTest from './SongNormalize.test';
 import audioCastMathTest from './AudioCastMath.test';
 import webDavPathTest from './WebDavPath.test';
 import webDavXmlTest from './WebDavXml.test';
-import webDavSyncFolderTest from './WebDavSyncFolder.test';
+import libraryTabsTest from './LibraryTabs.test';
+import nasLibraryAdapterTest from './NasLibraryAdapter.test';
+import id3CoverParsingTest from './Id3CoverParsing.test';
+import flacMetadataParsingTest from './FlacMetadataParsing.test';
+import oggMetadataParsingTest from './OggMetadataParsing.test';
+import onlineCoverSearchPolicyTest from './OnlineCoverSearchPolicy.test';
+import rangeReadPolicyTest from './RangeReadPolicy.test';
+import mp3DurationParsingTest from './Mp3DurationParsing.test';
+import onlinePlaybackTest from './OnlinePlayback.test';
+import onlineLyricsMemoryTest from './OnlineLyricsMemory.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -101,5 +110,14 @@ export default function testsuite() {
   audioCastMathTest();
   webDavPathTest();
   webDavXmlTest();
-  webDavSyncFolderTest();
+  libraryTabsTest();
+  nasLibraryAdapterTest();
+  id3CoverParsingTest();
+  flacMetadataParsingTest();
+  oggMetadataParsingTest();
+  onlineCoverSearchPolicyTest();
+  rangeReadPolicyTest();
+  mp3DurationParsingTest();
+  onlinePlaybackTest();
+  onlineLyricsMemoryTest();
 }

@@ -22,6 +22,10 @@ const PLAY_ALL_PRESS_SCALE: number = 0.9;
 export struct PlayAllHeader {
   /** 已本地化的「播放全部 N」文案：由调用方用 I18n.t 解析，Text 才能随计数变化刷新。 */
   @Param playAllText: string = '';
+  /** 是否显示播放全部区域；不再用于隐藏 NAS 根页。 */
+  @Param showPlayAll: boolean = true;
+  /** 无可播放内容：保留区域但置灰并禁止点击。 */
+  @Param playAllDisabled: boolean = false;
   @Param showSort: boolean = false;
   @Param showSource: boolean = true;
   @Param showManage: boolean = true;
@@ -66,6 +70,10 @@ export struct PlayAllHeader {
     this.sortAnimToken++;
     this.selectAllAnimToken++;
     this.playAllAnimToken++;
+  }
+
+  private isPlayAllInactive(): boolean {
+    return this.manageMode || this.playAllDisabled;
   }
 
   private playSelectAllTap(): void {
@@ -184,26 +192,28 @@ export struct PlayAllHeader {
 
   build() {
     Row({ space: HEADER_ACTION_GAP }) {
-      Row({ space: HEADER_ACTION_GAP }) {
-        PlayCircle({
+      if (this.showPlayAll) {
+        Row({ space: HEADER_ACTION_GAP }) {
+          PlayCircle({
           diameter: Theme.HIT_SIZE_LARGE,
+          dimmed: this.playAllDisabled,
           accessibilityLabel: this.playAllText.length > 0 ? this.playAllText : I18n.t('play_all'),
           onTap: () => {
-            if (!this.manageMode) {
+            if (!this.isPlayAllInactive()) {
               this.playAllPress();
               this.onPlayAll();
             }
           }
         })
           .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
-          .enabled(!this.manageMode)
+          .enabled(!this.isPlayAllInactive())
 
         Row() {
           // 不能用带格式参数的 $r：Text 复用同一资源 id 时不会按新参数重解析，导入后数字会停留在旧值。
           Text(this.title.length > 0 ? this.title : this.playAllText)
             .fontSize(PLAY_ALL_TITLE_SIZE)
             .fontWeight(FontWeight.Bold)
-            .fontColor(Theme.TEXT_1)
+            .fontColor(this.playAllDisabled ? Theme.TEXT_3 : Theme.TEXT_1)
             .textShadow({
               radius: this.textShadow ? Theme.TEXT_SHADOW_RADIUS : 0,
               color: this.textShadow ? Theme.TEXT_SHADOW : Theme.TRANSPARENT,
@@ -221,7 +231,7 @@ export struct PlayAllHeader {
         // 播放动作已由左侧 PlayCircle 暴露，标题行及其文本不再单独获得焦点。
         .accessibilityLevel('no-hide-descendants')
         .onClick(() => {
-          if (!this.manageMode) {
+          if (!this.isPlayAllInactive()) {
             this.playAllPress();
             this.onPlayAll();
           }
@@ -230,12 +240,15 @@ export struct PlayAllHeader {
       .height(Theme.HIT_SIZE_LARGE)
       .layoutWeight(1)
       .alignItems(VerticalAlign.Center)
-      .scale({
-        x: this.playAllScale,
-        y: this.playAllScale,
-        centerX: '0%',
-        centerY: '50%'
-      })
+        .scale({
+          x: this.playAllScale,
+          y: this.playAllScale,
+          centerX: '0%',
+          centerY: '50%'
+        })
+      } else {
+        Blank().layoutWeight(1)
+      }
 
       if (this.showSource && !this.manageMode) {
         TapButton({

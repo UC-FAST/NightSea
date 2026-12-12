@@ -378,6 +378,9 @@ struct PlayerView {
             .accessibilityRole(AccessibilityRoleType.BUTTON)
             .accessibilityLevel('yes')
             .onClick(() => {
+              if (this.vm.isOnlinePlayback()) {
+                return;
+              }
               this.playInfoPress();
               this.onOpenSongMeta();
             })
@@ -394,6 +397,9 @@ struct PlayerView {
             .accessibilityRole(AccessibilityRoleType.BUTTON)
             .accessibilityLevel('yes')
             .onClick(() => {
+              if (this.vm.isOnlinePlayback()) {
+                return;
+              }
               this.playInfoPress();
               this.onOpenSongMeta();
             })
@@ -407,9 +413,10 @@ struct PlayerView {
           centerY: '50%'
         })
 
-        Button({ type: ButtonType.Normal, stateEffect: false }) {
-          Icon({
-            name: this.isFavorite() ? 'heart-fill' : 'heart',
+        if (!this.vm.isOnlinePlayback()) {
+          Button({ type: ButtonType.Normal, stateEffect: false }) {
+            Icon({
+              name: this.isFavorite() ? 'heart-fill' : 'heart',
             iconSize: this.compactOuter() ? Theme.ACTION_ICON : Theme.ICON_SIZE_DEFAULT,
             color: this.isFavorite() ? Theme.ACCENT : Theme.TEXT_2,
             strokeWidth: 1.8
@@ -434,6 +441,7 @@ struct PlayerView {
         .onClick(() => {
           this.toggleFavorite();
         })
+        }
       }
       .width(this.embedded ? '100%' : this.coverDimension())
       .padding({ left: this.embedded ? this.coverInset() : 0, right: this.embedded ? Theme.PAGE_PADDING : 0 })

@@ -5,6 +5,7 @@ import { UNKNOWN_ARTIST, UNKNOWN_ALBUM } from '../common/Constants';
 import { collectAlbums, collectArtists } from '../common/SongCollections';
 import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
+import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { noteFailure } from '../common/SafeTask';
@@ -32,7 +33,8 @@ import { BlocklistController } from './controllers/BlocklistController';
 import { CoverController } from './controllers/CoverController';
 import { ImportController } from './controllers/ImportController';
 import { WebDavImportController } from '../service/webdav/WebDavImportController';
-import { WebDavFolderSyncController } from '../service/webdav/WebDavFolderSyncController';
+import { WebDavStreamSource } from '../service/webdav/WebDavStreamSource';
+import { OnlinePlaybackQueue } from './OnlinePlaybackQueue';
 import { MusicFolderRegistry } from './controllers/MusicFolderRegistry';
 import { MusicFolderSyncController } from './controllers/MusicFolderSyncController';
 import { PlaylistController } from './controllers/PlaylistController';
@@ -282,6 +284,11 @@ export class PlayerViewModel {
   // ---- 播放列表 ----
   @Trace songs: Song[] = [];
   @Trace currentIndex: number = -1;
+  /** 仅内存：NAS 在线播放当前歌曲与队列；不进入本地曲库。 */
+  @Trace onlineSong: Song | undefined = undefined;
+  @Trace onlineQueueVersion: number = 0;
+  private onlineQueue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+  private onlineSessionToken: number = 0;
   /** 当前歌曲身份版本：只有当前歌曲 ID 变化时才递增，排序索引重映射不递增。 */
   @Trace backgroundSongVersion: number = 0;
   @Trace sortMode: SongSortMode = SongSortMode.ADDED_AT;
@@ -438,10 +445,10 @@ export class PlayerViewModel {
   readonly importer: ImportController = new ImportController(this.cache, this.hosts.importHost);
   readonly webdavImporter: WebDavImportController =
     new WebDavImportController(this.importer, this.hosts.webdavImport);
+  readonly nasImporter: WebDavImportController =
+    new WebDavImportController(this.importer, this.hosts.webdavImport, 'webdav-tab', true);
   readonly folderSync: MusicFolderSyncController =
     new MusicFolderSyncController(this.cache, this.importer, this.hosts.folderSync);
-  readonly webdavSync: WebDavFolderSyncController =
-    new WebDavFolderSyncController(this.cache, this.hosts.folderSync);
   readonly musicFolders: MusicFolderRegistry = new MusicFolderRegistry(this.cache, this.hosts.folderRegistry);
   readonly playlistManager: PlaylistController = new PlaylistController(this.cache, this.hosts.playlist);
   readonly cloudAudio: CloudAudioController = new CloudAudioController(this.cache, this.hosts.cloudAudio);
@@ -634,7 +641,9 @@ export class PlayerViewModel {
           this.lyricsSourceSignature = '';
           return;
         }
-        const source: LyricsSource = this.cache.getLyricsSource(song.id);
+        const source: LyricsSource = song.onlineOnly
+          ? new LyricsSource('api', this.lyrics.onlineLyricsSource(song.id))
+          : this.cache.getLyricsSource(song.id);
         this.lyricsSourceSignature = `${song.id}:${source.type}:${source.detail}`;
       },
       markCloudLyricsApplied: (songId: string): void => {
@@ -939,7 +948,7 @@ export class PlayerViewModel {
         ? savedPlaybackSpeed : DEFAULT_PLAYBACK_SPEED;
       this.musicFolders.initialize();
       if (this.context !== undefined) {
-        this.webdavSync.initialize(this.context);
+        this.nasImporter.ensureOpen();
       }
       this.autoSyncFolderKeys = this.loadAutoSyncFolderKeys();
       const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
@@ -1169,6 +1178,9 @@ export class PlayerViewModel {
 
   /** 自然播放结束时兜底判定，避免最后一�?timeUpdate 未达到阈值�?*/
   private finalizePlayCount(): void {
+    if (this.onlineSong !== undefined) {
+      return;
+    }
     const song: Song | undefined = this.songs[this.currentIndex];
     if (song === undefined || this.playStatsController.isCounted()) {
       return;
@@ -1215,8 +1227,8 @@ export class PlayerViewModel {
         this.applyLoopModeCommand(mode, isTarget);
       },
       onFavoriteCommand: (assetId: string) => {
-        const song: Song | undefined = this.songs[this.currentIndex];
-        if (song !== undefined && song.id === assetId) {
+        const song: Song | undefined = this.currentSong();
+        if (song !== undefined && !song.onlineOnly && song.id === assetId) {
           this.toggleFavorite(assetId);
         }
       },
@@ -1228,7 +1240,7 @@ export class PlayerViewModel {
       },
       onLoudnessLearned: (songId: string, gainDb: number, peak: number) => {
         const song: Song | undefined = this.songById(songId);
-        if (song === undefined) {
+        if (song === undefined || song.onlineOnly) {
           return;
         }
         song.loudnessGainDb = gainDb;
@@ -1256,7 +1268,7 @@ export class PlayerViewModel {
 
   /** 分享歌曲文件到系统分享面板；失败时提示，不影响当前播放�?*/
   async shareSong(song: Song): Promise<void> {
-    if (!this.initialized) {
+    if (!this.initialized || song.onlineOnly) {
       return;
     }
     if (!ShareService.isSupported()) {
@@ -1279,7 +1291,7 @@ export class PlayerViewModel {
 
   /** 另存为：把音频与缓存歌词写入用户选择的本地文件夹�?*/
   async saveSongAs(song: Song): Promise<void> {
-    if (!this.initialized) {
+    if (!this.initialized || song.onlineOnly) {
       return;
     }
     if (!SongSaveService.isSupported()) {
@@ -1310,6 +1322,9 @@ export class PlayerViewModel {
 
   /** 源端生成接续快照；无当前歌曲或尚未初始化时返�?undefined�?*/
   createContinuationSnapshot(): ContinuationSnapshot | undefined {
+    if (this.onlineSong !== undefined) {
+      return undefined;
+    }
     return this.continuation.createSnapshot();
   }
 
@@ -1329,6 +1344,14 @@ export class PlayerViewModel {
   // ---------------- 播放控制 ----------------
 
   toggle(): void {
+    if (this.onlineSong !== undefined) {
+      if (!this.audio.hasPlayer()) {
+        void this.startOnlineTarget(this.onlineSong, this.positionMs > 0 ? this.positionMs : 0);
+        return;
+      }
+      this.audio.toggle();
+      return;
+    }
     if (this.songs.length === 0) {
       this.showToast(I18n.t('no_songs_imported'), TOAST_DEFAULT_MS);
       return;
@@ -1357,6 +1380,14 @@ export class PlayerViewModel {
   }
 
   resume(): void {
+    if (this.onlineSong !== undefined) {
+      if (!this.audio.hasPlayer()) {
+        void this.startOnlineTarget(this.onlineSong, this.positionMs > 0 ? this.positionMs : 0);
+        return;
+      }
+      this.audio.play();
+      return;
+    }
     if (this.currentIndex < 0) {
       if (this.songs.length > 0) {
         this.playIndex(0);
@@ -1387,6 +1418,24 @@ export class PlayerViewModel {
 
   /** 播放失败：跳下一首，连续失败达到曲库数量后停止，避免死循环�?*/
   private handlePlayError(message: string): void {
+    if (this.onlineSong !== undefined) {
+      this.consecutivePlayFailures++;
+      const failedSong: Song = this.onlineSong;
+      this.showToast(message, TOAST_DEFAULT_MS);
+      setTimeout(() => {
+        if (this.onlineSong === undefined || this.onlineSong.id !== failedSong.id) {
+          return;
+        }
+        if (this.consecutivePlayFailures <= 2 && this.onlineQueue.count() > 1) {
+          if (!this.nextOnline()) {
+            this.isPlaying = false;
+          }
+        } else {
+          this.isPlaying = false;
+        }
+      }, PLAY_FAILURE_RETRY_DELAY_MS);
+      return;
+    }
     this.consecutivePlayFailures++;
     const canSkip: boolean = this.songs.length > 1 && this.consecutivePlayFailures < this.songs.length;
     try {
@@ -1433,6 +1482,7 @@ export class PlayerViewModel {
     if (index < 0 || index >= this.songs.length) {
       return;
     }
+    this.leaveOnlineMode();
     const target: Song = this.songs[index];
     if (target.cloudOnly) {
       const requestId: number = ++this.cloudPlayRequestId;
@@ -1472,25 +1522,43 @@ export class PlayerViewModel {
   }
 
   next(): void {
+    if (this.onlineSong !== undefined) {
+      this.nextOnline();
+      return;
+    }
     this.playbackNavigator.next();
   }
 
   /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头�?*/
   previousTrack(): void {
+    if (this.onlineSong !== undefined) {
+      this.previousOnline();
+      return;
+    }
     this.playbackNavigator.previousTrack();
   }
 
   /** 预览下一首，不改变当前播放、队列或随机游标�?*/
   peekNextSong(): Song | undefined {
+    if (this.onlineSong !== undefined) {
+      return this.onlineQueue.peek(1);
+    }
     return this.playbackNavigator.peekNextSong();
   }
 
   /** 预览上一首，不改变当前播放、队列或随机游标�?*/
   peekPreviousSong(): Song | undefined {
+    if (this.onlineSong !== undefined) {
+      return this.onlineQueue.peek(-1);
+    }
     return this.playbackNavigator.peekPreviousSong();
   }
 
   previous(): void {
+    if (this.onlineSong !== undefined) {
+      this.previousOnline();
+      return;
+    }
     this.playbackNavigator.previous();
   }
 
@@ -1553,6 +1621,127 @@ export class PlayerViewModel {
     this.queueIds = this.queue.ids.slice();
   }
 
+  /** NAS 远端在线播放：队列来自当前可见目录，只保留音频。 */
+  playNasOnline(songs: Song[], startId: string): boolean {
+    if (!this.onlineQueue.setSongs(songs, startId)) {
+      return false;
+    }
+    const target: Song | undefined = this.onlineQueue.current();
+    if (target === undefined) {
+      return false;
+    }
+    this.cloudPlayRequestId++;
+    this.queue.removedAt = -1;
+    this.consecutivePlayFailures = 0;
+    this.applyCurrentIndex(-1);
+    this.setOnlineSong(target);
+    this.isPlaying = true;
+    this.positionMs = 0;
+    this.durationMs = 0;
+    this.isSeeking = false;
+    this.lyrics.resetState(false);
+    this.audio.setFavoriteState(false);
+    void this.startOnlineTarget(target, 0);
+    return true;
+  }
+
+  isOnlinePlayback(): boolean {
+    return this.onlineSong !== undefined;
+  }
+
+  /** 保存 NAS 在线条目封面；仅落缓存文件，不写入本地封面索引。 */
+  async saveOnlineCover(songId: string, pixelMap: image.PixelMap): Promise<string> {
+    return await this.cache.saveOnlineCover(songId, pixelMap);
+  }
+
+  /** 在线元数据补全封面后刷新使用封面的可见组件。 */
+  notifyOnlineCoverChanged(): void {
+    this.bumpRevision(RevisionDomain.COVER);
+  }
+
+  private setOnlineSong(song: Song): void {
+    this.onlineSong = song;
+    this.onlineQueueVersion++;
+    this.backgroundSongVersion++;
+  }
+
+  private async startOnlineTarget(song: Song, startPosition: number): Promise<void> {
+    const token: number = ++this.onlineSessionToken;
+    const source: WebDavStreamSource | undefined =
+      await this.nasImporter.resolveStreamSource(song.remoteConnectionId, song.sourcePath);
+    if (token !== this.onlineSessionToken || this.onlineSong === undefined ||
+      this.onlineSong.id !== song.id) {
+      return;
+    }
+    if (source === undefined || source.url.length === 0) {
+      this.isPlaying = false;
+      this.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
+      return;
+    }
+    if (source.allowSelfSigned && source.url.startsWith('https://')) {
+      this.isPlaying = false;
+      this.showToast(I18n.t('webdav_stream_self_signed_unsupported'), TOAST_DEFAULT_MS);
+      return;
+    }
+    this.audio.setFavoriteState(false);
+    await this.audio.loadOnline(song, source, true, startPosition);
+  }
+
+  private playOnlineIndex(index: number): void {
+    const song: Song | undefined = this.onlineQueue.setIndex(index);
+    if (song === undefined) {
+      return;
+    }
+    this.setOnlineSong(song);
+    this.isPlaying = true;
+    this.positionMs = 0;
+    this.durationMs = 0;
+    this.isSeeking = false;
+    this.lyrics.resetState(false);
+    this.audio.setFavoriteState(false);
+    void this.startOnlineTarget(song, 0);
+  }
+
+  private nextOnline(): boolean {
+    const next: Song | undefined = this.onlineQueue.next(this.playMode);
+    if (next === undefined) {
+      this.isPlaying = false;
+      this.positionMs = this.durationMs;
+      return false;
+    }
+    this.setOnlineSong(next);
+    this.isPlaying = true;
+    this.positionMs = 0;
+    this.durationMs = 0;
+    this.isSeeking = false;
+    this.lyrics.resetState(false);
+    this.audio.setFavoriteState(false);
+    void this.startOnlineTarget(next, 0);
+    return true;
+  }
+
+  private previousOnline(): void {
+    const previous: Song | undefined = this.onlineQueue.previous(this.playMode);
+    if (previous === undefined) {
+      return;
+    }
+    this.setOnlineSong(previous);
+    this.isPlaying = true;
+    this.positionMs = 0;
+    this.durationMs = 0;
+    this.isSeeking = false;
+    this.lyrics.resetState(false);
+    this.audio.setFavoriteState(false);
+    void this.startOnlineTarget(previous, 0);
+  }
+
+  private leaveOnlineMode(): void {
+    this.onlineSessionToken++;
+    this.onlineSong = undefined;
+    this.onlineQueue.clear();
+    this.onlineQueueVersion++;
+  }
+
   private nextQueueSongForPrefetch(): Song | undefined {
     if (this.queue.ids.length === 0) {
       return undefined;
@@ -1602,6 +1791,9 @@ export class PlayerViewModel {
   }
 
   removeFromQueue(songId: string): void {
+    if (this.onlineSong !== undefined) {
+      return;
+    }
     this.ensureQueueMaterialized();
     const current: Song | undefined = this.currentSong();
     const currentId: string = current !== undefined ? current.id : '';
@@ -1612,6 +1804,13 @@ export class PlayerViewModel {
 
   /** 按歌�?ID 播放；用于队列面板等只持有复制对象的场景�?*/
   playSongById(songId: string): boolean {
+    if (this.onlineSong !== undefined) {
+      const onlineIndex: number = this.onlineQueue.indexOf(songId);
+      if (onlineIndex >= 0) {
+        this.playOnlineIndex(onlineIndex);
+        return true;
+      }
+    }
     const index: number = this.indexOfId(songId);
     if (index < 0 || this.blocklist.isBlocked(songId)) {
       return false;
@@ -1643,6 +1842,9 @@ export class PlayerViewModel {
 
   /** 设为本首播放：把歌曲插到当前播放之后�?*/
   playNextInQueue(songId: string): boolean {
+    if (this.onlineSong !== undefined) {
+      return false;
+    }
     if (songId.length === 0 || this.blocklist.isBlocked(songId) || this.indexOfId(songId) < 0) {
       return false;
     }
@@ -1662,6 +1864,9 @@ export class PlayerViewModel {
     if (songId.length === 0) {
       return false;
     }
+    if (this.onlineSong !== undefined) {
+      return this.onlineQueue.indexOf(songId) >= 0;
+    }
     if (this.queue.ids.length > 0) {
       return this.queue.contains(songId);
     }
@@ -1673,6 +1878,9 @@ export class PlayerViewModel {
 
   /** 追加到播放队列末尾；已在队列中时不重复添加�?*/
   addToQueueEnd(songId: string): boolean {
+    if (this.onlineSong !== undefined) {
+      return false;
+    }
     if (songId.length === 0 || this.blocklist.isBlocked(songId) || this.indexOfId(songId) < 0) {
       return false;
     }
@@ -1780,8 +1988,12 @@ export class PlayerViewModel {
   }
 
   private handleCompleted(): void {
-    // �?AVPlayer �?stateChange 回调先返回，再切�?重播，避免在回调里释放当前播放器
+    // 等 AVPlayer 的 stateChange 回调先返回，再切歌/重播，避免在回调里释放当前播放器
     setTimeout(() => {
+      if (this.onlineSong !== undefined) {
+        this.nextOnline();
+        return;
+      }
       if (this.songs.length === 0) {
         return;
       }
@@ -1974,6 +2186,10 @@ export class PlayerViewModel {
 
   /** 切换收藏状态，返回切换后是否已收藏�?*/
   toggleFavorite(songId: string): boolean {
+    const target: Song | undefined = this.songById(songId);
+    if (target !== undefined && target.onlineOnly) {
+      return false;
+    }
     const playlist: Playlist | undefined = this.playlistManager.getPlaylist(FAVORITE_PLAYLIST_ID);
     if (playlist === undefined) {
       return false;
@@ -1993,11 +2209,27 @@ export class PlayerViewModel {
 
   songById(id: string): Song | undefined {
     const index: number = this.indexOfId(id);
-    return index >= 0 ? this.songs[index] : undefined;
+    if (index >= 0) {
+      return this.songs[index];
+    }
+    const current: Song | undefined = this.onlineSong;
+    if (current !== undefined && current.id === id) {
+      return current;
+    }
+    const onlineSongs: Song[] = this.onlineQueue.all();
+    for (let i = 0; i < onlineSongs.length; i++) {
+      if (onlineSongs[i].id === id) {
+        return onlineSongs[i];
+      }
+    }
+    return undefined;
   }
 
-  /** 当前播放歌曲；无歌曲或索引越界时返回 undefined�?*/
+  /** 当前播放歌曲；在线模式返回远端 Song，否则返回本地曲库当前项。 */
   currentSong(): Song | undefined {
+    if (this.onlineSong !== undefined) {
+      return this.onlineSong;
+    }
     if (this.currentIndex < 0 || this.currentIndex >= this.songs.length) {
       return undefined;
     }
@@ -2007,6 +2239,9 @@ export class PlayerViewModel {
   /** 歌曲累计完整播放次数（本�?+ 其他设备）�?*/
   playCount(songId: string): number {
     const song: Song | undefined = this.songById(songId);
+    if (song !== undefined && song.onlineOnly) {
+      return 0;
+    }
     if (song === undefined) {
       const stat: PlayStat | undefined = this.playStatsController.statForKey(songId);
       return stat !== undefined ? stat.count : 0;
@@ -2068,6 +2303,9 @@ export class PlayerViewModel {
 
   /** 首次有歌且没有当前歌曲时，选中当前高亮（列表首行可见）歌曲；只设为当前，不自动播放�?*/
   private selectHighlightedSongIfNeeded(): void {
+    if (this.onlineSong !== undefined) {
+      return;
+    }
     Logger.info('MINI_DEBUG', `select begin index=${this.currentIndex} songs=${this.songs.length}`);
     if (this.currentIndex >= 0 && this.currentIndex < this.songs.length) {
       Logger.info('MINI_DEBUG', 'select skipped: current song already valid');
@@ -2098,6 +2336,9 @@ export class PlayerViewModel {
 
   /** 当前播放队列：有歌单队列时按队列顺序，否则为音乐库顺序。每次按当前状态计算�?*/
   currentQueueSongs(): Song[] {
+    if (this.onlineSong !== undefined) {
+      return this.onlineQueue.all();
+    }
     return this.computeQueueSongs();
   }
 
@@ -2330,6 +2571,9 @@ export class PlayerViewModel {
   // ---------------- 进度 ----------------
 
   private saveProgress(): void {
+    if (this.onlineSong !== undefined) {
+      return;
+    }
     const song: Song | undefined = this.songs[this.currentIndex];
     if (song === undefined) {
       return;
@@ -2340,6 +2584,9 @@ export class PlayerViewModel {
 
   /** 自然播完：界面停留在末尾，但记住下次从头开始�?*/
   private saveProgressAtStart(): void {
+    if (this.onlineSong !== undefined) {
+      return;
+    }
     const song: Song | undefined = this.songs[this.currentIndex];
     if (song === undefined) {
       return;
@@ -2380,7 +2627,6 @@ export class PlayerViewModel {
       }
     }
     if (uris.length === 0) {
-      this.runAutoWebDavSync();
       return;
     }
     this.lastAutoFolderSyncAttemptAt = now;
@@ -2392,17 +2638,7 @@ export class PlayerViewModel {
       })
       .finally(() => {
         this.folderAutoSyncing = false;
-        this.runAutoWebDavSync();
       });
-  }
-
-  private runAutoWebDavSync(): void {
-    if (!this.initialized || this.folderSyncing || this.isImporting) {
-      return;
-    }
-    void this.webdavSync.syncAuto().catch((err: BusinessError) => {
-      noteFailure('ViewModel', 'auto sync WebDAV folders', err);
-    });
   }
 
   onBackground(): void {

@@ -29,6 +29,8 @@ export struct SongRow {
   @Param album: string = '';
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
+  /** 非空时用图标替代封面，用于远端文件夹等无封面行。 */
+  @Param leadingIcon: string = '';
   @Param isCurrent: boolean = false;
   @Param playing: boolean = false;
   @Param highlighted: boolean = false;
@@ -36,6 +38,7 @@ export struct SongRow {
   @Param selected: boolean = false;
   @Param isFavorite: boolean = false;
   @Param showActions: boolean = false;
+  @Param showFavorite: boolean = true;
   @Param moreAlignRight: boolean = false;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Param downloading: boolean = false;
@@ -93,47 +96,65 @@ export struct SongRow {
 
   @Builder
   Leading() {
-    Stack({ alignContent: Alignment.BottomEnd }) {
-      CoverArt({
-        path: this.coverPath,
-        dimension: Theme.ROW_COVER,
-        radius: Theme.ROW_COVER / 2,
-        version: this.coverVersion,
-        revealAnimation: false,
-        deferLoad: true
-      })
-        .hitTestBehavior(HitTestMode.None)
-        .accessibilityLevel('no')
-
-      if (this.downloading) {
-        DownloadingOverlay({
-          coverDimension: Theme.ROW_COVER,
-          coverRadius: Theme.ROW_COVER / 2,
-          spinnerSize: 28,
-          spinnerColor: Theme.ACCENT
+    if (this.leadingIcon.length > 0) {
+      Row() {
+        Icon({
+          name: this.leadingIcon,
+          iconSize: 22,
+          color: Theme.TEXT_2,
+          strokeWidth: Theme.ICON_STROKE_THIN
         })
       }
+      .width(Theme.ROW_COVER)
+      .height(Theme.ROW_COVER)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(Theme.ROW_COVER / 2)
+      .backgroundColor(Theme.WHITE_08)
+      .margin({ right: ROW_COVER_TRAILING_GAP })
+      .accessibilityLevel('no')
+    } else {
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        CoverArt({
+          path: this.coverPath,
+          dimension: Theme.ROW_COVER,
+          radius: Theme.ROW_COVER / 2,
+          version: this.coverVersion,
+          revealAnimation: false,
+          deferLoad: true
+        })
+          .hitTestBehavior(HitTestMode.None)
+          .accessibilityLevel('no')
 
-      PlayingBadge({
-        visible: songPlayingBadgeVisible(this.isCurrent, this.selectable),
-        playing: this.playing,
-        badgeSize: Theme.BADGE_SIZE_SMALL,
-        iconSize: Theme.BADGE_ICON_SMALL,
-        left: 0,
-        top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
-      })
+        if (this.downloading) {
+          DownloadingOverlay({
+            coverDimension: Theme.ROW_COVER,
+            coverRadius: Theme.ROW_COVER / 2,
+            spinnerSize: 28,
+            spinnerColor: Theme.ACCENT
+          })
+        }
 
-      CloudStateBadge({
-        state: this.cloudState,
-        badgeSize: Theme.BADGE_SIZE_SMALL,
-        iconSize: Theme.BADGE_ICON_SMALL,
-        left: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL,
-        top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
-      })
+        PlayingBadge({
+          visible: songPlayingBadgeVisible(this.isCurrent, this.selectable),
+          playing: this.playing,
+          badgeSize: Theme.BADGE_SIZE_SMALL,
+          iconSize: Theme.BADGE_ICON_SMALL,
+          left: 0,
+          top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
+        })
+
+        CloudStateBadge({
+          state: this.cloudState,
+          badgeSize: Theme.BADGE_SIZE_SMALL,
+          iconSize: Theme.BADGE_ICON_SMALL,
+          left: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL,
+          top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
+        })
+      }
+      .width(Theme.ROW_COVER)
+      .height(Theme.ROW_COVER)
+      .margin({ right: ROW_COVER_TRAILING_GAP })
     }
-    .width(Theme.ROW_COVER)
-    .height(Theme.ROW_COVER)
-    .margin({ right: ROW_COVER_TRAILING_GAP })
   }
 
   @Builder
@@ -156,24 +177,26 @@ export struct SongRow {
       .alignContent(Alignment.Center)
       .margin({ left: SELECT_LEADING_GAP })
     } else if (this.showActions) {
-      Row() {
-        Icon({
-          name: this.isFavorite ? 'heart-fill' : 'heart',
-          iconSize: ACTION_ICON_SIZE,
-          color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
-          strokeWidth: Theme.ICON_STROKE_THIN
+      if (this.showFavorite) {
+        Row() {
+          Icon({
+            name: this.isFavorite ? 'heart-fill' : 'heart',
+            iconSize: ACTION_ICON_SIZE,
+            color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
+            strokeWidth: Theme.ICON_STROKE_THIN
+          })
+            .scale({ x: this.favoriteScale, y: this.favoriteScale })
+        }
+        .width(Theme.HIT_SIZE)
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
+        .accessibilityText(favoriteActionA11yLabel(this.isFavorite))
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .onClick(() => {
+          this.playFavoritePop();
+          this.onFavorite();
         })
-          .scale({ x: this.favoriteScale, y: this.favoriteScale })
       }
-      .width(Theme.HIT_SIZE)
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-      .accessibilityText(favoriteActionA11yLabel(this.isFavorite))
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
-      .onClick(() => {
-        this.playFavoritePop();
-        this.onFavorite();
-      })
 
       Row() {
         Icon({ name: 'more', iconSize: ACTION_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: Theme.ICON_STROKE_THIN })

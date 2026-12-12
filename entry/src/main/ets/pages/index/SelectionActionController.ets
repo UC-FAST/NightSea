@@ -21,7 +21,10 @@ export interface SelectionActionHost {
   isDetailView: () => boolean;
   detailSongs: () => Song[];
   filteredSongs: () => Song[];
+  isSelectableSong: (song: Song) => boolean;
   managePlaylists: () => boolean;
+  manageConnections: () => boolean;
+  nasConnectionIds: () => string[];
   visiblePlaylists: () => Playlist[];
   blockSong: (songId: string) => boolean;
   refreshBlockedSources: () => void;
@@ -29,6 +32,7 @@ export interface SelectionActionHost {
   uploadSongsToCloud: (ids: string[]) => Promise<CloudAudioActionResult>;
   uploadableSongIds: (ids: string[]) => string[];
   removeSongs: (ids: string[]) => Promise<void>;
+  deleteConnections: (ids: string[]) => Promise<void>;
   deletePlaylist: (playlistId: string) => void;
   getSelectedPlaylistId: () => string;
   setSelectedPlaylistId: (playlistId: string) => void;
@@ -172,6 +176,32 @@ export class SelectionActionController {
     });
   }
 
+  confirmDeleteConnections(ids: string[]): void {
+    if (ids.length === 0) {
+      return;
+    }
+    this.host.getUIContext().showAlertDialog({
+      title: I18n.t('webdav_delete_title'),
+      message: I18n.t('webdav_delete_message'),
+      autoCancel: true,
+      primaryButton: {
+        value: I18n.t('webdav_cancel'),
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: I18n.t('webdav_delete'),
+        fontColor: Theme.DANGER,
+        action: () => {
+          this.host.exitSelection();
+          this.host.deleteConnections(ids.slice()).catch((err: BusinessError) => {
+            noteFailure('SelectionAction', 'deleteConnections', err);
+          });
+        }
+      }
+    });
+  }
+
   private blockSelected(): void {
     const ids: string[] = this.host.getSelectedIds().slice();
     let count: number = 0;
@@ -196,6 +226,9 @@ export class SelectionActionController {
 
   private selectableIds(): string[] {
     const ids: string[] = [];
+    if (this.host.manageConnections()) {
+      return this.host.nasConnectionIds();
+    }
     if (this.host.managePlaylists()) {
       const lists: Playlist[] = this.host.visiblePlaylists();
       for (let i = 0; i < lists.length; i++) {
@@ -207,7 +240,9 @@ export class SelectionActionController {
     }
     const songs: Song[] = this.selectableSongs();
     for (let i = 0; i < songs.length; i++) {
-      ids.push(songs[i].id);
+      if (this.host.isSelectableSong(songs[i])) {
+        ids.push(songs[i].id);
+      }
     }
     return ids;
   }

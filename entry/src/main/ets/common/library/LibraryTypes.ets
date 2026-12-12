@@ -48,7 +48,8 @@ export enum LibraryView {
   PLAYLISTS = 1,
   FOLDERS = 2,
   ARTISTS = 3,
-  ALBUMS = 4
+  ALBUMS = 4,
+  NAS = 5
 }
 
 /** 曲库来源筛选：按设备上是否已有音频文件区分。 */
@@ -92,7 +93,7 @@ export function sourceFilterToastKey(value: number): string {
 
 /** 标签文案 key，下标必须与 LibraryView 枚举值一致。 */
 export const VIEW_TABS: string[] = [
-  'tab_songs', 'tab_playlists', 'tab_folders', 'tab_artists', 'tab_albums'
+  'tab_songs', 'tab_playlists', 'tab_folders', 'tab_artists', 'tab_albums', 'tab_nas'
 ];
 
 /** 顶栏标签默认显示顺序；枚举值仍是各页面的逻辑 ID。 */
@@ -101,7 +102,8 @@ export const DEFAULT_TAB_ORDER: number[] = [
   LibraryView.PLAYLISTS,
   LibraryView.FOLDERS,
   LibraryView.ARTISTS,
-  LibraryView.ALBUMS
+  LibraryView.ALBUMS,
+  LibraryView.NAS
 ];
 
 /** 当前打开的底部 Sheet，同一时间只允许一个。 */
@@ -139,4 +141,10 @@ export class SongGroup {
   subtitle: string = '';
   coverPath: string = '';
   songs: Song[] = [];
+  /** 集合行尾文案；非空时优先于默认歌曲数量。 */
+  countText: string = '';
+  /** 是否显示歌曲数量；连接等非歌曲分组关闭。 */
+  showCount: boolean = true;
+  /** 集合封面替代图标；非空时集合行/卡显示图标而不是封面。 */
+  iconName: string = '';
 }

@@ -28,6 +28,8 @@ export struct SongCard {
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
   @Param coverSize: number = 160;
+  /** 非空时用图标替代封面，用于远端文件夹等无封面卡片。 */
+  @Param leadingIcon: string = '';
   @Param isCurrent: boolean = false;
   @Param playing: boolean = false;
   @Param highlighted: boolean = false;
@@ -35,6 +37,7 @@ export struct SongCard {
   @Param selected: boolean = false;
   @Param isFavorite: boolean = false;
   @Param showActions: boolean = false;
+  @Param showFavorite: boolean = true;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Param downloading: boolean = false;
 
@@ -146,16 +149,33 @@ export struct SongCard {
   build() {
     Column() {
       Stack({ alignContent: Alignment.TopEnd }) {
-        CoverArt({
-          path: this.coverPath,
-          dimension: this.coverSize,
-          radius: Theme.R_CARD,
-          version: this.coverVersion,
-          revealAnimation: false,
-          deferLoad: true
-        })
-          .hitTestBehavior(HitTestMode.None)
+        if (this.leadingIcon.length > 0) {
+          Row() {
+            Icon({
+              name: this.leadingIcon,
+              iconSize: 40,
+              color: Theme.TEXT_2,
+              strokeWidth: Theme.ICON_STROKE_THIN
+            })
+          }
+          .width(this.coverSize)
+          .height(this.coverSize)
+          .justifyContent(FlexAlign.Center)
+          .borderRadius(Theme.R_CARD)
+          .backgroundColor(Theme.WHITE_08)
           .accessibilityLevel('no')
+        } else {
+          CoverArt({
+            path: this.coverPath,
+            dimension: this.coverSize,
+            radius: Theme.R_CARD,
+            version: this.coverVersion,
+            revealAnimation: false,
+            deferLoad: true
+          })
+            .hitTestBehavior(HitTestMode.None)
+            .accessibilityLevel('no')
+        }
 
         if (this.downloading) {
           DownloadingOverlay({
@@ -219,7 +239,7 @@ export struct SongCard {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .accessibilityLevel('no')
 
-        if (this.showActions && !this.selectable) {
+        if (this.showActions && this.showFavorite && !this.selectable) {
           this.FavoriteButton()
         }
       }

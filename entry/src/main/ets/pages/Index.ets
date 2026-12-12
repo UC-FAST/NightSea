@@ -2,6 +2,7 @@ import { AppUiState, appUiState } from '../viewmodel/AppUiState';
 import { common } from '@kit.AbilityKit';
 import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { image } from '@kit.ImageKit';
 import { showAppToast } from '../common/Toast';
 import { noteFailure } from '../common/SafeTask';
 import {
@@ -42,9 +43,11 @@ import { Debouncer } from '../common/Debouncer';
 import { DebugBadge } from '../components/DebugBadge';
 import {
   DEFAULT_TAB_ORDER, LibraryView, LyricsSubmenu, SheetKind, SongGroup, SongSourceFilter,
-  sourceFilterToastKey, VIEW_TABS
+  sourceFilterToastKey
 } from '../common/library/LibraryTypes';
-import { modeAtTabIndex, normalizeTabOrder, tabIndexForMode } from './index/LibraryTabs';
+import {
+  mergeHiddenTabOrder, modeAtTabIndex, normalizeVisibleTabOrder, tabIndexForMode, visibleTabOrder
+} from './index/LibraryTabs';
 import { IndexListPresenter, IndexListHost } from './index/IndexListPresenter';
 import { IndexDetailPresenter, IndexDetailHost } from './index/IndexDetailPresenter';
 import { IndexDataSourceSync, IndexDataSourceSyncHost } from './index/IndexDataSourceSync';
@@ -67,6 +70,13 @@ import { LibraryActionRowHost, LibraryPageView, LibraryPageViewHost } from './in
 import { LibraryRootViewHost } from './index/components/LibraryRootView';
 import { SettingsPage } from './SettingsPage';
 import { SettingsPageController, SettingsPanel } from './settings/SettingsPageController';
+import { WebDavImportPhase, WebDavImportView } from '../service/webdav/WebDavImportController';
+import { WebDavConnection, WebDavEntry } from '../model/WebDavConnection';
+import {
+  WebDavOnlineMetadataController, WebDavOnlineMetadataHost, WebDavOnlineMetadataResult,
+  WebDavOnlineMetadataTarget
+} from '../service/webdav/WebDavOnlineMetadataController';
+import { NasLibraryAdapter } from './index/NasLibraryAdapter';
 import { LibrarySelection } from '../viewmodel/LibrarySelection';
 import { PlaylistPickerController, PlaylistPickerHost } from '../viewmodel/controllers/PlaylistPickerController';
 import { SheetHostView } from './index/sheets/SheetHostView';
@@ -123,6 +133,8 @@ struct Index {
   private readonly listPresenter: IndexListPresenter = new IndexListPresenter(this.listHost);
   private readonly detailHost: IndexDetailHost = this.buildDetailHost();
   private readonly detailPresenter: IndexDetailPresenter = new IndexDetailPresenter(this.detailHost);
+  private readonly nasAdapter: NasLibraryAdapter = new NasLibraryAdapter();
+  private nasMetadata: WebDavOnlineMetadataController | undefined = undefined;
   private readonly rootHost: LibraryRootViewHost = this.buildRootHost();
   private readonly headerHost: LibraryFloatingHeaderHost = this.buildHeaderHost();
   private readonly actionRowHost: LibraryActionRowHost = this.buildActionRowHost();
@@ -137,12 +149,12 @@ struct Index {
   /** 歌手/专辑/文件夹根列表数据源：按需构建，避免一次性渲染全部分组。*/
   private groupSources: ArrayDataSource<SongGroup>[] = [
     new ArrayDataSource<SongGroup>(), new ArrayDataSource<SongGroup>(), new ArrayDataSource<SongGroup>(),
-    new ArrayDataSource<SongGroup>(), new ArrayDataSource<SongGroup>()
+    new ArrayDataSource<SongGroup>(), new ArrayDataSource<SongGroup>(), new ArrayDataSource<SongGroup>()
   ];
   private playlistsSource: ArrayDataSource<Playlist> = new ArrayDataSource<Playlist>();
   private detailSources: ArrayDataSource<Song>[] = [
     new ArrayDataSource<Song>(), new ArrayDataSource<Song>(), new ArrayDataSource<Song>(),
-    new ArrayDataSource<Song>(), new ArrayDataSource<Song>()
+    new ArrayDataSource<Song>(), new ArrayDataSource<Song>(), new ArrayDataSource<Song>()
   ];
   private songsVisibleFirst: number = 0;
   private songsVisibleLast: number = 24;
@@ -151,25 +163,27 @@ struct Index {
   private layoutSwitchTimer: number = -1;
   private delayedUiTasks: TimerBag = new TimerBag();
   /** 歌单/文件夹/歌手/专辑根列表各自的首个可见项。*/
-  private rootVisibleFirst: number[] = [0, 0, 0, 0, 0];
-  private rootVisibleLast: number[] = [24, 24, 24, 24, 24];
-  private detailVisibleFirst: number[] = [0, 0, 0, 0, 0];
+  private rootVisibleFirst: number[] = [0, 0, 0, 0, 0, 0];
+  private rootVisibleLast: number[] = [24, 24, 24, 24, 24, 24];
+  private detailVisibleFirst: number[] = [0, 0, 0, 0, 0, 0];
   private manageSavedScroller: Scroller | null = null;
   private manageSavedFirst: number = 0;
   private manageSavedOffsetY: number = 0;
   private manageSavedAtTop: boolean = true;
   private manageSavedSearchText: string = '';
-  private detailVisibleLast: number[] = [24, 24, 24, 24, 24];
+  private detailVisibleLast: number[] = [24, 24, 24, 24, 24, 24];
   /** LazyForEach 数据源同步：setItems / notifyRange 的唯一入口。 */
   private readonly dataSourceSync: IndexDataSourceSync =
     new IndexDataSourceSync(this.buildDataSourceSyncHost());
-  /** 五个分类页各自持有独立滚动器，Tabs 跟手滑动时各页滚动位置互不影响。*/
+  /** 六个分类页各自持有独立滚动器，Tabs 跟手滑动时各页滚动位置互不影响。*/
   private pageScrollers: ListScroller[] = [
-    new ListScroller(), new ListScroller(), new ListScroller(), new ListScroller(), new ListScroller()
+    new ListScroller(), new ListScroller(), new ListScroller(), new ListScroller(), new ListScroller(),
+    new ListScroller()
   ];
   /** 二级页独立滚动器：避免打开详情时覆盖根列表的滚动位置。*/
   private detailScrollers: ListScroller[] = [
-    new ListScroller(), new ListScroller(), new ListScroller(), new ListScroller(), new ListScroller()
+    new ListScroller(), new ListScroller(), new ListScroller(), new ListScroller(), new ListScroller(),
+    new ListScroller()
   ];
   private libraryTabsController: TabsController = new TabsController();
   /** 顶部分类标签的横向滚动器：切换标签时自动把高亮标签完整滚入可视区。*/
@@ -192,6 +206,12 @@ struct Index {
   @Local private tabAnimationDuration: number = TAB_ANIMATION_DURATION_MS;
   /** 标签拖动重排后短暂忽略 Tabs 位置事件，避免 ForEach 重排的过渡位置改写 viewMode。*/
   private tabReorderGuard: boolean = false;
+  /** 完整标签顺序：NAS 隐藏时仍保留其原位置。 */
+  private fullTabOrder: number[] = DEFAULT_TAB_ORDER.slice();
+  /** 进入 NAS 前所在的非 NAS 标签，连接归零时返回。 */
+  private lastNonNasMode: number = LibraryView.SONGS;
+  /** 批量删除连接期间抑制中间连接数触发的自动进入。 */
+  private nasConnectionsChanging: boolean = false;
   @Local private keyboardHeight: number = 0;
   private readonly windowHost: IndexWindowHost = this.buildWindowHost();
   private readonly windowController: IndexWindowController = new IndexWindowController(this.windowHost);
@@ -351,6 +371,8 @@ struct Index {
       getSortAscending: (): boolean => this.vm.sortAscending,
       getGroupSortAscending: (): boolean => this.state.groupSortAscending,
       getCoverVersion: (): number => this.vm.coverVersion,
+      getNasGroups: (): SongGroup[] => this.nasAdapter.connectionGroups(
+        this.vm.nasImporter.connections, this.state.appliedSearchText, this.state.groupSortAscending),
       isDetailView: (mode: number): boolean => this.isDetailView(mode),
       isGroupDetail: (mode: number): boolean => this.isGroupDetail(mode)
     };
@@ -388,6 +410,9 @@ struct Index {
     const host: LibraryRootViewHost = {
       isLibraryEmpty: (): boolean => this.isLibraryEmpty(),
       isSearching: (): boolean => this.isSearching(),
+      nasGroupsEmpty: (): boolean => this.nasAdapter.connectionGroups(
+        this.vm.nasImporter.connections, this.state.appliedSearchText,
+        this.state.groupSortAscending).length === 0,
       cloudSourceFilterAvailable: (): boolean => this.vm.cloudSourceFilterAvailable,
       hasHiddenCloudSongs: (): boolean => this.hasHiddenCloudSongs(),
       hasLocalSongs: (): boolean => this.hasLocalSongs(),
@@ -426,6 +451,10 @@ struct Index {
       onNewPlaylist: (): void => {
         this.picker.openCreateSheet(false);
       },
+      onAddConnection: (): void => {
+        this.vm.webdavImporter.requestAddFormOnOpen();
+        this.requestShowSheet(SheetKind.WEBDAV_IMPORT);
+      },
       onPullRefresh: (): void => {
         this.onPullRefresh();
       },
@@ -454,6 +483,14 @@ struct Index {
       onTapGroup: (group: SongGroup): void => {
         this.openGroup(group);
       },
+      onLongPressGroup: (group: SongGroup): void => {
+        this.enterManageFromGroup(group);
+      },
+      onToggleGroup: (group: SongGroup): void => {
+        if (this.manageConnections()) {
+          this.selection.toggle(group.key);
+        }
+      },
       onIndexSelect: (mode: number, letter: string): void => {
         this.indexTouch.onSelect(mode, letter, false);
       },
@@ -478,6 +515,8 @@ struct Index {
       pageTitle: (): string => this.pageTitle(),
       hideHeader: (): boolean => this.hideCompactLibraryHeader(),
       detailView: (): boolean => this.isDetailView(),
+      showDetailBack: (): boolean => !this.isSoleNasConnectionRoot(),
+      showSettingsInDetail: (): boolean => this.isSoleNasDetail(),
       playlistDetail: (): boolean => this.isPlaylistDetail(),
       groupDetail: (): boolean => this.isGroupDetail(),
       canRenamePlaylist: (): boolean => this.picker.canRenamePlaylist(),
@@ -500,6 +539,9 @@ struct Index {
       onCloseDetailView: (): void => {
         this.closeDetailView();
       },
+      onExitManage: (): void => {
+        this.exitManage();
+      },
       onSearchChange: (value: string): void => {
         this.onSearchInput(value);
       },
@@ -519,15 +561,20 @@ struct Index {
   /** 一级/二级顶部操作行共用同一套数据；detail 状态在调用时读取，避免缓存过期。 */
   private buildActionRowHost(): LibraryActionRowHost {
     const host: LibraryActionRowHost = {
-      playAllText: (): string => this.isDetailView()
-        ? I18n.t('play_all_count', this.detailSongCountForUi(this.state.viewMode))
-        : I18n.t('play_all_count', this.playAllCountForView()),
-      showSource: (): boolean => this.isDetailView()
-        ? this.vm.cloudSourceFilterAvailable
-        : (this.state.viewMode === LibraryView.SONGS && this.vm.cloudSourceFilterAvailable),
+      playAllText: (): string => this.state.viewMode === LibraryView.NAS && !this.isDetailView()
+        ? I18n.t('play_all')
+        : I18n.t('play_all_count', this.actionRowPlayAllCount()),
+      showPlayAll: (): boolean => true,
+      playAllDisabled: (): boolean => this.actionRowPlayAllCount() === 0,
+      showSource: (): boolean => this.state.viewMode === LibraryView.NAS
+        ? false
+        : (this.isDetailView()
+          ? this.vm.cloudSourceFilterAvailable
+          : (this.state.viewMode === LibraryView.SONGS && this.vm.cloudSourceFilterAvailable)),
       showManage: (): boolean => this.isDetailView()
         ? true
-        : (this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS),
+        : (this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS ||
+          (this.manageConnections() && this.vm.nasImporter.connections.length > 0)),
       sortIconName: (): string => this.isDetailView() ? 'sort' : this.headerSortIconName(),
       sortAscending: (): boolean => this.headerSortAscending(),
       sourceFilter: (): number => this.state.sourceFilter,
@@ -539,6 +586,9 @@ struct Index {
         this.cycleSourceFilter();
       },
       onPlayAll: (): void => {
+        if (this.state.viewMode === LibraryView.NAS && !this.isDetailView()) {
+          return;
+        }
         if (this.isDetailView()) {
           this.playDetailAll();
         } else {
@@ -601,6 +651,7 @@ struct Index {
       isSearching: (): boolean => this.isSearching(),
       isPlaylistDetail: (): boolean => this.isPlaylistDetail(),
       managePlaylists: (): boolean => this.managePlaylists(),
+      manageConnections: (): boolean => this.manageConnections(),
       libraryOverlayOpen: (mode: number): boolean => this.libraryOverlayOpen(mode),
       detailRestoreIndex: (mode: number): number => this.detailVisibleFirst[mode],
       detailPaddingRight: (mode: number): number =>
@@ -616,6 +667,26 @@ struct Index {
       detailHasHiddenCloudSongs: (mode: number): boolean => this.detailHasHiddenCloudSongs(mode),
       detailLetters: (mode: number): string[] => this.detailIndexLetters(mode),
       detailCardSize: (): number => this.gridMetrics.detailCardWidth(),
+      detailCloudSourceAvailable: (mode: number): boolean => this.state.viewMode === LibraryView.NAS
+        ? true : this.vm.cloudSourceFilterAvailable,
+      detailSourceFilter: (mode: number): number => this.state.viewMode === LibraryView.NAS
+        ? 0 : this.state.sourceFilter,
+      detailLoading: (mode: number): boolean => this.state.viewMode === LibraryView.NAS &&
+        (this.vm.nasImporter.phase === WebDavImportPhase.CONNECTING ||
+          this.vm.nasImporter.phase === WebDavImportPhase.LISTING),
+      detailEmptyTitle: (mode: number): string => this.state.viewMode === LibraryView.NAS
+        ? I18n.t('webdav_empty_folder') : '',
+      detailRowActions: (mode: number): boolean => true,
+      detailLeadingIcon: (song: Song): string => this.state.viewMode === LibraryView.NAS
+        ? this.nasAdapter.iconForSong(song) : '',
+      detailSongSelectable: (song: Song): boolean => this.state.viewMode !== LibraryView.NAS ||
+        !this.nasAdapter.isDirectorySong(song),
+      onDownloadSelected: (): void => {
+        this.downloadSelectedNasEntries();
+      },
+      canDownloadSelected: (): boolean => this.state.viewMode === LibraryView.NAS &&
+        this.vm.nasImporter.phase === WebDavImportPhase.IDLE &&
+        this.selection.selectedIds.length > 0,
       onTabChange: (index: number): void => {
         this.onLibraryTabChange(index);
       },
@@ -646,6 +717,8 @@ struct Index {
       onDeleteSelected: (): void => {
         if (this.managePlaylists()) {
           this.selectionActions.confirmDeletePlaylists(this.selection.selectedIds);
+        } else if (this.manageConnections()) {
+          this.selectionActions.confirmDeleteConnections(this.selection.selectedIds);
         } else {
           this.selectionActions.confirmDelete(this.selection.selectedIds);
         }
@@ -665,9 +738,12 @@ struct Index {
       onDetailVisibleRange: (mode: number, first: number, last: number): void => {
         this.detailVisibleFirst[mode] = first;
         this.detailVisibleLast[mode] = last;
+        if (mode === LibraryView.NAS) {
+          this.ensureNasMetadataForRange(first, last);
+        }
       },
       onPlayDetailSong: (song: Song): void => {
-        this.playFromDetail(song);
+        this.playDetailSongOrOpenFolder(song);
       }
     };
     return host;
@@ -734,7 +810,11 @@ struct Index {
       isDetailView: (): boolean => this.isDetailView(),
       detailSongs: (): Song[] => this.detailSongs(),
       filteredSongs: (): Song[] => this.filteredSongs(),
+      isSelectableSong: (song: Song): boolean => this.state.viewMode !== LibraryView.NAS ||
+        !this.nasAdapter.isDirectorySong(song),
       managePlaylists: (): boolean => this.managePlaylists(),
+      manageConnections: (): boolean => this.manageConnections(),
+      nasConnectionIds: (): string[] => this.nasConnectionIds(),
       visiblePlaylists: (): Playlist[] => this.visiblePlaylists(),
       blockSong: (songId: string): boolean => this.vm.blocklist.blockSong(songId),
       refreshBlockedSources: (): void => {
@@ -750,6 +830,7 @@ struct Index {
           (id: string): Song | undefined => this.vm.songById(id),
           this.vm.cloudBadge),
       removeSongs: (ids: string[]): Promise<void> => this.vm.libraryOps.removeSongs(ids),
+      deleteConnections: (ids: string[]): Promise<void> => this.deleteNasConnections(ids),
       deletePlaylist: (playlistId: string): void => {
         this.vm.playlistManager.deletePlaylist(playlistId);
       },
@@ -763,6 +844,68 @@ struct Index {
       getUIContext: (): UIContext => this.getUIContext()
     };
     return new SelectionActionController(host);
+  }
+
+  /** NAS 在线元数据队列：只在可见范围触发，结果只回写内存中的 Song。 */
+  private ensureNasMetadataController(): void {
+    if (this.nasMetadata !== undefined) {
+      return;
+    }
+    const host: WebDavOnlineMetadataHost = {
+      resolveSource: (connectionId: string, remotePath: string) =>
+        this.vm.nasImporter.resolveStreamSource(connectionId, remotePath),
+      saveCover: (songId: string, pixelMap: image.PixelMap): Promise<string> =>
+        this.vm.saveOnlineCover(songId, pixelMap),
+      onMetadata: (target: WebDavOnlineMetadataTarget,
+        result: WebDavOnlineMetadataResult): void => {
+        if (!this.nasAdapter.applyMetadata(target, result)) {
+          return;
+        }
+        if (result.coverPath.length > 0) {
+          this.vm.notifyOnlineCoverChanged();
+        }
+        const current: Song | undefined = this.vm.currentSong();
+        if (this.vm.isOnlinePlayback() && current !== undefined && current.id === target.songId &&
+          this.vm.lyricsLines.length === 0 && !this.vm.lyricsLoading) {
+          this.vm.lyrics.clearOnlineLyricsMiss(target.songId);
+          this.vm.lyrics.ensureLyricsForCurrent();
+        }
+        if (this.state.viewMode === LibraryView.NAS) {
+          // 刷新目录时详情数据源可能仍持有旧 Song 对象；先校正数据源，再通知可见行。
+          this.detailSources[LibraryView.NAS].setItemsIfChanged(
+            this.detailPresenter.detailSongs(LibraryView.NAS, true));
+          const first: number = Math.max(0, this.detailVisibleFirst[LibraryView.NAS]);
+          const last: number = this.detailVisibleLast[LibraryView.NAS];
+          this.detailSources[LibraryView.NAS].notifyRange(first, last);
+        }
+      },
+      onFailed: (target: WebDavOnlineMetadataTarget): void => {
+        this.nasAdapter.markMetadataAttempted(target.songId);
+      }
+    };
+    this.nasMetadata = new WebDavOnlineMetadataController(host);
+  }
+
+  private ensureNasMetadataForRange(first: number, last: number): void {
+    if (this.nasMetadata === undefined || first < 0) {
+      return;
+    }
+    const songs: Song[] = this.detailSources[LibraryView.NAS].toArray();
+    if (songs.length === 0) {
+      return;
+    }
+    const start: number = Math.max(0, first);
+    const end: number = Math.min(songs.length - 1, last + 4);
+    const targets: WebDavOnlineMetadataTarget[] = [];
+    for (let i = start; i <= end; i++) {
+      const target: WebDavOnlineMetadataTarget | undefined = this.nasAdapter.metadataTarget(songs[i]);
+      if (target !== undefined) {
+        targets.push(target);
+      }
+    }
+    if (targets.length > 0) {
+      this.nasMetadata.ensure(targets);
+    }
   }
 
   aboutToAppear(): void {
@@ -807,6 +950,9 @@ struct Index {
       },
       downloadSong: (songId: string): Promise<boolean> =>
         this.vm.cloudAudio.ensureCloudSongDownloaded(songId),
+      downloadOnlineSong: (song: Song): void => {
+        this.downloadNasSong(song);
+      },
       playNext: (songId: string): void => {
         this.vm.playNextInQueue(songId);
       },
@@ -901,6 +1047,7 @@ struct Index {
     this.vm.setUIContext(this.getUIContext());
     const host: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.vm.init(host);
+    this.ensureNasMetadataController();
     CacheService.getInstance().loadDefaultArtwork().catch((err: BusinessError) => {
       noteFailure('Index', 'loadDefaultArtwork', err);
     });
@@ -910,15 +1057,20 @@ struct Index {
       CacheService.getInstance().getNumber(SOURCE_FILTER_KEY, SongSourceFilter.ALL));
     this.onListInputChanged();
     this.state.listRowsLayout = CacheService.getInstance().getBoolean(LIST_ROWS_LAYOUT_KEY, true);
-    this.state.tabOrder = this.loadTabOrder();
+    this.fullTabOrder = this.loadTabOrder();
+    this.applyNasTabVisibility();
     this.state.viewMode = this.state.tabOrder.length > 0 ? this.state.tabOrder[0] : LibraryView.SONGS;
     this.initialTabsIndex = 0;
+    this.lastNonNasMode = this.firstNonNasMode();
     this.initSafeTop();
     this.initKeyboardWatcher();
     this.dockReveal = this.dockTarget(this.pageIndex);
     this.vm.setLibraryListVisible(this.pageIndex === 0 && this.sheet.active !== SheetKind.SETTINGS);
     this.onPlayerOpenRequest();
     this.openExternalLyricsPicker();
+    this.delayedUiTasks.schedule(() => {
+      this.maybeEnterSoleNasConnection();
+    }, 0);
   }
 
   onPageShow(): void {
@@ -1025,6 +1177,10 @@ struct Index {
     this.layoutSwitching = false;
     this.dataSourceSync.dispose();
     this.windowController.dispose();
+    if (this.nasMetadata !== undefined) {
+      this.nasMetadata.dispose();
+      this.nasMetadata = undefined;
+    }
   }
 
   /** 根布局尺寸变化：窗口内容区是列表、播放页与弹窗的唯一尺寸来源。 */
@@ -1127,6 +1283,9 @@ struct Index {
       this.exitManage();
       return true;
     }
+    if (this.isSoleNasConnectionRoot()) {
+      return false;
+    }
     if (this.isDetailView()) {
       this.closeDetailView();
       return true;
@@ -1145,26 +1304,27 @@ struct Index {
   }
 
   private hasCurrent(): boolean {
-    return this.vm.currentIndex >= 0 && this.vm.currentIndex < this.vm.songs.length;
+    return this.vm.currentSong() !== undefined;
   }
 
   private currentSongId(): string {
-    if (this.hasCurrent()) {
-      return this.vm.songs[this.vm.currentIndex].id;
-    }
-    return '';
+    const song: Song | undefined = this.vm.currentSong();
+    return song !== undefined ? song.id : '';
   }
 
   private currentTitle(): string {
-    return this.hasCurrent() ? I18n.displaySongTitle(this.vm.songs[this.vm.currentIndex].title) : '';
+    const song: Song | undefined = this.vm.currentSong();
+    return song !== undefined ? I18n.displaySongTitle(song.title) : '';
   }
 
   private currentArtist(): string {
-    return this.hasCurrent() ? I18n.displayArtist(this.vm.songs[this.vm.currentIndex].artist) : '';
+    const song: Song | undefined = this.vm.currentSong();
+    return song !== undefined ? I18n.displayArtist(song.artist) : '';
   }
 
   private currentCover(): string {
-    return this.hasCurrent() ? this.vm.songs[this.vm.currentIndex].coverPath : '';
+    const song: Song | undefined = this.vm.currentSong();
+    return song !== undefined ? song.coverPath : '';
   }
 
   private coverVersionForUi(): number {
@@ -1176,13 +1336,15 @@ struct Index {
   }
 
   private isCurrentSong(song: Song): boolean {
-    return this.hasCurrent() && this.vm.songs[this.vm.currentIndex].id === song.id;
+    const current: Song | undefined = this.vm.currentSong();
+    return current !== undefined && current.id === song.id;
   }
 
   /** 无真实当前歌曲时，默认展示当前排序下的第一首可见歌曲。*/
   private defaultDisplaySong(): Song | undefined {
-    if (this.hasCurrent()) {
-      return this.vm.songs[this.vm.currentIndex];
+    const current: Song | undefined = this.vm.currentSong();
+    if (current !== undefined) {
+      return current;
     }
     const visible: Song[] = this.vm.visibleSongs();
     return visible.length > 0 ? visible[0] : undefined;
@@ -1420,6 +1582,13 @@ struct Index {
   @Monitor('pageIndex','sheet.active')
   onLibraryVisibilityChanged(mon?: IMonitor): void {
     this.vm.setLibraryListVisible(this.pageIndex === 0 && this.sheet.active !== SheetKind.SETTINGS);
+    if (this.sheet.active === SheetKind.NONE && this.state.viewMode === LibraryView.NAS) {
+      this.vm.nasImporter.refreshConnections();
+      this.ensureGroupDetailValid();
+      this.syncSources();
+      this.syncVisibleItemStates();
+      this.refreshNasTabsAfterConnectionsChanged();
+    }
   }
 
   @Monitor('state.listRowsLayout')
@@ -1480,6 +1649,9 @@ struct Index {
   }
 
   private playAllFromCurrentDisplay(): void {
+    if (this.state.viewMode === LibraryView.NAS) {
+      return;
+    }
     const songs: Song[] = this.playAllSongsForView();
     if (songs.length === 0) {
       return;
@@ -1526,17 +1698,25 @@ struct Index {
       this.onGridScrollIndex(first);
       return;
     }
-    this.rootVisibleFirst[mode] = first;
-    this.rootVisibleLast[mode] = last;
+    const groups: SongGroup[] = this.buildGroups(mode);
+    let visibleFirst: number = first;
+    let visibleLast: number = last;
+    if (mode === LibraryView.NAS && groups.length > 0) {
+      // NAS 根列表末尾有「添加连接」磁贴，不能保存成连接数组下标。
+      const maxIndex: number = groups.length - 1;
+      visibleFirst = Math.min(first, maxIndex);
+      visibleLast = Math.min(last, maxIndex);
+    }
+    this.rootVisibleFirst[mode] = visibleFirst;
+    this.rootVisibleLast[mode] = visibleLast;
     if (this.indexTouch.isTouching() || this.indexTouch.isScrollGuarded()) {
       return;
     }
-    const groups: SongGroup[] = this.buildGroups(mode);
-    if (first < 0 || first >= groups.length) {
+    if (visibleFirst < 0 || visibleFirst >= groups.length) {
       return;
     }
     const groupedByName: boolean = isInitialGroupedMode(mode);
-    const letter: string = groupedByName ? PinyinHelper.initial(groups[first].title) : groups[first].key;
+    const letter: string = groupedByName ? PinyinHelper.initial(groups[visibleFirst].title) : groups[visibleFirst].key;
     this.indexTouch.scheduleActiveLetter(mode, letter);
   }
 
@@ -1654,7 +1834,7 @@ struct Index {
   /** 歌手/专辑/文件夹根页：每组一行，点击进入二级歌曲页。*/
   private isGroupListMode(mode: number = this.state.viewMode): boolean {
     return mode === LibraryView.ARTISTS || mode === LibraryView.ALBUMS ||
-      mode === LibraryView.FOLDERS;
+      mode === LibraryView.FOLDERS || mode === LibraryView.NAS;
   }
 
   /** 歌手/专辑/文件夹二级页是否打开。*/
@@ -1675,6 +1855,10 @@ struct Index {
 
   /** 打开分组二级页；与歌单详情保持同一套状态。*/
   private openGroup(group: SongGroup): void {
+    if (this.state.viewMode === LibraryView.NAS) {
+      this.openNasConnection(group);
+      return;
+    }
     this.getUIContext().getFocusController().clearFocus();
     const next: string[] = this.state.selectedGroupKeys.slice();
     next[this.state.viewMode] = group.key;
@@ -1690,6 +1874,98 @@ struct Index {
     this.resetDetailScroll(this.state.viewMode);
   }
 
+  private openNasConnection(group: SongGroup): void {
+    const connection: WebDavConnection | undefined =
+      this.nasAdapter.connectionForGroupKey(group.key, this.vm.nasImporter.connections);
+    if (connection === undefined) {
+      return;
+    }
+    this.getUIContext().getFocusController().clearFocus();
+    if (this.selection.manageMode) {
+      this.selection.exit();
+    }
+    this.clearSearchText();
+    this.state.showSearchBar = false;
+    const nextKeys: string[] = this.state.selectedGroupKeys.slice();
+    nextKeys[LibraryView.NAS] = connection.id;
+    this.state.selectedGroupKeys = nextKeys;
+    const nextModes: number[] = this.state.detailSortModes.slice();
+    const firstOpen: boolean = nextModes[LibraryView.NAS] < 0;
+    if (firstOpen) {
+      nextModes[LibraryView.NAS] = SongSortMode.TITLE;
+    }
+    this.state.detailSortModes = nextModes;
+    if (firstOpen) {
+      const nextAscending: boolean[] = this.state.detailSortAscending.slice();
+      nextAscending[LibraryView.NAS] = true;
+      this.state.detailSortAscending = nextAscending;
+    }
+    this.setActiveLetter(LibraryView.NAS, '');
+    this.detailVisibleFirst[LibraryView.NAS] = 0;
+    this.detailVisibleLast[LibraryView.NAS] = 24;
+    this.resetDetailScroll(LibraryView.NAS);
+    if (this.nasMetadata !== undefined) {
+      this.nasMetadata.reset();
+    }
+    this.vm.nasImporter.connectAndBrowse(connection).then(() => {
+      if (this.state.viewMode !== LibraryView.NAS ||
+        this.vm.nasImporter.activeConnectionId !== connection.id ||
+        this.vm.nasImporter.view !== WebDavImportView.BROWSE) {
+        this.clearNasDetailKey();
+        this.vm.nasImporter.closeBrowse();
+        this.syncSources();
+        this.syncVisibleItemStates();
+        return;
+      }
+      this.syncSources();
+      this.syncVisibleItemStates();
+      this.ensureNasMetadataForRange(this.detailVisibleFirst[LibraryView.NAS],
+        this.detailVisibleLast[LibraryView.NAS]);
+    }).catch((err: BusinessError) => {
+      noteFailure('Index', 'openNasConnection', err);
+      this.clearNasDetailKey();
+      this.vm.nasImporter.closeBrowse();
+      this.syncSources();
+      this.syncVisibleItemStates();
+    });
+  }
+
+  private clearNasDetailKey(): void {
+    const next: string[] = this.state.selectedGroupKeys.slice();
+    next[LibraryView.NAS] = '';
+    this.state.selectedGroupKeys = next;
+    this.nasAdapter.resetBrowsing();
+    if (this.nasMetadata !== undefined) {
+      this.nasMetadata.reset();
+    }
+  }
+
+  private closeNasDetail(): void {
+    if (this.vm.nasImporter.currentPath !== '/') {
+      this.clearSearchText();
+      if (this.nasMetadata !== undefined) {
+        this.nasMetadata.reset();
+      }
+      this.vm.nasImporter.goParent().then(() => {
+        this.syncSources();
+        this.syncVisibleItemStates();
+      }).catch((err: BusinessError) => {
+        noteFailure('Index', 'closeNasDetail', err);
+      });
+      return;
+    }
+    if (this.isSoleNasConnectionRoot()) {
+      this.exitApplication();
+      return;
+    }
+    this.vm.nasImporter.closeBrowse();
+    this.clearNasDetailKey();
+    this.clearSearchText();
+    this.setActiveLetter(LibraryView.NAS, '');
+    this.syncSources();
+    this.syncVisibleItemStates();
+  }
+
   private closeGroupDetail(): void {
     const next: string[] = this.state.selectedGroupKeys.slice();
     next[this.state.viewMode] = '';
@@ -1700,6 +1976,10 @@ struct Index {
 
   /** 二级页返回：歌单详情与分组详情走同一入口。*/
   private closeDetailView(): void {
+    if (this.state.viewMode === LibraryView.NAS) {
+      this.closeNasDetail();
+      return;
+    }
     if (this.isPlaylistDetail()) {
       this.closePlaylist();
     } else {
@@ -1711,6 +1991,14 @@ struct Index {
   private currentGroup(mode: number = this.state.viewMode): SongGroup | undefined {
     if (!this.isGroupDetail(mode)) {
       return undefined;
+    }
+    if (mode === LibraryView.NAS) {
+      const key: string = this.state.selectedGroupKeys[LibraryView.NAS];
+      if (key.length === 0 || this.vm.nasImporter.activeConnectionId !== key) {
+        return undefined;
+      }
+      return this.nasAdapter.currentGroup(key, this.vm.nasImporter.activeConnectionName,
+        this.vm.nasImporter.currentPath, this.vm.nasImporter.entries);
     }
     const groups: SongGroup[] = this.listPresenter.buildGroups(mode);
     for (let i = 0; i < groups.length; i++) {
@@ -1868,7 +2156,7 @@ struct Index {
 
   /** 歌曲页、歌单页与歌手/专辑/文件夹（根页与二级页）提供定位按钮。*/
   private canLocateCurrent(): boolean {
-    if (!this.hasCurrent() || this.selection.manageMode) {
+    if (!this.hasCurrent() || this.selection.manageMode || this.vm.isOnlinePlayback()) {
       return false;
     }
     return this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS ||
@@ -1890,7 +2178,9 @@ struct Index {
   private groupKeyOf(group: SongGroup, mode: number = this.state.viewMode): string {
     const first: string = group.songs.length > 0 ? group.songs[0].id : '';
     const last: string = group.songs.length > 0 ? group.songs[group.songs.length - 1].id : '';
-    return `${mode}-${group.key}-${group.songs.length}-${first}-${last}-${this.vm.sortMode}-${this.vm.sortAscending}-${this.appState.languageVersion}`;
+    return `${mode}-${group.key}-${group.songs.length}-${first}-${last}-${group.title}-${group.subtitle}-` +
+      `${group.showCount}-${group.countText}-${group.iconName}-${this.state.groupSortAscending}-` +
+      `${this.vm.sortMode}-${this.vm.sortAscending}-${this.appState.languageVersion}`;
   }
 
   // ---------------- 歌单 ----------------
@@ -1907,12 +2197,40 @@ struct Index {
     return this.state.viewMode === LibraryView.PLAYLISTS && !this.isPlaylistDetail();
   }
 
+  private manageConnections(): boolean {
+    return this.state.viewMode === LibraryView.NAS && !this.isDetailView();
+  }
+
+  private nasConnectionIds(): string[] {
+    const groups: SongGroup[] = this.nasAdapter.connectionGroups(
+      this.vm.nasImporter.connections, this.state.appliedSearchText, this.state.groupSortAscending);
+    const ids: string[] = [];
+    for (let i = 0; i < groups.length; i++) {
+      ids.push(groups[i].key);
+    }
+    return ids;
+  }
+
   private detailSongs(applySource: boolean = true): Song[] {
     return this.detailPresenter.detailSongs(this.state.viewMode, applySource);
   }
 
   private detailSongCountForUi(mode: number): number {
     return this.detailPresenter.detailSongCountForUi(mode);
+  }
+
+  /** NAS 二级页可播放歌曲：保持当前排序/搜索结果，排除子文件夹。 */
+  private nasPlayableSongs(): Song[] {
+    return this.nasAdapter.audioSongs(this.detailSongs());
+  }
+
+  private actionRowPlayAllCount(): number {
+    if (this.state.viewMode === LibraryView.NAS) {
+      return this.isDetailView() ? this.nasPlayableSongs().length : 0;
+    }
+    return this.isDetailView()
+      ? this.detailSongCountForUi(this.state.viewMode)
+      : this.playAllCountForView();
   }
 
   private detailHasSongsNoSourceForUi(mode: number): boolean {
@@ -1960,6 +2278,9 @@ struct Index {
   private pageTitle(): string {
     if (this.selection.manageMode) {
       return I18n.t('selected_items', this.selection.selectedIds.length);
+    }
+    if (this.isSoleNasConnectionRoot()) {
+      return I18n.t('tab_nas');
     }
     if (this.isPlaylistDetail()) {
       const playlist: Playlist | undefined = this.currentPlaylist();
@@ -2172,6 +2493,7 @@ struct Index {
 
   private openLyrics(): void {
     if (this.sideBySide()) {
+      this.vm.lyrics.ensureLyricsForCurrent();
       return;
     }
     this.pageNav.toPage(2);
@@ -2194,7 +2516,7 @@ struct Index {
   /** 播放页点击歌名/歌手：打开“专辑与歌手”入口菜单。 */
   private openSongMetaFromPlayer(): void {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined) {
+    if (song === undefined || song.onlineOnly) {
       return;
     }
     this.sheet.requestOpen(() => {
@@ -2211,7 +2533,7 @@ struct Index {
 
   private preparePlayerMenuAction(): Song | undefined {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined) {
+    if (song === undefined || song.onlineOnly) {
       return undefined;
     }
     this.sheet.actionSong = song;
@@ -2328,6 +2650,11 @@ struct Index {
   private closeSettings(): void {
     this.sheet.close();
     this.settingsController.reset();
+    this.vm.nasImporter.refreshConnections();
+    this.ensureGroupDetailValid();
+    this.syncSources();
+    this.syncVisibleItemStates();
+    this.refreshNasTabsAfterConnectionsChanged();
   }
 
   private tabIndexForMode(mode: number): number {
@@ -2338,9 +2665,128 @@ struct Index {
     return modeAtTabIndex(this.state.tabOrder, index);
   }
 
-  /** 兼容旧数据：去重、忽略越界值，并补齐缺失分类。*/
-  private normalizeTabOrder(values: number[]): number[] {
-    return normalizeTabOrder(values, VIEW_TABS.length, DEFAULT_TAB_ORDER);
+  private hasNasConnections(): boolean {
+    return this.vm.nasImporter.connections.length > 0;
+  }
+
+  private hasSoleNasConnection(): boolean {
+    return this.vm.nasImporter.connections.length === 1;
+  }
+
+  private firstNonNasMode(): number {
+    for (let i = 0; i < this.state.tabOrder.length; i++) {
+      if (this.state.tabOrder[i] !== LibraryView.NAS) {
+        return this.state.tabOrder[i];
+      }
+    }
+    return LibraryView.SONGS;
+  }
+
+  private sameTabOrder(left: number[], right: number[]): boolean {
+    if (left.length !== right.length) {
+      return false;
+    }
+    for (let i = 0; i < left.length; i++) {
+      if (left[i] !== right[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private applyNasTabVisibility(): void {
+    const next: number[] = visibleTabOrder(this.fullTabOrder, this.hasNasConnections());
+    if (!this.sameTabOrder(next, this.state.tabOrder)) {
+      this.state.tabOrder = next;
+    }
+  }
+
+  private refreshNasTabsAfterConnectionsChanged(): void {
+    if (this.nasConnectionsChanging) {
+      return;
+    }
+    this.applyNasTabVisibility();
+    this.handleNasTabsVisibilityChanged();
+  }
+
+  private syncTabsIndexForCurrentMode(): void {
+    const position: number = this.state.tabOrder.indexOf(this.state.viewMode);
+    if (position < 0) {
+      return;
+    }
+    this.initialTabsIndex = position;
+    this.delayedUiTasks.schedule(() => {
+      try {
+        this.libraryTabsController.changeIndex(position);
+        if (!this.selection.manageMode) {
+          this.viewTabsScroller.scrollToIndex(position, true, ScrollAlign.AUTO);
+        }
+      } catch (err) { // silent-ok: 标签顺序变化时控制器可能尚未完成重排
+      }
+    }, 0);
+  }
+
+  private leaveNasForHiddenTabs(): void {
+    this.selection.exit();
+    this.vm.nasImporter.closeBrowse();
+    this.clearNasDetailKey();
+    this.clearSearchText();
+    this.state.showSearchBar = false;
+    if (this.nasMetadata !== undefined) {
+      this.nasMetadata.reset();
+    }
+    this.syncSources();
+    this.syncVisibleItemStates();
+    let target: number = this.lastNonNasMode;
+    if (this.state.tabOrder.indexOf(target) < 0) {
+      target = this.state.tabOrder.length > 0 ? this.state.tabOrder[0] : LibraryView.SONGS;
+    }
+    if (target !== this.state.viewMode) {
+      this.switchLibraryTab(target);
+    }
+  }
+
+  private handleNasTabsVisibilityChanged(): void {
+    const nasVisible: boolean = this.state.tabOrder.indexOf(LibraryView.NAS) >= 0;
+    if (!nasVisible && this.state.viewMode === LibraryView.NAS) {
+      this.leaveNasForHiddenTabs();
+      return;
+    }
+    this.syncTabsIndexForCurrentMode();
+    if (nasVisible && this.state.viewMode === LibraryView.NAS) {
+      this.delayedUiTasks.schedule(() => {
+        this.maybeEnterSoleNasConnection();
+      }, 0);
+    }
+  }
+
+  private maybeEnterSoleNasConnection(): void {
+    if (this.state.viewMode !== LibraryView.NAS || !this.hasSoleNasConnection() ||
+      this.selection.manageMode || this.isGroupDetail(LibraryView.NAS)) {
+      return;
+    }
+    const groups: SongGroup[] = this.nasAdapter.connectionGroups(
+      this.vm.nasImporter.connections, '', this.state.groupSortAscending);
+    if (groups.length === 1) {
+      this.openNasConnection(groups[0]);
+    }
+  }
+
+  private isSoleNasDetail(): boolean {
+    return this.state.viewMode === LibraryView.NAS && this.hasSoleNasConnection() &&
+      this.isGroupDetail(LibraryView.NAS);
+  }
+
+  private isSoleNasConnectionRoot(): boolean {
+    return this.isSoleNasDetail() && this.vm.nasImporter.currentPath === '/';
+  }
+
+  private exitApplication(): void {
+    const context: common.UIAbilityContext =
+      this.getUIContext().getHostContext() as common.UIAbilityContext;
+    context.terminateSelf().catch((err: BusinessError) => {
+      noteFailure('Index', 'terminateSelf', err);
+    });
   }
 
   private loadTabOrder(): number[] {
@@ -2348,32 +2794,29 @@ struct Index {
   }
 
   private saveTabOrder(): void {
-    saveTabOrder(CacheService.getInstance(), this.state.tabOrder);
+    saveTabOrder(CacheService.getInstance(), this.fullTabOrder);
   }
 
   /** 标签拖动结束后提交顺序，并保持当前分类页不变。*/
   private reorderLibraryTabs(order: number[]): void {
-    const next: number[] = this.normalizeTabOrder(order);
-    let changed: boolean = next.length !== this.state.tabOrder.length;
-    if (!changed) {
-      for (let i = 0; i < next.length; i++) {
-        if (next[i] !== this.state.tabOrder[i]) {
-          changed = true;
-          break;
-        }
-      }
-    }
-    if (!changed) {
+    const currentVisible: number[] = this.state.tabOrder;
+    const nextVisible: number[] = normalizeVisibleTabOrder(order, currentVisible);
+    const nextFull: number[] = this.hasNasConnections()
+      ? nextVisible.slice()
+      : mergeHiddenTabOrder(this.fullTabOrder, nextVisible, LibraryView.NAS);
+    if (this.sameTabOrder(nextFull, this.fullTabOrder)) {
       return;
     }
-    const oldPosition: number = this.tabIndexForMode(this.state.viewMode);
-    const position: number = next.indexOf(this.state.viewMode);
+    const oldPosition: number = this.state.tabOrder.indexOf(this.state.viewMode);
+    const nextStateOrder: number[] = visibleTabOrder(nextFull, this.hasNasConnections());
+    const position: number = nextStateOrder.indexOf(this.state.viewMode);
     const selectedMoved: boolean = oldPosition !== position;
     if (selectedMoved) {
       this.tabAnimationDuration = 0;
     }
     this.tabReorderGuard = true;
-    this.state.tabOrder = next;
+    this.fullTabOrder = nextFull;
+    this.state.tabOrder = nextStateOrder;
     this.initialTabsIndex = position >= 0 ? position : 0;
     this.saveTabOrder();
     // ForEach 重排时 Tabs 可能短暂按旧位置渲染，下一帧把当前分类页拉回正确位置。
@@ -2401,7 +2844,7 @@ struct Index {
 
   /** 点击顶部分类标签：先同步高亮，再驱动 Tabs 切换。*/
   private switchLibraryTab(mode: number): void {
-    if (this.tabReorderGuard) {
+    if (this.tabReorderGuard || this.state.tabOrder.indexOf(mode) < 0) {
       return;
     }
     const position: number = this.tabIndexForMode(mode);
@@ -2425,8 +2868,25 @@ struct Index {
     if (this.state.viewMode === mode) {
       return;
     }
+    if (this.state.viewMode !== LibraryView.NAS) {
+      this.lastNonNasMode = this.state.viewMode;
+    }
+    if (this.state.viewMode === LibraryView.NAS && this.nasMetadata !== undefined) {
+      this.nasMetadata.reset();
+    }
     this.state.viewMode = mode;
     this.clearSearchText();
+    if (mode === LibraryView.NAS) {
+      this.vm.nasImporter.ensureOpen();
+      this.ensureGroupDetailValid();
+      this.syncSources();
+      this.syncVisibleItemStates();
+      this.ensureNasMetadataForRange(this.detailVisibleFirst[LibraryView.NAS],
+        this.detailVisibleLast[LibraryView.NAS]);
+      this.delayedUiTasks.schedule(() => {
+        this.maybeEnterSoleNasConnection();
+      }, 0);
+    }
     this.sheet.close();
     if (mode === LibraryView.PLAYLISTS && !this.isPlaylistDetail()) {
       // 离开歌单页期间可能有封面补齐：回到歌单根列表时刷新卡片摘要与可见项。
@@ -2483,6 +2943,42 @@ struct Index {
     this.playFromList(song);
   }
 
+  /** NAS 二级页：文件夹进入下一层，音频普通点击不响应。 */
+  private playDetailSongOrOpenFolder(song: Song): void {
+    if (this.state.viewMode !== LibraryView.NAS) {
+      this.playFromDetail(song);
+      return;
+    }
+    const entry: WebDavEntry | undefined = this.nasAdapter.entryForSong(song);
+    if (entry === undefined) {
+      return;
+    }
+    if (!entry.isDirectory) {
+      const songs: Song[] = this.detailSongs()
+        .filter((item: Song): boolean => !this.nasAdapter.isDirectorySong(item));
+      if (songs.length > 0) {
+        this.vm.playNasOnline(songs, song.id);
+      }
+      return;
+    }
+    if (this.selection.manageMode) {
+      this.selection.exit();
+    }
+    this.clearSearchText();
+    this.state.showSearchBar = false;
+    if (this.nasMetadata !== undefined) {
+      this.nasMetadata.reset();
+    }
+    this.vm.nasImporter.enter(entry).then(() => {
+      this.syncSources();
+      this.syncVisibleItemStates();
+      this.ensureNasMetadataForRange(this.detailVisibleFirst[LibraryView.NAS],
+        this.detailVisibleLast[LibraryView.NAS]);
+    }).catch((err: BusinessError) => {
+      noteFailure('Index', 'enterNasFolder', err);
+    });
+  }
+
   /** 二级页点歌：歌单按歌单队列播放，歌手/专辑/文件夹按当前分组队列播放。*/
   private playFromDetail(song: Song): void {
     if (this.togglePlaybackIfCurrent(song)) {
@@ -2499,6 +2995,22 @@ struct Index {
 
   /** 全部播放当前二级页歌曲：队列按当前列表顺序。*/
   private playDetailAll(): void {
+    if (this.state.viewMode === LibraryView.NAS) {
+      if (!this.isDetailView()) {
+        return;
+      }
+      const songs: Song[] = this.nasPlayableSongs();
+      if (songs.length === 0) {
+        this.toast(I18n.t('no_songs_title'), TOAST_SHORT_MS);
+        return;
+      }
+      if (!this.vm.playNasOnline(songs, songs[0].id)) {
+        this.toast(I18n.t('online_playback_unavailable'), TOAST_SHORT_MS);
+        return;
+      }
+      this.openPlayer();
+      return;
+    }
     const source: Song[] = this.detailSources[this.state.viewMode].toArray();
     const songs: Song[] = source.length > 0 ? source : this.detailSongs();
     if (songs.length === 0) {
@@ -2518,10 +3030,40 @@ struct Index {
    */
   private onPullRefresh(): void {
     this.state.listRefreshing = true;
+    if (this.state.viewMode === LibraryView.NAS) {
+      if (this.nasMetadata !== undefined) {
+        this.nasMetadata.reset();
+      }
+      if (this.isDetailView()) {
+        this.vm.nasImporter.refreshCurrentPath().then(() => {
+          this.syncSources();
+          this.syncVisibleItemStates();
+          this.ensureNasMetadataForRange(this.detailVisibleFirst[LibraryView.NAS],
+            this.detailVisibleLast[LibraryView.NAS]);
+          this.finishNasRefresh();
+        }).catch((err: BusinessError) => {
+          noteFailure('Index', 'refreshNasPath', err);
+          this.finishNasRefresh();
+        });
+      } else {
+        this.vm.nasImporter.refreshConnections();
+        this.syncSources();
+        this.syncVisibleItemStates();
+        this.refreshNasTabsAfterConnectionsChanged();
+        this.finishNasRefresh();
+      }
+      return;
+    }
     this.vm.cloudLibrary.refreshLibraryFromCloudForPull();
     setTimeout(() => {
       this.state.listRefreshing = false;
       this.vm.covers.refreshMissingCovers();
+    }, REFRESH_INDICATOR_MIN_MS);
+  }
+
+  private finishNasRefresh(): void {
+    setTimeout(() => {
+      this.state.listRefreshing = false;
     }, REFRESH_INDICATOR_MIN_MS);
   }
 
@@ -2703,6 +3245,7 @@ struct Index {
             dotsController: this.pageDotsController,
             songId: this.currentSongId(),
             canUpload: this.currentSongUploadable(),
+            showMenu: !this.vm.isOnlinePlayback(),
             onBack: () => {
               this.pageNav.toPage(0);
             },
@@ -2777,9 +3320,7 @@ struct Index {
         })
       }
 
-      // 读取 @Trace currentIndex 建立 UI 依赖：运行时首次有歌时条件重新求值。
-      if (this.pageIndex === 0 && this.vm.currentIndex >= 0 && this.hasCurrent() &&
-        !this.selection.manageMode) {
+      if (this.pageIndex === 0 && this.hasCurrent() && !this.selection.manageMode) {
         Column() {
           Column() {
             MiniPlayer({
@@ -2887,6 +3428,8 @@ struct Index {
         }
         if (result.closedKind === SheetKind.WEBDAV_IMPORT) {
           this.vm.webdavImporter.cancel();
+          this.vm.nasImporter.refreshConnections();
+          this.refreshNasTabsAfterConnectionsChanged();
         }
         const reopen: (() => void) | undefined = result.reopenAction;
         if (reopen !== undefined) {
@@ -3211,8 +3754,77 @@ struct Index {
     return this.rootVisibleFirst[this.state.viewMode];
   }
 
+  private downloadSelectedNasEntries(): void {
+    this.downloadNasEntries(this.nasAdapter.entriesForSelectedIds(this.selection.selectedIds), true);
+  }
+
+  private downloadNasSong(song: Song): void {
+    const entry: WebDavEntry | undefined = this.nasAdapter.entryForSong(song);
+    if (entry === undefined || entry.isDirectory) {
+      this.toast(I18n.t('webdav_import_failed'), TOAST_DEFAULT_MS);
+      return;
+    }
+    this.downloadNasEntries([entry], false);
+  }
+
+  private downloadNasEntries(entries: WebDavEntry[], exitManage: boolean): void {
+    if (entries.length === 0) {
+      return;
+    }
+    if (exitManage) {
+      this.selection.exit();
+    }
+    this.vm.nasImporter.downloadEntries(entries).catch((err: BusinessError) => {
+      noteFailure('Index', 'downloadNasEntries', err);
+    });
+  }
+
+  private async deleteNasConnections(ids: string[]): Promise<void> {
+    const targets: WebDavConnection[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = 0; j < this.vm.nasImporter.connections.length; j++) {
+        const connection: WebDavConnection = this.vm.nasImporter.connections[j];
+        if (connection.id === ids[i]) {
+          targets.push(connection);
+          break;
+        }
+      }
+    }
+    this.nasConnectionsChanging = true;
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        try {
+          await this.vm.nasImporter.deleteConnection(targets[i]);
+        } catch (err) {
+          noteFailure('Index', 'deleteNasConnection', err);
+        }
+      }
+    } finally {
+      this.nasConnectionsChanging = false;
+    }
+    this.refreshNasTabsAfterConnectionsChanged();
+    this.ensureGroupDetailValid();
+    this.syncSources();
+    this.syncVisibleItemStates();
+  }
+
+  private enterManageFromGroup(group: SongGroup): void {
+    if (!this.manageConnections()) {
+      return;
+    }
+    if (this.selection.manageMode) {
+      this.selection.toggle(group.key);
+      return;
+    }
+    this.enterManage();
+    this.selection.toggle(group.key);
+  }
+
   /** 长按歌曲进入管理模式，并选中该歌曲。*/
   private enterManageFromSong(song: Song): void {
+    if (this.state.viewMode === LibraryView.NAS && this.nasAdapter.isDirectorySong(song)) {
+      return;
+    }
     if (this.selection.manageMode) {
       this.selection.toggle(song.id);
       return;
@@ -3256,6 +3868,17 @@ struct Index {
       if (!this.isGroupListMode(mode) || next[mode].length === 0) {
         continue;
       }
+      if (mode === LibraryView.NAS) {
+        const active: boolean = this.vm.nasImporter.activeConnectionId === next[mode] &&
+          this.vm.nasImporter.view === WebDavImportView.BROWSE;
+        if (!this.groupExists(mode, next[mode]) || !active) {
+          next[mode] = '';
+          changed = true;
+          this.vm.nasImporter.closeBrowse();
+          this.nasAdapter.resetBrowsing();
+        }
+        continue;
+      }
       if (!this.groupExists(mode, next[mode])) {
         next[mode] = '';
         changed = true;
@@ -3267,6 +3890,14 @@ struct Index {
   }
 
   private groupExists(mode: number, key: string): boolean {
+    if (mode === LibraryView.NAS) {
+      for (let i = 0; i < this.vm.nasImporter.connections.length; i++) {
+        if (this.vm.nasImporter.connections[i].id === key) {
+          return true;
+        }
+      }
+      return false;
+    }
     const groups: SongGroup[] = this.listPresenter.buildGroups(mode);
     for (let i = 0; i < groups.length; i++) {
       if (groups[i].key === key) {

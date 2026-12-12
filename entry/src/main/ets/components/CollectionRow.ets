@@ -25,6 +25,8 @@ export struct CollectionRow {
   @Param countText: string = '';
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
+  /** 非空时用图标替代封面，用于连接/文件夹等无封面集合。 */
+  @Param iconName: string = '';
   @Param favorite: boolean = false;
   @Param selectable: boolean = false;
   @Param selected: boolean = false;
@@ -50,7 +52,23 @@ export struct CollectionRow {
 
   @Builder
   Leading() {
-    if (this.favorite) {
+    if (this.iconName.length > 0) {
+      Row() {
+        Icon({
+          name: this.iconName,
+          iconSize: 24,
+          color: Theme.TEXT_2,
+          strokeWidth: Theme.ICON_STROKE_THIN
+        })
+      }
+      .width(Theme.ROW_COVER)
+      .height(Theme.ROW_COVER)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(Theme.ROW_COVER / 2)
+      .backgroundColor(Theme.WHITE_08)
+      .margin({ right: ROW_COVER_TRAILING_GAP })
+      .accessibilityLevel('no')
+    } else if (this.favorite) {
       Stack() {
         Row() {
           Icon({ name: 'heart-fill', iconSize: FAVORITE_ICON_SIZE, color: Theme.ACCENT })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Song, SongSortMode } from '../main/ets/model/Song';
 import { Playlist } from '../main/ets/model/Playlist';
-import { LibraryView, SongSourceFilter } from '../main/ets/common/library/LibraryTypes';
+import { LibraryView, SongGroup, SongSourceFilter } from '../main/ets/common/library/LibraryTypes';
 import { IndexListHost, IndexListPresenter } from '../main/ets/pages/index/IndexListPresenter';
 
 class ListPresenterState {
@@ -19,6 +19,7 @@ class ListPresenterState {
   groupDetail: boolean = false;
   playlists: Playlist[] = [];
   playlistSongs: Map<string, Song[]> = new Map<string, Song[]>();
+  nasGroups: SongGroup[] = [];
 }
 
 function makeSong(id: string, title: string, artist: string, album: string, cloudOnly: boolean): Song {
@@ -51,6 +52,7 @@ function buildHost(state: ListPresenterState): IndexListHost {
       state.coverCalls++;
       return 0;
     },
+    getNasGroups: (): SongGroup[] => state.nasGroups,
     isDetailView: (mode: number): boolean => state.detail,
     isGroupDetail: (mode: number): boolean => state.groupDetail
   };

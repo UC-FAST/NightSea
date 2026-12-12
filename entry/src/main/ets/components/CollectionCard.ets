@@ -26,6 +26,8 @@ export struct CollectionCard {
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
   @Param coverSize: number = 150;
+  /** 非空时用图标替代封面，用于连接/文件夹等无封面集合。 */
+  @Param iconName: string = '';
   @Param favorite: boolean = false;
   @Param selectable: boolean = false;
   @Param selected: boolean = false;
@@ -57,7 +59,22 @@ export struct CollectionCard {
 
   @Builder
   CoverBlock() {
-    if (this.favorite) {
+    if (this.iconName.length > 0) {
+      Row() {
+        Icon({
+          name: this.iconName,
+          iconSize: FAVORITE_ICON_SIZE,
+          color: Theme.TEXT_2,
+          strokeWidth: Theme.ICON_STROKE_THIN
+        })
+      }
+      .width(this.coverSize)
+      .height(this.coverSize)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(this.coverRadius())
+      .backgroundColor(Theme.WHITE_08)
+      .accessibilityLevel('no')
+    } else if (this.favorite) {
       Row() {
         Icon({ name: 'heart-fill', iconSize: FAVORITE_ICON_SIZE, color: Theme.ACCENT })
       }

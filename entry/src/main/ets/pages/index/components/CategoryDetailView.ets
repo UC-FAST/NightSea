@@ -44,6 +44,14 @@ export struct CategoryDetailView {
   @Param coverSize: number = 160;
   @Param languageVersion: number = 0;
   @Param layoutEpoch: number = 0;
+  /** 远端目录连接/列目录期间显示标准加载态，避免闪现空页。 */
+  @Param loading: boolean = false;
+  /** 覆盖最终空态标题；空串时沿用「暂无歌曲」。 */
+  @Param emptyTitle: string = '';
+  /** 是否显示行尾操作（收藏/更多）；远端文件夹行由 isSongSelectable 关闭。 */
+  @Param showRowActions: boolean = true;
+  /** 是否显示收藏按钮；在线音频只显示更多。 */
+  @Param showFavoriteActions: boolean = true;
   /** 收藏歌单版本：收藏切换后驱动详情歌曲行心形重建。 */
   /** 封面版本：云端/联网封面落盘后驱动详情歌曲行重建。 */
   @Event isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
@@ -62,6 +70,10 @@ export struct CategoryDetailView {
   };
   @Event onLongPressSong: (song: Song) => void = () => {
   };
+  /** 行前置图标：远端文件夹返回 folder，本地歌曲为空。 */
+  @Event leadingIconForSong: (song: Song) => string = (song: Song): string => '';
+  /** 是否允许进入多选；远端文件夹返回 false。 */
+  @Event isSongSelectable: (song: Song) => boolean = (song: Song): boolean => true;
   @Local private grip: GripState = gripState;
   @Local private indexDisplayOnLeft: boolean = gripState.isLeft();
 
@@ -102,13 +114,15 @@ export struct CategoryDetailView {
       coverPath: song.coverPath,
       coverVersion: this.coverVersionForUi(),
       coverSize: this.coverSize,
+      leadingIcon: this.leadingIconForSong(song),
       grid: !this.listRowsLayout,
       isCurrent: this.isCurrentSong(song),
       playing: this.vm.isPlaying,
       highlighted: this.isHighlightedSong(song),
-      selectable: this.selection.manageMode,
+      selectable: this.selection.manageMode && this.isSongSelectable(song),
       isFavorite: this.isFavoriteForUi(song.id),
-      showActions: true,
+      showActions: this.showRowActions && this.isSongSelectable(song),
+      showFavorite: this.showFavoriteActions,
       moreAlignRight: this.listRowsLayout,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
@@ -120,10 +134,12 @@ export struct CategoryDetailView {
         this.songActions.open(song);
       },
       onLongPress: () => {
-        this.onLongPressSong(song);
+        if (this.isSongSelectable(song)) {
+          this.onLongPressSong(song);
+        }
       },
       onTap: () => {
-        if (this.selection.manageMode) {
+        if (this.selection.manageMode && this.isSongSelectable(song)) {
           this.selection.toggle(song.id);
         } else {
           this.onPlaySong(song);
@@ -134,7 +150,17 @@ export struct CategoryDetailView {
 
   build() {
     Column() {
-      if (this.songCount === 0) {
+      if (this.loading) {
+        Column() {
+          LoadingProgress()
+            .width(Theme.SPINNER_SIZE_LARGE)
+            .height(Theme.SPINNER_SIZE_LARGE)
+            .color(Theme.ACCENT)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+      } else if (this.songCount === 0) {
         if (this.searching) {
           EmptyStateView({
             iconName: 'search',
@@ -178,7 +204,7 @@ export struct CategoryDetailView {
         } else {
           EmptyStateView({
             iconName: 'music',
-            title: I18n.t('no_songs_title'),
+            title: this.emptyTitle.length > 0 ? this.emptyTitle : I18n.t('no_songs_title'),
             compact: true
           })
         }

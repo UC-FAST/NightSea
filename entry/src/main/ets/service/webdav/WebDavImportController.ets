@@ -29,6 +29,7 @@ import { backgroundTaskCoordinator } from '../BackgroundTaskCoordinator';
 import { WebDavClient } from './WebDavClient';
 import { WebDavConnectionStore } from './WebDavConnectionStore';
 import { WebDavSecretStore } from './WebDavSecretStore';
+import { WebDavStreamSource } from './WebDavStreamSource';
 
 export enum WebDavImportView {
   LIST = 0,
@@ -50,6 +51,12 @@ export interface WebDavImportHost {
   isImporting: () => boolean;
   isFolderSyncing: () => boolean;
   getSongs: () => Song[];
+}
+
+function sameWebDavEndpoint(left: WebDavConnection, right: WebDavConnection): boolean {
+  return left.host === right.host && left.port === right.port && left.basePath === right.basePath &&
+    left.username === right.username && left.useTls === right.useTls &&
+    left.allowSelfSigned === right.allowSelfSigned;
 }
 
 function cloneConnection(connection: WebDavConnection): WebDavConnection {
@@ -86,6 +93,8 @@ export class WebDavImportController {
 
   private readonly importer: ImportController;
   private readonly host: WebDavImportHost;
+  private readonly tempDirName: string;
+  private readonly browseOnly: boolean;
   private readonly store: WebDavConnectionStore = new WebDavConnectionStore();
   private readonly passwordCache: Map<string, string> = new Map<string, string>();
   private activeConnection: WebDavConnection | undefined = undefined;
@@ -96,13 +105,20 @@ export class WebDavImportController {
   private cancelled: boolean = false;
   private backgroundHeld: boolean = false;
   private importInFlight: boolean = false;
+  private initialized: boolean = false;
+  private addFormOnOpen: boolean = false;
 
-  constructor(importer: ImportController, host: WebDavImportHost) {
+  constructor(importer: ImportController, host: WebDavImportHost, tempDirName: string = 'webdav',
+    browseOnly: boolean = false) {
     this.importer = importer;
     this.host = host;
+    this.tempDirName = tempDirName;
+    this.browseOnly = browseOnly;
   }
 
   open(): void {
+    const startInForm: boolean = this.addFormOnOpen;
+    this.addFormOnOpen = false;
     this.session++;
     this.cancelled = false;
     this.closeActiveClient();
@@ -129,6 +145,54 @@ export class WebDavImportController {
     if (!this.importInFlight) {
       this.cleanupStaleTemp(context);
     }
+    if (startInForm) {
+      this.startAdd();
+    }
+  }
+
+  /** 标签页首次进入时加载连接；后续进入只刷新连接，不重置当前浏览位置。 */
+  ensureOpen(): void {
+    if (this.host.getContext() === undefined) {
+      return;
+    }
+    if (!this.initialized) {
+      this.initialized = true;
+      this.open();
+      return;
+    }
+    this.refreshConnections();
+  }
+
+  /** 设置页可能修改了连接；只同步列表，不打断正在进行的传输。 */
+  refreshConnections(): void {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      return;
+    }
+    this.store.init(context);
+    const next: WebDavConnection[] = this.store.load();
+    this.connections = next;
+    this.passwordCache.clear();
+    if (this.phase !== WebDavImportPhase.IDLE) {
+      return;
+    }
+    const active: WebDavConnection | undefined = this.activeConnection;
+    if (active === undefined) {
+      return;
+    }
+    let matched: WebDavConnection | undefined = undefined;
+    for (let i = 0; i < next.length; i++) {
+      if (next[i].id === active.id) {
+        matched = next[i];
+        break;
+      }
+    }
+    if (matched === undefined || !sameWebDavEndpoint(active, matched)) {
+      this.resetBrowsing();
+      return;
+    }
+    this.activeConnection = matched;
+    this.activeConnectionName = matched.name;
   }
 
   /** 只中止当前下载，不关闭浏览连接；用于面板内的「取消下载」。 */
@@ -160,7 +224,7 @@ export class WebDavImportController {
     }
     if (this.view === WebDavImportView.BROWSE) {
       if (this.currentPath !== '/') {
-        this.goParent();
+        void this.goParent();
         return true;
       }
       this.view = WebDavImportView.LIST;
@@ -181,9 +245,25 @@ export class WebDavImportController {
     return false;
   }
 
+  /** 曲库标签页关闭二级浏览：取消当前会话并回到连接列表。 */
+  closeBrowse(): void {
+    if (this.importInFlight) {
+      return;
+    }
+    this.cancelled = true;
+    this.deleteTempFiles();
+    this.resetBrowsing();
+  }
+
+  /** NAS 页「添加连接」：下一次打开面板时直接进入新增连接表单。 */
+  requestAddFormOnOpen(): void {
+    this.addFormOnOpen = true;
+  }
+
   startAdd(): void {
     const draft: WebDavConnection = new WebDavConnection();
     draft.basePath = '/';
+    draft.useTls = true;
     this.editingConnection = draft;
     this.view = WebDavImportView.FORM;
     this.clearError();
@@ -274,6 +354,7 @@ export class WebDavImportController {
 
   async connectAndBrowse(connection: WebDavConnection): Promise<void> {
     const password: string = await this.passwordFor(connection.id);
+    this.closeActiveClient();
     this.phase = WebDavImportPhase.CONNECTING;
     this.clearError();
     const client: WebDavClient = new WebDavClient(connection, password);
@@ -283,7 +364,7 @@ export class WebDavImportController {
       this.handleError(err);
       this.showErrorToast();
       this.phase = WebDavImportPhase.IDLE;
-      if (this.errorKind === WebDavErrorKind.AUTH) {
+      if (this.errorKind === WebDavErrorKind.AUTH && !this.browseOnly) {
         const detail: string = this.errorDetail;
         this.startEdit(connection);
         this.setError(WebDavErrorKind.AUTH, detail);
@@ -298,6 +379,23 @@ export class WebDavImportController {
     this.pathStack = ['/'];
     this.phase = WebDavImportPhase.IDLE;
     await this.loadPath('/');
+  }
+
+  /** 解析任意已保存连接的在线播放地址；不要求当前正在浏览该连接。 */
+  async resolveStreamSource(connectionId: string, remotePath: string): Promise<WebDavStreamSource | undefined> {
+    let connection: WebDavConnection | undefined = undefined;
+    for (let i = 0; i < this.connections.length; i++) {
+      if (this.connections[i].id === connectionId) {
+        connection = this.connections[i];
+        break;
+      }
+    }
+    if (connection === undefined) {
+      return undefined;
+    }
+    const password: string = await this.passwordFor(connectionId);
+    const client: WebDavClient = new WebDavClient(connection, password);
+    return client.streamSource(remotePath);
   }
 
   async deleteConnection(connection: WebDavConnection): Promise<void> {
@@ -330,7 +428,7 @@ export class WebDavImportController {
     await this.loadPath(entry.path);
   }
 
-  goParent(): void {
+  async goParent(): Promise<void> {
     if (this.phase !== WebDavImportPhase.IDLE || this.activeClient === undefined) {
       return;
     }
@@ -338,9 +436,15 @@ export class WebDavImportController {
       this.pathStack.pop();
     }
     const path: string = this.pathStack.length > 0 ? this.pathStack[this.pathStack.length - 1] : '/';
-    this.loadPath(path).catch((err: BusinessError) => {
-      Logger.warn('WebDav', `go parent failed: ${err.message}`);
-    });
+    await this.loadPath(path);
+  }
+
+  /** NAS 浏览器下拉刷新：保持当前远端路径，重新列目录。 */
+  async refreshCurrentPath(): Promise<void> {
+    if (this.activeClient === undefined || this.phase !== WebDavImportPhase.IDLE) {
+      return;
+    }
+    await this.loadPath(this.currentPath);
   }
 
   toggleSelect(item: WebDavBrowserItem): void {
@@ -374,7 +478,7 @@ export class WebDavImportController {
     return count;
   }
 
-  async downloadAndImport(): Promise<void> {
+  async downloadAndImport(entries?: WebDavEntry[]): Promise<void> {
     if (this.phase !== WebDavImportPhase.IDLE) {
       return;
     }
@@ -388,7 +492,7 @@ export class WebDavImportController {
     if (connection === undefined || client === undefined || context === undefined) {
       return;
     }
-    const selected: WebDavEntry[] = this.selectedEntries();
+    const selected: WebDavEntry[] = entries !== undefined ? entries : this.selectedEntries();
     if (selected.length === 0) {
       return;
     }
@@ -511,6 +615,10 @@ export class WebDavImportController {
     }
   }
 
+  async downloadEntries(entries: WebDavEntry[]): Promise<void> {
+    await this.downloadAndImport(entries);
+  }
+
   private selectedEntries(): WebDavEntry[] {
     const result: WebDavEntry[] = [];
     for (let i = 0; i < this.entries.length; i++) {
@@ -543,6 +651,7 @@ export class WebDavImportController {
     } catch (err) {
       if (this.session === session) {
         this.handleError(err);
+        this.showErrorToast();
       }
     } finally {
       if (this.session === session) {
@@ -586,7 +695,7 @@ export class WebDavImportController {
   }
 
   private tempDir(context: common.UIAbilityContext): string {
-    return `${context.cacheDir}/webdav`;
+    return `${context.cacheDir}/${this.tempDirName}`;
   }
 
   private cleanupStaleTemp(context: common.UIAbilityContext): void {
@@ -624,6 +733,21 @@ export class WebDavImportController {
       this.activeClient.close();
       this.activeClient = undefined;
     }
+  }
+
+  private resetBrowsing(): void {
+    this.session++;
+    this.closeActiveClient();
+    this.activeConnection = undefined;
+    this.activeConnectionName = '';
+    this.activeConnectionId = '';
+    this.entries = [];
+    this.currentPath = '/';
+    this.pathStack = ['/'];
+    this.view = WebDavImportView.LIST;
+    this.phase = WebDavImportPhase.IDLE;
+    this.clearError();
+    this.clearProgress();
   }
 
   private async releaseBackground(): Promise<void> {

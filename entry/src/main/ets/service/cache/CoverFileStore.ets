@@ -199,6 +199,24 @@ export class CoverFileStore {
     return await this.saveCoverBuffer(id, buffer, 'local', 'embedded');
   }
 
+  /** 远端在线条目的临时封面：落盘复用内容哈希，但不写入封面来源索引。 */
+  async saveTransientCover(id: string, pixelMap: image.PixelMap): Promise<string> {
+    const buffer: ArrayBuffer | undefined = await this.encodePixelMapPng(pixelMap);
+    return await this.saveCoverBuffer(id, buffer, '', '');
+  }
+
+  /** 临时文件名只允许文件系统安全字符，避免远端 songId 中的 : / 生成非法路径。 */
+  private static safeTempToken(id: string): string {
+    let token: string = '';
+    for (let i = 0; i < id.length && token.length < 64; i++) {
+      const code: number = id.charCodeAt(i);
+      const safe: boolean = (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5A) ||
+        (code >= 0x61 && code <= 0x7A) || code === 0x5F || code === 0x2D;
+      token += safe ? id.charAt(i) : '_';
+    }
+    return token.length > 0 ? token : 'cover';
+  }
+
   private async saveCoverBuffer(id: string, buffer: ArrayBuffer | undefined,
     sourceType: string, sourceDetail: string): Promise<string> {
     if (buffer === undefined || buffer.byteLength === 0) {
@@ -216,7 +234,7 @@ export class CoverFileStore {
       this.coverMetadataStore.clearMissed(id);
       return path;
     }
-    const temp: string = `${path}.${id}.tmp`;
+    const temp: string = `${path}.${CoverFileStore.safeTempToken(id)}-${Date.now()}.tmp`;
     try {
       const file = fileIo.openSync(temp,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
@@ -272,7 +290,7 @@ export class CoverFileStore {
       this.coverMetadataStore.clearMissed(id);
       return path;
     }
-    const temp: string = `${path}.${id}.tmp`;
+    const temp: string = `${path}.${CoverFileStore.safeTempToken(id)}-${Date.now()}.tmp`;
     try {
       if (await this.fileExistsAsync(temp)) {
         removeFile(temp);

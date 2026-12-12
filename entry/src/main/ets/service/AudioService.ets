@@ -17,6 +17,7 @@ import { AudioLoudnessController } from './audio/AudioLoudnessController';
 import { AudioMetadataWriter } from './audio/AudioMetadataWriter';
 import { AudioCastController, AudioCastHost } from './audio/AudioCastController';
 import { SongSourceService } from './SongSourceService';
+import { WebDavStreamSource } from './webdav/WebDavStreamSource';
 
 export interface AudioCallbacks {
   onPlayingChange: (playing: boolean) => void;
@@ -1159,6 +1160,71 @@ export class AudioService {
     }
   }
 
+  /** 在线播放 WebDAV 音频：使用 createMediaSourceWithUrl + setMediaSource，不打开本地 fd。 */
+  async loadOnline(song: Song, source: WebDavStreamSource, autoPlay: boolean,
+    startPosition: number): Promise<void> {
+    const token: number = ++this.token;
+    this.desktopLyricDisplaySong = false;
+    this.currentSong = song;
+    this.resetCardLyric();
+    this.loudness.reset();
+    this.metadataWriter.resetForLoad();
+    this.autoPlay = autoPlay;
+    this.pendingSeek = startPosition > 0 ? startPosition : 0;
+    this.lastPosition = this.pendingSeek;
+    this.lastDuration = song.durationMs;
+
+    await this.destroyPlayer();
+    if (token !== this.token) {
+      return;
+    }
+    if (this.castActive) {
+      this.castActive = false;
+      this.castCompleted = false;
+      this.castSeekPending = false;
+      this.lastCastPlaybackState = undefined;
+      this.clearCastSeekTimer();
+      await this.cast.stop();
+      if (token !== this.token) {
+        return;
+      }
+    }
+
+    try {
+      const player: media.AVPlayer = await media.createAVPlayer();
+      if (token !== this.token) {
+        await player.release();
+        return;
+      }
+      this.player = player;
+      this.state = 'idle';
+      this.bindEvents(player, token);
+      const mediaSource: media.MediaSource =
+        media.createMediaSourceWithUrl(source.url, source.headers);
+      await player.setMediaSource(mediaSource);
+      if (token !== this.token) {
+        return;
+      }
+      if (song.coverPath.length === 0) {
+        await this.metadataWriter.prepareEmptyArtwork();
+        if (token !== this.token) {
+          return;
+        }
+      }
+      this.metadataWriter.updateMetadata();
+    } catch (err) {
+      if (token === this.token) {
+        await this.destroyPlayer();
+        await this.stopBackgroundTask();
+        this.handlePlaybackFailure();
+        if (this.callbacks !== undefined) {
+          this.callbacks.onError(I18n.t('online_playback_failed'));
+        }
+        Logger.error('Audio', `load online failed: ${(err as BusinessError).message}`);
+      }
+    }
+  }
+
   private bindEvents(player: media.AVPlayer, token: number): void {
     player.on('stateChange', (state: media.AVPlayerState) => {
       if (token !== this.token) {
@@ -1300,6 +1366,10 @@ export class AudioService {
     try {
       player.on('amplitudeUpdate', (levels: Array<number>) => {
         if (token !== this.token) {
+          return;
+        }
+        const current: Song | undefined = this.currentSong;
+        if (current !== undefined && current.onlineOnly) {
           return;
         }
         this.loudness.onAmplitude(levels);

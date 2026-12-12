@@ -10,6 +10,8 @@ export interface LibraryFloatingHeaderHost {
   pageTitle: () => string;
   hideHeader: () => boolean;
   detailView: () => boolean;
+  showDetailBack: () => boolean;
+  showSettingsInDetail: () => boolean;
   playlistDetail: () => boolean;
   groupDetail: () => boolean;
   canRenamePlaylist: () => boolean;
@@ -20,6 +22,7 @@ export interface LibraryFloatingHeaderHost {
   onToggleListLayout: () => void;
   onOpenSettings: () => void;
   onCloseDetailView: () => void;
+  onExitManage: () => void;
   onSearchChange: (value: string) => void;
   onSelectTab: (mode: number) => void;
   onReorderTabs: (order: number[]) => void;
@@ -74,6 +77,8 @@ export struct LibraryFloatingHeaderView {
             viewMode: this.state.viewMode,
             listRowsLayout: this.state.listRowsLayout,
             detailView: this.host.detailView(),
+            showDetailBack: this.host.showDetailBack(),
+            showSettingsInDetail: this.host.showSettingsInDetail(),
             playlistDetail: this.host.playlistDetail(),
             groupDetail: this.host.groupDetail(),
             canRenamePlaylist: this.host.canRenamePlaylist(),
@@ -96,6 +101,9 @@ export struct LibraryFloatingHeaderView {
             },
             onCloseDetailView: () => {
               this.host.onCloseDetailView();
+            },
+            onExitManage: () => {
+              this.host.onExitManage();
             },
             onSearchChange: (value: string) => {
               this.host.onSearchChange(value);

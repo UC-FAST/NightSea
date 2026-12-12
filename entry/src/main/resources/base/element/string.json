@@ -161,6 +161,10 @@
                        "value":  "文件夹"
                    },
                    {
+                       "name":  "tab_nas",
+                       "value":  "NAS"
+                   },
+                   {
                        "name":  "home_title",
                        "value":  "我的音乐"
                    },
@@ -632,22 +636,22 @@
                        "name":  "picker_open_failed",
                        "value":  "无法打开文件选择器，请重试"
                    },
-                   {
-                       "name":  "import_from_webdav",
-                       "value":  "从 WebDAV 导入"
-                   },
-                   {
-                       "name":  "import_from_webdav_hint",
-                       "value":  "NAS / WebDAV"
-                   },
-                   {
-                       "name":  "webdav_title",
-                       "value":  "从 WebDAV 导入"
-                   },
-                   {
-                       "name":  "nas_management",
-                       "value":  "NAS管理"
-                   },
+                    {
+                        "name":  "import_from_webdav",
+                        "value":  "新增 WebDAV 连接"
+                    },
+                    {
+                        "name":  "import_from_webdav_hint",
+                        "value":  "NAS / WebDAV"
+                    },
+                    {
+                        "name":  "webdav_title",
+                        "value":  "新增 WebDAV 连接"
+                    },
+                    {
+                        "name":  "nas_management",
+                        "value":  "NAS连接管理"
+                    },
                    {
                        "name":  "webdav_add_connection",
                        "value":  "添加连接"
@@ -717,8 +721,8 @@
                        "value":  "留空则沿用已保存密码"
                    },
                    {
-                       "name":  "webdav_https",
-                       "value":  "使用 HTTPS"
+                       "name":  "webdav_http",
+                       "value":  "使用 HTTP"
                    },
                    {
                        "name":  "webdav_allow_self_signed",
@@ -793,92 +797,12 @@
                        "value":  "清除选择"
                    },
                    {
-                       "name":  "webdav_sync_folders",
-                       "value":  "同步文件夹"
-                   },
-                   {
-                       "name":  "webdav_sync_hint",
-                       "value":  "浏览 NAS 目录时点「同步此文件夹」"
-                   },
-                   {
-                       "name":  "webdav_sync_song_count",
-                       "value":  "%d 首"
-                   },
-                   {
-                       "name":  "webdav_sync_this_folder",
-                       "value":  "同步此文件夹"
-                   },
-                   {
-                       "name":  "webdav_sync_added",
-                       "value":  "已添加同步文件夹"
-                   },
-                   {
-                       "name":  "webdav_sync_connection_missing",
-                       "value":  "连接不存在，请重新添加"
-                   },
-                   {
-                       "name":  "webdav_sync_overlap",
-                       "value":  "不能添加相同或包含关系的文件夹"
-                   },
-                   {
-                       "name":  "webdav_sync_no_folders",
-                       "value":  "还没有同步文件夹"
-                   },
-                   {
-                       "name":  "webdav_sync_cancelled",
-                       "value":  "已取消同步"
-                   },
-                   {
-                       "name":  "webdav_sync_partial_kept",
-                       "value":  "扫描不完整，已保留现有歌曲"
-                   },
-                   {
-                       "name":  "webdav_sync_no_changes",
-                       "value":  "没有更新"
-                   },
-                   {
-                       "name":  "webdav_sync_failed",
-                       "value":  "同步失败"
-                   },
-                   {
-                       "name":  "webdav_sync_partial_failed",
-                       "value":  "%d 首同步失败，其他已完成"
-                   },
-                   {
-                       "name":  "webdav_sync_done",
-                       "value":  "同步完成：更新 %d 首，删除 %d 首"
-                   },
-                   {
-                       "name":  "webdav_sync_auto",
-                       "value":  "自动同步"
-                   },
-                   {
-                       "name":  "webdav_sync_cancel",
-                       "value":  "取消同步"
-                   },
-                   {
-                       "name":  "webdav_sync_now",
-                       "value":  "立即同步"
-                   },
-                   {
-                       "name":  "webdav_sync_remove_title",
-                       "value":  "移除同步文件夹"
-                   },
-                   {
-                       "name":  "webdav_sync_remove_message",
-                       "value":  "已下载的歌曲会保留在本地"
-                   },
-                   {
                        "name":  "webdav_download_import",
                        "value":  "下载并导入"
                    },
                    {
                        "name":  "webdav_downloading",
                        "value":  "正在下载 %s"
-                   },
-                   {
-                       "name":  "webdav_importing",
-                       "value":  "正在导入…"
                    },
                    {
                        "name":  "webdav_import_skipped",
@@ -899,6 +823,18 @@
                    {
                        "name":  "webdav_http_insecure",
                        "value":  "HTTP 会明文传输用户名和密码，建议仅在可信局域网使用"
+                   },
+                   {
+                       "name":  "online_playback_failed",
+                       "value":  "在线播放失败"
+                   },
+                   {
+                       "name":  "online_playback_unavailable",
+                       "value":  "无法获取该 NAS 文件的在线播放地址"
+                   },
+                   {
+                       "name":  "webdav_stream_self_signed_unsupported",
+                       "value":  "该连接使用自签名证书，暂不支持在线播放；请下载导入或改用受信任证书"
                    },
                    {
                        "name":  "webdav_self_signed_warning",
@@ -1131,12 +1067,20 @@
                        "name":  "info_cover_source",
                        "value":  "封面来源"
                    },
-                   {
-                       "name":  "info_file_path",
-                       "value":  "文件路径"
-                   },
-                   {
-                       "name":  "debug_info_title",
+                    {
+                        "name":  "info_file_path",
+                        "value":  "文件路径"
+                    },
+                    {
+                        "name":  "info_connection",
+                        "value":  "连接"
+                    },
+                    {
+                        "name":  "info_remote_path",
+                        "value":  "远端路径"
+                    },
+                    {
+                        "name":  "debug_info_title",
                        "value":  "调试信息"
                    },
                    {

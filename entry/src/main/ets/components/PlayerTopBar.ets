@@ -26,6 +26,8 @@ export struct PlayerTopBar {
   @Param dotsController: IndicatorComponentController = new IndicatorComponentController();
   @Param songId: string = '';
   @Param canUpload: boolean = false;
+  /** 在线播放仅支持播放，隐藏更多菜单。 */
+  @Param showMenu: boolean = true;
 
   @Event onBack: () => void = () => {
   };
@@ -80,7 +82,7 @@ export struct PlayerTopBar {
   }
 
   private openMenu(): void {
-    if (this.songId.length === 0) {
+    if (!this.showMenu || this.songId.length === 0) {
       return;
     }
     this.playMenuPress();
@@ -152,9 +154,10 @@ export struct PlayerTopBar {
           }
         })
 
-        Stack() {
-          TapButton({
-            iconName: 'more',
+        if (this.showMenu) {
+          Stack() {
+            TapButton({
+              iconName: 'more',
             hitSize: Theme.HIT_SIZE,
             visualSize: Theme.CONTROL_VISUAL_SIZE,
             bg: Theme.CONTROL_BG,
@@ -187,6 +190,7 @@ export struct PlayerTopBar {
             this.menuVisible = event.isVisible;
           }
         })
+        }
       }
       .width('100%')
       .height('100%')

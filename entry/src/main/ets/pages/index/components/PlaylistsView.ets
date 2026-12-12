@@ -161,6 +161,7 @@ export struct PlaylistsView {
           AddPlaylistTile({
             grid: !this.listRowsLayout,
             coverSize: this.coverSize,
+            label: I18n.t('new_playlist'),
             onTap: () => {
               this.onNewPlaylist();
             }

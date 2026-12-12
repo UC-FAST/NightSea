@@ -351,6 +351,7 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
   const lyrics: LyricsHost = {
     getSongs: (): Song[] => ctx.getSongs(),
     getCurrentIndex: (): number => ctx.getCurrentIndex(),
+    getCurrentSong: (): Song | undefined => ctx.getCurrentSong(),
     getPositionMs: (): number => ctx.getPositionMs(),
     getDurationMs: (): number => ctx.getDurationMs(),
     getContext: () => ctx.getContext(),

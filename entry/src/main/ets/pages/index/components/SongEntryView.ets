@@ -14,6 +14,8 @@ export struct SongEntryView {
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
   @Param coverSize: number = 160;
+  /** 非空时用图标替代封面，用于远端文件夹等无封面行。 */
+  @Param leadingIcon: string = '';
   @Param grid: boolean = false;
   @Param selectable: boolean = false;
   @Param selected: boolean = false;
@@ -22,6 +24,7 @@ export struct SongEntryView {
   @Param highlighted: boolean = false;
   @Param isFavorite: boolean = false;
   @Param showActions: boolean = true;
+  @Param showFavorite: boolean = true;
   @Param moreAlignRight: boolean = false;
   @Param cloudState: number = 0;
   @Param downloading: boolean = false;
@@ -58,6 +61,7 @@ export struct SongEntryView {
         coverPath: this.coverPath,
         coverVersion: this.coverVersion,
         coverSize: this.coverSize,
+        leadingIcon: this.leadingIcon,
         isCurrent: this.isCurrent,
         playing: this.playing,
         highlighted: this.highlighted,
@@ -65,6 +69,7 @@ export struct SongEntryView {
         selected: this.selected,
         isFavorite: this.isFavorite,
         showActions: this.showActions,
+        showFavorite: this.showFavorite,
         cloudState: this.effectiveCloudState(),
         downloading: this.isDownloading(),
         onTap: () => {
@@ -87,6 +92,7 @@ export struct SongEntryView {
         album: this.album,
         coverPath: this.coverPath,
         coverVersion: this.coverVersion,
+        leadingIcon: this.leadingIcon,
         isCurrent: this.isCurrent,
         playing: this.playing,
         highlighted: this.highlighted,
@@ -94,6 +100,7 @@ export struct SongEntryView {
         selected: this.selected,
         isFavorite: this.isFavorite,
         showActions: this.showActions,
+        showFavorite: this.showFavorite,
         moreAlignRight: this.moreAlignRight,
         cloudState: this.effectiveCloudState(),
         downloading: this.isDownloading(),

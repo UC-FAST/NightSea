@@ -4,6 +4,7 @@ import { Icon } from '../../../common/Icons';
 import { copyPlainText } from '../../../common/Clipboard';
 import { SheetHeader } from '../../../components/SheetHeader';
 import { CacheService, LyricsSource } from '../../../service/CacheService';
+import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LyricsSubmenu } from '../../../common/library/LibraryTypes';
 import { clampLrcOffset, formatLrcOffset, hasTimedLyrics, LRC_OFFSET_BUTTON_STEP_MS,
@@ -27,6 +28,8 @@ export struct SongActionSheet {
   @Param lyricsMenuStandalone: boolean = false;
   @Param lyricsSubmenu: LyricsSubmenu = LyricsSubmenu.NONE;
   @Param cloudOnly: boolean = false;
+  /** NAS 在线歌曲：只提供下载导入与歌曲信息。 */
+  @Param onlineOnly: boolean = false;
   /** 已登录且云同步开启时才显示上传入口。 */
   @Param cloudUploadAvailable: boolean = false;
   /** 当前歌曲是否属于仅本地可上传；仅本地歌曲才显示上传入口。 */
@@ -47,6 +50,7 @@ export struct SongActionSheet {
   @Event onSaveAs: () => void = () => {};
   @Event onUploadCloud: () => void = () => {};
   @Event onDownloadCloud: () => void = () => {};
+  @Event onDownloadImport: () => void = () => {};
   @Event onOpenInfo: () => void = () => {};
   @Event onBlock: () => void = () => {};
   @Event onDelete: () => void = () => {};
@@ -97,23 +101,32 @@ export struct SongActionSheet {
     }
   }
 
+  private isOnlineSong(): boolean {
+    const current: Song | undefined = this.vm.currentSong();
+    return this.vm.isOnlinePlayback() && current !== undefined && current.id === this.songId;
+  }
+
   private syncActiveLyricsSource(): void {
     if (this.songId.length === 0) {
       this.activeLyricsSource = '';
+      return;
+    }
+    if (this.isOnlineSong()) {
+      this.activeLyricsSource = this.vm.lyrics.onlineLyricsSource(this.songId);
       return;
     }
     const origin: LyricsSource = CacheService.getInstance().getLyricsSource(this.songId);
     this.activeLyricsSource = origin.type === 'api' ? origin.detail : '';
   }
 
-  /** 从缓存歌词文件读取当前偏移，并判断是否具备时间轴。 */
+  /** 从当前歌曲歌词内容读取偏移，并判断是否具备时间轴；在线歌词来自会话内存。 */
   private syncLyricsOffsetState(): void {
     if (this.songId.length === 0) {
       this.lyricsOffsetMs = 0;
       this.lyricsOffsetAvailable = false;
       return;
     }
-    const content: string = CacheService.getInstance().loadLyrics(this.songId);
+    const content: string = this.vm.lyrics.lyricsContent(this.songId);
     this.lyricsOffsetMs = content.length > 0 ? clampLrcOffset(readLrcOffset(content)) : 0;
     this.lyricsOffsetAvailable = content.length > 0 && hasTimedLyrics(content);
   }
@@ -382,8 +395,10 @@ export struct SongActionSheet {
             }
           })
 
-          this.LyricsSourceItem('folder', $r('app.string.choose_local_lyrics'), '', false)
-          if (this.vm.cloudSourceFilterAvailable) {
+          if (!this.isOnlineSong()) {
+            this.LyricsSourceItem('folder', $r('app.string.choose_local_lyrics'), '', false)
+          }
+          if (!this.isOnlineSong() && this.vm.cloudSourceFilterAvailable) {
             this.LyricsSourceItem('cloud-sync', $r('app.string.source_cloud_sync'), 'cloud', false)
           }
           this.LyricsSourceItem('lyrics', $r('app.string.source_netease'), 'netease', false)
@@ -450,6 +465,21 @@ export struct SongActionSheet {
             .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
           }
         }
+      } else if (this.onlineOnly) {
+        SheetHeader({
+          title: this.title,
+          subtitle: this.artist,
+          onClose: () => {
+            this.onClose();
+          }
+        })
+
+        this.ActionRow('download', $r('app.string.webdav_download_import'), false, false, () => {
+          this.onDownloadImport();
+        })
+        this.ActionRow('info', $r('app.string.song_info'), false, true, () => {
+          this.onOpenInfo();
+        })
       } else {
         SheetHeader({
           title: this.title,

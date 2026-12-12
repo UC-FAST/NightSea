@@ -43,6 +43,9 @@ export struct SongInfoSheet {
   @Param initialFileSize: number = 0;
   @Param playCount: number = 0;
   @Param cloudOnly: boolean = false;
+  /** NAS 在线歌曲：只展示远端文件信息，不读取本地技术信息。 */
+  @Param onlineOnly: boolean = false;
+  @Param onlineConnectionName: string = '';
   @Param loudnessGainDb: number = 0;
   @Param loudnessPeak: number = 0;
   @Param loudnessReady: boolean = false;
@@ -118,6 +121,11 @@ export struct SongInfoSheet {
     this.sampleRateLabel = I18n.t('unknown');
     this.mimeType = '';
     this.coverSourceLabel = '';
+    this.coverMissing = false;
+    if (this.onlineOnly) {
+      this.loadToken++;
+      return;
+    }
     this.loadLyricsSource();
     this.loadCoverSource();
     const token: number = ++this.loadToken;
@@ -406,7 +414,8 @@ export struct SongInfoSheet {
     this.startCoverSpin();
     let success: boolean = false;
     try {
-      success = await this.onRefreshCover();
+      const refresh: Promise<boolean> = this.onRefreshCover();
+      success = await refresh;
     } catch (err) {
       success = false;
     }
@@ -523,23 +532,35 @@ export struct SongInfoSheet {
       .alignItems(HorizontalAlign.Start)
       .margin({ bottom: SHEET_SECTION_GAP })
 
-      this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
-      this.InfoRow(I18n.t('info_file_format'), this.fileFormat())
-      this.InfoRow(I18n.t('info_duration'), this.durationText())
-      this.InfoRow(I18n.t('info_sample_rate'), this.sampleRateLabel)
-      this.InfoRow(I18n.t('info_file_size'), formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize))
-      this.InfoRow(I18n.t('info_bitrate'), this.bitrateText())
-      this.InfoRow(I18n.t('info_play_count'), I18n.plural('play_count', this.playCount))
-      if (!this.cloudOnly) {
-        this.InfoRow(I18n.t('info_volume_gain'), this.gainText())
-        if (this.lyricsPath.length > 0) {
-          this.InfoPathRow(I18n.t('info_lyrics_source'), this.lyricsPathText())
-        } else {
-          this.InfoRow(I18n.t('info_lyrics_source'), this.lyricsSourceLabel)
+      if (this.onlineOnly) {
+        this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
+        this.InfoRow(I18n.t('info_file_format'), this.fileFormat())
+        this.InfoRow(I18n.t('info_duration'), this.durationText())
+        this.InfoRow(I18n.t('info_file_size'), formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize))
+        this.InfoRow(I18n.t('info_bitrate'), this.bitrateText())
+        if (this.onlineConnectionName.length > 0) {
+          this.InfoRow(I18n.t('info_connection'), this.onlineConnectionName)
         }
+        this.InfoPathRow(I18n.t('info_remote_path'), this.sourcePath)
+      } else {
+        this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
+        this.InfoRow(I18n.t('info_file_format'), this.fileFormat())
+        this.InfoRow(I18n.t('info_duration'), this.durationText())
+        this.InfoRow(I18n.t('info_sample_rate'), this.sampleRateLabel)
+        this.InfoRow(I18n.t('info_file_size'), formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize))
+        this.InfoRow(I18n.t('info_bitrate'), this.bitrateText())
+        this.InfoRow(I18n.t('info_play_count'), I18n.plural('play_count', this.playCount))
+        if (!this.cloudOnly) {
+          this.InfoRow(I18n.t('info_volume_gain'), this.gainText())
+          if (this.lyricsPath.length > 0) {
+            this.InfoPathRow(I18n.t('info_lyrics_source'), this.lyricsPathText())
+          } else {
+            this.InfoRow(I18n.t('info_lyrics_source'), this.lyricsSourceLabel)
+          }
+        }
+        this.CoverSourceRow(I18n.t('info_cover_source'), this.coverSourceLabel)
+        this.InfoRow(I18n.t('info_file_path'), this.sourcePathText())
       }
-      this.CoverSourceRow(I18n.t('info_cover_source'), this.coverSourceLabel)
-      this.InfoRow(I18n.t('info_file_path'), this.sourcePathText())
     }
     .width('100%')
     .padding({

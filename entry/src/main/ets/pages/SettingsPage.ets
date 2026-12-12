@@ -360,7 +360,6 @@ export struct SettingsPage {
     } else if (this.panelLayer === SettingsPanel.NAS) {
       SettingsNasSheet({
         controller: this.vm.webdavImporter,
-        sync: this.vm.webdavSync,
         safeBottom: this.safeBottom,
         keyboardHeight: this.keyboardHeight,
         languageVersion: this.languageVersion,

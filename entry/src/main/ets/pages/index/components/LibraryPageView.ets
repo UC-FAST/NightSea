@@ -2,7 +2,7 @@ import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
 import { I18n } from '../../../common/I18n';
 import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
-import { SongGroup } from '../../../common/library/LibraryTypes';
+import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
@@ -19,6 +19,8 @@ import { IndexTouchController } from '../IndexTouchController';
 /** 一级根页与二级详情页共用的顶部操作行数据源；由 Index 统一解析。 */
 export interface LibraryActionRowHost {
   playAllText: () => string;
+  showPlayAll: () => boolean;
+  playAllDisabled: () => boolean;
   showSource: () => boolean;
   showManage: () => boolean;
   sortIconName: () => string;
@@ -37,6 +39,7 @@ export interface LibraryPageViewHost {
   isSearching: () => boolean;
   isPlaylistDetail: () => boolean;
   managePlaylists: () => boolean;
+  manageConnections: () => boolean;
   libraryOverlayOpen: (mode: number) => boolean;
   detailRestoreIndex: (mode: number) => number;
   detailPaddingRight: (mode: number) => number;
@@ -48,6 +51,15 @@ export interface LibraryPageViewHost {
   detailHasHiddenCloudSongs: (mode: number) => boolean;
   detailLetters: (mode: number) => string[];
   detailCardSize: () => number;
+  detailCloudSourceAvailable: (mode: number) => boolean;
+  detailSourceFilter: (mode: number) => number;
+  detailLoading: (mode: number) => boolean;
+  detailEmptyTitle: (mode: number) => string;
+  detailRowActions: (mode: number) => boolean;
+  detailLeadingIcon: (song: Song) => string;
+  detailSongSelectable: (song: Song) => boolean;
+  onDownloadSelected: () => void;
+  canDownloadSelected: () => boolean;
   onTabChange: (index: number) => void;
   onAnimationStart: (index: number, targetIndex: number) => void;
   onTabAnimationEnd: (index: number) => void;
@@ -104,15 +116,13 @@ export struct LibraryPageView {
       this.vm.cloudBadge).length;
   }
 
-  private actionRowVisible(): boolean {
-    return true;
-  }
-
   @Builder
   ActionRow() {
     PlayAllHeader({
       playAllText: this.actionRowHost.playAllText().length > 0
         ? this.actionRowHost.playAllText() : I18n.t('play_all_count', 0),
+      showPlayAll: this.actionRowHost.showPlayAll(),
+      playAllDisabled: this.actionRowHost.playAllDisabled(),
       manageMode: this.selection.manageMode,
       allSelected: this.actionRowHost.allSelected(),
       showSource: this.actionRowHost.showSource(),
@@ -173,95 +183,97 @@ export struct LibraryPageView {
   @Builder
   LibraryPage(mode: number) {
     Column() {
-      Column() {
-        Stack() {
-          // 根列表层：二级页打开时只隐藏不销毁，返回时滚动位置由列表自身保留。
+      Stack() {
+        // 根列表层：二级页打开时只隐藏不销毁，返回时滚动位置由列表自身保留。
+        Column() {
+          LibraryRootView({
+            vm: this.vm,
+            selection: this.selection,
+            host: this.rootHost,
+            mode: mode,
+            songsSource: this.songsSource,
+            groupSource: this.groupSources[mode],
+            playlistsSource: this.playlistsSource,
+            scroller: this.pageScrollers[mode],
+            refreshing: this.refreshing,
+            listRowsLayout: this.state.listRowsLayout,
+            layoutEpoch: this.state.layoutEpoch,
+            layoutSwitching: this.layoutSwitching,
+            languageVersion: this.languageVersion,
+            compactScreen: this.compactScreen
+          })
+        }
+        .width('100%')
+        .height('100%')
+        .visibility(this.host.libraryOverlayOpen(mode) ? Visibility.Hidden : Visibility.Visible)
+
+        if (this.host.libraryOverlayOpen(mode)) {
           Column() {
-            LibraryRootView({
+            CategoryDetailView({
               vm: this.vm,
               selection: this.selection,
-              host: this.rootHost,
+              songActions: this.songActions,
+              indexTouch: this.indexTouch,
               mode: mode,
-              songsSource: this.songsSource,
-              groupSource: this.groupSources[mode],
-              playlistsSource: this.playlistsSource,
-              scroller: this.pageScrollers[mode],
-              refreshing: this.refreshing,
+              detailSource: this.detailSources[mode],
+              detailScroller: this.detailScrollers[mode],
+              restoreIndex: this.host.detailRestoreIndex(mode),
               listRowsLayout: this.state.listRowsLayout,
+              paddingRight: this.host.detailPaddingRight(mode),
+              columnsTemplate: this.host.detailColumnsTemplate(),
+              rowsGap: this.host.detailRowsGap(),
+              contentEndOffset: this.host.detailContentEndOffset(),
+              refreshing: this.refreshing,
               layoutEpoch: this.state.layoutEpoch,
-              layoutSwitching: this.layoutSwitching,
+              loading: this.host.detailLoading(mode),
+              songCount: this.host.detailSongCount(mode),
+              hasSongsNoSource: this.host.detailHasSongsNoSource(mode),
+              sourceFilter: this.host.detailSourceFilter(mode),
+              cloudSourceFilterAvailable: this.host.detailCloudSourceAvailable(mode),
+              emptyTitle: this.host.detailEmptyTitle(mode),
+              showRowActions: this.host.detailRowActions(mode),
+              showFavoriteActions: mode !== LibraryView.NAS,
+              searching: this.host.isSearching(),
+              playlistDetail: this.host.isPlaylistDetail(),
+              hasHiddenCloudSongs: this.host.detailHasHiddenCloudSongs(mode),
+              letters: this.host.detailLetters(mode),
+              selectedLetter: this.state.pageActiveLetters[mode],
+              coverSize: this.host.detailCardSize(),
               languageVersion: this.languageVersion,
-              compactScreen: this.compactScreen
+              isCurrentSong: this.rootHost.isCurrentSong,
+              isHighlightedSong: this.rootHost.isHighlightedSong,
+              leadingIconForSong: this.host.detailLeadingIcon,
+              isSongSelectable: this.host.detailSongSelectable,
+              onClearSearch: () => {
+                this.host.onClearSearch();
+              },
+              onShowAllSource: () => {
+                this.host.onShowAllSource();
+              },
+              onAddSongs: () => {
+                this.host.onAddSongs();
+              },
+              onRefresh: () => {
+                this.host.onRefresh();
+              },
+              onVisibleRange: (first: number, last: number) => {
+                this.host.onDetailVisibleRange(mode, first, last);
+              },
+              onPlaySong: (song: Song) => {
+                this.host.onPlayDetailSong(song);
+              },
+              onLongPressSong: this.rootHost.onLongPressSong
             })
           }
           .width('100%')
           .height('100%')
-          .visibility(this.host.libraryOverlayOpen(mode) ? Visibility.Hidden : Visibility.Visible)
-
-          if (this.host.libraryOverlayOpen(mode)) {
-            Column() {
-              CategoryDetailView({
-                vm: this.vm,
-                selection: this.selection,
-                songActions: this.songActions,
-                indexTouch: this.indexTouch,
-                mode: mode,
-                detailSource: this.detailSources[mode],
-                detailScroller: this.detailScrollers[mode],
-                restoreIndex: this.host.detailRestoreIndex(mode),
-                listRowsLayout: this.state.listRowsLayout,
-                paddingRight: this.host.detailPaddingRight(mode),
-                columnsTemplate: this.host.detailColumnsTemplate(),
-                rowsGap: this.host.detailRowsGap(),
-                contentEndOffset: this.host.detailContentEndOffset(),
-                refreshing: this.refreshing,
-                layoutEpoch: this.state.layoutEpoch,
-                songCount: this.host.detailSongCount(mode),
-                hasSongsNoSource: this.host.detailHasSongsNoSource(mode),
-                sourceFilter: this.state.sourceFilter,
-                cloudSourceFilterAvailable: this.vm.cloudSourceFilterAvailable,
-                searching: this.host.isSearching(),
-                playlistDetail: this.host.isPlaylistDetail(),
-                hasHiddenCloudSongs: this.host.detailHasHiddenCloudSongs(mode),
-                letters: this.host.detailLetters(mode),
-                selectedLetter: this.state.pageActiveLetters[mode],
-                coverSize: this.host.detailCardSize(),
-                languageVersion: this.languageVersion,
-                isCurrentSong: this.rootHost.isCurrentSong,
-                isHighlightedSong: this.rootHost.isHighlightedSong,
-                onClearSearch: () => {
-                  this.host.onClearSearch();
-                },
-                onShowAllSource: () => {
-                  this.host.onShowAllSource();
-                },
-                onAddSongs: () => {
-                  this.host.onAddSongs();
-                },
-                onRefresh: () => {
-                  this.host.onRefresh();
-                },
-                onVisibleRange: (first: number, last: number) => {
-                  this.host.onDetailVisibleRange(mode, first, last);
-                },
-                onPlaySong: (song: Song) => {
-                  this.host.onPlayDetailSong(song);
-                },
-                onLongPressSong: this.rootHost.onLongPressSong
-              })
-            }
-            .width('100%')
-            .height('100%')
-          }
         }
-        .width('100%')
-        .height('100%')
       }
-      .layoutWeight(1)
       .width('100%')
+      .height('100%')
     }
+    .layoutWeight(1)
     .width('100%')
-    .height('100%')
   }
 
   build() {
@@ -270,9 +282,8 @@ export struct LibraryPageView {
         Column()
           .width('100%')
           .height(this.headerHost.headerHeight())
-        if (this.actionRowVisible()) {
-          this.ActionRow()
-        }        Column() {
+        this.ActionRow()
+        Column() {
           this.LibraryBody()
         }
         .width('100%')
@@ -300,6 +311,12 @@ export struct LibraryPageView {
           removeFromPlaylist: this.host.isPlaylistDetail(),
           cloudUploadAvailable: this.cloudUploadAvailable,
           cloudUploadableCount: this.cloudUploadableSelectedCount(),
+          connectionMode: this.host.manageConnections(),
+          downloadMode: this.state.viewMode === LibraryView.NAS && !this.host.manageConnections(),
+          downloadEnabled: this.host.canDownloadSelected(),
+          onDownload: () => {
+            this.host.onDownloadSelected();
+          },
           onFavorite: () => {
             this.host.onLike();
           },

@@ -9,6 +9,7 @@ import { CollectionCard } from '../../../components/CollectionCard';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
 import { LibraryRootGrid } from './LibraryRootGrid';
+import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
 import { SONG_ROW_INDEX_GAP } from '../../../common/library/LibraryConstants';
 
 @ComponentV2
@@ -33,6 +34,8 @@ export struct SongListView {
   @Param selectedLetter: string = '';
   @Param coverSize: number = 160;
   @Param languageVersion: number = 0;
+  /** 非空时在列表/网格末尾追加新增入口磁贴。 */
+  @Param addTileLabel: string = '';
   /** 收藏歌单版本：收藏切换后驱动行/网格卡片的心形重建。 */
   /** 封面版本：云端/联网封面落盘后驱动行/网格卡片重建。 */
   @Event isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
@@ -51,6 +54,12 @@ export struct SongListView {
   @Event onMoreSong: (song: Song) => void = () => {
   };
   @Event onTapGroup: (group: SongGroup) => void = () => {
+  };
+  @Event onLongPressGroup: (group: SongGroup) => void = () => {
+  };
+  @Event onToggleGroup: (group: SongGroup) => void = () => {
+  };
+  @Event onAddTile: () => void = () => {
   };
   @Event onIndexSelect: (letter: string) => void = () => {
   };
@@ -106,32 +115,50 @@ export struct SongListView {
     if (this.listRowsLayout) {
       CollectionRow({
         title: group.title,
-        subtitle: mode === LibraryView.ALBUMS ? group.subtitle : '',
-        countText: I18n.plural('song_count_short', group.songs.length),
+        subtitle: mode === LibraryView.ALBUMS || mode === LibraryView.NAS ? group.subtitle : '',
+        countText: group.showCount ? I18n.plural('song_count_short', group.songs.length) : group.countText,
         coverPath: group.coverPath,
         coverVersion: this.coverVersionForUi(),
+        iconName: group.iconName,
+        selectable: mode === LibraryView.NAS && this.selection.manageMode,
+        selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,
+        longPressActionLabel: mode === LibraryView.NAS && !this.selection.manageMode
+          ? I18n.t('manage') : '',
         onTap: () => {
           if (this.selection.manageMode) {
+            this.onToggleGroup(group);
             return;
           }
           this.onTapGroup(group);
+        },
+        onLongPress: () => {
+          this.onLongPressGroup(group);
         }
       })
     } else {
       CollectionCard({
         title: group.title,
-        subtitle: mode === LibraryView.ALBUMS ? group.subtitle : '',
-        countText: I18n.plural('song_count_short', group.songs.length),
+        subtitle: mode === LibraryView.ALBUMS || mode === LibraryView.NAS ? group.subtitle : '',
+        countText: group.showCount ? I18n.plural('song_count_short', group.songs.length) : group.countText,
         coverPath: group.coverPath,
         coverVersion: this.coverVersionForUi(),
         coverSize: this.coverSize,
+        iconName: group.iconName,
+        selectable: mode === LibraryView.NAS && this.selection.manageMode,
+        selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,
+        longPressActionLabel: mode === LibraryView.NAS && !this.selection.manageMode
+          ? I18n.t('manage') : '',
         onTap: () => {
           if (this.selection.manageMode) {
+            this.onToggleGroup(group);
             return;
           }
           this.onTapGroup(group);
+        },
+        onLongPress: () => {
+          this.onLongPressGroup(group);
         }
       })
     }
@@ -184,6 +211,18 @@ export struct SongListView {
           }
         }, (group: SongGroup) =>
           `${this.mode}-${this.getGroupKey(group)}-${this.languageVersion}-${this.layoutEpoch}`)
+      }
+      if (this.addTileLabel.length > 0) {
+        GridItem() {
+          AddPlaylistTile({
+            grid: !this.listRowsLayout,
+            coverSize: this.coverSize,
+            label: this.addTileLabel,
+            onTap: () => {
+              this.onAddTile();
+            }
+          })
+        }
       }
     }
   }

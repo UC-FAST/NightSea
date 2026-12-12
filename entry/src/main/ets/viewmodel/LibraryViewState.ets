@@ -17,11 +17,11 @@ export class LibraryViewState {
   /** 歌单根列表排序：0 名称，1 创建时间。 */
   @Trace playlistSortMode: number = 0;
   @Trace playlistSortAscending: boolean = true;
-  /** 五个分类页各自的字母索引选中项。 */
-  @Trace pageActiveLetters: string[] = ['', '', '', '', ''];
+  /** 六个分类页各自的字母索引选中项。 */
+  @Trace pageActiveLetters: string[] = ['', '', '', '', '', ''];
   /** 二级页各自的局部排序方式（-1 = 沿用曲库排序）与方向。 */
-  @Trace detailSortModes: number[] = [-1, -1, -1, -1, -1];
-  @Trace detailSortAscending: boolean[] = [true, true, true, true, true];
+  @Trace detailSortModes: number[] = [-1, -1, -1, -1, -1, -1];
+  @Trace detailSortAscending: boolean[] = [true, true, true, true, true, true];
   /** 仅用于下拉时展示统计信息的 Refresh 状态，不触发真实刷新。 */
   @Trace listRefreshing: boolean = false;
   /** 搜索输入框即时文本：只负责显示，不直接驱动全库筛选。 */
@@ -39,5 +39,5 @@ export class LibraryViewState {
   @Trace tabOrder: number[] = DEFAULT_TAB_ORDER.slice();
   @Trace selectedPlaylistId: string = '';
   /** 歌手/专辑/文件夹各页各自打开的二级分组 key；空表示根列表。 */
-  @Trace selectedGroupKeys: string[] = ['', '', '', '', ''];
+  @Trace selectedGroupKeys: string[] = ['', '', '', '', '', ''];
 }

@@ -18,7 +18,6 @@ import {
   WebDavImportController,
   WebDavImportView
 } from '../../service/webdav/WebDavImportController';
-import { WebDavFolderSyncController } from '../../service/webdav/WebDavFolderSyncController';
 import { WebDavContentView } from '../index/sheets/webdav/WebDavContentView';
 import { SHEET_HEADER_BOTTOM_GAP_LARGE } from '../../common/LayoutConstants';
 import { DISABLED_ACTION_OPACITY } from '../../common/library/LibraryConstants';
@@ -556,11 +555,10 @@ export struct SettingsFolderSheet {
   }
 }
 
-/** NAS（WebDAV）连接管理面板：复用导入流程的连接列表、表单与浏览视图。 */
+/** NAS（WebDAV）连接管理面板：连接列表与新增/编辑表单。 */
 @ComponentV2
 export struct SettingsNasSheet {
   @Require @Param controller: WebDavImportController;
-  @Require @Param sync: WebDavFolderSyncController;
   @Param safeBottom: number = 0;
   @Param keyboardHeight: number = 0;
   @Param languageVersion: number = 0;
@@ -576,11 +574,6 @@ export struct SettingsNasSheet {
   }
 
   private title(): ResourceStr {
-    if (this.controller.view === WebDavImportView.BROWSE) {
-      return this.controller.activeConnectionName.length > 0
-        ? this.controller.activeConnectionName
-        : $r('app.string.webdav_title');
-    }
     if (this.controller.view === WebDavImportView.FORM) {
       return this.controller.editingConnection !== undefined &&
         this.controller.editingConnection.id.length > 0
@@ -601,7 +594,6 @@ export struct SettingsNasSheet {
   Content() {
     WebDavContentView({
       controller: this.controller,
-      sync: this.sync,
       languageVersion: this.languageVersion
     })
   }

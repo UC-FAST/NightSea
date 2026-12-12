@@ -21,6 +21,8 @@ export struct LibraryHeader {
   @Param manageMode: boolean = false;
   @Param listRowsLayout: boolean = true;
   @Param detailView: boolean = false;
+  @Param showDetailBack: boolean = true;
+  @Param showSettingsInDetail: boolean = false;
   @Param playlistDetail: boolean = false;
   @Param groupDetail: boolean = false;
   @Param canRenamePlaylist: boolean = false;
@@ -63,7 +65,7 @@ export struct LibraryHeader {
   build() {
     Column() {
       Row({ space: this.compact ? 8 : Theme.HEADER_GAP }) {
-        if (this.showSearchBar) {
+        if (this.showSearchBar && !this.manageMode) {
           Row({ space: SEARCH_ROW_GAP }) {
             SearchField({
               value: this.searchText,
@@ -99,10 +101,18 @@ export struct LibraryHeader {
             .combine(TransitionEffect.translate({ y: -SEARCH_TRANSLATE_OFFSET }))
             .animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
         } else {
-          if (this.detailView) {
+          if (this.manageMode) {
             HeaderActionButton({
               iconName: 'back',
-              disabled: this.manageMode,
+              disabled: false,
+              onTap: () => {
+                this.onExitManage();
+              }
+            })
+          } else if (this.detailView && this.showDetailBack) {
+            HeaderActionButton({
+              iconName: 'back',
+              disabled: false,
               onTap: () => {
                 this.onCloseDetailView();
               }
@@ -124,89 +134,98 @@ export struct LibraryHeader {
             .layoutWeight(1)
 
           if (this.playlistDetail) {
-            HeaderActionButton({
-              iconName: 'search',
-              disabled: false,
-              onTap: () => {
-                this.scheduleSearchToggle();
-              }
-            })
-            HeaderActionButton({
-              iconName: 'plus',
-              disabled: this.manageMode,
-              onTap: () => {
-                this.onOpenSongPicker();
-              }
-            })
-          } else if (this.groupDetail) {
-            // 歌手/专辑/文件夹二级页：搜索 + 布局切换
-            HeaderActionButton({
-              iconName: 'search',
-              disabled: false,
-              onTap: () => {
-                this.scheduleSearchToggle();
-              }
-            })
-          } else {
-            HeaderActionButton({
-              iconName: 'search',
-              disabled: false,
-              onTap: () => {
-                this.scheduleSearchToggle();
-              }
-            })
-
-            if (this.importingState()) {
-              Stack() {
-                LoadingProgress()
-                  .width(HEADER_CONTROL_SIZE)
-                  .height(HEADER_CONTROL_SIZE)
-                  .color(Theme.ACCENT)
-              }
-              .width(HEADER_CONTROL_SIZE)
-              .height(HEADER_CONTROL_SIZE)
-              .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
-              .accessibilityText(I18n.t('import_in_progress'))
-              .accessibilityGroup(true)
-              .accessibilityLevel('yes')
-            } else {
+              HeaderActionButton({
+                iconName: 'search',
+                disabled: false,
+                onTap: () => {
+                  this.scheduleSearchToggle();
+                }
+              })
               HeaderActionButton({
                 iconName: 'plus',
                 disabled: this.manageMode,
                 onTap: () => {
-                  this.onOpenImport();
+                  this.onOpenSongPicker();
                 }
               })
-            }
-          }
-
-          HeaderActionButton({
-            iconName: this.listRowsLayout ? 'grid' : 'list',
-            disabled: this.manageMode,
-            onTap: () => {
-              this.onToggleListLayout();
-            }
-          })
-
-          if (this.detailView) {
-            if (this.playlistDetail && this.canRenamePlaylist) {
+            } else if (this.groupDetail) {
+              // 歌手/专辑/文件夹二级页：搜索 + 布局切换
               HeaderActionButton({
-                iconName: 'edit',
-                disabled: this.manageMode,
+                iconName: 'search',
+                disabled: false,
                 onTap: () => {
-                  this.onOpenRenameSheet();
+                  this.scheduleSearchToggle();
                 }
               })
+            } else {
+              HeaderActionButton({
+                iconName: 'search',
+                disabled: false,
+                onTap: () => {
+                  this.scheduleSearchToggle();
+                }
+              })
+
+              if (this.importingState()) {
+                Stack() {
+                  LoadingProgress()
+                    .width(HEADER_CONTROL_SIZE)
+                    .height(HEADER_CONTROL_SIZE)
+                    .color(Theme.ACCENT)
+                }
+                .width(HEADER_CONTROL_SIZE)
+                .height(HEADER_CONTROL_SIZE)
+                .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
+                .accessibilityText(I18n.t('import_in_progress'))
+                .accessibilityGroup(true)
+                .accessibilityLevel('yes')
+              } else {
+                HeaderActionButton({
+                  iconName: 'plus',
+                  disabled: this.manageMode,
+                  onTap: () => {
+                    this.onOpenImport();
+                  }
+                })
+              }
             }
-          } else {
+
             HeaderActionButton({
-              iconName: 'settings',
+              iconName: this.listRowsLayout ? 'grid' : 'list',
               disabled: this.manageMode,
               onTap: () => {
-                this.onOpenSettings();
+                this.onToggleListLayout();
               }
             })
-          }
+
+            if (this.detailView) {
+              if (this.playlistDetail && this.canRenamePlaylist) {
+                HeaderActionButton({
+                  iconName: 'edit',
+                  disabled: this.manageMode,
+                  onTap: () => {
+                    this.onOpenRenameSheet();
+                  }
+                })
+              }
+              if (this.showSettingsInDetail) {
+                HeaderActionButton({
+                  iconName: 'settings',
+                  disabled: this.manageMode,
+                  onTap: () => {
+                    this.onOpenSettings();
+                  }
+                })
+              }
+            } else {
+              HeaderActionButton({
+                iconName: 'settings',
+                disabled: this.manageMode,
+                onTap: () => {
+                  this.onOpenSettings();
+                }
+              })
+            }
         }
       }
       .width('100%')

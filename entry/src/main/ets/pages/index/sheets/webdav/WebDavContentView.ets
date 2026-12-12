@@ -4,18 +4,15 @@ import {
   WebDavImportController,
   WebDavImportView
 } from '../../../../service/webdav/WebDavImportController';
-import { WebDavFolderSyncController } from '../../../../service/webdav/WebDavFolderSyncController';
-import { WebDavBrowserView } from './WebDavBrowserView';
 import { WebDavConnectionFormView } from './WebDavConnectionFormView';
 import { WebDavConnectionListView } from './WebDavConnectionListView';
 
 const WEBDAV_VIEW_SLIDE_MS: number = 300;
 
-/** WebDAV 三视图切换：表单横向推入/退出，列表无切换动画，浏览页轻淡入。 */
+/** WebDAV 连接管理双视图：表单横向推入/退出，列表无切换动画。 */
 @ComponentV2
 export struct WebDavContentView {
   @Require @Param controller: WebDavImportController;
-  @Require @Param sync: WebDavFolderSyncController;
   @Param languageVersion: number = 0;
   private fallbackConnection: WebDavConnection = new WebDavConnection();
 
@@ -26,17 +23,7 @@ export struct WebDavContentView {
 
   @Builder
   Content() {
-    if (this.controller.view === WebDavImportView.LIST) {
-      Column() {
-        WebDavConnectionListView({
-          controller: this.controller,
-          sync: this.sync,
-          languageVersion: this.languageVersion
-        })
-      }
-      .width('100%')
-      .layoutWeight(1)
-    } else if (this.controller.view === WebDavImportView.FORM) {
+    if (this.controller.view === WebDavImportView.FORM) {
       Column() {
         WebDavConnectionFormView({
           controller: this.controller,
@@ -51,18 +38,13 @@ export struct WebDavContentView {
       }))
     } else {
       Column() {
-        WebDavBrowserView({
+        WebDavConnectionListView({
           controller: this.controller,
-          sync: this.sync,
           languageVersion: this.languageVersion
         })
       }
       .width('100%')
       .layoutWeight(1)
-      .transition(TransitionEffect.OPACITY.animation({
-        duration: WEBDAV_VIEW_SLIDE_MS,
-        curve: Theme.EASE
-      }))
     }
   }
 

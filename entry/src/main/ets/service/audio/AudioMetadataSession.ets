@@ -25,6 +25,31 @@ export class AudioMetadataSession {
     return await AudioMetadataSession.openFromFile(() => openReadOnlyCandidates(candidates));
   }
 
+  /** 远端 HTTP/HTTPS 源：不落盘，由系统提取器按需读取网络元数据。 */
+  static async openUrl(url: string, headers: Record<string, string>):
+    Promise<AudioMetadataSession | undefined> {
+    if (url.length === 0) {
+      return undefined;
+    }
+    let extractor: media.AVMetadataExtractor | undefined = undefined;
+    try {
+      extractor = await media.createAVMetadataExtractor();
+      extractor.setUrlSource(url, headers);
+      const session: AudioMetadataSession = new AudioMetadataSession();
+      session.extractor = extractor;
+      return session;
+    } catch (err) {
+      Logger.warn('AudioMeta', `open url failed: ${(err as BusinessError).message}`);
+      if (extractor !== undefined) {
+        try {
+          await extractor.release();
+        } catch (releaseErr) { // silent-ok: 打开 URL 失败时释放 extractor 失败可忽略
+        }
+      }
+      return undefined;
+    }
+  }
+
   private static async openFromFile(open: () => fileIo.File):
     Promise<AudioMetadataSession | undefined> {
     let file: fileIo.File | undefined = undefined;

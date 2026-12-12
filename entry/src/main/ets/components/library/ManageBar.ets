@@ -4,8 +4,8 @@ import { VisualLevel } from '../../common/VisualLevel';
 import { Icon } from '../../common/Icons';
 import {
   DISABLED_ACTION_OPACITY, ENGLISH_ADD_PLAYLIST_WEIGHT, LIST_BOTTOM_PADDING, MANAGE_ACTION_GAP,
-  MANAGE_ACTION_PADDING, MANAGE_PLAYLIST_PILL_WIDTH, MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH,
-  PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
+  MANAGE_ACTION_PADDING, MANAGE_DOWNLOAD_PILL_WIDTH, MANAGE_PLAYLIST_PILL_WIDTH, MINI_PLAYER_LIFT,
+  MINI_PLAYER_MAX_WIDTH, PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
 } from '../../common/library/LibraryConstants';
 
 @ComponentV2
@@ -17,6 +17,12 @@ export struct ManageBar {
   @Param cloudUploadAvailable: boolean = false;
   /** 选中项中仅本地可上传的数量；为 0 时上传按钮置灰。 */
   @Param cloudUploadableCount: number = 0;
+  /** 远端目录管理态：只显示下载导入，不显示本地歌曲操作。 */
+  @Param downloadMode: boolean = false;
+  /** NAS 根连接管理态：只显示删除连接。 */
+  @Param connectionMode: boolean = false;
+  @Param downloadEnabled: boolean = true;
+  @Event onDownload: () => void = () => {};
   @Event onFavorite: () => void = () => {};
   @Event onAddToPlaylist: () => void = () => {};
   @Event onUploadCloud: () => void = () => {};
@@ -24,11 +30,67 @@ export struct ManageBar {
   @Event onBlock: () => void = () => {};
   @Event onDelete: () => void = () => {};
 
+  @Builder
+  DeleteAction() {
+    Column({ space: MANAGE_ACTION_GAP }) {
+      Icon({
+        name: this.managePlaylists ? 'remove-songlist' : 'trash',
+        iconSize: 24,
+        color: Theme.DANGER,
+        strokeWidth: Theme.ICON_STROKE_THIN
+      })
+      Text($r('app.string.delete'))
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.DANGER)
+    }
+    .layoutWeight(1)
+    .height(Theme.ACTION_ROW)
+    .justifyContent(FlexAlign.Center)
+    .borderRadius(Theme.R_THUMB)
+    .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
+    .opacity(this.selectedCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
+    .onClick(() => {
+      if (this.selectedCount > 0) {
+        this.onDelete();
+      }
+    })
+  }
+
   build() {
     Column() {
       Column() {
-        Row({ space: MANAGE_ACTION_GAP }) {
-          if (!this.managePlaylists) {
+        if (this.connectionMode) {
+          Row() {
+            this.DeleteAction()
+          }
+          .width('100%')
+        } else if (this.downloadMode) {
+          Column({ space: MANAGE_ACTION_GAP }) {
+            Icon({
+              name: 'download',
+              iconSize: 24,
+              color: this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_1 : Theme.TEXT_3,
+              strokeWidth: Theme.ICON_STROKE_THIN
+            })
+            Text($r('app.string.webdav_download_import'))
+              .fontSize(Theme.F_AUX)
+              .fontColor(this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_2 : Theme.TEXT_3)
+          }
+          .width('100%')
+          .height(Theme.ACTION_ROW)
+          .justifyContent(FlexAlign.Center)
+          .borderRadius(Theme.R_THUMB)
+          .accessibilityStateDescription(this.selectedCount > 0 && this.downloadEnabled
+            ? '' : I18n.t('disabled_a11y'))
+          .opacity(this.selectedCount > 0 && this.downloadEnabled ? 1 : DISABLED_ACTION_OPACITY)
+          .onClick(() => {
+            if (this.selectedCount > 0 && this.downloadEnabled) {
+              this.onDownload();
+            }
+          })
+        } else {
+          Row({ space: MANAGE_ACTION_GAP }) {
+            if (!this.managePlaylists) {
             Column({ space: MANAGE_ACTION_GAP }) {
               Icon({
                 name: 'heart',
@@ -129,32 +191,14 @@ export struct ManageBar {
             })
           }
 
-          Column({ space: MANAGE_ACTION_GAP }) {
-            Icon({
-              name: this.managePlaylists ? 'remove-songlist' : 'trash',
-              iconSize: 24,
-              color: Theme.DANGER,
-              strokeWidth: Theme.ICON_STROKE_THIN
-            })
-            Text($r('app.string.delete'))
-              .fontSize(Theme.F_AUX)
-              .fontColor(Theme.DANGER)
+          this.DeleteAction()
           }
-          .layoutWeight(1)
-          .height(Theme.ACTION_ROW)
-          .justifyContent(FlexAlign.Center)
-          .borderRadius(Theme.R_THUMB)
-          .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
-          .opacity(this.selectedCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
-          .onClick(() => {
-            if (this.selectedCount > 0) {
-              this.onDelete();
-            }
-          })
+          .width('100%')
         }
-        .width('100%')
       }
-      .width(this.managePlaylists ? MANAGE_PLAYLIST_PILL_WIDTH : '100%')
+      .width(this.downloadMode
+        ? MANAGE_DOWNLOAD_PILL_WIDTH
+        : (this.managePlaylists || this.connectionMode ? MANAGE_PLAYLIST_PILL_WIDTH : '100%'))
       .constraintSize({ maxWidth: MINI_PLAYER_MAX_WIDTH })
       .height(Theme.MINI_PLAYER_HEIGHT)
       .padding(MANAGE_ACTION_PADDING)
@@ -168,7 +212,8 @@ export struct ManageBar {
         color: Theme.WHITE_08
       })
     }
-    // 与迷你播放器一致：全宽外层 + 内容最大宽度；歌单管理仍保持紧凑胶囊（MANAGE_PLAYLIST_PILL_WIDTH）
+    // 与迷你播放器一致：全宽外层 + 内容最大宽度；歌单/连接管理保持紧凑胶囊，
+    // NAS 单一下载操作也使用紧凑胶囊（MANAGE_DOWNLOAD_PILL_WIDTH）。
     .width('100%')
     .alignItems(HorizontalAlign.Center)
     .padding({

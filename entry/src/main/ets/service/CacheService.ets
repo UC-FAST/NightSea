@@ -722,6 +722,11 @@ export class CacheService implements CoverAccess, PreferenceAccess {
     return this.coverFileStore.saveCover(id, pixelMap);
   }
 
+  /** 远端在线条目的临时封面：不写入本地封面来源索引。 */
+  async saveOnlineCover(id: string, pixelMap: image.PixelMap): Promise<string> {
+    return this.coverFileStore.saveTransientCover(id, pixelMap);
+  }
+
   // ---------------- 云音频文件 ----------------
 
   removeCloudAudioCopy(song: Song): void {

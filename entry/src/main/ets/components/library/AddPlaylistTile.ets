@@ -9,13 +9,19 @@ const ARROW_ICON_SIZE: number = 16;
 const PLUS_ICON_SIZE: number = 20;
 const GRID_TITLE_GAP: number = 8;
 
-/** 歌单列表/网格末尾的「新建歌单」入口。 */
+/** 歌单/NAS 列表/网格末尾的「新增」入口。 */
 @ComponentV2
 export struct AddPlaylistTile {
   @Param grid: boolean = false;
   @Param coverSize: number = 150;
+  /** 入口文案由调用方传入，确保语言切换时随父组件重建。 */
+  @Param label: string = '';
   @Event onTap: () => void = () => {
   };
+
+  private displayLabel(): string {
+    return this.label.length > 0 ? this.label : I18n.t('new_playlist');
+  }
 
   @Builder
   PlusCover(dimension: number, radius: number, iconSize: number) {
@@ -67,7 +73,7 @@ export struct AddPlaylistTile {
     if (this.grid) {
       Column() {
         this.PlusCover(this.coverSize, Theme.R_CARD, PLUS_ICON_SIZE)
-        Text(I18n.t('new_playlist'))
+        Text(this.displayLabel())
           .width('100%')
           .fontSize(Theme.F_LIST_TITLE)
           .fontWeight(FontWeight.Medium)
@@ -78,7 +84,7 @@ export struct AddPlaylistTile {
       }
       .width(this.coverSize)
       .alignItems(HorizontalAlign.Start)
-      .accessibilityText(I18n.t('new_playlist'))
+      .accessibilityText(this.displayLabel())
       .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityLevel('yes')
       .accessibilityGroup(true)
@@ -87,7 +93,7 @@ export struct AddPlaylistTile {
       })
     } else {
       MediaRow({
-        title: I18n.t('new_playlist'),
+        title: this.displayLabel(),
         maxTitleLines: 1,
         accessibilityGroupContent: true,
         onTap: () => {

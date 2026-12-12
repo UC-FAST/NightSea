@@ -63,7 +63,7 @@ export class IndexDetailPresenter {
       const query: string = this.host.getAppliedSearchText();
       songs = songs.filter((song: Song): boolean => matchesSongQuery(song, query));
     }
-    if (applySource) {
+    if (applySource && mode !== LibraryView.NAS) {
       songs = this.host.applySourceFilter(songs);
     }
     return this.host.sortSongList(songs, this.effectiveSortMode(mode),
@@ -191,7 +191,7 @@ export class IndexDetailPresenter {
 
   private isGroupListMode(mode: number): boolean {
     return mode === LibraryView.ARTISTS || mode === LibraryView.ALBUMS ||
-      mode === LibraryView.FOLDERS;
+      mode === LibraryView.FOLDERS || mode === LibraryView.NAS;
   }
 
   private isDetailView(mode: number): boolean {

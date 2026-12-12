@@ -18,6 +18,8 @@ export struct LibraryHeaderView {
   @Param viewMode: number = 0;
   @Param listRowsLayout: boolean = true;
   @Param detailView: boolean = false;
+  @Param showDetailBack: boolean = true;
+  @Param showSettingsInDetail: boolean = false;
   @Param playlistDetail: boolean = false;
   @Param groupDetail: boolean = false;
   @Param canRenamePlaylist: boolean = false;
@@ -34,6 +36,8 @@ export struct LibraryHeaderView {
   @Event onOpenSettings: () => void = () => {
   };
   @Event onCloseDetailView: () => void = () => {
+  };
+  @Event onExitManage: () => void = () => {
   };
   @Event onSearchChange: (value: string) => void = () => {
   };
@@ -56,11 +60,13 @@ export struct LibraryHeaderView {
         manageMode: this.selection.manageMode,
         listRowsLayout: this.listRowsLayout,
         detailView: this.detailView,
+        showDetailBack: this.showDetailBack,
+        showSettingsInDetail: this.showSettingsInDetail,
         playlistDetail: this.playlistDetail,
         groupDetail: this.groupDetail,
         canRenamePlaylist: this.canRenamePlaylist,
         onExitManage: () => {
-          this.selection.exit();
+          this.onExitManage();
         },
         onToggleSelectAll: () => {
           this.onToggleSelectAll();

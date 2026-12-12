@@ -769,7 +769,7 @@ export struct LyricsPage {
               centerY: '50%'
             })
 
-            if (this.songId.length > 0) {
+            if (this.songId.length > 0 && !this.vm.isOnlinePlayback()) {
               TapButton({
                 iconName: this.isFavorite() ? 'heart-fill' : 'heart',
                 hitSize: Theme.HIT_SIZE_LARGE,
@@ -821,7 +821,8 @@ export struct LyricsPage {
       }
 
       // 普通竖屏的歌词按钮在 Dock 倍速行内，避免被 Dock 的命中测试遮挡。
-      if (this.vm.currentSong() !== undefined && (this.wide || this.embedded || this.compactLyrics())) {
+      if (this.vm.currentSong() !== undefined &&
+        (this.wide || this.embedded || this.compactLyrics())) {
         TapButton({
           iconName: 'lyrics',
           hitSize: Theme.HIT_SIZE_LARGE,

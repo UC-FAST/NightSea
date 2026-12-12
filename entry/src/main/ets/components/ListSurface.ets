@@ -13,7 +13,13 @@ export struct ListSurface {
   @Param paddingLeft: number = Theme.PAGE_PADDING;
   @Param paddingRight: number = Theme.PAGE_PADDING;
   @Param paddingAnimationMs: number = 0;
+  @Param pullToRefresh: boolean = false;
+  @Param refreshing: boolean = false;
+  @Param contentEndOffset: number = 0;
+  @Param space: number = 0;
   @Event onScrollIndex: (start: number) => void = () => {
+  };
+  @Event onRefresh: () => void = () => {
   };
   @BuilderParam content: () => void = this.EmptyContent;
 
@@ -49,8 +55,16 @@ export struct ListSurface {
   EmptyContent() {
   }
 
-  build() {
-    List({ space: 0, scroller: this.scroller }) {
+  @Builder
+  RefreshHint() {
+    Row()
+      .width('100%')
+      .height(0)
+  }
+
+  @Builder
+  ListBody() {
+    List({ space: this.space, scroller: this.scroller }) {
       this.content()
     }
     .width('100%')
@@ -60,11 +74,29 @@ export struct ListSurface {
       right: this.paddingSlide.rightValue
     })
     .translate({ x: this.paddingSlide.offsetX })
+    .contentEndOffset(this.contentEndOffset)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
     .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
     .onScrollIndex((start: number) => {
       this.onScrollIndex(start);
     })
+  }
+
+  build() {
+    if (this.pullToRefresh) {
+      Refresh({ refreshing: this.refreshing, builder: this.RefreshHint() }) {
+        this.ListBody()
+      }
+      .width('100%')
+      .height('100%')
+      .pullToRefresh(true)
+      .refreshOffset(64)
+      .onRefreshing(() => {
+        this.onRefresh();
+      })
+    } else {
+      this.ListBody()
+    }
   }
 }

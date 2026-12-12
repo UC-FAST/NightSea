@@ -4,13 +4,11 @@ import {
   WebDavImportController,
   WebDavImportView
 } from '../../../../service/webdav/WebDavImportController';
-import { WebDavFolderSyncController } from '../../../../service/webdav/WebDavFolderSyncController';
 import { WebDavContentView } from './WebDavContentView';
 
 @ComponentV2
 export struct WebDavImportSheet {
   @Require @Param controller: WebDavImportController;
-  @Require @Param sync: WebDavFolderSyncController;
   @Param languageVersion: number = 0;
   @Param keyboardHeight: number = 0;
   @Event onClose: () => void = () => {};
@@ -24,11 +22,6 @@ export struct WebDavImportSheet {
   }
 
   private title(): ResourceStr {
-    if (this.controller.view === WebDavImportView.BROWSE) {
-      return this.controller.activeConnectionName.length > 0
-        ? this.controller.activeConnectionName
-        : $r('app.string.webdav_title');
-    }
     if (this.controller.view === WebDavImportView.FORM) {
       return this.controller.editingConnection !== undefined &&
         this.controller.editingConnection.id.length > 0
@@ -42,7 +35,6 @@ export struct WebDavImportSheet {
   Content() {
     WebDavContentView({
       controller: this.controller,
-      sync: this.sync,
       languageVersion: this.languageVersion
     })
   }
