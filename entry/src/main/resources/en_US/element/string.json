@@ -185,6 +185,10 @@
                         "value":  "Name"
                     },
                     {
+                        "name":  "sort_remote_order",
+                        "value":  "File order"
+                    },
+                    {
                         "name":  "artist",
                         "value":  "Artist"
                     },
@@ -372,10 +376,14 @@
                        "name":  "no_matching_song_title",
                        "value":  "No matching songs"
                    },
-                   {
-                       "name":  "no_matching_playlists",
-                       "value":  "No matching playlists"
-                   },
+                    {
+                        "name":  "no_matching_playlists",
+                        "value":  "No matching playlists"
+                    },
+                    {
+                        "name":  "no_matching_connections",
+                        "value":  "No matching connections"
+                    },
                    {
                        "name":  "playlist_empty_title",
                        "value":  "This playlist is empty"
@@ -395,6 +403,14 @@
                    {
                        "name":  "queue_empty",
                        "value":  "Play queue is empty"
+                   },
+                   {
+                       "name":  "queue_first_song",
+                       "value":  "Already on the first song"
+                   },
+                   {
+                       "name":  "queue_last_song",
+                       "value":  "Already on the last song"
                    },
                    {
                        "name":  "no_lyrics",
@@ -665,24 +681,24 @@
                        "value":  "Name"
                    },
                     {
-                        "name":  "webdav_name_placeholder",
-                        "value":  "Home NAS"
+                         "name":  "webdav_name_placeholder",
+                         "value":  "Uses IP address as name by default"
                     },
                    {
                        "name":  "webdav_host",
                        "value":  "Server address"
                    },
                    {
-                       "name":  "webdav_host_placeholder",
-                       "value":  "IP or hostname, for example 192.168.1.10"
+                        "name":  "webdav_host_placeholder",
+                        "value":  "IP or hostname"
                    },
                    {
                        "name":  "webdav_port",
                        "value":  "Port"
                    },
                    {
-                       "name":  "webdav_port_placeholder",
-                       "value":  "Leave blank for 80/443"
+                        "name":  "webdav_port_placeholder",
+                        "value":  "Defaults to 443 (HTTPS) or 80 (HTTP)"
                    },
                    {
                        "name":  "webdav_path",
@@ -752,10 +768,30 @@
                        "name":  "webdav_delete_message",
                        "value":  "Imported songs stay on this device"
                    },
-                    {
-                        "name":  "webdav_connect_failed",
-                        "value":  "Connection failed"
-                    },
+                     {
+                         "name":  "webdav_connect_failed",
+                         "value":  "Connection failed"
+                     },
+                     {
+                         "name":  "webdav_dns_failed",
+                         "value":  "Server address could not be resolved"
+                     },
+                     {
+                         "name":  "webdav_tls_failed",
+                         "value":  "TLS or certificate verification failed"
+                     },
+                     {
+                         "name":  "webdav_cleartext_blocked",
+                         "value":  "Cleartext HTTP is blocked"
+                     },
+                     {
+                         "name":  "webdav_io_failed",
+                         "value":  "Local storage read/write failed"
+                     },
+                     {
+                         "name":  "webdav_protocol_failed",
+                         "value":  "Unexpected server response"
+                     },
                     {
                         "name":  "webdav_test_success",
                         "value":  "Connection successful"
@@ -796,10 +832,14 @@
                        "name":  "webdav_download_import",
                        "value":  "Download and import"
                    },
-                   {
-                       "name":  "webdav_downloading",
-                       "value":  "Downloading %s"
-                   },
+                    {
+                        "name":  "webdav_downloading",
+                        "value":  "Downloading %s"
+                    },
+                    {
+                        "name":  "webdav_download_queued",
+                        "value":  "Added to download queue"
+                    },
                    {
                        "name":  "webdav_import_skipped",
                        "value":  "Skipped %d already imported songs"
@@ -812,10 +852,18 @@
                        "name":  "webdav_download_partial",
                        "value":  "%d files failed to download"
                    },
-                   {
-                       "name":  "webdav_cancel_download",
-                       "value":  "Cancel download"
-                   },
+                    {
+                        "name":  "webdav_cancel_download",
+                        "value":  "Cancel download"
+                    },
+                    {
+                        "name":  "webdav_cancel_download_message",
+                        "value":  "Cancel downloading \"%s\"?"
+                    },
+                    {
+                        "name":  "webdav_continue_download",
+                        "value":  "Keep downloading"
+                    },
                    {
                        "name":  "webdav_http_insecure",
                        "value":  "HTTP sends credentials in clear text; use only on a trusted LAN"
@@ -832,10 +880,22 @@
                        "name":  "webdav_stream_self_signed_unsupported",
                        "value":  "This connection uses a self-signed certificate and cannot be played online; download it instead or use a trusted certificate"
                    },
-                   {
-                       "name":  "webdav_self_signed_warning",
-                       "value":  "Disabling certificate validation lowers connection security"
-                   },
+                    {
+                        "name":  "webdav_self_signed_warning",
+                        "value":  "Disabling certificate validation reduces connection security"
+                    },
+                    {
+                        "name":  "webdav_self_signed_title",
+                        "value":  "Enable self-signed certificate?"
+                    },
+                    {
+                        "name":  "webdav_self_signed_message",
+                        "value":  "Disabling certificate validation reduces connection security and disables online playback and metadata retrieval."
+                    },
+                    {
+                        "name":  "webdav_self_signed_enable",
+                        "value":  "Enable anyway"
+                    },
                    {
                        "name":  "webdav_error_detail",
                        "value":  "Details: %s"
@@ -890,8 +950,8 @@
                        "value":  "Locate current song"
                    },
                    {
-                       "name":  "selected_items",
-                       "value":  "%d selected"
+                        "name":  "selected_items",
+                        "value":  "%d items"
                    },
                    {
                        "name":  "playlist_name_exists",
@@ -984,8 +1044,12 @@
                    
                    
                     {
-                        "name":  "delete_song_message_one",
-                        "value":  "This deletes both the cloud record and local files, and cannot be undone."
+                        "name":  "delete_song_message_one_local",
+                        "value":  "Removes this song from your library. Music files on your device won't be deleted."
+                    },
+                    {
+                        "name":  "delete_song_message_one_cloud",
+                        "value":  "Removes this song from your library and deletes its cloud record. Music files on your device won't be deleted."
                     },
                    {
                        "name":  "delete_playlists_title",

@@ -84,6 +84,15 @@ export struct Background {
     }
     const useDefaultArtwork: boolean = song.coverPath.length === 0;
     const path: string = useDefaultArtwork ? DEFAULT_ARTWORK_PATH : song.coverPath;
+    // 同一封面切歌：复用当前背景，不重新解码、不播放淡出/淡入。
+    // 有未完成过渡时继续走原逻辑，避免 loadedPath 已先行更新导致显示旧图。
+    if (songChanged && this.hasCover && this.pixelMap !== undefined &&
+      this.fadeTimer < 0 && this.pendingPixelMap === undefined &&
+      this.coverLoader.isLoaded(path)) {
+      this.currentOpacity = 1;
+      this.coverOpacity = Theme.BG_COVER_OPACITY;
+      return;
+    }
     // 其它歌曲的封面下载完成也会触发 coverVersion，此时不重建当前背景
     if (!songChanged && this.hasCover && this.coverLoader.isLoaded(path)) {
       return;

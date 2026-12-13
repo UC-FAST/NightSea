@@ -40,10 +40,8 @@ export struct MiniPlayer {
   @Local private swipeOffsetX: number = 0;
   private swipeAnimating: boolean = false;
   @Local private playScale: number = 1;
-  private playAnimToken: number = 0;
   @Local private nextScale: number = 1;
   @Local private nextShift: number = 0;
-  private nextAnimToken: number = 0;
   @Event onOpenPlayer: () => void = () => {};
   @Event onOpenQueue: () => void = () => {};
   @Event onCoverArea: (x: number, y: number, size: number) => void = () => {};
@@ -53,52 +51,41 @@ export struct MiniPlayer {
     Logger.info('MINI_DEBUG', `mini player appeared song=${song !== undefined ? song.id : ''}`);
   }
 
-  aboutToDisappear(): void {
-    this.playAnimToken++;
-    this.nextAnimToken++;
-  }
-
-  private playPress(): void {
-    const token: number = ++this.playAnimToken;
+  private playDown(): void {
     this.getUIContext().animateTo({
       duration: MINI_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.playAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: MINI_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.playScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.playScale = MINI_PRESS_SCALE;
     });
   }
 
-  private playNext(): void {
-    const token: number = ++this.nextAnimToken;
+  private playUp(): void {
+    this.getUIContext().animateTo({
+      duration: MINI_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.playScale = 1;
+    });
+  }
+
+  private nextDown(): void {
     this.getUIContext().animateTo({
       duration: MINI_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.nextAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: MINI_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.nextScale = 1;
-          this.nextShift = 0;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.nextScale = MINI_PRESS_SCALE;
       this.nextShift = MINI_NEXT_NUDGE_VP;
+    });
+  }
+
+  private nextUp(): void {
+    this.getUIContext().animateTo({
+      duration: MINI_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.nextScale = 1;
+      this.nextShift = 0;
     });
   }
 
@@ -373,8 +360,13 @@ export struct MiniPlayer {
           diameter: Theme.CONTROL_VISUAL_SIZE,
           hitSize: Theme.HIT_SIZE,
           playing: this.vm.isPlaying,
+          onPressDown: () => {
+            this.playDown();
+          },
+          onPressUp: () => {
+            this.playUp();
+          },
           onTap: () => {
-            this.playPress();
             this.vm.toggle();
           }
         })
@@ -389,8 +381,13 @@ export struct MiniPlayer {
           iconSize: Theme.ICON_SIZE_DEFAULT,
           color: Theme.TEXT_1,
           accessibilityLabel: I18n.t('next_track'),
+          onPressDown: () => {
+            this.nextDown();
+          },
+          onPressUp: () => {
+            this.nextUp();
+          },
           onTap: () => {
-            this.playNext();
             this.vm.next();
           }
         })

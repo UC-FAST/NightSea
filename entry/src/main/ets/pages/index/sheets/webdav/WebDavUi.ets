@@ -14,6 +14,21 @@ export function webDavErrorText(kind: WebDavErrorKind | undefined): Resource {
   if (kind === WebDavErrorKind.TIMEOUT) {
     return $r('app.string.webdav_timeout');
   }
+  if (kind === WebDavErrorKind.DNS) {
+    return $r('app.string.webdav_dns_failed');
+  }
+  if (kind === WebDavErrorKind.TLS) {
+    return $r('app.string.webdav_tls_failed');
+  }
+  if (kind === WebDavErrorKind.CLEARTEXT) {
+    return $r('app.string.webdav_cleartext_blocked');
+  }
+  if (kind === WebDavErrorKind.IO) {
+    return $r('app.string.webdav_io_failed');
+  }
+  if (kind === WebDavErrorKind.PROTOCOL) {
+    return $r('app.string.webdav_protocol_failed');
+  }
   if (kind === WebDavErrorKind.CANCELLED) {
     return $r('app.string.webdav_cancel_download');
   }

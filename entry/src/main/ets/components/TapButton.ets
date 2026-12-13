@@ -2,6 +2,7 @@ import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { Immersive } from '../common/Immersive';
+import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 
 const GLASS_BACKDROP_BLUR: number = 14;
 
@@ -22,6 +23,8 @@ export struct TapButton {
   @Param edgeColor: string = Theme.TRANSPARENT;
   @Param iconSize: number = 22;
   @Param color: string = Theme.TEXT_1;
+  /** 禁用态图标颜色；非空时与 color 交叉淡入淡出。 */
+  @Param dimColor: string = '';
   @Param strokeWidth: number = Theme.ICON_STROKE_THIN;
   @Param useMaterial: boolean = true;
   /** 材质生效时仍绘制 bg 底色；用于悬浮在内容之上的按钮。 */
@@ -34,8 +37,30 @@ export struct TapButton {
   @Param accessibilityHint: string = '';
   /** 无障碍状态描述，例如「不可用」。 */
   @Param accessibilityStateText: string = '';
+  /** 禁用态：整体淡出并阻止点击。 */
+  @Param disabled: boolean = false;
   @Event onTap: () => void = () => {
   };
+  @Event onPressDown: () => void = () => {
+  };
+  @Event onPressUp: () => void = () => {
+  };
+
+  @Local private disabledProgress: number = 0;
+
+  aboutToAppear(): void {
+    this.disabledProgress = this.disabled ? 1 : 0;
+  }
+
+  @Monitor('disabled')
+  private onDisabledChanged(): void {
+    this.getUIContext().animateTo({
+      duration: Theme.D_DISABLED,
+      curve: Theme.EASE
+    }, () => {
+      this.disabledProgress = this.disabled ? 1 : 0;
+    });
+  }
 
   private diameter(): number {
     return this.visualSize > 0 ? this.visualSize : this.hitSize;
@@ -49,12 +74,34 @@ export struct TapButton {
     Stack() {
       Button() {
         Row() {
-          Icon({
-            name: this.iconName,
-            iconSize: this.iconSize,
-            color: this.color,
-            strokeWidth: this.strokeWidth
-          })
+          if (this.dimColor.length > 0) {
+            Stack({ alignContent: Alignment.Center }) {
+              Icon({
+                name: this.iconName,
+                iconSize: this.iconSize,
+                color: this.color,
+                strokeWidth: this.strokeWidth
+              })
+                .opacity(1 - this.disabledProgress)
+
+              Icon({
+                name: this.iconName,
+                iconSize: this.iconSize,
+                color: this.dimColor,
+                strokeWidth: this.strokeWidth
+              })
+                .opacity(this.disabledProgress)
+            }
+            .width(this.iconSize)
+            .height(this.iconSize)
+          } else {
+            Icon({
+              name: this.iconName,
+              iconSize: this.iconSize,
+              color: this.color,
+              strokeWidth: this.strokeWidth
+            })
+          }
         }
         .width('100%')
         .height('100%')
@@ -79,19 +126,34 @@ export struct TapButton {
         ? this.accessibilityLabel
         : I18n.t('action_a11y'))
       .accessibilityDescription(this.accessibilityHint)
-      .accessibilityStateDescription(this.accessibilityStateText)
+      .accessibilityStateDescription(this.disabled ? I18n.t('disabled_a11y') : this.accessibilityStateText)
       .responseRegion({
         x: -(this.hitSize - this.diameter()) / 2,
         y: -(this.hitSize - this.diameter()) / 2,
         width: this.hitSize,
         height: this.hitSize
       })
+      .onTouch((event: TouchEvent) => {
+        if (this.disabled) {
+          return;
+        }
+        if (event.type === TouchType.Down) {
+          this.onPressDown();
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.onPressUp();
+        }
+      })
       .onClick(() => {
+        if (this.disabled) {
+          return;
+        }
         this.onTap();
       })
     }
     .width(this.hitSize)
     .height(this.hitSize)
     .alignContent(Alignment.Center)
+    .opacity(1 - this.disabledProgress * (1 - DISABLED_ACTION_OPACITY))
+    .enabled(!this.disabled)
   }
 }

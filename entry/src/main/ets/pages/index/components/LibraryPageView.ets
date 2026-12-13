@@ -2,7 +2,7 @@ import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
 import { I18n } from '../../../common/I18n';
 import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
-import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
+import { LibraryView, SongGroup, songRootActionsDisabled } from '../../../common/library/LibraryTypes';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
@@ -116,6 +116,12 @@ export struct LibraryPageView {
       this.vm.cloudBadge).length;
   }
 
+  /** 空库时禁用依赖歌曲根页的搜索/布局/排序/管理。 */
+  private rootActionsDisabled(): boolean {
+    return songRootActionsDisabled(this.state.viewMode, this.headerHost.detailView(),
+      this.rootHost.isLibraryEmpty());
+  }
+
   @Builder
   ActionRow() {
     PlayAllHeader({
@@ -128,6 +134,7 @@ export struct LibraryPageView {
       showSource: this.actionRowHost.showSource(),
       showSort: true,
       showManage: this.actionRowHost.showManage(),
+      rootActionsDisabled: this.rootActionsDisabled(),
       sortIconName: this.actionRowHost.sortIconName(),
       sortAscending: this.actionRowHost.sortAscending(),
       sourceFilter: this.actionRowHost.sourceFilter(),
@@ -301,6 +308,7 @@ export struct LibraryPageView {
         safeTop: this.safeTop,
         compactScreen: this.compactScreen,
         languageVersion: this.languageVersion,
+        rootActionsDisabled: this.rootActionsDisabled(),
         tabScroller: this.viewTabsScroller
       })
 

@@ -104,6 +104,26 @@ export struct CategoryDetailView {
     return this.vm.coverVersion;
   }
 
+  private confirmCancelDownload(song: Song): void {
+    this.getUIContext().showAlertDialog({
+      title: I18n.t('webdav_cancel_download'),
+      message: I18n.t('webdav_cancel_download_message', I18n.displaySongTitle(song.title)),
+      autoCancel: true,
+      primaryButton: {
+        value: I18n.t('webdav_continue_download'),
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: I18n.t('webdav_cancel_download'),
+        fontColor: Theme.DANGER,
+        action: () => {
+          this.vm.nasImporter.cancelDownload();
+        }
+      }
+    });
+  }
+
   @Builder
   SongItem(song: Song) {
     SongEntryView({
@@ -126,7 +146,12 @@ export struct CategoryDetailView {
       moreAlignRight: this.listRowsLayout,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
+      nasDownloadProgress: this.vm.nasImporter.downloadProgressForSong(song),
+      nasDownloadQueued: this.vm.nasImporter.isSongQueued(song),
+      nasDownloadImporting: this.vm.nasImporter.isSongImporting(song),
+      nasDownloadCompleted: this.vm.nasImporter.isSongCompleted(song),
       selected: this.selection.isSelected(song.id),
+      disabledRow: this.selection.manageMode && !this.isSongSelectable(song),
       onFavorite: () => {
         this.vm.toggleFavorite(song.id);
       },
@@ -139,11 +164,17 @@ export struct CategoryDetailView {
         }
       },
       onTap: () => {
-        if (this.selection.manageMode && this.isSongSelectable(song)) {
-          this.selection.toggle(song.id);
-        } else {
-          this.onPlaySong(song);
+        if (this.selection.manageMode) {
+          if (this.isSongSelectable(song)) {
+            this.selection.toggle(song.id);
+          }
+          return;
         }
+        if (this.vm.nasImporter.downloadProgressForSong(song) >= 0) {
+          this.confirmCancelDownload(song);
+          return;
+        }
+        this.onPlaySong(song);
       }
     })
   }
@@ -223,6 +254,7 @@ export struct CategoryDetailView {
             rowsGap: this.rowsGap,
             contentEndOffset: this.contentEndOffset,
             refreshing: this.refreshing,
+            showRefreshIndicator: true,
             onRefresh: () => {
               this.onRefresh();
             },

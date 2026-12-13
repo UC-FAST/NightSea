@@ -40,6 +40,7 @@ export struct LibraryFloatingHeaderView {
   @Param safeTop: number = 44;
   @Param compactScreen: boolean = false;
   @Param languageVersion: number = 0;
+  @Param rootActionsDisabled: boolean = false;
   @Param tabScroller: ListScroller = new ListScroller();
 
   build() {
@@ -82,6 +83,7 @@ export struct LibraryFloatingHeaderView {
             playlistDetail: this.host.playlistDetail(),
             groupDetail: this.host.groupDetail(),
             canRenamePlaylist: this.host.canRenamePlaylist(),
+            rootActionsDisabled: this.rootActionsDisabled,
             tabOrder: this.state.tabOrder,
             tabScroller: this.tabScroller,
             onToggleSearch: () => {

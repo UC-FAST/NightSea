@@ -118,11 +118,20 @@
                                  ]
                    },
                    {
-                       "name":  "delete_song_message_many",
+                       "name":  "delete_song_message_many_local",
                        "value":  [
                                      {
                                          "quantity":  "other",
-                                           "value":  "仅删除本地下载时选中的 %d 首歌曲仍保留在云端；删除云端后不可恢复。"
+                                         "value":  "将从曲库移除选中的 %d 首歌曲，不会删除设备上的音乐文件。"
+                                     }
+                                 ]
+                   },
+                   {
+                       "name":  "delete_song_message_many_cloud",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "将从曲库移除选中的 %d 首歌曲，不会删除设备上的音乐文件；其中已同步云端的歌曲会同时删除云端记录。"
                                      }
                                  ]
                    },

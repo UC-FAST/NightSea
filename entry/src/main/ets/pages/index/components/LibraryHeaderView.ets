@@ -23,6 +23,7 @@ export struct LibraryHeaderView {
   @Param playlistDetail: boolean = false;
   @Param groupDetail: boolean = false;
   @Param canRenamePlaylist: boolean = false;
+  @Param rootActionsDisabled: boolean = false;
   @Param tabOrder: number[] = [];
   @Param tabScroller: ListScroller = new ListScroller();
   @Event onToggleSearch: () => void = () => {
@@ -65,6 +66,7 @@ export struct LibraryHeaderView {
         playlistDetail: this.playlistDetail,
         groupDetail: this.groupDetail,
         canRenamePlaylist: this.canRenamePlaylist,
+        rootActionsDisabled: this.rootActionsDisabled,
         onExitManage: () => {
           this.onExitManage();
         },

@@ -120,6 +120,8 @@ export struct SongListView {
         coverPath: group.coverPath,
         coverVersion: this.coverVersionForUi(),
         iconName: group.iconName,
+        loading: mode === LibraryView.NAS &&
+          this.vm.nasImporter.connectingConnectionId === group.key,
         selectable: mode === LibraryView.NAS && this.selection.manageMode,
         selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,
@@ -145,6 +147,8 @@ export struct SongListView {
         coverVersion: this.coverVersionForUi(),
         coverSize: this.coverSize,
         iconName: group.iconName,
+        loading: mode === LibraryView.NAS &&
+          this.vm.nasImporter.connectingConnectionId === group.key,
         selectable: mode === LibraryView.NAS && this.selection.manageMode,
         selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,
@@ -182,6 +186,7 @@ export struct SongListView {
       contentOpacity: this.layoutSwitching ? 0 : 1,
       blockTouches: this.layoutSwitching,
       refreshing: this.refreshing,
+      showRefreshIndicator: true,
       onRefresh: () => {
         this.onPullRefresh();
       },

@@ -51,7 +51,9 @@ export enum SongSortMode {
   ADDED_AT = 5,
   RECENT = 6,
   PLAY_COUNT = 7,
-  TRACK_NO = 8
+  TRACK_NO = 8,
+  /** NAS 专用：保持 WebDAV 返回的远端条目顺序。 */
+  REMOTE_ORDER = 9
 }
 
 export function sortModeFromNumber(value: number): SongSortMode {
@@ -66,6 +68,8 @@ export function sortModeFromNumber(value: number): SongSortMode {
       return SongSortMode.PLAY_COUNT;
     case SongSortMode.TRACK_NO:
       return SongSortMode.TRACK_NO;
+    case SongSortMode.REMOTE_ORDER:
+      return SongSortMode.REMOTE_ORDER;
     default:
       return SongSortMode.ADDED_AT;
   }

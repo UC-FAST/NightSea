@@ -19,6 +19,8 @@ export struct LibraryHeader {
   @Param compact: boolean = false;
   @Param showSearchBar: boolean = false;
   @Param manageMode: boolean = false;
+  /** 空库根页：禁用搜索与布局切换。 */
+  @Param rootActionsDisabled: boolean = false;
   @Param listRowsLayout: boolean = true;
   @Param detailView: boolean = false;
   @Param showDetailBack: boolean = true;
@@ -160,7 +162,7 @@ export struct LibraryHeader {
             } else {
               HeaderActionButton({
                 iconName: 'search',
-                disabled: false,
+                disabled: this.rootActionsDisabled,
                 onTap: () => {
                   this.scheduleSearchToggle();
                 }
@@ -192,7 +194,7 @@ export struct LibraryHeader {
 
             HeaderActionButton({
               iconName: this.listRowsLayout ? 'grid' : 'list',
-              disabled: this.manageMode,
+              disabled: this.manageMode || this.rootActionsDisabled,
               onTap: () => {
                 this.onToggleListLayout();
               }

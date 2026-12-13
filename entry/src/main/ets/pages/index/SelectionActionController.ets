@@ -32,6 +32,10 @@ export interface SelectionActionHost {
   uploadSongsToCloud: (ids: string[]) => Promise<CloudAudioActionResult>;
   uploadableSongIds: (ids: string[]) => string[];
   removeSongs: (ids: string[]) => Promise<void>;
+  /** 选中歌曲中已同步/正在同步云端的数量，用于删除确认文案。 */
+  cloudSyncedSongCount: (ids: string[]) => number;
+  /** 云同步开启时才允许删除云端记录，也才提示云端删除。 */
+  canDeleteCloudRecords: () => boolean;
   deleteConnections: (ids: string[]) => Promise<void>;
   deletePlaylist: (playlistId: string) => void;
   getSelectedPlaylistId: () => string;
@@ -121,9 +125,12 @@ export class SelectionActionController {
       return;
     }
     const count: number = ids.length;
+    const cloudWarning: boolean = this.host.canDeleteCloudRecords() &&
+      this.host.cloudSyncedSongCount(ids) > 0;
     const message: string = count === 1
-      ? I18n.t('delete_song_message_one')
-      : I18n.plural('delete_song_message_many', count);
+      ? I18n.t(cloudWarning ? 'delete_song_message_one_cloud' : 'delete_song_message_one_local')
+      : I18n.plural(cloudWarning ? 'delete_song_message_many_cloud'
+        : 'delete_song_message_many_local', count);
     try {
       const result = await this.host.getUIContext().getPromptAction().showDialog({
         title: I18n.t('delete_song_title'),

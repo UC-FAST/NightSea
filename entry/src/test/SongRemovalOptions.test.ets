@@ -19,6 +19,28 @@ export default function songRemovalOptionsTest() {
       expect(options.removePlaylistRefs).assertTrue();
     });
 
+    it('keeps_cloud_rows_when_sync_disabled', 0, () => {
+      const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.USER, false);
+      expect(options.deleteSongMetaRows).assertFalse();
+      expect(options.tombstoneSongMetaRows).assertFalse();
+      expect(options.deleteCoverRows).assertFalse();
+      expect(options.deleteSongFileRows).assertFalse();
+      expect(options.deleteSongLyricRows).assertFalse();
+      expect(options.deleteCloudAudioBlobs).assertFalse();
+      expect(options.deleteCloudAudioCopies).assertTrue();
+      expect(options.deleteCloudLibraryCopies).assertTrue();
+      expect(options.removePlaylistRefs).assertTrue();
+    });
+
+    it('keeps_cloud_rows_for_missing_file_when_sync_disabled', 0, () => {
+      const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.MISSING_FILE, false);
+      expect(options.deleteCoverRows).assertFalse();
+      expect(options.deleteSongFileRows).assertFalse();
+      expect(options.deleteSongLyricRows).assertFalse();
+      expect(options.deleteCloudAudioBlobs).assertFalse();
+      expect(options.deleteCloudAudioCopies).assertTrue();
+    });
+
     it('configures_cloud_only_removal', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.CLOUD_ONLY);
       expect(options.deleteSongMetaRows).assertFalse();

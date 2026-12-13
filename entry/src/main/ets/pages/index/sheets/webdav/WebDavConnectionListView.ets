@@ -88,7 +88,7 @@ export struct WebDavConnectionListView {
         hitSize: 36,
         visualSize: 32,
         iconSize: 18,
-        color: Theme.TEXT_2,
+        color: Theme.DANGER,
         useMaterial: false,
         accessibilityLabel: I18n.t('webdav_delete'),
         onTap: () => {

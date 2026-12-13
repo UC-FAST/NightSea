@@ -222,6 +222,7 @@ export struct CloudSyncSection {
             formatBytes(this.vm.cloudAudioBytes)),
           rowHeight: SettingsRowHeight.ROW_TWO_LINE,
           trailing: SettingsRowTrailing.CHEVRON,
+          rowEnabled: this.loggedIn,
           accessibilityLabel: `${I18n.t('cloud_audio_title')}` +
             `${I18n.t('clause_separator')}` +
             `${I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,

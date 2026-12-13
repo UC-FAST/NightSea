@@ -23,6 +23,7 @@ export struct LibraryRootGrid {
   @Param contentOpacity: number = 1;
   @Param blockTouches: boolean = false;
   @Param refreshing: boolean = false;
+  @Param showRefreshIndicator: boolean = false;
   @Event onRefresh: () => void = () => {
   };
   @Event onScrollIndex: (first: number, last: number) => void = () => {
@@ -76,6 +77,7 @@ export struct LibraryRootGrid {
           rowsGap: this.listRowsLayout ? 0 : GRID_ROW_GAP,
           contentEndOffset: this.contentEndOffset,
           refreshing: this.refreshing,
+          showRefreshIndicator: this.showRefreshIndicator,
           onRefresh: () => {
             this.onRefresh();
           },

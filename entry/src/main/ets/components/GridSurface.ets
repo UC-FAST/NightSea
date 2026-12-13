@@ -6,6 +6,8 @@ import { PaddingSlideAnimator, PaddingSlideState } from './PaddingSlideState';
 
 /** 保留一个正常的下拉刷新阈值，避免零高度提示导致轻拉即刷新。 */
 const REFRESH_TRIGGER_OFFSET: number = 64;
+/** 下拉刷新头的可见高度；曲库标签页统一显示加载图标。 */
+const REFRESH_INDICATOR_HEIGHT: number = 44;
 
 /** 统一网格容器：下拉刷新、内边距、底部留白与滚动索引。 */
 @ComponentV2
@@ -29,6 +31,8 @@ export struct GridSurface {
   /** 布局模式版本；变化时按切换前保存的首个可见项重新定位。 */
   @Param layoutVersion: number = 0;
   @Param refreshing: boolean = false;
+  /** 下拉刷新时是否显示可见加载图标；默认 false 供 WebDAV 连接列表等静默刷新场景使用。 */
+  @Param showRefreshIndicator: boolean = false;
   @Event onRefresh: () => void = () => {
   };
   @Event onScrollIndex: (first: number, last: number) => void = () => {
@@ -132,9 +136,21 @@ export struct GridSurface {
 
   @Builder
   RefreshHint() {
-    Row()
+    if (this.showRefreshIndicator) {
+      Row() {
+        LoadingProgress()
+          .width(Theme.SPINNER_SIZE_MEDIUM)
+          .height(Theme.SPINNER_SIZE_MEDIUM)
+          .color(Theme.ACCENT)
+      }
       .width('100%')
-      .height(0)
+      .height(REFRESH_INDICATOR_HEIGHT)
+      .justifyContent(FlexAlign.Center)
+    } else {
+      Row()
+        .width('100%')
+        .height(0)
+    }
   }
 
   build() {

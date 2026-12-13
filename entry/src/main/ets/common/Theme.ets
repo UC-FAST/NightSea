@@ -164,6 +164,8 @@ export class Theme {
   static readonly CHECK_SIZE: number = 24;
   static readonly LIST_END_MINI: number = 104;
   static readonly LIST_END_MANAGE: number = 104;
+  /** 列表滚到末尾时，在底部安全区之上额外保留的净空（vp）。 */
+  static readonly LIST_END_SAFE_GAP: number = 16;
   static readonly GROUP_HEADER: number = 32;
   static readonly BADGE_SIZE_SMALL: number = 18;
   static readonly BADGE_ICON_SMALL: number = 11;
@@ -208,6 +210,8 @@ export class Theme {
   static readonly D_PRESS: number = 120;
   static readonly D_TRANSITION: number = 450;
   static readonly D_COVER_FADE: number = 220;
+  /** 禁用/恢复的淡入淡出时长。 */
+  static readonly D_DISABLED: number = 200;
   static readonly LONG_PRESS_MS: number = 500;
   static readonly PRESS_ROW: number = 0.985;
   static readonly PRESS_CONTROL: number = 0.96;
@@ -226,6 +230,8 @@ export class Theme {
   static readonly ICON_STROKE_THIN: number = 1.5;
   static readonly ICON_STROKE_DEFAULT: number = 1.8;
   static readonly ICON_STROKE_BOLD: number = 2;
+  /** 高于 Icon 的 Bold 阈值（2.1），用于需要明显加粗的完成勾选。 */
+  static readonly ICON_STROKE_HEAVY: number = 2.2;
   static readonly HAIRLINE_WIDTH: number = 1;
   static readonly TEXT_SHADOW_RADIUS: number = 6;
   static readonly TEXT_SHADOW_OFFSET_Y: number = 1;

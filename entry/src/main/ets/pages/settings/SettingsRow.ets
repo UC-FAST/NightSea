@@ -51,6 +51,21 @@ export struct SettingsRow {
   };
 
   @Local private toggleTouchedAt: number = 0;
+  @Local private rowOpacity: number = 1;
+
+  aboutToAppear(): void {
+    this.rowOpacity = this.rowEnabled ? 1 : DISABLED_ACTION_OPACITY;
+  }
+
+  @Monitor('rowEnabled')
+  private onRowEnabledChanged(): void {
+    this.getUIContext().animateTo({
+      duration: Theme.D_DISABLED,
+      curve: Theme.EASE
+    }, () => {
+      this.rowOpacity = this.rowEnabled ? 1 : DISABLED_ACTION_OPACITY;
+    });
+  }
 
   @Builder
   Empty() {
@@ -166,7 +181,7 @@ export struct SettingsRow {
     .height(this.rowHeightValue())
     .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
     .enabled(this.rowEnabled)
-    .opacity(this.rowEnabled ? 1 : DISABLED_ACTION_OPACITY)
+    .opacity(this.rowOpacity)
     .accessibilityText(this.rowAccessibilityText())
     .accessibilityRole(this.isClickable() ? AccessibilityRoleType.BUTTON : AccessibilityRoleType.ROLE_NONE)
     .accessibilityLevel(this.isClickable() ? 'yes' : 'auto')

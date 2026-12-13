@@ -58,6 +58,9 @@ import rangeReadPolicyTest from './RangeReadPolicy.test';
 import mp3DurationParsingTest from './Mp3DurationParsing.test';
 import onlinePlaybackTest from './OnlinePlayback.test';
 import onlineLyricsMemoryTest from './OnlineLyricsMemory.test';
+import nasNameOrderTest from './NasNameOrder.test';
+import webDavErrorMappingTest from './WebDavErrorMapping.test';
+import webDavDedupTest from './WebDavDedup.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -120,4 +123,7 @@ export default function testsuite() {
   mp3DurationParsingTest();
   onlinePlaybackTest();
   onlineLyricsMemoryTest();
+  nasNameOrderTest();
+  webDavErrorMappingTest();
+  webDavDedupTest();
 }

@@ -20,7 +20,8 @@ export class SongRemovalOptions {
   removePlaylistRefs: boolean = false;
 }
 
-export function songRemovalOptions(reason: SongRemovalReason): SongRemovalOptions {
+export function songRemovalOptions(reason: SongRemovalReason,
+  cloudSyncEnabled: boolean = true): SongRemovalOptions {
   const options: SongRemovalOptions = new SongRemovalOptions();
   switch (reason) {
     case SongRemovalReason.USER:
@@ -57,6 +58,16 @@ export function songRemovalOptions(reason: SongRemovalReason): SongRemovalOption
       options.cloudLibraryCopiesRequireCloudPath = false;
       options.removePlaylistRefs = true;
       break;
+  }
+  if (!cloudSyncEnabled && reason !== SongRemovalReason.REMOTE_DELETE) {
+    // 云同步关闭：本地触发的删除不修改云端 meta/封面/歌词/songfiles/blob；
+    // 本地音频副本与 playlist 引用仍按 reason 清理。
+    options.deleteSongMetaRows = false;
+    options.tombstoneSongMetaRows = false;
+    options.deleteCoverRows = false;
+    options.deleteSongFileRows = false;
+    options.deleteSongLyricRows = false;
+    options.deleteCloudAudioBlobs = false;
   }
   return options;
 }

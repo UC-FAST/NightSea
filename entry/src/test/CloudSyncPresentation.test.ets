@@ -9,6 +9,7 @@ import {
   CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED, CLOUD_SYNC_CODE_SUCCESS,
   CLOUD_SYNC_CODE_TIMEOUT, CloudSyncPhase, CloudSyncSnapshot, CloudSyncTableResult
 } from '../main/ets/model/CloudSyncState';
+import { CloudSyncBadgeState, cloudSyncBadgeHasCloudData } from '../main/ets/model/CloudSyncBadgeState';
 
 function buildSnapshot(phase: CloudSyncPhase, code: number, failed: number): CloudSyncSnapshot {
   const snapshot: CloudSyncSnapshot = new CloudSyncSnapshot();
@@ -101,6 +102,21 @@ export default function cloudSyncPresentationTest() {
       expect(isSyntheticSyncMessage('Network unavailable')).assertFalse();
       expect(isSyntheticSyncMessage('sync failed: need login')).assertFalse();
       expect(isSyntheticSyncMessage('')).assertFalse();
+    });
+  });
+
+  describe('cloudSyncBadgeHasCloudData', () => {
+    it('treats_cloud_states_as_synced', 0, () => {
+      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.UPLOADED)).assertTrue();
+      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.CLOUD_AND_LOCAL)).assertTrue();
+      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.UPLOADING)).assertTrue();
+      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.DOWNLOADING)).assertTrue();
+      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.LOADING)).assertTrue();
+    });
+
+    it('treats_local_states_as_not_synced', 0, () => {
+      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.NOT_UPLOADED)).assertFalse();
+      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.HIDDEN)).assertFalse();
     });
   });
 }

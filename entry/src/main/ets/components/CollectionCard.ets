@@ -28,6 +28,8 @@ export struct CollectionCard {
   @Param coverSize: number = 150;
   /** 非空时用图标替代封面，用于连接/文件夹等无封面集合。 */
   @Param iconName: string = '';
+  /** 连接中：用 LoadingProgress 替代封面图标。 */
+  @Param loading: boolean = false;
   @Param favorite: boolean = false;
   @Param selectable: boolean = false;
   @Param selected: boolean = false;
@@ -59,7 +61,20 @@ export struct CollectionCard {
 
   @Builder
   CoverBlock() {
-    if (this.iconName.length > 0) {
+    if (this.loading) {
+      Row() {
+        LoadingProgress()
+          .width(Theme.SPINNER_SIZE_LARGE)
+          .height(Theme.SPINNER_SIZE_LARGE)
+          .color(Theme.ACCENT)
+      }
+      .width(this.coverSize)
+      .height(this.coverSize)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(this.coverRadius())
+      .backgroundColor(Theme.WHITE_08)
+      .accessibilityLevel('no')
+    } else if (this.iconName.length > 0) {
       Row() {
         Icon({
           name: this.iconName,

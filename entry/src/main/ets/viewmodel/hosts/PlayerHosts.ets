@@ -326,6 +326,9 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     setSongs: (songs: Song[]): void => ctx.setSongs(songs),
     getCurrentIndex: (): number => ctx.getCurrentIndex(),
     setCurrentIndex: (index: number): void => ctx.setCurrentIndex(index),
+    nextVisibleIndexIn: (songs: Song[], startIndex: number): number =>
+      ctx.nextVisibleIndexIn(songs, startIndex),
+    isCloudSyncEnabled: (): boolean => ctx.isCloudSyncEnabled(),
     indexOfId: (id: string): number => ctx.indexOfId(id),
     setSongIndexEntry: (id: string, index: number): void => ctx.setSongIndexEntry(id, index),
     rebuildSongIndex: (): void => ctx.rebuildSongIndex(),

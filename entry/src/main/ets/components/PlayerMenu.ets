@@ -9,11 +9,15 @@ const MENU_PADDING: number = 6;
 @ComponentV2
 export struct PlayerMenu {
   @Param canUpload: boolean = false;
+  /** 在线播放仅支持下载导入与歌曲信息，隐藏本地专属菜单项。 */
+  @Param onlineOnly: boolean = false;
   @Event onAddToPlaylist: () => void = () => {
   };
   @Event onShare: () => void = () => {
   };
   @Event onUpload: () => void = () => {
+  };
+  @Event onDownloadImport: () => void = () => {
   };
   @Event onInfo: () => void = () => {
   };
@@ -44,16 +48,22 @@ export struct PlayerMenu {
 
   build() {
     Row({ space: ICON_GAP }) {
-      this.MenuIcon('add-songlist', $r('app.string.add_to_playlist'), () => {
-        this.onAddToPlaylist();
-      })
-      this.MenuIcon('share', $r('app.string.share_song'), () => {
-        this.onShare();
-      })
-      if (this.canUpload) {
-        this.MenuIcon('cloud-arrow-up', $r('app.string.cloud_audio_upload_song'), () => {
-          this.onUpload();
+      if (this.onlineOnly) {
+        this.MenuIcon('download', $r('app.string.webdav_download_import'), () => {
+          this.onDownloadImport();
         })
+      } else {
+        this.MenuIcon('add-songlist', $r('app.string.add_to_playlist'), () => {
+          this.onAddToPlaylist();
+        })
+        this.MenuIcon('share', $r('app.string.share_song'), () => {
+          this.onShare();
+        })
+        if (this.canUpload) {
+          this.MenuIcon('cloud-arrow-up', $r('app.string.cloud_audio_upload_song'), () => {
+            this.onUpload();
+          })
+        }
       }
       this.MenuIcon('info', $r('app.string.song_info'), () => {
         this.onInfo();

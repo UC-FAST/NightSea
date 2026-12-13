@@ -3,7 +3,7 @@ import { PlayModeType } from '../../model/PlayMode';
 import { PlaybackQueue } from '../PlaybackQueue';
 import { LibraryShuffle } from '../LibraryShuffle';
 
-const PREVIOUS_RESTART_THRESHOLD_MS: number = 10000;
+export const PREVIOUS_RESTART_THRESHOLD_MS: number = 10000;
 
 export interface PlaybackNavigatorHost {
   getSongs: () => Song[];
@@ -18,7 +18,7 @@ export interface PlaybackNavigatorHost {
   isBlocked: (id: string) => boolean;
 }
 
-/** 播放导航：队列优先、随机步进、上一�?下一首与预览�?*/
+/** 播放导航：队列优先、随机步进、上一�?下一首与预览�?*/
 export class PlaybackNavigator {
   private host: PlaybackNavigatorHost;
   private queue: PlaybackQueue;
@@ -54,7 +54,7 @@ export class PlaybackNavigator {
     this.host.playIndex(this.nextPlayableIndex(index, 1));
   }
 
-  /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头�?*/
+  /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头�?*/
   previousTrack(): void {
     const songs: Song[] = this.host.getSongs();
     if (songs.length === 0) {
@@ -90,12 +90,12 @@ export class PlaybackNavigator {
     this.previousTrack();
   }
 
-  /** 预览下一首，不改变当前播放、队列或随机游标�?*/
+  /** 预览下一首，不改变当前播放、队列或随机游标�?*/
   peekNextSong(): Song | undefined {
     return this.peekRelativeSong(1);
   }
 
-  /** 预览上一首，不改变当前播放、队列或随机游标�?*/
+  /** 预览上一首，不改变当前播放、队列或随机游标�?*/
   peekPreviousSong(): Song | undefined {
     return this.peekRelativeSong(-1);
   }
@@ -172,7 +172,7 @@ export class PlaybackNavigator {
     return index >= 0 ? songs[index] : undefined;
   }
 
-  /** 用户清空队列后回落到音乐库顺序时，让队列面板显示真实顺序�?*/
+  /** 用户清空队列后回落到音乐库顺序时，让队列面板显示真实顺序�?*/
   private releaseClearedQueueFlag(): void {
     if (this.queue.releaseCleared()) {
       this.host.bumpQueueVersion();
@@ -201,7 +201,7 @@ export class PlaybackNavigator {
     return -1;
   }
 
-  /** 在歌单队列内前后切换；跳过已被删�?屏蔽的歌曲�?*/
+  /** 在歌单队列内前后切换；跳过已被删�?屏蔽的歌曲�?*/
   playQueueStep(step: number): void {
     const songs: Song[] = this.host.getSongs();
     if (this.queue.ids.length === 0) {

@@ -91,30 +91,22 @@ export struct PlayerDock {
   };
 
   @Local private lyricsMenuScale: number = 1;
-  private lyricsMenuAnimToken: number = 0;
 
-  aboutToDisappear(): void {
-    this.lyricsMenuAnimToken++;
-  }
-
-  private playLyricsMenuPress(): void {
-    const token: number = ++this.lyricsMenuAnimToken;
+  private lyricsMenuDown(): void {
     this.getUIContext().animateTo({
       duration: LYRICS_MENU_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.lyricsMenuAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: LYRICS_MENU_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.lyricsMenuScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.lyricsMenuScale = LYRICS_MENU_PRESS_SCALE;
+    });
+  }
+
+  private lyricsMenuUp(): void {
+    this.getUIContext().animateTo({
+      duration: LYRICS_MENU_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.lyricsMenuScale = 1;
     });
   }
 
@@ -198,8 +190,13 @@ export struct PlayerDock {
                 color: this.lyricsButtonColor(),
                 strokeWidth: Theme.ICON_STROKE_THIN,
                 accessibilityLabel: I18n.t('lyrics_menu'),
+                onPressDown: () => {
+                  this.lyricsMenuDown();
+                },
+                onPressUp: () => {
+                  this.lyricsMenuUp();
+                },
                 onTap: () => {
-                  this.playLyricsMenuPress();
                   this.onOpenLyricsMenu();
                 }
               })

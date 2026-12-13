@@ -66,6 +66,7 @@ export struct PlaylistsView {
       selectedLetter: this.selectedLetter,
       listRowsLayout: this.listRowsLayout,
       refreshing: this.refreshing,
+      showRefreshIndicator: true,
       onRefresh: () => {
         this.onRefresh();
       },

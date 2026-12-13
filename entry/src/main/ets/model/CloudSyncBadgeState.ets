@@ -53,3 +53,10 @@ export function cloudSyncBadgeIconName(state: number): string {
   }
   return 'cloud';
 }
+
+/** 角标状态是否代表云端已有/正在同步该歌曲；用于删除确认文案。 */
+export function cloudSyncBadgeHasCloudData(state: number): boolean {
+  return state === CloudSyncBadgeState.UPLOADED || state === CloudSyncBadgeState.CLOUD_AND_LOCAL ||
+    state === CloudSyncBadgeState.UPLOADING || state === CloudSyncBadgeState.DOWNLOADING ||
+    state === CloudSyncBadgeState.LOADING;
+}

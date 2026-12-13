@@ -2,7 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import { Song, SongSortMode } from '../main/ets/model/Song';
 import { PlayStat } from '../main/ets/model/PlayStat';
 import {
-  derivePlaylistSongs, deriveQueueSongs, deriveSortedSongs, deriveVisibleSongs
+  derivePlaylistSongs, deriveQueueSongs, deriveSortedSongs, deriveVisibleSongs, nearestVisibleIndex
 } from '../main/ets/viewmodel/PlayerQueries';
 
 function makeSong(id: string, title: string, cloudOnly: boolean): Song {
@@ -91,6 +91,22 @@ export default function playerQueriesTest() {
       expect(idsOf(songs)).assertDeepEquals(['s1', 's2', 's3']);
       const descending: Song[] = deriveSortedSongs(songs, SongSortMode.TITLE, false, noStat);
       expect(idsOf(descending)).assertDeepEquals(['s3', 's1', 's2']);
+    });
+
+    it('nearest_visible_index_skips_hidden_and_falls_back', 0, () => {
+      const songs: Song[] = [
+        makeSong('s1', 'Alpha', false),
+        makeSong('s2', 'Cloud', true),
+        makeSong('s3', 'Gamma', false),
+        makeSong('s4', 'Blocked', false)
+      ];
+      expect(nearestVisibleIndex(songs, ['s4'], true, 1)).assertEqual(2);
+      expect(nearestVisibleIndex(songs, ['s4'], true, 2)).assertEqual(2);
+      expect(nearestVisibleIndex(songs, ['s4'], true, 3)).assertEqual(2);
+      expect(nearestVisibleIndex(songs, [], true, 1)).assertEqual(2);
+      expect(nearestVisibleIndex(songs, ['s1', 's3', 's4'], true, 0)).assertEqual(-1);
+      expect(nearestVisibleIndex([], [], false, 0)).assertEqual(-1);
+      expect(nearestVisibleIndex(songs, [], true, 99)).assertEqual(3);
     });
   });
 }

@@ -9,6 +9,7 @@ import {
 } from '../../common/WebDavPath';
 import { WebDavConnection, WebDavEntry, WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
 import { buildPropfindBody, parseWebDavMultiStatus } from './WebDavXml';
+import { webDavErrorKindForCode } from './WebDavErrorMapping';
 import { HttpDownloader } from './HttpDownloader';
 import { WebDavStreamSource } from './WebDavStreamSource';
 
@@ -33,6 +34,9 @@ export class WebDavClient {
   private connection: WebDavConnection;
   private password: string;
   private baseAuth: string = '';
+  /** 当前在途的 PROPFIND 请求；close() 时用于中止网络等待。 */
+  private activeRequest: http.HttpRequest | undefined = undefined;
+  private closed: boolean = false;
 
   constructor(connection: WebDavConnection, password: string) {
     this.connection = connection;
@@ -66,7 +70,11 @@ export class WebDavClient {
   }
 
   private async propfind(path: string, depth: number): Promise<string> {
+    if (this.closed) {
+      throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+    }
     const request: http.HttpRequest = http.createHttp();
+    this.activeRequest = request;
     try {
       const options: http.HttpRequestOptions = {
         method: http.RequestMethod.POST,
@@ -82,6 +90,9 @@ export class WebDavClient {
       }
       const response: http.HttpResponse =
         await request.request(buildWebDavUrl(this.connection, path, true), options);
+      if (this.closed) {
+        throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+      }
       const status: number = response.responseCode;
       if (status === 401 || status === 403) {
         throw new WebDavError(WebDavErrorKind.AUTH, `http ${status}`);
@@ -100,17 +111,20 @@ export class WebDavClient {
       }
       return response.result as string;
     } catch (err) {
+      if (this.closed) {
+        throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+      }
       if (err instanceof WebDavError) {
         throw err;
       }
       const error: BusinessError = err as BusinessError;
       Logger.warn('WebDav', `propfind failed: ${error.code} ${error.message}`);
-      if (error.code === 2300060) {
-        throw new WebDavError(WebDavErrorKind.AUTH, error.message);
-      }
-      throw new WebDavError(WebDavErrorKind.NETWORK, error.message);
+      throw new WebDavError(webDavErrorKindForCode(error.code), error.message);
     } finally {
-      request.destroy();
+      if (this.activeRequest === request) {
+        this.activeRequest = undefined;
+        request.destroy();
+      }
     }
   }
 
@@ -152,6 +166,14 @@ export class WebDavClient {
   }
 
   close(): void {
-    // 请求级连接由 @ohos.net.http 管理，无需持有长连接。
+    this.closed = true;
+    const request: http.HttpRequest | undefined = this.activeRequest;
+    this.activeRequest = undefined;
+    if (request !== undefined) {
+      try {
+        request.destroy();
+      } catch (err) { // silent-ok: 请求可能已自行结束并销毁
+      }
+    }
   }
 }

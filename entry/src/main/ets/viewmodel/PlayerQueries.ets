@@ -55,3 +55,27 @@ export function deriveSortedSongs(songs: Song[], mode: SongSortMode, ascending: 
   statForSong: (song: Song) => PlayStat | undefined): Song[] {
   return sortSongsWith(songs, mode, ascending, statForSong);
 }
+
+/**
+ * 删除当前歌曲后，从 startIndex 起向后找最近的可见歌曲，找不到再向前找；
+ * 跳过屏蔽与云端隐藏时的 cloudOnly；全部不可见返回 -1。
+ */
+export function nearestVisibleIndex(songs: Song[], blockedIds: string[], cloudHidden: boolean,
+  startIndex: number): number {
+  if (songs.length === 0) {
+    return -1;
+  }
+  const blocked: Set<string> = new Set<string>(blockedIds);
+  const from: number = Math.max(0, Math.min(startIndex, songs.length - 1));
+  for (let i = from; i < songs.length; i++) {
+    if (!blocked.has(songs[i].id) && (!cloudHidden || !songs[i].cloudOnly)) {
+      return i;
+    }
+  }
+  for (let i = from - 1; i >= 0; i--) {
+    if (!blocked.has(songs[i].id) && (!cloudHidden || !songs[i].cloudOnly)) {
+      return i;
+    }
+  }
+  return -1;
+}

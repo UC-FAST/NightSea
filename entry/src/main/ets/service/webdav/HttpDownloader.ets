@@ -3,6 +3,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
+import { webDavErrorKindForCode } from './WebDavErrorMapping';
 
 const CONNECT_TIMEOUT_MS: number = 20000;
 const READ_TIMEOUT_MS: number = 120000;
@@ -114,10 +115,7 @@ export class HttpDownloader {
       }
       const error: BusinessError = err as BusinessError;
       Logger.warn('WebDav', `download failed: ${error.code} ${error.message}`);
-      if (error.code === 2300060) {
-        throw new WebDavError(WebDavErrorKind.AUTH, error.message);
-      }
-      throw new WebDavError(WebDavErrorKind.NETWORK, error.message);
+      throw new WebDavError(webDavErrorKindForCode(error.code), error.message);
     } finally {
       try {
         request.off('dataReceive');

@@ -51,6 +51,7 @@ export struct SheetHostView {
   @Param sortAscending: boolean = true;
   /** 仅专辑二级页显示“音轨号”排序项。 */
   @Param showTrackNumber: boolean = false;
+  @Param nasSort: boolean = false;
   @Param playlistSortMode: number = 0;
   @Param playlistSortAscending: boolean = true;
   @Event onToggleSortDirection: () => void = () => {
@@ -369,6 +370,7 @@ export struct SheetHostView {
         sortMode: this.sortMode,
         ascending: this.sortAscending,
         showTrackNumber: this.showTrackNumber,
+        nasSort: this.nasSort,
         onClose: () => {
           this.session.close();
         },
@@ -404,7 +406,11 @@ export struct SheetHostView {
           this.session.close();
         },
         onClear: () => {
-          this.vm.clearPlayQueueByUser();
+          if (this.vm.isOnlinePlayback()) {
+            this.vm.clearOnlineQueueByUser();
+          } else {
+            this.vm.clearPlayQueueByUser();
+          }
           this.onToast(I18n.t('cleared_queue'), TOAST_SHORT_MS);
         },
         onSaveToPlaylist: () => {

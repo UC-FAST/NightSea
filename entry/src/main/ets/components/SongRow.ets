@@ -6,6 +6,7 @@ import { MediaRow } from './MediaRow';
 import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
 import { DownloadingOverlay } from './DownloadingOverlay';
+import { CoverDownloadRing } from './CoverDownloadRing';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 import { songPlayingBadgeVisible, songSubtitle, songTextHighlighted } from '../common/MediaText';
 import {
@@ -42,6 +43,14 @@ export struct SongRow {
   @Param moreAlignRight: boolean = false;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Param downloading: boolean = false;
+  /** NAS 当前歌曲下载进度 0..1；-1 表示非当前下载项。 */
+  @Param nasDownloadProgress: number = -1;
+  /** NAS 下载队列中的等待状态。 */
+  @Param nasDownloadQueued: boolean = false;
+  /** NAS 下载完成、正在导入本地曲库。 */
+  @Param nasDownloadImporting: boolean = false;
+  /** NAS 下载与导入刚完成，短暂显示满环 + check。 */
+  @Param nasDownloadCompleted: boolean = false;
   /** 非空时为整行暴露读屏自定义动作（长按更多操作）。 */
   @Param longPressActionLabel: string = '';
 
@@ -94,6 +103,25 @@ export struct SongRow {
     return songA11yLabel(this.title, this.subtitle(), this.cloudState);
   }
 
+  private hasNasDownloadOverlay(): boolean {
+    return this.nasDownloadProgress >= 0 || this.nasDownloadImporting ||
+      this.nasDownloadQueued || this.nasDownloadCompleted;
+  }
+
+  private nasOverlayProgress(): number {
+    return this.nasDownloadImporting || this.nasDownloadCompleted ? 1 : this.nasDownloadProgress;
+  }
+
+  private nasOverlayQueued(): boolean {
+    return this.nasDownloadQueued && !this.nasDownloadImporting && !this.nasDownloadCompleted &&
+      this.nasDownloadProgress < 0;
+  }
+
+  private nasOverlayCompleted(): boolean {
+    return this.nasDownloadCompleted && !this.nasDownloadImporting && !this.nasDownloadQueued &&
+      this.nasDownloadProgress < 0;
+  }
+
   @Builder
   Leading() {
     if (this.leadingIcon.length > 0) {
@@ -113,7 +141,8 @@ export struct SongRow {
       .margin({ right: ROW_COVER_TRAILING_GAP })
       .accessibilityLevel('no')
     } else {
-      Stack({ alignContent: Alignment.BottomEnd }) {
+      // badge 均由 position 定位；居中可避免覆盖层子节点超框时整层偏移。
+      Stack({ alignContent: Alignment.Center }) {
         CoverArt({
           path: this.coverPath,
           dimension: Theme.ROW_COVER,
@@ -125,7 +154,21 @@ export struct SongRow {
           .hitTestBehavior(HitTestMode.None)
           .accessibilityLevel('no')
 
-        if (this.downloading) {
+        if (this.hasNasDownloadOverlay()) {
+          CoverDownloadRing({
+            coverDimension: Theme.ROW_COVER,
+            coverRadius: Theme.ROW_COVER / 2,
+            progress: this.nasOverlayProgress(),
+            queued: this.nasOverlayQueued(),
+            importing: this.nasDownloadImporting,
+            completed: this.nasOverlayCompleted(),
+            ringSize: Theme.ROW_COVER
+          })
+            .transition(TransitionEffect.asymmetric(
+              TransitionEffect.OPACITY.animation({ duration: 200, curve: Theme.EASE }),
+              TransitionEffect.OPACITY.animation({ duration: 160, curve: Theme.EASE })
+            ))
+        } else if (this.downloading) {
           DownloadingOverlay({
             coverDimension: Theme.ROW_COVER,
             coverRadius: Theme.ROW_COVER / 2,

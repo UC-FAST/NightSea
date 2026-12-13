@@ -49,7 +49,9 @@ export struct WebDavImportSheet {
       bottomPadding: this.controller.view === WebDavImportView.FORM ? 16 : -1,
       bottomInset: this.controller.view === WebDavImportView.FORM ? this.keyboardHeight : 0,
       onBack: () => {
-        this.controller.handleBack();
+        if (!this.controller.handleBack()) {
+          this.onClose();
+        }
       },
       onClose: () => {
         this.onClose();

@@ -41,6 +41,12 @@ export const SONG_SORT_OPTIONS: SortOptionSpec[] = [
 export const TRACK_NUMBER_SORT_OPTION: SortOptionSpec =
   new SortOptionSpec(SongSortMode.TRACK_NO, 'track_number', SortSelectionDirection.ASCENDING);
 export const ALBUM_SORT_OPTIONS: SortOptionSpec[] = SONG_SORT_OPTIONS.concat([TRACK_NUMBER_SORT_OPTION]);
+/** NAS 没有本地播放统计：不提供最近播放/播放次数排序。 */
+export const NAS_SORT_OPTIONS: SortOptionSpec[] = [
+  new SortOptionSpec(SongSortMode.REMOTE_ORDER, 'sort_remote_order', SortSelectionDirection.KEEP),
+  new SortOptionSpec(SongSortMode.ADDED_AT, 'date_added', SortSelectionDirection.KEEP),
+  new SortOptionSpec(SongSortMode.TITLE, 'sort_name', SortSelectionDirection.KEEP)
+];
 
 /** 列表分类方式；枚举值仅作为页面逻辑 ID，与顶栏可拖动顺序无关。 */
 export enum LibraryView {
@@ -147,4 +153,14 @@ export class SongGroup {
   showCount: boolean = true;
   /** 集合封面替代图标；非空时集合行/卡显示图标而不是封面。 */
   iconName: string = '';
+}
+
+/** 空库时，依赖歌曲的根页需禁用搜索/布局/排序/管理；歌单与 NAS 根页保持可用。 */
+export function songRootActionsDisabled(viewMode: number, detailView: boolean,
+  libraryEmpty: boolean): boolean {
+  if (detailView || !libraryEmpty) {
+    return false;
+  }
+  return viewMode === LibraryView.SONGS || viewMode === LibraryView.FOLDERS ||
+    viewMode === LibraryView.ARTISTS || viewMode === LibraryView.ALBUMS;
 }

@@ -26,34 +26,26 @@ export struct PlaybackSpeedButton {
   @Local private iconOpacity: number = 1;
   @Local private iconScale: number = 1;
   @Local private pressScale: number = 1;
-  private pressAnimToken: number = 0;
 
   aboutToAppear(): void {
     this.displayedSpeed = this.playbackSpeed;
   }
 
-  aboutToDisappear(): void {
-    this.pressAnimToken++;
-  }
-
-  private playPress(): void {
-    const token: number = ++this.pressAnimToken;
+  private pressDown(): void {
     this.getUIContext().animateTo({
       duration: SPEED_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.pressAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: SPEED_PRESS_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.pressScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.pressScale = SPEED_PRESS_SCALE;
+    });
+  }
+
+  private pressUp(): void {
+    this.getUIContext().animateTo({
+      duration: SPEED_PRESS_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.pressScale = 1;
     });
   }
 
@@ -86,8 +78,13 @@ export struct PlaybackSpeedButton {
       color: Theme.TEXT_2,
       strokeWidth: Theme.ICON_STROKE_THIN,
       accessibilityLabel: this.accessibilityLabel(),
+      onPressDown: () => {
+        this.pressDown();
+      },
+      onPressUp: () => {
+        this.pressUp();
+      },
       onTap: () => {
-        this.playPress();
         this.onTap();
       }
     })

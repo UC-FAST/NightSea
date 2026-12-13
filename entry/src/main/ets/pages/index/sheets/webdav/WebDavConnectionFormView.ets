@@ -32,6 +32,7 @@ export struct WebDavConnectionFormView {
   @Local private testing: boolean = false;
   @Local private validationError: string = '';
   @Local private accountFieldFocused: boolean = false;
+  private selfSignedConfirmed: boolean = false;
   private formScroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
@@ -147,36 +148,6 @@ export struct WebDavConnectionFormView {
   }
 
   @Builder
-  FieldLabel(label: Resource) {
-    Text(label)
-      .fontSize(Theme.F_AUX)
-      .fontColor(Theme.TEXT_3)
-      .width('100%')
-  }
-
-  @Builder
-  TextField(label: Resource, value: string, placeholder: Resource,
-    onChange: (value: string) => void, inputType: InputType) {
-    Column({ space: 6 }) {
-      this.FieldLabel(label)
-      TextInput({ text: value, placeholder: placeholder })
-        .height(SHEET_INPUT_HEIGHT)
-        .padding({ left: SHEET_FIELD_SIDE_PADDING, right: SHEET_FIELD_SIDE_PADDING })
-        .fontSize(Theme.F_SECONDARY)
-        .fontColor(Theme.TEXT_1)
-        .placeholderColor(Theme.TEXT_3)
-        .backgroundColor(Theme.WHITE_06)
-        .borderRadius(Theme.R_FULL)
-        .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
-        .caretColor(Theme.ACCENT)
-        .type(inputType)
-        .accessibilityText(label)
-        .onChange(onChange)
-    }
-    .width('100%')
-  }
-
-  @Builder
   GroupedField(label: Resource, value: string, placeholder: Resource,
     onChange: (value: string) => void, inputType: InputType, showDivider: boolean,
     scrollOnFocus: boolean) {
@@ -225,16 +196,78 @@ export struct WebDavConnectionFormView {
     .width('100%')
   }
 
+  private cancelSelfSigned(): void {
+    this.selfSignedConfirmed = false;
+    this.allowSelfSigned = false;
+  }
+
+  private confirmEnableSelfSigned(): void {
+    this.selfSignedConfirmed = false;
+    this.getUIContext().showAlertDialog({
+      title: $r('app.string.webdav_self_signed_title'),
+      message: $r('app.string.webdav_self_signed_message'),
+      autoCancel: true,
+      onWillDismiss: (action: DismissDialogAction) => {
+        if (!this.selfSignedConfirmed) {
+          this.cancelSelfSigned();
+        }
+        this.selfSignedConfirmed = false;
+        action.dismiss();
+      },
+      primaryButton: {
+        value: I18n.t('webdav_cancel'),
+        action: () => {
+          this.cancelSelfSigned();
+        }
+      },
+      secondaryButton: {
+        value: I18n.t('webdav_self_signed_enable'),
+        fontColor: Theme.DANGER,
+        action: () => {
+          this.selfSignedConfirmed = true;
+          this.allowSelfSigned = true;
+        }
+      }
+    });
+  }
+
   @Builder
-  ToggleRow(label: Resource, isOn: boolean, onChange: (value: boolean) => void) {
+  HttpToggleRow() {
     Row() {
-      Text(label)
+      Text($r('app.string.webdav_http'))
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_1)
         .layoutWeight(1)
-      Toggle({ type: ToggleType.Switch, isOn: isOn })
+      Toggle({ type: ToggleType.Switch, isOn: !this.useTls })
         .selectedColor(Theme.ACCENT)
-        .onChange(onChange)
+        .onChange((value: boolean): void => {
+          this.useTls = !value;
+          if (!this.useTls) {
+            this.cancelSelfSigned();
+          }
+        })
+    }
+    .width('100%')
+    .height(SHEET_INPUT_HEIGHT)
+  }
+
+  @Builder
+  SelfSignedToggleRow() {
+    Row() {
+      Text($r('app.string.webdav_allow_self_signed'))
+        .fontSize(Theme.F_SECONDARY)
+        .fontColor(Theme.TEXT_1)
+        .layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: this.allowSelfSigned })
+        .selectedColor(Theme.ACCENT)
+        .onChange((value: boolean): void => {
+          if (!value) {
+            this.cancelSelfSigned();
+            return;
+          }
+          this.allowSelfSigned = true;
+          this.confirmEnableSelfSigned();
+        })
     }
     .width('100%')
     .height(SHEET_INPUT_HEIGHT)
@@ -248,10 +281,22 @@ export struct WebDavConnectionFormView {
         .fontColor(Theme.DANGER)
         .width('100%')
     } else if (this.controller.errorKind !== undefined) {
-      Text(webDavErrorText(this.controller.errorKind))
-        .fontSize(Theme.F_AUX)
-        .fontColor(Theme.DANGER)
-        .width('100%')
+      Column({ space: 4 }) {
+        Text(webDavErrorText(this.controller.errorKind))
+          .fontSize(Theme.F_AUX)
+          .fontColor(Theme.DANGER)
+          .width('100%')
+        if (this.controller.errorDetail.length > 0) {
+          Text(I18n.t('webdav_error_detail', this.controller.errorDetail))
+            .fontSize(Theme.F_AUX)
+            .fontColor(Theme.TEXT_3)
+            .maxLines(3)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
     }
   }
 
@@ -347,10 +392,17 @@ export struct WebDavConnectionFormView {
     Column() {
       Scroll(this.formScroller) {
         Column({ space: FIELD_GAP }) {
-          this.TextField($r('app.string.webdav_name'), this.name,
-            $r('app.string.webdav_name_placeholder'), (value: string): void => {
-              this.name = value;
-            }, InputType.Normal)
+          Column() {
+            this.GroupedField($r('app.string.webdav_name'), this.name,
+              $r('app.string.webdav_name_placeholder'), (value: string): void => {
+                this.name = value;
+              }, InputType.Normal, false, false)
+          }
+          .width('100%')
+          .backgroundColor(Theme.WHITE_045)
+          .borderRadius(Theme.R_CARD)
+          .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
+          .clip(true)
 
           Column() {
             this.GroupedField($r('app.string.webdav_host'), this.host,
@@ -392,18 +444,10 @@ export struct WebDavConnectionFormView {
           .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
           .clip(true)
 
-          this.ToggleRow($r('app.string.webdav_http'), !this.useTls, (value: boolean): void => {
-            this.useTls = !value;
-            if (!this.useTls) {
-              this.allowSelfSigned = false;
-            }
-          })
+          this.HttpToggleRow()
 
           if (this.useTls) {
-            this.ToggleRow($r('app.string.webdav_allow_self_signed'), this.allowSelfSigned,
-              (value: boolean): void => {
-                this.allowSelfSigned = value;
-              })
+            this.SelfSignedToggleRow()
             if (this.allowSelfSigned) {
               Text($r('app.string.webdav_self_signed_warning'))
                 .fontSize(Theme.F_AUX)

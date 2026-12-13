@@ -140,7 +140,6 @@ struct PlayerView {
   @Local private favoriteScale: number = 1;
   @Local private infoPressScale: number = 1;
   private favoriteAnimToken: number = 0;
-  private infoAnimToken: number = 0;
   private pageOriginX: number = 0;
   private pageOriginY: number = 0;
   private pageOriginReady: boolean = false;
@@ -152,7 +151,6 @@ struct PlayerView {
 
   aboutToDisappear(): void {
     this.favoriteAnimToken++;
-    this.infoAnimToken++;
     if (this.coverFrameTimer >= 0) {
       clearTimeout(this.coverFrameTimer);
       this.coverFrameTimer = -1;
@@ -323,24 +321,27 @@ struct PlayerView {
     });
   }
 
-  private playInfoPress(): void {
-    const token: number = ++this.infoAnimToken;
+  private infoDown(): void {
+    if (this.vm.isOnlinePlayback()) {
+      return;
+    }
     this.getUIContext().animateTo({
       duration: INFO_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.infoAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: INFO_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.infoPressScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.infoPressScale = INFO_PRESS_SCALE;
+    });
+  }
+
+  private infoUp(): void {
+    if (this.vm.isOnlinePlayback()) {
+      return;
+    }
+    this.getUIContext().animateTo({
+      duration: INFO_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.infoPressScale = 1;
     });
   }
 
@@ -381,7 +382,6 @@ struct PlayerView {
               if (this.vm.isOnlinePlayback()) {
                 return;
               }
-              this.playInfoPress();
               this.onOpenSongMeta();
             })
 
@@ -400,7 +400,6 @@ struct PlayerView {
               if (this.vm.isOnlinePlayback()) {
                 return;
               }
-              this.playInfoPress();
               this.onOpenSongMeta();
             })
         }
@@ -411,6 +410,13 @@ struct PlayerView {
           y: this.infoPressScale,
           centerX: '0%',
           centerY: '50%'
+        })
+        .onTouch((event: TouchEvent) => {
+          if (event.type === TouchType.Down) {
+            this.infoDown();
+          } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+            this.infoUp();
+          }
         })
 
         if (!this.vm.isOnlinePlayback()) {

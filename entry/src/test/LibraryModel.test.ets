@@ -2,7 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import { formatBytes, formatDuration, Song, SongSortMode, sortModeFromNumber } from '../main/ets/model/Song';
 import { modeFromNumber, nextPlayMode, PlayModeType } from '../main/ets/model/PlayMode';
 import { filterSongs, flattenSongGroups, groupKeyOfSong } from '../main/ets/common/library/LibraryData';
-import { LibraryView, SongGroup } from '../main/ets/common/library/LibraryTypes';
+import { LibraryView, SongGroup, songRootActionsDisabled } from '../main/ets/common/library/LibraryTypes';
 import { localPathOrEmpty, normalizePathKey } from '../main/ets/common/PathKey';
 import { UNKNOWN_ALBUM, UNKNOWN_ARTIST } from '../main/ets/common/Constants';
 
@@ -37,6 +37,7 @@ export default function libraryModelTest() {
       expect(sortModeFromNumber(6)).assertEqual(SongSortMode.RECENT);
       expect(sortModeFromNumber(7)).assertEqual(SongSortMode.PLAY_COUNT);
       expect(sortModeFromNumber(8)).assertEqual(SongSortMode.TRACK_NO);
+      expect(sortModeFromNumber(9)).assertEqual(SongSortMode.REMOTE_ORDER);
     });
 
     it('falls_back_to_added_at', 0, () => {
@@ -131,6 +132,25 @@ export default function libraryModelTest() {
     it('resolves_local_path_or_empty', 0, () => {
       expect(localPathOrEmpty('/storage/music/a.mp3')).assertEqual('');
       expect(localPathOrEmpty('cloud://audio/a.mp3')).assertEqual('');
+    });
+  });
+
+  describe('songRootActionsDisabled', () => {
+    it('disables_song_dependent_roots_when_empty', 0, () => {
+      expect(songRootActionsDisabled(LibraryView.SONGS, false, true)).assertTrue();
+      expect(songRootActionsDisabled(LibraryView.FOLDERS, false, true)).assertTrue();
+      expect(songRootActionsDisabled(LibraryView.ARTISTS, false, true)).assertTrue();
+      expect(songRootActionsDisabled(LibraryView.ALBUMS, false, true)).assertTrue();
+    });
+
+    it('keeps_playlists_and_nas_enabled', 0, () => {
+      expect(songRootActionsDisabled(LibraryView.PLAYLISTS, false, true)).assertFalse();
+      expect(songRootActionsDisabled(LibraryView.NAS, false, true)).assertFalse();
+    });
+
+    it('ignores_non_empty_library_and_detail_views', 0, () => {
+      expect(songRootActionsDisabled(LibraryView.SONGS, false, false)).assertFalse();
+      expect(songRootActionsDisabled(LibraryView.SONGS, true, true)).assertFalse();
     });
   });
 }

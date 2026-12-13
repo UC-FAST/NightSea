@@ -32,10 +32,12 @@ export struct WebDavContentView {
       }
       .width('100%')
       .layoutWeight(1)
-      .transition(TransitionEffect.move(TransitionEdge.END).animation({
-        duration: WEBDAV_VIEW_SLIDE_MS,
-        curve: Theme.EASE
-      }))
+      .transition(this.controller.isFormRoot()
+        ? TransitionEffect.IDENTITY
+        : TransitionEffect.move(TransitionEdge.END).animation({
+          duration: WEBDAV_VIEW_SLIDE_MS,
+          curve: Theme.EASE
+        }))
     } else {
       Column() {
         WebDavConnectionListView({

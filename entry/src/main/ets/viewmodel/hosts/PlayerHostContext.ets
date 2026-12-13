@@ -49,6 +49,8 @@ export interface PlayerHostContext {
   removeSongs: (ids: string[]) => Promise<void>;
   removeSongsForFolderSync: (ids: string[]) => Promise<void>;
   removeCloudOnlyEntries: (ids: string[]) => Promise<void>;
+  nextVisibleIndexIn: (songs: Song[], startIndex: number) => number;
+  isCloudSyncEnabled: () => boolean;
   publishImportedSong: (song: Song) => void;
   applySort: (persist: boolean) => void;
   bumpLibraryVersion: () => void;

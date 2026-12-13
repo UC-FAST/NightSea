@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { PlayModeType } from '../main/ets/model/PlayMode';
 import { Song } from '../main/ets/model/Song';
-import { WebDavConnection } from '../main/ets/model/WebDavConnection';
+import { isSelfSignedTlsConnection, WebDavConnection } from '../main/ets/model/WebDavConnection';
 import { OnlinePlaybackQueue } from '../main/ets/viewmodel/OnlinePlaybackQueue';
 import { WebDavClient } from '../main/ets/service/webdav/WebDavClient';
 import { WebDavStreamSource } from '../main/ets/service/webdav/WebDavStreamSource';
@@ -38,6 +38,29 @@ export default function onlinePlaybackTest() {
       expect(source.allowSelfSigned).assertFalse();
     });
 
+    it('detects_self_signed_tls_connection', 0, () => {
+      const secure: WebDavConnection = makeConnection();
+      secure.useTls = true;
+      secure.allowSelfSigned = true;
+      expect(isSelfSignedTlsConnection(secure)).assertTrue();
+      secure.allowSelfSigned = false;
+      expect(isSelfSignedTlsConnection(secure)).assertFalse();
+
+      const plain: WebDavConnection = makeConnection();
+      plain.allowSelfSigned = true;
+      expect(isSelfSignedTlsConnection(plain)).assertFalse();
+    });
+
+    it('marks_self_signed_https_stream', 0, () => {
+      const connection: WebDavConnection = makeConnection();
+      connection.useTls = true;
+      connection.allowSelfSigned = true;
+      const client: WebDavClient = new WebDavClient(connection, 'secret');
+      const source: WebDavStreamSource = client.streamSource('/Music/a.mp3');
+      expect(source.url.startsWith('https://')).assertTrue();
+      expect(source.allowSelfSigned).assertTrue();
+    });
+
     it('walks_online_queue_in_list_mode', 0, () => {
       const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
       expect(queue.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'b')).assertTrue();
@@ -45,7 +68,45 @@ export default function onlinePlaybackTest() {
       expect(queue.previous(PlayModeType.LIST)?.id).assertEqual('a');
       expect(queue.next(PlayModeType.LIST)?.id).assertEqual('b');
       expect(queue.next(PlayModeType.LIST)?.id).assertEqual('c');
-      expect(queue.next(PlayModeType.LIST) === undefined).assertTrue();
+      expect(queue.next(PlayModeType.LIST)?.id).assertEqual('a');
+      expect(queue.next(PlayModeType.LIST)?.id).assertEqual('b');
+      expect(queue.previous(PlayModeType.LIST)?.id).assertEqual('a');
+      expect(queue.previous(PlayModeType.LIST)?.id).assertEqual('c');
+    });
+
+    it('stops_online_queue_at_edges_in_sequence_mode', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(queue.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'a')).assertTrue();
+      expect(queue.previous(PlayModeType.SEQUENCE) === undefined).assertTrue();
+      expect(queue.next(PlayModeType.SEQUENCE)?.id).assertEqual('b');
+      expect(queue.next(PlayModeType.SEQUENCE)?.id).assertEqual('c');
+      expect(queue.next(PlayModeType.SEQUENCE) === undefined).assertTrue();
+      expect(queue.previous(PlayModeType.SEQUENCE)?.id).assertEqual('b');
+    });
+
+    it('previews_online_queue_edges_by_mode', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(queue.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'a')).assertTrue();
+      expect(queue.peek(-1, PlayModeType.LIST)?.id).assertEqual('c');
+      expect(queue.peek(-1, PlayModeType.SEQUENCE) === undefined).assertTrue();
+      expect(queue.peek(1, PlayModeType.SEQUENCE)?.id).assertEqual('b');
+      expect(queue.setIndex(2)?.id).assertEqual('c');
+      expect(queue.peek(1, PlayModeType.LIST)?.id).assertEqual('a');
+      expect(queue.peek(1, PlayModeType.SEQUENCE) === undefined).assertTrue();
+      expect(queue.peek(-1, PlayModeType.LIST)?.id).assertEqual('b');
+    });
+
+    it('wraps_after_removing_last_song_in_list_mode', 0, () => {
+      const listQueue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(listQueue.setSongs([makeSong('a'), makeSong('b')], 'b')).assertTrue();
+      expect(listQueue.remove('b')).assertTrue();
+      expect(listQueue.current()?.id).assertEqual('b');
+      expect(listQueue.next(PlayModeType.LIST)?.id).assertEqual('a');
+
+      const sequenceQueue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(sequenceQueue.setSongs([makeSong('a'), makeSong('b')], 'b')).assertTrue();
+      expect(sequenceQueue.remove('b')).assertTrue();
+      expect(sequenceQueue.next(PlayModeType.SEQUENCE) === undefined).assertTrue();
     });
 
     it('repeats_current_song_in_single_mode', 0, () => {
@@ -53,6 +114,58 @@ export default function onlinePlaybackTest() {
       queue.setSongs([makeSong('a'), makeSong('b')], 'b');
       expect(queue.next(PlayModeType.SINGLE)?.id).assertEqual('b');
       expect(queue.previous(PlayModeType.SINGLE)?.id).assertEqual('b');
+    });
+
+    it('clears_online_queue_and_stops_navigation', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      queue.setSongs([makeSong('a'), makeSong('b')], 'b');
+      queue.clear();
+      expect(queue.count()).assertEqual(0);
+      expect(queue.current() === undefined).assertTrue();
+      expect(queue.next(PlayModeType.LIST) === undefined).assertTrue();
+      expect(queue.previous(PlayModeType.LIST) === undefined).assertTrue();
+    });
+
+    it('removes_non_current_song_and_keeps_navigation', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      queue.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'b');
+      expect(queue.remove('a')).assertTrue();
+      expect(queue.count()).assertEqual(2);
+      expect(queue.current()?.id).assertEqual('b');
+      expect(queue.next(PlayModeType.LIST)?.id).assertEqual('c');
+      expect(queue.remove('missing')).assertFalse();
+    });
+
+    it('removes_current_song_but_keeps_playing', 0, () => {
+      const nextQueue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      nextQueue.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'b');
+      expect(nextQueue.remove('b')).assertTrue();
+      expect(nextQueue.count()).assertEqual(2);
+      expect(nextQueue.current()?.id).assertEqual('b');
+      expect(nextQueue.next(PlayModeType.LIST)?.id).assertEqual('c');
+
+      const previousQueue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      previousQueue.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'b');
+      expect(previousQueue.remove('b')).assertTrue();
+      expect(previousQueue.previous(PlayModeType.LIST)?.id).assertEqual('a');
+    });
+
+    it('removes_current_song_in_single_mode', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      queue.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'b');
+      expect(queue.remove('b')).assertTrue();
+      expect(queue.next(PlayModeType.SINGLE)?.id).assertEqual('b');
+      expect(queue.previous(PlayModeType.SINGLE)?.id).assertEqual('b');
+    });
+
+    it('removes_only_current_song', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      queue.setSongs([makeSong('a')], 'a');
+      expect(queue.remove('a')).assertTrue();
+      expect(queue.count()).assertEqual(0);
+      expect(queue.current()?.id).assertEqual('a');
+      expect(queue.next(PlayModeType.LIST) === undefined).assertTrue();
+      expect(queue.previous(PlayModeType.LIST) === undefined).assertTrue();
     });
 
     it('rejects_missing_start_song', 0, () => {

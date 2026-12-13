@@ -16,6 +16,8 @@ const ACTION_ICON_DIM_SCALE: number = 0.82;
 const PLAY_ALL_PRESS_MS: number = 90;
 const PLAY_ALL_RETURN_MS: number = 150;
 const PLAY_ALL_PRESS_SCALE: number = 0.9;
+/** TEXT_1 0.9 × 0.44 ≈ 原 TEXT_3 0.4，保持禁用标题观感。 */
+const PLAY_ALL_TITLE_DIM_OPACITY: number = 0.44;
 
 /** 歌曲列表和歌单详情共用的「播放全部 + 多选」标题栏。 */
 @ComponentV2
@@ -29,6 +31,8 @@ export struct PlayAllHeader {
   @Param showSort: boolean = false;
   @Param showSource: boolean = true;
   @Param showManage: boolean = true;
+  /** 空库根页：禁用排序与进入管理。 */
+  @Param rootActionsDisabled: boolean = false;
   @Param manageMode: boolean = false;
   @Param allSelected: boolean = false;
   @Param title: string = '';
@@ -56,20 +60,21 @@ export struct PlayAllHeader {
   @Local private selectAllOpacity: number = 1;
   @Local private selectAllScale: number = 1;
   @Local private playAllScale: number = 1;
+  @Local private titleDim: number = 1;
   private sourceAnimToken: number = 0;
   private sortAnimToken: number = 0;
   private selectAllAnimToken: number = 0;
-  private playAllAnimToken: number = 0;
+
 
   aboutToAppear(): void {
     this.sortScaleY = this.sortAscending ? -1 : 1;
+    this.titleDim = this.playAllDisabled ? PLAY_ALL_TITLE_DIM_OPACITY : 1;
   }
 
   aboutToDisappear(): void {
     this.sourceAnimToken++;
     this.sortAnimToken++;
     this.selectAllAnimToken++;
-    this.playAllAnimToken++;
   }
 
   private isPlayAllInactive(): boolean {
@@ -99,24 +104,21 @@ export struct PlayAllHeader {
     });
   }
 
-  private playAllPress(): void {
-    const token: number = ++this.playAllAnimToken;
+  private playAllDown(): void {
     this.getUIContext().animateTo({
       duration: PLAY_ALL_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.playAllAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: PLAY_ALL_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.playAllScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.playAllScale = PLAY_ALL_PRESS_SCALE;
+    });
+  }
+
+  private playAllUp(): void {
+    this.getUIContext().animateTo({
+      duration: PLAY_ALL_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.playAllScale = 1;
     });
   }
 
@@ -190,6 +192,16 @@ export struct PlayAllHeader {
     });
   }
 
+  @Monitor('playAllDisabled')
+  onPlayAllDisabledChanged(): void {
+    this.getUIContext().animateTo({
+      duration: Theme.D_DISABLED,
+      curve: Theme.EASE
+    }, () => {
+      this.titleDim = this.playAllDisabled ? PLAY_ALL_TITLE_DIM_OPACITY : 1;
+    });
+  }
+
   build() {
     Row({ space: HEADER_ACTION_GAP }) {
       if (this.showPlayAll) {
@@ -200,7 +212,6 @@ export struct PlayAllHeader {
           accessibilityLabel: this.playAllText.length > 0 ? this.playAllText : I18n.t('play_all'),
           onTap: () => {
             if (!this.isPlayAllInactive()) {
-              this.playAllPress();
               this.onPlayAll();
             }
           }
@@ -213,7 +224,8 @@ export struct PlayAllHeader {
           Text(this.title.length > 0 ? this.title : this.playAllText)
             .fontSize(PLAY_ALL_TITLE_SIZE)
             .fontWeight(FontWeight.Bold)
-            .fontColor(this.playAllDisabled ? Theme.TEXT_3 : Theme.TEXT_1)
+            .fontColor(Theme.TEXT_1)
+            .opacity(this.titleDim)
             .textShadow({
               radius: this.textShadow ? Theme.TEXT_SHADOW_RADIUS : 0,
               color: this.textShadow ? Theme.TEXT_SHADOW : Theme.TRANSPARENT,
@@ -232,7 +244,6 @@ export struct PlayAllHeader {
         .accessibilityLevel('no-hide-descendants')
         .onClick(() => {
           if (!this.isPlayAllInactive()) {
-            this.playAllPress();
             this.onPlayAll();
           }
         })
@@ -245,6 +256,16 @@ export struct PlayAllHeader {
           y: this.playAllScale,
           centerX: '0%',
           centerY: '50%'
+        })
+        .onTouch((event: TouchEvent) => {
+          if (this.isPlayAllInactive()) {
+            return;
+          }
+          if (event.type === TouchType.Down) {
+            this.playAllDown();
+          } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+            this.playAllUp();
+          }
         })
       } else {
         Blank().layoutWeight(1)
@@ -277,6 +298,8 @@ export struct PlayAllHeader {
           blurBackdrop: false,
           iconSize: HEADER_ACTION_ICON_SIZE,
           color: Theme.TEXT_1,
+          dimColor: Theme.TEXT_3,
+          disabled: this.rootActionsDisabled,
           accessibilityLabel: I18n.t('sort'),
           onTap: () => {
             this.playSortTap();
@@ -307,22 +330,6 @@ export struct PlayAllHeader {
             x: this.manageActionScale * this.selectAllScale,
             y: this.manageActionScale * this.selectAllScale
           })
-
-        TapButton({
-          iconName: 'check',
-          hitSize: Theme.HIT_SIZE,
-          visualSize: Theme.CONTROL_VISUAL_SIZE,
-          bg: Theme.TRANSPARENT,
-          blurBackdrop: false,
-          iconSize: HEADER_ACTION_ICON_SIZE,
-          color: Theme.TEXT_1,
-          accessibilityLabel: I18n.t('done'),
-          onTap: () => {
-            this.onManage();
-          }
-        })
-          .opacity(this.manageActionOpacity)
-          .scale({ x: this.manageActionScale, y: this.manageActionScale })
       } else if (this.showManage) {
         TapButton({
           iconName: 'checklist',
@@ -332,6 +339,8 @@ export struct PlayAllHeader {
           blurBackdrop: false,
           iconSize: HEADER_ACTION_ICON_SIZE,
           color: Theme.TEXT_1,
+          dimColor: Theme.TEXT_3,
+          disabled: this.rootActionsDisabled,
           accessibilityLabel: I18n.t('manage'),
           onTap: () => {
             this.onManage();

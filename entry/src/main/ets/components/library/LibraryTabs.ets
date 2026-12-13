@@ -47,27 +47,37 @@ export struct LibraryTabs {
     this.tabScale = 1;
   }
 
-  private playTabPress(mode: number): void {
-    const token: number = ++this.tabAnimToken;
+  private tabDown(mode: number): void {
+    if (this.disabled || this.suppressClick || this.reordering) {
+      return;
+    }
+    this.tabAnimToken++;
     this.animatingMode = mode;
-    this.tabScale = 1;
     this.getUIContext().animateTo({
       duration: TAB_PRESS_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.tabScale = TAB_PRESS_SCALE;
+    });
+  }
+
+  private tabUp(mode: number): void {
+    if (this.animatingMode !== mode) {
+      return;
+    }
+    const token: number = ++this.tabAnimToken;
+    this.getUIContext().animateTo({
+      duration: TAB_RETURN_MS,
       curve: Theme.EASE,
       onFinish: () => {
         if (token !== this.tabAnimToken) {
           return;
         }
-        this.getUIContext().animateTo({
-          duration: TAB_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.tabScale = 1;
-          this.animatingMode = -1;
-        });
+        this.tabScale = 1;
+        this.animatingMode = -1;
       }
     }, () => {
-      this.tabScale = TAB_PRESS_SCALE;
+      this.tabScale = 1;
     });
   }
 
@@ -165,9 +175,15 @@ export struct LibraryTabs {
                 x: this.animatingMode === mode ? this.tabScale : 1,
                 y: this.animatingMode === mode ? this.tabScale : 1
               })
+              .onTouch((event: TouchEvent) => {
+                if (event.type === TouchType.Down) {
+                  this.tabDown(mode);
+                } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                  this.tabUp(mode);
+                }
+              })
               .onClick(() => {
                 if (!this.suppressClick && !this.reordering && !this.disabled) {
-                  this.playTabPress(mode);
                   this.onSelect(mode);
                 }
               })

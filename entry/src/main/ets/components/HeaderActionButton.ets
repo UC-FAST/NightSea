@@ -1,6 +1,5 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
-import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 import { TapButton } from './TapButton';
 
 const HEADER_PRESS_MS: number = 90;
@@ -21,30 +20,28 @@ export struct HeaderActionButton {
   };
 
   @Local private pressScale: number = 1;
-  private pressAnimToken: number = 0;
 
-  aboutToDisappear(): void {
-    this.pressAnimToken++;
-  }
-
-  private playPress(): void {
-    const token: number = ++this.pressAnimToken;
+  private pressDown(): void {
+    if (this.disabled) {
+      return;
+    }
     this.getUIContext().animateTo({
       duration: HEADER_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.pressAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: HEADER_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.pressScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.pressScale = HEADER_PRESS_SCALE;
+    });
+  }
+
+  private pressUp(): void {
+    if (this.disabled) {
+      return;
+    }
+    this.getUIContext().animateTo({
+      duration: HEADER_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.pressScale = 1;
     });
   }
 
@@ -88,18 +85,21 @@ export struct HeaderActionButton {
       bg: Theme.CONTROL_BG,
       edgeColor: Theme.CONTROL_BORDER,
       iconSize: this.iconSize(),
-      color: this.disabled ? Theme.TEXT_3 : Theme.TEXT_1,
+      color: Theme.TEXT_1,
+      dimColor: Theme.TEXT_3,
+      disabled: this.disabled,
       useMaterial: true,
       accessibilityLabel: this.accessibilityLabel(),
+      onPressDown: () => {
+        this.pressDown();
+      },
+      onPressUp: () => {
+        this.pressUp();
+      },
       onTap: () => {
-        if (!this.disabled) {
-          this.playPress();
-          this.onTap();
-        }
+        this.onTap();
       }
     })
       .scale({ x: this.pressScale, y: this.pressScale })
-      .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
-      .enabled(!this.disabled)
   }
 }

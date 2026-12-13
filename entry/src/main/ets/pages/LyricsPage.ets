@@ -104,8 +104,6 @@ export struct LyricsPage {
   @Local private lyricsMenuPressScale: number = 1;
   @Local private infoPressScale: number = 1;
   private favoriteAnimToken: number = 0;
-  private lyricsMenuAnimToken: number = 0;
-  private infoAnimToken: number = 0;
   private scroller: Scroller = new Scroller();
   private userScrolling: boolean = false;
   private autoScrolling: boolean = false;
@@ -134,8 +132,6 @@ export struct LyricsPage {
 
   aboutToDisappear(): void {
     this.favoriteAnimToken++;
-    this.lyricsMenuAnimToken++;
-    this.infoAnimToken++;
     this.disposed = true;
     this.userScrolling = false;
     this.autoScrolling = false;
@@ -290,45 +286,39 @@ export struct LyricsPage {
     });
   }
 
-  private playLyricsMenuPress(): void {
-    const token: number = ++this.lyricsMenuAnimToken;
+  private lyricsMenuDown(): void {
     this.getUIContext().animateTo({
       duration: LYRICS_MENU_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.lyricsMenuAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: LYRICS_MENU_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.lyricsMenuPressScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.lyricsMenuPressScale = LYRICS_MENU_PRESS_SCALE;
     });
   }
 
-  private playInfoPress(): void {
-    const token: number = ++this.infoAnimToken;
+  private lyricsMenuUp(): void {
+    this.getUIContext().animateTo({
+      duration: LYRICS_MENU_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.lyricsMenuPressScale = 1;
+    });
+  }
+
+  private infoDown(): void {
     this.getUIContext().animateTo({
       duration: INFO_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.infoAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: INFO_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.infoPressScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.infoPressScale = INFO_PRESS_SCALE;
+    });
+  }
+
+  private infoUp(): void {
+    this.getUIContext().animateTo({
+      duration: INFO_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.infoPressScale = 1;
     });
   }
 
@@ -741,7 +731,6 @@ export struct LyricsPage {
                 .accessibilityRole(AccessibilityRoleType.BUTTON)
                 .accessibilityLevel('yes')
                 .onClick(() => {
-                  this.playInfoPress();
                   this.onOpenSongMeta();
                 })
               Text(I18n.displayArtist(this.vm.currentSong()?.artist ?? ''))
@@ -756,7 +745,6 @@ export struct LyricsPage {
                 .accessibilityRole(AccessibilityRoleType.BUTTON)
                 .accessibilityLevel('yes')
                 .onClick(() => {
-                  this.playInfoPress();
                   this.onOpenSongMeta();
                 })
             }
@@ -767,6 +755,13 @@ export struct LyricsPage {
               y: this.infoPressScale,
               centerX: '0%',
               centerY: '50%'
+            })
+            .onTouch((event: TouchEvent) => {
+              if (event.type === TouchType.Down) {
+                this.infoDown();
+              } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                this.infoUp();
+              }
             })
 
             if (this.songId.length > 0 && !this.vm.isOnlinePlayback()) {
@@ -832,8 +827,13 @@ export struct LyricsPage {
           color: this.lyricsButtonColor(),
           strokeWidth: Theme.ICON_STROKE_THIN,
           accessibilityLabel: I18n.t('lyrics_menu'),
+          onPressDown: () => {
+            this.lyricsMenuDown();
+          },
+          onPressUp: () => {
+            this.lyricsMenuUp();
+          },
           onTap: () => {
-            this.playLyricsMenuPress();
             this.onOpenLyricsMenu();
           }
         })

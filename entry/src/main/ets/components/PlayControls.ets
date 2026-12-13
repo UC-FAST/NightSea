@@ -41,86 +41,68 @@ export struct PlayControls {
   @Local private pressed: boolean = false;
   @Local private modeScale: number = 1;
   @Local private modeTilt: number = 0;
-  private modeAnimToken: number = 0;
   @Local private prevScale: number = 1;
   @Local private prevShift: number = 0;
-  private prevAnimToken: number = 0;
   @Local private nextScale: number = 1;
   @Local private nextShift: number = 0;
-  private nextAnimToken: number = 0;
 
-  aboutToDisappear(): void {
-    this.modeAnimToken++;
-    this.prevAnimToken++;
-    this.nextAnimToken++;
-  }
-
-  private playModePop(): void {
-    const token: number = ++this.modeAnimToken;
+  private modeDown(): void {
     this.getUIContext().animateTo({
       duration: MODE_POP_UP_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.modeAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: MODE_POP_DOWN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.modeScale = 1;
-          this.modeTilt = 0;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.modeScale = MODE_POP_SCALE;
       this.modeTilt = MODE_POP_TILT;
     });
   }
 
-  private playPrev(): void {
-    const token: number = ++this.prevAnimToken;
+  private modeUp(): void {
+    this.getUIContext().animateTo({
+      duration: MODE_POP_DOWN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.modeScale = 1;
+      this.modeTilt = 0;
+    });
+  }
+
+  private prevDown(): void {
     this.getUIContext().animateTo({
       duration: NAV_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.prevAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: NAV_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.prevScale = 1;
-          this.prevShift = 0;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.prevScale = NAV_PRESS_SCALE;
       this.prevShift = -NAV_NUDGE_VP;
     });
   }
 
-  private playNext(): void {
-    const token: number = ++this.nextAnimToken;
+  private prevUp(): void {
+    this.getUIContext().animateTo({
+      duration: NAV_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.prevScale = 1;
+      this.prevShift = 0;
+    });
+  }
+
+  private nextDown(): void {
     this.getUIContext().animateTo({
       duration: NAV_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.nextAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: NAV_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.nextScale = 1;
-          this.nextShift = 0;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.nextScale = NAV_PRESS_SCALE;
       this.nextShift = NAV_NUDGE_VP;
+    });
+  }
+
+  private nextUp(): void {
+    this.getUIContext().animateTo({
+      duration: NAV_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.nextScale = 1;
+      this.nextShift = 0;
     });
   }
 
@@ -136,8 +118,13 @@ export struct PlayControls {
         accessibilityLabel: I18n.t('cycle_play_mode'),
         accessibilityHint: I18n.t('play_mode_state_a11y',
           I18n.t(playModeKey(this.vm.playMode))),
+        onPressDown: () => {
+          this.modeDown();
+        },
+        onPressUp: () => {
+          this.modeUp();
+        },
         onTap: () => {
-          this.playModePop();
           this.vm.cyclePlayMode();
         }
       })
@@ -151,8 +138,13 @@ export struct PlayControls {
         iconSize: this.compact ? COMPACT_NAV_ICON_SIZE : NAV_ICON_SIZE,
         color: Theme.TEXT_1,
         accessibilityLabel: I18n.t('previous_track'),
+        onPressDown: () => {
+          this.prevDown();
+        },
+        onPressUp: () => {
+          this.prevUp();
+        },
         onTap: () => {
-          this.playPrev();
           this.vm.previous();
         }
       })
@@ -168,8 +160,13 @@ export struct PlayControls {
         iconSize: this.compact ? COMPACT_NAV_ICON_SIZE : NAV_ICON_SIZE,
         color: Theme.TEXT_1,
         accessibilityLabel: I18n.t('next_track'),
+        onPressDown: () => {
+          this.nextDown();
+        },
+        onPressUp: () => {
+          this.nextUp();
+        },
         onTap: () => {
-          this.playNext();
           this.vm.next();
         }
       })

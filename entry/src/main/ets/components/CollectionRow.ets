@@ -27,6 +27,8 @@ export struct CollectionRow {
   @Param coverVersion: number = 0;
   /** 非空时用图标替代封面，用于连接/文件夹等无封面集合。 */
   @Param iconName: string = '';
+  /** 连接中：用 LoadingProgress 替代前置图标/封面。 */
+  @Param loading: boolean = false;
   @Param favorite: boolean = false;
   @Param selectable: boolean = false;
   @Param selected: boolean = false;
@@ -52,7 +54,21 @@ export struct CollectionRow {
 
   @Builder
   Leading() {
-    if (this.iconName.length > 0) {
+    if (this.loading) {
+      Row() {
+        LoadingProgress()
+          .width(Theme.SPINNER_SIZE_MEDIUM)
+          .height(Theme.SPINNER_SIZE_MEDIUM)
+          .color(Theme.ACCENT)
+      }
+      .width(Theme.ROW_COVER)
+      .height(Theme.ROW_COVER)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(Theme.ROW_COVER / 2)
+      .backgroundColor(Theme.WHITE_08)
+      .margin({ right: ROW_COVER_TRAILING_GAP })
+      .accessibilityLevel('no')
+    } else if (this.iconName.length > 0) {
       Row() {
         Icon({
           name: this.iconName,

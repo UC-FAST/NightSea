@@ -1,4 +1,5 @@
 import { I18n } from '../../../common/I18n';
+import { DISABLED_ACTION_OPACITY } from '../../../common/library/LibraryConstants';
 import { SongRow } from '../../../components/SongRow';
 import { SongCard } from '../../../components/SongCard';
 import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
@@ -28,6 +29,16 @@ export struct SongEntryView {
   @Param moreAlignRight: boolean = false;
   @Param cloudState: number = 0;
   @Param downloading: boolean = false;
+  /** NAS 当前歌曲下载进度 0..1；-1 表示非当前下载项。 */
+  @Param nasDownloadProgress: number = -1;
+  /** NAS 下载队列中的等待状态。 */
+  @Param nasDownloadQueued: boolean = false;
+  /** NAS 下载完成、正在导入本地曲库。 */
+  @Param nasDownloadImporting: boolean = false;
+  /** NAS 下载与导入刚完成，短暂显示满环 + check。 */
+  @Param nasDownloadCompleted: boolean = false;
+  /** 管理模式下的不可操作行（如 NAS 文件夹）：整体置灰并禁用交互。 */
+  @Param disabledRow: boolean = false;
 
   private isDownloading(): boolean {
     return this.downloading || appUiState.cloudAudioDownloadingIds.indexOf(this.songId) >= 0;
@@ -72,6 +83,10 @@ export struct SongEntryView {
         showFavorite: this.showFavorite,
         cloudState: this.effectiveCloudState(),
         downloading: this.isDownloading(),
+        nasDownloadProgress: this.nasDownloadProgress,
+        nasDownloadQueued: this.nasDownloadQueued,
+        nasDownloadImporting: this.nasDownloadImporting,
+        nasDownloadCompleted: this.nasDownloadCompleted,
         onTap: () => {
           this.onTap();
         },
@@ -85,6 +100,8 @@ export struct SongEntryView {
           this.onMore();
         }
       })
+        .enabled(!this.disabledRow)
+        .opacity(this.disabledRow ? DISABLED_ACTION_OPACITY : 1)
     } else {
       SongRow({
         title: this.title,
@@ -104,6 +121,10 @@ export struct SongEntryView {
         moreAlignRight: this.moreAlignRight,
         cloudState: this.effectiveCloudState(),
         downloading: this.isDownloading(),
+        nasDownloadProgress: this.nasDownloadProgress,
+        nasDownloadQueued: this.nasDownloadQueued,
+        nasDownloadImporting: this.nasDownloadImporting,
+        nasDownloadCompleted: this.nasDownloadCompleted,
         longPressActionLabel: I18n.t('more_actions_a11y'),
         onTap: () => {
           this.onTap();
@@ -118,6 +139,8 @@ export struct SongEntryView {
           this.onMore();
         }
       })
+        .enabled(!this.disabledRow)
+        .opacity(this.disabledRow ? DISABLED_ACTION_OPACITY : 1)
     }
   }
 }

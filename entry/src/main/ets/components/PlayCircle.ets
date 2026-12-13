@@ -20,6 +20,26 @@ export struct PlayCircle {
   @Param accessibilityLabel: string = '';
   @Event onTap: () => void = () => {
   };
+  @Event onPressDown: () => void = () => {
+  };
+  @Event onPressUp: () => void = () => {
+  };
+
+  @Local private dimProgress: number = 0;
+
+  aboutToAppear(): void {
+    this.dimProgress = this.dimmed ? 1 : 0;
+  }
+
+  @Monitor('dimmed')
+  private onDimmedChanged(): void {
+    this.getUIContext().animateTo({
+      duration: Theme.D_DISABLED,
+      curve: Theme.EASE
+    }, () => {
+      this.dimProgress = this.dimmed ? 1 : 0;
+    });
+  }
 
   private hit(): number {
     return this.hitSize > 0 ? this.hitSize : this.diameter;
@@ -36,14 +56,35 @@ export struct PlayCircle {
           .width(this.diameter)
           .height(this.diameter)
           .borderRadius(this.diameter / 2)
-          .backgroundColor(this.dimmed ? Theme.WHITE_08 : Theme.ACCENT)
+          .backgroundColor(Theme.ACCENT)
+          .opacity(1 - this.dimProgress)
 
-        Icon({
-          name: this.playing ? 'pause' : 'play',
-          iconSize: this.glyphSize(),
-          color: this.dimmed ? Theme.TEXT_3 : Theme.ON_ACCENT,
-          strokeWidth: this.playing ? 1.2 : 2
-        })
+        Column()
+          .width(this.diameter)
+          .height(this.diameter)
+          .borderRadius(this.diameter / 2)
+          .backgroundColor(Theme.WHITE_08)
+          .opacity(this.dimProgress)
+
+        Stack({ alignContent: Alignment.Center }) {
+          Icon({
+            name: this.playing ? 'pause' : 'play',
+            iconSize: this.glyphSize(),
+            color: Theme.ON_ACCENT,
+            strokeWidth: this.playing ? 1.2 : 2
+          })
+            .opacity(1 - this.dimProgress)
+
+          Icon({
+            name: this.playing ? 'pause' : 'play',
+            iconSize: this.glyphSize(),
+            color: Theme.TEXT_3,
+            strokeWidth: this.playing ? 1.2 : 2
+          })
+            .opacity(this.dimProgress)
+        }
+        .width(this.diameter)
+        .height(this.diameter)
       }
       .width(this.diameter)
       .height(this.diameter)
@@ -55,6 +96,13 @@ export struct PlayCircle {
       ? this.accessibilityLabel
       : (this.playing ? I18n.t('pause') : I18n.t('play')))
     .accessibilityStateDescription(this.dimmed ? I18n.t('disabled_a11y') : '')
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.onPressDown();
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.onPressUp();
+      }
+    })
     .onClick(() => {
       this.onTap();
     })

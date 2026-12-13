@@ -26,8 +26,9 @@ export struct PlayerTopBar {
   @Param dotsController: IndicatorComponentController = new IndicatorComponentController();
   @Param songId: string = '';
   @Param canUpload: boolean = false;
-  /** 在线播放仅支持播放，隐藏更多菜单。 */
+  /** 在线播放仅支持部分操作，菜单按钮可见但只展示在线菜单项。 */
   @Param showMenu: boolean = true;
+  @Param onlineOnly: boolean = false;
 
   @Event onBack: () => void = () => {
   };
@@ -37,15 +38,15 @@ export struct PlayerTopBar {
   };
   @Event onMenuUpload: () => void = () => {
   };
+  @Event onMenuDownloadImport: () => void = () => {
+  };
   @Event onMenuInfo: () => void = () => {
   };
 
   @Local private menuVisible: boolean = false;
   @Local private menuPressScale: number = 1;
-  private menuAnimToken: number = 0;
 
   aboutToDisappear(): void {
-    this.menuAnimToken++;
     this.menuVisible = false;
     this.menuPressScale = 1;
   }
@@ -60,24 +61,21 @@ export struct PlayerTopBar {
     this.menuVisible = false;
   }
 
-  private playMenuPress(): void {
-    const token: number = ++this.menuAnimToken;
+  private menuDown(): void {
     this.getUIContext().animateTo({
       duration: MENU_PRESS_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.menuAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: MENU_RETURN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.menuPressScale = 1;
-        });
-      }
+      curve: Theme.EASE
     }, () => {
       this.menuPressScale = MENU_PRESS_SCALE;
+    });
+  }
+
+  private menuUp(): void {
+    this.getUIContext().animateTo({
+      duration: MENU_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.menuPressScale = 1;
     });
   }
 
@@ -85,7 +83,6 @@ export struct PlayerTopBar {
     if (!this.showMenu || this.songId.length === 0) {
       return;
     }
-    this.playMenuPress();
     this.menuVisible = true;
   }
 
@@ -98,6 +95,7 @@ export struct PlayerTopBar {
   PlayerMenuBuilder() {
     PlayerMenu({
       canUpload: this.canUpload,
+      onlineOnly: this.onlineOnly,
       onAddToPlaylist: () => {
         this.closeMenu(() => {
           this.onMenuAddToPlaylist();
@@ -111,6 +109,11 @@ export struct PlayerTopBar {
       onUpload: () => {
         this.closeMenu(() => {
           this.onMenuUpload();
+        });
+      },
+      onDownloadImport: () => {
+        this.closeMenu(() => {
+          this.onMenuDownloadImport();
         });
       },
       onInfo: () => {
@@ -166,6 +169,12 @@ export struct PlayerTopBar {
             color: Theme.TEXT_1,
             useMaterial: true,
             accessibilityLabel: I18n.t('more_actions'),
+            onPressDown: () => {
+              this.menuDown();
+            },
+            onPressUp: () => {
+              this.menuUp();
+            },
             onTap: () => {
               this.openMenu();
             }

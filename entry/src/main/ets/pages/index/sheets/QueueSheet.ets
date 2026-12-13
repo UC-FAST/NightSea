@@ -50,6 +50,7 @@ export struct QueueSheet {
   /** 空态与计数直读队列，避免 @Monitor 漏触发时镜像 totalCount 过期。 */
   private queueCount(): number {
     this.vm.queueIds;
+    this.vm.onlineQueueVersion;
     return this.vm.currentQueueSongs().length;
   }
 
@@ -132,12 +133,10 @@ export struct QueueSheet {
   @Builder
   HeaderActions() {
     Row({ space: 8 }) {
-      if (!this.vm.isOnlinePlayback()) {
-        if (this.queueCount() > 0) {
-          this.SaveAction()
-        }
-        this.ClearAction()
+      if (!this.vm.isOnlinePlayback() && this.queueCount() > 0) {
+        this.SaveAction()
       }
+      this.ClearAction()
     }
   }
 
@@ -168,7 +167,7 @@ export struct QueueSheet {
               playing: this.vm.isPlaying,
               actionIcon: 'close',
               actionAccessibility: I18n.t('remove_from_queue'),
-              showAction: !this.vm.isOnlinePlayback(),
+              showAction: true,
               onTap: () => {
                 if (song.id === this.currentSongId) {
                   this.vm.toggle();

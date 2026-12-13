@@ -6,6 +6,7 @@ import { SelectOverlay } from './SelectOverlay';
 import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
 import { DownloadingOverlay } from './DownloadingOverlay';
+import { CoverDownloadRing } from './CoverDownloadRing';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 import { songSubtitle, songTextHighlighted, songPlayingBadgeVisible } from '../common/MediaText';
 import {
@@ -40,6 +41,14 @@ export struct SongCard {
   @Param showFavorite: boolean = true;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   @Param downloading: boolean = false;
+  /** NAS 当前歌曲下载进度 0..1；-1 表示非当前下载项。 */
+  @Param nasDownloadProgress: number = -1;
+  /** NAS 下载队列中的等待状态。 */
+  @Param nasDownloadQueued: boolean = false;
+  /** NAS 下载完成、正在导入本地曲库。 */
+  @Param nasDownloadImporting: boolean = false;
+  /** NAS 下载与导入刚完成，短暂显示满环 + check。 */
+  @Param nasDownloadCompleted: boolean = false;
 
   @Event onTap: () => void = () => {
   };
@@ -146,6 +155,30 @@ export struct SongCard {
     });
   }
 
+  /** 卡片封面为圆角方形：进度环内缩，避免圆形外圈与圆角轮廓割裂。 */
+  private downloadRingSize(): number {
+    return Math.max(40, this.coverSize - 16);
+  }
+
+  private hasNasDownloadOverlay(): boolean {
+    return this.nasDownloadProgress >= 0 || this.nasDownloadImporting ||
+      this.nasDownloadQueued || this.nasDownloadCompleted;
+  }
+
+  private nasOverlayProgress(): number {
+    return this.nasDownloadImporting || this.nasDownloadCompleted ? 1 : this.nasDownloadProgress;
+  }
+
+  private nasOverlayQueued(): boolean {
+    return this.nasDownloadQueued && !this.nasDownloadImporting && !this.nasDownloadCompleted &&
+      this.nasDownloadProgress < 0;
+  }
+
+  private nasOverlayCompleted(): boolean {
+    return this.nasDownloadCompleted && !this.nasDownloadImporting && !this.nasDownloadQueued &&
+      this.nasDownloadProgress < 0;
+  }
+
   build() {
     Column() {
       Stack({ alignContent: Alignment.TopEnd }) {
@@ -177,12 +210,29 @@ export struct SongCard {
             .accessibilityLevel('no')
         }
 
-        if (this.downloading) {
+        if (this.hasNasDownloadOverlay()) {
+          CoverDownloadRing({
+            coverDimension: this.coverSize,
+            coverRadius: Theme.R_CARD,
+            progress: this.nasOverlayProgress(),
+            queued: this.nasOverlayQueued(),
+            importing: this.nasDownloadImporting,
+            completed: this.nasOverlayCompleted(),
+            ringSize: this.downloadRingSize(),
+            ringStrokeWidth: 4,
+            loadingColor: Theme.ACCENT,
+            ringTrackColor: Theme.WHITE_08
+          })
+            .transition(TransitionEffect.asymmetric(
+              TransitionEffect.OPACITY.animation({ duration: 200, curve: Theme.EASE }),
+              TransitionEffect.OPACITY.animation({ duration: 160, curve: Theme.EASE })
+            ))
+        } else if (this.downloading) {
           DownloadingOverlay({
             coverDimension: this.coverSize,
             coverRadius: Theme.R_CARD,
             spinnerSize: Theme.SPINNER_SIZE_LARGE,
-            spinnerColor: Theme.TEXT_1
+            spinnerColor: Theme.ACCENT
           })
         }
 

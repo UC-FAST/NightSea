@@ -169,19 +169,32 @@
                                      }
                                  ]
                    },
-                   {
-                       "name":  "delete_song_message_many",
-                       "value":  [
+                    {
+                        "name":  "delete_song_message_many_local",
+                        "value":  [
                                       {
                                           "quantity":  "one",
-                                          "value":  "This removes the local file of the selected song from your library. This can't be undone."
+                                          "value":  "Removes this song from your library. Music files on your device won't be deleted."
                                       },
                                       {
                                           "quantity":  "other",
-                                           "value":  "Local-only deletion keeps the %d selected songs in the cloud; deleting from the cloud cannot be undone."
+                                          "value":  "Removes the %d selected songs from your library. Music files on your device won't be deleted."
                                       }
-                                 ]
-                   },
+                                  ]
+                    },
+                    {
+                        "name":  "delete_song_message_many_cloud",
+                        "value":  [
+                                      {
+                                          "quantity":  "one",
+                                          "value":  "Removes this song from your library and deletes its cloud record. Music files on your device won't be deleted."
+                                      },
+                                      {
+                                          "quantity":  "other",
+                                          "value":  "Removes the %d selected songs from your library. Music files on your device won't be deleted; cloud records for synced songs will also be deleted."
+                                      }
+                                  ]
+                    },
                    {
                        "name":  "delete_playlists_message_many",
                        "value":  [

@@ -216,16 +216,16 @@ export struct LibraryRootView {
           }
         })
       } else {
-        EmptyStateView({
-          iconName: 'cloud',
-          title: I18n.t('webdav_empty_connections'),
-          actionLabel: I18n.t('import_music'),
-          actionIcon: 'plus',
-          compact: this.compactScreen,
-          onAction: () => {
-            this.host.onImport();
-          }
-        })
+          EmptyStateView({
+            iconName: 'cloud',
+            title: I18n.t('webdav_empty_connections'),
+            actionLabel: I18n.t('webdav_add_connection'),
+            actionIcon: 'plus',
+            compact: this.compactScreen,
+            onAction: () => {
+              this.host.onAddConnection();
+            }
+          })
       }
     } else {
       this.SongListBody()
@@ -248,10 +248,10 @@ export struct LibraryRootView {
           }
         })
       } else if (this.host.visiblePlaylistsEmpty()) {
-        EmptyStateView({
-          iconName: 'search',
-          title: I18n.t('no_matching_playlists'),
-          actionLabel: I18n.t('clear_search'),
+            EmptyStateView({
+              iconName: 'search',
+              title: I18n.t('no_matching_connections'),
+              actionLabel: I18n.t('clear_search'),
           fill: false,
           topPadding: EMPTY_STATE_TOP_PADDING,
           compact: true,

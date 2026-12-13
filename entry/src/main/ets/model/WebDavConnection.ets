@@ -12,6 +12,11 @@ export class WebDavConnection {
   allowSelfSigned: boolean = false;
 }
 
+/** 自签名 HTTPS：媒体框架无法跳过证书校验，在线播放不可用。 */
+export function isSelfSignedTlsConnection(connection: WebDavConnection): boolean {
+  return connection.useTls && connection.allowSelfSigned;
+}
+
 /** 远端目录项；path 始终相对连接根路径，以 / 开头。 */
 export class WebDavEntry {
   name: string = '';
@@ -31,7 +36,10 @@ export enum WebDavErrorKind {
   CANCELLED = 5,
   IO = 6,
   PROTOCOL = 7,
-  UNKNOWN = 8
+  UNKNOWN = 8,
+  DNS = 9,
+  TLS = 10,
+  CLEARTEXT = 11
 }
 
 /** 统一协议错误：保留可映射到用户文案的类别，避免 UI 解析原始错误字符串。 */

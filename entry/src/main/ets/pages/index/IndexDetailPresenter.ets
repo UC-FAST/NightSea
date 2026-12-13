@@ -85,24 +85,26 @@ export class IndexDetailPresenter {
   }
 
   /** 二级页首字母：按当前有效排序（局部优先，否则曲库）；仅歌名排序时显示，避免同字母歌曲不连续。*/
-  detailIndexLetters(mode: number): string[] {
+  detailIndexLetters(mode: number, displaySongs?: Song[]): string[] {
     if (!this.isDetailView(mode) || this.isSearching()) {
       return [];
     }
     if (this.effectiveSortMode(mode) !== SongSortMode.TITLE) {
       return [];
     }
-    return computeDetailIndex(this.detailSongs(mode, true), INDEX_MIN_GROUPS).letters;
+    const songs: Song[] = displaySongs !== undefined ? displaySongs : this.detailSongs(mode, true);
+    return computeDetailIndex(songs, INDEX_MIN_GROUPS).letters;
   }
 
-  detailLetterFirstIndex(mode: number, letter: string): number {
+  detailLetterFirstIndex(mode: number, letter: string, displaySongs?: Song[]): number {
     if (!this.isDetailView(mode) || this.isSearching()) {
       return -1;
     }
     if (this.effectiveSortMode(mode) !== SongSortMode.TITLE) {
       return -1;
     }
-    const result = computeDetailIndex(this.detailSongs(mode, true), INDEX_MIN_GROUPS);
+    const songs: Song[] = displaySongs !== undefined ? displaySongs : this.detailSongs(mode, true);
+    const result = computeDetailIndex(songs, INDEX_MIN_GROUPS);
     const target: number | undefined = result.firstIndex.get(letter);
     return target !== undefined ? target : -1;
   }
