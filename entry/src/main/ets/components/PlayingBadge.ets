@@ -124,7 +124,7 @@ export struct PlayingBadge {
             name: 'pause',
             iconSize: this.iconSize,
             color: Theme.ON_ACCENT,
-            strokeWidth: Theme.ICON_STROKE_BOLD
+            strokeWidth: Theme.ICON_STROKE_THIN
           })
         }
         .width(this.badgeSize)

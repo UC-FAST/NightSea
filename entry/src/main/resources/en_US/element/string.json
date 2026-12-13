@@ -664,6 +664,10 @@
                         "name":  "nas_management",
                         "value":  "NAS connection management"
                     },
+                    {
+                        "name":  "nas_online_a11y",
+                        "value":  "NAS online song"
+                    },
                    {
                        "name":  "webdav_add_connection",
                        "value":  "Add connection"

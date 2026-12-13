@@ -5,6 +5,7 @@ import { CoverArt } from './CoverArt';
 import { MediaRow } from './MediaRow';
 import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
+import { NasBadge } from './NasBadge';
 import { DownloadingOverlay } from './DownloadingOverlay';
 import { CoverDownloadRing } from './CoverDownloadRing';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
@@ -42,6 +43,8 @@ export struct SongRow {
   @Param showFavorite: boolean = true;
   @Param moreAlignRight: boolean = false;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
+  /** NAS 在线歌曲：封面右下角显示外接盘来源徽标。 */
+  @Param nasOnline: boolean = false;
   @Param downloading: boolean = false;
   /** NAS 当前歌曲下载进度 0..1；-1 表示非当前下载项。 */
   @Param nasDownloadProgress: number = -1;
@@ -100,7 +103,7 @@ export struct SongRow {
   }
 
   private accessibilityLabel(): string {
-    return songA11yLabel(this.title, this.subtitle(), this.cloudState);
+    return songA11yLabel(this.title, this.subtitle(), this.cloudState, this.nasOnline);
   }
 
   private hasNasDownloadOverlay(): boolean {
@@ -193,6 +196,15 @@ export struct SongRow {
           left: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL,
           top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
         })
+
+        if (this.nasOnline) {
+          NasBadge({
+            badgeSize: Theme.BADGE_SIZE_SMALL,
+            iconSize: Theme.BADGE_ICON_SMALL,
+            left: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL,
+            top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
+          })
+        }
       }
       .width(Theme.ROW_COVER)
       .height(Theme.ROW_COVER)

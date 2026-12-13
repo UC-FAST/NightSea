@@ -5,6 +5,7 @@ import { CoverArt } from './CoverArt';
 import { SelectOverlay } from './SelectOverlay';
 import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
+import { NasBadge } from './NasBadge';
 import { DownloadingOverlay } from './DownloadingOverlay';
 import { CoverDownloadRing } from './CoverDownloadRing';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
@@ -40,6 +41,8 @@ export struct SongCard {
   @Param showActions: boolean = false;
   @Param showFavorite: boolean = true;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
+  /** NAS 在线歌曲：封面右下角显示外接盘来源徽标。 */
+  @Param nasOnline: boolean = false;
   @Param downloading: boolean = false;
   /** NAS 当前歌曲下载进度 0..1；-1 表示非当前下载项。 */
   @Param nasDownloadProgress: number = -1;
@@ -102,7 +105,7 @@ export struct SongCard {
   }
 
   private accessibilityLabel(): string {
-    return songA11yLabel(this.title, this.subtitle(), this.cloudState);
+    return songA11yLabel(this.title, this.subtitle(), this.cloudState, this.nasOnline);
   }
 
   @Builder
@@ -263,6 +266,15 @@ export struct SongCard {
           left: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN,
           top: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN
         })
+
+        if (this.nasOnline) {
+          NasBadge({
+            badgeSize: Theme.BADGE_SIZE_CARD,
+            iconSize: Theme.BADGE_ICON_CARD,
+            left: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN,
+            top: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN
+          })
+        }
       }
       .width(this.coverSize)
       .height(this.coverSize)

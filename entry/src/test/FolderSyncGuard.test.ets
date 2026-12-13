@@ -14,10 +14,11 @@ export default function folderSyncGuardTest() {
     });
 
     it('keeps_partial_scan_below_ratio', 0, () => {
-      expect(shouldKeepPartialScan(4, 10, 5, 0.5)).assertTrue();
-      expect(shouldKeepPartialScan(6, 10, 5, 0.5)).assertFalse();
-      expect(shouldKeepPartialScan(1, 4, 5, 0.5)).assertFalse();
-      expect(shouldKeepPartialScan(0, 10, 5, 0.5)).assertTrue();
+      // ratio 是分母：扫到不足 existingCount / ratio 时保护。
+      expect(shouldKeepPartialScan(4, 10, 5, 2)).assertTrue();
+      expect(shouldKeepPartialScan(6, 10, 5, 2)).assertFalse();
+      expect(shouldKeepPartialScan(1, 4, 5, 2)).assertFalse();
+      expect(shouldKeepPartialScan(0, 10, 5, 2)).assertTrue();
     });
 
     it('only_replaces_lyrics_when_missing_or_same_local_source', 0, () => {

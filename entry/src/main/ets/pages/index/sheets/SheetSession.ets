@@ -51,10 +51,6 @@ export class SheetSession {
   private dismissingKind: SheetKind = SheetKind.NONE;
   private pendingOpenAction: (() => void) | undefined = undefined;
 
-  isOpen(): boolean {
-    return this.active !== SheetKind.NONE;
-  }
-
   isDismissing(): boolean {
     return this.phase === SheetPhase.DISMISSING;
   }
@@ -67,13 +63,6 @@ export class SheetSession {
     this.parent = parent;
     this.active = kind;
     this.phase = SheetPhase.OPEN;
-  }
-
-  /** 兼容旧调用：打开并清理歌词/歌单二级状态。 */
-  open(kind: SheetKind, parent: SheetKind = SheetKind.NONE): void {
-    this.lyricsSubmenu = LyricsSubmenu.NONE;
-    this.actionPlaylistId = '';
-    this.show(kind, parent);
   }
 
   /** 关闭请求；立即进入 DISMISSING，后续打开请求会排队。 */

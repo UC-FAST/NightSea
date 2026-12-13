@@ -100,6 +100,10 @@ export struct CategoryDetailView {
     return this.vm.isFavoriteForUi(songId);
   }
 
+  private showNasBadge(song: Song): boolean {
+    return song.onlineOnly && this.leadingIconForSong(song).length === 0;
+  }
+
   private coverVersionForUi(): number {
     return this.vm.coverVersion;
   }
@@ -145,6 +149,7 @@ export struct CategoryDetailView {
       showFavorite: this.showFavoriteActions,
       moreAlignRight: this.listRowsLayout,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
+      nasOnline: this.showNasBadge(song),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
       nasDownloadProgress: this.vm.nasImporter.downloadProgressForSong(song),
       nasDownloadQueued: this.vm.nasImporter.isSongQueued(song),

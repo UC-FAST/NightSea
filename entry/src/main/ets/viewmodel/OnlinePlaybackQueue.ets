@@ -48,10 +48,6 @@ export class OnlinePlaybackQueue {
     return this.songs[this.index];
   }
 
-  currentIndex(): number {
-    return this.detachedCurrent !== undefined ? this.detachedAt : this.index;
-  }
-
   indexOf(songId: string): number {
     for (let i = 0; i < this.songs.length; i++) {
       if (this.songs[i].id === songId) {

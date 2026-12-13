@@ -61,6 +61,8 @@ import onlineLyricsMemoryTest from './OnlineLyricsMemory.test';
 import nasNameOrderTest from './NasNameOrder.test';
 import webDavErrorMappingTest from './WebDavErrorMapping.test';
 import webDavDedupTest from './WebDavDedup.test';
+import webDavImportRulesTest from './WebDavImportRules.test';
+import webDavDownloadQueueTest from './WebDavDownloadQueue.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -126,4 +128,6 @@ export default function testsuite() {
   nasNameOrderTest();
   webDavErrorMappingTest();
   webDavDedupTest();
+  webDavImportRulesTest();
+  webDavDownloadQueueTest();
 }

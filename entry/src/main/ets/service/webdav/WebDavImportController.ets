@@ -1,19 +1,9 @@
 import { common } from '@kit.AbilityKit';
-import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { util } from '@kit.ArkTS';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
-import { ensureDir } from '../../common/FileUtil';
-import { fileStem } from '../../common/FolderPath';
-import {
-  guessAudioExtension,
-  normalizeRemotePath,
-  remoteFolderName,
-  remoteKey
-} from '../../common/WebDavPath';
-import { parseWebDavSourceValue, WebDavSourceRef, webDavStableFileKey } from '../../common/WebDavDedup';
+import { normalizeRemotePath } from '../../common/WebDavPath';
 import { Song } from '../../model/Song';
 import {
   isSelfSignedTlsConnection,
@@ -25,12 +15,25 @@ import {
   WebDavErrorKind
 } from '../../model/WebDavConnection';
 import { WebDavBrowserItem } from '../../model/WebDavBrowserItem';
-import { ImportController, ImportSource } from '../../viewmodel/controllers/ImportController';
-import { MusicFolderService } from '../MusicFolderService';
+import { ImportController } from '../../viewmodel/controllers/ImportController';
 import { backgroundTaskCoordinator } from '../BackgroundTaskCoordinator';
 import { WebDavClient } from './WebDavClient';
-import { WebDavConnectionStore } from './WebDavConnectionStore';
-import { WebDavSecretStore } from './WebDavSecretStore';
+import {
+  WebDavConnectionRepository,
+  WebDavConnectionSaveResult
+} from './WebDavConnectionRepository';
+import { WebDavDownloadQueue } from './WebDavDownloadQueue';
+import {
+  WebDavDownloadRequest,
+  WebDavDownloadResult,
+  WebDavDownloadService
+} from './WebDavDownloadService';
+import {
+  buildExistingDownloadKeys,
+  cloneWebDavConnection,
+  findWebDavConnection,
+  sameWebDavEndpoint
+} from './WebDavImportRules';
 import { WebDavStreamSource } from './WebDavStreamSource';
 
 export enum WebDavImportView {
@@ -58,25 +61,6 @@ export interface WebDavImportHost {
 const PROGRESS_UI_INTERVAL_MS: number = 200;
 const COMPLETED_CHECK_MS: number = 1200;
 
-function sameWebDavEndpoint(left: WebDavConnection, right: WebDavConnection): boolean {
-  return left.host === right.host && left.port === right.port && left.basePath === right.basePath &&
-    left.username === right.username && left.useTls === right.useTls &&
-    left.allowSelfSigned === right.allowSelfSigned;
-}
-
-function cloneConnection(connection: WebDavConnection): WebDavConnection {
-  const copy: WebDavConnection = new WebDavConnection();
-  copy.id = connection.id;
-  copy.name = connection.name;
-  copy.host = connection.host;
-  copy.port = connection.port;
-  copy.basePath = connection.basePath;
-  copy.username = connection.username;
-  copy.useTls = connection.useTls;
-  copy.allowSelfSigned = connection.allowSelfSigned;
-  return copy;
-}
-
 /** WebDAV 连接、浏览、下载与导入的状态机；UI 只读 @Trace 字段并调用方法。 */
 @ObservedV2
 export class WebDavImportController {
@@ -92,11 +76,8 @@ export class WebDavImportController {
   @Trace currentPath: string = '/';
   @Trace errorKind: WebDavErrorKind | undefined = undefined;
   @Trace errorDetail: string = '';
-  @Trace progressDone: number = 0;
-  @Trace progressTotal: number = 0;
   @Trace progressBytes: number = 0;
   @Trace progressBytesTotal: number = 0;
-  @Trace currentName: string = '';
   /** 当前正在下载的远端条目路径；用于在列表封面匹配进度。 */
   @Trace currentEntryPath: string = '';
   /** 等待当前批次结束后自动下载的远端路径。 */
@@ -110,8 +91,9 @@ export class WebDavImportController {
   private readonly host: WebDavImportHost;
   private readonly tempDirName: string;
   private readonly browseOnly: boolean;
-  private readonly store: WebDavConnectionStore = new WebDavConnectionStore();
-  private readonly passwordCache: Map<string, string> = new Map<string, string>();
+  private readonly repository: WebDavConnectionRepository = new WebDavConnectionRepository();
+  private readonly downloader: WebDavDownloadService = new WebDavDownloadService();
+  private readonly downloadQueue: WebDavDownloadQueue = new WebDavDownloadQueue();
   private activeConnection: WebDavConnection | undefined = undefined;
   private activeClient: WebDavClient | undefined = undefined;
   private connectSession: number = 0;
@@ -126,7 +108,6 @@ export class WebDavImportController {
   private initialized: boolean = false;
   private addFormOnOpen: boolean = false;
   private formAsRoot: boolean = false;
-  private queuedEntries: WebDavEntry[] = [];
   private queueDraining: boolean = false;
   private lastUiProgressAt: number = 0;
   private completedTimers: Map<string, number> = new Map<string, number>();
@@ -169,10 +150,9 @@ export class WebDavImportController {
     if (context === undefined) {
       return;
     }
-    this.store.init(context);
-    this.connections = this.store.load();
+    this.connections = this.repository.load(context);
     if (!this.importInFlight) {
-      this.cleanupStaleTemp(context);
+      this.downloader.cleanupStale(this.tempDir(context));
     }
     if (startInForm) {
       this.startAdd(true);
@@ -198,10 +178,9 @@ export class WebDavImportController {
     if (context === undefined) {
       return;
     }
-    this.store.init(context);
-    const next: WebDavConnection[] = this.store.load();
+    const next: WebDavConnection[] = this.repository.load(context);
     this.connections = next;
-    this.passwordCache.clear();
+    this.repository.clearPasswords();
     if (this.phase !== WebDavImportPhase.IDLE) {
       return;
     }
@@ -316,7 +295,7 @@ export class WebDavImportController {
 
   startEdit(connection: WebDavConnection): void {
     this.formAsRoot = false;
-    this.editingConnection = cloneConnection(connection);
+    this.editingConnection = cloneWebDavConnection(connection);
     this.view = WebDavImportView.FORM;
     this.clearError();
   }
@@ -329,36 +308,17 @@ export class WebDavImportController {
       return false;
     }
     this.clearError();
-    const store: WebDavConnectionStore | undefined = this.readyStore();
-    if (store === undefined) {
+    const result: WebDavConnectionSaveResult =
+      await this.repository.save(this.host.getContext(), this.connections, normalized, password);
+    if (!result.saved) {
       this.setError(WebDavErrorKind.IO, 'preferences unavailable');
       this.phase = WebDavImportPhase.IDLE;
       return false;
     }
-    if (normalized.id.length === 0) {
-      normalized.id = store.generateId();
+    this.connections = result.connections;
+    if (result.secretSaveFailed) {
+      this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
     }
-    const existingPassword: string = password.length > 0 ? password : await this.passwordFor(normalized.id);
-    this.passwordCache.set(normalized.id, existingPassword);
-    if (existingPassword.length > 0) {
-      try {
-        await WebDavSecretStore.save(normalized.id, existingPassword);
-      } catch (err) {
-        const error: BusinessError = err as BusinessError;
-        Logger.warn('WebDav', `save secret failed: ${error.code} ${error.message}`);
-        this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
-      }
-    }
-    const next: WebDavConnection[] = [];
-    for (let i = 0; i < this.connections.length; i++) {
-      if (this.connections[i].id !== normalized.id) {
-        next.push(this.connections[i]);
-      }
-    }
-    next.push(normalized);
-    next.sort((a: WebDavConnection, b: WebDavConnection): number => a.name.localeCompare(b.name));
-    this.connections = next;
-    store.save(next);
     this.formAsRoot = false;
     this.editingConnection = undefined;
     this.view = WebDavImportView.LIST;
@@ -380,7 +340,8 @@ export class WebDavImportController {
     this.phase = WebDavImportPhase.CONNECTING;
     this.clearError();
     try {
-      const effectivePassword: string = password.length > 0 ? password : await this.passwordFor(normalized.id);
+      const effectivePassword: string = password.length > 0
+        ? password : await this.repository.passwordFor(normalized.id);
       const client: WebDavClient = new WebDavClient(normalized, effectivePassword);
       await client.connect();
       if (this.isCancelled(session)) {
@@ -406,7 +367,7 @@ export class WebDavImportController {
     this.connectingConnectionId = connection.id;
     this.phase = WebDavImportPhase.CONNECTING;
     this.clearError();
-    const password: string = await this.passwordFor(connection.id);
+    const password: string = await this.repository.passwordFor(connection.id);
     if (token !== this.connectSession) {
       return;
     }
@@ -467,7 +428,8 @@ export class WebDavImportController {
 
   /** 该连接是否为自签名 HTTPS；在线播放/在线元数据不支持。 */
   isSelfSignedTls(connectionId: string): boolean {
-    const connection: WebDavConnection | undefined = this.connectionForId(connectionId);
+    const connection: WebDavConnection | undefined =
+      findWebDavConnection(connectionId, this.connections, this.retiredConnections);
     return connection !== undefined && isSelfSignedTlsConnection(connection);
   }
 
@@ -483,26 +445,13 @@ export class WebDavImportController {
     if (connection === undefined) {
       return undefined;
     }
-    const password: string = await this.passwordFor(connectionId);
-    const client: WebDavClient = new WebDavClient(connection, password);
-    return client.streamSource(remotePath);
+    return this.repository.streamSource(connection, remotePath);
   }
 
   async deleteConnection(connection: WebDavConnection): Promise<void> {
-    this.retiredConnections.set(connection.id, cloneConnection(connection));
-    const next: WebDavConnection[] = [];
-    for (let i = 0; i < this.connections.length; i++) {
-      if (this.connections[i].id !== connection.id) {
-        next.push(this.connections[i]);
-      }
-    }
-    this.connections = next;
-    const store: WebDavConnectionStore | undefined = this.readyStore();
-    if (store !== undefined) {
-      store.save(next);
-    }
-    this.passwordCache.delete(connection.id);
-    await WebDavSecretStore.remove(connection.id);
+    this.retiredConnections.set(connection.id, cloneWebDavConnection(connection));
+    this.connections = this.repository.removeConnections(this.connections, connection);
+    await this.repository.removeSecret(connection.id);
     if (this.connectingConnectionId === connection.id) {
       this.connectSession++;
       this.closeConnectClient();
@@ -544,66 +493,7 @@ export class WebDavImportController {
     await this.loadPath(this.currentPath);
   }
 
-  toggleSelect(item: WebDavBrowserItem): void {
-    if (item.entry.isDirectory) {
-      return;
-    }
-    item.selected = !item.selected;
-  }
-
-  selectAll(): void {
-    for (let i = 0; i < this.entries.length; i++) {
-      if (!this.entries[i].entry.isDirectory) {
-        this.entries[i].selected = true;
-      }
-    }
-  }
-
-  clearSelection(): void {
-    for (let i = 0; i < this.entries.length; i++) {
-      this.entries[i].selected = false;
-    }
-  }
-
-  selectedCount(): number {
-    let count: number = 0;
-    for (let i = 0; i < this.entries.length; i++) {
-      if (this.entries[i].selected) {
-        count++;
-      }
-    }
-    return count;
-  }
-
-  private connectionForId(connectionId: string): WebDavConnection | undefined {
-    for (let i = 0; i < this.connections.length; i++) {
-      if (this.connections[i].id === connectionId) {
-        return this.connections[i];
-      }
-    }
-    return this.retiredConnections.get(connectionId);
-  }
-
-  /** 用已导入歌曲的远端来源构建稳定键；不依赖 connectionId 相同。 */
-  private buildExistingDownloadKeys(songs: Song[]): Set<string> {
-    const keys: Set<string> = new Set<string>();
-    for (let i = 0; i < songs.length; i++) {
-      const source: WebDavSourceRef | undefined = parseWebDavSourceValue(songs[i].sourcePath);
-      if (source === undefined) {
-        continue;
-      }
-      const owner: WebDavConnection | undefined = this.connectionForId(source.connectionId);
-      if (owner === undefined) {
-        continue;
-      }
-      const folder: WebDavSourceRef | undefined = parseWebDavSourceValue(songs[i].sourceFolder);
-      const basePath: string = folder !== undefined ? folder.path : owner.basePath;
-      keys.add(webDavStableFileKey(owner, basePath, source.path));
-    }
-    return keys;
-  }
-
-  async downloadAndImport(entries?: WebDavEntry[]): Promise<void> {
+  async downloadAndImport(entries: WebDavEntry[]): Promise<void> {
     if (this.phase !== WebDavImportPhase.IDLE) {
       return;
     }
@@ -617,7 +507,7 @@ export class WebDavImportController {
     if (connection === undefined || client === undefined || context === undefined) {
       return;
     }
-    const selected: WebDavEntry[] = entries !== undefined ? entries : this.selectedEntries();
+    const selected: WebDavEntry[] = entries;
     if (selected.length === 0) {
       return;
     }
@@ -626,12 +516,9 @@ export class WebDavImportController {
     this.cancelCurrentOnly = false;
     this.phase = WebDavImportPhase.DOWNLOADING;
     this.clearError();
-    this.progressDone = 0;
-    this.progressTotal = selected.length;
     this.progressBytes = 0;
     this.progressBytesTotal = 0;
     this.lastUiProgressAt = 0;
-    this.currentName = '';
     this.currentEntryPath = '';
     this.importingPaths = [];
     try {
@@ -641,121 +528,86 @@ export class WebDavImportController {
       Logger.warn('WebDav', `background task setup skipped: ${(err as Error).message}`);
     }
 
-    const songs: Song[] = this.host.getSongs();
-    const existingKeys: Set<string> = this.buildExistingDownloadKeys(songs);
-
-    const sources: ImportSource[] = [];
-    const downloadedPaths: string[] = [];
-    let skipped: number = 0;
-    let failed: number = 0;
-    let cancelledAt: number = -1;
-    const sessionAtStart: number = session;
-    try {
-      for (let i = 0; i < selected.length; i++) {
-        if (this.isCancelled(sessionAtStart)) {
-          cancelledAt = i;
-          break;
-        }
-        const entry: WebDavEntry = selected[i];
-        this.currentEntryPath = '';
-        this.currentName = '';
-        this.progressBytes = 0;
-        this.progressBytesTotal = 0;
-        this.lastUiProgressAt = 0;
-        const logicalSource: string = remoteKey(connection.id, entry.path);
-        const identityKey: string = MusicFolderService.dedupKey(logicalSource);
-        const entryKey: string = webDavStableFileKey(connection, connection.basePath, entry.path);
-        if (existingKeys.has(entryKey)) {
-          skipped++;
-          continue;
-        }
-        const extension: string = guessAudioExtension(entry.name, entry.mimeType);
-        const tempPath: string = `${this.tempDir(context)}/${util.generateRandomUUID()}.${extension}`;
-        this.currentEntryPath = entry.path;
-        this.currentName = entry.name;
-        this.progressBytes = 0;
-        this.progressBytesTotal = entry.size;
-        try {
-          ensureDir(this.tempDir(context));
-          await client.download(entry, tempPath,
-            (received: number, total: number): void => {
-              if (this.session !== sessionAtStart) {
-                return;
-              }
-              const now: number = Date.now();
-              if (received >= total || now - this.lastUiProgressAt >= PROGRESS_UI_INTERVAL_MS) {
-                this.lastUiProgressAt = now;
-                this.progressBytes = received;
-                this.progressBytesTotal = total > 0 ? total : entry.size;
-              }
-            },
-            (): boolean => this.isCancelled(sessionAtStart));
-          const source: ImportSource = new ImportSource();
-          source.uri = tempPath;
-          source.identityKey = identityKey;
-          source.folderName = remoteFolderName(connection.basePath, entry.path);
-          source.sourceFolder = `webdav://${connection.id}${normalizeRemotePath(connection.basePath)}`;
-          source.size = entry.size;
-          source.modifiedAt = entry.modifiedAt;
-          source.logicalSourcePath = logicalSource;
-          const title: string = fileStem(entry.name);
-          source.title = title.length > 0 ? title : entry.name;
-          source.useFolderImport = true;
-          source.copyToSandbox = true;
-          sources.push(source);
-          downloadedPaths.push(entry.path);
-          this.tempFiles.push(tempPath);
-        } catch (err) {
-          if (err instanceof WebDavError && err.kind === WebDavErrorKind.CANCELLED) {
-            cancelledAt = i;
-            break;
-          }
-          failed++;
-          this.handleError(err);
-          Logger.warn('WebDav', `download skipped: ${entry.path}`);
-        }
-        this.progressDone = i + 1;
+    const existingKeys: Set<string> =
+      buildExistingDownloadKeys(this.host.getSongs(), this.connections, this.retiredConnections);
+    const request: WebDavDownloadRequest = new WebDavDownloadRequest();
+    request.connection = connection;
+    request.client = client;
+    request.entries = selected;
+    request.existingKeys = existingKeys;
+    request.tempDir = this.tempDir(context);
+    request.isCancelled = (): boolean => this.isCancelled(session);
+    request.onEntryReset = (): void => {
+      this.currentEntryPath = '';
+      this.progressBytes = 0;
+      this.progressBytesTotal = 0;
+      this.lastUiProgressAt = 0;
+    };
+    request.onEntryStart = (entry: WebDavEntry): void => {
+      this.currentEntryPath = entry.path;
+      this.progressBytes = 0;
+      this.progressBytesTotal = entry.size;
+      this.lastUiProgressAt = 0;
+    };
+    request.onProgress = (entry: WebDavEntry, received: number, total: number): void => {
+      if (this.session !== session) {
+        return;
       }
-      if (this.isCancelled(sessionAtStart)) {
+      const now: number = Date.now();
+      if (received >= total || now - this.lastUiProgressAt >= PROGRESS_UI_INTERVAL_MS) {
+        this.lastUiProgressAt = now;
+        this.progressBytes = received;
+        this.progressBytesTotal = total > 0 ? total : entry.size;
+      }
+    };
+    request.onTempFile = (path: string): void => {
+      this.tempFiles.push(path);
+    };
+
+    try {
+      const result: WebDavDownloadResult = await this.downloader.download(request);
+      if (result.lastError !== undefined) {
+        this.handleError(result.lastError);
+      }
+      if (this.isCancelled(session)) {
         if (this.cancelCurrentOnly) {
-          if (cancelledAt >= 0 && cancelledAt + 1 < selected.length) {
-            this.prependQueuedEntries(selected.slice(cancelledAt + 1));
+          if (result.cancelledAt >= 0 && result.cancelledAt + 1 < selected.length) {
+            this.prependQueuedEntries(selected.slice(result.cancelledAt + 1));
           }
-          if (sources.length > 0) {
+          if (result.sources.length > 0) {
             this.phase = WebDavImportPhase.IMPORTING;
-            this.importingPaths = downloadedPaths;
+            this.importingPaths = result.downloadedPaths;
             this.importInFlight = true;
-            const partialStarted: boolean = await this.importer.importSources(sources, false);
+            const partialStarted: boolean = await this.importer.importSources(result.sources, false);
             if (partialStarted) {
-              this.markCompleted(downloadedPaths);
+              this.markCompleted(result.downloadedPaths);
             }
           }
         }
         return;
       }
-      if (sources.length === 0) {
-        if (skipped > 0) {
-          this.host.showToast(I18n.t('webdav_import_skipped', skipped), TOAST_DEFAULT_MS);
-        } else if (failed > 0) {
+      if (result.sources.length === 0) {
+        if (result.skipped > 0) {
+          this.host.showToast(I18n.t('webdav_import_skipped', result.skipped), TOAST_DEFAULT_MS);
+        } else if (result.failed > 0) {
           this.host.showToast(I18n.t('webdav_import_failed'), TOAST_DEFAULT_MS);
         }
         return;
       }
       this.phase = WebDavImportPhase.IMPORTING;
-      this.importingPaths = downloadedPaths;
+      this.importingPaths = result.downloadedPaths;
       this.importInFlight = true;
-      const started: boolean = await this.importer.importSources(sources, false);
+      const started: boolean = await this.importer.importSources(result.sources, false);
       if (started) {
-        this.markCompleted(downloadedPaths);
-        this.clearSelection();
+        this.markCompleted(result.downloadedPaths);
       } else {
         this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       }
-      if (failed > 0) {
-        this.host.showToast(I18n.t('webdav_download_partial', failed), TOAST_DEFAULT_MS);
+      if (result.failed > 0) {
+        this.host.showToast(I18n.t('webdav_download_partial', result.failed), TOAST_DEFAULT_MS);
       }
-      if (skipped > 0) {
-        this.host.showToast(I18n.t('webdav_import_skipped', skipped), TOAST_DEFAULT_MS);
+      if (result.skipped > 0) {
+        this.host.showToast(I18n.t('webdav_import_skipped', result.skipped), TOAST_DEFAULT_MS);
       }
     } finally {
       await this.releaseBackground();
@@ -764,9 +616,8 @@ export class WebDavImportController {
         this.importInFlight = false;
       }
       this.cancelCurrentOnly = false;
-      if (this.session === sessionAtStart || this.phase === WebDavImportPhase.IMPORTING) {
+      if (this.session === session || this.phase === WebDavImportPhase.IMPORTING) {
         this.phase = WebDavImportPhase.IDLE;
-        this.currentName = '';
         this.currentEntryPath = '';
         this.importingPaths = [];
       }
@@ -791,15 +642,8 @@ export class WebDavImportController {
   }
 
   private enqueueDownloads(entries: WebDavEntry[]): void {
-    let added: number = 0;
-    for (let i = 0; i < entries.length; i++) {
-      if (this.queuedPaths.indexOf(entries[i].path) >= 0) {
-        continue;
-      }
-      this.queuedEntries.push(entries[i]);
-      this.queuedPaths = this.queuedPaths.concat([entries[i].path]);
-      added++;
-    }
+    const added: number = this.downloadQueue.enqueue(entries);
+    this.queuedPaths = this.downloadQueue.paths();
     if (added > 0) {
       this.host.showToast(I18n.t('webdav_download_queued'), TOAST_DEFAULT_MS);
     }
@@ -807,31 +651,18 @@ export class WebDavImportController {
 
   /** 当前下载被取消时，把同一批次未开始的条目插回队列最前面。 */
   private prependQueuedEntries(entries: WebDavEntry[]): void {
-    const accepted: WebDavEntry[] = [];
-    const paths: string[] = [];
-    for (let i = 0; i < entries.length; i++) {
-      if (this.queuedPaths.indexOf(entries[i].path) >= 0) {
-        continue;
-      }
-      accepted.push(entries[i]);
-      paths.push(entries[i].path);
-    }
-    if (accepted.length === 0) {
-      return;
-    }
-    this.queuedEntries = accepted.concat(this.queuedEntries);
-    this.queuedPaths = paths.concat(this.queuedPaths);
+    this.downloadQueue.prepend(entries);
+    this.queuedPaths = this.downloadQueue.paths();
   }
 
   private takeQueuedEntries(): WebDavEntry[] {
-    const batch: WebDavEntry[] = this.queuedEntries;
-    this.queuedEntries = [];
-    this.queuedPaths = [];
+    const batch: WebDavEntry[] = this.downloadQueue.take();
+    this.queuedPaths = this.downloadQueue.paths();
     return batch;
   }
 
   private clearDownloadQueue(): void {
-    this.queuedEntries = [];
+    this.downloadQueue.clear();
     this.queuedPaths = [];
   }
 
@@ -847,16 +678,6 @@ export class WebDavImportController {
       this.queueDraining = false;
       this.clearDownloadQueue();
     }
-  }
-
-  private selectedEntries(): WebDavEntry[] {
-    const result: WebDavEntry[] = [];
-    for (let i = 0; i < this.entries.length; i++) {
-      if (!this.entries[i].entry.isDirectory && this.entries[i].selected) {
-        result.push(this.entries[i].entry);
-      }
-    }
-    return result;
   }
 
   private async loadPath(path: string): Promise<boolean> {
@@ -897,71 +718,16 @@ export class WebDavImportController {
     }
   }
 
-  private async passwordFor(connectionId: string): Promise<string> {
-    if (connectionId.length === 0) {
-      return '';
-    }
-    const cached: string | undefined = this.passwordCache.get(connectionId);
-    if (cached !== undefined) {
-      return cached;
-    }
-    try {
-      const password: string = await WebDavSecretStore.load(connectionId);
-      this.passwordCache.set(connectionId, password);
-      return password;
-    } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('WebDav', `load secret failed: ${error.code} ${error.message}`);
-      return '';
-    }
-  }
-
   private isCancelled(session: number): boolean {
     return this.cancelled || this.session !== session;
-  }
-
-  private readyStore(): WebDavConnectionStore | undefined {
-    if (!this.store.available()) {
-      const context: common.UIAbilityContext | undefined = this.host.getContext();
-      if (context === undefined) {
-        return undefined;
-      }
-      this.store.init(context);
-    }
-    return this.store.available() ? this.store : undefined;
   }
 
   private tempDir(context: common.UIAbilityContext): string {
     return `${context.cacheDir}/${this.tempDirName}`;
   }
 
-  private cleanupStaleTemp(context: common.UIAbilityContext): void {
-    const dir: string = this.tempDir(context);
-    try {
-      if (!fileIo.accessSync(dir)) {
-        return;
-      }
-      const names: string[] = fileIo.listFileSync(dir);
-      for (let i = 0; i < names.length; i++) {
-        try {
-          fileIo.unlinkSync(`${dir}/${names[i]}`);
-        } catch (err) { // silent-ok: 清理单个残留文件失败不影响启动
-        }
-      }
-    } catch (err) {
-      Logger.warn('WebDav', `cleanup temp failed: ${(err as BusinessError).message}`);
-    }
-  }
-
   private deleteTempFiles(): void {
-    for (let i = 0; i < this.tempFiles.length; i++) {
-      try {
-        if (fileIo.accessSync(this.tempFiles[i])) {
-          fileIo.unlinkSync(this.tempFiles[i]);
-        }
-      } catch (err) { // silent-ok: 清理下载临时文件失败不影响结果
-      }
-    }
+    this.downloader.deleteFiles(this.tempFiles);
     this.tempFiles = [];
   }
 
@@ -1020,11 +786,8 @@ export class WebDavImportController {
   }
 
   private clearProgress(): void {
-    this.progressDone = 0;
-    this.progressTotal = 0;
     this.progressBytes = 0;
     this.progressBytesTotal = 0;
-    this.currentName = '';
     this.currentEntryPath = '';
     this.importingPaths = [];
   }

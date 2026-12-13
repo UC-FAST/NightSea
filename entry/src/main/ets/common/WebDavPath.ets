@@ -28,19 +28,6 @@ export function ensureRemoteTrailingSlash(path: string): string {
   return normalized === '/' || normalized.endsWith('/') ? normalized : `${normalized}/`;
 }
 
-/** 拼接两个远端路径，结果始终是相对连接根的绝对远端路径。 */
-export function joinRemotePath(base: string, relative: string): string {
-  const normalizedBase: string = normalizeRemotePath(base);
-  const normalizedRelative: string = normalizeRemotePath(relative);
-  if (normalizedRelative === '/') {
-    return normalizedBase;
-  }
-  if (normalizedBase === '/') {
-    return normalizedRelative;
-  }
-  return normalizeRemotePath(`${normalizedBase}/${normalizedRelative.substring(1)}`);
-}
-
 export function remoteFileName(path: string): string {
   const normalized: string = normalizeRemotePath(path);
   if (normalized === '/') {

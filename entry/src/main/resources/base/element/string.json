@@ -668,6 +668,10 @@
                         "name":  "nas_management",
                         "value":  "NAS连接管理"
                     },
+                    {
+                        "name":  "nas_online_a11y",
+                        "value":  "NAS 在线歌曲"
+                    },
                    {
                        "name":  "webdav_add_connection",
                        "value":  "添加连接"

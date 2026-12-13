@@ -1,8 +1,6 @@
 import { appUiState } from './AppUiState';
 import { gripState } from './GripState';
 import { RevisionDomain } from './state/RevisionDomain';
-import { UNKNOWN_ARTIST, UNKNOWN_ALBUM } from '../common/Constants';
-import { collectAlbums, collectArtists } from '../common/SongCollections';
 import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
@@ -277,11 +275,6 @@ export class PlayerViewModel {
       PlayerViewModel.instance = new PlayerViewModel();
     }
     return PlayerViewModel.instance;
-  }
-
-  /** 曲库是否已完成启动加载；后台任务需等待它就绪，避免用空数据覆盖原有记录�?*/
-  isReady(): boolean {
-    return this.initialized;
   }
 
   // ---- 播放列表 ----
@@ -1088,20 +1081,6 @@ export class PlayerViewModel {
   /** 歌单结构变化：推�?@Trace 版本，歌单列�?详情据此重算�?*/
   private bumpPlaylistVersion(): void {
     this.bumpRevision(RevisionDomain.PLAYLIST);
-  }
-
-  /** 收藏集合：由曲库歌单派生。仅在需要批量判定时调用，不缓存�?*/
-  favoriteIds(): Set<string> {
-    const result: Set<string> = new Set<string>();
-    for (let i = 0; i < this.playlists.length; i++) {
-      const playlist: Playlist = this.playlists[i];
-      if (playlist.id === FAVORITE_PLAYLIST_ID) {
-        for (let j = 0; j < playlist.songIds.length; j++) {
-          result.add(playlist.songIds[j]);
-        }
-      }
-    }
-    return result;
   }
 
   private loadPlayStats(): void {
@@ -2157,14 +2136,6 @@ export class PlayerViewModel {
     else {
       this.setPlayMode(mode);
     }
-  }
-
-  artists(): string[] {
-    return collectArtists(this.songs, UNKNOWN_ARTIST);
-  }
-
-  albums(): string[] {
-    return collectAlbums(this.songs, UNKNOWN_ALBUM);
   }
 
   // ---------------- 设置 ----------------
