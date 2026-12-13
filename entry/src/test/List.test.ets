@@ -8,6 +8,8 @@ import coreContractTest from './CoreContract.test';
 import cloudSyncPresentationTest from './CloudSyncPresentation.test';
 import songRemovalMathTest from './SongRemovalMath.test';
 import coverReferenceTest from './CoverReference.test';
+import coverDecodeQueueTest from './CoverDecodeQueue.test';
+import coverSizesTest from './CoverSizes.test';
 import cloudLibraryMergeTest from './CloudLibraryMerge.test';
 import cloudLyricMergeTest from './CloudLyricMerge.test';
 import importDedupeTest from './ImportDedupe.test';
@@ -75,6 +77,8 @@ export default function testsuite() {
   cloudSyncPresentationTest();
   songRemovalMathTest();
   coverReferenceTest();
+  coverDecodeQueueTest();
+  coverSizesTest();
   cloudLibraryMergeTest();
   cloudLyricMergeTest();
   importDedupeTest();

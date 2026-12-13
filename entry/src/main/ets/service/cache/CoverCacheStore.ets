@@ -4,34 +4,129 @@ import { taskpool } from '@kit.ArkTS';
 import { Logger } from '../../common/Logger';
 import { fileIo } from '@kit.CoreFileKit';
 import { isCompletePngFile } from '../../common/CoverPng';
+import { CoverCacheHit } from '../../common/CoverAccess';
 import { DefaultCoverService } from '../DefaultCoverService';
 import { decodeCoverTask } from './CoverDecodeTask';
+import {
+  CoverDecodeCandidate, CoverDecodeQueue, CoverOwnerLedger, CoverRequestOwners
+} from './CoverDecodeQueue';
 
-/** 封面解码队列项：限制并发，避免切标签时同时解码过多封面。 */
-class CoverDecodeRequest {
-  key: string = '';
+const FULL_COVER_DECODE_SIZE: number = 1024;
+const COVER_THUMB_MAX_SIZE: number = 256;
+const COVER_THUMB_MAX_COUNT: number = 512;
+const COVER_THUMB_MAX_BYTES: number = 48 * 1024 * 1024;
+const COVER_LARGE_MAX_COUNT: number = 64;
+const COVER_LARGE_MAX_BYTES: number = 128 * 1024 * 1024;
+const MAX_CONCURRENT_COVER_DECODES: number = 4;
+const COVER_PRIORITY_BACKGROUND: number = 0;
+const COVER_PRIORITY_VISIBLE: number = 2;
+const COVER_REQUEST_QUEUED: number = 0;
+const COVER_REQUEST_ACTIVE: number = 1;
+
+/** 单个封面内存池：Map 插入顺序即 LRU 顺序，命中时移到末尾。 */
+class CoverCachePool {
+  private entries: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
+  private byteSizes: Map<string, number> = new Map<string, number>();
+  private totalBytes: number = 0;
+  private countLimit: number = 0;
+  private byteLimit: number = 0;
+
+  constructor(countLimit: number, byteLimit: number) {
+    this.countLimit = countLimit;
+    this.byteLimit = byteLimit;
+  }
+
+  count(): number {
+    return this.entries.size;
+  }
+
+  bytes(): number {
+    return this.totalBytes;
+  }
+
+  maxCount(): number {
+    return this.countLimit;
+  }
+
+  maxBytes(): number {
+    return this.byteLimit;
+  }
+
+  peek(key: string): image.PixelMap | undefined {
+    return this.entries.get(key);
+  }
+
+  get(key: string): image.PixelMap | undefined {
+    const value: image.PixelMap | undefined = this.entries.get(key);
+    if (value === undefined) {
+      return undefined;
+    }
+    this.entries.delete(key);
+    this.entries.set(key, value);
+    return value;
+  }
+
+  put(key: string, pixelMap: image.PixelMap, bytes: number): void {
+    this.delete(key);
+    this.entries.set(key, pixelMap);
+    this.byteSizes.set(key, bytes);
+    this.totalBytes += bytes;
+  }
+
+  delete(key: string): void {
+    const bytes: number | undefined = this.byteSizes.get(key);
+    if (bytes !== undefined) {
+      this.totalBytes = Math.max(0, this.totalBytes - bytes);
+      this.byteSizes.delete(key);
+    }
+    this.entries.delete(key);
+  }
+
+  oldestKey(): string {
+    let key: string = '';
+    this.entries.forEach((_value: image.PixelMap, candidate: string) => {
+      if (key.length === 0) {
+        key = candidate;
+      }
+    });
+    return key;
+  }
+
+  clear(): void {
+    this.entries.clear();
+    this.byteSizes.clear();
+    this.totalBytes = 0;
+  }
+}
+
+/** 一条封面解码请求：owner 计数、取消状态与队列字段。 */
+class CoverDecodeRequest extends CoverDecodeCandidate {
   path: string = '';
   size: number = 0;
+  cancellable: boolean = true;
+  state: number = COVER_REQUEST_QUEUED;
+  owners: CoverRequestOwners = new CoverRequestOwners();
   resolve: (value: image.PixelMap | undefined) => void = () => {
   };
 }
 
 /** 封面 PixelMap 内存缓存：按 path@size 去重，限制并发解码与总字节数。 */
 export class CoverCacheStore {
-  private static readonly COVER_CACHE_MAX: number = 256;
-  private static readonly FULL_COVER_DECODE_SIZE: number = 1024;
-  private static readonly COVER_CACHE_BYTE_LIMIT: number = 256 * 1024 * 1024;
-  private static readonly MAX_CONCURRENT_COVER_DECODES: number = 4;
-
-  private coverCache: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
+  private thumbPool: CoverCachePool =
+    new CoverCachePool(COVER_THUMB_MAX_COUNT, COVER_THUMB_MAX_BYTES);
+  private largePool: CoverCachePool =
+    new CoverCachePool(COVER_LARGE_MAX_COUNT, COVER_LARGE_MAX_BYTES);
   private coverLoads: Map<string, Promise<image.PixelMap | undefined>> =
     new Map<string, Promise<image.PixelMap | undefined>>();
-  private coverDecodeQueue: CoverDecodeRequest[] = [];
+  private coverPendingRequests: Map<string, CoverDecodeRequest> =
+    new Map<string, CoverDecodeRequest>();
+  private coverDecodeQueue: CoverDecodeQueue<CoverDecodeRequest> =
+    new CoverDecodeQueue<CoverDecodeRequest>();
+  private coverOwnerLedger: CoverOwnerLedger = new CoverOwnerLedger();
+  private coverRequestSeq: number = 0;
   private coverDecodeActive: number = 0;
   /** TaskPool 基础设施异常后本会话禁用，避免每次解码都抛异常刷日志。 */
   private taskPoolDecodeDisabled: boolean = false;
-  private coverCacheSizes: Map<string, number> = new Map<string, number>();
-  private coverCacheBytes: number = 0;
   private coverCacheKeysByPath: Map<string, Set<string>> = new Map<string, Set<string>>();
   private coverCachePathByKey: Map<string, string> = new Map<string, string>();
   private defaultArtwork: image.PixelMap | undefined = undefined;
@@ -55,46 +150,55 @@ export class CoverCacheStore {
 
   /** 同步读取封面内存缓存，供布局切换时首帧直接显示。 */
   getCachedCover(path: string, preferredSize: number = 0): image.PixelMap | undefined {
+    const hit: CoverCacheHit | undefined = this.getCachedCoverHit(path, preferredSize);
+    return hit !== undefined ? hit.pixelMap : undefined;
+  }
+
+  /**
+   * 读取缓存命中结果：优先精确尺寸；否则返回同路径最大尺寸版本及其 size。
+   * CoverArt 用 size 判断是否需要继续做精确尺寸升级。
+   */
+  getCachedCoverHit(path: string, preferredSize: number = 0): CoverCacheHit | undefined {
     if (path.length === 0) {
       return undefined;
     }
-    const targetSize: number = preferredSize > 0 ? preferredSize : CoverCacheStore.FULL_COVER_DECODE_SIZE;
+    const targetSize: number = preferredSize > 0 ? preferredSize : FULL_COVER_DECODE_SIZE;
     const exactKey: string = this.coverCacheKey(path, targetSize);
-    let foundKey: string = '';
-    let found: image.PixelMap | undefined = this.coverCache.get(exactKey);
-    if (found !== undefined) {
-      foundKey = exactKey;
+    const exact: image.PixelMap | undefined = this.getCachedExact(exactKey);
+    if (exact !== undefined) {
+      const hit: CoverCacheHit = new CoverCacheHit();
+      hit.pixelMap = exact;
+      hit.size = targetSize;
+      return hit;
     }
-    if (found === undefined) {
-      let bestSize: number = -1;
-      const keys: Set<string> | undefined = this.coverCacheKeysByPath.get(path);
-      if (keys !== undefined) {
-        keys.forEach((key: string) => {
-          const value: image.PixelMap | undefined = this.coverCache.get(key);
-          if (value === undefined) {
-            return;
-          }
-          let size: number = 0;
-          if (key.length > path.length) {
-            const parsed: number = Number(key.substring(path.length + 1));
-            if (!Number.isNaN(parsed)) {
-              size = parsed;
-            }
-          }
-          if (size > bestSize) {
-            bestSize = size;
-            foundKey = key;
-            found = value;
-          }
-        });
-      }
+    let bestSize: number = -1;
+    let bestKey: string = '';
+    const keys: Set<string> | undefined = this.coverCacheKeysByPath.get(path);
+    if (keys !== undefined) {
+      keys.forEach((key: string) => {
+        const size: number = this.coverKeySize(path, key);
+        if (size <= bestSize) {
+          return;
+        }
+        const value: image.PixelMap | undefined = this.peekCached(key);
+        if (value === undefined) {
+          return;
+        }
+        bestSize = size;
+        bestKey = key;
+      });
     }
-    if (found === undefined || foundKey.length === 0) {
+    if (bestKey.length === 0) {
       return undefined;
     }
-    this.coverCache.delete(foundKey);
-    this.coverCache.set(foundKey, found);
-    return found;
+    const value: image.PixelMap | undefined = this.getCachedExact(bestKey);
+    if (value === undefined) {
+      return undefined;
+    }
+    const hit: CoverCacheHit = new CoverCacheHit();
+    hit.pixelMap = value;
+    hit.size = bestSize;
+    return hit;
   }
 
   /** 读取封面。size > 0 时按缩略图解码；0 表示原图上限。 */
@@ -102,30 +206,75 @@ export class CoverCacheStore {
     if (path.length === 0) {
       return undefined;
     }
-    const decodeSize: number = size > 0 ? size : CoverCacheStore.FULL_COVER_DECODE_SIZE;
+    const decodeSize: number = size > 0 ? size : FULL_COVER_DECODE_SIZE;
     const key: string = this.coverCacheKey(path, decodeSize);
-    const cached: image.PixelMap | undefined = this.coverCache.get(key);
+    const cached: image.PixelMap | undefined = this.getCachedExact(key);
     if (cached !== undefined) {
-      this.coverCache.delete(key);
-      this.coverCache.set(key, cached);
       return cached;
     }
-    const pending: Promise<image.PixelMap | undefined> | undefined = this.coverLoads.get(key);
+    const pending: CoverDecodeRequest | undefined = this.coverPendingRequests.get(key);
     if (pending !== undefined) {
-      return pending;
+      // Background / AudioMetadataWriter 等调用方不能被列表行的 release 取消。
+      pending.cancellable = false;
+      const promise: Promise<image.PixelMap | undefined> | undefined = this.coverLoads.get(key);
+      if (promise !== undefined) {
+        return promise;
+      }
+      this.coverPendingRequests.delete(key);
+      this.coverDecodeQueue.remove(key);
     }
-    const task: Promise<image.PixelMap | undefined> =
-      new Promise<image.PixelMap | undefined>((resolve: (value: image.PixelMap | undefined) => void) => {
-        this.coverDecodeQueue.push({
-          key: key,
-          path: path,
-          size: decodeSize,
-          resolve: resolve
-        });
-        this.pumpCoverDecodeQueue();
-      });
-    this.coverLoads.set(key, task);
-    return task;
+    return this.enqueueCoverRequest(path, decodeSize, COVER_PRIORITY_BACKGROUND, false, -1);
+  }
+
+  /**
+   * 列表可见行使用的可取消请求。
+   * 同一 path@size 被多个 owner 共享；全部 owner 释放后才取消。
+   */
+  async acquireCover(path: string, size: number, owner: number,
+    priority: number = COVER_PRIORITY_VISIBLE): Promise<image.PixelMap | undefined> {
+    if (path.length === 0) {
+      return undefined;
+    }
+    const decodeSize: number = size > 0 ? size : FULL_COVER_DECODE_SIZE;
+    const key: string = this.coverCacheKey(path, decodeSize);
+    const cached: image.PixelMap | undefined = this.getCachedExact(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const pending: CoverDecodeRequest | undefined = this.coverPendingRequests.get(key);
+    if (pending !== undefined) {
+      if (pending.owners.add(owner)) {
+        this.coverOwnerLedger.add(owner, key);
+      }
+      if (pending.cancelled) {
+        pending.cancelled = false;
+      }
+      const promise: Promise<image.PixelMap | undefined> | undefined = this.coverLoads.get(key);
+      if (promise !== undefined) {
+        return promise;
+      }
+      this.coverPendingRequests.delete(key);
+      this.coverDecodeQueue.remove(key);
+    }
+    return this.enqueueCoverRequest(path, decodeSize, priority, true, owner);
+  }
+
+  /** 释放一个组件实例持有的全部封面请求。 */
+  releaseCover(owner: number): void {
+    const keys: string[] = this.coverOwnerLedger.take(owner);
+    for (let i = 0; i < keys.length; i++) {
+      const key: string = keys[i];
+      const request: CoverDecodeRequest | undefined = this.coverPendingRequests.get(key);
+      if (request === undefined) {
+        continue;
+      }
+      if (!request.owners.remove(owner)) {
+        continue;
+      }
+      if (request.owners.count() === 0 && request.cancellable) {
+        this.cancelCoverRequest(request);
+      }
+    }
   }
 
   async loadDefaultArtwork(): Promise<image.PixelMap | undefined> {
@@ -137,15 +286,38 @@ export class CoverCacheStore {
   }
 
   clearMemory(): void {
-    this.coverCache.clear();
-    this.coverCacheSizes.clear();
+    this.thumbPool.clear();
+    this.largePool.clear();
     this.coverCacheKeysByPath.clear();
     this.coverCachePathByKey.clear();
-    this.coverCacheBytes = 0;
   }
 
   private coverCacheKey(path: string, size: number): string {
     return size > 0 ? `${path}@${size}` : path;
+  }
+
+  private coverKeySize(path: string, key: string): number {
+    if (key.length <= path.length + 1) {
+      return 0;
+    }
+    const parsed: number = Number(key.substring(path.length + 1));
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+
+  private getCachedExact(key: string): image.PixelMap | undefined {
+    const thumb: image.PixelMap | undefined = this.thumbPool.get(key);
+    if (thumb !== undefined) {
+      return thumb;
+    }
+    return this.largePool.get(key);
+  }
+
+  private peekCached(key: string): image.PixelMap | undefined {
+    const thumb: image.PixelMap | undefined = this.thumbPool.peek(key);
+    if (thumb !== undefined) {
+      return thumb;
+    }
+    return this.largePool.peek(key);
   }
 
   private trackCoverCacheKey(key: string, path: string): void {
@@ -159,11 +331,6 @@ export class CoverCacheStore {
   }
 
   private dropCoverCacheEntry(key: string): void {
-    const bytes: number | undefined = this.coverCacheSizes.get(key);
-    if (bytes !== undefined) {
-      this.coverCacheBytes = Math.max(0, this.coverCacheBytes - bytes);
-      this.coverCacheSizes.delete(key);
-    }
     const path: string | undefined = this.coverCachePathByKey.get(key);
     if (path !== undefined) {
       const keys: Set<string> | undefined = this.coverCacheKeysByPath.get(path);
@@ -175,18 +342,24 @@ export class CoverCacheStore {
       }
       this.coverCachePathByKey.delete(key);
     }
-    this.coverCache.delete(key);
+    this.thumbPool.delete(key);
+    this.largePool.delete(key);
   }
 
-  private trimCoverCache(): void {
-    while (this.coverCache.size > CoverCacheStore.COVER_CACHE_MAX ||
-      this.coverCacheBytes > CoverCacheStore.COVER_CACHE_BYTE_LIMIT) {
-      let oldestKey: string = '';
-      this.coverCache.forEach((value: image.PixelMap, key: string) => {
-        if (oldestKey.length === 0) {
-          oldestKey = key;
-        }
-      });
+  private putCoverCacheEntry(key: string, path: string, size: number,
+    pixelMap: image.PixelMap): void {
+    this.dropCoverCacheEntry(key);
+    const bytes: number = pixelMap.getPixelBytesNumber();
+    const pool: CoverCachePool =
+      size <= COVER_THUMB_MAX_SIZE ? this.thumbPool : this.largePool;
+    pool.put(key, pixelMap, bytes);
+    this.trackCoverCacheKey(key, path);
+    this.trimCoverCache(pool);
+  }
+
+  private trimCoverCache(pool: CoverCachePool): void {
+    while (pool.count() > pool.maxCount() || pool.bytes() > pool.maxBytes()) {
+      const oldestKey: string = pool.oldestKey();
       if (oldestKey.length === 0) {
         return;
       }
@@ -194,17 +367,55 @@ export class CoverCacheStore {
     }
   }
 
+  private enqueueCoverRequest(path: string, decodeSize: number, priority: number,
+    cancellable: boolean, owner: number): Promise<image.PixelMap | undefined> {
+    const key: string = this.coverCacheKey(path, decodeSize);
+    let resolveFn: (value: image.PixelMap | undefined) => void = () => {
+    };
+    const promise: Promise<image.PixelMap | undefined> =
+      new Promise<image.PixelMap | undefined>((resolve: (value: image.PixelMap | undefined) => void) => {
+        resolveFn = resolve;
+      });
+    const request: CoverDecodeRequest = new CoverDecodeRequest();
+    request.key = key;
+    request.path = path;
+    request.size = decodeSize;
+    request.priority = priority;
+    request.seq = ++this.coverRequestSeq;
+    request.cancellable = cancellable;
+    request.state = COVER_REQUEST_QUEUED;
+    request.cancelled = false;
+    request.resolve = resolveFn;
+    if (owner >= 0) {
+      request.owners.add(owner);
+      this.coverOwnerLedger.add(owner, key);
+    }
+    this.coverPendingRequests.set(key, request);
+    this.coverLoads.set(key, promise);
+    this.coverDecodeQueue.enqueue(request);
+    this.pumpCoverDecodeQueue();
+    return promise;
+  }
+
   private pumpCoverDecodeQueue(): void {
-    while (this.coverDecodeActive < CoverCacheStore.MAX_CONCURRENT_COVER_DECODES &&
-      this.coverDecodeQueue.length > 0) {
-      const request: CoverDecodeRequest | undefined = this.coverDecodeQueue.shift();
+    while (this.coverDecodeActive < MAX_CONCURRENT_COVER_DECODES &&
+      this.coverDecodeQueue.size() > 0) {
+      const request: CoverDecodeRequest | undefined = this.coverDecodeQueue.takeNext();
       if (request === undefined) {
         return;
       }
+      if (request.cancelled) {
+        continue;
+      }
+      request.state = COVER_REQUEST_ACTIVE;
       this.coverDecodeActive++;
-      this.decodeCover(request.path, request.key, request.size)
+      this.decodeCover(request)
         .then((pixelMap: image.PixelMap | undefined) => {
           request.resolve(pixelMap);
+        })
+        .catch((err: BusinessError) => {
+          Logger.warn('Cache', `cover decode failed: ${err.message}`);
+          request.resolve(undefined);
         })
         .finally(() => {
           this.coverDecodeActive = Math.max(0, this.coverDecodeActive - 1);
@@ -213,51 +424,80 @@ export class CoverCacheStore {
     }
   }
 
-  private async decodeCover(path: string, key: string,
-    decodeSize: number): Promise<image.PixelMap | undefined> {
+  private cancelCoverRequest(request: CoverDecodeRequest): void {
+    request.cancelled = true;
+    if (request.state !== COVER_REQUEST_QUEUED) {
+      // 已进入 TaskPool 的请求无法中断；结果仍写缓存，只是不再有 UI 消费者。
+      return;
+    }
+    this.coverDecodeQueue.remove(request.key);
+    if (this.coverPendingRequests.get(request.key) === request) {
+      this.coverPendingRequests.delete(request.key);
+      this.coverLoads.delete(request.key);
+    }
+    request.resolve(undefined);
+    this.releaseRequestOwners(request);
+  }
+
+  private releaseRequestOwners(request: CoverDecodeRequest): void {
+    request.owners.forEach((owner: number) => {
+      this.coverOwnerLedger.remove(owner, request.key);
+    });
+    request.owners.clear();
+  }
+
+  private async decodeCover(request: CoverDecodeRequest): Promise<image.PixelMap | undefined> {
     try {
-      // 截断 PNG 可能被解码器宽容地解出上半部分，提前剔除避免显示半张封面。
-      if (path.toLowerCase().endsWith('.png') && !this.validatedCoverPaths.has(path)) {
-        if (!isCompletePngFile(path)) {
-          Logger.warn('Cover', `incomplete cover file removed: ${path}`);
-          this.removeFile(path);
-          return undefined;
-        }
-        this.validatedCoverPaths.add(path);
-      }
-      const pixelMap: image.PixelMap | undefined = await this.createCoverPixelMap(path, decodeSize);
+      const pixelMap: image.PixelMap | undefined =
+        await this.createCoverPixelMap(request.path, request.size);
       if (pixelMap === undefined) {
-        this.removeFile(path);
+        this.removeFile(request.path);
         return undefined;
       }
-      this.coverCache.set(key, pixelMap);
-      this.coverCacheSizes.set(key, pixelMap.getPixelBytesNumber());
-      this.trackCoverCacheKey(key, path);
-      this.coverCacheBytes += pixelMap.getPixelBytesNumber();
-      this.trimCoverCache();
+      if (request.path.toLowerCase().endsWith('.png')) {
+        this.validatedCoverPaths.add(request.path);
+      }
+      this.putCoverCacheEntry(request.key, request.path, request.size, pixelMap);
       return pixelMap;
     } catch (err) {
       Logger.warn('Cache', `load cover failed: ${(err as BusinessError).message}`);
-      this.removeFile(path);
+      this.removeFile(request.path);
       return undefined;
     } finally {
-      this.coverLoads.delete(key);
+      if (this.coverPendingRequests.get(request.key) === request) {
+        this.coverPendingRequests.delete(request.key);
+        this.coverLoads.delete(request.key);
+      }
+      this.releaseRequestOwners(request);
     }
   }
 
   /** 封面在 TaskPool 解码后转移 PixelMap 回主线程；解码失败或基础设施异常时回退本地。 */
   private async createCoverPixelMap(path: string, decodeSize: number): Promise<image.PixelMap | undefined> {
     if (!this.taskPoolDecodeDisabled) {
+      const validatePng: boolean = path.toLowerCase().endsWith('.png') &&
+        !this.validatedCoverPaths.has(path);
       try {
         const output: image.PixelMap | undefined =
-          await taskpool.execute<[string, number], image.PixelMap | undefined>(
-            decodeCoverTask, path, decodeSize);
+          await taskpool.execute<[string, number, boolean], image.PixelMap | undefined>(
+            decodeCoverTask, path, decodeSize, validatePng);
         if (output !== undefined && output !== null) {
           return output;
+        }
+        if (validatePng && !isCompletePngFile(path)) {
+          // worker 已拒绝且主线程确认不完整：直接按损坏文件处理，避免本地解码器宽容解出半张图。
+          Logger.warn('Cover', `incomplete cover file removed: ${path}`);
+          return undefined;
         }
       } catch (err) {
         this.taskPoolDecodeDisabled = true;
         Logger.warn('Cache', `taskpool cover decode failed: ${(err as BusinessError).message}`);
+      }
+    }
+    if (path.toLowerCase().endsWith('.png') && !this.validatedCoverPaths.has(path)) {
+      if (!isCompletePngFile(path)) {
+        Logger.warn('Cover', `incomplete cover file removed: ${path}`);
+        return undefined;
       }
     }
     return await this.createCoverPixelMapLocal(path, decodeSize);

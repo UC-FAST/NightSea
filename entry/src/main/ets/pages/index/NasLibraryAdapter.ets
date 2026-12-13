@@ -125,6 +125,11 @@ export class NasLibraryAdapter {
     return this.entryBySongId.get(song.id);
   }
 
+  /** 当前目录重建后的 Song 实例；用于判断数据源里的对象是否已过期。 */
+  currentSong(songId: string): Song | undefined {
+    return this.songById.get(songId);
+  }
+
   /** 当前目录音频，保持传入顺序；文件夹不参与播放全部/在线队列。 */
   audioSongs(songs: Song[]): Song[] {
     const result: Song[] = [];

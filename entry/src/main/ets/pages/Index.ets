@@ -93,13 +93,14 @@ import {
 } from '../common/library/LibraryConstants';
 import { filterSongs, groupKeyOfSong, hasCloudOnlySongs, isInitialGroupedMode } from '../common/library/LibraryData';
 import {
-  mergeNasSongsPreservingOrder,
   orderNasNameResults,
   orderNasRemoteResults
 } from '../common/library/NasNameOrder';
 
 /** 切换分类标签时暂停后台封面恢复的时长，避开标签跟手动画。*/
 const TAB_SWITCH_COVER_PAUSE_MS: number = 350;
+/** NAS 元数据刷新与目录重建交错时，延迟统一校正，避免每条结果整表派生。 */
+const NAS_DETAIL_RECONCILE_MS: number = 300;
 /** 快速滑动时首字母高亮的最小刷新间隔，避免每帧替换 @Local 数组。*/
 
 /** 搜索输入防抖：连续输入只在停顿后重算筛选与分组。*/
@@ -175,6 +176,10 @@ struct Index {
   private rootVisibleFirst: number[] = [0, 0, 0, 0, 0, 0];
   private rootVisibleLast: number[] = [24, 24, 24, 24, 24, 24];
   private detailVisibleFirst: number[] = [0, 0, 0, 0, 0, 0];
+  /** NAS 详情当前显示顺序的 songId -> index；元数据结果只刷新目标行。 */
+  private nasDetailIndexById: Map<string, number> = new Map<string, number>();
+  private nasDetailDirty: boolean = false;
+  private nasDetailReconcileTimer: number = -1;
   private manageSavedScroller: Scroller | null = null;
   private manageSavedFirst: number = 0;
   private manageSavedOffsetY: number = 0;
@@ -882,24 +887,19 @@ struct Index {
         if (!this.nasAdapter.applyMetadata(target, result)) {
           return;
         }
-        if (result.coverPath.length > 0) {
+        const current: Song | undefined = this.vm.currentSong();
+        const isCurrent: boolean = current !== undefined && current.id === target.songId;
+        if (result.coverPath.length > 0 && isCurrent) {
           this.vm.notifyOnlineCoverChanged();
         }
-        const current: Song | undefined = this.vm.currentSong();
-        if (this.vm.isOnlinePlayback() && current !== undefined && current.id === target.songId &&
+        if (this.vm.isOnlinePlayback() && isCurrent && current !== undefined &&
           this.vm.lyricsLines.length === 0 && !this.vm.lyricsLoading) {
           this.vm.lyrics.clearOnlineLyricsMiss(target.songId);
           this.vm.lyrics.ensureLyricsForCurrent();
         }
-        if (this.state.viewMode === LibraryView.NAS) {
+        if (this.state.viewMode === LibraryView.NAS && this.isDetailView()) {
           // 元数据只更新行内容，保持当前显示顺序；仅手动排序/刷新/搜索变化才重排。
-          const current: Song[] = this.detailSources[LibraryView.NAS].toArray();
-          const live: Song[] = this.detailPresenter.detailSongs(LibraryView.NAS, true);
-          this.detailSources[LibraryView.NAS].setItemsIfChanged(
-            mergeNasSongsPreservingOrder(current, live));
-          const first: number = Math.max(0, this.detailVisibleFirst[LibraryView.NAS]);
-          const last: number = this.detailVisibleLast[LibraryView.NAS];
-          this.detailSources[LibraryView.NAS].notifyRange(first, last);
+          this.notifyNasMetadataRow(target.songId);
         }
       },
       onFailed: (target: WebDavOnlineMetadataTarget): void => {
@@ -1197,6 +1197,11 @@ struct Index {
       clearTimeout(this.layoutSwitchTimer);
       this.layoutSwitchTimer = -1;
     }
+    if (this.nasDetailReconcileTimer >= 0) {
+      clearTimeout(this.nasDetailReconcileTimer);
+      this.nasDetailReconcileTimer = -1;
+    }
+    this.nasDetailDirty = false;
     this.layoutSwitching = false;
     this.dataSourceSync.dispose();
     this.windowController.dispose();
@@ -1422,10 +1427,60 @@ struct Index {
   /** 把 @Trace 数据的即时派生结果同步进 LazyForEach 数据源；内容未变化时跳过。 */
   private syncSources(): void {
     this.dataSourceSync.syncSources();
+    if (this.state.viewMode === LibraryView.NAS) {
+      this.rebuildNasDetailIndex();
+    }
   }
 
   private syncVisibleItemStates(): void {
     this.dataSourceSync.syncVisibleItemStates();
+  }
+
+  private rebuildNasDetailIndex(): void {
+    this.nasDetailIndexById = new Map<string, number>();
+    const songs: Song[] = this.detailSources[LibraryView.NAS].toArray();
+    for (let i = 0; i < songs.length; i++) {
+      this.nasDetailIndexById.set(songs[i].id, i);
+    }
+  }
+
+  /** 元数据只刷新目标行；数据源对象已过期时置脏，稍后统一校正。 */
+  private notifyNasMetadataRow(songId: string): void {
+    const live: Song | undefined = this.nasAdapter.currentSong(songId);
+    const index: number | undefined = this.nasDetailIndexById.get(songId);
+    if (live !== undefined && index !== undefined &&
+      this.detailSources[LibraryView.NAS].getData(index) === live) {
+      this.detailSources[LibraryView.NAS].notifyRange(index, index);
+      return;
+    }
+    this.nasDetailDirty = true;
+    this.scheduleNasDetailReconcile();
+  }
+
+  private scheduleNasDetailReconcile(): void {
+    if (this.nasDetailReconcileTimer >= 0) {
+      clearTimeout(this.nasDetailReconcileTimer);
+    }
+    this.nasDetailReconcileTimer = setTimeout(() => {
+      this.nasDetailReconcileTimer = -1;
+      this.flushNasDetailReconcile();
+    }, NAS_DETAIL_RECONCILE_MS);
+  }
+
+  private flushNasDetailReconcile(): void {
+    if (!this.nasDetailDirty) {
+      return;
+    }
+    this.nasDetailDirty = false;
+    if (this.state.viewMode !== LibraryView.NAS || !this.isDetailView()) {
+      return;
+    }
+    const songs: Song[] = this.detailPresenter.detailSongs(LibraryView.NAS, true);
+    this.detailSources[LibraryView.NAS].setItemsIfChanged(songs);
+    this.rebuildNasDetailIndex();
+    const first: number = Math.max(0, this.detailVisibleFirst[LibraryView.NAS]);
+    const last: number = this.detailVisibleLast[LibraryView.NAS];
+    this.detailSources[LibraryView.NAS].notifyRange(first, last);
   }
 
   @Monitor('state.viewMode','state.appliedSearchText','state.selectedPlaylistId','state.selectedGroupKeys','state.detailSortModes','state.detailSortAscending','appState.languageVersion')

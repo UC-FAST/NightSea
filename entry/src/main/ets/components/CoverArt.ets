@@ -1,12 +1,16 @@
 import { image } from '@kit.ImageKit';
 import { Theme } from '../common/Theme';
-import { getCoverAccess } from '../common/CoverAccess';
+import { CoverCacheHit, getCoverAccess } from '../common/CoverAccess';
 import { CoverLoader } from '../common/CoverLoader';
+import { quantizeCoverDecodeSize } from '../common/CoverSizes';
 
-const DECODE_SIZE_MULTIPLIER: number = 2;
 const FADE_SETTLE_DELAY_MS: number = 20;
 /** 列表快速滑动时延迟发起解码，避免已回收行占满封面队列。 */
 const LOAD_DEFER_MS: number = 90;
+const COVER_PRIORITY_UPGRADE: number = 1;
+const COVER_PRIORITY_VISIBLE: number = 2;
+/** 每个 CoverArt 实例的 owner id；共享请求按 owner 释放。 */
+let nextCoverOwnerId: number = 1;
 
 /** 封面：有图显示图，无图显示渐变占位，绝不留空白。 */
 @ComponentV2
@@ -37,6 +41,8 @@ export struct CoverArt {
   private fadeToken: number = 0;
   private currentPath: string = '';
   private loadTimer: number = -1;
+  private ownerId: number = nextCoverOwnerId++;
+  private upgradePending: boolean = false;
 
   aboutToAppear(): void {
     this.loadDefaultArtwork();
@@ -46,9 +52,17 @@ export struct CoverArt {
 
   aboutToDisappear(): void {
     this.cancelScheduledLoad();
+    this.releaseCoverOwner();
     // 使仍在解码的旧请求失效，避免已离开的行使 @State 回写。
     this.coverLoader.begin();
     this.fadeToken++;
+  }
+
+  private releaseCoverOwner(): void {
+    const access = getCoverAccess();
+    if (access !== undefined) {
+      access.releaseCover(this.ownerId);
+    }
   }
 
   private scheduleLoad(): void {
@@ -72,6 +86,7 @@ export struct CoverArt {
 
   @Monitor('path')
   onPathChanged(mon?: IMonitor): void {
+    this.releaseCoverOwner();
     if (!this.fadeOnPathChange) {
       if (this.clearOnPathChange) {
         this.hasCover = false;
@@ -102,30 +117,39 @@ export struct CoverArt {
 
   private targetSize(): number {
     const decodeSize: number = this.decodeDimension > 0 ? this.decodeDimension : this.dimension;
-    return Math.ceil(decodeSize * DECODE_SIZE_MULTIPLIER);
+    const physical: number = this.getUIContext().vp2px(decodeSize);
+    return quantizeCoverDecodeSize(Math.ceil(physical));
   }
 
   private async load(): Promise<void> {
     const path: string = this.path;
-    const token: number = this.coverLoader.begin();
     if (path.length === 0) {
+      this.coverLoader.begin();
       if (this.hasCover) {
         this.hasCover = false;
         this.pixelMap = undefined;
         this.coverLoader.reset();
       }
       this.currentPath = '';
+      this.upgradePending = false;
       return;
     }
     // 路径未变化时不重建，避免其它歌曲封面下载完成时列表整体闪烁
     if (this.coverLoader.isLoaded(path) && this.hasCover) {
       this.currentPath = path;
+      this.upgradePending = false;
       return;
     }
-    // 列表缩略图按 2 倍尺寸解码，避免把整张原图留在内存
     const access = getCoverAccess();
-    const pixelMap: image.PixelMap | undefined = access !== undefined
-      ? await access.loadCover(path, this.targetSize()) : undefined;
+    if (access === undefined) {
+      return;
+    }
+    const targetSize: number = this.targetSize();
+    const priority: number = this.upgradePending ? COVER_PRIORITY_UPGRADE : COVER_PRIORITY_VISIBLE;
+    this.upgradePending = false;
+    const token: number = this.coverLoader.begin();
+    const pixelMap: image.PixelMap | undefined =
+      await access.acquireCover(path, targetSize, this.ownerId, priority);
     if (!this.coverLoader.isCurrent(token) || this.path !== path) {
       return;
     }
@@ -155,17 +179,28 @@ export struct CoverArt {
   /** 布局切换会重建 CoverArt：先用同一路径已有的内存封面，避免首帧闪默认图。 */
   private applyCachedCover(): void {
     if (this.path.length === 0 || this.fadeOnPathChange) {
+      this.upgradePending = false;
       return;
     }
     const access = getCoverAccess();
-    const cached: image.PixelMap | undefined = access !== undefined
-      ? access.getCachedCover(this.path, this.targetSize()) : undefined;
-    if (cached === undefined) {
+    if (access === undefined) {
+      this.upgradePending = false;
       return;
     }
-    this.pixelMap = cached;
+    const targetSize: number = this.targetSize();
+    const hit: CoverCacheHit | undefined = access.getCachedCoverHit(this.path, targetSize);
+    if (hit === undefined || hit.pixelMap === undefined) {
+      this.upgradePending = false;
+      return;
+    }
+    this.pixelMap = hit.pixelMap;
     this.hasCover = true;
     this.coverScale = 1;
+    // 缓存尺寸足够时直接短路 load()；不足时先显示缓存图，再低优先级升级。
+    this.upgradePending = hit.size < targetSize;
+    if (!this.upgradePending) {
+      this.coverLoader.markLoaded(this.path);
+    }
   }
 
   /** 默认封面由代码生成；生成中先显示纯黑，生成后替换占位层。 */

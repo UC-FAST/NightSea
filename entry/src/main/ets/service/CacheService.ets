@@ -15,7 +15,7 @@ import { Playlist } from '../model/Playlist';
 import { PlaylistMemberRow } from '../model/PlaylistMemberRow';
 import { PlayStat } from '../model/PlayStat';
 import { BlockedState } from '../model/BlockedState';
-import { CoverAccess, setCoverAccess } from '../common/CoverAccess';
+import { CoverAccess, CoverCacheHit, setCoverAccess } from '../common/CoverAccess';
 import { PreferenceAccess, setPreferenceAccess } from '../common/PreferenceAccess';
 import { LibraryLoadStatus } from './cache/LoadStatus';
 import { PreferencesStore } from './cache/PreferencesStore';
@@ -708,6 +708,19 @@ export class CacheService implements CoverAccess, PreferenceAccess {
 
   getCachedCover(path: string, preferredSize: number = 0): image.PixelMap | undefined {
     return this.coverCacheStore.getCachedCover(path, preferredSize);
+  }
+
+  getCachedCoverHit(path: string, preferredSize: number = 0): CoverCacheHit | undefined {
+    return this.coverCacheStore.getCachedCoverHit(path, preferredSize);
+  }
+
+  async acquireCover(path: string, size: number, owner: number,
+    priority: number = 2): Promise<image.PixelMap | undefined> {
+    return this.coverCacheStore.acquireCover(path, size, owner, priority);
+  }
+
+  releaseCover(owner: number): void {
+    this.coverCacheStore.releaseCover(owner);
   }
 
   async loadCover(path: string, size: number = 0): Promise<image.PixelMap | undefined> {
