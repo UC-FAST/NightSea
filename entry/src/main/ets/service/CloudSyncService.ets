@@ -246,8 +246,8 @@ export class CloudSyncService {
   private scheduledTables: Set<string> = new Set<string>();
   private scheduledFullSync: boolean = false;
 
-  /** 仅 Wi-Fi 上传音频文件；关闭时允许移动网络上传。 */
-  audioWifiOnlyEnabled: boolean = false;
+  /** 仅 Wi-Fi 上传/下载音频文件；关闭时允许移动网络传输。 */
+  audioWifiOnlyEnabled: boolean = true;
   /** 导入新歌曲时自动上传到云端。 */
   autoUploadImportedEnabled: boolean = true;
   /** 应用级云同步总开关。 */

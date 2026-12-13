@@ -816,7 +816,7 @@ export class PlayerViewModel {
   private folderSyncSession: number = 0;
 
   /** 接续恢复任务版本：连续接续时旧任务不得再落到播放状态�?*/
-  @Trace audioWifiOnlyEnabled: boolean = false;
+  @Trace audioWifiOnlyEnabled: boolean = true;
   @Trace autoUploadImportedEnabled: boolean = true;
   @Trace cloudAudioBusy: boolean = false;
   /** 云端管理上传时当前正在处理的歌曲 ID�?*/

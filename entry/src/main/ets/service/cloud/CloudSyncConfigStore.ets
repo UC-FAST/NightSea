@@ -29,7 +29,7 @@ const LEGACY_LIST_SEPARATOR: string = '\u001F';
 export class CloudSyncCachedConfig {
   lastSyncAt: number = 0;
   lastPlaylistSyncAt: number = 0;
-  audioWifiOnlyEnabled: boolean = false;
+  audioWifiOnlyEnabled: boolean = true;
   autoUploadImportedEnabled: boolean = true;
   cloudSyncEnabled: boolean = false;
   pendingPlaylistDeletes: string[] = [];
@@ -73,7 +73,7 @@ export class CloudSyncConfigStore {
       result.loaded = true;
       result.lastSyncAt = CloudSyncConfigStore.readNumber(prefs, KEY_LAST_SYNC_AT, 0);
       result.lastPlaylistSyncAt = CloudSyncConfigStore.readNumber(prefs, KEY_LAST_PLAYLIST_SYNC_AT, 0);
-      result.audioWifiOnlyEnabled = CloudSyncConfigStore.readBoolean(prefs, KEY_AUDIO_WIFI_ONLY, false);
+      result.audioWifiOnlyEnabled = CloudSyncConfigStore.readBoolean(prefs, KEY_AUDIO_WIFI_ONLY, true);
       result.autoUploadImportedEnabled =
         CloudSyncConfigStore.readBoolean(prefs, KEY_AUTO_UPLOAD_IMPORTED, true);
       result.pendingPlaylistDeletes = CloudSyncConfigStore.parseIdList(
