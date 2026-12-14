@@ -1,5 +1,5 @@
 import { Theme } from '../common/Theme';
-import { Icon } from '../common/Icons';
+import { iconFontWeight, iconSymbol, iconTranslateX } from '../common/Icons';
 
 const ICON_SWITCH_MS: number = 160;
 const ICON_SWITCH_SCALE: number = 0.72;
@@ -17,6 +17,11 @@ export struct PlayingBadge {
   @Local private badgeScale: number = 0;
   @Local private badgeOpacity: number = 0;
   @Local private showPause: boolean = false;
+  /**
+   * 是否已构建播放/暂停图标层。列表中绝大多数行从不显示 badge，
+   * 只有首次需要显示时才创建两层图标，降低快速滚动时每行的节点数。
+   */
+  @Local private contentMounted: boolean = false;
   private visibilityTimer: number = -1;
 
   aboutToAppear(): void {
@@ -24,6 +29,7 @@ export struct PlayingBadge {
     this.badgeScale = 0;
     this.badgeOpacity = 0;
     this.showPause = this.playing;
+    this.contentMounted = this.visible;
   }
 
   aboutToDisappear(): void {
@@ -74,6 +80,10 @@ export struct PlayingBadge {
 
   @Monitor('visible')
   private onVisibleChanged(mon?: IMonitor): void {
+    if (this.visible) {
+      // 与之前一致：图标层在出现动画前一帧就绪（此时 scale/opacity 仍为 0）。
+      this.contentMounted = true;
+    }
     this.scheduleVisibilityAnimation(this.visible);
   }
 
@@ -100,43 +110,48 @@ export struct PlayingBadge {
     });
   }
 
+  @Builder
+  Glyph(name: string, strokeWidth: number) {
+    SymbolGlyph(iconSymbol(name))
+      .fontSize(`${this.iconSize}vp`)
+      .fontWeight(iconFontWeight(strokeWidth))
+      .fontColor([Theme.ON_ACCENT])
+      .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+      .width(this.iconSize)
+      .height(this.iconSize)
+      .translate({ x: iconTranslateX(name, this.iconSize), y: 0 })
+      .accessibilityLevel('no')
+  }
+
   build() {
     Row() {
-      Stack({ alignContent: Alignment.Center }) {
+      if (this.contentMounted) {
         Stack({ alignContent: Alignment.Center }) {
-          Icon({
-            name: 'play',
-            iconSize: this.iconSize,
-            color: Theme.ON_ACCENT,
-            strokeWidth: Theme.ICON_STROKE_BOLD
+          Stack({ alignContent: Alignment.Center }) {
+            this.Glyph('play', Theme.ICON_STROKE_BOLD)
+          }
+          .width(this.badgeSize)
+          .height(this.badgeSize)
+          .opacity(this.showPause ? 0 : 1)
+          .scale({
+            x: this.showPause ? ICON_SWITCH_SCALE : 1,
+            y: this.showPause ? ICON_SWITCH_SCALE : 1
           })
-        }
-        .width(this.badgeSize)
-        .height(this.badgeSize)
-        .opacity(this.showPause ? 0 : 1)
-        .scale({
-          x: this.showPause ? ICON_SWITCH_SCALE : 1,
-          y: this.showPause ? ICON_SWITCH_SCALE : 1
-        })
 
-        Stack({ alignContent: Alignment.Center }) {
-          Icon({
-            name: 'pause',
-            iconSize: this.iconSize,
-            color: Theme.ON_ACCENT,
-            strokeWidth: Theme.ICON_STROKE_THIN
+          Stack({ alignContent: Alignment.Center }) {
+            this.Glyph('pause', Theme.ICON_STROKE_THIN)
+          }
+          .width(this.badgeSize)
+          .height(this.badgeSize)
+          .opacity(this.showPause ? 1 : 0)
+          .scale({
+            x: this.showPause ? 1 : ICON_SWITCH_SCALE,
+            y: this.showPause ? 1 : ICON_SWITCH_SCALE
           })
         }
         .width(this.badgeSize)
         .height(this.badgeSize)
-        .opacity(this.showPause ? 1 : 0)
-        .scale({
-          x: this.showPause ? 1 : ICON_SWITCH_SCALE,
-          y: this.showPause ? 1 : ICON_SWITCH_SCALE
-        })
       }
-      .width(this.badgeSize)
-      .height(this.badgeSize)
     }
     .width(this.badgeSize)
     .height(this.badgeSize)

@@ -83,13 +83,11 @@ class CoverCachePool {
   }
 
   oldestKey(): string {
-    let key: string = '';
-    this.entries.forEach((_value: image.PixelMap, candidate: string) => {
-      if (key.length === 0) {
-        key = candidate;
-      }
-    });
-    return key;
+    // Map 迭代顺序即插入顺序：只取第一个 key，避免淘汰时遍历整个池。
+    for (const key of this.entries.keys()) {
+      return key;
+    }
+    return '';
   }
 
   clear(): void {
@@ -275,6 +273,10 @@ export class CoverCacheStore {
         this.cancelCoverRequest(request);
       }
     }
+  }
+
+  peekDefaultArtwork(): image.PixelMap | undefined {
+    return this.defaultArtwork;
   }
 
   async loadDefaultArtwork(): Promise<image.PixelMap | undefined> {

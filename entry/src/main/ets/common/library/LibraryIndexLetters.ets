@@ -71,3 +71,19 @@ export function computeDetailIndex(songs: Song[], minGroups: number): DetailInde
   result.letters = list.length >= 2 ? list : [];
   return result;
 }
+
+/** 两组索引字母内容是否完全一致（顺序敏感）；用于复用数组引用，避免无谓的索引条重置。 */
+export function sameStringArray(a: string[], b: string[]): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+}

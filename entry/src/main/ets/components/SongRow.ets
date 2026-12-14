@@ -1,6 +1,6 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
-import { Icon } from '../common/Icons';
+import { Icon, iconFontWeight, iconSymbol } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { MediaRow } from './MediaRow';
 import { PlayingBadge } from './PlayingBadge';
@@ -15,6 +15,8 @@ import {
 import { ROW_COVER_TRAILING_GAP } from '../common/LayoutConstants';
 
 const ACTION_ICON_SIZE: number = 22;
+const ACTION_ICON_WEIGHT: FontWeight = iconFontWeight(Theme.ICON_STROKE_THIN);
+const MORE_ICON_SYMBOL: Resource = iconSymbol('more');
 const SELECT_LEADING_GAP: number = 8;
 const MORE_ACTION_GAP: number = 4;
 /** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
@@ -233,12 +235,15 @@ export struct SongRow {
     } else if (this.showActions) {
       if (this.showFavorite) {
         Row() {
-          Icon({
-            name: this.isFavorite ? 'heart-fill' : 'heart',
-            iconSize: ACTION_ICON_SIZE,
-            color: this.isFavorite ? Theme.ACCENT : Theme.TEXT_2,
-            strokeWidth: Theme.ICON_STROKE_THIN
-          })
+          // 直接使用 SymbolGlyph：每行少一个自定义组件，快速滚动时降低行创建开销。
+          SymbolGlyph(iconSymbol(this.isFavorite ? 'heart-fill' : 'heart'))
+            .fontSize(`${ACTION_ICON_SIZE}vp`)
+            .fontWeight(ACTION_ICON_WEIGHT)
+            .fontColor([this.isFavorite ? Theme.ACCENT : Theme.TEXT_2])
+            .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+            .width(ACTION_ICON_SIZE)
+            .height(ACTION_ICON_SIZE)
+            .accessibilityLevel('no')
             .scale({ x: this.favoriteScale, y: this.favoriteScale })
         }
         .width(Theme.HIT_SIZE)
@@ -253,7 +258,14 @@ export struct SongRow {
       }
 
       Row() {
-        Icon({ name: 'more', iconSize: ACTION_ICON_SIZE, color: Theme.TEXT_2, strokeWidth: Theme.ICON_STROKE_THIN })
+        SymbolGlyph(MORE_ICON_SYMBOL)
+          .fontSize(`${ACTION_ICON_SIZE}vp`)
+          .fontWeight(ACTION_ICON_WEIGHT)
+          .fontColor([Theme.TEXT_2])
+          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          .width(ACTION_ICON_SIZE)
+          .height(ACTION_ICON_SIZE)
+          .accessibilityLevel('no')
       }
       .width(Theme.HIT_SIZE)
       .height('100%')

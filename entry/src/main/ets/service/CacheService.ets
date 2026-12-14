@@ -731,6 +731,10 @@ export class CacheService implements CoverAccess, PreferenceAccess {
     return this.coverCacheStore.loadDefaultArtwork();
   }
 
+  peekDefaultArtwork(): image.PixelMap | undefined {
+    return this.coverCacheStore.peekDefaultArtwork();
+  }
+
   private async saveCover(id: string, pixelMap: image.PixelMap): Promise<string> {
     return this.coverFileStore.saveCover(id, pixelMap);
   }

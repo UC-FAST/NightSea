@@ -32,6 +32,253 @@ export function playbackSpeedIconName(speed: number): string {
   return 'speed-100';
 }
 
+/** 图标名 → 系统 SymbolGlyph 资源；Icon 与列表行内联图标共用，保证视觉一致。 */
+export function iconSymbol(name: string): Resource {
+  if (name === 'play') {
+    return $r('sys.symbol.play_fill');
+  }
+  if (name === 'pause') {
+    return $r('sys.symbol.pause_fill');
+  }
+  if (name === 'prev') {
+    return $r('sys.symbol.backward_end_fill');
+  }
+  if (name === 'next') {
+    return $r('sys.symbol.forward_end_fill');
+  }
+  if (name === 'back') {
+    return $r('sys.symbol.chevron_backward');
+  }
+  if (name === 'chevron-backward') {
+    return $r('sys.symbol.chevron_backward');
+  }
+  if (name === 'more') {
+    return $r('sys.symbol.dot_grid_1x2');
+  }
+  if (name === 'more-grid') {
+    return $r('sys.symbol.dot_grid_2x2');
+  }
+  if (name === 'plus') {
+    return $r('sys.symbol.plus');
+  }
+  if (name === 'plus-circle') {
+    return $r('sys.symbol.plus_circle');
+  }
+  if (name === 'settings') {
+    return $r('sys.symbol.gearshape');
+  }
+  if (name === 'list') {
+    return $r('sys.symbol.list_bullet');
+  }
+  if (name === 'play-queue') {
+    return $r('sys.symbol.list_badge_play');
+  }
+  if (name === 'grid') {
+    return $r('sys.symbol.square_grid_2x2');
+  }
+  if (name === 'stack') {
+    return $r('sys.symbol.square_stack_3d');
+  }
+  if (name === 'sdcard') {
+    return $r('sys.symbol.externaldrive');
+  }
+  if (name === 'externaldrive-3') {
+    return $r('sys.symbol.externaldrive_3');
+  }
+  if (name === 'mode-sequence') {
+    return $r('sys.symbol.order_play');
+  }
+  if (name === 'mode-single') {
+    return $r('sys.symbol.repeat_1');
+  }
+  if (name === 'mode-list') {
+    return $r('sys.symbol.repeat');
+  }
+  if (name === 'mode-shuffle') {
+    return $r('sys.symbol.shuffle');
+  }
+  if (name === 'refresh') {
+    return $r('sys.symbol.arrow_clockwise');
+  }
+  if (name === 'sync-force') {
+    return $r('sys.symbol.wrench_arrow_counterclockwise');
+  }
+  if (name === 'check') {
+    return $r('sys.symbol.checkmark');
+  }
+  if (name === 'chevron-right') {
+    return $r('sys.symbol.chevron_right');
+  }
+  if (name === 'chevron-down') {
+    return $r('sys.symbol.chevron_down');
+  }
+  if (name === 'cloud') {
+    return $r('sys.symbol.icloud');
+  }
+  if (name === 'cloud-sync') {
+    return $r('sys.symbol.icloud_badge_arrow_2_circlepath');
+  }
+  if (name === 'cloud-off') {
+    return $r('sys.symbol.icloud_slash');
+  }
+  if (name === 'cloud-uploading') {
+    return $r('sys.symbol.cloud_and_arrow_up');
+  }
+  if (name === 'cloud-uploaded') {
+    return $r('sys.symbol.checkmark_icloud_fill');
+  }
+  if (name === 'cloud-local') {
+    return $r('sys.symbol.icloud_badge_doc_plaintext');
+  }
+  if (name === 'cloud-not-uploaded') {
+    return $r('sys.symbol.icloud_slash_fill');
+  }
+  if (name === 'cloud-downloading') {
+    return $r('sys.symbol.cloud_and_arrow_down');
+  }
+  if (name === 'upload') {
+    return $r('sys.symbol.upload');
+  }
+  if (name === 'download') {
+    return $r('sys.symbol.download');
+  }
+  if (name === 'wifi-transfer') {
+    return $r('sys.symbol.wifi_badge_arrow_down');
+  }
+  if (name === 'cloud-arrow-up') {
+    return $r('sys.symbol.cloud_and_arrow_up');
+  }
+  if (name === 'folder') {
+    return $r('sys.symbol.folder');
+  }
+  if (name === 'close') {
+    return $r('sys.symbol.xmark');
+  }
+  if (name === 'music') {
+    return $r('sys.symbol.music');
+  }
+  if (name === 'average_pace') {
+    return $r('sys.symbol.average_pace');
+  }
+  if (name === 'lyrics-offset') {
+    return $r('sys.symbol.arrow_up_and_down_square_portrait');
+  }
+  if (name === 'sort') {
+    return $r('sys.symbol.sort');
+  }
+  if (name === 'select-all') {
+    return $r('sys.symbol.checkmark_circle_on_circle');
+  }
+  if (name === 'cloud-syncing') {
+    return $r('sys.symbol.icloud_badge_arrow_2_circlepath_fill');
+  }
+  if (name === 'checklist') {
+    return $r('sys.symbol.list_checkmark');
+  }
+  if (name === 'trash') {
+    return $r('sys.symbol.trash');
+  }
+  if (name === 'save') {
+    return $r('sys.symbol.save');
+  }
+  if (name === 'search') {
+    return $r('sys.symbol.magnifyingglass');
+  }
+  if (name === 'playlist') {
+    return $r('sys.symbol.music_note_list');
+  }
+  if (name === 'add-songlist') {
+    return $r('sys.symbol.add_songlist');
+  }
+  if (name === 'remove-songlist') {
+    return $r('sys.symbol.remove_songlist');
+  }
+  if (name === 'remove') {
+    return $r('sys.symbol.minus_circle');
+  }
+  if (name === 'locate') {
+    return $r('sys.symbol.position');
+  }
+  if (name === 'locate-failed') {
+    return $r('sys.symbol.position_badge_exclamationmark');
+  }
+  if (name === 'heart') {
+    return $r('sys.symbol.heart');
+  }
+  if (name === 'heart-fill') {
+    return $r('sys.symbol.heart_fill');
+  }
+  if (name === 'block') {
+    return $r('sys.symbol.nosign');
+  }
+  if (name === 'edit') {
+    return $r('sys.symbol.pencil_line');
+  }
+  if (name === 'info') {
+    return $r('sys.symbol.info_circle');
+  }
+  if (name === 'lyrics') {
+    return $r('sys.symbol.lyrics_square');
+  }
+  if (name === 'share') {
+    return $r('sys.symbol.share');
+  }
+  if (name === 'person') {
+    return $r('sys.symbol.person_crop_circle_dashed');
+  }
+  if (name === 'speed-50') {
+    return $r('sys.symbol.speed_50percent');
+  }
+  if (name === 'speed-75') {
+    return $r('sys.symbol.speed_75percent');
+  }
+  if (name === 'speed-100') {
+    return $r('sys.symbol.speed_100percent');
+  }
+  if (name === 'speed-125') {
+    return $r('sys.symbol.speed_125percent');
+  }
+  if (name === 'speed-150') {
+    return $r('sys.symbol.speed_150percent');
+  }
+  if (name === 'speed-175') {
+    return $r('sys.symbol.speed_175percent');
+  }
+  if (name === 'speed-200') {
+    return $r('sys.symbol.speed_200percent');
+  }
+  return $r('sys.symbol.music');
+}
+
+/** 线宽档位 → SymbolGlyph 字重。 */
+export function iconFontWeight(strokeWidth: number): FontWeight {
+  if (strokeWidth >= BOLD_STROKE_THRESHOLD) {
+    return FontWeight.Bold;
+  }
+  if (strokeWidth >= MEDIUM_STROKE_THRESHOLD) {
+    return FontWeight.Medium;
+  }
+  if (strokeWidth >= REGULAR_STROKE_THRESHOLD) {
+    return FontWeight.Regular;
+  }
+  return FontWeight.Lighter;
+}
+
+/** 图标光学校正位移（vp）。 */
+export function iconTranslateX(name: string, iconSize: number): number {
+  if (name === 'play') {
+    return iconSize * PLAY_OPTICAL_SHIFT;
+  }
+  if (name === 'locate-failed') {
+    return LOCATE_FAILED_SHIFT_X;
+  }
+  return 0;
+}
+
+export function iconTranslateY(name: string): number {
+  return name === 'locate-failed' ? LOCATE_FAILED_SHIFT_Y : 0;
+}
+
 /**
  * 统一 24 网格图标。
  *
@@ -46,247 +293,19 @@ export struct Icon {
   @Param strokeWidth: number = Theme.ICON_STROKE_DEFAULT;
 
   private symbol(): Resource {
-    if (this.name === 'play') {
-      return $r('sys.symbol.play_fill');
-    }
-    if (this.name === 'pause') {
-      return $r('sys.symbol.pause_fill');
-    }
-    if (this.name === 'prev') {
-      return $r('sys.symbol.backward_end_fill');
-    }
-    if (this.name === 'next') {
-      return $r('sys.symbol.forward_end_fill');
-    }
-    if (this.name === 'back') {
-      return $r('sys.symbol.chevron_backward');
-    }
-    if (this.name === 'chevron-backward') {
-      return $r('sys.symbol.chevron_backward');
-    }
-    if (this.name === 'more') {
-      return $r('sys.symbol.dot_grid_1x2');
-    }
-    if (this.name === 'more-grid') {
-      return $r('sys.symbol.dot_grid_2x2');
-    }
-    if (this.name === 'plus') {
-      return $r('sys.symbol.plus');
-    }
-    if (this.name === 'plus-circle') {
-      return $r('sys.symbol.plus_circle');
-    }
-    if (this.name === 'settings') {
-      return $r('sys.symbol.gearshape');
-    }
-    if (this.name === 'list') {
-      return $r('sys.symbol.list_bullet');
-    }
-    if (this.name === 'play-queue') {
-      return $r('sys.symbol.list_badge_play');
-    }
-    if (this.name === 'grid') {
-      return $r('sys.symbol.square_grid_2x2');
-    }
-    if (this.name === 'stack') {
-      return $r('sys.symbol.square_stack_3d');
-    }
-    if (this.name === 'sdcard') {
-      return $r('sys.symbol.externaldrive');
-    }
-    if (this.name === 'externaldrive-3') {
-      return $r('sys.symbol.externaldrive_3');
-    }
-    if (this.name === 'mode-sequence') {
-      return $r('sys.symbol.order_play');
-    }
-    if (this.name === 'mode-single') {
-      return $r('sys.symbol.repeat_1');
-    }
-    if (this.name === 'mode-list') {
-      return $r('sys.symbol.repeat');
-    }
-    if (this.name === 'mode-shuffle') {
-      return $r('sys.symbol.shuffle');
-    }
-    if (this.name === 'refresh') {
-      return $r('sys.symbol.arrow_clockwise');
-    }
-    if (this.name === 'sync-force') {
-      return $r('sys.symbol.wrench_arrow_counterclockwise');
-    }
-    if (this.name === 'check') {
-      return $r('sys.symbol.checkmark');
-    }
-    if (this.name === 'chevron-right') {
-      return $r('sys.symbol.chevron_right');
-    }
-    if (this.name === 'chevron-down') {
-      return $r('sys.symbol.chevron_down');
-    }
-    if (this.name === 'cloud') {
-      return $r('sys.symbol.icloud');
-    }
-    if (this.name === 'cloud-sync') {
-      return $r('sys.symbol.icloud_badge_arrow_2_circlepath');
-    }
-    if (this.name === 'cloud-off') {
-      return $r('sys.symbol.icloud_slash');
-    }
-    if (this.name === 'cloud-uploading') {
-      return $r('sys.symbol.cloud_and_arrow_up');
-    }
-    if (this.name === 'cloud-uploaded') {
-      return $r('sys.symbol.checkmark_icloud_fill');
-    }
-    if (this.name === 'cloud-local') {
-      return $r('sys.symbol.icloud_badge_doc_plaintext');
-    }
-    if (this.name === 'cloud-not-uploaded') {
-      return $r('sys.symbol.icloud_slash_fill');
-    }
-    if (this.name === 'cloud-downloading') {
-      return $r('sys.symbol.cloud_and_arrow_down');
-    }
-    if (this.name === 'upload') {
-      return $r('sys.symbol.upload');
-    }
-    if (this.name === 'download') {
-      return $r('sys.symbol.download');
-    }
-    if (this.name === 'wifi-transfer') {
-      return $r('sys.symbol.wifi_badge_arrow_down');
-    }
-    if (this.name === 'cloud-arrow-up') {
-      return $r('sys.symbol.cloud_and_arrow_up');
-    }
-    if (this.name === 'folder') {
-      return $r('sys.symbol.folder');
-    }
-    if (this.name === 'close') {
-      return $r('sys.symbol.xmark');
-    }
-    if (this.name === 'music') {
-      return $r('sys.symbol.music');
-    }
-    if (this.name === 'average_pace') {
-      return $r('sys.symbol.average_pace');
-    }
-    if (this.name === 'lyrics-offset') {
-      return $r('sys.symbol.arrow_up_and_down_square_portrait');
-    }
-    if (this.name === 'sort') {
-      return $r('sys.symbol.sort');
-    }
-    if (this.name === 'select-all') {
-      return $r('sys.symbol.checkmark_circle_on_circle');
-    }
-    if (this.name === 'cloud-syncing') {
-      return $r('sys.symbol.icloud_badge_arrow_2_circlepath_fill');
-    }
-    if (this.name === 'checklist') {
-      return $r('sys.symbol.list_checkmark');
-    }
-    if (this.name === 'trash') {
-      return $r('sys.symbol.trash');
-    }
-    if (this.name === 'save') {
-      return $r('sys.symbol.save');
-    }
-    if (this.name === 'search') {
-      return $r('sys.symbol.magnifyingglass');
-    }
-    if (this.name === 'playlist') {
-      return $r('sys.symbol.music_note_list');
-    }
-    if (this.name === 'add-songlist') {
-      return $r('sys.symbol.add_songlist');
-    }
-    if (this.name === 'remove-songlist') {
-      return $r('sys.symbol.remove_songlist');
-    }
-    if (this.name === 'remove') {
-      return $r('sys.symbol.minus_circle');
-    }
-    if (this.name === 'locate') {
-      return $r('sys.symbol.position');
-    }
-    if (this.name === 'locate-failed') {
-      return $r('sys.symbol.position_badge_exclamationmark');
-    }
-    if (this.name === 'heart') {
-      return $r('sys.symbol.heart');
-    }
-    if (this.name === 'heart-fill') {
-      return $r('sys.symbol.heart_fill');
-    }
-    if (this.name === 'block') {
-      return $r('sys.symbol.nosign');
-    }
-    if (this.name === 'edit') {
-      return $r('sys.symbol.pencil_line');
-    }
-    if (this.name === 'info') {
-      return $r('sys.symbol.info_circle');
-    }
-    if (this.name === 'lyrics') {
-      return $r('sys.symbol.lyrics_square');
-    }
-    if (this.name === 'share') {
-      return $r('sys.symbol.share');
-    }
-    if (this.name === 'person') {
-      return $r('sys.symbol.person_crop_circle_dashed');
-    }
-    if (this.name === 'speed-50') {
-      return $r('sys.symbol.speed_50percent');
-    }
-    if (this.name === 'speed-75') {
-      return $r('sys.symbol.speed_75percent');
-    }
-    if (this.name === 'speed-100') {
-      return $r('sys.symbol.speed_100percent');
-    }
-    if (this.name === 'speed-125') {
-      return $r('sys.symbol.speed_125percent');
-    }
-    if (this.name === 'speed-150') {
-      return $r('sys.symbol.speed_150percent');
-    }
-    if (this.name === 'speed-175') {
-      return $r('sys.symbol.speed_175percent');
-    }
-    if (this.name === 'speed-200') {
-      return $r('sys.symbol.speed_200percent');
-    }
-    return $r('sys.symbol.music');
+    return iconSymbol(this.name);
   }
 
   private weight(): FontWeight {
-    if (this.strokeWidth >= BOLD_STROKE_THRESHOLD) {
-      return FontWeight.Bold;
-    }
-    if (this.strokeWidth >= MEDIUM_STROKE_THRESHOLD) {
-      return FontWeight.Medium;
-    }
-    if (this.strokeWidth >= REGULAR_STROKE_THRESHOLD) {
-      return FontWeight.Regular;
-    }
-    return FontWeight.Lighter;
+    return iconFontWeight(this.strokeWidth);
   }
 
   private translateX(): number {
-    if (this.name === 'play') {
-      return this.iconSize * PLAY_OPTICAL_SHIFT;
-    }
-    if (this.name === 'locate-failed') {
-      return LOCATE_FAILED_SHIFT_X;
-    }
-    return 0;
+    return iconTranslateX(this.name, this.iconSize);
   }
 
   private translateY(): number {
-    return this.name === 'locate-failed' ? LOCATE_FAILED_SHIFT_Y : 0;
+    return iconTranslateY(this.name);
   }
 
   build() {

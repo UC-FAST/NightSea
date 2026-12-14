@@ -1,9 +1,11 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
-import { Icon } from '../common/Icons';
+import { iconFontWeight, iconSymbol, iconTranslateX, iconTranslateY } from '../common/Icons';
 import {
   CloudSyncBadgeState, cloudSyncBadgeIconName, cloudSyncBadgeLabelKey
 } from '../model/CloudSyncBadgeState';
+
+const BADGE_ICON_WEIGHT: FontWeight = iconFontWeight(Theme.ICON_STROKE_BOLD);
 
 @ComponentV2
 export struct CloudStateBadge {
@@ -167,12 +169,21 @@ export struct CloudStateBadge {
 
   build() {
     Row() {
-      Icon({
-        name: this.displayIcon(),
-        iconSize: this.iconSize,
-        color: Theme.ON_ACCENT,
-        strokeWidth: Theme.ICON_STROKE_BOLD
-      })
+      // 隐藏态不构建图标：未登录/NAS 等场景每行少一个图标节点；出现时先写 display 再播动画。
+      if (this.displayVisible()) {
+        SymbolGlyph(iconSymbol(this.displayIcon()))
+          .fontSize(`${this.iconSize}vp`)
+          .fontWeight(BADGE_ICON_WEIGHT)
+          .fontColor([Theme.ON_ACCENT])
+          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          .width(this.iconSize)
+          .height(this.iconSize)
+          .translate({
+            x: iconTranslateX(this.displayIcon(), this.iconSize),
+            y: iconTranslateY(this.displayIcon())
+          })
+          .accessibilityLevel('no')
+      }
     }
     .width(this.badgeSize)
     .height(this.badgeSize)

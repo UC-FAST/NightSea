@@ -48,6 +48,8 @@ export const TAB_REORDER_CLICK_GUARD_MS: number = 300;
 /** 列表/详情页交互延迟。 */
 export const LIST_LAYOUT_SETTLE_MS: number = 120;
 export const DETAIL_SCROLL_DELAY_MS: number = 80;
+/** 定位：远距离预跳转后等待一次布局（约两帧）再平滑居中。 */
+export const LOCATE_SMOOTH_AFTER_JUMP_MS: number = 34;
 export const INPUT_FOCUS_DELAY_MS: number = 80;
 export const SEARCH_FOCUS_DELAY_MS: number = 120;
 export const SHEET_INITIAL_SCROLL_DELAY_MS: number = 50;

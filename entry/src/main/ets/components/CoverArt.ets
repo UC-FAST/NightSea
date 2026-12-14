@@ -45,9 +45,31 @@ export struct CoverArt {
   private upgradePending: boolean = false;
 
   aboutToAppear(): void {
+    this.adoptLoadedDefaultArtwork();
     this.loadDefaultArtwork();
     this.applyCachedCover();
+    if (this.isSatisfiedFromCache()) {
+      // 内存缓存已是目标尺寸：无需 90ms 延迟 load，快速滚动时每行少一个定时器。
+      this.currentPath = this.path;
+      return;
+    }
     this.scheduleLoad();
+  }
+
+  /** 默认封面已生成时同步取用，避免新建行先渲染纯黑占位、下一帧再重建为默认图。 */
+  private adoptLoadedDefaultArtwork(): void {
+    if (this.defaultArtwork !== undefined) {
+      return;
+    }
+    const access = getCoverAccess();
+    if (access !== undefined) {
+      this.defaultArtwork = access.peekDefaultArtwork();
+    }
+  }
+
+  private isSatisfiedFromCache(): boolean {
+    return !this.fadeOnPathChange && this.path.length > 0 && this.hasCover &&
+      !this.upgradePending && this.coverLoader.isLoaded(this.path);
   }
 
   aboutToDisappear(): void {

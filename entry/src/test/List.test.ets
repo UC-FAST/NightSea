@@ -58,6 +58,7 @@ import flacMetadataParsingTest from './FlacMetadataParsing.test';
 import oggMetadataParsingTest from './OggMetadataParsing.test';
 import onlineCoverSearchPolicyTest from './OnlineCoverSearchPolicy.test';
 import rangeReadPolicyTest from './RangeReadPolicy.test';
+import locateScrollPlanTest from './LocateScrollPlan.test';
 import mp3DurationParsingTest from './Mp3DurationParsing.test';
 import onlinePlaybackTest from './OnlinePlayback.test';
 import onlineLyricsMemoryTest from './OnlineLyricsMemory.test';
@@ -130,6 +131,7 @@ export default function testsuite() {
   oggMetadataParsingTest();
   onlineCoverSearchPolicyTest();
   rangeReadPolicyTest();
+  locateScrollPlanTest();
   mp3DurationParsingTest();
   onlinePlaybackTest();
   onlineLyricsMemoryTest();

@@ -9,6 +9,7 @@ import {
   DETAIL_SCROLL_DELAY_MS,
   LIST_LAYOUT_SETTLE_MS,
   LOCATE_FAIL_FEEDBACK_MS,
+  LOCATE_SMOOTH_AFTER_JUMP_MS,
   REFRESH_INDICATOR_MIN_MS,
   SEARCH_DEBOUNCE_MS,
   SEARCH_FOCUS_DELAY_MS,
@@ -98,6 +99,8 @@ import {
   MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, SOURCE_FILTER_KEY, TAB_BAR_TOP_MARGIN
 } from '../common/library/LibraryConstants';
 import { filterSongs, groupKeyOfSong, hasCloudOnlySongs, isInitialGroupedMode } from '../common/library/LibraryData';
+import { LocateScrollPlan, planLocateScroll } from '../common/library/LocateScrollPlan';
+import { sameStringArray } from '../common/library/LibraryIndexLetters';
 import {
   orderNasNameResults,
   orderNasRemoteResults
@@ -177,6 +180,8 @@ struct Index {
     new ArrayDataSource<Song>(), new ArrayDataSource<Song>(), new ArrayDataSource<Song>()
   ];
   private songsVisibleFirst: number = 0;
+  /** 各标签最近一次的索引字母，内容不变时保持数组引用稳定。*/
+  private indexLettersCache: string[][] = [[], [], [], [], [], []];
   private songsVisibleLast: number = 24;
   /** 布局切换过程中忽略重排产生的临时索引，保留切换前的顶部位置。*/
   @Local private layoutSwitching: boolean = false;
@@ -254,6 +259,8 @@ struct Index {
   @Local private dockReveal: number = 0;
   /** 定位失败信号版本：递增后驱动悬浮定位按钮短暂显示失败图标。 */
   @Local private locateFailureVersion: number = 0;
+  /** 定位滚动令牌：新的定位请求使尚未执行的平滑居中失效。 */
+  private locateScrollToken: number = 0;
   /** 宽屏（平板/横屏）：列表页左右分栏，播放页/歌词页让出右侧播放控件区。*/
   @Local private isWide: boolean = false;
   /** 当前是否为横屏；横屏宽屏时播放页改为单页左右分栏。*/
@@ -1786,7 +1793,17 @@ struct Index {
   }
 
   private indexLetters(mode: number = this.state.viewMode): string[] {
-    return this.listPresenter.indexLetters(mode);
+    const next: string[] = this.listPresenter.indexLetters(mode);
+    if (mode < 0 || mode >= this.indexLettersCache.length) {
+      return next;
+    }
+    // 内容不变时复用同一数组：滚动中切换高亮字母会重算页面参数，新数组会让 AlphabetIndexer 重置条目。
+    const prev: string[] = this.indexLettersCache[mode];
+    if (sameStringArray(prev, next)) {
+      return prev;
+    }
+    this.indexLettersCache[mode] = next;
+    return next;
   }
 
   /** 二级页首字母：仅在详情页显式按歌名排序时显示，避免同字母歌曲不连续。*/
@@ -2187,10 +2204,8 @@ struct Index {
       this.gridSongs();
       const flatIndex: number = this.listPresenter.flattenedIndexOf(currentId);
       if (flatIndex >= 0) {
-        try {
-          this.pageScrollers[mode].scrollToIndex(flatIndex, true, ScrollAlign.CENTER);
-        } catch (err) { // silent-ok: 列表未就绪时滚动失败，保持当前位置
-        }
+        this.locateScrollTo(this.pageScrollers[mode], flatIndex, this.songsVisibleFirst,
+          this.songsVisibleLast, this.songsSource.totalCount());
         return;
       }
       this.reportLocateFailure('current_song_not_in_list');
@@ -2282,9 +2297,39 @@ struct Index {
   }
 
   private scrollDetailToSong(mode: number, index: number): void {
+    this.locateScrollTo(this.detailScrollers[mode], index, this.detailVisibleFirst[mode],
+      this.detailVisibleLast[mode], this.detailSongs().length);
+  }
+
+  /**
+   * 定位滚动并居中。smooth 的 scrollToIndex 会加载并布局动画经过的每一项，
+   * 远距离时先无动画跳到目标附近，等一次布局后再平滑居中，动画最多经过约一屏多。
+   */
+  private locateScrollTo(scroller: Scroller, target: number, first: number, last: number,
+    total: number): void {
+    const token: number = ++this.locateScrollToken;
+    const plan: LocateScrollPlan = planLocateScroll(target, first, last, total);
+    if (plan.preJumpIndex < 0) {
+      this.smoothCenterTo(scroller, target);
+      return;
+    }
     try {
-      this.detailScrollers[mode].scrollToIndex(index, true, ScrollAlign.CENTER);
-    } catch (err) { // silent-ok: 二级页定位失败时保持当前滚动位置
+      scroller.scrollToIndex(plan.preJumpIndex, false,
+        plan.preJumpAlignEnd ? ScrollAlign.END : ScrollAlign.START);
+    } catch (err) { // silent-ok: 预跳转失败时仍尝试平滑居中
+    }
+    this.delayedUiTasks.schedule(() => {
+      if (token !== this.locateScrollToken) {
+        return;
+      }
+      this.smoothCenterTo(scroller, target);
+    }, LOCATE_SMOOTH_AFTER_JUMP_MS);
+  }
+
+  private smoothCenterTo(scroller: Scroller, target: number): void {
+    try {
+      scroller.scrollToIndex(target, true, ScrollAlign.CENTER);
+    } catch (err) { // silent-ok: 列表未就绪时定位失败，保持当前滚动位置
     }
   }
 
