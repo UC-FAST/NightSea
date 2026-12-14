@@ -13,26 +13,33 @@ import {
   IMPORT_SETUP_TIMEOUT_MS
 } from '../../common/ImportConstants';
 import { Song } from '../../model/Song';
-import { readLrcOffset } from '../../model/Lyrics';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongRemovalOptions, SongRemovalReason, songRemovalOptions } from '../../common/SongRemovalOptions';
 import { FolderSyncResult, FolderSyncSnapshot } from '../../common/FolderSyncResult';
-import { shouldKeepEmptyScan, shouldKeepPartialScan, shouldReplaceLyrics } from '../../common/FolderSyncGuard';
+import { shouldKeepEmptyScan, shouldKeepPartialScan } from '../../common/FolderSyncGuard';
 import { CacheService } from '../../service/CacheService';
 import { cleanupLocalRemovedSongs } from '../../service/SongCleanupService';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../../service/ImportNotificationService';
 import { AudioFingerprint, FolderScanResult, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
 import { SongInfoService } from '../../service/SongInfoService';
-import { LyricsSource } from '../../service/CacheService';
-import { lyricsCloudSyncService } from '../../service/LyricsCloudSyncService';
 import { ImportController } from './ImportController';
+import { FolderSidecarLyricsHost, FolderSidecarLyricsImporter } from './FolderSidecarLyricsImporter';
+import { FolderSyncRun } from './FolderSyncRun';
+import {
+  folderStatsKey,
+  hasFolderLibraryChanges,
+  hasFolderStats,
+  isMissingFromFolderScan,
+  shouldRefreshScannedFile,
+  shouldRemoveAfterFolderScan
+} from './FolderSyncRules';
 
 const FOLDER_SYNC_PROGRESS_INTERVAL_MS: number = 100;
 const FOLDER_SYNC_STALL_TIMEOUT_MS: number = 300000;
 
 /** 音乐文件夹同步需要宿主提供的观察状态与曲库联动口。 */
-export interface FolderSyncHost {
+export interface FolderSyncHost extends FolderSidecarLyricsHost {
   getContext: () => common.UIAbilityContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
   ensureNotificationPermission: () => Promise<boolean>;
@@ -96,12 +103,14 @@ export class MusicFolderSyncController {
   private cache: CacheService;
   private importer: ImportController;
   private host: FolderSyncHost;
+  private sidecarLyrics: FolderSidecarLyricsImporter;
   private lastFolderSyncProgressAt: number = 0;
 
   constructor(cache: CacheService, importer: ImportController, host: FolderSyncHost) {
     this.cache = cache;
     this.importer = importer;
     this.host = host;
+    this.sidecarLyrics = new FolderSidecarLyricsImporter(cache, cache, host);
   }
 
   /** 单文件夹同步：加锁、更新进度并在结束后提示结果。 */
@@ -463,6 +472,7 @@ export class MusicFolderSyncController {
    * 扫描单个音乐文件夹：新增歌曲、导入同名 .lrc、刷新同路径已变化文件、
    * 识别改名/移动文件，并移除文件夹中已不存在的歌曲。
    * 扫描失败或结果为空时不会移除任何已有歌曲，避免权限失效导致误删。
+   * 所有异步等待点都留在本方法中；拆出的步骤方法均为同步。
    */
   private async syncOneMusicFolder(uri: string, deferDeletion: boolean = false,
     snapshot: FolderSyncSnapshot | undefined = undefined,
@@ -480,153 +490,54 @@ export class MusicFolderSyncController {
       if (!this.isFolderSyncSessionActive(session)) {
         return result;
       }
-      Logger.info('ViewModel', `scan folder ok=${scanResult.ok}, count=${scanResult.items.length}, error=${scanResult.error}`);
-      const scanned: ScannedAudio[] = scanResult.items;
-      if (!scanResult.ok) {
-        result.ok = false;
-        result.error = scanResult.error.length > 0 ? scanResult.error : I18n.t('folder_unreadable');
+      // ---- 阶段 1：扫描结果校验与索引 ----
+      const run: FolderSyncRun = new FolderSyncRun(uri, deferDeletion, snapshot, session, result);
+      if (!this.acceptFolderScan(run, scanResult)) {
         return result;
       }
+      this.collectScannedKeys(run);
+      this.indexExistingSongs(run);
 
-      const folderKey: string = MusicFolderService.dedupKey(uri);
-      let existingInFolder: number = 0;
-      const songsAtStart: Song[] = this.host.getSongs();
-      for (let i = 0; i < songsAtStart.length; i++) {
-        if (MusicFolderService.dedupKey(songsAtStart[i].sourceFolder) === folderKey) {
-          existingInFolder++;
-        }
-      }
-      this.host.setFolderSyncBaseCount(existingInFolder);
-      // 空结果可能来自权限异常/部分挂载，不能作为删除依据。
-      if (shouldKeepEmptyScan(scanned.length, existingInFolder)) {
-        Logger.warn('ViewModel', 'empty folder scan ignored to protect existing songs');
-        result.keptEmpty = true;
-        return result;
-      }
-      // 曲库较大但只扫到不足一半文件，视为权限/挂载异常，不做删除。
-      if (shouldKeepPartialScan(scanned.length, existingInFolder,
-        FOLDER_SCAN_PROTECT_MIN_EXISTING, FOLDER_SCAN_PROTECT_RATIO)) {
-        Logger.warn('ViewModel', 'partial folder scan ignored to protect existing songs');
-        result.keptPartial = true;
-        return result;
-      }
-      this.updateFolderSyncProgress(0, scanned.length, true, session);
-      const scannedKeys: Set<string> = new Set<string>();
-      for (let i = 0; i < scanned.length; i++) {
-        const key: string = MusicFolderService.dedupKey(scanned[i].uri);
-        if (key.length > 0) {
-          scannedKeys.add(key);
-        }
-      }
-      if (snapshot !== undefined) {
-        snapshot.uri = uri;
-        // 共享同一个 Set：处理过程中新增/移动写入的路径也会被后续删除阶段看到。
-        snapshot.scannedKeys = scannedKeys;
-      }
-      const added: Song[] = [];
-      const removedIds: string[] = [];
-      const removedSongs: Song[] = [];
-      const refreshedById: Map<string, Song> = new Map<string, Song>();
-      const movedById: Map<string, Song> = new Map<string, Song>();
-      const claimedMovedIds: Set<string> = new Set<string>();
-      const processedKeys: Set<string> = new Set<string>();
-      const blockedSeen: Set<string> = new Set<string>();
-      let skipped: number = 0;
-      let updated: number = 0;
-      let moved: number = 0;
-      let failed: number = 0;
-      let lyricsImported: number = 0;
-      let removed: number = 0;
-      let hashesDirty: boolean = false;
-      let coversChanged: boolean = false;
-      /** 已激活过的来源文件夹，避免跨文件夹存在性判断反复申请权限。 */
-      const activatedFolders: Set<string> = new Set<string>();
-      activatedFolders.add(folderKey);
-
-      // 建立稳定的文件身份索引，用于匹配扫描结果
-      const existingByKey: Map<string, Song> = new Map<string, Song>();
-      const existingByHash: Map<string, Song> = new Map<string, Song>();
-      const bySize: Map<number, Song[]> = new Map<number, Song[]>();
-      const missingByStats: Map<string, Song[]> = new Map<string, Song[]>();
-      /** 本文件夹中扫描不到的歌曲：内容命中时优先按改名/移动处理，保留其 id。 */
-      const folderMissing: Song[] = [];
-      for (let i = 0; i < songsAtStart.length; i++) {
-        const song: Song = songsAtStart[i];
-        const sourceKey: string = MusicFolderService.dedupKey(song.sourcePath);
-        if (sourceKey.length > 0 && !existingByKey.has(sourceKey)) {
-          existingByKey.set(sourceKey, song);
-        }
-        this.importer.addToSizeBucket(song, bySize);
-        if (song.contentHash.length > 0 && !existingByHash.has(song.contentHash)) {
-          existingByHash.set(song.contentHash, song);
-        }
-        if (MusicFolderService.dedupKey(song.sourceFolder) === folderKey &&
-          sourceKey.length > 0 && !scannedKeys.has(sourceKey)) {
-          folderMissing.push(song);
-        }
-        if (MusicFolderService.dedupKey(song.sourceFolder) === folderKey &&
-          sourceKey.length > 0 && !scannedKeys.has(sourceKey) &&
-          (song.size > 0 || song.modifiedAt > 0)) {
-          const statsKey: string = this.folderStatsKey(song.size, song.modifiedAt);
-          const list: Song[] | undefined = missingByStats.get(statsKey);
-          if (list === undefined) {
-            missingByStats.set(statsKey, [song]);
-          } else {
-            list.push(song);
-          }
-        }
-      }
-
-      for (let i = 0; i < scanned.length; i++) {
+      // ---- 阶段 2：逐个扫描项导入/更新/移动 ----
+      for (let i = 0; i < run.scanned.length; i++) {
         if (!this.isFolderSyncSessionActive(session)) {
-          this.discardFolderSyncAdditions(added);
+          this.discardFolderSyncAdditions(run.added);
           return result;
         }
         if (i > 0) {
           await delay(0);
         }
-        this.updateFolderSyncProgress(i, scanned.length, false, session);
-        const item: ScannedAudio = scanned[i];
+        this.updateFolderSyncProgress(i, run.scanned.length, false, session);
+        const item: ScannedAudio = run.scanned[i];
         const sourceKey: string = MusicFolderService.dedupKey(item.uri);
-        if (sourceKey.length > 0) {
-          if (processedKeys.has(sourceKey)) {
-            skipped++;
-            continue;
-          }
-          processedKeys.add(sourceKey);
+        if (!this.claimScannedKey(run, sourceKey)) {
+          continue;
         }
-        const existing: Song | undefined = existingByKey.get(sourceKey);
+        const existing: Song | undefined = run.existingByKey.get(sourceKey);
         if (existing !== undefined) {
           // 扫描期间被用户删除的歌曲不要因同步复活。
           if (this.host.indexOfId(existing.id) < 0) {
             continue;
           }
-          if (this.host.isBlocked(existing.id)) {
-            blockedSeen.add(existing.id);
-          }
-          if (item.sourceSize > 0 &&
-            (existing.size !== item.sourceSize || existing.modifiedAt !== item.sourceModifiedAt)) {
+          this.noteBlockedSeen(run, existing.id);
+          if (shouldRefreshScannedFile(item.sourceSize, item.sourceModifiedAt, existing.size, existing.modifiedAt)) {
             const copyToSandbox: boolean = this.cache.isOwnedAudioPath(existing.filePath);
             const refreshed: Song | undefined = await this.cache.refreshAudioFromFolder(item.uri, existing, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, copyToSandbox);
             if (refreshed !== undefined) {
               // 同路径内容已变化：旧的技术信息缓存不能再用。
               SongInfoService.invalidate(existing.filePath);
-              if (await this.importer.updateSongContentHash(existing, refreshed, item.uri, existingByHash)) {
-                hashesDirty = true;
+              if (await this.importer.updateSongContentHash(existing, refreshed, item.uri, run.existingByHash)) {
+                run.hashesDirty = true;
               }
-              refreshedById.set(existing.id, refreshed);
-              existingByKey.set(sourceKey, refreshed);
-              this.importer.addToSizeBucket(refreshed, bySize);
-              updated++;
+              this.recordRefreshedSong(run, existing, refreshed, sourceKey);
             } else {
-              failed++;
+              run.failed++;
             }
           } else {
-            skipped++;
+            run.skipped++;
           }
-          if (item.lrcUri.length > 0 && this.shouldImportSidecarLyrics(existing.id, item.lrcUri) &&
-            this.importSidecarLyrics(item.lrcUri, existing.id)) {
-            lyricsImported++;
+          if (this.sidecarLyrics.importIfPreferred(item.lrcUri, existing.id)) {
+            run.lyricsImported++;
           }
           continue;
         }
@@ -634,47 +545,34 @@ export class MusicFolderSyncController {
         const fingerprint: AudioFingerprint =
           item.sourceSize > 0 ? await MusicFolderService.fingerprint(item.uri) : new AudioFingerprint();
         if (!this.isFolderSyncSessionActive(session)) {
-          this.discardFolderSyncAdditions(added);
+          this.discardFolderSyncAdditions(run.added);
           return result;
         }
         if (fingerprint.key.length > 0) {
-          const hashChanged: boolean = await this.importer.ensureContentHashes(fingerprint.size, bySize, existingByHash);
+          const hashChanged: boolean = await this.importer.ensureContentHashes(fingerprint.size, run.bySize, run.existingByHash);
           if (hashChanged) {
-            hashesDirty = true;
+            run.hashesDirty = true;
           }
           // 优先匹配本文件夹中已消失的歌曲：改名/移动，保留原 id 与歌单引用。
           const localMoved: Song | undefined =
-            this.importer.findMissingByHash(folderMissing, fingerprint.key, claimedMovedIds);
+            this.importer.findMissingByHash(run.folderMissing, fingerprint.key, run.claimedMovedIds);
           if (localMoved !== undefined) {
-            if (this.host.isBlocked(localMoved.id)) {
-              blockedSeen.add(localMoved.id);
-            }
+            this.noteBlockedSeen(run, localMoved.id);
             localMoved.contentHash = fingerprint.key;
             const localMoveChanged: boolean = await this.importer.moveSongToFolder(localMoved, item, uri);
-            if (localMoveChanged) {
-              coversChanged = true;
-            }
-            movedById.set(localMoved.id, localMoved);
-            claimedMovedIds.add(localMoved.id);
-            existingByKey.set(sourceKey, localMoved);
-            scannedKeys.add(sourceKey);
-            moved++;
-            if (item.lrcUri.length > 0 && this.shouldImportSidecarLyrics(localMoved.id, item.lrcUri) &&
-              this.importSidecarLyrics(item.lrcUri, localMoved.id)) {
-              lyricsImported++;
-            }
+            this.recordMovedSong(run, localMoved, item, sourceKey, localMoveChanged);
             continue;
           }
-          const contentMatch: Song | undefined = existingByHash.get(fingerprint.key);
+          const contentMatch: Song | undefined = run.existingByHash.get(fingerprint.key);
           if (contentMatch !== undefined && this.host.isBlocked(contentMatch.id)) {
-            blockedSeen.add(contentMatch.id);
+            run.blockedSeen.add(contentMatch.id);
           }
           let adoptMatch: boolean = false;
-          if (contentMatch !== undefined && !claimedMovedIds.has(contentMatch.id) &&
+          if (contentMatch !== undefined && !run.claimedMovedIds.has(contentMatch.id) &&
             this.host.indexOfId(contentMatch.id) >= 0) {
             const managed: boolean = this.importer.isManagedSourceFolder(contentMatch.sourceFolder);
             const sourceMissing: boolean = managed
-              ? await this.importer.isSourceFileMissing(contentMatch, activatedFolders) : false;
+              ? await this.importer.isSourceFileMissing(contentMatch, run.activatedFolders) : false;
             // 非受管来源（文件选择器导入/文件夹已移除）直接认领新路径，
             // 避免旧 URI 授权失效时被当成"同内容副本"跳过。
             adoptMatch = !managed || sourceMissing;
@@ -685,48 +583,22 @@ export class MusicFolderSyncController {
             // 原路径已消失或来源不受管：把新路径认领到原记录，保留 id 与歌单引用。
             contentMatch.contentHash = fingerprint.key;
             const contentMoveChanged: boolean = await this.importer.moveSongToFolder(contentMatch, item, uri);
-            if (contentMoveChanged) {
-              coversChanged = true;
-            }
-            movedById.set(contentMatch.id, contentMatch);
-            claimedMovedIds.add(contentMatch.id);
-            existingByKey.set(sourceKey, contentMatch);
-            scannedKeys.add(sourceKey);
-            moved++;
-            if (item.lrcUri.length > 0 && this.shouldImportSidecarLyrics(contentMatch.id, item.lrcUri) &&
-              this.importSidecarLyrics(item.lrcUri, contentMatch.id)) {
-              lyricsImported++;
-            }
+            this.recordMovedSong(run, contentMatch, item, sourceKey, contentMoveChanged);
             continue;
           }
           // 其余命中均为同内容副本：不复制、不改动已有歌曲与歌词。
           if (contentMatch !== undefined) {
-            skipped++;
+            run.skipped++;
             continue;
           }
         }
         // 指纹不可用时退回 size/mtime 唯一命中的移动识别。
         if (fingerprint.key.length === 0 && item.sourceSize > 0) {
-          const candidates: Song[] | undefined = missingByStats.get(this.folderStatsKey(item.sourceSize, item.sourceModifiedAt));
-          if (candidates !== undefined && candidates.length === 1 &&
-            !claimedMovedIds.has(candidates[0].id) && this.host.indexOfId(candidates[0].id) >= 0) {
-            const movedSong: Song = candidates[0];
-            if (this.host.isBlocked(movedSong.id)) {
-              blockedSeen.add(movedSong.id);
-            }
+          const movedSong: Song | undefined = this.pickStatsMoveCandidate(run, item);
+          if (movedSong !== undefined) {
+            this.noteBlockedSeen(run, movedSong.id);
             const statsMoveChanged: boolean = await this.importer.moveSongToFolder(movedSong, item, uri);
-            if (statsMoveChanged) {
-              coversChanged = true;
-            }
-            movedById.set(movedSong.id, movedSong);
-            claimedMovedIds.add(movedSong.id);
-            existingByKey.set(sourceKey, movedSong);
-            scannedKeys.add(sourceKey);
-            moved++;
-            if (item.lrcUri.length > 0 && this.shouldImportSidecarLyrics(movedSong.id, item.lrcUri) &&
-              this.importSidecarLyrics(item.lrcUri, movedSong.id)) {
-              lyricsImported++;
-            }
+            this.recordMovedSong(run, movedSong, item, sourceKey, statsMoveChanged);
             continue;
           }
         }
@@ -743,128 +615,49 @@ export class MusicFolderSyncController {
           if (song !== undefined) {
             this.cache.deleteSong(song, this.host.getSongs());
           }
-          this.discardFolderSyncAdditions(added);
+          this.discardFolderSyncAdditions(run.added);
           return result;
         }
         if (song === undefined) {
-          failed++;
+          run.failed++;
           continue;
         }
-        song.contentHash = fingerprint.key;
-        if (item.lrcUri.length > 0 && this.importSidecarLyrics(item.lrcUri, song.id)) {
-          lyricsImported++;
-        }
-        if (sourceKey.length > 0) {
-          existingByKey.set(sourceKey, song);
-          scannedKeys.add(sourceKey);
-        }
-        this.importer.addToSizeBucket(song, bySize);
-        if (song.contentHash.length > 0) {
-          existingByHash.set(song.contentHash, song);
-        }
-        added.push(song);
-        this.host.setFolderSyncAddedCount(this.host.getFolderSyncAddedCount() + 1);
-        this.host.publishImportedSong(song);
+        this.recordImportedSong(run, song, item, sourceKey, fingerprint);
       }
+
+      // ---- 阶段 3：删除判定与曲库提交 ----
       if (!this.isFolderSyncSessionActive(session)) {
-        this.discardFolderSyncAdditions(added);
+        this.discardFolderSyncAdditions(run.added);
         return result;
       }
-      this.updateFolderSyncProgress(scanned.length, scanned.length, true, session);
+      this.updateFolderSyncProgress(run.scanned.length, run.scanned.length, true, session);
       // 提交时基于当前 songs 重建，避免扫描期间删除的歌曲被旧快照复活。
       const nextSongs: Song[] = [];
       const songsNow: Song[] = this.host.getSongs();
-      for (let i = 0; i < songsNow.length; i++) {
-        const song: Song = songsNow[i];
-        const refreshed: Song | undefined = refreshedById.get(song.id);
-        if (refreshed !== undefined) {
-          nextSongs.push(refreshed);
-          continue;
-        }
-        const songFolderKey: string = MusicFolderService.dedupKey(song.sourceFolder);
-        const songSourceKey: string = MusicFolderService.dedupKey(song.sourcePath);
-        if (songFolderKey === folderKey && !scannedKeys.has(songSourceKey) &&
-          !movedById.has(song.id) && !deferDeletion) {
-          removed++;
-          removedIds.push(song.id);
-          removedSongs.push(song);
-          continue;
-        }
-        nextSongs.push(song);
-      }
-      if (added.length > 0 || removed > 0 || updated > 0 || moved > 0) {
+      this.partitionFolderSongs(run, songsNow, nextSongs);
+      if (hasFolderLibraryChanges(run.added.length, run.removed, run.updated, run.moved)) {
         const currentIndex: number = this.host.getCurrentIndex();
         const currentId: string = currentIndex >= 0 && currentIndex < songsNow.length
           ? songsNow[currentIndex].id : '';
         // songsNow 已包含扫描中 publishImportedSong 增量写入的新歌，首次导入判断必须用扫描前快照。
-        const wasEmpty: boolean = songsAtStart.length === 0;
-        if (added.length > 0) {
-          this.host.setFolderSyncBaseCount(this.host.getFolderSyncBaseCount() + added.length);
-          this.host.setFolderSyncAddedCount(0);
-        }
-        this.host.setSongs(nextSongs);
-        this.host.applySort(false);
-        this.host.bumpLibraryVersion();
-        this.cache.saveSongs(nextSongs);
-        if (updated > 0 || coversChanged) {
-          this.host.bumpCoverVersion();
-        }
-        if (removedIds.length > 0) {
-          const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.FOLDER_SYNC);
-          this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => removedIds.indexOf(id) < 0));
-          this.host.bumpQueueVersion();
-          if (options.removePlaylistRefs) {
-            this.host.removeIdsFromPlaylists(removedIds);
-          }
-          this.host.rebuildShuffleOrder();
-          cleanupLocalRemovedSongs(this.cache, this.host.getContext(), removedSongs, nextSongs, options,
-            new Map<string, SongFileRow>());
-        }
+        const wasEmpty: boolean = run.songsAtStart.length === 0;
+        this.commitFolderSongs(run, nextSongs);
         if (currentId.length > 0 && this.host.indexOfId(currentId) < 0) {
           await this.host.audioStop();
-          this.host.setPlaying(false);
-          this.host.setPositionMs(0);
-          const nextIndex: number = nextSongs.length > 0 ? 0 : -1;
-          this.host.setCurrentIndex(nextIndex);
-          if (nextIndex >= 0) {
-            this.host.setDurationMs(nextSongs[0].durationMs);
-            this.host.loadLyricsFromCache(nextSongs[0]);
-            this.host.saveProgress();
-          } else {
-            this.host.setDurationMs(0);
-            this.cache.putString('lastSongId', '');
-            this.cache.putNumber('lastPosition', 0);
-          }
+          this.resetPlaybackAfterCurrentRemoved(nextSongs);
         } else if (currentId.length > 0) {
           this.host.setCurrentIndex(this.host.indexOfId(currentId));
-        } else if (wasEmpty && added.length > 0) {
+        } else if (wasEmpty && run.added.length > 0) {
           // 首次同步：选中当前高亮（列表首行）歌曲，保证背景/迷你播放器与列表首行一致。
           this.host.selectHighlightedSongIfNeeded();
         }
-        if (added.length > 0) {
-          this.host.uploadSongCoversAfterCoverFetch(added).catch((err: BusinessError) => {
-            noteFailure('MusicFolderSync', 'uploadSongCoversAfterCoverFetch', err);
-          });
-          this.host.autoUploadImportedSongs(added);
-        }
-      } else if (hashesDirty) {
+        this.uploadFolderAdditions(run.added);
+      } else if (run.hashesDirty) {
         this.cache.saveSongs(this.host.getSongs());
       }
 
-      if (lyricsImported > 0) {
-        this.host.bumpLyricsSourceVersion();
-      }
-      if (snapshot !== undefined && this.isFolderSyncSessionActive(session)) {
-        // 只有完整处理成功后才允许批量同步在第二轮删除该文件夹的缺失歌曲。
-        snapshot.deletable = true;
-      }
-      result.added = added.length;
-      result.removed = removed;
-      result.updated = updated + moved;
-      result.skipped = skipped;
-      result.failed = failed;
-      result.lyricsImported = lyricsImported;
-      result.blocked = blockedSeen.size;
+      // ---- 阶段 4：结果汇总 ----
+      this.fillFolderSyncResult(run);
       return result;
     } catch (err) {
       Logger.warn('ViewModel', `sync folder failed: ${(err as BusinessError).message}`);
@@ -872,6 +665,252 @@ export class MusicFolderSyncController {
       result.error = (err as BusinessError).message;
       return result;
     }
+  }
+
+  /** 阶段 1a：记录扫描日志并校验扫描结果；失败、空结果或部分结果保护时返回 false（结果已写入 run.result）。 */
+  private acceptFolderScan(run: FolderSyncRun, scanResult: FolderScanResult): boolean {
+    Logger.info('ViewModel', `scan folder ok=${scanResult.ok}, count=${scanResult.items.length}, error=${scanResult.error}`);
+    run.scanned = scanResult.items;
+    if (!scanResult.ok) {
+      run.result.ok = false;
+      run.result.error = scanResult.error.length > 0 ? scanResult.error : I18n.t('folder_unreadable');
+      return false;
+    }
+
+    run.folderKey = MusicFolderService.dedupKey(run.uri);
+    let existingInFolder: number = 0;
+    run.songsAtStart = this.host.getSongs();
+    for (let i = 0; i < run.songsAtStart.length; i++) {
+      if (MusicFolderService.dedupKey(run.songsAtStart[i].sourceFolder) === run.folderKey) {
+        existingInFolder++;
+      }
+    }
+    this.host.setFolderSyncBaseCount(existingInFolder);
+    // 空结果可能来自权限异常/部分挂载，不能作为删除依据。
+    if (shouldKeepEmptyScan(run.scanned.length, existingInFolder)) {
+      Logger.warn('ViewModel', 'empty folder scan ignored to protect existing songs');
+      run.result.keptEmpty = true;
+      return false;
+    }
+    // 曲库较大但只扫到不足一半文件，视为权限/挂载异常，不做删除。
+    if (shouldKeepPartialScan(run.scanned.length, existingInFolder,
+      FOLDER_SCAN_PROTECT_MIN_EXISTING, FOLDER_SCAN_PROTECT_RATIO)) {
+      Logger.warn('ViewModel', 'partial folder scan ignored to protect existing songs');
+      run.result.keptPartial = true;
+      return false;
+    }
+    return true;
+  }
+
+  /** 阶段 1b：首帧进度、扫描路径键集合，并把同一个 Set 交给批量同步快照。 */
+  private collectScannedKeys(run: FolderSyncRun): void {
+    this.updateFolderSyncProgress(0, run.scanned.length, true, run.session);
+    for (let i = 0; i < run.scanned.length; i++) {
+      const key: string = MusicFolderService.dedupKey(run.scanned[i].uri);
+      if (key.length > 0) {
+        run.scannedKeys.add(key);
+      }
+    }
+    if (run.snapshot !== undefined) {
+      run.snapshot.uri = run.uri;
+      // 共享同一个 Set：处理过程中新增/移动写入的路径也会被后续删除阶段看到。
+      run.snapshot.scannedKeys = run.scannedKeys;
+    }
+  }
+
+  /** 阶段 1c：建立路径/内容哈希/大小索引，以及本文件夹缺失歌曲（移动候选）。 */
+  private indexExistingSongs(run: FolderSyncRun): void {
+    run.activatedFolders.add(run.folderKey);
+    for (let i = 0; i < run.songsAtStart.length; i++) {
+      const song: Song = run.songsAtStart[i];
+      const sourceKey: string = MusicFolderService.dedupKey(song.sourcePath);
+      if (sourceKey.length > 0 && !run.existingByKey.has(sourceKey)) {
+        run.existingByKey.set(sourceKey, song);
+      }
+      this.importer.addToSizeBucket(song, run.bySize);
+      if (song.contentHash.length > 0 && !run.existingByHash.has(song.contentHash)) {
+        run.existingByHash.set(song.contentHash, song);
+      }
+      if (isMissingFromFolderScan(MusicFolderService.dedupKey(song.sourceFolder), run.folderKey,
+        sourceKey, run.scannedKeys)) {
+        run.folderMissing.push(song);
+      }
+      if (isMissingFromFolderScan(MusicFolderService.dedupKey(song.sourceFolder), run.folderKey,
+        sourceKey, run.scannedKeys) && hasFolderStats(song.size, song.modifiedAt)) {
+        const statsKey: string = folderStatsKey(song.size, song.modifiedAt);
+        const list: Song[] | undefined = run.missingByStats.get(statsKey);
+        if (list === undefined) {
+          run.missingByStats.set(statsKey, [song]);
+        } else {
+          list.push(song);
+        }
+      }
+    }
+  }
+
+  /** 同一路径只处理一次；重复路径计为跳过并返回 false。 */
+  private claimScannedKey(run: FolderSyncRun, sourceKey: string): boolean {
+    if (sourceKey.length > 0) {
+      if (run.processedKeys.has(sourceKey)) {
+        run.skipped++;
+        return false;
+      }
+      run.processedKeys.add(sourceKey);
+    }
+    return true;
+  }
+
+  private noteBlockedSeen(run: FolderSyncRun, songId: string): void {
+    if (this.host.isBlocked(songId)) {
+      run.blockedSeen.add(songId);
+    }
+  }
+
+  /** 同路径刷新成功：替换提交用记录与路径/大小索引。 */
+  private recordRefreshedSong(run: FolderSyncRun, existing: Song, refreshed: Song, sourceKey: string): void {
+    run.refreshedById.set(existing.id, refreshed);
+    run.existingByKey.set(sourceKey, refreshed);
+    this.importer.addToSizeBucket(refreshed, run.bySize);
+    run.updated++;
+  }
+
+  /** 改名/移动认领完成：登记移动、占用新路径，并按来源优先级导入侧车歌词。 */
+  private recordMovedSong(run: FolderSyncRun, song: Song, item: ScannedAudio, sourceKey: string,
+    moveChanged: boolean): void {
+    if (moveChanged) {
+      run.coversChanged = true;
+    }
+    run.movedById.set(song.id, song);
+    run.claimedMovedIds.add(song.id);
+    run.existingByKey.set(sourceKey, song);
+    run.scannedKeys.add(sourceKey);
+    run.moved++;
+    if (this.sidecarLyrics.importIfPreferred(item.lrcUri, song.id)) {
+      run.lyricsImported++;
+    }
+  }
+
+  /** 指纹不可用时：size/mtime 唯一命中、未被认领且仍在曲库中的缺失歌曲。 */
+  private pickStatsMoveCandidate(run: FolderSyncRun, item: ScannedAudio): Song | undefined {
+    const candidates: Song[] | undefined = run.missingByStats.get(folderStatsKey(item.sourceSize, item.sourceModifiedAt));
+    if (candidates !== undefined && candidates.length === 1 &&
+      !run.claimedMovedIds.has(candidates[0].id) && this.host.indexOfId(candidates[0].id) >= 0) {
+      return candidates[0];
+    }
+    return undefined;
+  }
+
+  /** 新歌导入成功：侧车歌词、索引登记与增量发布。 */
+  private recordImportedSong(run: FolderSyncRun, song: Song, item: ScannedAudio, sourceKey: string,
+    fingerprint: AudioFingerprint): void {
+    song.contentHash = fingerprint.key;
+    if (this.sidecarLyrics.importForNewSong(item.lrcUri, song.id)) {
+      run.lyricsImported++;
+    }
+    if (sourceKey.length > 0) {
+      run.existingByKey.set(sourceKey, song);
+      run.scannedKeys.add(sourceKey);
+    }
+    this.importer.addToSizeBucket(song, run.bySize);
+    if (song.contentHash.length > 0) {
+      run.existingByHash.set(song.contentHash, song);
+    }
+    run.added.push(song);
+    this.host.setFolderSyncAddedCount(this.host.getFolderSyncAddedCount() + 1);
+    this.host.publishImportedSong(song);
+  }
+
+  /** 阶段 3a：按当前曲库生成提交列表，并收集本文件夹确认缺失的待删歌曲。 */
+  private partitionFolderSongs(run: FolderSyncRun, songsNow: Song[], nextSongs: Song[]): void {
+    for (let i = 0; i < songsNow.length; i++) {
+      const song: Song = songsNow[i];
+      const refreshed: Song | undefined = run.refreshedById.get(song.id);
+      if (refreshed !== undefined) {
+        nextSongs.push(refreshed);
+        continue;
+      }
+      const songFolderKey: string = MusicFolderService.dedupKey(song.sourceFolder);
+      const songSourceKey: string = MusicFolderService.dedupKey(song.sourcePath);
+      if (shouldRemoveAfterFolderScan(songFolderKey, run.folderKey, songSourceKey, run.scannedKeys,
+        run.movedById.has(song.id), run.deferDeletion)) {
+        run.removed++;
+        run.removedIds.push(song.id);
+        run.removedSongs.push(song);
+        continue;
+      }
+      nextSongs.push(song);
+    }
+  }
+
+  /** 阶段 3b：写入曲库、排序、bump 版本并保存；清理被删歌曲的队列/歌单引用与本地文件。 */
+  private commitFolderSongs(run: FolderSyncRun, nextSongs: Song[]): void {
+    if (run.added.length > 0) {
+      this.host.setFolderSyncBaseCount(this.host.getFolderSyncBaseCount() + run.added.length);
+      this.host.setFolderSyncAddedCount(0);
+    }
+    this.host.setSongs(nextSongs);
+    this.host.applySort(false);
+    this.host.bumpLibraryVersion();
+    this.cache.saveSongs(nextSongs);
+    if (run.updated > 0 || run.coversChanged) {
+      this.host.bumpCoverVersion();
+    }
+    if (run.removedIds.length > 0) {
+      const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.FOLDER_SYNC);
+      this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => run.removedIds.indexOf(id) < 0));
+      this.host.bumpQueueVersion();
+      if (options.removePlaylistRefs) {
+        this.host.removeIdsFromPlaylists(run.removedIds);
+      }
+      this.host.rebuildShuffleOrder();
+      cleanupLocalRemovedSongs(this.cache, this.host.getContext(), run.removedSongs, nextSongs, options,
+        new Map<string, SongFileRow>());
+    }
+  }
+
+  /** 阶段 3c（audioStop 之后）：当前歌曲已被移除时切到首曲或清空播放状态。 */
+  private resetPlaybackAfterCurrentRemoved(nextSongs: Song[]): void {
+    this.host.setPlaying(false);
+    this.host.setPositionMs(0);
+    const nextIndex: number = nextSongs.length > 0 ? 0 : -1;
+    this.host.setCurrentIndex(nextIndex);
+    if (nextIndex >= 0) {
+      this.host.setDurationMs(nextSongs[0].durationMs);
+      this.host.loadLyricsFromCache(nextSongs[0]);
+      this.host.saveProgress();
+    } else {
+      this.host.setDurationMs(0);
+      this.cache.putString('lastSongId', '');
+      this.cache.putNumber('lastPosition', 0);
+    }
+  }
+
+  /** 阶段 3d：新增歌曲的封面上传与自动云上传（fire-and-forget）。 */
+  private uploadFolderAdditions(added: Song[]): void {
+    if (added.length > 0) {
+      this.host.uploadSongCoversAfterCoverFetch(added).catch((err: BusinessError) => {
+        noteFailure('MusicFolderSync', 'uploadSongCoversAfterCoverFetch', err);
+      });
+      this.host.autoUploadImportedSongs(added);
+    }
+  }
+
+  /** 阶段 4：歌词来源版本、批量快照可删标记与计数汇总。 */
+  private fillFolderSyncResult(run: FolderSyncRun): void {
+    if (run.lyricsImported > 0) {
+      this.host.bumpLyricsSourceVersion();
+    }
+    if (run.snapshot !== undefined && this.isFolderSyncSessionActive(run.session)) {
+      // 只有完整处理成功后才允许批量同步在第二轮删除该文件夹的缺失歌曲。
+      run.snapshot.deletable = true;
+    }
+    run.result.added = run.added.length;
+    run.result.removed = run.removed;
+    run.result.updated = run.updated + run.moved;
+    run.result.skipped = run.skipped;
+    run.result.failed = run.failed;
+    run.result.lyricsImported = run.lyricsImported;
+    run.result.blocked = run.blockedSeen.size;
   }
 
   private discardFolderSyncAdditions(songs: Song[]): void {
@@ -896,48 +935,5 @@ export class MusicFolderSyncController {
     const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.DISCARD_ADDITIONS);
     cleanupLocalRemovedSongs(this.cache, this.host.getContext(), songs, remaining, options,
       new Map<string, SongFileRow>());
-  }
-
-  private folderStatsKey(size: number, modifiedAt: number): string {
-    return `${size}|${modifiedAt}`;
-  }
-
-  /** 重导侧车歌词时保留应用内偏移；新歌沿用文件自带 offset。 */
-  private importSidecarLyrics(lrcUri: string, songId: string): boolean {
-    const preserveOffsetMs: number = this.cache.hasLyrics(songId)
-      ? readLrcOffset(this.cache.loadLyrics(songId)) : -1;
-    const saved: boolean = this.cache.importLyricsFromUri(lrcUri, songId, preserveOffsetMs);
-    if (saved) {
-      this.pushLyricsToCloud(songId);
-    }
-    return saved;
-  }
-
-  /** 文件夹同步导入歌词后异步补写云端行；失败不影响本地导入。 */
-  private pushLyricsToCloud(songId: string): void {
-    const context = this.host.getContext();
-    const index: number = this.host.indexOfId(songId);
-    if (context === undefined || index < 0) {
-      return;
-    }
-    const content: string = this.cache.loadLyrics(songId);
-    if (content.length === 0) {
-      return;
-    }
-    const source: LyricsSource = this.cache.getLyricsSource(songId);
-    lyricsCloudSyncService.queueSave(context, this.host.getSongs()[index], content,
-      source.type, source.detail);
-  }
-
-  /** 手动歌词/在线歌词优先；只有没有歌词或来源就是同一个 .lrc 时才允许侧车歌词覆盖。 */
-  private shouldImportSidecarLyrics(songId: string, lrcUri: string): boolean {
-    const hasLyrics: boolean = this.cache.hasLyrics(songId);
-    if (!hasLyrics) {
-      return true;
-    }
-    const source: LyricsSource = this.cache.getLyricsSource(songId);
-    const oldKey: string = MusicFolderService.dedupKey(source.detail).toLowerCase();
-    const newKey: string = MusicFolderService.dedupKey(lrcUri).toLowerCase();
-    return shouldReplaceLyrics(hasLyrics, source.type, oldKey, newKey);
   }
 }

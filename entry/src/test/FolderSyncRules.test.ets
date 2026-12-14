@@ -1,0 +1,63 @@
+import { describe, expect, it } from '@ohos/hypium';
+import {
+  folderStatsKey,
+  hasFolderLibraryChanges,
+  hasFolderStats,
+  isMissingFromFolderScan,
+  shouldRefreshScannedFile,
+  shouldRemoveAfterFolderScan
+} from '../main/ets/viewmodel/controllers/FolderSyncRules';
+
+function keys(values: string[]): Set<string> {
+  return new Set<string>(values);
+}
+
+export default function folderSyncRulesTest() {
+  describe('folder_sync_rules', () => {
+    it('stats_key_joins_size_and_mtime', 0, () => {
+      expect(folderStatsKey(1024, 1700000000)).assertEqual('1024|1700000000');
+      expect(folderStatsKey(0, 0)).assertEqual('0|0');
+    });
+
+    it('refresh_requires_size_and_change', 0, () => {
+      expect(shouldRefreshScannedFile(100, 5, 100, 5)).assertFalse();
+      expect(shouldRefreshScannedFile(200, 5, 100, 5)).assertTrue();
+      expect(shouldRefreshScannedFile(100, 6, 100, 5)).assertTrue();
+      // 扫描项没有大小信息时不刷新，即使 mtime 不同。
+      expect(shouldRefreshScannedFile(0, 6, 100, 5)).assertFalse();
+    });
+
+    it('missing_candidate_needs_folder_key_and_unscanned', 0, () => {
+      const scanned: Set<string> = keys(['/m/a.mp3']);
+      expect(isMissingFromFolderScan('/m', '/m', '/m/b.mp3', scanned)).assertTrue();
+      expect(isMissingFromFolderScan('/m', '/m', '/m/a.mp3', scanned)).assertFalse();
+      expect(isMissingFromFolderScan('/other', '/m', '/m/b.mp3', scanned)).assertFalse();
+      expect(isMissingFromFolderScan('/m', '/m', '', scanned)).assertFalse();
+    });
+
+    it('stats_present_when_size_or_mtime', 0, () => {
+      expect(hasFolderStats(0, 0)).assertFalse();
+      expect(hasFolderStats(1, 0)).assertTrue();
+      expect(hasFolderStats(0, 1)).assertTrue();
+    });
+
+    it('remove_only_unscanned_unmoved_non_deferred_in_folder', 0, () => {
+      const scanned: Set<string> = keys(['/m/a.mp3']);
+      expect(shouldRemoveAfterFolderScan('/m', '/m', '/m/b.mp3', scanned, false, false)).assertTrue();
+      expect(shouldRemoveAfterFolderScan('/m', '/m', '/m/a.mp3', scanned, false, false)).assertFalse();
+      expect(shouldRemoveAfterFolderScan('/x', '/m', '/m/b.mp3', scanned, false, false)).assertFalse();
+      expect(shouldRemoveAfterFolderScan('/m', '/m', '/m/b.mp3', scanned, true, false)).assertFalse();
+      expect(shouldRemoveAfterFolderScan('/m', '/m', '/m/b.mp3', scanned, false, true)).assertFalse();
+      // 与缺失候选不同：删除判定不要求路径键非空（保持原行为）。
+      expect(shouldRemoveAfterFolderScan('/m', '/m', '', scanned, false, false)).assertTrue();
+    });
+
+    it('library_changes_when_any_count_positive', 0, () => {
+      expect(hasFolderLibraryChanges(0, 0, 0, 0)).assertFalse();
+      expect(hasFolderLibraryChanges(1, 0, 0, 0)).assertTrue();
+      expect(hasFolderLibraryChanges(0, 1, 0, 0)).assertTrue();
+      expect(hasFolderLibraryChanges(0, 0, 1, 0)).assertTrue();
+      expect(hasFolderLibraryChanges(0, 0, 0, 1)).assertTrue();
+    });
+  });
+}

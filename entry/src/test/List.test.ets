@@ -69,6 +69,17 @@ import webDavImportRulesTest from './WebDavImportRules.test';
 import webDavDownloadQueueTest from './WebDavDownloadQueue.test';
 import webDavConnectionSyncTest from './WebDavConnectionSync.test';
 import webDavPasswordStateTest from './WebDavPasswordState.test';
+import indexViewQueriesTest from './IndexViewQueries.test';
+import playbackSessionRulesTest from './PlaybackSessionRules.test';
+import playerPreferenceRulesTest from './PlayerPreferenceRules.test';
+import cloudTransferRulesTest from './CloudTransferRules.test';
+import cloudUploadJournalRulesTest from './CloudUploadJournalRules.test';
+import lyricsRulesTest from './LyricsRules.test';
+import webDavStreamRulesTest from './WebDavStreamRules.test';
+import idUtilTest from './IdUtil.test';
+import cloudLibraryRulesTest from './CloudLibraryRules.test';
+import cloudTableApiRulesTest from './CloudTableApiRules.test';
+import folderSyncRulesTest from './FolderSyncRules.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -142,4 +153,15 @@ export default function testsuite() {
   webDavDownloadQueueTest();
   webDavConnectionSyncTest();
   webDavPasswordStateTest();
+  indexViewQueriesTest();
+  playbackSessionRulesTest();
+  playerPreferenceRulesTest();
+  cloudTransferRulesTest();
+  cloudUploadJournalRulesTest();
+  lyricsRulesTest();
+  webDavStreamRulesTest();
+  idUtilTest();
+  cloudLibraryRulesTest();
+  cloudTableApiRulesTest();
+  folderSyncRulesTest();
 }

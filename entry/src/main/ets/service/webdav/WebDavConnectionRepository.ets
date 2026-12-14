@@ -9,6 +9,7 @@ import { WebDavClient } from './WebDavClient';
 import { WebDavConnectionStore } from './WebDavConnectionStore';
 import { WebDavSecretStore } from './WebDavSecretStore';
 import { WebDavStreamSource } from './WebDavStreamSource';
+import { findSavedWebDavConnection } from './WebDavStreamRules';
 
 export class WebDavConnectionSaveResult {
   saved: boolean = false;
@@ -171,5 +172,15 @@ export class WebDavConnectionRepository {
     const password: string = await this.passwordFor(connection.id);
     const client: WebDavClient = new WebDavClient(connection, password);
     return client.streamSource(remotePath);
+  }
+
+  /** 解析任意已保存连接的在线播放地址；不要求当前正在浏览该连接。 */
+  async streamSourceFor(connections: WebDavConnection[], connectionId: string,
+    remotePath: string): Promise<WebDavStreamSource | undefined> {
+    const connection: WebDavConnection | undefined = findSavedWebDavConnection(connectionId, connections);
+    if (connection === undefined) {
+      return undefined;
+    }
+    return this.streamSource(connection, remotePath);
   }
 }

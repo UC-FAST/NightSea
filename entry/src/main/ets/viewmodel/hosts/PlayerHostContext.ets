@@ -4,10 +4,11 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { LyricsLine } from '../../model/Lyrics';
 import { PlayModeType } from '../../model/PlayMode';
 import { Playlist } from '../../model/Playlist';
-import { Song } from '../../model/Song';
+import { Song, SongSortMode } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
+import { WebDavStreamSource } from '../../service/webdav/WebDavStreamSource';
 
 /**
  * PlayerViewModel 与 13 个 Host 之间的过渡性上下文。
@@ -188,4 +189,47 @@ export interface PlayerHostContext {
 
   // 导入
   setImporting: (importing: boolean) => void;
+
+  // 设置/播放偏好（字段原样写入，副作用由 PlaybackPreferencesController 负责）
+  setPlayModeState: (mode: PlayModeType) => void;
+  setPlaybackSpeedState: (speed: number) => void;
+  getVolumeBalance: () => boolean;
+  setVolumeBalanceState: (enabled: boolean) => void;
+  getVolumeBalanceTarget: () => number;
+  setVolumeBalanceTargetState: (target: number) => void;
+  getPlayWithOtherApps: () => boolean;
+  setPlayWithOtherAppsState: (enabled: boolean) => void;
+  getDesktopLyricEnabled: () => boolean;
+  setDesktopLyricEnabledState: (enabled: boolean) => void;
+  setDesktopLyricSupportedState: (supported: boolean) => void;
+
+  // 统计排序
+  getSortMode: () => SongSortMode;
+
+  // 文件夹自动同步
+  getAutoSyncFolderKeys: () => string[];
+  setAutoSyncFolderKeys: (keys: string[]) => void;
+  setFolderAutoSyncing: (syncing: boolean) => void;
+  syncMusicFoldersAuto: (uris: string[]) => Promise<void>;
+
+  // 歌词 UI 信号
+  setExternalLyricsUri: (uri: string) => void;
+  setExternalLyricsFileName: (fileName: string) => void;
+  bumpExternalLyricsSeq: () => void;
+  bumpLyricsRecenterSeq: () => void;
+  bumpLyricsRebuildSeq: () => void;
+
+  // NAS 在线播放（字段原样写入，会话代际与队列导航由 OnlinePlaybackController 负责）
+  getOnlineSong: () => Song | undefined;
+  setOnlineSongState: (song: Song | undefined) => void;
+  bumpOnlineQueueVersion: () => void;
+  bumpBackgroundSongVersion: () => void;
+  bumpCloudPlayRequestId: () => void;
+  resetPlayFailures: () => void;
+  loadLyrics: (song: Song, force: boolean) => Promise<void>;
+  isNasSelfSignedTls: (connectionId: string) => boolean;
+  resolveNasStreamSource: (connectionId: string, remotePath: string) => Promise<WebDavStreamSource | undefined>;
+
+  // 分享/另存为
+  ensureLyricsForSave: (song: Song) => Promise<string>;
 }

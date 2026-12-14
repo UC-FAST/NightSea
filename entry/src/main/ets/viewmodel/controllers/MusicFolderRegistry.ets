@@ -6,7 +6,7 @@ import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS, TOAST_LONG_MS } from '../../common/Timing';
 import { IMPORT_HARD_TIMEOUT_MS, IMPORT_SETUP_TIMEOUT_MS } from '../../common/ImportConstants';
 import { Song } from '../../model/Song';
-import { CacheService } from '../../service/CacheService';
+import { SettingsAccess } from '../../common/SettingsAccess';
 import { MusicFolderService } from '../../service/MusicFolderService';
 
 /** 文件夹注册表需要宿主提供的观察状态与同步口。 */
@@ -25,12 +25,12 @@ export interface FolderRegistryHost {
 
 /** 文件夹列表持久化/去重/父子重叠校验/权限/计数。 */
 export class MusicFolderRegistry {
-  private cache: CacheService;
+  private cache: SettingsAccess;
   private host: FolderRegistryHost;
   private folderAdding: boolean = false;
   private folderAddingStartedAt: number = 0;
 
-  constructor(cache: CacheService, host: FolderRegistryHost) {
+  constructor(cache: SettingsAccess, host: FolderRegistryHost) {
     this.cache = cache;
     this.host = host;
   }

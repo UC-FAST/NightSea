@@ -2,7 +2,8 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
 import { LyricsLine } from '../../model/Lyrics';
 import { Playlist } from '../../model/Playlist';
-import { Song } from '../../model/Song';
+import { Song, SongSortMode } from '../../model/Song';
+import { PlayModeType } from '../../model/PlayMode';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { BlocklistHost } from '../controllers/BlocklistController';
@@ -18,6 +19,13 @@ import { LibraryMutationHost } from '../controllers/LibraryMutationController';
 import { LyricsHost } from '../controllers/LyricsController';
 import { PlaybackNavigatorHost } from '../controllers/PlaybackNavigator';
 import { PlaylistHost } from '../controllers/PlaylistController';
+import { PlaybackPreferencesHost } from '../controllers/PlaybackPreferencesController';
+import { StatsSortHost } from '../controllers/StatsSortScheduler';
+import { FolderAutoSyncHost } from '../controllers/FolderAutoSyncScheduler';
+import { LyricsUiSignalHost } from '../controllers/LyricsUiSignalController';
+import { OnlinePlaybackHost } from '../controllers/OnlinePlaybackController';
+import { SongShareHost } from '../controllers/SongShareController';
+import { WebDavStreamSource } from '../../service/webdav/WebDavStreamSource';
 import { WebDavImportHost } from '../../service/webdav/WebDavImportController';
 import { PlayerHostContext } from './PlayerHostContext';
 
@@ -36,6 +44,12 @@ export interface PlayerHosts {
   libraryMutation: LibraryMutationHost;
   lyrics: LyricsHost;
   webdavImport: WebDavImportHost;
+  playbackPreferences: PlaybackPreferencesHost;
+  statsSort: StatsSortHost;
+  folderAutoSync: FolderAutoSyncHost;
+  lyricsUiSignals: LyricsUiSignalHost;
+  onlinePlayback: OnlinePlaybackHost;
+  songShare: SongShareHost;
 }
 
 function toast(ctx: PlayerHostContext, message: string, durationMs?: number): void {
@@ -387,6 +401,80 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     removeNasConnectionState: (id: string): void => ctx.removeNasConnectionState(id)
   };
 
+  const playbackPreferences: PlaybackPreferencesHost = {
+    currentSong: (): Song | undefined => ctx.currentSong(),
+    showToast: (message: string, durationMs?: number): void => toast(ctx, message, durationMs),
+    rebuildShuffleOrder: (): void => ctx.rebuildShuffleOrder(),
+    getPlayMode: (): PlayModeType => ctx.getPlayMode(),
+    setPlayModeState: (mode: PlayModeType): void => ctx.setPlayModeState(mode),
+    getPlaybackSpeed: (): number => ctx.getPlaybackSpeed(),
+    setPlaybackSpeedState: (speed: number): void => ctx.setPlaybackSpeedState(speed),
+    getVolumeBalance: (): boolean => ctx.getVolumeBalance(),
+    setVolumeBalanceState: (enabled: boolean): void => ctx.setVolumeBalanceState(enabled),
+    getVolumeBalanceTarget: (): number => ctx.getVolumeBalanceTarget(),
+    setVolumeBalanceTargetState: (target: number): void => ctx.setVolumeBalanceTargetState(target),
+    getPlayWithOtherApps: (): boolean => ctx.getPlayWithOtherApps(),
+    setPlayWithOtherAppsState: (enabled: boolean): void => ctx.setPlayWithOtherAppsState(enabled),
+    getDesktopLyricEnabled: (): boolean => ctx.getDesktopLyricEnabled(),
+    setDesktopLyricEnabledState: (enabled: boolean): void => ctx.setDesktopLyricEnabledState(enabled),
+    setDesktopLyricSupportedState: (supported: boolean): void => ctx.setDesktopLyricSupportedState(supported)
+  };
+
+  const statsSort: StatsSortHost = {
+    getSortMode: (): SongSortMode => ctx.getSortMode(),
+    applySort: (persist: boolean): void => ctx.applySort(persist),
+    bumpLibraryVersion: (): void => ctx.bumpLibraryVersion()
+  };
+
+  const folderAutoSync: FolderAutoSyncHost = {
+    isInitialized: (): boolean => ctx.isInitialized(),
+    isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
+    isImporting: (): boolean => ctx.isImporting(),
+    getFolderUris: (): string[] => ctx.getFolderUris(),
+    getAutoSyncFolderKeys: (): string[] => ctx.getAutoSyncFolderKeys(),
+    setAutoSyncFolderKeys: (keys: string[]): void => ctx.setAutoSyncFolderKeys(keys),
+    setFolderAutoSyncing: (syncing: boolean): void => ctx.setFolderAutoSyncing(syncing),
+    syncMusicFoldersAuto: (uris: string[]): Promise<void> => ctx.syncMusicFoldersAuto(uris)
+  };
+
+  const lyricsUiSignals: LyricsUiSignalHost = {
+    setExternalLyricsUri: (uri: string): void => ctx.setExternalLyricsUri(uri),
+    setExternalLyricsFileName: (fileName: string): void => ctx.setExternalLyricsFileName(fileName),
+    bumpExternalLyricsSeq: (): void => ctx.bumpExternalLyricsSeq(),
+    bumpLyricsRecenterSeq: (): void => ctx.bumpLyricsRecenterSeq(),
+    bumpLyricsRebuildSeq: (): void => ctx.bumpLyricsRebuildSeq()
+  };
+
+  const onlinePlayback: OnlinePlaybackHost = {
+    showToast: (message: string, durationMs?: number): void => toast(ctx, message, durationMs),
+    getPlayMode: (): PlayModeType => ctx.getPlayMode(),
+    getOnlineSong: (): Song | undefined => ctx.getOnlineSong(),
+    setOnlineSongState: (song: Song | undefined): void => ctx.setOnlineSongState(song),
+    bumpOnlineQueueVersion: (): void => ctx.bumpOnlineQueueVersion(),
+    bumpBackgroundSongVersion: (): void => ctx.bumpBackgroundSongVersion(),
+    setCurrentIndex: (index: number): void => ctx.setCurrentIndex(index),
+    setPlaying: (playing: boolean): void => ctx.setPlaying(playing),
+    setPositionMs: (positionMs: number): void => ctx.setPositionMs(positionMs),
+    setDurationMs: (durationMs: number): void => ctx.setDurationMs(durationMs),
+    setSeeking: (seeking: boolean): void => ctx.setSeeking(seeking),
+    bumpCloudPlayRequestId: (): void => ctx.bumpCloudPlayRequestId(),
+    setQueueRemovedAt: (index: number): void => ctx.setQueueRemovedAt(index),
+    resetPlayFailures: (): void => ctx.resetPlayFailures(),
+    resetLyrics: (): void => ctx.resetLyrics(),
+    loadLyrics: (song: Song, force: boolean): Promise<void> => ctx.loadLyrics(song, force),
+    bumpCoverVersionNow: (): void => ctx.bumpCoverVersionNow(),
+    isNasSelfSignedTls: (connectionId: string): boolean => ctx.isNasSelfSignedTls(connectionId),
+    resolveNasStreamSource: (connectionId: string, remotePath: string): Promise<WebDavStreamSource | undefined> =>
+      ctx.resolveNasStreamSource(connectionId, remotePath)
+  };
+
+  const songShare: SongShareHost = {
+    isInitialized: (): boolean => ctx.isInitialized(),
+    getContext: () => ctx.getContext(),
+    showToast: (message: string, durationMs?: number): void => toast(ctx, message, durationMs),
+    ensureLyricsForSave: (song: Song): Promise<string> => ctx.ensureLyricsForSave(song)
+  };
+
   const hosts: PlayerHosts = {
     continuation: continuation,
     playbackNavigator: playbackNavigator,
@@ -401,7 +489,13 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     blocklist: blocklist,
     libraryMutation: libraryMutation,
     lyrics: lyrics,
-    webdavImport: webdavImport
+    webdavImport: webdavImport,
+    playbackPreferences: playbackPreferences,
+    statsSort: statsSort,
+    folderAutoSync: folderAutoSync,
+    lyricsUiSignals: lyricsUiSignals,
+    onlinePlayback: onlinePlayback,
+    songShare: songShare
   };
   return hosts;
 }

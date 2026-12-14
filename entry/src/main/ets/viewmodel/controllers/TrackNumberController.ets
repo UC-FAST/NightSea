@@ -2,7 +2,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { Song } from '../../model/Song';
-import { CacheService } from '../../service/CacheService';
+import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
 import { SongTrackNumberUpdate } from '../../service/cache/SongRepository';
 import { LoudnessTagService } from '../../service/LoudnessTagService';
 
@@ -16,7 +16,7 @@ const YIELD_EVERY_SONGS: number = 4;
  * 解析结果批量写入 songs 表，并通过 libraryVersion 触发列表重新排序。
  */
 export class TrackNumberController {
-  private cache: CacheService;
+  private cache: SongLibraryStore;
   private getSongs: () => Song[];
   private onLibraryChanged: () => void;
   private queue: Song[] = [];
@@ -24,7 +24,7 @@ export class TrackNumberController {
   private scannedKeys: Set<string> = new Set<string>();
   private running: boolean = false;
 
-  constructor(cache: CacheService, getSongs: () => Song[], onLibraryChanged: () => void) {
+  constructor(cache: SongLibraryStore, getSongs: () => Song[], onLibraryChanged: () => void) {
     this.cache = cache;
     this.getSongs = getSongs;
     this.onLibraryChanged = onLibraryChanged;

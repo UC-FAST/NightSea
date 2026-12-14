@@ -1,4 +1,4 @@
-import { common, wantAgent } from '@kit.AbilityKit';
+import { common } from '@kit.AbilityKit';
 import { audio } from '@kit.AudioKit';
 import { avSession } from '@kit.AVSessionKit';
 import { image } from '@kit.ImageKit';
@@ -10,12 +10,12 @@ import { I18n } from '../common/I18n';
 import { Song } from '../model/Song';
 import { PlayModeType } from '../model/PlayMode';
 import { DEFAULT_PLAYBACK_SPEED, isPlaybackSpeedSupported } from '../model/PlaybackSpeed';
-import { FormCardService } from './FormCardService';
 import { backgroundTaskCoordinator } from './BackgroundTaskCoordinator';
 import { toAvLoopMode, toAvPlaybackSpeed } from './audio/AudioMappings';
 import { AudioLoudnessController } from './audio/AudioLoudnessController';
-import { AudioMetadataWriter } from './audio/AudioMetadataWriter';
-import { AudioCastController, AudioCastHost } from './audio/AudioCastController';
+import { CastSessionController, CastSessionHost } from './audio/CastSessionController';
+import { DesktopLyricController, DesktopLyricHost } from './audio/DesktopLyricController';
+import { PlaybackSessionBinder, PlaybackSessionHost } from './audio/PlaybackSessionBinder';
 import { SongSourceService } from './SongSourceService';
 import { WebDavStreamSource } from './webdav/WebDavStreamSource';
 
@@ -45,15 +45,10 @@ export interface AudioCallbacks {
   onDesktopLyricApplyFailed: (targetEnabled: boolean) => void;
 }
 
-
-const STATE_UPDATE_THROTTLE_MS: number = 1000;
-const DESKTOP_LYRIC_VISIBILITY_GUARD_MS: number = 1000;
-const CARD_LYRIC_MIN_INTERVAL_MS: number = 1000;
-const CAST_SEEK_DONE_TIMEOUT_MS: number = 3000;
-const CAST_SWITCH_SUPPRESS_LOCAL_MS: number = 1500;
-
 /**
- * AVPlayer 封装 + avSession + 长时任务。
+ * AVPlayer 封装 + 音频焦点/混音会话 + 长时任务。
+ * AVSession/元数据/卡片由 PlaybackSessionBinder，桌面歌词由 DesktopLyricController，
+ * 投播状态机由 CastSessionController 负责；三者经各自 Host 接口读写本类的播放器状态。
  *
  * 状态机：idle -> initialized -> prepared -> playing/paused -> completed -> released。
  * - initialized 时才能 prepare；prepared 后才能 play/seek；
@@ -78,47 +73,8 @@ export class AudioService {
   private currentSong: Song | undefined = undefined;
   private lastPosition: number = 0;
   private lastDuration: number = 0;
-  private lastStateUpdate: number = 0;
-  private lastCardSongId: string = '';
-  private lastCardPlaying: boolean = false;
-  private lastCardFavorite: boolean = false;
-  private lastCardDesktopLyric: boolean = false;
-  private lastCardLoopMode: number = 2;
-  private lastCardLyric: string = '';
-  private lastCardNextLyric: string = '';
-  private currentLyricLine: string = '';
-  private currentNextLyric: string = '';
-  private cardLyricTimer: number = -1;
-  private lastCardLyricPushAt: number = 0;
-  private metadataWriter: AudioMetadataWriter = new AudioMetadataWriter(
-    () => this.session,
-    () => this.currentSong,
-    () => this.lastDuration,
-    (force: boolean) => this.syncFormCard(force));
-
-  private session: avSession.AVSession | undefined = undefined;
-  private sessionReady: boolean = false;
-  private sessionInitializing: boolean = false;
-  private sessionToken: number = 0;
-  private desktopLyricEnabled: boolean = false;
-  private desktopLyricApplied: boolean = false;
-  /** 冷启动恢复的展示歌曲：允许在 idle 态显示桌面歌词。 */
-  private desktopLyricDisplaySong: boolean = false;
-  private desktopLyricVisible: boolean = false;
-  private desktopLyricVisibilityRequested: boolean | undefined = undefined;
-  private desktopLyricVisibilityToken: number = 0;
-  private desktopLyricHideGuardUntil: number = 0;
-  private appForeground: boolean = true;
-  private desktopLyricQueue: Promise<void> = Promise.resolve();
-  private desktopLyricController: avSession.AVSessionController | undefined = undefined;
-  private desktopLyricEnabledCallback: (enabled: boolean) => void =
-    (enabled: boolean): void => {
-      this.onDesktopLyricEnabledFromSystem(enabled);
-    };
-  private desktopLyricVisibilityCallback: (visible: boolean) => void =
-    (visible: boolean): void => {
-      this.onDesktopLyricVisibilityChanged(visible);
-    };
+  private binder: PlaybackSessionBinder = new PlaybackSessionBinder(this.createSessionHost());
+  private desktopLyric: DesktopLyricController = new DesktopLyricController(this.createDesktopLyricHost());
   private playWithOtherApps: boolean = false;
   private audioSessionManager: audio.AudioSessionManager | undefined = undefined;
   private audioSessionActive: boolean = false;
@@ -135,16 +91,7 @@ export class AudioService {
   private currentLoopMode: avSession.LoopMode = avSession.LoopMode.LOOP_MODE_LIST;
   private currentPlayMode: PlayModeType = PlayModeType.LIST;
   private currentSpeed: number = DEFAULT_PLAYBACK_SPEED;
-  private currentFavorite: boolean = false;
-  private castActive: boolean = false;
-  private castSeekPending: boolean = false;
-  private castCompleted: boolean = false;
-  private castDeviceId: string = '';
-  private lastCastPlaybackState: avSession.PlaybackState | undefined = undefined;
-  private castSeekTimer: number = -1;
-  private suppressLocalDeviceUntil: number = 0;
-  private castQueue: Promise<void> = Promise.resolve();
-  private cast: AudioCastController = new AudioCastController(this.createCastHost());
+  private castSession: CastSessionController = new CastSessionController(this.createCastSessionHost());
   private loudness: AudioLoudnessController = new AudioLoudnessController(
     () => this.player,
     () => this.currentSong,
@@ -161,48 +108,174 @@ export class AudioService {
     backgroundTaskCoordinator.init(context);
     this.callbacks = callbacks;
     void this.requestAudioSessionUpdate();
-    if (this.sessionReady || this.sessionInitializing) {
-      return;
-    }
-    this.sessionInitializing = true;
-    this.initSession();
+    this.binder.ensureSession();
   }
 
-  private createCastHost(): AudioCastHost {
-    const host: AudioCastHost = {
-      getSession: (): avSession.AVSession | undefined => this.session,
+  private createSessionHost(): PlaybackSessionHost {
+    const host: PlaybackSessionHost = {
       getContext: (): common.UIAbilityContext | undefined => this.context,
-      getPlaybackDuration: (): number => this.lastDuration,
-      getLyric: (): string => this.metadataWriter.getLyricText(),
-      getArtwork: (song: Song): Promise<image.PixelMap | undefined> =>
-        this.metadataWriter.getArtworkForSong(song),
-      getAlbumCoverUri: (song: Song): string => this.metadataWriter.getAlbumCoverUri(song),
-      beforePicker: (): void => {
-        this.metadataWriter.updateMetadata();
+      getSong: (): Song | undefined => this.currentSong,
+      getState: (): string => this.state,
+      isAutoPlay: (): boolean => this.autoPlay,
+      getPosition: (): number => this.lastPosition,
+      getDuration: (): number => this.lastDuration,
+      getSpeed: (): number => this.currentSpeed,
+      getLoopMode: (): avSession.LoopMode => this.currentLoopMode,
+      getPlayMode: (): number => this.currentPlayMode,
+      isDesktopLyricEnabled: (): boolean => this.desktopLyric.isEnabled(),
+      syncDesktopLyricVisibility: (): void => {
+        this.desktopLyric.syncVisibility();
       },
-      onOutputDeviceChanged: (deviceId: string, deviceName: string, isRemoteCast: boolean): void => {
-        this.handleOutputDeviceChanged(deviceId, deviceName, isRemoteCast);
+      onSessionInitStart: (): void => {
+        this.castSession.resetCast();
+        this.desktopLyric.resetForSessionInit();
       },
-      onCastPlaybackState: (state: avSession.AVPlaybackState): void => {
-        this.handleCastPlaybackState(state);
+      onSessionReady: (session: avSession.AVSession): void => {
+        this.castSession.installOutputDeviceWatcher(session);
+        this.desktopLyric.attachSession(session);
       },
-      onCastSeekDone: (positionMs: number): void => {
-        this.handleCastSeekDone(positionMs);
+      onPlayCommand: (): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPlayCommand();
+        }
       },
-      onCastCompleted: (): void => {
-        this.handleCastCompletedOnce();
+      onPauseCommand: (): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPauseCommand();
+        }
       },
-      onCastPlayNext: (): void => {
+      onNextCommand: (): void => {
         if (this.callbacks !== undefined) {
           this.callbacks.onNextCommand();
         }
       },
-      onCastPlayPrevious: (): void => {
+      onPreviousCommand: (): void => {
         if (this.callbacks !== undefined) {
           this.callbacks.onPreviousCommand();
         }
       },
-      onLoopCommand: (mode: PlayModeType, isTarget: boolean): void => {
+      onSeekCommand: (timeMs: number): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onSeekCommand(timeMs);
+        }
+      },
+      onLoopCommand: (mode: avSession.LoopMode, isTarget: boolean): void => {
+        this.castSession.handleLoopCommand(mode, isTarget);
+      },
+      onFavoriteCommand: (assetId: string): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onFavoriteCommand(assetId);
+        }
+      }
+    };
+    return host;
+  }
+
+  private createDesktopLyricHost(): DesktopLyricHost {
+    const host: DesktopLyricHost = {
+      getSession: (): avSession.AVSession | undefined => this.binder.getSession(),
+      isSessionReady: (): boolean => this.binder.isReady(),
+      hasSong: (): boolean => this.currentSong !== undefined,
+      getState: (): string => this.state,
+      syncFormCard: (force: boolean): void => {
+        this.binder.syncFormCard(force);
+      },
+      onEnabledChanged: (enabled: boolean): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onDesktopLyricEnabledChanged(enabled);
+        }
+      },
+      onApplyFailed: (targetEnabled: boolean): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onDesktopLyricApplyFailed(targetEnabled);
+        }
+      }
+    };
+    return host;
+  }
+
+  private createCastSessionHost(): CastSessionHost {
+    const host: CastSessionHost = {
+      getSession: (): avSession.AVSession | undefined => this.binder.getSession(),
+      getContext: (): common.UIAbilityContext | undefined => this.context,
+      getSong: (): Song | undefined => this.currentSong,
+      getState: (): string => this.state,
+      setState: (state: string): void => {
+        this.state = state;
+      },
+      getPosition: (): number => this.lastPosition,
+      setPosition: (positionMs: number): void => {
+        this.lastPosition = positionMs;
+      },
+      getDuration: (): number => this.lastDuration,
+      setDuration: (durationMs: number): void => {
+        this.lastDuration = durationMs;
+      },
+      getToken: (): number => this.token,
+      advanceToken: (): number => ++this.token,
+      getLoopMode: (): avSession.LoopMode => this.currentLoopMode,
+      getSpeed: (): number => this.currentSpeed,
+      getLyric: (): string => this.binder.metadataWriter.getLyricText(),
+      getArtwork: (song: Song): Promise<image.PixelMap | undefined> =>
+        this.binder.metadataWriter.getArtworkForSong(song),
+      getAlbumCoverUri: (song: Song): string => this.binder.metadataWriter.getAlbumCoverUri(song),
+      updateMetadata: (): void => {
+        this.binder.metadataWriter.updateMetadata();
+      },
+      updateSessionState: (): void => {
+        this.binder.updateSessionState();
+      },
+      updateSessionPosition: (): void => {
+        this.binder.updateSessionPosition();
+      },
+      destroyPlayer: (): Promise<void> => this.destroyPlayer(),
+      loadLocal: (song: Song, autoPlay: boolean, startPosition: number): Promise<void> =>
+        this.load(song, autoPlay, startPosition),
+      startBackgroundTask: (): Promise<void> => this.startBackgroundTask(),
+      stopBackgroundTask: (): Promise<void> => this.stopBackgroundTask(),
+      requestAudioSessionUpdate: (): Promise<void> => this.requestAudioSessionUpdate(),
+      releaseAudioSession: (): Promise<void> => this.releaseAudioSessionForCast(),
+      onOutputDeviceChanged: (deviceName: string, isRemote: boolean): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onOutputDeviceChanged(deviceName, isRemote);
+        }
+      },
+      onCastError: (message: string): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onCastError(message);
+        }
+      },
+      onTime: (timeMs: number): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onTime(timeMs);
+        }
+      },
+      onDuration: (durationMs: number): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onDuration(durationMs);
+        }
+      },
+      onPlayingChange: (playing: boolean): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPlayingChange(playing);
+        }
+      },
+      onCompleted: (): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onCompleted();
+        }
+      },
+      onNextCommand: (): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onNextCommand();
+        }
+      },
+      onPreviousCommand: (): void => {
+        if (this.callbacks !== undefined) {
+          this.callbacks.onPreviousCommand();
+        }
+      },
+      onLoopModeCommand: (mode: PlayModeType, isTarget: boolean): void => {
         if (this.callbacks !== undefined) {
           this.callbacks.onLoopModeCommand(mode, isTarget);
         }
@@ -213,862 +286,32 @@ export class AudioService {
 
   /** 语言变化后刷新播控中心标题/歌手/专辑等本地化兜底文案。 */
   refreshLocale(): void {
-    this.metadataWriter.updateMetadata();
-  }
-
-  private async initSession(): Promise<void> {
-    this.cast.reset();
-    this.unbindDesktopLyricController();
-    this.desktopLyricApplied = false;
-    this.desktopLyricVisible = false;
-    this.desktopLyricVisibilityRequested = undefined;
-    this.desktopLyricVisibilityToken++;
-    this.desktopLyricHideGuardUntil = 0;
-    const context: common.UIAbilityContext | undefined = this.context;
-    if (context === undefined) {
-      this.sessionInitializing = false;
-      return;
-    }
-    const token: number = ++this.sessionToken;
-    let session: avSession.AVSession | undefined = undefined;
-    try {
-      session = await avSession.createAVSession(context, I18n.t('app_name_short'), 'audio');
-      if (token !== this.sessionToken) {
-        await session.destroy();
-        return;
-      }
-      this.session = session;
-      try {
-        await this.bindLaunchAbility(session);
-      } catch (error) {
-        const err = error as BusinessError;
-        Logger.warn('Cast', `bind launch ability failed: ${err.code} ${err.message}`);
-      }
-      session.on('play', () => {
-        if (this.callbacks !== undefined) {
-          this.callbacks.onPlayCommand();
-        }
-      });
-      session.on('pause', () => {
-        if (this.callbacks !== undefined) {
-          this.callbacks.onPauseCommand();
-        }
-      });
-      session.on('playNext', () => {
-        if (this.callbacks !== undefined) {
-          this.callbacks.onNextCommand();
-        }
-      });
-      session.on('playPrevious', () => {
-        if (this.callbacks !== undefined) {
-          this.callbacks.onPreviousCommand();
-        }
-      });
-      session.on('seek', (timeMs: number) => {
-        if (this.callbacks !== undefined) {
-          this.callbacks.onSeekCommand(timeMs);
-        }
-      });
-      session.on('setLoopMode', (mode: avSession.LoopMode) => {
-        this.handleLoopCommand(mode, false);
-      });
-      session.on('setTargetLoopMode', (mode: avSession.LoopMode) => {
-        this.handleLoopCommand(mode, true);
-      });
-      try {
-        session.on('toggleFavorite', (assetId: string) => {
-          if (this.callbacks !== undefined) {
-            this.callbacks.onFavoriteCommand(assetId);
-          }
-        });
-      } catch (err) {
-        Logger.warn('Audio', `favorite command unavailable: ${(err as BusinessError).message}`);
-      }
-      session.setSupportedLoopModes([
-        avSession.LoopMode.LOOP_MODE_SEQUENCE,
-        avSession.LoopMode.LOOP_MODE_SINGLE,
-        avSession.LoopMode.LOOP_MODE_LIST,
-        avSession.LoopMode.LOOP_MODE_SHUFFLE
-      ]).catch((err: BusinessError) => {
-        Logger.warn('Audio', `supported loop modes failed: ${err.message}`);
-      });
-      await session.activate();
-      if (token !== this.sessionToken) {
-        await session.destroy();
-        return;
-      }
-      try {
-        await this.declareCastAbility(session);
-      } catch (error) {
-        const err = error as BusinessError;
-        Logger.warn('Cast', `declare cast ability failed: ${err.code} ${err.message}`);
-      }
-      await this.metadataWriter.prepareEmptyArtwork();
-      if (token !== this.sessionToken) {
-        await session.destroy();
-        return;
-      }
-      this.sessionReady = true;
-      this.metadataWriter.updateMetadata();
-      this.updateSessionState();
-      this.installOutputDeviceWatcher(session);
-      void this.bindDesktopLyricController(session);
-      try {
-        session.onDesktopLyricVisibilityChanged(this.desktopLyricVisibilityCallback);
-      } catch (error) {
-        const err = error as BusinessError;
-        Logger.warn('Audio', `desktop lyric visibility watch failed: ${err.code} ${err.message}`);
-      }
-      if (this.desktopLyricEnabled) {
-        this.scheduleDesktopLyricApply();
-      }
-    } catch (err) {
-      this.sessionReady = false;
-      if (this.session === session) {
-        this.session = undefined;
-      }
-      if (session !== undefined) {
-        try {
-          await session.destroy();
-        } catch (destroyErr) {
-          Logger.warn('Audio', `destroy failed session failed: ${(destroyErr as BusinessError).message}`);
-        }
-      }
-      Logger.error('Audio', `create session failed: ${(err as BusinessError).message}`);
-    } finally {
-      this.sessionInitializing = false;
-    }
-  }
-
-  private async bindLaunchAbility(session: avSession.AVSession): Promise<void> {
-    const context: common.UIAbilityContext | undefined = this.context;
-    if (context === undefined) {
-      return;
-    }
-    const info: wantAgent.WantAgentInfo = {
-      wants: [{
-        bundleName: context.abilityInfo.bundleName,
-        abilityName: context.abilityInfo.name
-      }],
-      actionType: wantAgent.OperationType.START_ABILITY,
-      requestCode: 1002,
-      actionFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
-    };
-    try {
-      const agent = await wantAgent.getWantAgent(info);
-      await session.setLaunchAbility(agent);
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Audio', `bind launch ability failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private async declareCastAbility(session: avSession.AVSession): Promise<void> {
-    const extras: Record<string, Object> = { 'requireAbilityList': ['url-cast'] };
-    try {
-      await session.setExtras(extras);
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Audio', `declare cast ability failed: ${err.code} ${err.message}`);
-    }
+    this.binder.metadataWriter.updateMetadata();
   }
 
   /** 当前设备是否支持 AVSession 投播能力。 */
   isCastSupported(): boolean {
-    return this.cast.isCastSupported();
+    return this.castSession.isCastSupported();
   }
 
   /** 当前设备是否支持系统桌面歌词；undefined 表示查询失败。 */
   async isDesktopLyricSupported(): Promise<boolean | undefined> {
-    try {
-      return await avSession.isDesktopLyricSupported();
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Audio', `desktop lyric support check failed: ${err.code} ${err.message}`);
-      return undefined;
-    }
+    return this.desktopLyric.isSupported();
   }
 
   /** 应用前后台变化；桌面歌词在后台保持显示，回前台先校正开关再补可见性同步。 */
   setAppForeground(visible: boolean): void {
-    if (this.appForeground === visible) {
-      return;
-    }
-    this.appForeground = visible;
-    if (visible) {
-      this.scheduleDesktopLyricForegroundSync();
-    }
-  }
-
-  /** 回前台查询系统实际桌面歌词开关；系统回调可能因后台被延迟。 */
-  private async refreshDesktopLyricEnabledFromSystem(): Promise<void> {
-    const controller: avSession.AVSessionController | undefined = this.desktopLyricController;
-    if (controller === undefined) {
-      return;
-    }
-    try {
-      const enabled: boolean = await controller.isDesktopLyricEnabled();
-      if (this.desktopLyricController !== controller) {
-        return;
-      }
-      if (this.desktopLyricEnabled !== enabled || this.desktopLyricApplied !== enabled) {
-        Logger.info('Audio', `desktop lyric enabled synced from system: ${enabled}`);
-      }
-      this.onDesktopLyricEnabledFromSystem(enabled);
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Audio', `desktop lyric enabled query failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  /** 串行排到 enable/disable apply 之后，避免查询结果覆盖 App 内刚切换的状态。 */
-  private scheduleDesktopLyricForegroundSync(): void {
-    this.desktopLyricQueue = this.desktopLyricQueue
-      .then(() => this.refreshDesktopLyricEnabledFromSystem())
-      .then(() => this.syncDesktopLyricVisibility())
-      .catch((err: BusinessError) => {
-        Logger.warn('Audio', `desktop lyric foreground sync failed: ${err.code} ${err.message}`);
-      });
+    this.desktopLyric.setAppForeground(visible);
   }
 
   /** 设置桌面歌词开关；会话未就绪时先记录，initSession 完成后应用。 */
   setDesktopLyricEnabled(enabled: boolean): void {
-    if (this.desktopLyricEnabled === enabled) {
-      return;
-    }
-    this.desktopLyricEnabled = enabled;
-    this.syncFormCard(true);
-    this.scheduleDesktopLyricApply();
-  }
-
-  private scheduleDesktopLyricApply(): void {
-    this.desktopLyricQueue = this.desktopLyricQueue
-      .then(() => this.applyDesktopLyricEnabled())
-      .catch((err: BusinessError) => {
-        Logger.warn('Audio', `desktop lyric apply failed: ${err.code} ${err.message}`);
-      });
-  }
-
-  private notifyDesktopLyricApplyFailed(targetEnabled: boolean): void {
-    if (this.callbacks !== undefined) {
-      this.callbacks.onDesktopLyricApplyFailed(targetEnabled);
-    }
-  }
-
-  private async applyDesktopLyricEnabled(): Promise<void> {
-    const session: avSession.AVSession | undefined = this.session;
-    if (!this.sessionReady || session === undefined) {
-      return;
-    }
-    if (this.desktopLyricEnabled === this.desktopLyricApplied) {
-      this.syncDesktopLyricVisibility();
-      return;
-    }
-    if (this.desktopLyricEnabled) {
-      this.desktopLyricVisibilityToken++;
-      this.desktopLyricVisibilityRequested = undefined;
-      try {
-        await session.enableDesktopLyric(true);
-        if (this.session !== session || !this.sessionReady) {
-          return;
-        }
-        this.desktopLyricApplied = true;
-        if (!this.desktopLyricEnabled) {
-          this.scheduleDesktopLyricApply();
-          return;
-        }
-        this.syncDesktopLyricVisibility();
-      } catch (error) {
-        if (this.session === session && this.sessionReady && this.desktopLyricEnabled) {
-          this.desktopLyricVisibilityToken++;
-          this.desktopLyricVisibilityRequested = undefined;
-          this.desktopLyricEnabled = false;
-          this.desktopLyricApplied = false;
-          this.desktopLyricVisible = false;
-          this.syncFormCard(true);
-          this.notifyDesktopLyricApplyFailed(true);
-        }
-        const err = error as BusinessError;
-        Logger.warn('Audio', `desktop lyric enable failed: ${err.code} ${err.message}`);
-      }
-      return;
-    }
-    await this.hideDesktopLyricForDisable(session);
-    try {
-      await session.enableDesktopLyric(false);
-      if (this.session !== session || !this.sessionReady) {
-        return;
-      }
-      this.desktopLyricApplied = false;
-      this.desktopLyricVisible = false;
-      this.desktopLyricVisibilityRequested = undefined;
-      this.desktopLyricVisibilityToken++;
-      if (this.desktopLyricEnabled) {
-        this.scheduleDesktopLyricApply();
-      }
-    } catch (error) {
-      if (this.session === session && this.sessionReady && !this.desktopLyricEnabled) {
-        this.desktopLyricEnabled = true;
-        this.desktopLyricApplied = true;
-        this.desktopLyricVisibilityToken++;
-        this.desktopLyricVisibilityRequested = undefined;
-        this.syncFormCard(true);
-        this.notifyDesktopLyricApplyFailed(false);
-        this.syncDesktopLyricVisibility();
-      }
-      const err = error as BusinessError;
-      Logger.warn('Audio', `desktop lyric disable failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  /** 关闭流程单独隐藏，避免把 transient load/prepare 也当成用户关闭。 */
-  private async hideDesktopLyricForDisable(session: avSession.AVSession): Promise<void> {
-    this.desktopLyricVisibilityToken++;
-    this.desktopLyricVisibilityRequested = undefined;
-    this.desktopLyricHideGuardUntil = Date.now() + DESKTOP_LYRIC_VISIBILITY_GUARD_MS;
-    if (!this.desktopLyricApplied && !this.desktopLyricVisible) {
-      return;
-    }
-    try {
-      await session.setDesktopLyricVisible(false);
-      if (this.session === session) {
-        this.desktopLyricVisible = false;
-      }
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Audio', `desktop lyric hide failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  /** 桌面歌词可显示：正在播放/暂停，或冷启动展示歌曲的 idle 态。 */
-  private desktopLyricShowable(): boolean {
-    if (this.currentSong === undefined) {
-      return false;
-    }
-    if (this.state === 'playing' || this.state === 'paused') {
-      return true;
-    }
-    return this.state === 'idle' && this.desktopLyricDisplaySong;
-  }
-
-  /** 只在播放/暂停或冷启动展示歌曲时显示；隐藏由禁用、stop、release 显式触发。 */
-  private syncDesktopLyricVisibility(): void {
-    if (!this.desktopLyricEnabled || !this.desktopLyricApplied || !this.sessionReady) {
-      return;
-    }
-    if (!this.desktopLyricShowable()) {
-      return;
-    }
-    this.requestDesktopLyricVisibility(true);
-  }
-
-  /** 串行化可见性请求，并用 token 防止旧 Promise 覆盖新状态。 */
-  private requestDesktopLyricVisibility(visible: boolean): void {
-    if (!this.sessionReady) {
-      return;
-    }
-    const session: avSession.AVSession | undefined = this.session;
-    if (session === undefined) {
-      return;
-    }
-    if (visible && (!this.desktopLyricEnabled || !this.desktopLyricApplied)) {
-      return;
-    }
-    if (!visible && !this.desktopLyricApplied && !this.desktopLyricVisible) {
-      return;
-    }
-    if (this.desktopLyricVisibilityRequested === visible) {
-      return;
-    }
-    if (this.desktopLyricVisibilityRequested === undefined && visible === this.desktopLyricVisible) {
-      return;
-    }
-    this.desktopLyricVisibilityRequested = visible;
-    const token: number = ++this.desktopLyricVisibilityToken;
-    if (!visible) {
-      this.desktopLyricHideGuardUntil = Date.now() + DESKTOP_LYRIC_VISIBILITY_GUARD_MS;
-    }
-    session.setDesktopLyricVisible(visible).then(() => {
-      if (token !== this.desktopLyricVisibilityToken) {
-        return;
-      }
-      this.desktopLyricVisible = visible;
-      this.desktopLyricVisibilityRequested = undefined;
-    }).catch((err: BusinessError) => {
-      if (token !== this.desktopLyricVisibilityToken) {
-        return;
-      }
-      this.desktopLyricVisibilityRequested = undefined;
-      Logger.warn('Audio', `desktop lyric visible failed: ${err.code} ${err.message}`);
-    });
-  }
-
-  private async bindDesktopLyricController(session: avSession.AVSession): Promise<void> {
-    try {
-      const controller: avSession.AVSessionController = await session.getController();
-      if (this.session !== session || !this.sessionReady) {
-        await controller.destroy();
-        return;
-      }
-      this.unbindDesktopLyricController();
-      this.desktopLyricController = controller;
-      controller.onDesktopLyricEnabled(this.desktopLyricEnabledCallback);
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Audio', `desktop lyric controller bind failed: ${err.code} ${err.message}`);
-    }
-  }
-
-  private unbindDesktopLyricController(): void {
-    const controller: avSession.AVSessionController | undefined = this.desktopLyricController;
-    this.desktopLyricController = undefined;
-    if (controller === undefined) {
-      return;
-    }
-    try {
-      controller.offDesktopLyricEnabled(this.desktopLyricEnabledCallback);
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('Audio', `desktop lyric controller off failed: ${err.code} ${err.message}`);
-    }
-    controller.destroy().catch((err: BusinessError) => {
-      Logger.warn('Audio', `desktop lyric controller destroy failed: ${err.code} ${err.message}`);
-    });
-  }
-
-  private onDesktopLyricEnabledFromSystem(enabled: boolean): void {
-    if (this.desktopLyricEnabled === enabled && this.desktopLyricApplied === enabled) {
-      return;
-    }
-    this.desktopLyricEnabled = enabled;
-    this.desktopLyricApplied = enabled;
-    if (!enabled) {
-      this.desktopLyricVisibilityToken++;
-      this.desktopLyricVisibilityRequested = undefined;
-      this.desktopLyricHideGuardUntil = Date.now() + DESKTOP_LYRIC_VISIBILITY_GUARD_MS;
-      const wasVisible: boolean = this.desktopLyricVisible;
-      this.desktopLyricVisible = false;
-      const session: avSession.AVSession | undefined = this.session;
-      if (wasVisible && session !== undefined) {
-        session.setDesktopLyricVisible(false).catch((err: BusinessError) => {
-          Logger.warn('Audio', `desktop lyric hide failed: ${err.code} ${err.message}`);
-        });
-      }
-    } else {
-      this.syncDesktopLyricVisibility();
-    }
-    this.syncFormCard(true);
-    if (this.callbacks !== undefined) {
-      this.callbacks.onDesktopLyricEnabledChanged(enabled);
-    }
-  }
-
-  private onDesktopLyricVisibilityChanged(visible: boolean): void {
-    Logger.info('Audio', `desktop lyric visibility cb visible=${visible} ` +
-      `requested=${this.desktopLyricVisibilityRequested} local=${this.desktopLyricVisible} ` +
-      `fg=${this.appForeground} enabled=${this.desktopLyricEnabled} applied=${this.desktopLyricApplied} ` +
-      `state=${this.state}`);
-    if (this.desktopLyricVisibilityRequested === visible) {
-      this.desktopLyricVisible = visible;
-      this.desktopLyricVisibilityRequested = undefined;
-      return;
-    }
-    // 有应用请求在途时，系统回调可能来自上一轮 hide/show，先忽略。
-    if (this.desktopLyricVisibilityRequested !== undefined) {
-      return;
-    }
-    if (visible === this.desktopLyricVisible) {
-      return;
-    }
-    this.desktopLyricVisible = visible;
-    if (visible) {
-      return;
-    }
-    // 只保护应用自身 hide 的回调；气泡已显示后收到 false 视为用户关闭，后台同样生效。
-    if (Date.now() < this.desktopLyricHideGuardUntil) {
-      return;
-    }
-    if (!this.desktopLyricEnabled || !this.desktopLyricApplied || !this.desktopLyricShowable()) {
-      return;
-    }
-    // 前台或后台无应用请求时收到 false，视为用户关闭系统歌词气泡。
-    Logger.info('Audio', 'desktop lyric closed by user, disabling');
-    this.desktopLyricVisibilityToken++;
-    this.desktopLyricVisibilityRequested = undefined;
-    this.desktopLyricEnabled = false;
-    this.desktopLyricApplied = false;
-    this.desktopLyricVisible = false;
-    this.syncFormCard(true);
-    const session: avSession.AVSession | undefined = this.session;
-    if (session !== undefined) {
-      session.enableDesktopLyric(false).catch((err: BusinessError) => {
-        Logger.warn('Audio', `desktop lyric disable after close failed: ${err.code} ${err.message}`);
-      });
-    }
-    if (this.callbacks !== undefined) {
-      this.callbacks.onDesktopLyricEnabledChanged(false);
-    }
+    this.desktopLyric.setEnabled(enabled);
   }
 
   /** 拉起系统投播选择器；由系统负责设备发现与音频输出切换。 */
   async openCastPicker(): Promise<void> {
-    return this.cast.openCastPicker();
-  }
-
-  private installOutputDeviceWatcher(session: avSession.AVSession): void {
-    this.cast.installOutputDeviceWatcher(session);
-  }
-
-  private handleOutputDeviceChanged(deviceId: string, deviceName: string, isRemoteCast: boolean): void {
-    this.castQueue = this.castQueue
-      .then(async (): Promise<void> => {
-        if (isRemoteCast) {
-          if (!this.castActive) {
-            await this.beginCast(deviceId, deviceName);
-            return;
-          }
-          if (this.castDeviceId !== deviceId) {
-            await this.switchCastDevice(deviceId, deviceName);
-            return;
-          }
-          if (this.callbacks !== undefined) {
-            this.callbacks.onOutputDeviceChanged(deviceName, true);
-          }
-          return;
-        }
-        if (Date.now() < this.suppressLocalDeviceUntil) {
-          Logger.info('Cast', 'ignore local device during cast switch');
-          return;
-        }
-        if (this.castActive) {
-          await this.endCast(deviceName, true);
-          return;
-        }
-        if (this.callbacks !== undefined) {
-          this.callbacks.onOutputDeviceChanged(deviceName, false);
-        }
-      })
-      .catch((err: BusinessError): void => {
-        Logger.warn('Cast', `cast transition failed: ${err.message}`);
-      });
-  }
-
-  private async beginCast(deviceId: string, deviceName: string): Promise<void> {
-    const position: number = this.state === 'completed' ? 0 : this.lastPosition;
-    const wasPlaying: boolean = this.state === 'playing';
-    const song: Song | undefined = this.currentSong;
-    this.castActive = true;
-    this.castDeviceId = deviceId;
-    this.castCompleted = false;
-    this.castSeekPending = false;
-    this.lastCastPlaybackState = undefined;
-    this.clearCastSeekTimer();
-    const token: number = ++this.token;
-    if (this.callbacks !== undefined) {
-      this.callbacks.onOutputDeviceChanged(deviceName, true);
-    }
-    void this.releaseAudioSessionForCast();
-    await this.destroyPlayer();
-    if (token !== this.token) {
-      return;
-    }
-    this.lastPosition = position;
-    this.state = song !== undefined ? (wasPlaying ? 'playing' : 'paused') : 'idle';
-    if (wasPlaying) {
-      await this.startBackgroundTask();
-    }
-    if (token !== this.token) {
-      return;
-    }
-    this.updateSessionState();
-    if (song !== undefined) {
-      try {
-        await this.cast.startItem(song, position, wasPlaying);
-        await this.alignCastPlayState(wasPlaying);
-        await this.applyCastSettings();
-      } catch (error) {
-        if (token === this.token) {
-          await this.handleCastFailure(error as BusinessError);
-        }
-      }
-    }
-  }
-
-  private async switchCastDevice(deviceId: string, deviceName: string): Promise<void> {
-    const song: Song | undefined = this.currentSong;
-    const position: number = this.lastPosition;
-    const wasPlaying: boolean = this.state === 'playing';
-    this.suppressLocalDeviceUntil = Date.now() + CAST_SWITCH_SUPPRESS_LOCAL_MS;
-    const token: number = this.token;
-    await this.cast.stop();
-    if (token !== this.token) {
-      return;
-    }
-    this.castDeviceId = deviceId;
-    this.castCompleted = false;
-    this.castSeekPending = false;
-    this.lastCastPlaybackState = undefined;
-    this.clearCastSeekTimer();
-    this.state = song !== undefined ? (wasPlaying ? 'playing' : 'paused') : 'idle';
-    if (this.callbacks !== undefined) {
-      this.callbacks.onOutputDeviceChanged(deviceName, true);
-    }
-    this.updateSessionState();
-    if (song !== undefined) {
-      try {
-        await this.cast.startItem(song, position, wasPlaying);
-        await this.alignCastPlayState(wasPlaying);
-        await this.applyCastSettings();
-      } catch (error) {
-        if (token === this.token) {
-          await this.handleCastFailure(error as BusinessError);
-        }
-      }
-    }
-  }
-
-  private async endCast(deviceName: string, restoreLocal: boolean = true): Promise<void> {
-    if (!this.castActive) {
-      if (this.callbacks !== undefined) {
-        this.callbacks.onOutputDeviceChanged(deviceName, false);
-      }
-      return;
-    }
-    const position: number = this.lastPosition;
-    const wasPlaying: boolean = this.state === 'playing';
-    const song: Song | undefined = this.currentSong;
-    this.castActive = false;
-    this.castDeviceId = '';
-    this.castCompleted = false;
-    this.castSeekPending = false;
-    this.lastCastPlaybackState = undefined;
-    this.clearCastSeekTimer();
-    const token: number = this.token;
-    if (this.callbacks !== undefined) {
-      this.callbacks.onOutputDeviceChanged(deviceName, false);
-    }
-    await this.cast.stop();
-    if (token !== this.token) {
-      return;
-    }
-    if (restoreLocal && song !== undefined) {
-      await this.load(song, wasPlaying, position);
-      if (!wasPlaying) {
-        await this.stopBackgroundTask();
-      }
-    } else {
-      this.state = 'idle';
-      this.lastPosition = position;
-      await this.stopBackgroundTask();
-      this.updateSessionState();
-    }
-    void this.requestAudioSessionUpdate();
-  }
-
-  private async handleCastFailure(error: BusinessError): Promise<void> {
-    Logger.warn('Cast', `cast failed: ${error.message}`);
-    if (!this.castActive) {
-      return;
-    }
-    const position: number = this.lastPosition;
-    const wasPlaying: boolean = this.state === 'playing';
-    const song: Song | undefined = this.currentSong;
-    this.castActive = false;
-    this.castDeviceId = '';
-    this.castCompleted = false;
-    this.castSeekPending = false;
-    this.lastCastPlaybackState = undefined;
-    this.clearCastSeekTimer();
-    if (this.callbacks !== undefined) {
-      this.callbacks.onCastError(I18n.t('cast_failed'));
-      this.callbacks.onOutputDeviceChanged('', false);
-    }
-    const token: number = this.token;
-    await this.cast.stop();
-    if (token !== this.token) {
-      return;
-    }
-    await this.stopBackgroundTask();
-    this.state = 'idle';
-    if (song !== undefined) {
-      await this.load(song, wasPlaying, position);
-    } else {
-      this.updateSessionState();
-    }
-    void this.requestAudioSessionUpdate();
-  }
-
-  private handleCastCommandError(error: BusinessError): void {
-    Logger.warn('Cast', `command failed: ${error.code} ${error.message}`);
-    if (this.callbacks !== undefined) {
-      this.callbacks.onCastError(I18n.t('cast_failed'));
-    }
-    if (error.code === 6600109) {
-      void this.endCast('', true);
-    }
-  }
-
-  private async alignCastPlayState(autoPlay: boolean): Promise<void> {
-    if (!autoPlay || !this.castActive || this.state === 'playing') {
-      return;
-    }
-    try {
-      await this.cast.pause();
-    } catch (error) {
-      Logger.warn('Cast', `pause after start failed: ${(error as BusinessError).message}`);
-    }
-  }
-
-  private async applyCastSettings(): Promise<void> {
-    try {
-      await this.cast.setLoopMode(this.currentLoopMode);
-    } catch (error) {
-      Logger.warn('Cast', `set cast loop failed: ${(error as BusinessError).message}`);
-    }
-    try {
-      await this.cast.setSpeed(toAvPlaybackSpeed(this.currentSpeed));
-    } catch (error) {
-      Logger.warn('Cast', `set cast speed failed: ${(error as BusinessError).message}`);
-    }
-  }
-
-  private seekCast(timeMs: number): void {
-    const song: Song | undefined = this.currentSong;
-    if (song === undefined) {
-      return;
-    }
-    const max: number = this.lastDuration > 0 ? this.lastDuration : timeMs;
-    const target: number = Math.max(0, Math.min(timeMs, max));
-    this.lastPosition = target;
-    this.castCompleted = false;
-    if (!this.cast.isItemStarted()) {
-      this.cast.startItem(song, target, false).catch((err: BusinessError): void => {
-        this.handleCastCommandError(err);
-      });
-      this.updateSessionState();
-      return;
-    }
-    this.castSeekPending = true;
-    this.scheduleCastSeekTimeout();
-    this.applyCastSeek(target).catch((err: BusinessError): void => {
-      this.castSeekPending = false;
-      this.clearCastSeekTimer();
-      this.handleCastCommandError(err);
-    });
-  }
-
-  private async applyCastSeek(target: number): Promise<void> {
-    if (!this.castActive) {
-      return;
-    }
-    await this.cast.seek(target);
-  }
-
-  private scheduleCastSeekTimeout(): void {
-    this.clearCastSeekTimer();
-    this.castSeekTimer = setTimeout((): void => {
-      this.castSeekTimer = -1;
-      this.castSeekPending = false;
-    }, CAST_SEEK_DONE_TIMEOUT_MS);
-  }
-
-  private clearCastSeekTimer(): void {
-    if (this.castSeekTimer >= 0) {
-      clearTimeout(this.castSeekTimer);
-      this.castSeekTimer = -1;
-    }
-  }
-
-  private handleCastPlaybackState(state: avSession.AVPlaybackState): void {
-    if (!this.castActive) {
-      return;
-    }
-    const position: avSession.PlaybackPosition | undefined = state.position;
-    if (position !== undefined) {
-      if (!this.castSeekPending) {
-        this.lastPosition = position.elapsedTime;
-        if (this.callbacks !== undefined) {
-          this.callbacks.onTime(position.elapsedTime);
-        }
-        this.updateSessionPosition();
-      }
-    }
-    const duration: number | undefined = state.duration;
-    if (duration !== undefined && duration > 0) {
-      this.lastDuration = duration;
-      if (this.callbacks !== undefined) {
-        this.callbacks.onDuration(duration);
-      }
-    }
-    const playbackState: avSession.PlaybackState | undefined = state.state;
-    if (playbackState === undefined) {
-      return;
-    }
-    if (playbackState === this.lastCastPlaybackState) {
-      return;
-    }
-    this.lastCastPlaybackState = playbackState;
-    if (playbackState === avSession.PlaybackState.PLAYBACK_STATE_PLAY) {
-      this.state = 'playing';
-      if (this.callbacks !== undefined) {
-        this.callbacks.onPlayingChange(true);
-      }
-      this.updateSessionState();
-      void this.startBackgroundTask();
-      return;
-    }
-    if (playbackState === avSession.PlaybackState.PLAYBACK_STATE_PAUSE ||
-      playbackState === avSession.PlaybackState.PLAYBACK_STATE_STOP) {
-      this.state = 'paused';
-      if (this.callbacks !== undefined) {
-        this.callbacks.onPlayingChange(false);
-      }
-      this.updateSessionState();
-      return;
-    }
-    if (playbackState === avSession.PlaybackState.PLAYBACK_STATE_COMPLETED) {
-      this.handleCastCompletedOnce();
-      return;
-    }
-    if (playbackState === avSession.PlaybackState.PLAYBACK_STATE_PREPARE) {
-      this.state = 'paused';
-      this.updateSessionState();
-    }
-  }
-
-  private handleCastSeekDone(positionMs: number): void {
-    if (!this.castActive) {
-      return;
-    }
-    this.castSeekPending = false;
-    this.clearCastSeekTimer();
-    this.lastPosition = positionMs;
-    if (this.callbacks !== undefined) {
-      this.callbacks.onTime(positionMs);
-    }
-    this.updateSessionState();
-  }
-
-  private handleCastCompletedOnce(): void {
-    if (!this.castActive || this.castCompleted) {
-      return;
-    }
-    this.castCompleted = true;
-    this.castSeekPending = false;
-    this.clearCastSeekTimer();
-    this.state = 'paused';
-    if (this.callbacks !== undefined) {
-      this.callbacks.onPlayingChange(false);
-      this.callbacks.onCompleted();
-    }
-    this.updateSessionState();
-  }
-
-  private async syncCastState(): Promise<void> {
-    const state: avSession.AVPlaybackState | undefined = await this.cast.getPlaybackState();
-    if (state !== undefined && this.castActive) {
-      this.handleCastPlaybackState(state);
-    }
+    return this.castSession.openCastPicker();
   }
 
   private async releaseAudioSessionForCast(): Promise<void> {
@@ -1081,11 +324,11 @@ export class AudioService {
 
   async load(song: Song, autoPlay: boolean, startPosition: number): Promise<void> {
     const token: number = ++this.token;
-    this.desktopLyricDisplaySong = false;
+    this.desktopLyric.setDisplaySongAllowed(false);
     this.currentSong = song;
-    this.resetCardLyric();
+    this.binder.resetCardLyric();
     this.loudness.reset();
-    this.metadataWriter.resetForLoad();
+    this.binder.metadataWriter.resetForLoad();
     this.autoPlay = autoPlay;
     this.pendingSeek = startPosition > 0 ? startPosition : 0;
     this.lastPosition = this.pendingSeek;
@@ -1096,29 +339,9 @@ export class AudioService {
       return;
     }
 
-    if (this.castActive) {
-      this.castCompleted = false;
-      this.castSeekPending = false;
-      this.lastCastPlaybackState = undefined;
+    if (this.castSession.isActive()) {
       this.pendingSeek = 0;
-      this.clearCastSeekTimer();
-      this.state = autoPlay ? 'playing' : 'paused';
-      this.metadataWriter.updateMetadata();
-      this.updateSessionState();
-      if (autoPlay) {
-        await this.startBackgroundTask();
-      }
-      if (token !== this.token) {
-        return;
-      }
-      try {
-        await this.cast.startItem(song, startPosition, autoPlay);
-        await this.alignCastPlayState(autoPlay);
-      } catch (error) {
-        if (token === this.token) {
-          await this.handleCastFailure(error as BusinessError);
-        }
-      }
+      await this.castSession.loadOnCast(song, autoPlay, startPosition, token);
       return;
     }
 
@@ -1141,12 +364,12 @@ export class AudioService {
       const stat: fileIo.Stat = fileIo.statSync(file.fd);
       player.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
       if (song.coverPath.length === 0) {
-        await this.metadataWriter.prepareEmptyArtwork();
+        await this.binder.metadataWriter.prepareEmptyArtwork();
         if (token !== this.token) {
           return;
         }
       }
-      this.metadataWriter.updateMetadata();
+      this.binder.metadataWriter.updateMetadata();
     } catch (err) {
       if (token === this.token) {
         await this.destroyPlayer();
@@ -1164,11 +387,11 @@ export class AudioService {
   async loadOnline(song: Song, source: WebDavStreamSource, autoPlay: boolean,
     startPosition: number): Promise<void> {
     const token: number = ++this.token;
-    this.desktopLyricDisplaySong = false;
+    this.desktopLyric.setDisplaySongAllowed(false);
     this.currentSong = song;
-    this.resetCardLyric();
+    this.binder.resetCardLyric();
     this.loudness.reset();
-    this.metadataWriter.resetForLoad();
+    this.binder.metadataWriter.resetForLoad();
     this.autoPlay = autoPlay;
     this.pendingSeek = startPosition > 0 ? startPosition : 0;
     this.lastPosition = this.pendingSeek;
@@ -1178,13 +401,8 @@ export class AudioService {
     if (token !== this.token) {
       return;
     }
-    if (this.castActive) {
-      this.castActive = false;
-      this.castCompleted = false;
-      this.castSeekPending = false;
-      this.lastCastPlaybackState = undefined;
-      this.clearCastSeekTimer();
-      await this.cast.stop();
+    if (this.castSession.isActive()) {
+      await this.castSession.leaveForOnlinePlayback();
       if (token !== this.token) {
         return;
       }
@@ -1206,12 +424,12 @@ export class AudioService {
         return;
       }
       if (song.coverPath.length === 0) {
-        await this.metadataWriter.prepareEmptyArtwork();
+        await this.binder.metadataWriter.prepareEmptyArtwork();
         if (token !== this.token) {
           return;
         }
       }
-      this.metadataWriter.updateMetadata();
+      this.binder.metadataWriter.updateMetadata();
     } catch (err) {
       if (token === this.token) {
         await this.destroyPlayer();
@@ -1262,13 +480,13 @@ export class AudioService {
           try {
             player.seek(target, media.SeekMode.SEEK_CLOSEST);
             this.lastPosition = target;
-            this.updateSessionState();
+            this.binder.updateSessionState();
           } catch (err) {
             Logger.warn('Audio', `restore seek failed: ${(err as BusinessError).message}`);
           }
         }
         this.pendingSeek = 0;
-        this.updateSessionState();
+        this.binder.updateSessionState();
         if (this.autoPlay) {
           this.autoPlay = false;
           this.startPlayer(player, token).catch((err: BusinessError) => this.handleError(err));
@@ -1277,7 +495,7 @@ export class AudioService {
         if (this.callbacks !== undefined) {
           this.callbacks.onPlayingChange(true);
         }
-        this.updateSessionState();
+        this.binder.updateSessionState();
         this.startBackgroundTask();
         const song: Song | undefined = this.currentSong;
         if (song !== undefined) {
@@ -1296,8 +514,8 @@ export class AudioService {
         if (this.callbacks !== undefined) {
           this.callbacks.onPlayingChange(false);
         }
-        this.updateSessionState();
-        if (!this.castActive) {
+        this.binder.updateSessionState();
+        if (!this.castSession.isActive()) {
           this.stopBackgroundTask();
         }
         this.requestIdleAudioSessionRelease();
@@ -1307,8 +525,8 @@ export class AudioService {
           this.callbacks.onPlayingChange(false);
           this.callbacks.onCompleted();
         }
-        this.updateSessionState();
-        if (!this.castActive) {
+        this.binder.updateSessionState();
+        if (!this.castSession.isActive()) {
           this.stopBackgroundTask();
         }
         this.requestIdleAudioSessionRelease();
@@ -1316,7 +534,7 @@ export class AudioService {
         if (this.callbacks !== undefined) {
           this.callbacks.onError(I18n.t('playback_failed'));
         }
-        if (!this.castActive) {
+        if (!this.castSession.isActive()) {
           this.stopBackgroundTask();
         }
         // 错误状态不可恢复；释放后让 hasPlayer() 为 false，下次播放重新加载。
@@ -1336,7 +554,7 @@ export class AudioService {
       if (this.callbacks !== undefined) {
         this.callbacks.onTime(timeMs);
       }
-      this.updateSessionPosition();
+      this.binder.updateSessionPosition();
     });
 
     player.on('durationUpdate', (durationMs: number) => {
@@ -1388,62 +606,8 @@ export class AudioService {
   }
 
   async play(): Promise<void> {
-    if (this.castActive) {
-      const song: Song | undefined = this.currentSong;
-      if (song === undefined) {
-        return;
-      }
-      if (this.castCompleted) {
-        let start: number = this.lastPosition;
-        if (this.lastDuration > 0 && start >= this.lastDuration) {
-          start = 0;
-        }
-        this.castCompleted = false;
-        this.castSeekPending = false;
-        this.clearCastSeekTimer();
-        this.lastPosition = start;
-        this.state = 'playing';
-        if (this.callbacks !== undefined) {
-          this.callbacks.onPlayingChange(true);
-        }
-        this.updateSessionState();
-        const token: number = this.token;
-        await this.startBackgroundTask();
-        if (token !== this.token) {
-          return;
-        }
-        try {
-          await this.cast.startItem(song, start, true);
-          await this.alignCastPlayState(true);
-          await this.applyCastSettings();
-        } catch (error) {
-          if (token === this.token) {
-            await this.handleCastFailure(error as BusinessError);
-          }
-        }
-        return;
-      }
-      const token: number = this.token;
-      try {
-        await this.cast.play();
-        if (token !== this.token) {
-          return;
-        }
-        await this.applyCastSettings();
-        if (token !== this.token) {
-          return;
-        }
-        this.state = 'playing';
-        if (this.callbacks !== undefined) {
-          this.callbacks.onPlayingChange(true);
-        }
-        this.updateSessionState();
-        await this.startBackgroundTask();
-      } catch (error) {
-        if (token === this.token) {
-          this.handleCastCommandError(error as BusinessError);
-        }
-      }
+    if (this.castSession.isActive()) {
+      await this.castSession.play();
       return;
     }
     const player: media.AVPlayer | undefined = this.player;
@@ -1477,31 +641,8 @@ export class AudioService {
   }
 
   async pause(): Promise<void> {
-    if (this.castActive) {
-      if (!this.cast.isItemStarted()) {
-        this.state = 'paused';
-        if (this.callbacks !== undefined) {
-          this.callbacks.onPlayingChange(false);
-        }
-        this.updateSessionState();
-        return;
-      }
-      const token: number = this.token;
-      try {
-        await this.cast.pause();
-        if (token !== this.token) {
-          return;
-        }
-        this.state = 'paused';
-        if (this.callbacks !== undefined) {
-          this.callbacks.onPlayingChange(false);
-        }
-        this.updateSessionState();
-      } catch (error) {
-        if (token === this.token) {
-          this.handleCastCommandError(error as BusinessError);
-        }
-      }
+    if (this.castSession.isActive()) {
+      await this.castSession.pause();
       return;
     }
     const player: media.AVPlayer | undefined = this.player;
@@ -1520,39 +661,29 @@ export class AudioService {
   /** 删除当前歌曲时彻底释放播放器，避免文件句柄占用。 */
   async stop(): Promise<void> {
     const token: number = ++this.token;
-    this.desktopLyricDisplaySong = false;
-    this.requestDesktopLyricVisibility(false);
-    if (this.castActive) {
-      this.castActive = false;
-      this.castDeviceId = '';
-      this.castCompleted = false;
-      this.castSeekPending = false;
-      this.lastCastPlaybackState = undefined;
-      this.clearCastSeekTimer();
-      if (this.callbacks !== undefined) {
-        this.callbacks.onOutputDeviceChanged('', false);
-      }
-      await this.cast.stop();
-      this.state = 'idle';
+    this.desktopLyric.setDisplaySongAllowed(false);
+    this.desktopLyric.requestVisibility(false);
+    if (this.castSession.isActive()) {
+      await this.castSession.stopForPlayerStop();
     }
     await this.destroyPlayer();
     if (token !== this.token) {
       return;
     }
     this.currentSong = undefined;
-    this.resetCardLyric();
+    this.binder.resetCardLyric();
     this.autoPlay = false;
     this.pendingSeek = 0;
     this.lastPosition = 0;
     this.lastDuration = 0;
     await this.stopBackgroundTask();
     this.requestIdleAudioSessionRelease();
-    this.updateSessionState();
+    this.binder.updateSessionState();
   }
 
   seek(timeMs: number): void {
-    if (this.castActive) {
-      this.seekCast(timeMs);
+    if (this.castSession.isActive()) {
+      this.castSession.seekCast(timeMs);
       return;
     }
     const player: media.AVPlayer | undefined = this.player;
@@ -1566,14 +697,14 @@ export class AudioService {
     try {
       player.seek(timeMs, media.SeekMode.SEEK_CLOSEST);
       this.lastPosition = timeMs;
-      this.updateSessionState();
+      this.binder.updateSessionState();
     } catch (err) {
       this.handleError(err);
     }
   }
 
   hasPlayer(): boolean {
-    return this.player !== undefined || this.castActive;
+    return this.player !== undefined || this.castSession.isActive();
   }
 
   setVolumeBalance(enabled: boolean, song: Song | undefined, targetLufs: number): void {
@@ -1584,57 +715,47 @@ export class AudioService {
     this.loudness.setTargetLufs(targetLufs, song);
   }
 
-  private handleLoopCommand(mode: avSession.LoopMode, isTarget: boolean): void {
-    this.cast.handleLoopCommand(mode, isTarget);
-  }
-
   /** 同步当前歌曲收藏状态到播控中心，并刷新爱心按钮。 */
   setFavoriteState(favorite: boolean): void {
-    this.currentFavorite = favorite;
-    this.updateSessionState();
-    this.syncFormCard(false);
+    this.binder.setFavoriteState(favorite);
   }
 
   /** 封面异步补齐后刷新播控中心/卡片元数据。 */
   refreshMetadata(): void {
-    this.metadataWriter.updateMetadata();
+    this.binder.refreshMetadata();
   }
 
   /** 展示歌曲的空闲态元数据：删除当前歌曲后的替身展示，或冷启动未播放时的当前歌曲。 */
   setDisplaySong(song: Song, favorite: boolean, allowDesktopLyric: boolean = false): void {
-    if (this.castActive) {
+    if (this.castSession.isActive()) {
       this.currentSong = song;
-      this.currentFavorite = favorite;
-      this.metadataWriter.updateMetadata();
+      this.binder.setFavorite(favorite);
+      this.binder.metadataWriter.updateMetadata();
       return;
     }
-    this.desktopLyricDisplaySong = allowDesktopLyric;
+    this.desktopLyric.setDisplaySongAllowed(allowDesktopLyric);
     this.currentSong = song;
-    this.currentFavorite = favorite;
+    this.binder.setFavorite(favorite);
     this.autoPlay = false;
     this.state = 'idle';
     this.lastPosition = 0;
     this.lastDuration = song.durationMs;
-    this.metadataWriter.clearForDisplaySong();
-    this.metadataWriter.updateMetadata();
-    this.updateSessionState();
+    this.binder.metadataWriter.clearForDisplaySong();
+    this.binder.metadataWriter.updateMetadata();
+    this.binder.updateSessionState();
   }
 
   setLoopMode(mode: PlayModeType): void {
     this.currentPlayMode = mode;
     this.currentLoopMode = toAvLoopMode(mode);
-    this.syncFormCard(true);
-    const session: avSession.AVSession | undefined = this.session;
+    this.binder.syncFormCard(true);
+    const session: avSession.AVSession | undefined = this.binder.getSession();
     if (session === undefined) {
       return;
     }
     session.setAVPlaybackState({ loopMode: this.currentLoopMode })
       .catch((err: BusinessError) => Logger.warn('Audio', `loop failed: ${err.message}`));
-    if (this.castActive && this.cast.isItemStarted()) {
-      void this.cast.setLoopMode(this.currentLoopMode).catch((err: BusinessError): void => {
-        this.handleCastCommandError(err);
-      });
-    }
+    this.castSession.pushLoopMode(this.currentLoopMode);
   }
 
   /**
@@ -1655,13 +776,9 @@ export class AudioService {
       this.state === 'paused' || this.state === 'completed')) {
       this.applyPlayerSpeed(player);
     }
-    if (this.castActive && this.cast.isItemStarted()) {
-      void this.cast.setSpeed(toAvPlaybackSpeed(speed)).catch((err: BusinessError): void => {
-        this.handleCastCommandError(err);
-      });
-    }
-    if (this.session !== undefined) {
-      this.updateSessionState();
+    this.castSession.pushSpeed(speed);
+    if (this.binder.getSession() !== undefined) {
+      this.binder.updateSessionState();
     }
   }
 
@@ -1675,143 +792,27 @@ export class AudioService {
 
   /** 同步完整 LRC 与当前行到播控中心（任务栏下拉菜单）。 */
   setLyrics(lyric: string, singleLine: string, nextLine: string = ''): void {
-    this.currentLyricLine = singleLine;
-    this.currentNextLyric = nextLine;
-    this.metadataWriter.setLyrics(lyric, singleLine);
-    this.scheduleCardLyricSync(true);
+    this.binder.setLyrics(lyric, singleLine, nextLine);
   }
 
   /** 歌词行变化时只更新当前行，避免重复加载封面。 */
   updateLyricLine(singleLine: string, nextLine: string = ''): void {
-    if (singleLine === this.currentLyricLine && nextLine === this.currentNextLyric) {
-      return;
-    }
-    this.currentLyricLine = singleLine;
-    this.currentNextLyric = nextLine;
-    this.metadataWriter.updateLyricLine(singleLine);
-    this.scheduleCardLyricSync(false);
-  }
-
-  /** 卡片歌词最小 1 秒节流；定时器期间的行变化在触发时取最新行。 */
-  private scheduleCardLyricSync(immediate: boolean): void {
-    if (this.cardLyricTimer >= 0) {
-      return;
-    }
-    const elapsed: number = Date.now() - this.lastCardLyricPushAt;
-    const delay: number = immediate ? 0 : Math.max(0, CARD_LYRIC_MIN_INTERVAL_MS - elapsed);
-    this.cardLyricTimer = setTimeout(() => {
-      this.cardLyricTimer = -1;
-      this.lastCardLyricPushAt = Date.now();
-      FormCardService.updateLyric(this.context, this.currentLyricLine, this.currentNextLyric);
-    }, delay);
-  }
-
-  /** 新歌/停止时清空卡片歌词，避免上一首残留。 */
-  private resetCardLyric(): void {
-    if (this.cardLyricTimer >= 0) {
-      clearTimeout(this.cardLyricTimer);
-      this.cardLyricTimer = -1;
-    }
-    this.currentLyricLine = '';
-    this.currentNextLyric = '';
-    this.lastCardLyricPushAt = 0;
-    FormCardService.updateLyric(this.context, '', '');
+    this.binder.updateLyricLine(singleLine, nextLine);
   }
 
   /** 切后台再回前台时重新对齐播控中心状态。 */
   syncState(): void {
-    this.metadataWriter.updateMetadata();
-    this.updateSessionState();
-    if (this.castActive) {
-      void this.syncCastState();
+    this.binder.syncState();
+    if (this.castSession.isActive()) {
+      void this.castSession.syncCastState();
     }
-  }
-
-  private updateSessionPosition(): void {
-    const now: number = Date.now();
-    if (now - this.lastStateUpdate < STATE_UPDATE_THROTTLE_MS) {
-      return;
-    }
-    this.lastStateUpdate = now;
-    this.updateSessionState();
-  }
-
-  private updateSessionState(): void {
-    this.syncFormCard(false);
-    const session: avSession.AVSession | undefined = this.session;
-    if (session === undefined) {
-      return;
-    }
-    let stateValue: avSession.PlaybackState = avSession.PlaybackState.PLAYBACK_STATE_INITIAL;
-    if (this.state === 'playing') {
-      stateValue = avSession.PlaybackState.PLAYBACK_STATE_PLAY;
-    } else if (this.state === 'paused' || this.state === 'completed') {
-      stateValue = avSession.PlaybackState.PLAYBACK_STATE_PAUSE;
-    } else if (this.state === 'prepared') {
-      stateValue = avSession.PlaybackState.PLAYBACK_STATE_PREPARE;
-    } else if (this.state === 'stopped') {
-      stateValue = avSession.PlaybackState.PLAYBACK_STATE_STOP;
-    }
-    const position: avSession.PlaybackPosition = {
-      elapsedTime: this.lastPosition,
-      updateTime: Date.now()
-    };
-    const playbackState: avSession.AVPlaybackState = {
-      state: stateValue,
-      position: position,
-      speed: this.currentSpeed,
-      duration: this.lastDuration,
-      loopMode: this.currentLoopMode,
-      isFavorite: this.currentFavorite
-    };
-    session.setAVPlaybackState(playbackState)
-      .catch((err: BusinessError) => Logger.warn('Audio', `state failed: ${err.message}`));
-    this.syncDesktopLyricVisibility();
   }
 
   /** 播放/加载失败：隐藏歌词气泡并刷新播控/卡片，避免停留在播放中。 */
   private handlePlaybackFailure(): void {
     this.autoPlay = false;
-    this.requestDesktopLyricVisibility(false);
-    this.updateSessionState();
-  }
-
-  /** 切歌加载期间 autoPlay 已排队，卡片保持播放态，避免 prepared 前先闪暂停。 */
-  private cardPlaying(): boolean {
-    if (this.state === 'playing') {
-      return true;
-    }
-    return this.autoPlay &&
-      (this.state === 'idle' || this.state === 'initialized' || this.state === 'prepared');
-  }
-
-  private syncFormCard(force: boolean): void {
-    const song: Song | undefined = this.currentSong;
-    if (song === undefined && this.lastCardSongId.length === 0) {
-      // 冷启动尚未播放过任何歌曲：保留上次卡片快照，避免清空
-      return;
-    }
-    const songId: string = song !== undefined ? song.id : '';
-    const playing: boolean = this.cardPlaying();
-    const favorite: boolean = this.currentFavorite;
-    const desktopLyric: boolean = this.desktopLyricEnabled;
-    const loopMode: number = this.currentPlayMode;
-    const lyric: string = this.currentLyricLine;
-    const nextLyric: string = this.currentNextLyric;
-    if (!force && songId === this.lastCardSongId && playing === this.lastCardPlaying &&
-      favorite === this.lastCardFavorite && desktopLyric === this.lastCardDesktopLyric &&
-      loopMode === this.lastCardLoopMode && lyric === this.lastCardLyric &&
-      nextLyric === this.lastCardNextLyric) {
-      return;
-    }
-    this.lastCardSongId = songId;
-    this.lastCardPlaying = playing;
-    this.lastCardFavorite = favorite;
-    this.lastCardDesktopLyric = desktopLyric;
-    this.lastCardLoopMode = loopMode;
-    this.lastCardLyric = lyric;
-    this.lastCardNextLyric = nextLyric;
-    FormCardService.sync(this.context, song, playing, favorite, desktopLyric, loopMode, lyric, nextLyric);
+    this.desktopLyric.requestVisibility(false);
+    this.binder.updateSessionState();
   }
 
   private async startBackgroundTask(): Promise<void> {
@@ -1864,7 +865,7 @@ export class AudioService {
 
   /** 系统音频焦点：来电/其他应用播放时暂停，焦点恢复后按需续播。 */
   private handleAudioInterrupt(event: audio.InterruptEvent): void {
-    if (this.castActive) {
+    if (this.castSession.isActive()) {
       return;
     }
     const player: media.AVPlayer | undefined = this.player;
@@ -1903,7 +904,7 @@ export class AudioService {
       return;
     }
     this.playWithOtherApps = enabled;
-    if (this.castActive) {
+    if (this.castSession.isActive()) {
       return;
     }
     void this.requestAudioSessionUpdate();
@@ -1920,7 +921,7 @@ export class AudioService {
   }
 
   private async applyPlayWithOtherAppsSession(): Promise<void> {
-    if (this.castActive) {
+    if (this.castSession.isActive()) {
       return;
     }
     const manager: audio.AudioSessionManager | undefined = this.getAudioSessionManager();
@@ -2118,77 +1119,45 @@ export class AudioService {
   /** 页面销毁 / Ability 退出时释放全部资源。 */
   async release(): Promise<void> {
     this.token++;
-    this.sessionToken++;
-    this.desktopLyricDisplaySong = false;
-    this.clearCastSeekTimer();
-    if (this.castActive) {
-      this.castActive = false;
-      this.castDeviceId = '';
-      this.castCompleted = false;
-      this.castSeekPending = false;
-      this.lastCastPlaybackState = undefined;
-      if (this.callbacks !== undefined) {
-        this.callbacks.onOutputDeviceChanged('', false);
-      }
-      await this.cast.stop();
+    this.binder.invalidateSessionToken();
+    this.desktopLyric.setDisplaySongAllowed(false);
+    this.castSession.beginRelease();
+    if (this.castSession.isActive()) {
+      await this.castSession.stopForRelease();
     }
-    this.cast.reset();
-    const castSession: avSession.AVSession | undefined = this.session;
-    if (castSession !== undefined) {
-      this.cast.uninstallOutputDeviceWatcher(castSession);
-    }
-    this.unbindDesktopLyricController();
+    this.castSession.finishRelease();
+    this.desktopLyric.unbindController();
     this.audioSessionQueue = this.audioSessionQueue
       .then(() => this.cleanupAudioSessionOnRelease())
       .catch((err: BusinessError) => {
         Logger.warn('Audio', `audio session cleanup failed: ${err.code} ${err.message}`);
       });
     await this.audioSessionQueue;
-    const lyricSession: avSession.AVSession | undefined = this.session;
+    const lyricSession: avSession.AVSession | undefined = this.binder.getSession();
     if (lyricSession !== undefined) {
-      try {
-        lyricSession.offDesktopLyricVisibilityChanged(this.desktopLyricVisibilityCallback);
-      } catch (error) {
-        const err = error as BusinessError;
-        Logger.warn('Audio', `desktop lyric visibility unwatch failed: ${err.code} ${err.message}`);
-      }
+      this.desktopLyric.unwatchVisibility(lyricSession);
     }
-    if (lyricSession !== undefined && this.desktopLyricApplied) {
-      try {
-        await lyricSession.setDesktopLyricVisible(false);
-      } catch (error) {
-        const err = error as BusinessError;
-        Logger.warn('Audio', `desktop lyric hide on release failed: ${err.code} ${err.message}`);
-      }
+    if (lyricSession !== undefined && this.desktopLyric.isApplied()) {
+      await this.desktopLyric.hideForRelease(lyricSession);
     }
-    this.resetCardLyric();
-    this.desktopLyricVisibilityToken++;
-    this.desktopLyricVisibilityRequested = undefined;
-    this.desktopLyricApplied = false;
-    this.desktopLyricVisible = false;
-    this.metadataWriter.destroy();
-    this.sessionReady = false;
+    this.binder.resetCardLyric();
+    this.desktopLyric.resetAfterRelease();
+    this.binder.metadataWriter.destroy();
+    this.binder.markNotReady();
     this.interruptedBySystem = false;
     const cardSong: Song | undefined = this.currentSong;
     if (cardSong !== undefined) {
       this.state = 'idle';
-      FormCardService.sync(this.context, cardSong, false, this.currentFavorite,
-        this.desktopLyricEnabled, this.currentPlayMode, this.currentLyricLine,
-        this.currentNextLyric);
+      this.binder.syncReleasedCard(cardSong);
     }
     await this.destroyPlayer();
     await this.stopBackgroundTask();
-    const session: avSession.AVSession | undefined = this.session;
-    this.session = undefined;
+    const session: avSession.AVSession | undefined = this.binder.takeSession();
     if (session !== undefined) {
-      try {
-        await session.destroy();
-      } catch (err) {
-        Logger.warn('Audio', `destroy session failed: ${(err as BusinessError).message}`);
-      }
+      await this.binder.destroyTakenSession(session);
     }
     this.callbacks = undefined;
     this.currentSong = undefined;
-    this.sessionReady = false;
+    this.binder.markNotReady();
   }
 }

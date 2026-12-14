@@ -10,13 +10,13 @@ import { noteFailure } from '../common/SafeTask';
 import { showAppToast } from '../common/Toast';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
 import {
-  clampLoudnessTarget, LOUDNESS_TARGET_STANDARD, loudnessModeTarget
+  clampLoudnessTarget, LOUDNESS_TARGET_STANDARD
 } from '../model/LoudnessTarget';
-import { ContinuationSnapshot, normalizeContinuationPlaybackSpeed } from '../model/ContinuationSnapshot';
+import { ContinuationSnapshot } from '../model/ContinuationSnapshot';
 import { PlayStat } from '../model/PlayStat';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { sortSongsWith } from '../common/SongSorting';
-import { modeFromNumber, nextPlayMode, PlayModeType, playModeKey } from '../model/PlayMode';
+import { modeFromNumber, PlayModeType } from '../model/PlayMode';
 import { DEFAULT_PLAYBACK_SPEED, isPlaybackSpeedSupported } from '../model/PlaybackSpeed';
 import { LyricsLine } from '../model/Lyrics';
 import { AudioCallbacks, AudioService } from '../service/AudioService';
@@ -40,17 +40,24 @@ import { CloudAudioController } from './controllers/CloudAudioController';
 import { CloudCoverController } from './controllers/CloudCoverController';
 import { CloudLibraryController } from './controllers/CloudLibraryController';
 import { TrackNumberController } from './controllers/TrackNumberController';
+import {
+  DESKTOP_LYRIC_ENABLED_KEY, PLAY_WITH_OTHER_APPS_KEY, PLAYBACK_SPEED_KEY, PlaybackPreferencesController,
+  VOLUME_BALANCE_TARGET_KEY
+} from './controllers/PlaybackPreferencesController';
+import { StatsSortScheduler } from './controllers/StatsSortScheduler';
+import { FolderAutoSyncScheduler } from './controllers/FolderAutoSyncScheduler';
+import { LyricsUiSignalController } from './controllers/LyricsUiSignalController';
+import { OnlinePlaybackController } from './controllers/OnlinePlaybackController';
+import { SongShareController } from './controllers/SongShareController';
 import { backgroundTaskCoordinator } from '../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../service/ImportNotificationService';
 import { cloudTransferNotificationService } from '../service/CloudTransferNotificationService';
 import { LyricsService } from '../service/LyricsService';
 import { ShareService } from '../service/ShareService';
-import { SongSaveService, SongSaveStatus } from '../service/SongSaveService';
 import { SongInfoService } from '../service/SongInfoService';
 import { SongSourceService } from '../service/SongSourceService';
-import { MusicFolderService } from '../service/MusicFolderService';
 import {
-  AUTO_FOLDER_SYNC_MIN_INTERVAL_MS, AUTO_FOLDER_SYNC_START_DELAY_MS, PROGRESS_RESTORE_GUARD_MS,
+  PROGRESS_RESTORE_GUARD_MS,
   TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS
 } from '../common/Timing';
 import { I18n } from '../common/I18n';
@@ -74,8 +81,6 @@ import { CoverFileRow } from '../model/CoverFileRow';
 import { CloudBadgeUiState } from '../model/CloudBadgeUiState';
 
 const PLAY_PROGRESS_SAVE_INTERVAL_MS: number = 5000;
-/** 播放统计排序合并间隔：避免每首歌开始都全库重排并触发列表重建�?*/
-const STATS_SORT_DEBOUNCE_MS: number = 1200;
 const PLAY_TICK_MAX_DELTA_MS: number = 1500;
 /** 进度 UI 刷新间隔：timeUpdate 默认 100ms，无需每次都重建进度组件�?*/
 const UI_POSITION_INTERVAL_MS: number = 200;
@@ -84,17 +89,9 @@ const MISSING_PRUNE_DELAY_MS: number = 800;
 /** 首帧后才扫描历史封面，避免启动阶段集中读文件�?*/
 const COVER_INTEGRITY_SCAN_DELAY_MS: number = 1500;
 const PLAY_FAILURE_RETRY_DELAY_MS: number = 800;
-/** 回前台后补发歌词页刷新/居中：视图挂载可能晚于生命周期回调。 */
-const LYRIC_RECENTER_RETRY_DELAY_MS: number = 300;
-const LYRIC_RECENTER_RETRY_LONG_MS: number = 1200;
 const SEEK_IDLE_TIMEOUT_MS: number = 2000;
 const SEEK_RESUME_DEBOUNCE_MS: number = 400;
 const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
-const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
-const PLAY_WITH_OTHER_APPS_KEY: string = 'playWithOtherApps';
-const PLAYBACK_SPEED_KEY: string = 'playbackSpeed';
-const VOLUME_BALANCE_TARGET_KEY: string = 'volumeBalanceTarget';
-const AUTO_SYNC_FOLDER_KEYS_KEY: string = 'autoSyncFolderKeys';
 /** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）�?*/
 /** 文件选择器用户取消时返回的错误码，不提示失败�?*/
 
@@ -107,9 +104,6 @@ const AUTO_SYNC_FOLDER_KEYS_KEY: string = 'autoSyncFolderKeys';
 class NightSeaPlayerRuntimeState {
   accountCacheValid: boolean = false;
   cachedAccountLoggedIn: boolean = false;
-  statsSortTimer: number = -1;
-  statsSortPending: boolean = false;
-  libraryListVisible: boolean = true;
 }
 
 /** 模块级运行时状态：不能�?V2 观察，避�?UI 读取时触�?@Monitor 重入�?*/
@@ -160,18 +154,12 @@ export class PlayerViewModel {
 
   /** 登记外部打开的 .lrc；不直接操作 UI，交由 Index 在页面就绪后弹层。 */
   queueExternalLyrics(uri: string, fileName: string): void {
-    if (uri.length === 0) {
-      return;
-    }
-    this.externalLyricsUri = uri;
-    this.externalLyricsFileName = fileName;
-    this.externalLyricsSeq++;
+    this.lyricsSignals.queueExternalLyrics(uri, fileName);
   }
 
   /** 选择面板接管请求后清空，避免重复弹出。 */
   clearExternalLyrics(): void {
-    this.externalLyricsUri = '';
-    this.externalLyricsFileName = '';
+    this.lyricsSignals.clearExternalLyrics();
   }
 
   /** 曲库整体变化：推�?@Trace 版本，Index �?@Monitor 据此重建数据源�?*/
@@ -285,7 +273,6 @@ export class PlayerViewModel {
   @Trace onlineSong: Song | undefined = undefined;
   @Trace onlineQueueVersion: number = 0;
   private onlineQueue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
-  private onlineSessionToken: number = 0;
   /** 当前歌曲身份版本：只有当前歌曲 ID 变化时才递增，排序索引重映射不递增。 */
   @Trace backgroundSongVersion: number = 0;
   @Trace sortMode: SongSortMode = SongSortMode.ADDED_AT;
@@ -349,11 +336,6 @@ export class PlayerViewModel {
   @Trace folderSyncAddedCount: number = 0;
   /** 已开启自动同步的文件夹身份键（MusicFolderService.dedupKey）；默认关闭，回前台/冷启动时自动同步。 */
   @Trace autoSyncFolderKeys: string[] = [];
-  /** 冷启动时 onForeground 早于 init 完成：先记下，init 收尾补触发。 */
-  private pendingForegroundAutoSync: boolean = false;
-  private autoSyncTimer: number = -1;
-  /** 上次实际启动自动同步的时间，用于 15 秒节流。 */
-  private lastAutoFolderSyncAttemptAt: number = 0;
 
   // ---- 设置 ----
   // 歌词字号不提供设置项，全应用统一使用大字号（�?LyricsPage.lineSize�?
@@ -394,11 +376,6 @@ export class PlayerViewModel {
   private cache: CacheService = CacheService.getInstance();
   private lyricsService: LyricsService = LyricsService.getInstance();
   private lastSaveTime: number = 0;
-  /** App 是否在前台：后台期间歌词内容变化时置脏，回前台补一次列表重建。 */
-  private appForeground: boolean = true;
-  private lyricsDirtyWhileBackground: boolean = false;
-  private desktopLyricSupportChecked: boolean = false;
-  private desktopLyricUiListener: (() => void) | undefined = undefined;
   private seekTimer: number = -1;
   private libraryShuffle: LibraryShuffle = new LibraryShuffle();
   private songIndex: Map<string, number> = new Map<string, number>();
@@ -407,7 +384,7 @@ export class PlayerViewModel {
     (id: string) => this.songById(id),
     () => this.cloudLibrary.pushSongMeta(),
     (countChanged: boolean) => {
-      this.applyStatsSortIfNeeded(countChanged);
+      this.statsSort.onStatsChanged(countChanged);
     });
   private consecutivePlayFailures: number = 0;
   private listenedMs: number = 0;
@@ -432,6 +409,16 @@ export class PlayerViewModel {
     (id: string) => this.songById(id));
   private readonly hostContext: PlayerHostContext = this.buildHostContext();
   private readonly hosts: PlayerHosts = buildPlayerHosts(this.hostContext);
+  private readonly playbackPrefs: PlaybackPreferencesController =
+    new PlaybackPreferencesController(this.cache, this.audio, this.hosts.playbackPreferences);
+  private readonly statsSort: StatsSortScheduler = new StatsSortScheduler(this.hosts.statsSort);
+  private readonly folderAutoSync: FolderAutoSyncScheduler =
+    new FolderAutoSyncScheduler(this.cache, this.hosts.folderAutoSync);
+  private readonly lyricsSignals: LyricsUiSignalController =
+    new LyricsUiSignalController(this.hosts.lyricsUiSignals);
+  private readonly onlinePlayback: OnlinePlaybackController =
+    new OnlinePlaybackController(this.cache, this.audio, this.onlineQueue, this.hosts.onlinePlayback);
+  private readonly songShare: SongShareController = new SongShareController(this.cache, this.hosts.songShare);
 
   readonly lyrics: LyricsController =
     new LyricsController(this.cache, this.lyricsService, this.audio, this.hosts.lyrics);
@@ -579,7 +566,7 @@ export class PlayerViewModel {
         this.isPlaying = playing;
         this.isSeeking = false;
         this.resetPlayTracking(song.id);
-        this.applyContinuationPlaybackSpeed(speed);
+        this.playbackPrefs.applyContinuationPlaybackSpeed(speed);
         this.audio.load(song, playing, positionMs);
         this.audio.setFavoriteState(this.isFavorite(song.id));
         this.lyrics.loadLyrics(song, false);
@@ -607,7 +594,7 @@ export class PlayerViewModel {
       getCurrentLyricIndex: (): number => this.currentLyricIndex,
       setLyricsLines: (lines: LyricsLine[]): void => {
         this.lyricsLines = lines;
-        this.markLyricsDirtyIfBackgrounded();
+        this.lyricsSignals.markDirtyIfBackgrounded();
         if (lines.length > 0) {
           this.lyricsCleared = false;
           this.lyricsFailed = false;
@@ -815,7 +802,83 @@ export class PlayerViewModel {
 
       setImporting: (importing: boolean): void => {
         this.isImporting = importing;
-      }
+      },
+
+      setPlayModeState: (mode: PlayModeType): void => {
+        this.playMode = mode;
+      },
+      setPlaybackSpeedState: (speed: number): void => {
+        this.playbackSpeed = speed;
+      },
+      getVolumeBalance: (): boolean => this.volumeBalance,
+      setVolumeBalanceState: (enabled: boolean): void => {
+        this.volumeBalance = enabled;
+      },
+      getVolumeBalanceTarget: (): number => this.volumeBalanceTarget,
+      setVolumeBalanceTargetState: (target: number): void => {
+        this.volumeBalanceTarget = target;
+      },
+      getPlayWithOtherApps: (): boolean => this.playWithOtherApps,
+      setPlayWithOtherAppsState: (enabled: boolean): void => {
+        this.playWithOtherApps = enabled;
+      },
+      getDesktopLyricEnabled: (): boolean => this.desktopLyricEnabled,
+      setDesktopLyricEnabledState: (enabled: boolean): void => {
+        this.desktopLyricEnabled = enabled;
+      },
+      setDesktopLyricSupportedState: (supported: boolean): void => {
+        this.desktopLyricSupported = supported;
+      },
+
+      getSortMode: (): SongSortMode => this.sortMode,
+
+      getAutoSyncFolderKeys: (): string[] => this.autoSyncFolderKeys,
+      setAutoSyncFolderKeys: (keys: string[]): void => {
+        this.autoSyncFolderKeys = keys;
+      },
+      setFolderAutoSyncing: (syncing: boolean): void => {
+        this.folderAutoSyncing = syncing;
+      },
+      syncMusicFoldersAuto: (uris: string[]): Promise<void> => this.folderSync.syncMusicFoldersAuto(uris),
+
+      setExternalLyricsUri: (uri: string): void => {
+        this.externalLyricsUri = uri;
+      },
+      setExternalLyricsFileName: (fileName: string): void => {
+        this.externalLyricsFileName = fileName;
+      },
+      bumpExternalLyricsSeq: (): void => {
+        this.externalLyricsSeq++;
+      },
+      bumpLyricsRecenterSeq: (): void => {
+        this.lyricsRecenterSeq++;
+      },
+      bumpLyricsRebuildSeq: (): void => {
+        this.lyricsRebuildSeq++;
+      },
+
+      getOnlineSong: (): Song | undefined => this.onlineSong,
+      setOnlineSongState: (song: Song | undefined): void => {
+        this.onlineSong = song;
+      },
+      bumpOnlineQueueVersion: (): void => {
+        this.onlineQueueVersion++;
+      },
+      bumpBackgroundSongVersion: (): void => {
+        this.backgroundSongVersion++;
+      },
+      bumpCloudPlayRequestId: (): void => {
+        this.cloudPlayRequestId++;
+      },
+      resetPlayFailures: (): void => {
+        this.consecutivePlayFailures = 0;
+      },
+      loadLyrics: (song: Song, force: boolean): Promise<void> => this.lyrics.loadLyrics(song, force),
+      isNasSelfSignedTls: (connectionId: string): boolean => this.nasImporter.isSelfSignedTls(connectionId),
+      resolveNasStreamSource: (connectionId: string, remotePath: string): Promise<WebDavStreamSource | undefined> =>
+        this.nasImporter.resolveStreamSource(connectionId, remotePath),
+
+      ensureLyricsForSave: (song: Song): Promise<string> => this.lyrics.ensureLyricsForSave(song)
     };
     return ctx;
   }
@@ -866,185 +929,225 @@ export class PlayerViewModel {
     }
     this.initializing = true;
     this.context = context;
+    this.initPlatformServices(context);
+    try {
+      const songsOk: boolean = this.loadLibraryState(context);
+      this.attachCloudListeners();
+      this.restoreSortAndPlaybackSettings();
+      this.initFolderAndSourceState();
+      this.restoreLastSession();
+      this.attachAudioSession(context);
+      this.initialized = true;
+      this.scheduleDeferredWork(songsOk);
+    }
+    catch (err) {
+      this.initialized = false;
+      this.folderAutoSync.clearPending();
+      Logger.error('ViewModel',
+        `init failed: ${(err as BusinessError).message} cloudStateLoaded=${cloudSyncService.isStateLoaded()}`);
+    }
+    finally {
+      this.initializing = false;
+    }
+  }
+
+  // ---- init 步骤：语句顺序与 init 拆分前逐字一致，全部同步执行，异常交由 init 的 try/catch 处理 ----
+
+  /** 通知/后台任务/账号初始化与云同步开关缓存（只依赖 preferences，在曲库加载之前）。 */
+  private initPlatformServices(context: common.UIAbilityContext): void {
     importNotificationService.init(context);
     cloudTransferNotificationService.init(context);
     backgroundTaskCoordinator.init(context);
     AccountService.init(context);
     // 云同步开关只依赖 preferences：先于曲库初始化加载，避免任一曲库步骤抛异常导致状态被跳过�?
     cloudSyncService.loadCachedState(context);
-    try {
-      this.cache.init(context);
-      gripState.start();
-      ShareService.cleanup(context);
-      this.songs = this.cache.loadSongs();
-      const songsOk: boolean = !this.cache.didSongsLoadFail();
-      Logger.info('LibraryStartup',
-        `loaded songs=${this.songs.length} loadFailed=${!songsOk}`);
-      if (songsOk) {
-        this.covers.normalizeCoverPaths();
+  }
+
+  /** 加载曲库与歌单并建立索引；返回歌曲是否读取成功。 */
+  private loadLibraryState(context: common.UIAbilityContext): boolean {
+    this.cache.init(context);
+    gripState.start();
+    ShareService.cleanup(context);
+    this.songs = this.cache.loadSongs();
+    const songsOk: boolean = !this.cache.didSongsLoadFail();
+    Logger.info('LibraryStartup',
+      `loaded songs=${this.songs.length} loadFailed=${!songsOk}`);
+    if (songsOk) {
+      this.covers.normalizeCoverPaths();
+    }
+    this.rebuildSongIndex();
+    this.playlists = this.cache.loadPlaylists();
+    const playlistsOk: boolean = !this.cache.didPlaylistsLoadFail();
+    if (songsOk && playlistsOk) {
+      this.playlistManager.prunePlaylists();
+      this.playlistManager.ensureFavoritesPlaylist(true);
+    }
+    else {
+      // 读取失败时只保证内存里有收藏入口，绝不把空数据写回偏好�?
+      this.playlistManager.ensureFavoritesPlaylist(false);
+    }
+    this.playlistManager.migratePlaylistIdsIfNeeded(playlistsOk);
+    this.bumpPlaylistVersion();
+    this.rebuildSongIndex();
+    this.playlistManager.loadPlaylistMemberships();
+    this.cloudCovers.initQueue();
+    return songsOk;
+  }
+
+  /** 注册云同步/状态/曲库变更监听，并触发启动时的云端拉取与封面推送。 */
+  private attachCloudListeners(): void {
+    cloudSyncService.setSyncListener((syncedTables: string[]): void => {
+      this.cloudLibrary.scheduleCloudSyncChanged();
+      this.lyrics.onCloudSyncCompleted();
+      this.webdavImporter.refreshConnections();
+      const previousNasCount: number = this.nasImporter.connections.length;
+      this.nasImporter.refreshConnections();
+      if (this.nasImporter.connections.length !== previousNasCount) {
+        this.nasConnectionsSeq++;
       }
-      this.rebuildSongIndex();
-      this.playlists = this.cache.loadPlaylists();
-      const playlistsOk: boolean = !this.cache.didPlaylistsLoadFail();
-      if (songsOk && playlistsOk) {
-        this.playlistManager.prunePlaylists();
-        this.playlistManager.ensureFavoritesPlaylist(true);
-      }
-      else {
-        // 读取失败时只保证内存里有收藏入口，绝不把空数据写回偏好�?
-        this.playlistManager.ensureFavoritesPlaylist(false);
-      }
-      this.playlistManager.migratePlaylistIdsIfNeeded(playlistsOk);
-      this.bumpPlaylistVersion();
-      this.rebuildSongIndex();
-      this.playlistManager.loadPlaylistMemberships();
-      this.cloudCovers.initQueue();
-      cloudSyncService.setSyncListener((syncedTables: string[]): void => {
-        this.cloudLibrary.scheduleCloudSyncChanged();
-        this.lyrics.onCloudSyncCompleted();
-        this.webdavImporter.refreshConnections();
-        const previousNasCount: number = this.nasImporter.connections.length;
-        this.nasImporter.refreshConnections();
-        if (this.nasImporter.connections.length !== previousNasCount) {
-          this.nasConnectionsSeq++;
-        }
-        // 在同步完成回调内按本轮表快照立即判定，避免防抖后被后续单表同步覆盖全局状态。
-        this.cloudLibrary.onCloudSyncSucceeded(syncedTables);
-      });
-      cloudSyncService.setSyncStatusListener(() => {
-        this.cloudLibrary.updateSyncBadge();
-      });
-      cloudSyncService.setStateListener((recovered: boolean) => {
-        this.audioWifiOnlyEnabled = cloudSyncService.audioWifiOnlyEnabled;
-        this.autoUploadImportedEnabled = cloudSyncService.autoUploadImportedEnabled;
-        this.cloudLibrary.refreshSourceFilterAvailable();
-        if (recovered) {
-          // 首轮读取失败后重试成功：补跑启动云同步，避免开关恢复但本轮不拉取�?
-          this.cloudLibrary.pullPlaylistsFromCloud()
-            .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
-            .catch((err: BusinessError) => {
-              noteFailure('PlayerVM', 'restore cloud library after state reload', err);
-            });
-        }
-      });
+      // 在同步完成回调内按本轮表快照立即判定，避免防抖后被后续单表同步覆盖全局状态。
+      this.cloudLibrary.onCloudSyncSucceeded(syncedTables);
+    });
+    cloudSyncService.setSyncStatusListener(() => {
+      this.cloudLibrary.updateSyncBadge();
+    });
+    cloudSyncService.setStateListener((recovered: boolean) => {
       this.audioWifiOnlyEnabled = cloudSyncService.audioWifiOnlyEnabled;
       this.autoUploadImportedEnabled = cloudSyncService.autoUploadImportedEnabled;
       this.cloudLibrary.refreshSourceFilterAvailable();
-      if (this.cloudAccountLoggedIn()) {
-        this.cloudLibrary.refreshCloudFileStatusFromDb().catch((err: BusinessError) => {
-          noteFailure('PlayerVM', 'refreshCloudFileStatusFromDb', err);
-        });
+      if (recovered) {
+        // 首轮读取失败后重试成功：补跑启动云同步，避免开关恢复但本轮不拉取�?
+        this.cloudLibrary.pullPlaylistsFromCloud()
+          .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
+          .catch((err: BusinessError) => {
+            noteFailure('PlayerVM', 'restore cloud library after state reload', err);
+          });
       }
-      this.cache.setSongsChangedListener(() => {
-        if (this.cloudLibrary.isRestoringLibrary()) {
-          return;
-        }
-        this.cloudLibrary.pushSongMeta();
-        this.cloudCovers.pushSongCovers();
+    });
+    this.audioWifiOnlyEnabled = cloudSyncService.audioWifiOnlyEnabled;
+    this.autoUploadImportedEnabled = cloudSyncService.autoUploadImportedEnabled;
+    this.cloudLibrary.refreshSourceFilterAvailable();
+    if (this.cloudAccountLoggedIn()) {
+      this.cloudLibrary.refreshCloudFileStatusFromDb().catch((err: BusinessError) => {
+        noteFailure('PlayerVM', 'refreshCloudFileStatusFromDb', err);
       });
-      this.cloudLibrary.pullPlaylistsFromCloud()
-        .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
-        .catch((err: BusinessError) => {
-          noteFailure('PlayerVM', 'initial cloud library pull', err);
-        });
-      this.cloudCovers.pushSongCovers(true);
-      this.loadPlayStats();
-      this.sortMode = sortModeFromNumber(this.cache.getNumber('sortMode', SongSortMode.ADDED_AT));
-      this.sortAscending = this.cache.getBoolean('sortAsc', false);
-      this.volumeBalance = this.cache.getBoolean('volumeBalance', false);
-      this.volumeBalanceTarget = clampLoudnessTarget(
-        this.cache.getNumber(VOLUME_BALANCE_TARGET_KEY, LOUDNESS_TARGET_STANDARD));
-      this.desktopLyricEnabled = this.cache.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
-      this.playWithOtherApps = this.cache.getBoolean(PLAY_WITH_OTHER_APPS_KEY, false);
-      if (!this.cache.getBoolean('sortNewestFirstMigrated', false)) {
-        this.sortAscending = false;
-        this.cache.putBoolean('sortAsc', false);
-        this.cache.putBoolean('sortNewestFirstMigrated', true);
+    }
+    this.cache.setSongsChangedListener(() => {
+      if (this.cloudLibrary.isRestoringLibrary()) {
+        return;
       }
-      this.applySort(false);
-      this.playMode = modeFromNumber(this.cache.getNumber('playMode', PlayModeType.LIST));
-      const savedPlaybackSpeed: number = this.cache.getNumber(PLAYBACK_SPEED_KEY, DEFAULT_PLAYBACK_SPEED);
-      this.playbackSpeed = isPlaybackSpeedSupported(savedPlaybackSpeed)
-        ? savedPlaybackSpeed : DEFAULT_PLAYBACK_SPEED;
-      this.musicFolders.initialize();
-      if (this.context !== undefined) {
-        this.nasImporter.ensureOpen();
-      }
-      this.autoSyncFolderKeys = this.loadAutoSyncFolderKeys();
-      const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
-        !song.cloudOnly && !this.cache.isOwnedAudioPath(song.filePath));
-      if (directSongs.length > 0) {
-        void SongSourceService.activateSongs(directSongs);
-      }
-      Logger.info('LibraryStartup', `folderUris=${this.folderUris.length}`);
-      this.blocklist.initialize();
-      const lastSongId: string = this.cache.getString('lastSongId', '');
-      if (lastSongId.length > 0) {
-        for (let i = 0; i < this.songs.length; i++) {
-          if (this.songs[i].id === lastSongId) {
-            if (!this.blocklist.isBlocked(lastSongId) &&
-              (!this.songs[i].cloudOnly || !this.isCloudSongsHidden())) {
-              this.applyCurrentIndex(i);
-            }
-            break;
+      this.cloudLibrary.pushSongMeta();
+      this.cloudCovers.pushSongCovers();
+    });
+    this.cloudLibrary.pullPlaylistsFromCloud()
+      .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
+      .catch((err: BusinessError) => {
+        noteFailure('PlayerVM', 'initial cloud library pull', err);
+      });
+    this.cloudCovers.pushSongCovers(true);
+  }
+
+  /** 恢复播放统计、排序与播放偏好。 */
+  private restoreSortAndPlaybackSettings(): void {
+    this.loadPlayStats();
+    this.sortMode = sortModeFromNumber(this.cache.getNumber('sortMode', SongSortMode.ADDED_AT));
+    this.sortAscending = this.cache.getBoolean('sortAsc', false);
+    this.volumeBalance = this.cache.getBoolean('volumeBalance', false);
+    this.volumeBalanceTarget = clampLoudnessTarget(
+      this.cache.getNumber(VOLUME_BALANCE_TARGET_KEY, LOUDNESS_TARGET_STANDARD));
+    this.desktopLyricEnabled = this.cache.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
+    this.playWithOtherApps = this.cache.getBoolean(PLAY_WITH_OTHER_APPS_KEY, false);
+    if (!this.cache.getBoolean('sortNewestFirstMigrated', false)) {
+      this.sortAscending = false;
+      this.cache.putBoolean('sortAsc', false);
+      this.cache.putBoolean('sortNewestFirstMigrated', true);
+    }
+    this.applySort(false);
+    this.playMode = modeFromNumber(this.cache.getNumber('playMode', PlayModeType.LIST));
+    const savedPlaybackSpeed: number = this.cache.getNumber(PLAYBACK_SPEED_KEY, DEFAULT_PLAYBACK_SPEED);
+    this.playbackSpeed = isPlaybackSpeedSupported(savedPlaybackSpeed)
+      ? savedPlaybackSpeed : DEFAULT_PLAYBACK_SPEED;
+  }
+
+  /** 音乐文件夹、NAS 连接、自动同步键、直连音源授权与屏蔽名单。 */
+  private initFolderAndSourceState(): void {
+    this.musicFolders.initialize();
+    if (this.context !== undefined) {
+      this.nasImporter.ensureOpen();
+    }
+    this.autoSyncFolderKeys = this.folderAutoSync.loadKeys();
+    const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
+      !song.cloudOnly && !this.cache.isOwnedAudioPath(song.filePath));
+    if (directSongs.length > 0) {
+      void SongSourceService.activateSongs(directSongs);
+    }
+    Logger.info('LibraryStartup', `folderUris=${this.folderUris.length}`);
+    this.blocklist.initialize();
+  }
+
+  /** 恢复上次播放的歌曲与进度。 */
+  private restoreLastSession(): void {
+    const lastSongId: string = this.cache.getString('lastSongId', '');
+    if (lastSongId.length > 0) {
+      for (let i = 0; i < this.songs.length; i++) {
+        if (this.songs[i].id === lastSongId) {
+          if (!this.blocklist.isBlocked(lastSongId) &&
+            (!this.songs[i].cloudOnly || !this.isCloudSongsHidden())) {
+            this.applyCurrentIndex(i);
           }
+          break;
         }
       }
-      if (this.currentIndex >= 0) {
-        this.durationMs = this.songs[this.currentIndex].durationMs;
-        const saved: number = this.cache.getNumber('lastPosition', 0);
-        const restored: number = Math.max(0, Math.min(saved, this.durationMs));
-        this.positionMs =
-          this.durationMs > 0 && restored >= this.durationMs - PROGRESS_RESTORE_GUARD_MS ? 0 : restored;
-        if (!this.songs[this.currentIndex].cloudOnly) {
-          this.covers.ensureCover(this.songs[this.currentIndex], true);
-        }
-      }
-      this.audio.init(context, this.buildCallbacks());
-      this.audio.setPlayWithOtherApps(this.playWithOtherApps);
-      this.audio.setDesktopLyricEnabled(this.desktopLyricEnabled);
-      this.ensureDesktopLyricSupport();
-      if (this.currentIndex >= 0) {
-        const restoredSong: Song = this.songs[this.currentIndex];
-        this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id), true);
-        this.lyrics.loadLyricsFromCache(restoredSong);
-      }
-      this.audio.setVolumeBalance(this.volumeBalance, this.currentSong(), this.volumeBalanceTarget);
-      this.audio.setLoopMode(this.playMode);
-      this.audio.setSpeed(this.playbackSpeed);
-      if (this.currentIndex >= 0) {
-        this.audio.setFavoriteState(this.isFavorite(this.songs[this.currentIndex].id));
-      }
-      this.libraryShuffle.rebuild(this.songs.length, this.currentIndex);
-      this.initialized = true;
-      // 后台补齐从未尝试过的歌曲封面，不阻塞启动�?
-      this.covers.refreshMissingCovers(false);
-      // 一次性清理历史截�?PNG，并自动重新补齐封面�?
-      setTimeout(() => {
-        this.covers.repairCorruptCovers().catch((err: BusinessError) => {
-          Logger.warn('Cover', `repair corrupt covers failed: ${err.message}`);
-        });
-      }, COVER_INTEGRITY_SCAN_DELAY_MS);
-      this.continuation.flushPending();
-      this.flushCardCommands();
-      this.importer.drainExternalImports();
-      if (this.pendingForegroundAutoSync) {
-        this.pendingForegroundAutoSync = false;
-        this.scheduleAutoFolderSync();
-      }
-      // 首屏渲染后再异步校验缺失文件，避免逐首同步 IO 阻塞启动�?
-      if (songsOk) {
-        this.schedulePruneMissingSongs();
+    }
+    if (this.currentIndex >= 0) {
+      this.durationMs = this.songs[this.currentIndex].durationMs;
+      const saved: number = this.cache.getNumber('lastPosition', 0);
+      const restored: number = Math.max(0, Math.min(saved, this.durationMs));
+      this.positionMs =
+        this.durationMs > 0 && restored >= this.durationMs - PROGRESS_RESTORE_GUARD_MS ? 0 : restored;
+      if (!this.songs[this.currentIndex].cloudOnly) {
+        this.covers.ensureCover(this.songs[this.currentIndex], true);
       }
     }
-    catch (err) {
-      this.initialized = false;
-      this.pendingForegroundAutoSync = false;
-      Logger.error('ViewModel',
-        `init failed: ${(err as BusinessError).message} cloudStateLoaded=${cloudSyncService.isStateLoaded()}`);
+  }
+
+  /** 绑定音频服务并下发播放会话设置。 */
+  private attachAudioSession(context: common.UIAbilityContext): void {
+    this.audio.init(context, this.buildCallbacks());
+    this.audio.setPlayWithOtherApps(this.playWithOtherApps);
+    this.audio.setDesktopLyricEnabled(this.desktopLyricEnabled);
+    this.ensureDesktopLyricSupport();
+    if (this.currentIndex >= 0) {
+      const restoredSong: Song = this.songs[this.currentIndex];
+      this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id), true);
+      this.lyrics.loadLyricsFromCache(restoredSong);
     }
-    finally {
-      this.initializing = false;
+    this.audio.setVolumeBalance(this.volumeBalance, this.currentSong(), this.volumeBalanceTarget);
+    this.audio.setLoopMode(this.playMode);
+    this.audio.setSpeed(this.playbackSpeed);
+    if (this.currentIndex >= 0) {
+      this.audio.setFavoriteState(this.isFavorite(this.songs[this.currentIndex].id));
+    }
+    this.libraryShuffle.rebuild(this.songs.length, this.currentIndex);
+  }
+
+  /** initialized 置位后的延迟任务：封面补齐/修复、排队命令与缺失文件校验。 */
+  private scheduleDeferredWork(songsOk: boolean): void {
+    // 后台补齐从未尝试过的歌曲封面，不阻塞启动�?
+    this.covers.refreshMissingCovers(false);
+    // 一次性清理历史截�?PNG，并自动重新补齐封面�?
+    setTimeout(() => {
+      this.covers.repairCorruptCovers().catch((err: BusinessError) => {
+        Logger.warn('Cover', `repair corrupt covers failed: ${err.message}`);
+      });
+    }, COVER_INTEGRITY_SCAN_DELAY_MS);
+    this.continuation.flushPending();
+    this.flushCardCommands();
+    this.importer.drainExternalImports();
+    this.folderAutoSync.flushPendingAfterInit();
+    // 首屏渲染后再异步校验缺失文件，避免逐首同步 IO 阻塞启动�?
+    if (songsOk) {
+      this.schedulePruneMissingSongs();
     }
   }
   // ---------------- 桌面卡片命令 ----------------
@@ -1135,44 +1238,9 @@ export class PlayerViewModel {
   private markRecentPlay(songId: string): void {
     this.playStatsController.markRecent(songId);
   }
-  /** 最近播�?播放次数排序时，统计变化后合并重排，避免逐首切歌都全库排序�?*/
-  private applyStatsSortIfNeeded(countChanged: boolean): void {
-    if (this.sortMode === SongSortMode.PLAY_COUNT) {
-      if (!countChanged) {
-        return;
-      }
-    } else if (this.sortMode !== SongSortMode.RECENT) {
-      return;
-    }
-    PLAYER_CACHE_STATE.statsSortPending = true;
-    if (!PLAYER_CACHE_STATE.libraryListVisible || PLAYER_CACHE_STATE.statsSortTimer >= 0) {
-      return;
-    }
-    PLAYER_CACHE_STATE.statsSortTimer = setTimeout(() => {
-      PLAYER_CACHE_STATE.statsSortTimer = -1;
-      this.flushStatsSort();
-    }, STATS_SORT_DEBOUNCE_MS);
-  }
-
-  private flushStatsSort(): void {
-    if (!PLAYER_CACHE_STATE.statsSortPending || !PLAYER_CACHE_STATE.libraryListVisible) {
-      return;
-    }
-    PLAYER_CACHE_STATE.statsSortPending = false;
-    this.applySort(false);
-    // 统计排序改变了可见顺序，需要让 Index 同步 LazyForEach 数据源�?
-    this.bumpLibraryVersion();
-  }
-
   /** 列表页是否可见：播放�?设置页停留时暂缓统计排序与列表重建�?*/
   setLibraryListVisible(visible: boolean): void {
-    if (PLAYER_CACHE_STATE.libraryListVisible === visible) {
-      return;
-    }
-    PLAYER_CACHE_STATE.libraryListVisible = visible;
-    if (visible && PLAYER_CACHE_STATE.statsSortPending) {
-      this.flushStatsSort();
-    }
+    this.statsSort.setLibraryListVisible(visible);
   }
 
   private resetPlayTracking(songId: string): void {
@@ -1230,7 +1298,7 @@ export class PlayerViewModel {
         this.seekTo(timeMs);
       },
       onLoopModeCommand: (mode: PlayModeType, isTarget: boolean) => {
-        this.applyLoopModeCommand(mode, isTarget);
+        this.playbackPrefs.applyLoopModeCommand(mode, isTarget);
       },
       onFavoriteCommand: (assetId: string) => {
         const song: Song | undefined = this.currentSong();
@@ -1263,65 +1331,23 @@ export class PlayerViewModel {
         }
       },
       onDesktopLyricEnabledChanged: (enabled: boolean): void => {
-        this.syncDesktopLyricEnabledFromSystem(enabled);
+        this.playbackPrefs.syncDesktopLyricEnabledFromSystem(enabled);
       },
       onDesktopLyricApplyFailed: (targetEnabled: boolean): void => {
-        this.handleDesktopLyricApplyFailed(targetEnabled);
+        this.playbackPrefs.handleDesktopLyricApplyFailed(targetEnabled);
       }
     };
     return callbacks;
   }
 
-  /** 分享歌曲文件到系统分享面板；失败时提示，不影响当前播放�?*/
-  async shareSong(song: Song): Promise<void> {
-    if (!this.initialized || song.onlineOnly) {
-      return;
-    }
-    if (!ShareService.isSupported()) {
-      this.showToast(I18n.t('share_unsupported'), TOAST_DEFAULT_MS);
-      return;
-    }
-    const context: common.UIAbilityContext | undefined = this.context;
-    await SongSourceService.ensureAccess(song);
-    if (context === undefined || !this.cache.hasFile(song.filePath)) {
-      this.showToast(I18n.t('share_failed'), TOAST_DEFAULT_MS);
-      return;
-    }
-    try {
-      await ShareService.shareSong(context, song);
-    } catch (err) {
-      Logger.warn('Share', `share failed: ${(err as BusinessError).message}`);
-      this.showToast(I18n.t('share_failed'), TOAST_DEFAULT_MS);
-    }
+  /** 分享歌曲文件到系统分享面板；失败时提示，不影响当前播放。 */
+  shareSong(song: Song): Promise<void> {
+    return this.songShare.shareSong(song);
   }
 
-  /** 另存为：把音频与缓存歌词写入用户选择的本地文件夹�?*/
-  async saveSongAs(song: Song): Promise<void> {
-    if (!this.initialized || song.onlineOnly) {
-      return;
-    }
-    if (!SongSaveService.isSupported()) {
-      this.showToast(I18n.t('save_as_unsupported'), TOAST_DEFAULT_MS);
-      return;
-    }
-    const context: common.UIAbilityContext | undefined = this.context;
-    await SongSourceService.ensureAccess(song);
-    if (context === undefined || !this.cache.hasFile(song.filePath)) {
-      this.showToast(I18n.t('save_as_failed'), TOAST_DEFAULT_MS);
-      return;
-    }
-    try {
-      const lyrics: string = await this.lyrics.ensureLyricsForSave(song);
-      const status: SongSaveStatus = await SongSaveService.saveAs(context, song, lyrics);
-      if (status === SongSaveStatus.SAVED) {
-        this.showToast(I18n.t('save_as_done'), TOAST_DEFAULT_MS);
-      } else if (status === SongSaveStatus.SAVED_AUDIO_ONLY) {
-        this.showToast(I18n.t('save_as_audio_only'), TOAST_DEFAULT_MS);
-      }
-    } catch (err) {
-      Logger.warn('Save', `save as failed: ${(err as BusinessError).message}`);
-      this.showToast(I18n.t('save_as_failed'), TOAST_DEFAULT_MS);
-    }
+  /** 另存为：把音频与缓存歌词写入用户选择的本地文件夹。 */
+  saveSongAs(song: Song): Promise<void> {
+    return this.songShare.saveSongAs(song);
   }
 
   // ---------------- 应用接续 ----------------
@@ -1352,7 +1378,7 @@ export class PlayerViewModel {
   toggle(): void {
     if (this.onlineSong !== undefined) {
       if (!this.audio.hasPlayer()) {
-        void this.startOnlineTarget(this.onlineSong, this.positionMs > 0 ? this.positionMs : 0);
+        void this.onlinePlayback.startOnlineTarget(this.onlineSong, this.positionMs > 0 ? this.positionMs : 0);
         return;
       }
       this.audio.toggle();
@@ -1388,7 +1414,7 @@ export class PlayerViewModel {
   resume(): void {
     if (this.onlineSong !== undefined) {
       if (!this.audio.hasPlayer()) {
-        void this.startOnlineTarget(this.onlineSong, this.positionMs > 0 ? this.positionMs : 0);
+        void this.onlinePlayback.startOnlineTarget(this.onlineSong, this.positionMs > 0 ? this.positionMs : 0);
         return;
       }
       this.audio.play();
@@ -1433,7 +1459,7 @@ export class PlayerViewModel {
           return;
         }
         if (this.consecutivePlayFailures <= 2 && this.onlineQueue.count() > 1) {
-          if (!this.nextOnline()) {
+          if (!this.onlinePlayback.nextOnline()) {
             this.isPlaying = false;
           }
         } else {
@@ -1488,7 +1514,7 @@ export class PlayerViewModel {
     if (index < 0 || index >= this.songs.length) {
       return;
     }
-    this.leaveOnlineMode();
+    this.onlinePlayback.leaveOnlineMode();
     const target: Song = this.songs[index];
     if (target.cloudOnly) {
       const requestId: number = ++this.cloudPlayRequestId;
@@ -1529,7 +1555,7 @@ export class PlayerViewModel {
 
   next(): void {
     if (this.onlineSong !== undefined) {
-      if (!this.nextOnline()) {
+      if (!this.onlinePlayback.nextOnline()) {
         this.showToast(this.onlineQueue.count() === 0
           ? I18n.t('queue_empty') : I18n.t('queue_last_song'), TOAST_SHORT_MS);
       }
@@ -1541,7 +1567,7 @@ export class PlayerViewModel {
   /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头�?*/
   previousTrack(): void {
     if (this.onlineSong !== undefined) {
-      this.previousOnline();
+      this.onlinePlayback.previousOnline();
       return;
     }
     this.playbackNavigator.previousTrack();
@@ -1569,7 +1595,7 @@ export class PlayerViewModel {
         this.seekTo(0);
         return;
       }
-      if (!this.previousOnline()) {
+      if (!this.onlinePlayback.previousOnline()) {
         this.showToast(this.onlineQueue.count() === 0
           ? I18n.t('queue_empty') : I18n.t('queue_first_song'), TOAST_SHORT_MS);
       }
@@ -1648,139 +1674,21 @@ export class PlayerViewModel {
 
   /** NAS 远端在线播放：队列来自当前可见目录，只保留音频。 */
   playNasOnline(songs: Song[], startId: string): boolean {
-    let target: Song | undefined = undefined;
-    for (let i = 0; i < songs.length; i++) {
-      if (songs[i].id === startId) {
-        target = songs[i];
-        break;
-      }
-    }
-    if (target === undefined) {
-      this.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
-      return false;
-    }
-    if (this.nasImporter.isSelfSignedTls(target.remoteConnectionId)) {
-      this.showToast(I18n.t('webdav_stream_self_signed_unsupported'), TOAST_DEFAULT_MS);
-      return false;
-    }
-    if (!this.onlineQueue.setSongs(songs, startId)) {
-      this.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
-      return false;
-    }
-    const current: Song | undefined = this.onlineQueue.current();
-    if (current === undefined) {
-      this.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
-      return false;
-    }
-    this.cloudPlayRequestId++;
-    this.queue.removedAt = -1;
-    this.consecutivePlayFailures = 0;
-    this.applyCurrentIndex(-1);
-    this.setOnlineSong(current);
-    this.isPlaying = true;
-    this.positionMs = 0;
-    this.durationMs = 0;
-    this.isSeeking = false;
-    this.lyrics.resetState(false);
-    this.audio.setFavoriteState(false);
-    void this.startOnlineTarget(current, 0);
-    return true;
+    return this.onlinePlayback.playNasOnline(songs, startId);
   }
 
   isOnlinePlayback(): boolean {
-    return this.onlineSong !== undefined;
+    return this.onlinePlayback.isOnlinePlayback();
   }
 
   /** 保存 NAS 在线条目封面；仅落缓存文件，不写入本地封面索引。 */
-  async saveOnlineCover(songId: string, pixelMap: image.PixelMap): Promise<string> {
-    return await this.cache.saveOnlineCover(songId, pixelMap);
+  saveOnlineCover(songId: string, pixelMap: image.PixelMap): Promise<string> {
+    return this.onlinePlayback.saveOnlineCover(songId, pixelMap);
   }
 
   /** 在线元数据补全封面后刷新使用封面的可见组件。 */
   notifyOnlineCoverChanged(): void {
-    this.bumpRevision(RevisionDomain.COVER);
-  }
-
-  private setOnlineSong(song: Song): void {
-    this.onlineSong = song;
-    this.onlineQueueVersion++;
-    this.backgroundSongVersion++;
-  }
-
-  private async startOnlineTarget(song: Song, startPosition: number): Promise<void> {
-    const token: number = ++this.onlineSessionToken;
-    const source: WebDavStreamSource | undefined =
-      await this.nasImporter.resolveStreamSource(song.remoteConnectionId, song.sourcePath);
-    if (token !== this.onlineSessionToken || this.onlineSong === undefined ||
-      this.onlineSong.id !== song.id) {
-      return;
-    }
-    if (source === undefined || source.url.length === 0) {
-      this.isPlaying = false;
-      this.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
-      return;
-    }
-    if (source.allowSelfSigned && source.url.startsWith('https://')) {
-      this.isPlaying = false;
-      this.showToast(I18n.t('webdav_stream_self_signed_unsupported'), TOAST_DEFAULT_MS);
-      return;
-    }
-    this.audio.setFavoriteState(false);
-    await this.audio.loadOnline(song, source, true, startPosition);
-  }
-
-  private playOnlineIndex(index: number): void {
-    const song: Song | undefined = this.onlineQueue.setIndex(index);
-    if (song === undefined) {
-      return;
-    }
-    this.setOnlineSong(song);
-    this.isPlaying = true;
-    this.positionMs = 0;
-    this.durationMs = 0;
-    this.isSeeking = false;
-    void this.lyrics.loadLyrics(song, false);
-    this.audio.setFavoriteState(false);
-    void this.startOnlineTarget(song, 0);
-  }
-
-  private nextOnline(): boolean {
-    const next: Song | undefined = this.onlineQueue.next(this.playMode);
-    if (next === undefined) {
-      return false;
-    }
-    this.setOnlineSong(next);
-    this.isPlaying = true;
-    this.positionMs = 0;
-    this.durationMs = 0;
-    this.isSeeking = false;
-    void this.lyrics.loadLyrics(next, false);
-    this.audio.setFavoriteState(false);
-    void this.startOnlineTarget(next, 0);
-    return true;
-  }
-
-  private previousOnline(): boolean {
-    const previous: Song | undefined = this.onlineQueue.previous(this.playMode);
-    if (previous === undefined) {
-      return false;
-    }
-    this.setOnlineSong(previous);
-    this.isPlaying = true;
-    this.positionMs = 0;
-    this.durationMs = 0;
-    this.isSeeking = false;
-    void this.lyrics.loadLyrics(previous, false);
-    this.audio.setFavoriteState(false);
-    void this.startOnlineTarget(previous, 0);
-    return true;
-  }
-
-  private leaveOnlineMode(): void {
-    this.onlineSessionToken++;
-    this.onlineSong = undefined;
-    this.onlineQueue.clear();
-    this.onlineQueueVersion++;
+    this.onlinePlayback.notifyOnlineCoverChanged();
   }
 
   private nextQueueSongForPrefetch(): Song | undefined {
@@ -1851,7 +1759,7 @@ export class PlayerViewModel {
     if (this.onlineSong !== undefined) {
       const onlineIndex: number = this.onlineQueue.indexOf(songId);
       if (onlineIndex >= 0) {
-        this.playOnlineIndex(onlineIndex);
+        this.onlinePlayback.playOnlineIndex(onlineIndex);
         return true;
       }
     }
@@ -2035,7 +1943,7 @@ export class PlayerViewModel {
     // 等 AVPlayer 的 stateChange 回调先返回，再切歌/重播，避免在回调里释放当前播放器
     setTimeout(() => {
       if (this.onlineSong !== undefined) {
-        if (!this.nextOnline()) {
+        if (!this.onlinePlayback.nextOnline()) {
           this.isPlaying = false;
           this.positionMs = this.durationMs;
         }
@@ -2099,64 +2007,16 @@ export class PlayerViewModel {
   // ---------------- 播放模式 ----------------
 
   setPlayMode(mode: PlayModeType): void {
-    this.playMode = mode;
-    if (mode === PlayModeType.SHUFFLE) {
-      this.libraryShuffle.rebuild(this.songs.length, this.currentIndex);
-    }
-    this.cache.putNumber('playMode', mode);
-    this.audio.setLoopMode(mode);
-    try {
-      this.showToast(I18n.t(playModeKey(mode)), TOAST_SHORT_MS);
-    }
-    catch (err) {
-      Logger.warn('Player', `mode toast failed: ${(err as BusinessError).message}`);
-    }
+    this.playbackPrefs.setPlayMode(mode);
   }
 
   cyclePlayMode(): void {
-    this.setPlayMode(nextPlayMode(this.playMode));
+    this.playbackPrefs.cyclePlayMode();
   }
 
   /** 预埋倍速：仅接受七档固定值；全局持久化，后续 UI 直接调用。 */
   setPlaybackSpeed(speed: number): void {
-    if (!isPlaybackSpeedSupported(speed)) {
-      Logger.warn('Player', `unsupported playback speed=${speed}`);
-      return;
-    }
-    if (this.playbackSpeed === speed) {
-      return;
-    }
-    this.playbackSpeed = speed;
-    this.cache.putNumber(PLAYBACK_SPEED_KEY, speed);
-    this.audio.setSpeed(speed);
-  }
-
-  /** 接续恢复倍速：非法值回落默认档；同步 UI、持久化与音频服务（prepared 后生效）。 */
-  private applyContinuationPlaybackSpeed(speed: number): void {
-    const restored: number = normalizeContinuationPlaybackSpeed(speed);
-    this.playbackSpeed = restored;
-    this.cache.putNumber(PLAYBACK_SPEED_KEY, restored);
-    this.audio.setSpeed(restored);
-  }
-
-  /**
-  * 播控中心循环模式按钮�?
-  * setTargetLoopMode 给出系统指定模式，直接应用；
-  * setLoopMode 给出当前模式，由应用切到下一个�?
-  */
-  private applyLoopModeCommand(mode: PlayModeType, isTarget: boolean): void {
-    if (isTarget) {
-      if (mode !== this.playMode) {
-        this.setPlayMode(mode);
-      }
-      return;
-    }
-    if (mode === this.playMode) {
-      this.cyclePlayMode();
-    }
-    else {
-      this.setPlayMode(mode);
-    }
+    this.playbackPrefs.setPlaybackSpeed(speed);
   }
 
   // ---------------- 设置 ----------------
@@ -2403,11 +2263,7 @@ export class PlayerViewModel {
   /** 改变排序方式并持久化；当前播放歌曲通过 id 重新定位�?*/
   sortSongs(mode: SongSortMode, ascending: boolean): void {
     // 用户主动排序优先：取消待执行的统计重排，避免 1.2s 后又被旧统计顺序覆盖�?
-    if (PLAYER_CACHE_STATE.statsSortTimer >= 0) {
-      clearTimeout(PLAYER_CACHE_STATE.statsSortTimer);
-      PLAYER_CACHE_STATE.statsSortTimer = -1;
-    }
-    PLAYER_CACHE_STATE.statsSortPending = false;
+    this.statsSort.cancelPending();
     this.sortMode = mode;
     this.sortAscending = ascending;
     this.applySort(true);
@@ -2417,169 +2273,50 @@ export class PlayerViewModel {
 
   /** 设置页“平衡歌曲音量”开关：持久化并立即作用于当前歌曲�?*/
   setVolumeBalance(enabled: boolean): void {
-    if (this.volumeBalance === enabled) {
-      return;
-    }
-    this.volumeBalance = enabled;
-    this.cache.putBoolean('volumeBalance', enabled);
-    this.audio.setVolumeBalance(enabled, this.currentSong(), this.volumeBalanceTarget);
+    this.playbackPrefs.setVolumeBalance(enabled);
   }
 
   /** 响度目标档位：持久化；开启时立即按新目标重算当前歌曲。 */
   setVolumeBalanceTarget(targetLufs: number): void {
-    const target: number = clampLoudnessTarget(targetLufs);
-    if (this.volumeBalanceTarget === target) {
-      return;
-    }
-    this.volumeBalanceTarget = target;
-    this.cache.putNumber(VOLUME_BALANCE_TARGET_KEY, target);
-    if (this.volumeBalance) {
-      this.audio.setVolumeBalanceTarget(target, this.currentSong());
-    }
+    this.playbackPrefs.setVolumeBalanceTarget(targetLufs);
   }
 
   /** 下拉菜单：0=关闭；1/2/3=弱/标准/强。 */
   setVolumeBalanceMode(modeIndex: number): void {
-    if (modeIndex <= 0) {
-      this.setVolumeBalance(false);
-      return;
-    }
-    const target: number | undefined = loudnessModeTarget(modeIndex);
-    if (target === undefined) {
-      return;
-    }
-    this.setVolumeBalanceTarget(target);
-    this.setVolumeBalance(true);
+    this.playbackPrefs.setVolumeBalanceMode(modeIndex);
   }
 
   /** 查询系统桌面歌词支持；不支持时关闭并隐藏设置项；失败下次设置页重试。 */
   ensureDesktopLyricSupport(): void {
-    if (this.desktopLyricSupportChecked) {
-      return;
-    }
-    this.audio.isDesktopLyricSupported().then((supported: boolean | undefined) => {
-      if (supported === undefined) {
-        return;
-      }
-      this.desktopLyricSupported = supported;
-      this.desktopLyricSupportChecked = true;
-      if (!supported && this.desktopLyricEnabled) {
-        this.setDesktopLyricEnabled(false);
-      }
-    }).catch((err: BusinessError) => {
-      noteFailure('PlayerVM', 'desktop lyric support', err);
-    });
+    this.playbackPrefs.ensureDesktopLyricSupport();
   }
 
   setDesktopLyricEnabled(enabled: boolean): void {
-    if (this.desktopLyricEnabled !== enabled) {
-      this.desktopLyricEnabled = enabled;
-      this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
-      this.audio.setDesktopLyricEnabled(enabled);
-    }
-    this.notifyDesktopLyricUi();
+    this.playbackPrefs.setDesktopLyricEnabled(enabled);
   }
 
   /** 允许和其他应用同时播放：持久化并立即更新应用音频会话并发模式。 */
   setPlayWithOtherApps(enabled: boolean): void {
-    if (this.playWithOtherApps === enabled) {
-      return;
-    }
-    this.playWithOtherApps = enabled;
-    this.cache.putBoolean(PLAY_WITH_OTHER_APPS_KEY, enabled);
-    this.audio.setPlayWithOtherApps(enabled);
+    this.playbackPrefs.setPlayWithOtherApps(enabled);
   }
 
   isFolderAutoSyncEnabled(uri: string): boolean {
-    return this.autoSyncFolderKeys.indexOf(MusicFolderService.dedupKey(uri)) >= 0;
+    return this.folderAutoSync.isEnabled(uri);
   }
 
   /** 逐文件夹自动同步开关：当前仅持久化设置，自动同步逻辑后续接入。 */
   setFolderAutoSyncEnabled(uri: string, enabled: boolean): void {
-    const key: string = MusicFolderService.dedupKey(uri);
-    const index: number = this.autoSyncFolderKeys.indexOf(key);
-    if (enabled === (index >= 0)) {
-      return;
-    }
-    const next: string[] = this.autoSyncFolderKeys.slice();
-    if (enabled) {
-      next.push(key);
-    } else {
-      next.splice(index, 1);
-    }
-    this.autoSyncFolderKeys = next;
-    this.cache.putString(AUTO_SYNC_FOLDER_KEYS_KEY, JSON.stringify(next));
+    this.folderAutoSync.setEnabled(uri, enabled);
   }
 
   /** 文件夹确认已从列表移除后清理其自动同步状态；仍在列表时不动。 */
   pruneFolderAutoSyncKey(uri: string): void {
-    const key: string = MusicFolderService.dedupKey(uri);
-    for (let i = 0; i < this.folderUris.length; i++) {
-      if (MusicFolderService.dedupKey(this.folderUris[i]) === key) {
-        return;
-      }
-    }
-    this.setFolderAutoSyncEnabled(uri, false);
-  }
-
-  private loadAutoSyncFolderKeys(): string[] {
-    const raw: string = this.cache.getString(AUTO_SYNC_FOLDER_KEYS_KEY, '');
-    if (raw.length === 0) {
-      return [];
-    }
-    try {
-      const parsed: string[] = JSON.parse(raw) as string[];
-      if (!Array.isArray(parsed)) {
-        return [];
-      }
-      const list: string[] = [];
-      for (let i = 0; i < parsed.length; i++) {
-        const key: string = parsed[i];
-        if (key.length > 0 && list.indexOf(key) < 0) {
-          list.push(key);
-        }
-      }
-      return list;
-    } catch (err) {
-      Logger.warn('ViewModel', `read autoSyncFolderKeys failed: ${(err as BusinessError).message}`);
-      return [];
-    }
+    this.folderAutoSync.pruneKey(uri);
   }
 
   /** 歌词菜单注册开关镜像回调；菜单关闭时传 undefined 注销。 */
   setDesktopLyricUiListener(listener: (() => void) | undefined): void {
-    this.desktopLyricUiListener = listener;
-  }
-
-  private notifyDesktopLyricUi(): void {
-    if (this.desktopLyricUiListener !== undefined) {
-      this.desktopLyricUiListener();
-    }
-  }
-
-  /** 系统侧 enabled 变化：同步开关并持久化；AudioService 已更新自身状态。 */
-  private syncDesktopLyricEnabledFromSystem(enabled: boolean): void {
-    if (this.desktopLyricEnabled === enabled) {
-      return;
-    }
-    this.desktopLyricEnabled = enabled;
-    this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
-    if (enabled) {
-      this.desktopLyricSupported = true;
-      this.desktopLyricSupportChecked = true;
-    }
-    this.notifyDesktopLyricUi();
-  }
-
-  /** AudioService 应用开关失败：回滚 UI/持久化，并提示用户重试。 */
-  private handleDesktopLyricApplyFailed(targetEnabled: boolean): void {
-    if (this.desktopLyricEnabled !== targetEnabled) {
-      return;
-    }
-    this.desktopLyricEnabled = !targetEnabled;
-    this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, !targetEnabled);
-    this.showToast(I18n.t('desktop_lyrics_toggle_failed'), TOAST_DEFAULT_MS);
-    this.notifyDesktopLyricUi();
+    this.playbackPrefs.setDesktopLyricUiListener(listener);
   }
 
   private applySort(persist: boolean): void {
@@ -2634,56 +2371,9 @@ export class PlayerViewModel {
     this.cache.putNumber('lastPosition', 0);
   }
 
-  private scheduleAutoFolderSync(): void {
-    if (this.autoSyncTimer >= 0) {
-      return;
-    }
-    this.autoSyncTimer = setTimeout(() => {
-      this.autoSyncTimer = -1;
-      this.runAutoFolderSync();
-    }, AUTO_FOLDER_SYNC_START_DELAY_MS);
-  }
-
-  private cancelScheduledAutoFolderSync(): void {
-    if (this.autoSyncTimer >= 0) {
-      clearTimeout(this.autoSyncTimer);
-      this.autoSyncTimer = -1;
-    }
-  }
-
-  private runAutoFolderSync(): void {
-    if (!this.initialized || this.folderSyncing || this.isImporting) {
-      return;
-    }
-    const now: number = Date.now();
-    if (now - this.lastAutoFolderSyncAttemptAt < AUTO_FOLDER_SYNC_MIN_INTERVAL_MS) {
-      return;
-    }
-    const uris: string[] = [];
-    for (let i = 0; i < this.folderUris.length; i++) {
-      if (this.isFolderAutoSyncEnabled(this.folderUris[i])) {
-        uris.push(this.folderUris[i]);
-      }
-    }
-    if (uris.length === 0) {
-      return;
-    }
-    this.lastAutoFolderSyncAttemptAt = now;
-    this.folderAutoSyncing = true;
-    Logger.info('ViewModel', `auto sync folders=${uris.length}`);
-    void this.folderSync.syncMusicFoldersAuto(uris)
-      .catch((err: BusinessError) => {
-        noteFailure('ViewModel', 'auto sync folders', err);
-      })
-      .finally(() => {
-        this.folderAutoSyncing = false;
-      });
-  }
-
   onBackground(): void {
-    this.appForeground = false;
-    this.pendingForegroundAutoSync = false;
-    this.cancelScheduledAutoFolderSync();
+    this.lyricsSignals.enterBackground();
+    this.folderAutoSync.onBackground();
     this.audio.setAppForeground(false);
     gripState.stop();
     if (!this.initialized) {
@@ -2694,35 +2384,24 @@ export class PlayerViewModel {
 
   onForeground(): void {
     // 先取走后台期间的歌词脏标记，再恢复前台状态：只有歌词真的变化过才重建列表。
-    const rebuildNeeded: boolean = this.lyricsDirtyWhileBackground;
-    this.lyricsDirtyWhileBackground = false;
-    this.appForeground = true;
+    const rebuildNeeded: boolean = this.lyricsSignals.enterForeground();
     // 长锁屏后上一轮云同步可能卡死：先放弃无进展的旧同步，恢复 UI 与可重试状态�?
     cloudSyncService.recoverIfStalled();
     this.audio.setAppForeground(true);
-    this.notifyDesktopLyricUi();
+    this.playbackPrefs.notifyDesktopLyricUi();
     // 锁屏/后台自动切歌时，视图暂停期间收到的 lyricsLines 通知不会被消费，
     // 歌词页 List 会停留在旧歌曲的渲染行。普通回前台只重新居中；
     // 只有后台歌词脏标记为真时才请求歌词页卸载/重挂列表，避免每次回前台都闪烁。
-    this.requestLyricsRecenter();
-    if (rebuildNeeded) {
-      this.requestLyricsRebuild();
-    }
-    setTimeout(() => {
-      this.requestLyricsRecenter();
-    }, LYRIC_RECENTER_RETRY_DELAY_MS);
-    setTimeout(() => {
-      this.requestLyricsRecenter();
-    }, LYRIC_RECENTER_RETRY_LONG_MS);
+    this.lyricsSignals.refreshAfterForeground(rebuildNeeded);
     if (!this.initialized) {
-      this.pendingForegroundAutoSync = true;
+      this.folderAutoSync.deferUntilInitialized();
       return;
     }
     gripState.start();
     this.audio.syncState();
     // 后台期间可能错过云端变更通知：回到前台按节流静默补拉。
     this.cloudLibrary.refreshLibraryFromCloudOnForeground();
-    this.scheduleAutoFolderSync();
+    this.folderAutoSync.schedule();
   }
 
   /**
@@ -2730,24 +2409,17 @@ export class PlayerViewModel {
    * LyricsPage 监听 lyricsRecenterSeq，收到后用最新 lyricsLines 就地更新歌词行。
    */
   requestLyricsRecenter(): void {
-    this.lyricsRecenterSeq++;
-  }
-
-  /** 后台期间歌词内容变化时置脏：回前台只需补一次列表重建。 */
-  private markLyricsDirtyIfBackgrounded(): void {
-    if (!this.appForeground) {
-      this.lyricsDirtyWhileBackground = true;
-    }
+    this.lyricsSignals.requestRecenter();
   }
 
   /** 后台期间歌词发生变化时请求重建列表；普通回前台与页面切换不会触发。 */
   requestLyricsRebuild(): void {
-    this.lyricsRebuildSeq++;
+    this.lyricsSignals.requestRebuild();
   }
 
   /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关，并请求歌词页刷新/居中。 */
   onPageShown(): void {
-    this.notifyDesktopLyricUi();
+    this.playbackPrefs.notifyDesktopLyricUi();
     this.requestLyricsRecenter();
   }
 
@@ -2757,10 +2429,7 @@ export class PlayerViewModel {
     }
     const wasInitialized: boolean = this.initialized;
     this.initialized = false;
-    this.pendingForegroundAutoSync = false;
-    this.folderAutoSyncing = false;
-    this.cancelScheduledAutoFolderSync();
-    this.lastAutoFolderSyncAttemptAt = 0;
+    this.folderAutoSync.reset();
     importNotificationService.cancel();
     void cloudTransferNotificationService.cancel();
     await backgroundTaskCoordinator.setImportActive(false);

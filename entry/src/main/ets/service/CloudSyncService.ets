@@ -39,7 +39,6 @@ import { CloudTableSetup } from './cloud/CloudTableSetup';
 import { CloudUploadQueue } from './cloud/CloudUploadQueue';
 import { CloudChangeWatcher } from './cloud/CloudChangeWatcher';
 import { expandCloudChangedTables } from './cloud/CloudChangeTables';
-import { CloudPlaylistDeleteQueue } from './cloud/CloudPlaylistDeleteQueue';
 import {
   buildSyncSnapshot,
   CloudSyncTableProgress,
@@ -47,17 +46,11 @@ import {
   mergeTableProgress,
   sumTableResults
 } from './cloud/CloudSyncProgress';
-import { CloudQueryStore } from './cloud/CloudQueryStore';
-import { CloudDeleteStore } from './cloud/CloudDeleteStore';
-import { CloudUploadStore } from './cloud/CloudUploadStore';
-import { CloudSongFileStore } from './cloud/CloudSongFileStore';
-import { CloudSongMetaStore, SongMetaDiffResult } from './cloud/CloudSongMetaStore';
-import { CloudMemberCoverStore } from './cloud/CloudMemberCoverStore';
-import { CloudLyricStore } from './cloud/CloudLyricStore';
+import { SongMetaDiffResult } from './cloud/CloudSongMetaStore';
+import { CloudTableApi } from './cloud/CloudTableApi';
 import {
   PLAYLIST_SYNC_RETRY_COUNT,
   PLAYLIST_SYNC_RETRY_DELAY_MS,
-  TABLE_BLOCKED_STATES,
   TABLE_PLAYLISTS,
   TABLE_SONG_FILES
 } from './cloud/CloudTableDefinitions';
@@ -135,14 +128,6 @@ export class CloudSyncService {
   lastPlaylistSyncAt: number = 0;
   /** 上一轮 playlists 同步成功时间；用于区分“他端删除”与“本地尚未上云”。 */
   previousPlaylistSyncAt: number = 0;
-  /** 同步关闭/未登录期间删除、待下次同步前上报删除的歌单 id。 */
-  private playlistDeleteQueue: CloudPlaylistDeleteQueue = new CloudPlaylistDeleteQueue({
-    init: (context: common.UIAbilityContext): Promise<boolean> => this.init(context),
-    getStore: () => this.store,
-    save: (context: common.UIAbilityContext, ids: string[]): void => {
-      this.configStore.savePendingPlaylistDeletes(context, ids);
-    }
-  });
 
   private store: relationalStore.RdbStore | undefined = undefined;
   private initializing: Promise<boolean> | undefined = undefined;
@@ -174,47 +159,30 @@ export class CloudSyncService {
       this.message = message;
     }
   });
-  private deleteStore: CloudDeleteStore = new CloudDeleteStore(
-    (context: common.UIAbilityContext) => this.init(context),
-    () => this.store,
-    () => this.hasCoverTable(),
-    () => this.hasPlaylistMemberTable(),
-    (context: common.UIAbilityContext, table: string) => {
-      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
-        .catch((err: BusinessError) => {
-          noteFailure('CloudSync', 'syncNow from delete store', err);
-        });
-    },
-    (context: common.UIAbilityContext, table: string) => this.scheduleSync(context, table));
-  private uploadStore: CloudUploadStore = new CloudUploadStore(
-    (context: common.UIAbilityContext) => this.init(context),
-    () => this.store,
-    (context: common.UIAbilityContext, table: string) => this.scheduleSync(context, table));
-  private songFileStore: CloudSongFileStore = new CloudSongFileStore(
-    (context: common.UIAbilityContext) => this.init(context),
-    () => this.store);
-  private songMetaStore: CloudSongMetaStore = new CloudSongMetaStore(
-    (context: common.UIAbilityContext) => this.init(context),
-    () => this.store,
-    (context: common.UIAbilityContext) => this.loadOwnedSongKeys(context),
-    (context: common.UIAbilityContext, keys: Set<string>) => this.saveOwnedSongKeys(context, keys));
-  private memberCoverStore: CloudMemberCoverStore = new CloudMemberCoverStore(
-    (context: common.UIAbilityContext) => this.init(context),
-    () => this.store,
-    () => this.hasPlaylistMemberTable(),
-    (context: common.UIAbilityContext) => this.ensurePlaylistMemberTable(context),
-    () => this.hasCoverTable(),
-    (context: common.UIAbilityContext) => this.ensureCoverTable(context));
-  private lyricStore: CloudLyricStore = new CloudLyricStore({
+  /** 逐表读写/强制上传/查询门面（含待上报歌单删除队列）；共享状态经 host 回调读取，不复制。 */
+  private tableApi: CloudTableApi = new CloudTableApi({
     init: (context: common.UIAbilityContext): Promise<boolean> => this.init(context),
     getStore: () => this.store,
-    ensureTable: (context: common.UIAbilityContext): Promise<boolean> => this.ensureLyricTable(context),
-    schedule: (context: common.UIAbilityContext, table: string): void => this.scheduleSync(context, table),
-    syncNow: (context: common.UIAbilityContext, table: string): void => {
-      this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
-        .catch((err: BusinessError) => {
-          noteFailure('CloudSync', 'syncNow from lyric store', err);
-        });
+    setContext: (context: common.UIAbilityContext): void => {
+      this.context = context;
+    },
+    scheduleSync: (context: common.UIAbilityContext, table: string): void => this.scheduleSync(context, table),
+    syncNow: (context: common.UIAbilityContext, mode: relationalStore.SyncMode,
+      tables: string[]): Promise<void> => this.syncNow(context, mode, tables),
+    hasPlaylistMemberTable: (): boolean => this.hasPlaylistMemberTable(),
+    hasCoverTable: (): boolean => this.hasCoverTable(),
+    hasBlockedStateTable: (): boolean => this.hasBlockedStateTable(),
+    ensurePlaylistMemberTable: (context: common.UIAbilityContext): Promise<boolean> =>
+      this.ensurePlaylistMemberTable(context),
+    ensureCoverTable: (context: common.UIAbilityContext): Promise<boolean> => this.ensureCoverTable(context),
+    ensureBlockedStateTable: (context: common.UIAbilityContext): Promise<boolean> =>
+      this.ensureBlockedStateTable(context),
+    ensureLyricTable: (context: common.UIAbilityContext): Promise<boolean> => this.ensureLyricTable(context),
+    loadOwnedSongKeys: (context: common.UIAbilityContext): Set<string> => this.loadOwnedSongKeys(context),
+    saveOwnedSongKeys: (context: common.UIAbilityContext, keys: Set<string>): void =>
+      this.saveOwnedSongKeys(context, keys),
+    savePendingPlaylistDeletes: (context: common.UIAbilityContext, ids: string[]): void => {
+      this.configStore.savePendingPlaylistDeletes(context, ids);
     }
   });
   private uploadQueue: CloudUploadQueue = new CloudUploadQueue({
@@ -223,13 +191,13 @@ export class CloudSyncService {
     },
     applySongMeta: (context: common.UIAbilityContext, rows: SongMetaRow[],
       fullUpload: boolean): Promise<boolean> =>
-      this.songMetaStore.applySongMeta(context, rows, fullUpload)
+      this.tableApi.applySongMeta(context, rows, fullUpload)
         .then((diff: SongMetaDiffResult): boolean => diff.changed()),
     applyCoverFiles: (context: common.UIAbilityContext, rows: CoverFileRow[]): Promise<boolean> =>
-      this.memberCoverStore.applyCoverUploads(context, rows),
+      this.tableApi.uploadCoverFilesNow(context, rows),
     applyPlaylistMembers: (context: common.UIAbilityContext,
       rows: PlaylistMemberRow[]): Promise<boolean> =>
-      this.memberCoverStore.applyPlaylistMembers(context, rows),
+      this.tableApi.applyPlaylistMembers(context, rows),
     requestSync: (context: common.UIAbilityContext, table: string): void => {
       this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
         .catch((err: BusinessError) => {
@@ -371,7 +339,7 @@ export class CloudSyncService {
     this.audioWifiOnlyEnabled = cached.audioWifiOnlyEnabled;
     this.autoUploadImportedEnabled = cached.autoUploadImportedEnabled;
     this.cloudSyncEnabled = cached.cloudSyncEnabled;
-    this.playlistDeleteQueue.load(cached.pendingPlaylistDeletes);
+    this.tableApi.loadPendingPlaylistDeletes(cached.pendingPlaylistDeletes);
     this.stateLoaded = true;
     appUiState.cloudSyncEnabled = this.cloudSyncEnabled;
     appUiState.cloudSyncStateLoaded = true;
@@ -879,7 +847,7 @@ export class CloudSyncService {
     this.lastPlaylistSyncAt = 0;
     this.previousPlaylistSyncAt = 0;
     this.lastSyncTables = [];
-    this.playlistDeleteQueue.load([]);
+    this.tableApi.loadPendingPlaylistDeletes([]);
     appUiState.cloudLastSyncAt = 0;
     this.phase = CloudSyncPhase.STOPPED;
     this.configStore.setSyncAccountId(context, accountId);
@@ -918,8 +886,7 @@ export class CloudSyncService {
 
   /** 记录一条待上报的歌单删除（同步关闭或未登录时调用）。 */
   queuePlaylistDelete(context: common.UIAbilityContext, id: string): void {
-    this.context = context;
-    this.playlistDeleteQueue.enqueue(context, id);
+    this.tableApi.queuePlaylistDelete(context, id);
   }
 
   /**
@@ -927,7 +894,7 @@ export class CloudSyncService {
    * 靠 RDB 变更日志在下次同步时传播到云端。
    */
   async flushPendingPlaylistDeletes(context: common.UIAbilityContext): Promise<boolean> {
-    return this.playlistDeleteQueue.flush(context);
+    return this.tableApi.flushPendingPlaylistDeletes(context);
   }
 
   /** 手动触发端云同步；默认按最新修改时间双向同步。 */
@@ -1387,29 +1354,29 @@ export class CloudSyncService {
   /** 删除本地同步表中的歌单行，并触发防抖上云。 */
   async upsertPlaylists(context: common.UIAbilityContext, playlists: Playlist[],
     schedule: boolean = true): Promise<boolean> {
-    return this.uploadStore.upsertPlaylists(context, playlists, schedule);
+    return this.tableApi.upsertPlaylists(context, playlists, schedule);
   }
 
   async forceUploadPlaylists(context: common.UIAbilityContext, playlists: Playlist[]): Promise<boolean> {
-    return this.uploadStore.forceUploadPlaylists(context, playlists);
+    return this.tableApi.forceUploadPlaylists(context, playlists);
   }
 
   async forceUploadPlaylistMembers(context: common.UIAbilityContext,
     rows: PlaylistMemberRow[]): Promise<boolean> {
-    return this.uploadStore.forceUploadPlaylistMembers(context, rows);
+    return this.tableApi.forceUploadPlaylistMembers(context, rows);
   }
 
   async forceUploadSongMeta(context: common.UIAbilityContext, rows: SongMetaRow[]): Promise<boolean> {
-    return this.uploadStore.forceUploadSongMeta(context, rows);
+    return this.tableApi.forceUploadSongMeta(context, rows);
   }
 
   async deletePlaylistRow(context: common.UIAbilityContext, id: string): Promise<boolean> {
-    return this.deleteStore.deletePlaylistRow(context, id);
+    return this.tableApi.deletePlaylistRow(context, id);
   }
 
   /** 5 秒防抖收集歌曲元数据；fullUpload 为 true 时强制覆盖上传全部本地行。 */
   async queryPlaylistMemberships(): Promise<PlaylistMemberRow[]> {
-    return CloudQueryStore.queryPlaylistMemberships(this.store);
+    return this.tableApi.queryPlaylistMemberships();
   }
 
   queuePlaylistMemberUpload(context: common.UIAbilityContext, rows: PlaylistMemberRow[]): void {
@@ -1418,13 +1385,13 @@ export class CloudSyncService {
 
   async uploadPlaylistMembersNow(context: common.UIAbilityContext,
     rows: PlaylistMemberRow[]): Promise<boolean> {
-    return this.memberCoverStore.uploadPlaylistMembersNow(context, rows);
+    return this.tableApi.uploadPlaylistMembersNow(context, rows);
   }
 
 
 
   async deletePlaylistMembers(context: common.UIAbilityContext, playlistId: string): Promise<void> {
-    return this.deleteStore.deletePlaylistMembers(context, playlistId);
+    return this.tableApi.deletePlaylistMembers(context, playlistId);
   }
 
   queueSongMetaUpload(context: common.UIAbilityContext, rows: SongMetaRow[],
@@ -1435,7 +1402,7 @@ export class CloudSyncService {
   /** 立即写入 songmeta 并确认目标 songKey 已落到本地表；用于上传前补元数据。 */
   async uploadSongMetaNow(context: common.UIAbilityContext, rows: SongMetaRow[],
     fullUpload: boolean = false): Promise<boolean> {
-    return this.songMetaStore.uploadSongMetaNow(context, rows, fullUpload);
+    return this.tableApi.uploadSongMetaNow(context, rows, fullUpload);
   }
 
   /**
@@ -1445,33 +1412,33 @@ export class CloudSyncService {
 
   /** 用户删除歌曲时移除对应云端音频行，避免下次同步把它重新还原。 */
   async deleteSongFiles(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.deleteStore.deleteSongFiles(context, songKeys);
+    return this.tableApi.deleteSongFiles(context, songKeys);
   }
 
   async deleteSongMetaRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.deleteStore.deleteSongMetaRows(context, songKeys);
+    return this.tableApi.deleteSongMetaRows(context, songKeys);
   }
 
   /** 软删除 songmeta：写墓碑而不是删行，保证另一端无法把旧行重新上传。 */
   async tombstoneSongMetaRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.deleteStore.tombstoneSongMetaRows(context, songKeys);
+    return this.tableApi.tombstoneSongMetaRows(context, songKeys);
   }
 
   /** 立即写入音频行，返回是否发生变化。 */
   async uploadSongFilesNow(context: common.UIAbilityContext, rows: SongFileRow[],
     force: boolean = false): Promise<boolean> {
-    return this.songFileStore.uploadSongFilesNow(context, rows, force);
+    return this.tableApi.uploadSongFilesNow(context, rows, force);
   }
 
   /** 立即写入 songcovers 行（不走 5 秒防抖），供发布前封面提交使用。 */
   async uploadCoverFilesNow(context: common.UIAbilityContext,
     rows: CoverFileRow[]): Promise<boolean> {
-    return this.memberCoverStore.applyCoverUploads(context, rows);
+    return this.tableApi.uploadCoverFilesNow(context, rows);
   }
 
 
   async deleteCoverFiles(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.deleteStore.deleteCoverFiles(context, songKeys);
+    return this.tableApi.deleteCoverFiles(context, songKeys);
   }
 
   queueCoverFileUpload(context: common.UIAbilityContext, rows: CoverFileRow[]): void {
@@ -1493,98 +1460,55 @@ export class CloudSyncService {
 
   /** 等待正在执行或排队的同步结束，避免启动期自动同步与手动同步互相抢锁。 */
   async queryPlaylists(): Promise<Playlist[]> {
-    return CloudQueryStore.queryPlaylists(this.store);
+    return this.tableApi.queryPlaylists();
   }
 
   async querySongFiles(): Promise<SongFileRow[]> {
-    return CloudQueryStore.querySongFiles(this.store);
+    return this.tableApi.querySongFiles();
   }
 
   async querySongLyrics(): Promise<SongLyricRow[]> {
-    return CloudQueryStore.querySongLyrics(this.store);
+    return this.tableApi.querySongLyrics();
   }
 
   async querySongLyric(songKey: string): Promise<SongLyricRow | undefined> {
-    if (songKey.length === 0) {
-      return undefined;
-    }
-    return CloudQueryStore.querySongLyric(this.store, songKey);
+    return this.tableApi.querySongLyric(songKey);
   }
 
   async queryBlockedStates(): Promise<BlockedState[]> {
-    return CloudQueryStore.queryBlockedStates(this.store);
+    return this.tableApi.queryBlockedStates();
   }
 
   async upsertBlockedStates(context: common.UIAbilityContext, states: BlockedState[]): Promise<void> {
-    if (states.length === 0) {
-      return;
-    }
-    const ok: boolean = await this.init(context);
-    const store: relationalStore.RdbStore | undefined = this.store;
-    if (!ok || store === undefined) {
-      return;
-    }
-    if (!this.hasBlockedStateTable() && !(await this.ensureBlockedStateTable(context))) {
-      return;
-    }
-    try {
-      store.beginTransaction();
-      for (const state of states) {
-        if (state.songKey.length === 0) {
-          continue;
-        }
-        const values: relationalStore.ValuesBucket = {
-          'songKey': state.songKey,
-          'title': state.title,
-          'artist': state.artist,
-          'album': state.album,
-          'durationSec': state.durationSec,
-          'blocked': state.blocked ? 1 : 0,
-          'updatedAt': state.updatedAt
-        };
-        store.insertSync(TABLE_BLOCKED_STATES, values,
-          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
-      }
-      store.commit();
-      Logger.info('CloudSync', `blockedstates upserted: ${states.length}`);
-      await this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [TABLE_BLOCKED_STATES]);
-    } catch (error) {
-      try {
-        store.rollBack();
-      } catch (rollbackError) {
-        Logger.warn('CloudSync', 'blockedstates rollback failed');
-      }
-      const err = error as BusinessError;
-      Logger.warn('CloudSync', `upsert blockedstates failed: ${err.code} ${err.message}`);
-    }
+    return this.tableApi.upsertBlockedStates(context, states);
   }
 
   async queryCoverFiles(): Promise<CoverFileRow[]> {
-    return CloudQueryStore.queryCoverFiles(this.store);
+    return this.tableApi.queryCoverFiles();
   }
 
   /** 写入单条歌词行；行落本地后由 lyricStore 触发防抖同步。 */
   async upsertSongLyric(context: common.UIAbilityContext, row: SongLyricRow): Promise<boolean> {
-    return this.lyricStore.upsert(context, row);
+    return this.tableApi.upsertSongLyric(context, row);
   }
 
   /** 批量写入歌词行（首次回填/本地冲突修正）。 */
   async upsertSongLyrics(context: common.UIAbilityContext, rows: SongLyricRow[]): Promise<number> {
-    return this.lyricStore.upsertMany(context, rows);
+    return this.tableApi.upsertSongLyrics(context, rows);
   }
 
   /** 用户删除歌曲时移除云端歌词行，避免下次同步重新拉回。 */
   async deleteSongLyricRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.lyricStore.deleteRows(context, songKeys);
+    return this.tableApi.deleteSongLyricRows(context, songKeys);
   }
 
   async querySongMeta(): Promise<SongMetaRow[]> {
-    return CloudQueryStore.querySongMeta(this.store);
+    return this.tableApi.querySongMeta();
   }
 
   /** 本地云端媒体表轻量修订号；供同步完成后的曲库兜底重载判断。 */
   async queryMediaRevision(): Promise<string> {
-    return CloudQueryStore.queryMediaRevision(this.store);
+    return this.tableApi.queryMediaRevision();
   }
 
   private async waitForSyncIdle(timeoutMs: number): Promise<boolean> {

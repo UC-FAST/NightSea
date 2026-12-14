@@ -1,4 +1,4 @@
-import { CacheService } from '../../service/CacheService';
+import { SettingsAccess } from '../../common/SettingsAccess';
 import {
   DETAIL_SORT_ASC_KEY_PREFIX, DETAIL_SORT_MODE_KEY_PREFIX,
   GROUP_SORT_ASC_KEY_PREFIX, PLAYLIST_SORT_ASC_KEY, PLAYLIST_SORT_MODE_KEY
@@ -15,26 +15,26 @@ const GROUP_SORT_MODES: number[] = [
 const DETAIL_SORT_SLOTS: number = 6;
 
 /** 一级歌单排序字段：仅允许名称/创建时间，非法值回退名称。 */
-export function loadPlaylistSortMode(cache: CacheService): number {
+export function loadPlaylistSortMode(cache: SettingsAccess): number {
   const raw: number = cache.getNumber(PLAYLIST_SORT_MODE_KEY, PlaylistSortMode.NAME);
   return raw === PlaylistSortMode.CREATED_AT ? PlaylistSortMode.CREATED_AT : PlaylistSortMode.NAME;
 }
 
-export function savePlaylistSortMode(cache: CacheService, mode: number): void {
+export function savePlaylistSortMode(cache: SettingsAccess, mode: number): void {
   cache.putNumber(PLAYLIST_SORT_MODE_KEY,
     mode === PlaylistSortMode.CREATED_AT ? PlaylistSortMode.CREATED_AT : PlaylistSortMode.NAME);
 }
 
-export function loadPlaylistSortAscending(cache: CacheService): boolean {
+export function loadPlaylistSortAscending(cache: SettingsAccess): boolean {
   return cache.getBoolean(PLAYLIST_SORT_ASC_KEY, true);
 }
 
-export function savePlaylistSortAscending(cache: CacheService, ascending: boolean): void {
+export function savePlaylistSortAscending(cache: SettingsAccess, ascending: boolean): void {
   cache.putBoolean(PLAYLIST_SORT_ASC_KEY, ascending);
 }
 
 /** 读取各一级分组页方向；未保存过的页面默认升序。 */
-export function loadGroupSortAscending(cache: CacheService): boolean[] {
+export function loadGroupSortAscending(cache: SettingsAccess): boolean[] {
   const values: boolean[] = [true, true, true, true, true, true];
   for (let i = 0; i < GROUP_SORT_MODES.length; i++) {
     const mode: number = GROUP_SORT_MODES[i];
@@ -43,7 +43,7 @@ export function loadGroupSortAscending(cache: CacheService): boolean[] {
   return values;
 }
 
-export function saveGroupSortAscending(cache: CacheService, values: boolean[]): void {
+export function saveGroupSortAscending(cache: SettingsAccess, values: boolean[]): void {
   for (let i = 0; i < GROUP_SORT_MODES.length; i++) {
     const mode: number = GROUP_SORT_MODES[i];
     if (mode >= 0 && mode < values.length) {
@@ -74,7 +74,7 @@ function normalizeDetailSortMode(mode: number, raw: number): number {
   return -1;
 }
 
-export function loadDetailSortModes(cache: CacheService): number[] {
+export function loadDetailSortModes(cache: SettingsAccess): number[] {
   const values: number[] = [-1, -1, -1, -1, -1, -1];
   for (let i = 0; i < DETAIL_SORT_SLOTS; i++) {
     values[i] = normalizeDetailSortMode(i,
@@ -83,7 +83,7 @@ export function loadDetailSortModes(cache: CacheService): number[] {
   return values;
 }
 
-export function loadDetailSortAscending(cache: CacheService): boolean[] {
+export function loadDetailSortAscending(cache: SettingsAccess): boolean[] {
   const values: boolean[] = [true, true, true, true, true, true];
   for (let i = 0; i < DETAIL_SORT_SLOTS; i++) {
     values[i] = cache.getBoolean(`${DETAIL_SORT_ASC_KEY_PREFIX}${i}`, true);
@@ -91,7 +91,7 @@ export function loadDetailSortAscending(cache: CacheService): boolean[] {
   return values;
 }
 
-export function saveDetailSort(cache: CacheService, mode: number, sortMode: number,
+export function saveDetailSort(cache: SettingsAccess, mode: number, sortMode: number,
   ascending: boolean): void {
   if (mode < 0 || mode >= DETAIL_SORT_SLOTS) {
     return;

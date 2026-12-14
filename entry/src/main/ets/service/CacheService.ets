@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { preferences, relationalStore } from '@kit.ArkData';
-import { util } from '@kit.ArkTS';
 import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
@@ -30,18 +29,20 @@ import { CoverCacheStore } from './cache/CoverCacheStore';
 import { CoverMetadataStore, CoverSource } from './cache/CoverMetadataStore';
 import { CoverFileStore, CloudCoverFile } from './cache/CoverFileStore';
 import { SongSourceService } from './SongSourceService';
+import { LyricsSource } from './cache/LyricsSource';
+import { SettingsAccess } from '../common/SettingsAccess';
+import { SongLibraryStore } from './cache/SongLibraryStore';
+import { PlaylistStore } from './cache/PlaylistStore';
+import { PlayStatsStore } from './cache/PlayStatsStore';
+import { BlockedSongsStore } from './cache/BlockedSongsStore';
+import { LyricsCacheAccess } from './cache/LyricsCacheAccess';
+import { CoverCacheAccess } from './cache/CoverCacheAccess';
+import { CloudAudioFileStore } from './cache/CloudAudioFileStore';
+import { AudioImportAccess } from './cache/AudioImportAccess';
+import { generateSongId, generateUuid, isUuidFormat } from '../common/IdUtil';
 
-/** 歌词来源：local = 本地同名 .lrc；api = 在线歌词源。 */
-export class LyricsSource {
-  type: string = '';
-  /** 本地歌词为原始路径，在线歌词为源标识（netease/qq/lrclib）。 */
-  detail: string = '';
-
-  constructor(type: string = '', detail: string = '') {
-    this.type = type;
-    this.detail = detail;
-  }
-}
+/** 歌词来源类型已移至 cache/LyricsSource；此处重新导出以保持既有导入路径。 */
+export { LyricsSource };
 
 /**
  * 本地持久化与文件缓存。
@@ -50,7 +51,9 @@ export class LyricsSource {
  * - 封面：filesDir/covers/<id>.png，并做内存级 PixelMap 缓存，避免列表滚动反复解码
  * - 音频：新导入优先直接引用源文件；历史歌曲保留 distributedFilesDir/music 副本
  */
-export class CacheService implements CoverAccess, PreferenceAccess {
+export class CacheService implements CoverAccess, PreferenceAccess, SettingsAccess, SongLibraryStore,
+  PlaylistStore, PlayStatsStore, BlockedSongsStore, LyricsCacheAccess, CoverCacheAccess,
+  CloudAudioFileStore, AudioImportAccess {
   private static readonly instance: CacheService = new CacheService();
   static getInstance(): CacheService {
     return CacheService.instance;
@@ -855,18 +858,17 @@ export class CacheService implements CoverAccess, PreferenceAccess {
 
   /** 生成新的 UUID 主键（歌曲、歌单、设备标识等）。 */
   static newUuid(): string {
-    return util.generateRandomUUID();
+    return generateUuid();
   }
 
   /** 判断 ID 是否为 UUID 格式；旧版歌曲 ID 为路径哈希，不含连字符。 */
   static isUuid(id: string): boolean {
-    return id.length === 36 && id.charAt(8) === '-' && id.charAt(13) === '-' &&
-      id.charAt(18) === '-' && id.charAt(23) === '-';
+    return isUuidFormat(id);
   }
 
   /** 生成新的歌曲主键：仅本机使用；跨设备匹配请使用 contentHash。 */
   static newSongId(): string {
-    return CacheService.newUuid();
+    return generateSongId();
   }
 
   /** 同步刷新 Preferences，迁移等一次性写入后调用，降低中断丢写风险。 */

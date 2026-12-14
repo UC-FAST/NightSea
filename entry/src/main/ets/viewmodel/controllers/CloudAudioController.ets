@@ -4,8 +4,6 @@ import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { noteFailure } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
-import { NetworkState } from '../../common/NetworkState';
-import { StorageSpace } from '../../common/StorageSpace';
 import { SongKey } from '../../common/SongKey';
 import { CLOUD_AUDIO_PATH_PREFIX, CLOUD_FILE_URI_PREFIX } from '../../common/CloudConstants';
 import { TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../common/Timing';
@@ -15,13 +13,11 @@ import { SongMetaRow } from '../../model/SongMetaRow';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { CloudAudioEntry, CloudAudioUsage } from '../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
-import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { CacheService } from '../../service/CacheService';
 import { CloudAudioFile, CloudAudioRestoreResult } from '../../service/cache/CloudAudioStore';
 import { cloudFileSyncService, CloudFileSyncOutcome } from '../../service/CloudFileSyncService';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { isDeletedSongMeta } from '../../service/cloud/CloudSongTombstone';
-import { TABLE_SONG_FILES } from '../../service/cloud/CloudTableDefinitions';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { SongSourceService } from '../../service/SongSourceService';
 import { LoudnessTagService } from '../../service/LoudnessTagService';
@@ -29,13 +25,11 @@ import {
   CloudTransferKind,
   cloudTransferNotificationService
 } from '../../service/CloudTransferNotificationService';
+import { CloudTransferGate, CloudTransferGateHost } from './CloudTransferGate';
+import { CloudUploadJournal, CloudUploadJournalHost } from './CloudUploadJournal';
 
 const UPLOAD_FILE_SYNC_TIMEOUT_MS: number = 120000;
 const DOWNLOAD_RETRY_ATTEMPTS: number = 60;
-const STORAGE_SAFETY_BYTES: number = 32 * 1024 * 1024;
-const STORAGE_RECHECK_EVERY_ATTEMPTS: number = 5;
-const PENDING_UPLOAD_KEY: string = 'cloudPendingUpload';
-const ORPHAN_CLEANUP_KEY: string = 'cloudOrphanCleanupDoneV1';
 
 enum CloudDownloadOutcome {
   OK = 0,
@@ -85,10 +79,22 @@ export class CloudAudioController {
   private transferActive: boolean = false;
   private transferTotal: number = 0;
   private transferCompleted: number = 0;
+  private gate: CloudTransferGate;
+  private journal: CloudUploadJournal;
 
   constructor(cache: CacheService, host: CloudAudioHost) {
     this.cache = cache;
     this.host = host;
+    const gateHost: CloudTransferGateHost = {
+      getAudioWifiOnlyEnabled: (): boolean => host.getAudioWifiOnlyEnabled(),
+      showToast: (message: string, durationMs?: number): void => host.showToast(message, durationMs)
+    };
+    this.gate = new CloudTransferGate(gateHost);
+    const journalHost: CloudUploadJournalHost = {
+      getContext: () => host.getContext(),
+      cloudAccountLoggedIn: (): boolean => host.cloudAccountLoggedIn()
+    };
+    this.journal = new CloudUploadJournal(cache, journalHost);
   }
 
   private beginTransfer(kind: CloudTransferKind, total: number): void {
@@ -186,7 +192,7 @@ export class CloudAudioController {
     if (!this.host.cloudAccountLoggedIn()) {
       return CloudAudioActionResult.NOT_LOGGED_IN;
     }
-    if (!(await this.canTransferCloudAudio(false))) {
+    if (!(await this.gate.canTransferCloudAudio(false))) {
       return CloudAudioActionResult.WIFI_REQUIRED;
     }
     const eligible: string[] = [];
@@ -251,7 +257,7 @@ export class CloudAudioController {
     if (!this.host.cloudAccountLoggedIn()) {
       return CloudAudioActionResult.NOT_LOGGED_IN;
     }
-    if (!(await this.canTransferCloudAudio(false))) {
+    if (!(await this.gate.canTransferCloudAudio(false))) {
       return CloudAudioActionResult.WIFI_REQUIRED;
     }
     const selected: Song[] = [];
@@ -311,7 +317,7 @@ export class CloudAudioController {
         !existingKeys.has(row.songKey));
       newKeys = newRows.map((row: SongFileRow): string => row.songKey);
       if (newRows.length > 0) {
-        this.savePendingUploads(newRows);
+        this.journal.savePendingUploads(newRows);
       }
       // 只为本次选中且音频准备成功的歌曲补 songmeta；songfiles 仍是发布开关。
       const uploadedKeys: Set<string> = new Set<string>();
@@ -329,7 +335,7 @@ export class CloudAudioController {
         storageFull = true;
         Logger.warn('CloudAudio', 'cloud storage full during audio upload');
         this.removePreparedCoverFiles(context, preparedCoverRows);
-        await this.rollbackNewUploads(context, uploadedRows, newKeys);
+        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
         return CloudAudioActionResult.CLOUD_STORAGE_FULL;
       }
       if (outcome === CloudFileSyncOutcome.TIMEOUT) {
@@ -340,7 +346,7 @@ export class CloudAudioController {
       if (outcome !== CloudFileSyncOutcome.SUCCESS) {
         Logger.warn('CloudAudio', `file sync before upload failed: ${outcome}`);
         this.removePreparedCoverFiles(context, preparedCoverRows);
-        await this.rollbackNewUploads(context, uploadedRows, newKeys);
+        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
         return CloudAudioActionResult.FAILED;
       }
       const metaRows: SongMetaRow[] = this.host.buildSongMetaRowsForSongs(metaSongs);
@@ -348,7 +354,7 @@ export class CloudAudioController {
       if (!metaReady) {
         Logger.warn('CloudAudio', 'songmeta upload after audio failed');
         this.removePreparedCoverFiles(context, preparedCoverRows);
-        await this.rollbackNewUploads(context, uploadedRows, newKeys);
+        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
         return CloudAudioActionResult.FAILED;
       }
       // 封面先于 songfiles 发布：先把封面行同步到云端，B 看到歌曲时即可直接恢复云封面。
@@ -358,14 +364,14 @@ export class CloudAudioController {
       }
       const changed: boolean = await cloudSyncService.uploadSongFilesNow(context, rows);
       if (!changed) {
-        await this.rollbackNewUploads(context, uploadedRows, newKeys);
+        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
         return CloudAudioActionResult.FAILED;
       }
       published = true;
       await cloudSyncService.syncNow(context);
       await this.host.refreshCloudFileStatusFromDb();
       success = true;
-      this.removePendingKeys(newKeys);
+      this.journal.removePendingKeys(newKeys);
       // 发布成功后再补封面；封面失败不影响歌曲发布，自动同步会重试。
       this.host.pushSongCovers(true);
       this.updateTransfer(selected.length);
@@ -375,7 +381,7 @@ export class CloudAudioController {
       Logger.warn('CloudAudio', `upload songs failed: ${err.code} ${err.message}`);
       if (!published) {
         this.removePreparedCoverFiles(context, preparedCoverRows);
-        await this.rollbackNewUploads(context, uploadedRows, newKeys);
+        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
       }
       return CloudAudioActionResult.FAILED;
     } finally {
@@ -547,7 +553,7 @@ export class CloudAudioController {
       this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
       return CloudDownloadOutcome.FAILED;
     }
-    if (!(await this.canTransferCloudAudio(notifyWifiBlocked))) {
+    if (!(await this.gate.canTransferCloudAudio(notifyWifiBlocked))) {
       return CloudDownloadOutcome.FAILED;
     }
     const existing: Promise<CloudDownloadOutcome> | undefined = this.cloudDownloadTasks.get(song.id);
@@ -572,216 +578,23 @@ export class CloudAudioController {
       downloading.filter((id: string) => id !== songId));
   }
 
-  private async canTransferCloudAudio(notifyWifiBlocked: boolean): Promise<boolean> {
-    if (!this.host.getAudioWifiOnlyEnabled()) {
-      return true;
-    }
-    const wifi: boolean = await NetworkState.isWifi();
-    if (wifi) {
-      return true;
-    }
-    if (notifyWifiBlocked) {
-      this.host.showToast(I18n.t('cloud_audio_wifi_required'), TOAST_DEFAULT_MS);
-    }
-    return false;
-  }
-
-  private savePendingUploads(rows: SongFileRow[]): void {
-    const existing: string = this.cache.getString(PENDING_UPLOAD_KEY, '');
-    const lines: string[] = existing.length > 0 ? existing.split('\n') : [];
-    for (let i = 0; i < rows.length; i++) {
-      if (rows[i].songKey.length > 0) {
-        const line: string = `${rows[i].songKey}\t${rows[i].cloudPath}`;
-        if (lines.indexOf(line) < 0) {
-          lines.push(line);
-        }
-      }
-    }
-    if (lines.length > 0) {
-      this.cache.putString(PENDING_UPLOAD_KEY, lines.join('\n'));
-    }
-  }
-
-  private clearPendingUploads(): void {
-    this.cache.putString(PENDING_UPLOAD_KEY, '');
-  }
-
   /** 切换/退出账号时丢弃旧账号的上传恢复与清理标记。 */
   resetAccountState(): void {
-    this.clearPendingUploads();
-    this.cache.putBoolean(ORPHAN_CLEANUP_KEY, false);
+    this.journal.resetAccountState();
     this.host.setCloudAudioDownloadingIds([]);
     this.host.setCloudAudioUploadingSongId('');
     this.host.setCloudAudioBusy(false);
     this.songFilePushToken++;
   }
 
-  private removePendingKeys(keys: string[]): void {
-    if (keys.length === 0) {
-      return;
-    }
-    const existing: string = this.cache.getString(PENDING_UPLOAD_KEY, '');
-    if (existing.length === 0) {
-      return;
-    }
-    const lines: string[] = existing.split('\n');
-    const keep: string[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const parts: string[] = lines[i].split('\t');
-      if (parts.length === 0 || keys.indexOf(parts[0]) < 0) {
-        keep.push(lines[i]);
-      }
-    }
-    this.cache.putString(PENDING_UPLOAD_KEY, keep.join('\n'));
-  }
-
-  private async rollbackNewUploads(context: common.UIAbilityContext, rows: SongFileRow[],
-    keys: string[]): Promise<void> {
-    if (keys.length === 0) {
-      return;
-    }
-    let cleaned: boolean = true;
-    try {
-      await cloudSyncService.deleteCoverFiles(context, keys);
-      await cloudSyncService.deleteSongMetaRows(context, keys);
-      await cloudSyncService.deleteSongFiles(context, keys);
-      for (let i = 0; i < rows.length; i++) {
-        if (keys.indexOf(rows[i].songKey) >= 0 && rows[i].cloudPath.length > 0) {
-          this.cache.removeCloudFile(context, rows[i].cloudPath);
-        }
-      }
-      cloudFileSyncService.start().catch((err: BusinessError) => {
-        noteFailure('CloudAudio', 'startCloudFileSync after rollback', err);
-      });
-      await cloudSyncService.syncNow(context);
-    } catch (error) {
-      cleaned = false;
-      const err = error as BusinessError;
-      Logger.warn('CloudAudio', `rollback upload failed: ${err.code} ${err.message}`);
-    }
-    if (cleaned) {
-      this.removePendingKeys(keys);
-    }
-  }
-
   /** 上次上传中断后的恢复：没有 songfiles 行的 pending key 清理 meta/封面/音频。 */
-  async recoverPendingUploads(): Promise<void> {
-    const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (context === undefined) {
-      return;
-    }
-    const raw: string = this.cache.getString(PENDING_UPLOAD_KEY, '');
-    if (raw.length === 0) {
-      return;
-    }
-    if (!cloudSyncService.hasTables() || cloudSyncService.phase !== CloudSyncPhase.SUCCESS) {
-      return;
-    }
-    const lines: string[] = raw.split('\n');
-    const keys: string[] = [];
-    const paths: string[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const parts: string[] = lines[i].split('\t');
-      if (parts.length > 0 && parts[0].length > 0) {
-        keys.push(parts[0]);
-        if (parts.length > 1 && parts[1].length > 0) {
-          paths.push(parts[1]);
-        }
-      }
-    }
-    if (keys.length === 0) {
-      this.clearPendingUploads();
-      return;
-    }
-    try {
-      const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
-      const audioKeys: Set<string> = new Set<string>();
-      for (let i = 0; i < rows.length; i++) {
-        if (rows[i].songKey.length > 0) {
-          audioKeys.add(rows[i].songKey);
-        }
-      }
-      const orphanKeys: string[] = [];
-      for (let i = 0; i < keys.length; i++) {
-        if (!audioKeys.has(keys[i])) {
-          orphanKeys.push(keys[i]);
-        }
-      }
-      if (orphanKeys.length > 0) {
-        await cloudSyncService.deleteCoverFiles(context, orphanKeys);
-        await cloudSyncService.deleteSongMetaRows(context, orphanKeys);
-        await cloudSyncService.deleteSongFiles(context, orphanKeys);
-        for (let i = 0; i < paths.length; i++) {
-          this.cache.removeCloudFile(context, paths[i]);
-        }
-        cloudFileSyncService.start().catch((err: BusinessError) => {
-          noteFailure('CloudAudio', 'startCloudFileSync after recovery', err);
-        });
-        await cloudSyncService.syncNow(context);
-      }
-      this.clearPendingUploads();
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('CloudAudio', `pending upload recovery failed: ${err.code} ${err.message}`);
-    }
+  recoverPendingUploads(): Promise<void> {
+    return this.journal.recoverPendingUploads();
   }
 
   /** 一次性清理没有 songfiles 行的 songcovers/songmeta 历史孤儿。 */
-  async reconcileOrphanArtifacts(): Promise<void> {
-    const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (context === undefined || this.cache.getBoolean(ORPHAN_CLEANUP_KEY, false)) {
-      return;
-    }
-    if (!this.host.cloudAccountLoggedIn() || !cloudSyncService.hasTables() ||
-      cloudSyncService.phase !== CloudSyncPhase.SUCCESS ||
-      !cloudSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
-      return;
-    }
-    try {
-      const fileRows: SongFileRow[] = await cloudSyncService.querySongFiles();
-      const audioKeys: Set<string> = new Set<string>();
-      for (let i = 0; i < fileRows.length; i++) {
-        if (fileRows[i].songKey.length > 0) {
-          audioKeys.add(fileRows[i].songKey);
-        }
-      }
-      const orphanKeys: string[] = [];
-      const seen: Set<string> = new Set<string>();
-      const metaRows = await cloudSyncService.querySongMeta();
-      const tombstoneKeys: Set<string> = new Set<string>();
-      for (let i = 0; i < metaRows.length; i++) {
-        if (isDeletedSongMeta(metaRows[i]) && metaRows[i].songKey.length > 0) {
-          tombstoneKeys.add(metaRows[i].songKey);
-        }
-      }
-      const coverRows = await cloudSyncService.queryCoverFiles();
-      for (let i = 0; i < coverRows.length; i++) {
-        const key: string = coverRows[i].songKey;
-        if (key.length > 0 && !audioKeys.has(key) && !seen.has(key) && !tombstoneKeys.has(key)) {
-          seen.add(key);
-          orphanKeys.push(key);
-        }
-      }
-      for (let i = 0; i < metaRows.length; i++) {
-        if (isDeletedSongMeta(metaRows[i])) {
-          continue;
-        }
-        const key: string = metaRows[i].songKey;
-        if (key.length > 0 && !audioKeys.has(key) && !seen.has(key)) {
-          seen.add(key);
-          orphanKeys.push(key);
-        }
-      }
-      if (orphanKeys.length > 0) {
-        await cloudSyncService.deleteCoverFiles(context, orphanKeys);
-        await cloudSyncService.deleteSongMetaRows(context, orphanKeys);
-        await cloudSyncService.syncNow(context);
-      }
-      this.cache.putBoolean(ORPHAN_CLEANUP_KEY, true);
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('CloudAudio', `orphan cleanup failed: ${err.code} ${err.message}`);
-    }
+  reconcileOrphanArtifacts(): Promise<void> {
+    return this.journal.reconcileOrphanArtifacts();
   }
 
   private async removeCloudAudioByKeys(keys: string[]): Promise<boolean> {
@@ -896,9 +709,9 @@ export class CloudAudioController {
       this.host.showToast(I18n.t('cloud_song_download_failed'), TOAST_ERROR_MS);
       return CloudDownloadOutcome.FAILED;
     }
-    const requiredBytes: number = Math.max(0, song.size) + STORAGE_SAFETY_BYTES;
-    const freeBytes: number = await StorageSpace.freeBytes();
-    if (freeBytes >= 0 && freeBytes < requiredBytes) {
+    const requiredBytes: number = this.gate.requiredDownloadBytes(song.size);
+    const freeBytes: number = await this.gate.queryFreeBytes();
+    if (this.gate.isLocalStorageShort(freeBytes, requiredBytes)) {
       Logger.warn('CloudAudio',
         `insufficient local storage: free=${freeBytes} required=${requiredBytes}`);
       return CloudDownloadOutcome.LOCAL_STORAGE_FULL;
@@ -930,9 +743,9 @@ export class CloudAudioController {
             `local storage full while copying cloud song: ${song.cloudPath}`);
           return CloudDownloadOutcome.LOCAL_STORAGE_FULL;
         }
-        if ((attempt + 1) % STORAGE_RECHECK_EVERY_ATTEMPTS === 0) {
-          const remainingBytes: number = await StorageSpace.freeBytes();
-          if (remainingBytes >= 0 && remainingBytes < requiredBytes) {
+        if (this.gate.shouldRecheckStorage(attempt)) {
+          const remainingBytes: number = await this.gate.queryFreeBytes();
+          if (this.gate.isLocalStorageShort(remainingBytes, requiredBytes)) {
             Logger.warn('CloudAudio',
               `insufficient local storage during download: free=${remainingBytes} required=${requiredBytes}`);
             return CloudDownloadOutcome.LOCAL_STORAGE_FULL;

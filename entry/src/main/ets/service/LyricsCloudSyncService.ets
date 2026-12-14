@@ -6,7 +6,8 @@ import { SongKey } from '../common/SongKey';
 import { Song } from '../model/Song';
 import { SongLyricRow } from '../model/SongLyricRow';
 import { AccountService } from './AccountService';
-import { CacheService, LyricsSource } from './CacheService';
+import { LyricsSource } from './CacheService';
+import { LyricsCacheAccess } from './cache/LyricsCacheAccess';
 import { cloudSyncService } from './CloudSyncService';
 
 /** 云端 TEXT 行保守上限；超出时只保留本地歌词。 */
@@ -65,7 +66,7 @@ export class LyricsCloudSyncService {
    * 播放/另存为时按需拉取单曲歌词；返回是否由云端处理（正文或墓碑）。
    * force=true 用于手动“云同步”，忽略本地时间戳，直接以云端行为准。
    */
-  async pull(context: common.UIAbilityContext, song: Song, cache: CacheService,
+  async pull(context: common.UIAbilityContext, song: Song, cache: LyricsCacheAccess,
     force: boolean = false): Promise<boolean> {
     if (!AccountService.load().isLoggedIn() || !cloudSyncService.isEnabled()) {
       return false;
@@ -116,7 +117,7 @@ export class LyricsCloudSyncService {
    * 直接采用云端正文（忽略 updatedAt 冲突判断）。返回是否写回本地。
    */
   async refreshIfCloudDiffers(context: common.UIAbilityContext, song: Song,
-    cache: CacheService, isStillCloudApplied: () => boolean): Promise<boolean> {
+    cache: LyricsCacheAccess, isStillCloudApplied: () => boolean): Promise<boolean> {
     if (!AccountService.load().isLoggedIn() || !cloudSyncService.isEnabled()) {
       return false;
     }
@@ -151,7 +152,7 @@ export class LyricsCloudSyncService {
    * 同步完成后的本地回填：把云端歌词写入本地，本地无歌词的歌曲也会创建文件。
    * 返回发生变化的本地歌曲 id。
    */
-  async materialize(songs: Song[], cache: CacheService): Promise<string[]> {
+  async materialize(songs: Song[], cache: LyricsCacheAccess): Promise<string[]> {
     const rows: SongLyricRow[] = await cloudSyncService.querySongLyrics();
     if (rows.length === 0 || songs.length === 0) {
       return [];
@@ -208,7 +209,7 @@ export class LyricsCloudSyncService {
    * 返回写入的行数。
    */
   async reconcileLocal(context: common.UIAbilityContext, songs: Song[],
-    cache: CacheService): Promise<number> {
+    cache: LyricsCacheAccess): Promise<number> {
     if (songs.length === 0) {
       return 0;
     }
