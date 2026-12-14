@@ -14,6 +14,7 @@ const WEBDAV_VIEW_SLIDE_MS: number = 300;
 export struct WebDavContentView {
   @Require @Param controller: WebDavImportController;
   @Param languageVersion: number = 0;
+  @Event onRootFormSaved: () => void = () => {};
   private fallbackConnection: WebDavConnection = new WebDavConnection();
 
   private formConnection(): WebDavConnection {
@@ -27,7 +28,10 @@ export struct WebDavContentView {
       Column() {
         WebDavConnectionFormView({
           controller: this.controller,
-          connection: this.formConnection()
+          connection: this.formConnection(),
+          onRootFormSaved: (): void => {
+            this.onRootFormSaved();
+          }
         })
       }
       .width('100%')

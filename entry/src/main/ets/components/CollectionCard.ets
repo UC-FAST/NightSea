@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { SelectOverlay } from './SelectOverlay';
@@ -34,6 +35,8 @@ export struct CollectionCard {
   @Param selectable: boolean = false;
   @Param selected: boolean = false;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
+  /** 连接有 NAS 歌曲下载时，用 download 徽标覆盖云同步徽标。 */
+  @Param nasDownloading: boolean = false;
   /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
   @Param revealAnimation: boolean = true;
   /** 非空时暴露读屏自定义动作（如进入多选管理）。 */
@@ -130,6 +133,8 @@ export struct CollectionCard {
 
         CloudStateBadge({
           state: this.cloudState,
+          overrideIconName: this.nasDownloading ? 'download' : '',
+          overrideAccessibilityText: this.nasDownloading ? I18n.t('nas_downloading') : '',
           badgeSize: Theme.BADGE_SIZE_CARD,
           iconSize: Theme.BADGE_ICON_CARD,
           left: this.coverSize - Theme.BADGE_SIZE_CARD - CLOUD_BADGE_MARGIN,

@@ -1,5 +1,5 @@
 import { WebDavConnection } from '../model/WebDavConnection';
-import { defaultWebDavPort, normalizeRemotePath } from './WebDavPath';
+import { normalizeRemotePath } from './WebDavPath';
 
 const WEBDAV_SOURCE_PREFIX: string = 'webdav://';
 const KEY_SEPARATOR: string = '\u0000';
@@ -32,18 +32,17 @@ export function parseWebDavSourceValue(value: string): WebDavSourceRef | undefin
 
 function endpointKey(connection: WebDavConnection): string {
   const scheme: string = connection.useTls ? 'https' : 'http';
-  const port: number = connection.port > 0 ? connection.port : defaultWebDavPort(connection.useTls);
   const host: string = connection.host.trim().toLowerCase();
   const username: string = connection.username.trim();
-  return `${scheme}${KEY_SEPARATOR}${host}${KEY_SEPARATOR}${port}${KEY_SEPARATOR}${username}`;
+  return `${scheme}${KEY_SEPARATOR}${host}${KEY_SEPARATOR}${connection.port}${KEY_SEPARATOR}${username}`;
 }
 
 /**
- * 稳定远端文件键：同一端点、同一账号、同一 basePath 与路径得到相同结果。
+ * 稳定远端文件键：同一端点、同一账号、同一 rootPath 与路径得到相同结果。
  * 不包含 connectionId、密码、连接名称与 allowSelfSigned。
  */
-export function webDavStableFileKey(connection: WebDavConnection, basePath: string,
+export function webDavStableFileKey(connection: WebDavConnection, rootPath: string,
   remotePath: string): string {
-  return endpointKey(connection) + KEY_SEPARATOR + normalizeRemotePath(basePath) +
+  return endpointKey(connection) + KEY_SEPARATOR + normalizeRemotePath(rootPath) +
     KEY_SEPARATOR + normalizeRemotePath(remotePath);
 }

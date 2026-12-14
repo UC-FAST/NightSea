@@ -53,6 +53,19 @@
                                  ]
                    },
                    {
+                       "name":  "nas_connection_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "one",
+                                         "value":  "%d connection"
+                                     },
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d connections"
+                                     }
+                                 ]
+                   },
+                   {
                        "name":  "play_count",
                        "value":  [
                                      {

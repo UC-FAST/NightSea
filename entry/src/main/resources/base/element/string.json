@@ -654,7 +654,7 @@
                    },
                     {
                         "name":  "import_from_webdav",
-                        "value":  "新增 WebDAV 连接"
+                        "value":  "新增NAS连接（WebDAV）"
                     },
                     {
                         "name":  "import_from_webdav_hint",
@@ -662,11 +662,35 @@
                     },
                     {
                         "name":  "webdav_title",
-                        "value":  "新增 WebDAV 连接"
+                        "value":  "新增NAS连接（WebDAV）"
+                    },
+                    {
+                        "name":  "webdav_login_title",
+                        "value":  "需要登录"
+                    },
+                    {
+                        "name":  "webdav_login_message",
+                        "value":  "用户名或密码错误，请重新输入。"
+                    },
+                    {
+                        "name":  "webdav_login_required",
+                        "value":  "请输入用户名和密码"
+                    },
+                    {
+                        "name":  "webdav_login_action",
+                        "value":  "登录"
                     },
                     {
                         "name":  "nas_management",
                         "value":  "NAS连接管理"
+                    },
+                    {
+                        "name":  "nas_no_connection",
+                        "value":  "无连接"
+                    },
+                    {
+                        "name":  "nas_downloading",
+                        "value":  "NAS 下载中"
                     },
                     {
                         "name":  "nas_online_a11y",
@@ -681,8 +705,8 @@
                        "value":  "编辑连接"
                    },
                    {
-                       "name":  "webdav_empty_connections",
-                       "value":  "还没有 WebDAV 连接"
+                        "name":  "webdav_empty_connections",
+                        "value":  "还没有NAS连接"
                    },
                    {
                        "name":  "webdav_name",
@@ -705,8 +729,8 @@
                        "value":  "端口"
                    },
                    {
-                        "name":  "webdav_port_placeholder",
-                        "value":  "默认使用443(HTTPS)或80(HTTP)"
+                       "name":  "webdav_port_placeholder",
+                       "value":  "留空使用默认端口"
                    },
                    {
                        "name":  "webdav_path",
@@ -739,6 +763,30 @@
                    {
                        "name":  "webdav_password_keep",
                        "value":  "留空则沿用已保存密码"
+                   },
+                   {
+                       "name":  "webdav_password_state_empty",
+                       "value":  "空密码"
+                   },
+                   {
+                       "name":  "webdav_password_state_local",
+                       "value":  "已保存密码"
+                   },
+                   {
+                       "name":  "webdav_password_state_not_synced",
+                       "value":  "密码未同步"
+                   },
+                   {
+                       "name":  "webdav_password_empty_hint",
+                       "value":  "空密码（该连接不需要密码）"
+                   },
+                   {
+                       "name":  "webdav_password_local_hint",
+                       "value":  "本机已保存密码；留空保留"
+                   },
+                   {
+                       "name":  "webdav_password_not_synced_hint",
+                       "value":  "密码未同步到本机，请重新输入"
                    },
                    {
                        "name":  "webdav_http",
@@ -1928,6 +1976,10 @@
                    {
                        "name":  "cloud_sync_table_playlistmembers",
                        "value":  "歌单歌曲"
+                   },
+                   {
+                       "name":  "cloud_sync_table_nasconnections",
+                       "value":  "NAS 连接"
                    },
                    {
                        "name":  "cloud_sync_last_time",

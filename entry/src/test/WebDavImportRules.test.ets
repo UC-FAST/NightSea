@@ -2,7 +2,9 @@ import { describe, expect, it } from '@ohos/hypium';
 import { webDavStableFileKey } from '../main/ets/common/WebDavDedup';
 import { ImportSource } from '../main/ets/model/ImportSource';
 import { Song } from '../main/ets/model/Song';
-import { WebDavConnection, WebDavEntry } from '../main/ets/model/WebDavConnection';
+import {
+  PROTOCOL_WEBDAV, WebDavConnection, WebDavEntry
+} from '../main/ets/model/WebDavConnection';
 import {
   buildExistingDownloadKeys,
   buildWebDavImportSource,
@@ -12,7 +14,7 @@ import {
 } from '../main/ets/service/webdav/WebDavImportRules';
 
 function makeConnection(id: string, name: string, host: string, port: number, username: string,
-  useTls: boolean, basePath: string = '/'): WebDavConnection {
+  useTls: boolean, rootPath: string = '/'): WebDavConnection {
   const connection: WebDavConnection = new WebDavConnection();
   connection.id = id;
   connection.name = name;
@@ -20,7 +22,7 @@ function makeConnection(id: string, name: string, host: string, port: number, us
   connection.port = port;
   connection.username = username;
   connection.useTls = useTls;
-  connection.basePath = basePath;
+  connection.rootPath = rootPath;
   return connection;
 }
 
@@ -41,22 +43,35 @@ export default function webDavImportRulesTest() {
       expect(sameWebDavEndpoint(left, right)).assertTrue();
       right.port = 443;
       expect(sameWebDavEndpoint(left, right)).assertFalse();
+      right.port = 8080;
+      right.protocol = 'smb';
+      expect(sameWebDavEndpoint(left, right)).assertFalse();
+      right.protocol = PROTOCOL_WEBDAV;
+      right.rootPath = '/other';
+      expect(sameWebDavEndpoint(left, right)).assertFalse();
+      right.rootPath = '/library';
+      expect(sameWebDavEndpoint(left, right)).assertTrue();
     });
 
     it('clone_webdav_connection_copies_all_fields', 0, () => {
       const original: WebDavConnection =
         makeConnection('connection-a', 'Music', 'nas.local', 8080, 'music', false, '/library');
       original.allowSelfSigned = true;
+      original.hasPassword = true;
+      original.protocolConfig = '{"v":1,"domain":"WORKGROUP"}';
       const copy: WebDavConnection = cloneWebDavConnection(original);
       expect(copy === original).assertFalse();
       expect(copy.id).assertEqual(original.id);
       expect(copy.name).assertEqual(original.name);
+      expect(copy.protocol).assertEqual(original.protocol);
       expect(copy.host).assertEqual(original.host);
       expect(copy.port).assertEqual(original.port);
-      expect(copy.basePath).assertEqual(original.basePath);
+      expect(copy.rootPath).assertEqual(original.rootPath);
       expect(copy.username).assertEqual(original.username);
       expect(copy.useTls).assertEqual(original.useTls);
       expect(copy.allowSelfSigned).assertEqual(original.allowSelfSigned);
+      expect(copy.hasPassword).assertEqual(original.hasPassword);
+      expect(copy.protocolConfig).assertEqual(original.protocolConfig);
       copy.name = 'Changed';
       expect(original.name).assertEqual('Music');
     });

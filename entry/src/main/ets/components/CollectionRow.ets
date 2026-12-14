@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
 import { MediaRow } from './MediaRow';
@@ -35,6 +36,8 @@ export struct CollectionRow {
   @Param expanded: boolean = false;
   @Param trailingInset: number = 0;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
+  /** 连接有 NAS 歌曲下载时，用 download 徽标覆盖云同步徽标。 */
+  @Param nasDownloading: boolean = false;
   /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
   @Param revealAnimation: boolean = true;
   /** 非空时暴露读屏自定义动作（如进入多选管理）。 */
@@ -69,21 +72,35 @@ export struct CollectionRow {
       .margin({ right: ROW_COVER_TRAILING_GAP })
       .accessibilityLevel('no')
     } else if (this.iconName.length > 0) {
-      Row() {
-        Icon({
-          name: this.iconName,
-          iconSize: 24,
-          color: Theme.TEXT_2,
-          strokeWidth: Theme.ICON_STROKE_THIN
+      Stack({ alignContent: Alignment.BottomEnd }) {
+        Row() {
+          Icon({
+            name: this.iconName,
+            iconSize: 24,
+            color: Theme.TEXT_2,
+            strokeWidth: Theme.ICON_STROKE_THIN
+          })
+        }
+        .width(Theme.ROW_COVER)
+        .height(Theme.ROW_COVER)
+        .justifyContent(FlexAlign.Center)
+        .borderRadius(Theme.ROW_COVER / 2)
+        .backgroundColor(Theme.WHITE_08)
+        .accessibilityLevel('no')
+
+        CloudStateBadge({
+          state: this.cloudState,
+          overrideIconName: this.nasDownloading ? 'download' : '',
+          overrideAccessibilityText: this.nasDownloading ? I18n.t('nas_downloading') : '',
+          badgeSize: Theme.BADGE_SIZE_SMALL,
+          iconSize: Theme.BADGE_ICON_SMALL,
+          left: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL,
+          top: Theme.ROW_COVER - Theme.BADGE_SIZE_SMALL
         })
       }
       .width(Theme.ROW_COVER)
       .height(Theme.ROW_COVER)
-      .justifyContent(FlexAlign.Center)
-      .borderRadius(Theme.ROW_COVER / 2)
-      .backgroundColor(Theme.WHITE_08)
       .margin({ right: ROW_COVER_TRAILING_GAP })
-      .accessibilityLevel('no')
     } else if (this.favorite) {
       Stack() {
         Row() {

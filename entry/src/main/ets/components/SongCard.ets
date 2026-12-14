@@ -5,7 +5,6 @@ import { CoverArt } from './CoverArt';
 import { SelectOverlay } from './SelectOverlay';
 import { PlayingBadge } from './PlayingBadge';
 import { CloudStateBadge } from './CloudStateBadge';
-import { NasBadge } from './NasBadge';
 import { DownloadingOverlay } from './DownloadingOverlay';
 import { CoverDownloadRing } from './CoverDownloadRing';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
@@ -168,6 +167,10 @@ export struct SongCard {
       this.nasDownloadQueued || this.nasDownloadCompleted;
   }
 
+  private hasActiveNasDownload(): boolean {
+    return this.nasDownloadProgress >= 0 || this.nasDownloadQueued || this.nasDownloadImporting;
+  }
+
   private nasOverlayProgress(): number {
     return this.nasDownloadImporting || this.nasDownloadCompleted ? 1 : this.nasDownloadProgress;
   }
@@ -261,20 +264,16 @@ export struct SongCard {
 
         CloudStateBadge({
           state: this.cloudState,
+          overrideIconName: this.nasOnline
+            ? (this.hasActiveNasDownload() ? 'download' : 'externaldrive-3')
+            : '',
+          overrideAccessibilityText: this.nasOnline && this.hasActiveNasDownload()
+            ? I18n.t('nas_downloading') : '',
           badgeSize: Theme.BADGE_SIZE_CARD,
           iconSize: Theme.BADGE_ICON_CARD,
           left: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN,
           top: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN
         })
-
-        if (this.nasOnline) {
-          NasBadge({
-            badgeSize: Theme.BADGE_SIZE_CARD,
-            iconSize: Theme.BADGE_ICON_CARD,
-            left: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN,
-            top: this.coverSize - Theme.BADGE_SIZE_CARD - OVERLAY_MARGIN
-          })
-        }
       }
       .width(this.coverSize)
       .height(this.coverSize)

@@ -41,6 +41,26 @@ export class WebDavSecretStore {
     await asset.add(attributes);
   }
 
+  /** 本机是否保存了该连接的 secret；查询失败返回 undefined，避免误判为空密码。 */
+  static async has(connectionId: string): Promise<boolean | undefined> {
+    if (connectionId.length === 0) {
+      return false;
+    }
+    const query: asset.AssetMap = aliasOnly(connectionId);
+    query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL);
+    try {
+      const results: asset.AssetMap[] = await asset.query(query);
+      return Array.isArray(results) && results.length > 0;
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      if (error.code === ASSET_NOT_FOUND) {
+        return false;
+      }
+      Logger.warn('WebDav', `query secret failed: ${error.code} ${error.message}`);
+      return undefined;
+    }
+  }
+
   static async load(connectionId: string): Promise<string> {
     if (connectionId.length === 0) {
       return '';

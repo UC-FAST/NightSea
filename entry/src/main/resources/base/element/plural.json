@@ -37,6 +37,15 @@
                                  ]
                    },
                    {
+                       "name":  "nas_connection_count",
+                       "value":  [
+                                     {
+                                         "quantity":  "other",
+                                         "value":  "%d 个连接"
+                                     }
+                                 ]
+                   },
+                   {
                        "name":  "play_count",
                        "value":  [
                                      {

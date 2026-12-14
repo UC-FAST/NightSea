@@ -3,8 +3,8 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import {
-  AUDIO_SYNC_CONFIG, PLAYLIST_TABLE_VERSION, TABLE_BLOCKED_STATES, TABLE_PLAYLIST_MEMBERS,
-  TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_LYRICS
+  AUDIO_SYNC_CONFIG, PLAYLIST_TABLE_VERSION, TABLE_BLOCKED_STATES, TABLE_NAS_CONNECTIONS,
+  TABLE_PLAYLIST_MEMBERS, TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_LYRICS
 } from './CloudTableDefinitions';
 import { CloudTableRegistry } from './CloudTableRegistry';
 
@@ -29,6 +29,7 @@ export class CloudTableSetup {
   private coverSetupDone: boolean = false;
   private playlistMemberSetupDone: boolean = false;
   private lyricSetupDone: boolean = false;
+  private nasConnectionSetupDone: boolean = false;
 
   constructor(deps: CloudTableSetupDeps) {
     this.deps = deps;
@@ -36,6 +37,7 @@ export class CloudTableSetup {
 
   async ensurePlaylistSetup(context: common.UIAbilityContext): Promise<boolean> {
     if (this.playlistSetupDone) {
+      await this.ensureNasConnectionTable(context);
       return true;
     }
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
@@ -72,6 +74,7 @@ export class CloudTableSetup {
     await this.ensurePlaylistMemberTable(context);
     await this.ensureSongFileTable(context);
     await this.ensureLyricTable(context);
+    await this.ensureNasConnectionTable(context);
     return true;
   }
 
@@ -195,5 +198,31 @@ export class CloudTableSetup {
 
   hasLyricTable(): boolean {
     return CloudTableRegistry.hasTable(this.deps.getTables(), TABLE_SONG_LYRICS);
+  }
+
+  /** NAS 连接表：只同步连接元数据，密码仍由本机 AssetStore 保存。 */
+  async ensureNasConnectionTable(context: common.UIAbilityContext): Promise<boolean> {
+    const store: relationalStore.RdbStore | undefined = this.deps.getStore();
+    if (store === undefined) {
+      return false;
+    }
+    if (this.nasConnectionSetupDone && this.hasNasConnectionTable()) {
+      return true;
+    }
+    try {
+      await CloudTableRegistry.registerTable(store, TABLE_NAS_CONNECTIONS, this.deps.getConfig());
+      this.deps.addTable(TABLE_NAS_CONNECTIONS);
+      this.nasConnectionSetupDone = true;
+      Logger.info('CloudSync', 'nasconnections cloud table registered');
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `register nasconnections table failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
+
+  hasNasConnectionTable(): boolean {
+    return CloudTableRegistry.hasTable(this.deps.getTables(), TABLE_NAS_CONNECTIONS);
   }
 }

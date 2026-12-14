@@ -149,8 +149,12 @@ export interface PlayerHostContext {
   pushPlaylistToCloud: (playlist: Playlist) => Promise<void>;
   markPlaylistMembershipPending: (playlistId: string) => void;
   removePlaylistFromCloud: (id: string) => Promise<void>;
+  getNasConnectionIds: () => string[];
+  markNasConnectionsPending: (ids: string[]) => void;
+  removeNasConnectionState: (id: string) => void;
   localCloudPlaylists: () => Playlist[];
   reloadPlaylistsFromCloud: () => Promise<void>;
+  forceUploadNasConnections: () => Promise<number>;
   clearCloudStatusForKeys: (keys: string[]) => void;
   autoUploadImportedSongs: (songs: Song[]) => void;
 

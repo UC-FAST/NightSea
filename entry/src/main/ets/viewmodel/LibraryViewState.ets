@@ -12,8 +12,8 @@ export class LibraryViewState {
   @Trace viewMode: number = LibraryView.SONGS;
   /** 全局来源筛选；持久化，非法值启动时归一为 ALL。 */
   @Trace sourceFilter: number = SongSourceFilter.ALL;
-  /** 分组根列表的名称排序方向（文件夹/歌手/专辑共享）。 */
-  @Trace groupSortAscending: boolean = true;
+  /** 一级分组页各自的名称排序方向；下标与 LibraryView 枚举一致。 */
+  @Trace groupSortAscending: boolean[] = [true, true, true, true, true, true];
   /** 歌单根列表排序：0 名称，1 创建时间。 */
   @Trace playlistSortMode: number = 0;
   @Trace playlistSortAscending: boolean = true;

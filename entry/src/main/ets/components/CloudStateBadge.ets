@@ -8,45 +8,82 @@ import {
 @ComponentV2
 export struct CloudStateBadge {
   @Param state: number = CloudSyncBadgeState.HIDDEN;
+  /** 非空时覆盖云状态图标（如 NAS 来源/下载），即使 state 为 HIDDEN 也保持可见。 */
+  @Param overrideIconName: string = '';
+  @Param overrideAccessibilityText: string = '';
   @Param badgeSize: number = Theme.BADGE_SIZE_SMALL;
   @Param iconSize: number = Theme.BADGE_ICON_SMALL;
   @Param left: number = 0;
   @Param top: number = 0;
 
   @Local private displayState: number = CloudSyncBadgeState.HIDDEN;
+  @Local private displayOverrideIcon: string = '';
+  @Local private displayOverrideText: string = '';
   @Local private badgeScale: number = 0;
   @Local private badgeOpacity: number = 0;
   private disappearing: boolean = false;
 
+  private targetVisible(): boolean {
+    return this.overrideIconName.length > 0 || this.state !== CloudSyncBadgeState.HIDDEN;
+  }
+
+  private targetIcon(): string {
+    return this.overrideIconName.length > 0
+      ? this.overrideIconName : cloudSyncBadgeIconName(this.state);
+  }
+
+  private displayVisible(): boolean {
+    return this.displayOverrideIcon.length > 0 || this.displayState !== CloudSyncBadgeState.HIDDEN;
+  }
+
+  private displayIcon(): string {
+    return this.displayOverrideIcon.length > 0
+      ? this.displayOverrideIcon : cloudSyncBadgeIconName(this.displayState);
+  }
+
+  private applyTarget(): void {
+    this.displayState = this.state;
+    this.displayOverrideIcon = this.overrideIconName;
+    this.displayOverrideText = this.overrideAccessibilityText;
+  }
+
+  private clearDisplay(): void {
+    this.displayState = CloudSyncBadgeState.HIDDEN;
+    this.displayOverrideIcon = '';
+    this.displayOverrideText = '';
+  }
+
   aboutToAppear(): void {
-    if (this.state !== CloudSyncBadgeState.HIDDEN) {
-      this.displayState = this.state;
+    if (this.targetVisible()) {
+      this.applyTarget();
       this.badgeScale = 1;
       this.badgeOpacity = 1;
     }
   }
 
-  @Monitor('state')
+  @Monitor('state', 'overrideIconName', 'overrideAccessibilityText')
   private onStateChanged(mon?: IMonitor): void {
-    if (this.state === CloudSyncBadgeState.HIDDEN) {
-      if (this.displayState === CloudSyncBadgeState.HIDDEN) {
+    if (!this.targetVisible()) {
+      if (!this.displayVisible()) {
         return;
       }
       if (this.badgeScale <= 0 && this.badgeOpacity <= 0) {
-        this.displayState = CloudSyncBadgeState.HIDDEN;
+        this.clearDisplay();
         return;
       }
       this.playDisappear();
       return;
     }
-    if (this.displayState === CloudSyncBadgeState.HIDDEN || this.badgeScale <= 0) {
-      this.displayState = this.state;
+    if (!this.displayVisible() || this.badgeScale <= 0) {
+      this.applyTarget();
       this.playAppear();
       return;
     }
-    if (this.displayState !== this.state) {
+    if (this.displayIcon() !== this.targetIcon()) {
       this.playDisappear();
+      return;
     }
+    this.applyTarget();
   }
 
   private playAppear(): void {
@@ -99,11 +136,11 @@ export struct CloudStateBadge {
         this.disappearing = false;
         this.badgeScale = 0;
         this.badgeOpacity = 0;
-        if (this.state === CloudSyncBadgeState.HIDDEN) {
-          this.displayState = CloudSyncBadgeState.HIDDEN;
+        if (!this.targetVisible()) {
+          this.clearDisplay();
           return;
         }
-        this.displayState = this.state;
+        this.applyTarget();
         this.playAppear();
       }
     };
@@ -111,14 +148,27 @@ export struct CloudStateBadge {
   }
 
   private cloudStateLabel(): string {
+    if (this.displayOverrideIcon.length > 0) {
+      return this.displayOverrideText;
+    }
     const key: string = cloudSyncBadgeLabelKey(this.displayState);
     return key.length > 0 ? I18n.t(key) : '';
+  }
+
+  private accessibilityLevelForDisplay(): string {
+    if (!this.displayVisible()) {
+      return 'no';
+    }
+    if (this.displayOverrideIcon.length > 0) {
+      return this.displayOverrideText.length > 0 ? 'auto' : 'no';
+    }
+    return 'auto';
   }
 
   build() {
     Row() {
       Icon({
-        name: cloudSyncBadgeIconName(this.displayState),
+        name: this.displayIcon(),
         iconSize: this.iconSize,
         color: Theme.ON_ACCENT,
         strokeWidth: Theme.ICON_STROKE_BOLD
@@ -134,6 +184,6 @@ export struct CloudStateBadge {
     .opacity(this.badgeOpacity)
     .hitTestBehavior(HitTestMode.None)
     .accessibilityText(this.cloudStateLabel())
-    .accessibilityLevel(this.displayState === CloudSyncBadgeState.HIDDEN ? 'no' : 'auto')
+    .accessibilityLevel(this.accessibilityLevelForDisplay())
   }
 }

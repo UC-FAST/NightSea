@@ -53,7 +53,7 @@ export class WebDavDownloadService {
       }
       const entry: WebDavEntry = request.entries[i];
       request.onEntryReset();
-      const entryKey: string = webDavStableFileKey(request.connection, request.connection.basePath, entry.path);
+      const entryKey: string = webDavStableFileKey(request.connection, request.connection.rootPath, entry.path);
       if (request.existingKeys.has(entryKey)) {
         result.skipped++;
         continue;

@@ -82,6 +82,7 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     setSongs: (songs: Song[]): void => ctx.setSongs(songs),
     getPlaylists: (): Playlist[] => ctx.getPlaylists(),
     setPlaylists: (playlists: Playlist[]): void => ctx.setPlaylists(playlists),
+    getNasConnectionIds: (): string[] => ctx.getNasConnectionIds(),
     getCurrentIndex: (): number => ctx.getCurrentIndex(),
     setCurrentIndex: (index: number): void => ctx.setCurrentIndex(index),
     setPlaying: (playing: boolean): void => ctx.setPlaying(playing),
@@ -176,6 +177,7 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     localCloudPlaylists: (): Playlist[] => ctx.localCloudPlaylists(),
     buildSongMetaRows: (): SongMetaRow[] => ctx.buildSongMetaRows(),
     reloadPlaylistsFromCloud: (): Promise<void> => ctx.reloadPlaylistsFromCloud(),
+    forceUploadNasConnections: (): Promise<number> => ctx.forceUploadNasConnections(),
     setAudioFavoriteState: (favorite: boolean): void => ctx.setAudioFavoriteState(favorite)
   };
 
@@ -380,7 +382,9 @@ export function buildPlayerHosts(ctx: PlayerHostContext): PlayerHosts {
     showToast: (message: string, durationMs?: number): void => toast(ctx, message, durationMs),
     isImporting: (): boolean => ctx.isImporting(),
     isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
-    getSongs: (): Song[] => ctx.getSongs()
+    getSongs: (): Song[] => ctx.getSongs(),
+    markNasConnectionsPending: (ids: string[]): void => ctx.markNasConnectionsPending(ids),
+    removeNasConnectionState: (id: string): void => ctx.removeNasConnectionState(id)
   };
 
   const hosts: PlayerHosts = {

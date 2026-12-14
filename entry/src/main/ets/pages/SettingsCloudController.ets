@@ -270,6 +270,9 @@ export class SettingsCloudController {
     if (table === 'playlistmembers') {
       return I18n.t('cloud_sync_table_playlistmembers');
     }
+    if (table === 'nasconnections') {
+      return I18n.t('cloud_sync_table_nasconnections');
+    }
     return table;
   }
 
@@ -441,6 +444,10 @@ export class SettingsCloudController {
     this.host.setSyncFailedAt(Date.now());
     this.host.setForceUploadArmed(true);
     this.cancelForceUploadTimer();
+    this.forceUploadTimer = setTimeout(() => {
+      this.forceUploadTimer = -1;
+      this.clearSyncFailure();
+    }, FORCE_SYNC_ARM_MS);
     Logger.info('CloudSync', 'force sync armed after failure');
   }
 

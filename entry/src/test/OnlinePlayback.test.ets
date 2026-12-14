@@ -21,8 +21,8 @@ function makeConnection(): WebDavConnection {
   connection.id = 'nas-1';
   connection.name = 'Home NAS';
   connection.host = '192.168.1.10';
-  connection.port = 0;
-  connection.basePath = '/dav';
+  connection.port = 80;
+  connection.rootPath = '/dav';
   connection.username = 'listener';
   connection.useTls = false;
   return connection;

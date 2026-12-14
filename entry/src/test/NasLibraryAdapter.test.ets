@@ -12,7 +12,7 @@ function makeConnection(id: string, name: string): WebDavConnection {
   connection.id = id;
   connection.name = name;
   connection.host = '192.168.1.10';
-  connection.basePath = '/dav';
+  connection.rootPath = '/dav';
   connection.username = 'listener';
   return connection;
 }

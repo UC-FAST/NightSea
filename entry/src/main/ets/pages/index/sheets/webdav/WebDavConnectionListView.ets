@@ -1,5 +1,6 @@
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
+import { REFRESH_INDICATOR_MIN_MS } from '../../../../common/Timing';
 import { Icon } from '../../../../common/Icons';
 import { webDavConnectionSubtitle } from '../../../../common/WebDavPath';
 import { TapButton } from '../../../../components/TapButton';
@@ -7,6 +8,7 @@ import { EmptyStateView } from '../../../../components/EmptyStateView';
 import { ListSurface } from '../../../../components/ListSurface';
 import { WebDavConnection } from '../../../../model/WebDavConnection';
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
+import { WebDavPasswordState } from '../../../../service/webdav/WebDavPasswordState';
 import { webDavErrorText } from './WebDavUi';
 
 const ROW_HEIGHT: number = 72;
@@ -17,6 +19,14 @@ export struct WebDavConnectionListView {
   @Require @Param controller: WebDavImportController;
   @Param languageVersion: number = 0;
   @Local private refreshing: boolean = false;
+  private refreshTimer: number = -1;
+
+  aboutToDisappear(): void {
+    if (this.refreshTimer >= 0) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = -1;
+    }
+  }
 
   private async refresh(): Promise<void> {
     if (this.refreshing) {
@@ -24,10 +34,37 @@ export struct WebDavConnectionListView {
     }
     this.refreshing = true;
     try {
-      this.controller.refreshConnections();
+      await this.controller.pullFromCloud();
     } finally {
-      this.refreshing = false;
+      if (this.refreshTimer >= 0) {
+        clearTimeout(this.refreshTimer);
+        this.refreshTimer = -1;
+      }
+      this.refreshTimer = setTimeout(() => {
+        this.refreshTimer = -1;
+        this.refreshing = false;
+      }, REFRESH_INDICATOR_MIN_MS);
     }
+  }
+
+  private passwordStateLabel(connection: WebDavConnection): string {
+    const state: WebDavPasswordState = this.controller.passwordStatusFor(connection.id);
+    if (state === WebDavPasswordState.LOCAL) {
+      return I18n.t('webdav_password_state_local');
+    }
+    if (state === WebDavPasswordState.NOT_SYNCED) {
+      return I18n.t('webdav_password_state_not_synced');
+    }
+    if (state === WebDavPasswordState.EMPTY) {
+      return I18n.t('webdav_password_state_empty');
+    }
+    return '';
+  }
+
+  private connectionSubtitle(connection: WebDavConnection): string {
+    const base: string = webDavConnectionSubtitle(connection);
+    const label: string = this.passwordStateLabel(connection);
+    return label.length > 0 ? `${base} · ${label}` : base;
   }
 
   private confirmDelete(connection: WebDavConnection): void {
@@ -62,7 +99,7 @@ export struct WebDavConnectionListView {
           .fontColor(Theme.TEXT_1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(webDavConnectionSubtitle(connection))
+        Text(this.connectionSubtitle(connection))
           .fontSize(Theme.F_AUX)
           .fontColor(Theme.TEXT_3)
           .maxLines(1)
@@ -102,7 +139,7 @@ export struct WebDavConnectionListView {
     .borderRadius(Theme.R_ROW)
     .accessibilityGroup(true)
     .accessibilityText(connection.name)
-    .accessibilityDescription(webDavConnectionSubtitle(connection))
+    .accessibilityDescription(this.connectionSubtitle(connection))
     .onClick(() => {
       this.controller.startEdit(connection);
     })
@@ -111,7 +148,7 @@ export struct WebDavConnectionListView {
   @Builder
   EmptyConnections() {
     EmptyStateView({
-      iconName: 'cloud',
+      iconName: 'externaldrive-3',
       title: I18n.t('webdav_empty_connections'),
       actionLabel: I18n.t('webdav_add_connection'),
       actionIcon: 'plus',
@@ -166,7 +203,8 @@ export struct WebDavConnectionListView {
               Column({ space: 4 }) {
                 ForEach(this.controller.connections, (connection: WebDavConnection) => {
                   this.ConnectionRow(connection)
-                }, (connection: WebDavConnection) => `${connection.id}-${this.languageVersion}`)
+                }, (connection: WebDavConnection) =>
+                  `${connection.id}-${this.controller.passwordStatusFor(connection.id)}-${this.languageVersion}`)
               }
               .width('100%')
 

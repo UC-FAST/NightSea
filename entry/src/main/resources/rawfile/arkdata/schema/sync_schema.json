@@ -1,7 +1,7 @@
 {
   "dbSchema": [
     {
-      "version": 16,
+      "version": 20,
       "bundleName": "com.mkdir800.nightsea",
       "dbName": "nightsea",
       "tables": [
@@ -398,6 +398,120 @@
             {
               "columnName": "updatedAt",
               "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            }
+          ]
+        },
+        {
+          "tableName": "nasconnections",
+          "deviceSyncFields": [
+            "id",
+            "name",
+            "protocol",
+            "host",
+            "port",
+            "rootPath",
+            "username",
+            "useTls",
+            "allowSelfSigned",
+            "password",
+            "hasPassword",
+            "updatedAt",
+            "protocolConfig"
+          ],
+          "cloudType": [
+            "Cloud DB"
+          ],
+          "fields": [
+            {
+              "columnName": "id",
+              "type": "Text",
+              "primaryKey": true,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "name",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "protocol",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "host",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "port",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "rootPath",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "username",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "useTls",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "allowSelfSigned",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "password",
+              "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "hasPassword",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "updatedAt",
+              "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "protocolConfig",
+              "type": "Text",
               "primaryKey": false,
               "notNull": false,
               "autoIncrement": false

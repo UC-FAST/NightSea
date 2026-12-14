@@ -7,14 +7,14 @@ import {
 } from '../main/ets/common/WebDavDedup';
 
 function makeConnection(id: string, host: string, port: number, username: string,
-  useTls: boolean, basePath: string = '/'): WebDavConnection {
+  useTls: boolean, rootPath: string = '/'): WebDavConnection {
   const connection: WebDavConnection = new WebDavConnection();
   connection.id = id;
   connection.host = host;
   connection.port = port;
   connection.username = username;
   connection.useTls = useTls;
-  connection.basePath = basePath;
+  connection.rootPath = rootPath;
   return connection;
 }
 
@@ -27,11 +27,20 @@ export default function webDavDedupTest() {
         .assertEqual(webDavStableFileKey(right, '/library', '/album/song.flac'));
     });
 
-    it('default_port_matches_explicit_port', 0, () => {
-      const implicit: WebDavConnection = makeConnection('one', 'nas.local', 0, 'music', true, '/');
-      const explicit: WebDavConnection = makeConnection('two', 'nas.local', 443, 'music', true, '/');
-      expect(webDavStableFileKey(implicit, '/', '/song.flac'))
-        .assertEqual(webDavStableFileKey(explicit, '/', '/song.flac'));
+    it('uses_explicit_port_in_endpoint_key', 0, () => {
+      const secureDefault: WebDavConnection =
+        makeConnection('one', 'nas.local', 443, 'music', true, '/');
+      const secureCustom: WebDavConnection =
+        makeConnection('two', 'nas.local', 8443, 'music', true, '/');
+      expect(webDavStableFileKey(secureDefault, '/', '/song.flac') ===
+        webDavStableFileKey(secureCustom, '/', '/song.flac')).assertFalse();
+
+      const httpDefault: WebDavConnection =
+        makeConnection('three', 'nas.local', 80, 'music', false, '/');
+      const httpCustom: WebDavConnection =
+        makeConnection('four', 'nas.local', 8080, 'music', false, '/');
+      expect(webDavStableFileKey(httpDefault, '/', '/song.flac') ===
+        webDavStableFileKey(httpCustom, '/', '/song.flac')).assertFalse();
     });
 
     it('host_is_case_insensitive', 0, () => {

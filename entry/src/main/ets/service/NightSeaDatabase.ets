@@ -4,9 +4,10 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { BYTES_PER_MB, MS_PER_SECOND } from '../common/Constants';
 import { Logger } from '../common/Logger';
 import {
-  BLOCKED_STATE_COLUMNS, CREATE_BLOCKED_STATES_SQL, CREATE_PLAYLIST_MEMBERS_MIGRATE_SQL,
-  CREATE_PLAYLIST_MEMBERS_SQL, CREATE_SONG_COVERS_MIGRATE_SQL, CREATE_SONG_COVERS_SQL,
-  CREATE_SONG_FILES_SQL, CREATE_SONG_LYRICS_SQL, CREATE_SONG_META_SQL, PLAYLIST_MEMBER_COLUMNS,
+  BLOCKED_STATE_COLUMNS, CREATE_BLOCKED_STATES_SQL, CREATE_NAS_CONNECTIONS_MIGRATE_SQL,
+  CREATE_NAS_CONNECTIONS_SQL, CREATE_PLAYLIST_MEMBERS_MIGRATE_SQL, CREATE_PLAYLIST_MEMBERS_SQL,
+  CREATE_SONG_COVERS_MIGRATE_SQL, CREATE_SONG_COVERS_SQL, CREATE_SONG_FILES_SQL,
+  CREATE_SONG_LYRICS_SQL, CREATE_SONG_META_SQL, NAS_CONNECTION_COLUMNS, PLAYLIST_MEMBER_COLUMNS,
   SONG_COVER_COLUMNS, SONG_FILE_COLUMNS, SONG_META_COLUMNS
 } from './SchemaSql';
 import { buildColumnCopyPlan, ColumnCopyPlan, columnsMatch } from './SchemaMigration';
@@ -46,6 +47,7 @@ const CREATE_TABLES: string[] = [
   CREATE_SONG_LYRICS_SQL,
   CREATE_PLAYLIST_MEMBERS_SQL,
   CREATE_BLOCKED_STATES_SQL,
+  CREATE_NAS_CONNECTIONS_SQL,
   // 云同步按歌单删除成员时避免全表扫描（Additive，可安全删除）。
   CREATE_PLAYLIST_MEMBERS_INDEX_SQL
 ];
@@ -138,6 +140,66 @@ export class NightSeaDatabase {
       if (!this.songsTableHasColumn(store, 'trackNo')) {
         Logger.warn('NightSeaDb', 'songs trackNo column missing after migration');
         ok = false;
+      }
+    }
+    // v6 -> v7：nasconnections.basePath 重命名为 rootPath，再统一 canonical 列顺序。
+    // 先重命名以保留旧列值；重命名失败则跳过重建并保留旧表。云同步注册对列顺序敏感，
+    // 因此随后仍用临时表重建并校验行数；v5 及更早库也在这里补齐 protocol/hasPassword。
+    if (from < 7) {
+      const columns: string[] = this.tableColumns(store, 'nasconnections');
+      const hasBasePath: boolean = columns.indexOf('basePath') >= 0;
+      const hasRootPath: boolean = columns.indexOf('rootPath') >= 0;
+      let renamed: boolean = true;
+      if (hasBasePath && !hasRootPath) {
+        try {
+          store.executeSync('ALTER TABLE nasconnections RENAME COLUMN basePath TO rootPath');
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('NightSeaDb', `rename nasconnections basePath failed: ${err.code} ${err.message}`);
+          renamed = false;
+          ok = false;
+        }
+      }
+      if (renamed) {
+        const defaults: Map<string, string> = new Map<string, string>();
+        defaults.set('protocol', "'webdav'");
+        defaults.set('password', 'NULL');
+        defaults.set('hasPassword', '0');
+        defaults.set('protocolConfig', "'{}'");
+        if (!this.rebuildTablePreservingRows(store, 'nasconnections', 'nasconnections_migrate',
+          CREATE_NAS_CONNECTIONS_MIGRATE_SQL, NAS_CONNECTION_COLUMNS, 'id', defaults, '')) {
+          ok = false;
+        }
+      }
+    }
+    // v7 -> v8：为已有连接补协议扩展字段；旧行默认空 JSON。
+    if (from < 8 && ok) {
+      const columns: string[] = this.tableColumns(store, 'nasconnections');
+      if (columns.indexOf('protocolConfig') < 0) {
+        try {
+          store.executeSync('ALTER TABLE nasconnections ADD COLUMN protocolConfig TEXT');
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('NightSeaDb',
+            `add nasconnections.protocolConfig failed: ${err.code} ${err.message}`);
+          ok = false;
+        }
+      }
+      if (ok && this.tableColumns(store, 'nasconnections').indexOf('protocolConfig') < 0) {
+        Logger.warn('NightSeaDb', 'nasconnections protocolConfig column missing after migration');
+        ok = false;
+      }
+      if (ok) {
+        try {
+          store.executeSync(
+            "UPDATE nasconnections SET protocolConfig='{}' " +
+              "WHERE protocolConfig IS NULL OR protocolConfig=''");
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('NightSeaDb',
+            `initialize nasconnections.protocolConfig failed: ${err.code} ${err.message}`);
+          ok = false;
+        }
       }
     }
     // v1 -> v2：songlyrics 为纯新增表，由 createBaseTables 幂等创建；不 ALTER/DROP 任何旧表字段。

@@ -217,7 +217,7 @@ export struct LibraryRootView {
         })
       } else {
           EmptyStateView({
-            iconName: 'cloud',
+            iconName: 'externaldrive-3',
             title: I18n.t('webdav_empty_connections'),
             actionLabel: I18n.t('webdav_add_connection'),
             actionIcon: 'plus',

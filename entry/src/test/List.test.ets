@@ -22,6 +22,7 @@ import playbackNavigatorTest from './PlaybackNavigator.test';
 import libraryShuffleTest from './LibraryShuffle.test';
 import cloudSyncProgressTest from './CloudSyncProgress.test';
 import cloudChangeTablesTest from './CloudChangeTables.test';
+import forceSyncTablesTest from './ForceSyncTables.test';
 import lrcImportTest from './LrcImport.test';
 import cloudAudioFeedbackTest from './CloudAudioFeedback.test';
 import songSortingTest from './SongSorting.test';
@@ -65,6 +66,8 @@ import webDavErrorMappingTest from './WebDavErrorMapping.test';
 import webDavDedupTest from './WebDavDedup.test';
 import webDavImportRulesTest from './WebDavImportRules.test';
 import webDavDownloadQueueTest from './WebDavDownloadQueue.test';
+import webDavConnectionSyncTest from './WebDavConnectionSync.test';
+import webDavPasswordStateTest from './WebDavPasswordState.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -91,6 +94,7 @@ export default function testsuite() {
   libraryShuffleTest();
   cloudSyncProgressTest();
   cloudChangeTablesTest();
+  forceSyncTablesTest();
   lrcImportTest();
   cloudAudioFeedbackTest();
   songSortingTest();
@@ -134,4 +138,6 @@ export default function testsuite() {
   webDavDedupTest();
   webDavImportRulesTest();
   webDavDownloadQueueTest();
+  webDavConnectionSyncTest();
+  webDavPasswordStateTest();
 }

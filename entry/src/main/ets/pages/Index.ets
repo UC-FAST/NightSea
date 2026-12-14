@@ -63,6 +63,11 @@ import { SelectionActionController, SelectionActionHost } from './index/Selectio
 import { EMPTY_PLAYLIST_SUMMARY, NightSeaPlaylistSummary } from './index/PlaylistSummaryCache';
 import { nextSourceFilter, normalizeSourceFilter, songMatchesSource } from './index/LibrarySourceFilter';
 import { loadTabOrder, saveTabOrder } from './index/LibraryTabStorage';
+import {
+  loadDetailSortAscending, loadDetailSortModes, loadGroupSortAscending,
+  loadPlaylistSortAscending, loadPlaylistSortMode, saveDetailSort,
+  saveGroupSortAscending, savePlaylistSortAscending, savePlaylistSortMode
+} from './index/LibrarySortStorage';
 import { LibraryLocateButton } from '../components/library/LibraryLocateButton';
 import { MiniPlayer } from '../components/library/MiniPlayer';
 import { PlayerStageView } from './index/components/PlayerStageView';
@@ -78,6 +83,7 @@ import {
   WebDavOnlineMetadataController, WebDavOnlineMetadataHost, WebDavOnlineMetadataResult,
   WebDavOnlineMetadataTarget
 } from '../service/webdav/WebDavOnlineMetadataController';
+import { WebDavLoginPrompt } from './index/sheets/webdav/WebDavLoginPrompt';
 import { NasLibraryAdapter } from './index/NasLibraryAdapter';
 import { LibrarySelection } from '../viewmodel/LibrarySelection';
 import { PlaylistPickerController, PlaylistPickerHost } from '../viewmodel/controllers/PlaylistPickerController';
@@ -101,6 +107,8 @@ import {
 const TAB_SWITCH_COVER_PAUSE_MS: number = 350;
 /** NAS 元数据刷新与目录重建交错时，延迟统一校正，避免每条结果整表派生。 */
 const NAS_DETAIL_RECONCILE_MS: number = 300;
+/** NAS 登录框遮罩与卡片淡入淡出时长。 */
+const NAS_LOGIN_FADE_MS: number = 220;
 /** 快速滑动时首字母高亮的最小刷新间隔，避免每帧替换 @Local 数组。*/
 
 /** 搜索输入防抖：连续输入只在停顿后重算筛选与分组。*/
@@ -145,6 +153,8 @@ struct Index {
   private nasMetadata: WebDavOnlineMetadataController | undefined = undefined;
   /** 当前 NAS 打开请求令牌：切换连接时旧请求完成结果丢弃。 */
   private nasOpenToken: number = 0;
+  /** 已进入二级页的连接：登录重试与打开流程都会触发入场，只执行一次。 */
+  private nasBrowseEntryHandledId: string = '';
   private readonly rootHost: LibraryRootViewHost = this.buildRootHost();
   private readonly headerHost: LibraryFloatingHeaderHost = this.buildHeaderHost();
   private readonly actionRowHost: LibraryActionRowHost = this.buildActionRowHost();
@@ -383,10 +393,11 @@ struct Index {
       isCloudSourceFilterAvailable: (): boolean => this.vm.cloudSourceFilterAvailable,
       getSortMode: (): SongSortMode => this.vm.sortMode,
       getSortAscending: (): boolean => this.vm.sortAscending,
-      getGroupSortAscending: (): boolean => this.state.groupSortAscending,
+      getGroupSortAscending: (mode: number): boolean => this.state.groupSortAscending[mode],
       getCoverVersion: (): number => this.vm.coverVersion,
       getNasGroups: (): SongGroup[] => this.nasAdapter.connectionGroups(
-        this.vm.nasImporter.connections, this.state.appliedSearchText, this.state.groupSortAscending),
+        this.vm.nasImporter.connections, this.state.appliedSearchText,
+        this.state.groupSortAscending[LibraryView.NAS]),
       isDetailView: (mode: number): boolean => this.isDetailView(mode),
       isGroupDetail: (mode: number): boolean => this.isGroupDetail(mode)
     };
@@ -426,7 +437,7 @@ struct Index {
       isSearching: (): boolean => this.isSearching(),
       nasGroupsEmpty: (): boolean => this.nasAdapter.connectionGroups(
         this.vm.nasImporter.connections, this.state.appliedSearchText,
-        this.state.groupSortAscending).length === 0,
+        this.state.groupSortAscending[LibraryView.NAS]).length === 0,
       cloudSourceFilterAvailable: (): boolean => this.vm.cloudSourceFilterAvailable,
       hasHiddenCloudSongs: (): boolean => this.hasHiddenCloudSongs(),
       hasLocalSongs: (): boolean => this.hasLocalSongs(),
@@ -657,7 +668,7 @@ struct Index {
     if (this.state.viewMode === LibraryView.SONGS) {
       return this.vm.sortAscending;
     }
-    return this.state.groupSortAscending;
+    return this.state.groupSortAscending[this.state.viewMode];
   }
 
   private buildPageHost(): LibraryPageViewHost {
@@ -1078,6 +1089,11 @@ struct Index {
     this.vm.attachUI(this.getUIContext());
     this.state.sourceFilter = this.normalizeSourceFilter(
       CacheService.getInstance().getNumber(SOURCE_FILTER_KEY, SongSourceFilter.ALL));
+    this.state.playlistSortMode = loadPlaylistSortMode(CacheService.getInstance());
+    this.state.playlistSortAscending = loadPlaylistSortAscending(CacheService.getInstance());
+    this.state.groupSortAscending = loadGroupSortAscending(CacheService.getInstance());
+    this.state.detailSortModes = loadDetailSortModes(CacheService.getInstance());
+    this.state.detailSortAscending = loadDetailSortAscending(CacheService.getInstance());
     this.onListInputChanged();
     this.state.listRowsLayout = CacheService.getInstance().getBoolean(LIST_ROWS_LAYOUT_KEY, true);
     this.fullTabOrder = this.loadTabOrder();
@@ -1258,6 +1274,15 @@ struct Index {
 
   /** 返回手势：优先关闭覆盖层，其次退出播放页并保留底层二级页/搜索状态；设置页返回到音乐列表，避免直接退出应用。*/
   onBackPress(): boolean {
+    if (this.vm.nasImporter.authPromptVisible) {
+      // 键盘弹起时第一次返回只收键盘，保留登录框；再次返回才关闭。
+      if (this.vm.nasImporter.authPromptEditing || this.keyboardHeight > 0) {
+        this.getUIContext().getFocusController().clearFocus();
+        return true;
+      }
+      this.vm.nasImporter.cancelAuthPrompt();
+      return true;
+    }
     if (this.sheet.active === SheetKind.SETTINGS) {
       if (this.settingsController.back()) {
         return true;
@@ -1496,6 +1521,25 @@ struct Index {
     this.syncVisibleItemStates();
   }
 
+  /** 云同步刷新 NAS 连接后重算标签；0→1 自动显示 NAS，1→0 自动隐藏。 */
+  @Monitor('vm.nasConnectionsSeq')
+  onNasConnectionsSynced(mon?: IMonitor): void {
+    this.ensureGroupDetailValid();
+    this.syncSources();
+    this.syncVisibleItemStates();
+    this.refreshNasTabsAfterConnectionsChanged();
+  }
+
+  /** 登录重试成功后控制器切到 BROWSE：此时补做 NAS 二级页入场。 */
+  @Monitor('vm.nasImporter.view')
+  onNasImporterViewChanged(mon?: IMonitor): void {
+    if (this.vm.nasImporter.view !== WebDavImportView.BROWSE) {
+      this.nasBrowseEntryHandledId = '';
+      return;
+    }
+    this.enterNasBrowseAfterConnect(this.vm.nasImporter.activeConnectionId);
+  }
+
   private normalizeSourceFilter(value: number): number {
     return normalizeSourceFilter(value);
   }
@@ -1530,7 +1574,11 @@ struct Index {
   }
 
   private toggleGroupSort(): void {
-    this.state.groupSortAscending = !this.state.groupSortAscending;
+    const mode: number = this.state.viewMode;
+    const next: boolean[] = this.state.groupSortAscending.slice();
+    next[mode] = !next[mode];
+    this.state.groupSortAscending = next;
+    saveGroupSortAscending(CacheService.getInstance(), next);
     this.syncSources();
     this.syncVisibleItemStates();
   }
@@ -1981,23 +2029,7 @@ struct Index {
         this.syncVisibleItemStates();
         return;
       }
-      const nextKeys: string[] = this.state.selectedGroupKeys.slice();
-      nextKeys[LibraryView.NAS] = connection.id;
-      this.state.selectedGroupKeys = nextKeys;
-      this.applyNasEntrySortMode();
-      this.setActiveLetter(LibraryView.NAS, '');
-      this.detailVisibleFirst[LibraryView.NAS] = 0;
-      this.detailVisibleLast[LibraryView.NAS] = 24;
-      this.resetDetailScroll(LibraryView.NAS);
-      if (this.nasMetadata !== undefined) {
-        this.nasMetadata.reset();
-      }
-      this.clearSearchText();
-      this.state.showSearchBar = false;
-      this.syncSources();
-      this.syncVisibleItemStates();
-      this.ensureNasMetadataForRange(this.detailVisibleFirst[LibraryView.NAS],
-        this.detailVisibleLast[LibraryView.NAS]);
+      this.enterNasBrowseAfterConnect(connection.id);
     }).catch((err: BusinessError) => {
       if (token !== this.nasOpenToken) {
         return;
@@ -2010,7 +2042,37 @@ struct Index {
     });
   }
 
+  /** 连接成功且仍停留在 NAS 浏览态时进入二级页；打开连接与登录重试共用，只执行一次。 */
+  private enterNasBrowseAfterConnect(connectionId: string): void {
+    if (connectionId.length === 0 ||
+      this.state.viewMode !== LibraryView.NAS ||
+      this.vm.nasImporter.activeConnectionId !== connectionId ||
+      this.vm.nasImporter.view !== WebDavImportView.BROWSE ||
+      this.nasBrowseEntryHandledId === connectionId) {
+      return;
+    }
+    this.nasBrowseEntryHandledId = connectionId;
+    const nextKeys: string[] = this.state.selectedGroupKeys.slice();
+    nextKeys[LibraryView.NAS] = connectionId;
+    this.state.selectedGroupKeys = nextKeys;
+    this.applyNasEntrySortMode();
+    this.setActiveLetter(LibraryView.NAS, '');
+    this.detailVisibleFirst[LibraryView.NAS] = 0;
+    this.detailVisibleLast[LibraryView.NAS] = 24;
+    this.resetDetailScroll(LibraryView.NAS);
+    if (this.nasMetadata !== undefined) {
+      this.nasMetadata.reset();
+    }
+    this.clearSearchText();
+    this.state.showSearchBar = false;
+    this.syncSources();
+    this.syncVisibleItemStates();
+    this.ensureNasMetadataForRange(this.detailVisibleFirst[LibraryView.NAS],
+      this.detailVisibleLast[LibraryView.NAS]);
+  }
+
   private clearNasDetailKey(): void {
+    this.nasBrowseEntryHandledId = '';
     const next: string[] = this.state.selectedGroupKeys.slice();
     next[LibraryView.NAS] = '';
     this.state.selectedGroupKeys = next;
@@ -2266,7 +2328,7 @@ struct Index {
     const first: string = group.songs.length > 0 ? group.songs[0].id : '';
     const last: string = group.songs.length > 0 ? group.songs[group.songs.length - 1].id : '';
     return `${mode}-${group.key}-${group.songs.length}-${first}-${last}-${group.title}-${group.subtitle}-` +
-      `${group.showCount}-${group.countText}-${group.iconName}-${this.state.groupSortAscending}-` +
+      `${group.showCount}-${group.countText}-${group.iconName}-${this.state.groupSortAscending[mode]}-` +
       `${this.vm.sortMode}-${this.vm.sortAscending}-${this.appState.languageVersion}`;
   }
 
@@ -2290,7 +2352,8 @@ struct Index {
 
   private nasConnectionIds(): string[] {
     const groups: SongGroup[] = this.nasAdapter.connectionGroups(
-      this.vm.nasImporter.connections, this.state.appliedSearchText, this.state.groupSortAscending);
+      this.vm.nasImporter.connections, this.state.appliedSearchText,
+      this.state.groupSortAscending[LibraryView.NAS]);
     const ids: string[] = [];
     for (let i = 0; i < groups.length; i++) {
       ids.push(groups[i].key);
@@ -2858,6 +2921,9 @@ struct Index {
     const nasVisible: boolean = this.state.tabOrder.indexOf(LibraryView.NAS) >= 0;
     if (!nasVisible && this.state.viewMode === LibraryView.NAS) {
       this.leaveNasForHiddenTabs();
+      // leaveNasForHiddenTabs 只切换 viewMode；同步 Tabs 的 index，避免标签数量减少后
+      // Tabs 按旧下标越界回落到第一个标签。
+      this.syncTabsIndexForCurrentMode();
       return;
     }
     this.syncTabsIndexForCurrentMode();
@@ -2874,7 +2940,7 @@ struct Index {
       return;
     }
     const groups: SongGroup[] = this.nasAdapter.connectionGroups(
-      this.vm.nasImporter.connections, '', this.state.groupSortAscending);
+      this.vm.nasImporter.connections, '', this.state.groupSortAscending[LibraryView.NAS]);
     if (groups.length === 1) {
       this.openNasConnection(groups[0]);
     }
@@ -3174,6 +3240,20 @@ struct Index {
   build() {
     Stack() {
       this.RootContent()
+
+      if (this.vm.nasImporter.authPromptVisible) {
+        WebDavLoginPrompt({
+          controller: this.vm.nasImporter,
+          keyboardHeight: this.keyboardHeight
+        })
+          .zIndex(20)
+          // 遮罩与卡片淡入淡出，不使用系统模态的底部上滑转场。
+          .transition(TransitionEffect.OPACITY.animation({
+            duration: NAS_LOGIN_FADE_MS,
+            curve: Theme.EASE
+          }))
+      }
+
       // Debug 构建才渲染的右上角斜向标识。
       DebugBadge()
     }
@@ -3757,6 +3837,7 @@ struct Index {
     const nextAscending: boolean[] = this.state.detailSortAscending.slice();
     nextAscending[index] = ascending;
     this.state.detailSortAscending = nextAscending;
+    saveDetailSort(CacheService.getInstance(), index, mode, ascending);
     // 两个数组都更新完再刷新，避免依赖中间状态。
     this.syncSources();
     this.dataSourceSync.invalidate();
@@ -3766,6 +3847,8 @@ struct Index {
   private applyPlaylistSort(mode: number, ascending: boolean): void {
     this.state.playlistSortMode = mode;
     this.state.playlistSortAscending = ascending;
+    savePlaylistSortMode(CacheService.getInstance(), mode);
+    savePlaylistSortAscending(CacheService.getInstance(), ascending);
     this.playlistsSource.setItems(this.detailPresenter.visiblePlaylists());
     this.syncVisibleItemStates();
   }

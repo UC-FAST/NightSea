@@ -254,7 +254,7 @@ export class CloudSyncService {
   cloudSyncEnabled: boolean = false;
   /** 当前进行中的 cloudSync 调用；旧表/已结束调用的迟到回调凭对象身份失效。 */
   private activeCall: CloudSyncCall | undefined = undefined;
-  private syncListener: (() => void) | undefined = undefined;
+  private syncListener: ((tables: string[]) => void) | undefined = undefined;
   private statusListener: (() => void) | undefined = undefined;
   private cloudChangeWatcher: CloudChangeWatcher = new CloudChangeWatcher({
     getStore: () => this.store,
@@ -281,8 +281,8 @@ export class CloudSyncService {
   private restoreAfterLoginScheduled: boolean = false;
   private stateListener: ((recovered: boolean) => void) | undefined = undefined;
 
-  /** 注册同步完成监听（单例全局，供播放页 ViewModel 合并云端数据）。 */
-  setSyncListener(listener: (() => void) | undefined): void {
+  /** 注册同步完成监听（单例全局，供播放页 ViewModel 合并云端数据）；回调携带本轮同步表快照。 */
+  setSyncListener(listener: ((tables: string[]) => void) | undefined): void {
     this.syncListener = listener;
   }
 
@@ -671,6 +671,10 @@ export class CloudSyncService {
     return this.tableSetup.hasLyricTable();
   }
 
+  hasNasConnectionTable(): boolean {
+    return this.tableSetup.hasNasConnectionTable();
+  }
+
   /** 最近一次同步是否实际包含指定表；用于同步完成后的歌词回填/合并。 */
   didLastSyncInclude(table: string): boolean {
     return this.lastSyncTables.indexOf(table) >= 0;
@@ -1050,12 +1054,12 @@ export class CloudSyncService {
   }
 
   private notifySyncListener(): void {
-    const listener: (() => void) | undefined = this.syncListener;
+    const listener: ((tables: string[]) => void) | undefined = this.syncListener;
     if (listener === undefined) {
       return;
     }
     try {
-      listener();
+      listener(this.lastSyncTables.slice());
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `sync listener failed: ${err.code} ${err.message}`);

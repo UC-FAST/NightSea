@@ -35,7 +35,10 @@ export struct WebDavImportSheet {
   Content() {
     WebDavContentView({
       controller: this.controller,
-      languageVersion: this.languageVersion
+      languageVersion: this.languageVersion,
+      onRootFormSaved: (): void => {
+        this.onClose();
+      }
     })
   }
 

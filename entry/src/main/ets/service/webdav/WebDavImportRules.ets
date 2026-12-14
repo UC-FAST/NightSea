@@ -7,21 +7,24 @@ import { WebDavConnection, WebDavEntry } from '../../model/WebDavConnection';
 import { MusicFolderService } from '../MusicFolderService';
 
 export function sameWebDavEndpoint(left: WebDavConnection, right: WebDavConnection): boolean {
-  return left.host === right.host && left.port === right.port && left.basePath === right.basePath &&
-    left.username === right.username && left.useTls === right.useTls &&
-    left.allowSelfSigned === right.allowSelfSigned;
+  return left.protocol === right.protocol && left.host === right.host && left.port === right.port &&
+    left.rootPath === right.rootPath && left.username === right.username &&
+    left.useTls === right.useTls && left.allowSelfSigned === right.allowSelfSigned;
 }
 
 export function cloneWebDavConnection(connection: WebDavConnection): WebDavConnection {
   const copy: WebDavConnection = new WebDavConnection();
   copy.id = connection.id;
   copy.name = connection.name;
+  copy.protocol = connection.protocol;
   copy.host = connection.host;
   copy.port = connection.port;
-  copy.basePath = connection.basePath;
+  copy.rootPath = connection.rootPath;
   copy.username = connection.username;
   copy.useTls = connection.useTls;
   copy.allowSelfSigned = connection.allowSelfSigned;
+  copy.hasPassword = connection.hasPassword;
+  copy.protocolConfig = connection.protocolConfig;
   return copy;
 }
 
@@ -50,8 +53,8 @@ export function buildExistingDownloadKeys(songs: Song[], connections: WebDavConn
       continue;
     }
     const folder: WebDavSourceRef | undefined = parseWebDavSourceValue(songs[i].sourceFolder);
-    const basePath: string = folder !== undefined ? folder.path : owner.basePath;
-    keys.add(webDavStableFileKey(owner, basePath, source.path));
+    const rootPath: string = folder !== undefined ? folder.path : owner.rootPath;
+    keys.add(webDavStableFileKey(owner, rootPath, source.path));
   }
   return keys;
 }
@@ -62,8 +65,8 @@ export function buildWebDavImportSource(connection: WebDavConnection, entry: Web
   const source: ImportSource = new ImportSource();
   source.uri = tempPath;
   source.identityKey = MusicFolderService.dedupKey(logicalSource);
-  source.folderName = remoteFolderName(connection.basePath, entry.path);
-  source.sourceFolder = `webdav://${connection.id}${normalizeRemotePath(connection.basePath)}`;
+  source.folderName = remoteFolderName(connection.rootPath, entry.path);
+  source.sourceFolder = `webdav://${connection.id}${normalizeRemotePath(connection.rootPath)}`;
   source.size = entry.size;
   source.modifiedAt = entry.modifiedAt;
   source.logicalSourcePath = logicalSource;

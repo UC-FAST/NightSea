@@ -38,6 +38,8 @@ export const PROGRESS_RESTORE_GUARD_MS: number = 1000;
 
 /** 顶部分类标签切换/重排相关延迟。 */
 export const TAB_ANIMATION_DURATION_MS: number = 280;
+/** NAS 标签出现/消失的推拉与淡入淡出时长。 */
+export const NAS_TAB_ANIM_MS: number = 260;
 export const TAB_RESTORE_DELAY_MS: number = 120;
 export const TAB_REORDER_GUARD_MS: number = 360;
 export const TAB_REORDER_IDLE_RESET_MS: number = 1200;
@@ -55,8 +57,8 @@ export const LAYOUT_RESTORE_DELAY_MS: number = 50;
  *  刷新头才会回弹；builder 高度为 0，不会产生可见闪烁。 */
 export const REFRESH_INDICATOR_MIN_MS: number = 50;
 
-/** 设置页强制上传的待命窗口。 */
-export const FORCE_SYNC_ARM_MS: number = 10000;
+/** 设置页强制上传的待命窗口（普通同步成功与强制上传失败共用 3 秒）。 */
+export const FORCE_SYNC_ARM_MS: number = 3000;
 /** 搜索输入防抖。 */
 export const SEARCH_DEBOUNCE_MS: number = 150;
 /** 云端音频面板静默刷新节流。 */

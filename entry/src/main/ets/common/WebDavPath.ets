@@ -1,6 +1,10 @@
 import { ROOT_FOLDER_NAME } from './Constants';
 import { fileExtension } from './FolderPath';
-import { WebDavConnection } from '../model/WebDavConnection';
+import {
+  DEFAULT_WEBDAV_HTTP_PORT,
+  DEFAULT_WEBDAV_HTTPS_PORT,
+  WebDavConnection
+} from '../model/WebDavConnection';
 
 /** 折叠重复斜杠、解析 . / ..，并补前导 /；根目录保持 /。 */
 export function normalizeRemotePath(path: string): string {
@@ -46,16 +50,16 @@ export function remoteParentPath(path: string): string {
   return slash <= 0 ? '/' : normalized.substring(0, slash);
 }
 
-/** 曲库文件夹分类：相对 basePath 的第一段目录；文件直接在根下时返回「音乐」。 */
-export function remoteFolderName(basePath: string, remotePath: string): string {
-  const base: string = normalizeRemotePath(basePath);
+/** 曲库文件夹分类：相对 rootPath 的第一段目录；文件直接在根下时返回「音乐」。 */
+export function remoteFolderName(rootPath: string, remotePath: string): string {
+  const root: string = normalizeRemotePath(rootPath);
   const remote: string = normalizeRemotePath(remotePath);
-  if (base !== '/' && remote === base) {
+  if (root !== '/' && remote === root) {
     return ROOT_FOLDER_NAME;
   }
   let relative: string = remote;
-  if (base !== '/' && remote.startsWith(`${base}/`)) {
-    relative = remote.substring(base.length + 1);
+  if (root !== '/' && remote.startsWith(`${root}/`)) {
+    relative = remote.substring(root.length + 1);
   }
   if (relative.startsWith('/')) {
     relative = relative.substring(1);
@@ -74,7 +78,7 @@ export function remoteKey(connectionId: string, remotePath: string): string {
 }
 
 export function defaultWebDavPort(useTls: boolean): number {
-  return useTls ? 443 : 80;
+  return useTls ? DEFAULT_WEBDAV_HTTPS_PORT : DEFAULT_WEBDAV_HTTP_PORT;
 }
 
 function hostWithBrackets(host: string): string {
@@ -108,21 +112,20 @@ function encodeRemotePath(path: string): string {
 /** 拼出可直接请求的 WebDAV URL；目录会自动补末尾 /。 */
 export function buildWebDavUrl(connection: WebDavConnection, remotePath: string, isDirectory: boolean): string {
   const scheme: string = connection.useTls ? 'https' : 'http';
-  const resolvedPort: number =
-    connection.port > 0 ? connection.port : defaultWebDavPort(connection.useTls);
-  const portPart: string = resolvedPort === defaultWebDavPort(connection.useTls) ? '' : `:${resolvedPort}`;
-  const base: string = normalizeRemotePath(connection.basePath);
+  const portPart: string =
+    connection.port === defaultWebDavPort(connection.useTls) ? '' : `:${connection.port}`;
+  const root: string = normalizeRemotePath(connection.rootPath);
   const remote: string = normalizeRemotePath(remotePath);
-  let fullPath: string = base === '/'
+  let fullPath: string = root === '/'
     ? remote
-    : (remote === '/' ? base : normalizeRemotePath(`${base}/${remote.substring(1)}`));
+    : (remote === '/' ? root : normalizeRemotePath(`${root}/${remote.substring(1)}`));
   if (isDirectory) {
     fullPath = ensureRemoteTrailingSlash(fullPath);
   }
   return `${scheme}://${hostWithBrackets(connection.host)}${portPart}${encodeRemotePath(fullPath)}`;
 }
 
-/** 连接根 URL（含 basePath，末尾带 /），用于解析 PROPFIND 返回的相对 href。 */
+/** 连接根 URL（含 rootPath，末尾带 /），用于解析 PROPFIND 返回的相对 href。 */
 export function buildWebDavBaseUrl(connection: WebDavConnection): string {
   return buildWebDavUrl(connection, '/', true);
 }
@@ -217,10 +220,9 @@ export function guessAudioExtension(name: string, mimeType: string): string {
   return 'mp3';
 }
 
-/** 连接列表副标题：host[:port]/basePath（默认端口省略）。 */
+/** 连接列表副标题：host[:port]/rootPath（显式端口；仅默认端口省略）。 */
 export function webDavConnectionSubtitle(connection: WebDavConnection): string {
-  const resolvedPort: number =
-    connection.port > 0 ? connection.port : defaultWebDavPort(connection.useTls);
-  const portPart: string = resolvedPort === defaultWebDavPort(connection.useTls) ? '' : `:${resolvedPort}`;
-  return `${connection.host}${portPart}${normalizeRemotePath(connection.basePath)}`;
+  const portPart: string =
+    connection.port === defaultWebDavPort(connection.useTls) ? '' : `:${connection.port}`;
+  return `${connection.host}${portPart}${normalizeRemotePath(connection.rootPath)}`;
 }

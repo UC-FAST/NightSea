@@ -11,6 +11,9 @@ export class CloudBadgeUiState {
   @Trace pendingPlaylistMemberKeys: Set<string> = new Set<string>();
   @Trace playlistStatusReady: boolean = false;
   @Trace playlistMemberStatusReady: boolean = false;
+  @Trace nasConnectionKeys: Set<string> = new Set<string>();
+  @Trace pendingNasConnectionKeys: Set<string> = new Set<string>();
+  @Trace nasConnectionStatusReady: boolean = false;
   @Trace syncing: boolean = false;
 }
 

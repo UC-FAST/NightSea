@@ -650,7 +650,7 @@
                    },
                     {
                         "name":  "import_from_webdav",
-                        "value":  "Add WebDAV connection"
+                        "value":  "Add NAS Connection (WebDAV)"
                     },
                     {
                         "name":  "import_from_webdav_hint",
@@ -658,11 +658,35 @@
                     },
                     {
                         "name":  "webdav_title",
-                        "value":  "Add WebDAV connection"
+                        "value":  "Add NAS Connection (WebDAV)"
+                    },
+                    {
+                        "name":  "webdav_login_title",
+                        "value":  "Sign In"
+                    },
+                    {
+                        "name":  "webdav_login_message",
+                        "value":  "Incorrect username or password. Please try again."
+                    },
+                    {
+                        "name":  "webdav_login_required",
+                        "value":  "Enter username and password"
+                    },
+                    {
+                        "name":  "webdav_login_action",
+                        "value":  "Sign In"
                     },
                     {
                         "name":  "nas_management",
                         "value":  "NAS connection management"
+                    },
+                    {
+                        "name":  "nas_no_connection",
+                        "value":  "No connections"
+                    },
+                    {
+                        "name":  "nas_downloading",
+                        "value":  "Downloading from NAS"
                     },
                     {
                         "name":  "nas_online_a11y",
@@ -677,8 +701,8 @@
                        "value":  "Edit connection"
                    },
                    {
-                       "name":  "webdav_empty_connections",
-                       "value":  "No WebDAV connections yet"
+                        "name":  "webdav_empty_connections",
+                        "value":  "No NAS connections yet"
                    },
                    {
                        "name":  "webdav_name",
@@ -701,8 +725,8 @@
                        "value":  "Port"
                    },
                    {
-                        "name":  "webdav_port_placeholder",
-                        "value":  "Defaults to 443 (HTTPS) or 80 (HTTP)"
+                       "name":  "webdav_port_placeholder",
+                       "value":  "Leave blank for default"
                    },
                    {
                        "name":  "webdav_path",
@@ -735,6 +759,30 @@
                    {
                        "name":  "webdav_password_keep",
                        "value":  "Leave blank to keep the saved password"
+                   },
+                   {
+                       "name":  "webdav_password_state_empty",
+                       "value":  "No password"
+                   },
+                   {
+                       "name":  "webdav_password_state_local",
+                       "value":  "Password saved"
+                   },
+                   {
+                       "name":  "webdav_password_state_not_synced",
+                       "value":  "Password not synced"
+                   },
+                   {
+                       "name":  "webdav_password_empty_hint",
+                       "value":  "No password (this connection does not require one)"
+                   },
+                   {
+                       "name":  "webdav_password_local_hint",
+                       "value":  "Password saved on this device; leave blank to keep it"
+                   },
+                   {
+                       "name":  "webdav_password_not_synced_hint",
+                       "value":  "Password is not synced to this device; enter it again"
                    },
                    {
                        "name":  "webdav_http",
@@ -1924,6 +1972,10 @@
                    {
                        "name":  "cloud_sync_table_playlistmembers",
                        "value":  "Playlist songs"
+                   },
+                   {
+                       "name":  "cloud_sync_table_nasconnections",
+                       "value":  "NAS connections"
                    },
                    {
                        "name":  "cloud_sync_last_time",

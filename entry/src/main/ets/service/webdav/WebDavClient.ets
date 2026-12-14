@@ -128,7 +128,7 @@ export class WebDavClient {
     }
   }
 
-  /** 连接测试：basePath 必须返回一个 Multi-Status 文档。 */
+  /** 连接测试：rootPath 必须返回一个 Multi-Status 文档。 */
   async connect(): Promise<void> {
     const body: string = await this.propfind('/', 0);
     if (body.indexOf('multistatus') < 0) {

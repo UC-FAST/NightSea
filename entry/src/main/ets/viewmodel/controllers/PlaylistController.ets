@@ -13,6 +13,7 @@ import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { CacheService } from '../../service/CacheService';
 import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
 import { cloudSyncService } from '../../service/CloudSyncService';
+import { forceUploadTables } from '../../service/cloud/ForceSyncTables';
 
 const PLAYLIST_MEMBER_SEPARATOR: string = '\u001F';
 
@@ -35,6 +36,7 @@ export interface PlaylistHost {
   localCloudPlaylists: () => Playlist[];
   buildSongMetaRows: () => SongMetaRow[];
   reloadPlaylistsFromCloud: () => Promise<void>;
+  forceUploadNasConnections: () => Promise<number>;
   setAudioFavoriteState: (favorite: boolean) => void;
 }
 
@@ -95,16 +97,20 @@ export class PlaylistController {
     this.rebuildPlaylistSongIds();
   }
 
-  /** 强制上传本机歌单、成员关系与歌曲元数据；返回上传条目数，-1 表示失败。 */
+  /** 强制上传本机歌单、成员关系、歌曲元数据与 NAS 连接；返回上传条目数，-1 表示失败。 */
   async forceUploadLocalData(): Promise<number> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn()) {
       return -1;
     }
+    const nasCount: number = await this.host.forceUploadNasConnections();
+    if (nasCount < 0) {
+      return -1;
+    }
     const startedAt: number = Date.now();
     const locals: Playlist[] = this.host.localCloudPlaylists();
     const metaRows: SongMetaRow[] = this.host.buildSongMetaRows();
-    if (locals.length === 0 && metaRows.length === 0) {
+    if (locals.length === 0 && metaRows.length === 0 && nasCount === 0) {
       return 0;
     }
     const members: PlaylistMemberRow[] = [];
@@ -123,14 +129,14 @@ export class PlaylistController {
     if (!metaOk) {
       return -1;
     }
-    await cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST,
-      ['playlists', 'playlistmembers', 'songmeta']);
+    const tables: string[] = forceUploadTables();
+    await cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST, tables);
     if (cloudSyncService.phase !== CloudSyncPhase.SUCCESS ||
       cloudSyncService.lastSyncAt < startedAt) {
       return -1;
     }
     await this.host.reloadPlaylistsFromCloud();
-    return locals.length + metaRows.length;
+    return locals.length + metaRows.length + nasCount;
   }
 
   async pushAllPlaylistMemberships(): Promise<void> {

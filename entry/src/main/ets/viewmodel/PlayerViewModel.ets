@@ -57,6 +57,7 @@ import { I18n } from '../common/I18n';
 import { AccountService } from '../service/AccountService';
 import { cloudSyncService } from '../service/CloudSyncService';
 import { SongMetaRow } from '../model/SongMetaRow';
+import { WebDavConnection } from '../model/WebDavConnection';
 import { PlaybackQueue } from './PlaybackQueue';
 import { LibraryShuffle } from './LibraryShuffle';
 import {
@@ -323,6 +324,8 @@ export class PlayerViewModel {
   @Trace libraryVersion: number = 0;
   /** 歌单结构版本号：歌单增删改名或成员变化时自增，用于歌单相关缓存失效�?*/
   @Trace playlistVersion: number = 0;
+  /** NAS 连接数量变化序号：云同步刷新连接后驱动 Index 重算标签可见性。 */
+  @Trace nasConnectionsSeq: number = 0;
   /** 屏蔽名单：命中这些 id 的歌曲不在列表与播放队列中出现。 */
   @Trace blockedIds: string[] = [];
   @Trace isImporting: boolean = false;
@@ -441,7 +444,7 @@ export class PlayerViewModel {
   readonly importer: ImportController = new ImportController(this.cache, this.hosts.importHost);
   readonly webdavImporter: WebDavImportController =
     new WebDavImportController(this.importer, this.hosts.webdavImport);
-  readonly nasImporter: WebDavImportController =
+  @Trace readonly nasImporter: WebDavImportController =
     new WebDavImportController(this.importer, this.hosts.webdavImport, 'webdav-tab', true);
   readonly folderSync: MusicFolderSyncController =
     new MusicFolderSyncController(this.cache, this.importer, this.hosts.folderSync);
@@ -737,8 +740,18 @@ export class PlayerViewModel {
       markPlaylistMembershipPending: (playlistId: string): void =>
         this.cloudLibrary.markPlaylistMembershipPending(playlistId),
       removePlaylistFromCloud: (id: string): Promise<void> => this.cloudLibrary.removePlaylistFromCloud(id),
+      getNasConnectionIds: (): string[] => this.nasImporter.connections.map(
+        (connection: WebDavConnection): string => connection.id),
+      markNasConnectionsPending: (ids: string[]): void => {
+        this.cloudLibrary.markNasConnectionsPending(ids);
+      },
+      removeNasConnectionState: (id: string): void => {
+        this.cloudLibrary.onNasConnectionRemoved(id);
+      },
       localCloudPlaylists: (): Playlist[] => this.cloudLibrary.localCloudPlaylists(),
       reloadPlaylistsFromCloud: (): Promise<void> => this.cloudLibrary.reloadPlaylistsFromCloud(),
+      forceUploadNasConnections: (): Promise<number> =>
+        this.webdavImporter.forceUploadConnections(),
       clearCloudStatusForKeys: (keys: string[]): void => {
         this.cloudLibrary.clearCloudStatusForKeys(keys);
       },
@@ -886,9 +899,17 @@ export class PlayerViewModel {
       this.rebuildSongIndex();
       this.playlistManager.loadPlaylistMemberships();
       this.cloudCovers.initQueue();
-      cloudSyncService.setSyncListener(() => {
+      cloudSyncService.setSyncListener((syncedTables: string[]): void => {
         this.cloudLibrary.scheduleCloudSyncChanged();
         this.lyrics.onCloudSyncCompleted();
+        this.webdavImporter.refreshConnections();
+        const previousNasCount: number = this.nasImporter.connections.length;
+        this.nasImporter.refreshConnections();
+        if (this.nasImporter.connections.length !== previousNasCount) {
+          this.nasConnectionsSeq++;
+        }
+        // 在同步完成回调内按本轮表快照立即判定，避免防抖后被后续单表同步覆盖全局状态。
+        this.cloudLibrary.onCloudSyncSucceeded(syncedTables);
       });
       cloudSyncService.setSyncStatusListener(() => {
         this.cloudLibrary.updateSyncBadge();

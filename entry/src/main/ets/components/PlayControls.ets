@@ -45,6 +45,7 @@ export struct PlayControls {
   @Local private prevShift: number = 0;
   @Local private nextScale: number = 1;
   @Local private nextShift: number = 0;
+  @Local private queueScale: number = 1;
 
   private modeDown(): void {
     this.getUIContext().animateTo({
@@ -103,6 +104,24 @@ export struct PlayControls {
     }, () => {
       this.nextScale = 1;
       this.nextShift = 0;
+    });
+  }
+
+  private queueDown(): void {
+    this.getUIContext().animateTo({
+      duration: NAV_PRESS_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.queueScale = NAV_PRESS_SCALE;
+    });
+  }
+
+  private queueUp(): void {
+    this.getUIContext().animateTo({
+      duration: NAV_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.queueScale = 1;
     });
   }
 
@@ -181,10 +200,17 @@ export struct PlayControls {
         iconSize: this.compact ? COMPACT_MODE_ICON_SIZE : MODE_ICON_SIZE,
         color: Theme.TEXT_2,
         accessibilityLabel: I18n.t('play_queue_title'),
+        onPressDown: () => {
+          this.queueDown();
+        },
+        onPressUp: () => {
+          this.queueUp();
+        },
         onTap: () => {
           this.onShowList();
         }
       })
+        .scale({ x: this.queueScale, y: this.queueScale })
     }
     .width('100%')
     .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })

@@ -60,5 +60,42 @@ export default function schemaMigrationTest() {
         expect(plan.sources.join(',')).assertEqual('id,NULL');
       }
     });
+
+    it('rebuilds_nas_connection_metadata_in_canonical_order', 0, () => {
+      const defaults: Map<string, string> = new Map<string, string>();
+      defaults.set('protocol', "'webdav'");
+      defaults.set('password', 'NULL');
+      defaults.set('hasPassword', '0');
+      defaults.set('protocolConfig', "'{}'");
+      const expected: string[] = [
+        'id', 'name', 'protocol', 'host', 'port', 'rootPath', 'username',
+        'useTls', 'allowSelfSigned', 'password', 'hasPassword', 'updatedAt', 'protocolConfig'
+      ];
+      // 旧表必须先执行 RENAME COLUMN basePath TO rootPath，再按 canonical 列重建。
+      const legacyColumns: string[] = [
+        'id', 'name', 'protocol', 'host', 'port', 'basePath', 'username',
+        'useTls', 'allowSelfSigned', 'password', 'hasPassword', 'updatedAt'
+      ];
+      expect(columnsMatch(legacyColumns, expected)).assertFalse();
+
+      const v5Plan: ColumnCopyPlan | undefined = buildColumnCopyPlan(expected,
+        ['id', 'name', 'host', 'port', 'rootPath', 'username',
+          'useTls', 'allowSelfSigned', 'password', 'updatedAt'], 'id', defaults);
+      expect(v5Plan !== undefined).assertTrue();
+      if (v5Plan !== undefined) {
+        expect(v5Plan.targets.join(',')).assertEqual(expected.join(','));
+        expect(v5Plan.sources.join(',')).assertEqual(
+          'id,name,\'webdav\',host,port,rootPath,username,useTls,allowSelfSigned,password,0,updatedAt,\'{}\'');
+      }
+
+      const v4Plan: ColumnCopyPlan | undefined = buildColumnCopyPlan(expected,
+        ['id', 'name', 'host', 'port', 'rootPath', 'username',
+          'useTls', 'allowSelfSigned', 'updatedAt'], 'id', defaults);
+      expect(v4Plan !== undefined).assertTrue();
+      if (v4Plan !== undefined) {
+        expect(v4Plan.sources.join(',')).assertEqual(
+          'id,name,\'webdav\',host,port,rootPath,username,useTls,allowSelfSigned,NULL,0,updatedAt,\'{}\'');
+      }
+    });
   });
 }

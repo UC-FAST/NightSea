@@ -32,6 +32,14 @@ export const LIST_ROWS_LAYOUT_KEY: string = 'listRowsLayout';
 /** 顶栏标签自定义顺序持久化 key。 */
 export const LIBRARY_TAB_ORDER_KEY: string = 'libraryTabOrder';
 export const SOURCE_FILTER_KEY: string = 'librarySourceFilter';
+/** 一级歌单列表排序持久化 key：字段与方向。 */
+export const PLAYLIST_SORT_MODE_KEY: string = 'libraryPlaylistSortMode';
+export const PLAYLIST_SORT_ASC_KEY: string = 'libraryPlaylistSortAscending';
+/** 一级分组页（专辑/歌手/文件夹/NAS 连接）各自方向持久化 key 前缀，后缀为 LibraryView 枚举值。 */
+export const GROUP_SORT_ASC_KEY_PREFIX: string = 'libraryGroupSortAsc:';
+/** 二级页局部排序持久化 key 前缀（字段/方向），后缀为 LibraryView 枚举值。 */
+export const DETAIL_SORT_MODE_KEY_PREFIX: string = 'libraryDetailSortMode:';
+export const DETAIL_SORT_ASC_KEY_PREFIX: string = 'libraryDetailSortAsc:';
 
 /** 字母索引出现的最小分组/条目数：歌曲按首字母分组，其余按名称分组或歌单数量。 */
 export const INDEX_MIN_GROUPS: number = 8;

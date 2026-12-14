@@ -8,6 +8,7 @@ import { CollectionRow } from '../../../components/CollectionRow';
 import { CollectionCard } from '../../../components/CollectionCard';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
+import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
 import { LibraryRootGrid } from './LibraryRootGrid';
 import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
 import { SONG_ROW_INDEX_GAP } from '../../../common/library/LibraryConstants';
@@ -122,6 +123,11 @@ export struct SongListView {
         iconName: group.iconName,
         loading: mode === LibraryView.NAS &&
           this.vm.nasImporter.connectingConnectionId === group.key,
+        cloudState: mode === LibraryView.NAS
+          ? this.vm.cloudLibrary.nasConnectionCloudBadgeState(group.key, this.vm.cloudBadge)
+          : CloudSyncBadgeState.HIDDEN,
+        nasDownloading: mode === LibraryView.NAS &&
+          this.vm.nasImporter.isConnectionDownloading(group.key),
         selectable: mode === LibraryView.NAS && this.selection.manageMode,
         selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,
@@ -149,6 +155,11 @@ export struct SongListView {
         iconName: group.iconName,
         loading: mode === LibraryView.NAS &&
           this.vm.nasImporter.connectingConnectionId === group.key,
+        cloudState: mode === LibraryView.NAS
+          ? this.vm.cloudLibrary.nasConnectionCloudBadgeState(group.key, this.vm.cloudBadge)
+          : CloudSyncBadgeState.HIDDEN,
+        nasDownloading: mode === LibraryView.NAS &&
+          this.vm.nasImporter.isConnectionDownloading(group.key),
         selectable: mode === LibraryView.NAS && this.selection.manageMode,
         selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,

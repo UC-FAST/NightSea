@@ -1,15 +1,28 @@
+/** WebDAV 显式默认端口：HTTP 80，HTTPS 443。 */
+export const DEFAULT_WEBDAV_HTTP_PORT: number = 80;
+export const DEFAULT_WEBDAV_HTTPS_PORT: number = 443;
+/** 当前唯一实现的连接协议；后续 SMB/SFTP 复用该字段。 */
+export const PROTOCOL_WEBDAV: string = 'webdav';
+
 /** WebDAV 连接（不含密码，密码由 WebDavSecretStore 单独保存）。 */
 export class WebDavConnection {
   id: string = '';
   name: string = '';
+  /** 连接协议，当前固定为 webdav，仅落库/同步预留。 */
+  protocol: string = PROTOCOL_WEBDAV;
   host: string = '';
-  /** 0 表示按 HTTPS 开关使用默认端口 80/443。 */
-  port: number = 0;
-  basePath: string = '/';
+  /** 显式端口；HTTP 默认 80，HTTPS 默认 443。 */
+  port: number = DEFAULT_WEBDAV_HTTP_PORT;
+  /** 连接根路径。 */
+  rootPath: string = '/';
   username: string = '';
   useTls: boolean = false;
   /** 允许自签名证书：仅在用户显式开启时跳过服务端证书校验。 */
   allowSelfSigned: boolean = false;
+  /** 云端/其他设备是否报告该连接有密码；不含密码内容。 */
+  hasPassword: boolean = false;
+  /** 协议扩展字段的原始 JSON；当前 webdav 为 "{}"，不得包含密码/私钥。 */
+  protocolConfig: string = '{}';
 }
 
 /** 自签名 HTTPS：媒体框架无法跳过证书校验，在线播放不可用。 */
@@ -73,7 +86,7 @@ function normalizedHost(raw: string): string {
   return host;
 }
 
-function normalizedBasePath(raw: string): string {
+function normalizedRootPath(raw: string): string {
   let path: string = raw.trim();
   if (path.length === 0) {
     return '/';
@@ -94,6 +107,8 @@ function normalizedBasePath(raw: string): string {
 export function normalizeWebDavConnection(input: WebDavConnection): WebDavConnection {
   const result: WebDavConnection = new WebDavConnection();
   result.id = typeof input.id === 'string' ? input.id.trim() : '';
+  const rawProtocol: string = typeof input.protocol === 'string' ? input.protocol.trim().toLowerCase() : '';
+  result.protocol = rawProtocol.length > 0 ? rawProtocol : PROTOCOL_WEBDAV;
   const originalHost: string = typeof input.host === 'string' ? input.host : '';
   result.host = normalizedHost(originalHost);
   result.useTls = input.useTls === true || originalHost.trim().toLowerCase().startsWith('https://');
@@ -101,23 +116,30 @@ export function normalizeWebDavConnection(input: WebDavConnection): WebDavConnec
   if (Number.isFinite(rawPort) && rawPort > 0 && rawPort <= 65535) {
     result.port = Math.floor(rawPort);
   } else {
-    result.port = 0;
+    // 旧数据/缺失端口按当前协议落到显式默认端口，不再保留 0 哨兵。
+    result.port = result.useTls ? DEFAULT_WEBDAV_HTTPS_PORT : DEFAULT_WEBDAV_HTTP_PORT;
   }
-  result.basePath = normalizedBasePath(typeof input.basePath === 'string' ? input.basePath : '/');
+  result.rootPath = normalizedRootPath(typeof input.rootPath === 'string' ? input.rootPath : '/');
   result.username = typeof input.username === 'string' ? input.username.trim() : '';
   result.allowSelfSigned = input.allowSelfSigned === true;
+  result.hasPassword = input.hasPassword === true;
+  const rawConfig: string = typeof input.protocolConfig === 'string' ? input.protocolConfig.trim() : '';
+  result.protocolConfig = rawConfig.length > 0 ? rawConfig : '{}';
   const rawName: string = typeof input.name === 'string' ? input.name.trim() : '';
   result.name = rawName.length > 0 ? rawName : result.host;
   return result;
 }
 
 export function isValidWebDavConnection(connection: WebDavConnection): boolean {
+  if (typeof connection.protocol !== 'string' || connection.protocol.trim().length === 0) {
+    return false;
+  }
   const host: string = connection.host.trim();
   if (host.length === 0 || host.indexOf(' ') >= 0) {
     return false;
   }
-  if (connection.port < 0 || connection.port > 65535) {
+  if (!Number.isFinite(connection.port) || connection.port <= 0 || connection.port > 65535) {
     return false;
   }
-  return connection.basePath.startsWith('/');
+  return connection.rootPath.startsWith('/');
 }

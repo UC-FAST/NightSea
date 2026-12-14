@@ -2,8 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
-import { normalizeRemotePath } from '../../common/WebDavPath';
+import { TOAST_DEFAULT_MS, TOAST_LONG_MS } from '../../common/Timing';
+import { defaultWebDavPort, normalizeRemotePath } from '../../common/WebDavPath';
 import { Song } from '../../model/Song';
 import {
   isSelfSignedTlsConnection,
@@ -19,6 +19,7 @@ import { ImportController } from '../../viewmodel/controllers/ImportController';
 import { backgroundTaskCoordinator } from '../BackgroundTaskCoordinator';
 import { WebDavClient } from './WebDavClient';
 import {
+  WebDavCloudPullResult,
   WebDavConnectionRepository,
   WebDavConnectionSaveResult
 } from './WebDavConnectionRepository';
@@ -34,6 +35,10 @@ import {
   findWebDavConnection,
   sameWebDavEndpoint
 } from './WebDavImportRules';
+import {
+  resolveWebDavPasswordState, WebDavPasswordState, WebDavPasswordStatus
+} from './WebDavPasswordState';
+import { WebDavSecretStore } from './WebDavSecretStore';
 import { WebDavStreamSource } from './WebDavStreamSource';
 
 export enum WebDavImportView {
@@ -56,6 +61,8 @@ export interface WebDavImportHost {
   isImporting: () => boolean;
   isFolderSyncing: () => boolean;
   getSongs: () => Song[];
+  markNasConnectionsPending: (ids: string[]) => void;
+  removeNasConnectionState: (id: string) => void;
 }
 
 const PROGRESS_UI_INTERVAL_MS: number = 200;
@@ -67,6 +74,7 @@ export class WebDavImportController {
   @Trace view: WebDavImportView = WebDavImportView.LIST;
   @Trace phase: WebDavImportPhase = WebDavImportPhase.IDLE;
   @Trace connections: WebDavConnection[] = [];
+  @Trace passwordStatuses: WebDavPasswordStatus[] = [];
   @Trace entries: WebDavBrowserItem[] = [];
   @Trace editingConnection: WebDavConnection | undefined = undefined;
   @Trace activeConnectionName: string = '';
@@ -76,6 +84,15 @@ export class WebDavImportController {
   @Trace currentPath: string = '/';
   @Trace errorKind: WebDavErrorKind | undefined = undefined;
   @Trace errorDetail: string = '';
+  /** NAS 标签页连接认证失败时弹出的就地登录框状态。 */
+  @Trace authPromptVisible: boolean = false;
+  @Trace authPromptConnectionName: string = '';
+  @Trace authPromptHost: string = '';
+  @Trace authPromptUsername: string = '';
+  @Trace authPromptError: string = '';
+  @Trace authPromptBusy: boolean = false;
+  /** 登录框内输入框是否持有焦点；返回手势先收键盘、再关登录框。 */
+  @Trace authPromptEditing: boolean = false;
   @Trace progressBytes: number = 0;
   @Trace progressBytesTotal: number = 0;
   /** 当前正在下载的远端条目路径；用于在列表封面匹配进度。 */
@@ -95,6 +112,7 @@ export class WebDavImportController {
   private readonly downloader: WebDavDownloadService = new WebDavDownloadService();
   private readonly downloadQueue: WebDavDownloadQueue = new WebDavDownloadQueue();
   private activeConnection: WebDavConnection | undefined = undefined;
+  private authPromptConnection: WebDavConnection | undefined = undefined;
   private activeClient: WebDavClient | undefined = undefined;
   private connectSession: number = 0;
   private connectClient: WebDavClient | undefined = undefined;
@@ -110,6 +128,7 @@ export class WebDavImportController {
   private formAsRoot: boolean = false;
   private queueDraining: boolean = false;
   private lastUiProgressAt: number = 0;
+  private passwordStatusSession: number = 0;
   private completedTimers: Map<string, number> = new Map<string, number>();
   /** 本次运行内删除过的连接；仅用于稳定远端键匹配，不持久化。 */
   private retiredConnections: Map<string, WebDavConnection> = new Map<string, WebDavConnection>();
@@ -138,7 +157,9 @@ export class WebDavImportController {
     this.view = WebDavImportView.LIST;
     this.phase = WebDavImportPhase.IDLE;
     this.entries = [];
+    this.passwordStatuses = [];
     this.editingConnection = undefined;
+    this.cancelAuthPrompt();
     this.activeConnection = undefined;
     this.activeConnectionName = '';
     this.activeConnectionId = '';
@@ -151,6 +172,7 @@ export class WebDavImportController {
       return;
     }
     this.connections = this.repository.load(context);
+    void this.refreshPasswordStatuses();
     if (!this.importInFlight) {
       this.downloader.cleanupStale(this.tempDir(context));
     }
@@ -181,6 +203,7 @@ export class WebDavImportController {
     const next: WebDavConnection[] = this.repository.load(context);
     this.connections = next;
     this.repository.clearPasswords();
+    void this.refreshPasswordStatuses();
     if (this.phase !== WebDavImportPhase.IDLE) {
       return;
     }
@@ -203,6 +226,61 @@ export class WebDavImportController {
     this.activeConnectionName = matched.name;
   }
 
+  /** 连接管理页下拉：主动拉取云端 NAS 表，然后重载本地列表。 */
+  async pullFromCloud(): Promise<void> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
+      return;
+    }
+    let result: WebDavCloudPullResult = WebDavCloudPullResult.FAILED;
+    try {
+      result = await this.repository.pullFromCloud(context);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('WebDav', `pull connections failed: ${err.code} ${err.message}`);
+    }
+    this.refreshConnections();
+    if (result === WebDavCloudPullResult.DISABLED) {
+      this.host.showToast(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
+    } else if (result === WebDavCloudPullResult.FAILED) {
+      this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
+    }
+  }
+
+  /** 连接是否已有密码；查询完成前返回 UNKNOWN，避免列表误报空密码。 */
+  passwordStatusFor(connectionId: string): WebDavPasswordState {
+    for (let i = 0; i < this.passwordStatuses.length; i++) {
+      if (this.passwordStatuses[i].connectionId === connectionId) {
+        return this.passwordStatuses[i].state;
+      }
+    }
+    return WebDavPasswordState.UNKNOWN;
+  }
+
+  /** 逐个查询本机 AssetStore，并与云端 hasPassword 标记合成展示状态。 */
+  private async refreshPasswordStatuses(): Promise<void> {
+    const session: number = ++this.passwordStatusSession;
+    const snapshot: WebDavConnection[] = this.connections.slice();
+    this.passwordStatuses = [];
+    const next: WebDavPasswordStatus[] = [];
+    for (let i = 0; i < snapshot.length; i++) {
+      const connection: WebDavConnection = snapshot[i];
+      const localHasPassword: boolean | undefined = await WebDavSecretStore.has(connection.id);
+      if (session !== this.passwordStatusSession) {
+        return;
+      }
+      const status: WebDavPasswordStatus = new WebDavPasswordStatus();
+      status.connectionId = connection.id;
+      status.state = resolveWebDavPasswordState(localHasPassword, connection.hasPassword);
+      next.push(status);
+    }
+    if (session !== this.passwordStatusSession) {
+      return;
+    }
+    this.passwordStatuses = next;
+  }
+
   /** 只中止当前下载，不关闭浏览连接；用于面板内的「取消下载」。 */
   cancelDownload(): void {
     if (this.phase === WebDavImportPhase.DOWNLOADING) {
@@ -214,6 +292,7 @@ export class WebDavImportController {
   cancel(): void {
     const importing: boolean = this.importInFlight;
     this.cancelled = true;
+    this.cancelAuthPrompt();
     this.formAsRoot = false;
     this.cancelCurrentOnly = false;
     this.clearDownloadQueue();
@@ -285,8 +364,9 @@ export class WebDavImportController {
 
   startAdd(asRoot: boolean = false): void {
     const draft: WebDavConnection = new WebDavConnection();
-    draft.basePath = '/';
+    draft.rootPath = '/';
     draft.useTls = true;
+    draft.port = defaultWebDavPort(true);
     this.formAsRoot = asRoot;
     this.editingConnection = draft;
     this.view = WebDavImportView.FORM;
@@ -300,6 +380,99 @@ export class WebDavImportController {
     this.clearError();
   }
 
+  /** 认证失败时就地弹出登录框；不进入完整编辑表单。 */
+  private showAuthPrompt(connection: WebDavConnection): void {
+    const cloned: WebDavConnection = cloneWebDavConnection(connection);
+    this.authPromptConnection = cloned;
+    this.authPromptConnectionName = cloned.name;
+    this.authPromptHost = cloned.host;
+    this.authPromptUsername = cloned.username;
+    this.authPromptError = '';
+    this.authPromptBusy = false;
+    this.authPromptEditing = false;
+    this.authPromptVisible = true;
+  }
+
+  /** 关闭认证失败登录框；调用方决定是否重试连接。 */
+  cancelAuthPrompt(): void {
+    this.authPromptVisible = false;
+    this.authPromptConnection = undefined;
+    this.authPromptConnectionName = '';
+    this.authPromptHost = '';
+    this.authPromptUsername = '';
+    this.authPromptError = '';
+    this.authPromptBusy = false;
+    this.authPromptEditing = false;
+  }
+
+  /** 保存登录框输入的用户名与密码，成功后立即重试浏览。 */
+  async submitAuthPrompt(username: string, password: string): Promise<boolean> {
+    if (this.authPromptBusy) {
+      return false;
+    }
+    const source: WebDavConnection | undefined = this.authPromptConnection;
+    if (source === undefined) {
+      return false;
+    }
+    const trimmedUsername: string = username.trim();
+    if (trimmedUsername.length === 0 || password.length === 0) {
+      this.authPromptError = I18n.t('webdav_login_required');
+      return false;
+    }
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      this.authPromptError = I18n.t('webdav_io_failed');
+      return false;
+    }
+    const updated: WebDavConnection = cloneWebDavConnection(source);
+    updated.username = trimmedUsername;
+    updated.hasPassword = true;
+    this.authPromptBusy = true;
+    this.authPromptError = '';
+    try {
+      const result: WebDavConnectionSaveResult =
+        await this.repository.save(context, this.connections, updated, password);
+      if (!result.saved) {
+        this.authPromptError = I18n.t('webdav_io_failed');
+        return false;
+      }
+      this.connections = result.connections;
+      if (result.changed) {
+        this.host.markNasConnectionsPending([updated.id]);
+      }
+      void this.refreshPasswordStatuses();
+      if (result.secretSaveFailed) {
+        this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
+      }
+      let savedConnection: WebDavConnection = updated;
+      for (let i = 0; i < result.connections.length; i++) {
+        if (result.connections[i].id === updated.id) {
+          savedConnection = result.connections[i];
+          break;
+        }
+      }
+      await this.connectAndBrowse(savedConnection);
+      if (this.view === WebDavImportView.BROWSE && this.activeConnectionId === savedConnection.id) {
+        this.cancelAuthPrompt();
+        return true;
+      }
+      // 重试未进入浏览态：登录框保持挂载，错误直接显示在框内。
+      if (this.errorKind === WebDavErrorKind.AUTH) {
+        this.authPromptError = I18n.t('webdav_auth_failed');
+      } else if (this.errorKind !== undefined) {
+        this.authPromptError = I18n.t('webdav_connect_failed');
+      }
+      return false;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('WebDav', `save auth prompt failed: ${err.code} ${err.message}`);
+      this.authPromptError = I18n.t('webdav_io_failed');
+      return false;
+    } finally {
+      this.authPromptBusy = false;
+    }
+  }
+
   async saveConnection(draft: WebDavConnection, password: string): Promise<boolean> {
     const normalized: WebDavConnection = normalizeWebDavConnection(draft);
     if (!isValidWebDavConnection(normalized)) {
@@ -308,6 +481,7 @@ export class WebDavImportController {
       return false;
     }
     this.clearError();
+    const closeAfterSave: boolean = this.formAsRoot;
     const result: WebDavConnectionSaveResult =
       await this.repository.save(this.host.getContext(), this.connections, normalized, password);
     if (!result.saved) {
@@ -316,13 +490,21 @@ export class WebDavImportController {
       return false;
     }
     this.connections = result.connections;
+    if (result.changed) {
+      this.host.markNasConnectionsPending([normalized.id]);
+    }
+    void this.refreshPasswordStatuses();
     if (result.secretSaveFailed) {
       this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
     }
     this.formAsRoot = false;
+    this.phase = WebDavImportPhase.IDLE;
+    if (closeAfterSave) {
+      // NAS 标签页根表单：不切连接管理列表，由调用方关闭面板返回标签页。
+      return true;
+    }
     this.editingConnection = undefined;
     this.view = WebDavImportView.LIST;
-    this.phase = WebDavImportPhase.IDLE;
     return true;
   }
 
@@ -387,6 +569,11 @@ export class WebDavImportController {
         return;
       }
       this.handleError(err);
+      if (this.errorKind === WebDavErrorKind.AUTH && this.browseOnly) {
+        // 就地登录：不打开完整编辑表单，也不额外弹错误 Toast。
+        this.showAuthPrompt(connection);
+        return;
+      }
       this.showErrorToast();
       if (this.errorKind === WebDavErrorKind.AUTH && !this.browseOnly) {
         const detail: string = this.errorDetail;
@@ -450,8 +637,10 @@ export class WebDavImportController {
 
   async deleteConnection(connection: WebDavConnection): Promise<void> {
     this.retiredConnections.set(connection.id, cloneWebDavConnection(connection));
-    this.connections = this.repository.removeConnections(this.connections, connection);
+    this.connections = this.repository.removeConnections(this.host.getContext(), this.connections, connection);
+    this.host.removeNasConnectionState(connection.id);
     await this.repository.removeSecret(connection.id);
+    void this.refreshPasswordStatuses();
     if (this.connectingConnectionId === connection.id) {
       this.connectSession++;
       this.closeConnectClient();
@@ -464,6 +653,21 @@ export class WebDavImportController {
       this.activeConnectionName = '';
       this.activeConnectionId = '';
     }
+  }
+
+  /** 强制重写本机 NAS 连接行；实际上传由“强制同步”统一触发。 */
+  forceUploadConnections(): Promise<number> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      return Promise.resolve(-1);
+    }
+    const ids: string[] = this.repository.load(context).map(
+      (connection: WebDavConnection): string => connection.id);
+    const count: number = this.repository.forceUpload(context);
+    if (count > 0) {
+      this.host.markNasConnectionsPending(ids);
+    }
+    return Promise.resolve(count);
   }
 
   async enter(entry: WebDavEntry): Promise<void> {
@@ -827,7 +1031,18 @@ export class WebDavImportController {
     }
   }
 
-  /** 歌曲是否刚完成下载与导入，短暂显示完成标记。 */
+  /** 指定连接是否正在下载/排队/导入；用于 NAS 根页连接行下载徽标。 */
+  isConnectionDownloading(connectionId: string): boolean {
+    if (connectionId.length === 0 || connectionId !== this.activeConnectionId) {
+      return false;
+    }
+    return this.phase === WebDavImportPhase.DOWNLOADING ||
+      this.phase === WebDavImportPhase.IMPORTING ||
+      this.currentEntryPath.length > 0 ||
+      this.queuedPaths.length > 0 ||
+      this.importingPaths.length > 0;
+  }
+
   isSongCompleted(song: Song): boolean {
     return song.remoteConnectionId === this.activeConnectionId &&
       song.sourcePath.length > 0 && this.completedPaths.indexOf(song.sourcePath) >= 0;

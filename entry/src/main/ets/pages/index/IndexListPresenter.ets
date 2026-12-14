@@ -17,7 +17,7 @@ export interface IndexListHost {
   isCloudSourceFilterAvailable: () => boolean;
   getSortMode: () => SongSortMode;
   getSortAscending: () => boolean;
-  getGroupSortAscending: () => boolean;
+  getGroupSortAscending: (mode: number) => boolean;
   getCoverVersion: () => number;
   getNasGroups: () => SongGroup[];
   isDetailView: (mode: number) => boolean;
@@ -64,7 +64,7 @@ export class IndexListPresenter {
     }
     this.noteGroupCoverDependency(mode);
     const ascending: boolean = this.isGroupListMode(mode) && !this.host.isGroupDetail(mode)
-      ? this.host.getGroupSortAscending()
+      ? this.host.getGroupSortAscending(mode)
       : this.host.getSortAscending();
     return groupSongs(this.filteredSongs(mode), mode, this.host.getSortMode(), ascending);
   }

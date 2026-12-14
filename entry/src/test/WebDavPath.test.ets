@@ -12,15 +12,22 @@ import {
   remoteParentPath,
   webDavConnectionSubtitle
 } from '../main/ets/common/WebDavPath';
-import { normalizeWebDavConnection, WebDavConnection } from '../main/ets/model/WebDavConnection';
+import {
+  DEFAULT_WEBDAV_HTTP_PORT,
+  DEFAULT_WEBDAV_HTTPS_PORT,
+  isValidWebDavConnection,
+  normalizeWebDavConnection,
+  WebDavConnection
+} from '../main/ets/model/WebDavConnection';
 
-function makeConnection(useTls: boolean = false, port: number = 0): WebDavConnection {
+function makeConnection(useTls: boolean = false, port?: number): WebDavConnection {
   const connection: WebDavConnection = new WebDavConnection();
   connection.id = 'nas-1';
   connection.name = 'Home NAS';
   connection.host = '192.168.1.10';
-  connection.port = port;
-  connection.basePath = '/dav';
+  connection.port = port !== undefined
+    ? port : (useTls ? DEFAULT_WEBDAV_HTTPS_PORT : DEFAULT_WEBDAV_HTTP_PORT);
+  connection.rootPath = '/dav';
   connection.useTls = useTls;
   return connection;
 }
@@ -87,15 +94,50 @@ export default function webDavPathTest() {
       const raw: WebDavConnection = new WebDavConnection();
       raw.host = ' https://nas.local/dav/ ';
       raw.port = 70000;
-      raw.basePath = 'dav/Music/';
+      raw.protocol = ' WebDAV ';
+      raw.rootPath = 'dav/Music/';
       raw.name = '  ';
       raw.useTls = false;
+      raw.hasPassword = true;
+      raw.protocolConfig = ' { "v": 1 } ';
       const normalized: WebDavConnection = normalizeWebDavConnection(raw);
       expect(normalized.host).assertEqual('nas.local');
       expect(normalized.useTls).assertTrue();
-      expect(normalized.port).assertEqual(0);
-      expect(normalized.basePath).assertEqual('/dav/Music');
+      expect(normalized.port).assertEqual(443);
+      expect(normalized.protocol).assertEqual('webdav');
+      expect(normalized.hasPassword).assertTrue();
+      expect(normalized.protocolConfig).assertEqual('{ "v": 1 }');
+      expect(normalized.rootPath).assertEqual('/dav/Music');
       expect(normalized.name).assertEqual('nas.local');
+    });
+
+    it('normalizes_missing_port_to_tls_default', 0, () => {
+      const secure: WebDavConnection =
+        JSON.parse('{"host":"nas.local","useTls":true}') as WebDavConnection;
+      expect(normalizeWebDavConnection(secure).port).assertEqual(443);
+
+      const plain: WebDavConnection = JSON.parse('{"host":"nas.local"}') as WebDavConnection;
+      expect(normalizeWebDavConnection(plain).port).assertEqual(80);
+
+      const legacy: WebDavConnection = new WebDavConnection();
+      legacy.host = 'nas.local';
+      legacy.port = 0;
+      legacy.useTls = true;
+      expect(normalizeWebDavConnection(legacy).port).assertEqual(443);
+    });
+
+    it('validates_explicit_port_range', 0, () => {
+      const connection: WebDavConnection = makeConnection(false, 80);
+      expect(isValidWebDavConnection(connection)).assertTrue();
+
+      connection.port = 0;
+      expect(isValidWebDavConnection(connection)).assertFalse();
+
+      connection.port = 65535;
+      expect(isValidWebDavConnection(connection)).assertTrue();
+
+      connection.port = 65536;
+      expect(isValidWebDavConnection(connection)).assertFalse();
     });
   });
 }

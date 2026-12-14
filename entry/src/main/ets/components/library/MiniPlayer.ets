@@ -42,6 +42,7 @@ export struct MiniPlayer {
   @Local private playScale: number = 1;
   @Local private nextScale: number = 1;
   @Local private nextShift: number = 0;
+  @Local private queueScale: number = 1;
   @Event onOpenPlayer: () => void = () => {};
   @Event onOpenQueue: () => void = () => {};
   @Event onCoverArea: (x: number, y: number, size: number) => void = () => {};
@@ -86,6 +87,24 @@ export struct MiniPlayer {
     }, () => {
       this.nextScale = 1;
       this.nextShift = 0;
+    });
+  }
+
+  private queueDown(): void {
+    this.getUIContext().animateTo({
+      duration: MINI_PRESS_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.queueScale = MINI_PRESS_SCALE;
+    });
+  }
+
+  private queueUp(): void {
+    this.getUIContext().animateTo({
+      duration: MINI_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.queueScale = 1;
     });
   }
 
@@ -403,10 +422,17 @@ export struct MiniPlayer {
           iconSize: HEADER_ACTION_ICON_SIZE,
           color: Theme.TEXT_1,
           accessibilityLabel: I18n.t('play_queue_title'),
+          onPressDown: () => {
+            this.queueDown();
+          },
+          onPressUp: () => {
+            this.queueUp();
+          },
           onTap: () => {
             this.onOpenQueue();
           }
         })
+          .scale({ x: this.queueScale, y: this.queueScale })
           // 下一首图标右余量 8 + 队列图标左余量 9 + 1 = 18vp 视觉净距。
           .margin({ left: NEXT_OPTICAL_GAP })
       }

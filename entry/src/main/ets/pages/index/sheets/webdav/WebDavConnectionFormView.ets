@@ -1,8 +1,10 @@
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
+import { defaultWebDavPort } from '../../../../common/WebDavPath';
 import { WebDavConnection } from '../../../../model/WebDavConnection';
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
+import { WebDavPasswordState } from '../../../../service/webdav/WebDavPasswordState';
 import { webDavErrorText } from './WebDavUi';
 import {
   SHEET_BUTTON_GAP,
@@ -20,10 +22,11 @@ const GROUP_SIDE_PADDING: number = 16;
 export struct WebDavConnectionFormView {
   @Require @Param controller: WebDavImportController;
   @Require @Param connection: WebDavConnection;
+  @Event onRootFormSaved: () => void = () => {};
   @Local private name: string = '';
   @Local private host: string = '';
   @Local private portText: string = '';
-  @Local private basePath: string = '/';
+  @Local private rootPath: string = '/';
   @Local private username: string = '';
   @Local private password: string = '';
   @Local private useTls: boolean = false;
@@ -62,8 +65,13 @@ export struct WebDavConnectionFormView {
   private resetFromConnection(): void {
     this.name = this.connection.name;
     this.host = this.connection.host;
-    this.portText = this.connection.port > 0 ? `${this.connection.port}` : '';
-    this.basePath = this.connection.basePath;
+    // 默认端口不在输入框预填；仅自定义端口显示具体数字。
+    const port: number = this.connection.port;
+    const defaultPort: number = defaultWebDavPort(this.connection.useTls);
+    const validPort: boolean = Number.isFinite(port) && port > 0 && port <= 65535;
+    const resolvedPort: number = validPort ? Math.floor(port) : defaultPort;
+    this.portText = resolvedPort === defaultPort ? '' : `${resolvedPort}`;
+    this.rootPath = this.connection.rootPath;
     this.username = this.connection.username;
     this.password = '';
     this.useTls = this.connection.useTls;
@@ -77,13 +85,42 @@ export struct WebDavConnectionFormView {
     return this.connection.id.length > 0;
   }
 
+  /** 实际保存/预览端口：显式输入优先，空或非法时回退当前协议默认端口，避免出现 :0。 */
+  private effectivePort(): number {
+    const text: string = this.portText.trim();
+    if (text.length > 0) {
+      const parsed: number = Number(text);
+      if (Number.isFinite(parsed) && parsed > 0 && parsed <= 65535) {
+        return Math.floor(parsed);
+      }
+    }
+    return defaultWebDavPort(this.useTls);
+  }
+
+  /** 密码输入框下方状态提示；UNKNOWN（查询中/失败）时不显示。 */
+  private passwordStateHintText(): string {
+    if (!this.isEditing()) {
+      // 新连接尚未保存：未输入密码时按空密码提示，输入后隐藏。
+      return this.password.length > 0 ? '' : I18n.t('webdav_password_empty_hint');
+    }
+    const state: WebDavPasswordState = this.controller.passwordStatusFor(this.connection.id);
+    if (state === WebDavPasswordState.LOCAL) {
+      return I18n.t('webdav_password_local_hint');
+    }
+    if (state === WebDavPasswordState.NOT_SYNCED) {
+      return I18n.t('webdav_password_not_synced_hint');
+    }
+    if (state === WebDavPasswordState.EMPTY) {
+      return I18n.t('webdav_password_empty_hint');
+    }
+    return '';
+  }
+
   private previewUrl(): string {
     const scheme: string = this.useTls ? 'https' : 'http';
     const host: string = this.host.trim().length > 0 ? this.host.trim() : '[ip]';
-    const port: string = this.portText.trim().length > 0
-      ? this.portText.trim()
-      : (this.useTls ? '443' : '80');
-    let path: string = this.basePath.trim();
+    const port: string = `${this.effectivePort()}`;
+    let path: string = this.rootPath.trim();
     if (path.length === 0) {
       path = '/';
     } else if (!path.startsWith('/')) {
@@ -113,12 +150,15 @@ export struct WebDavConnectionFormView {
     const draft: WebDavConnection = new WebDavConnection();
     draft.id = this.connection.id;
     draft.name = this.name.trim();
+    draft.protocol = this.connection.protocol;
     draft.host = this.host.trim();
-    draft.port = this.portText.trim().length > 0 ? Math.floor(Number(this.portText.trim())) : 0;
-    draft.basePath = this.basePath.trim();
+    draft.port = this.effectivePort();
+    draft.rootPath = this.rootPath.trim();
     draft.username = this.username.trim();
     draft.useTls = this.useTls;
     draft.allowSelfSigned = this.allowSelfSigned;
+    draft.hasPassword = this.connection.hasPassword;
+    draft.protocolConfig = this.connection.protocolConfig;
     return draft;
   }
 
@@ -126,11 +166,16 @@ export struct WebDavConnectionFormView {
     if (this.busy || this.testing || !this.validate()) {
       return;
     }
+    const wasFormRoot: boolean = this.controller.isFormRoot();
     this.busy = true;
+    let saved: boolean = false;
     try {
-      await this.controller.saveConnection(this.buildDraft(), this.password);
+      saved = await this.controller.saveConnection(this.buildDraft(), this.password);
     } finally {
       this.busy = false;
+    }
+    if (saved && wasFormRoot) {
+      this.onRootFormSaved();
     }
   }
 
@@ -196,6 +241,17 @@ export struct WebDavConnectionFormView {
     .width('100%')
   }
 
+  @Builder
+  PasswordStateHint() {
+    if (this.passwordStateHintText().length > 0) {
+      Text(this.passwordStateHintText())
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.TEXT_3)
+        .width('100%')
+        .padding({ left: GROUP_SIDE_PADDING, right: GROUP_SIDE_PADDING, bottom: 12 })
+    }
+  }
+
   private cancelSelfSigned(): void {
     this.selfSignedConfirmed = false;
     this.allowSelfSigned = false;
@@ -241,7 +297,15 @@ export struct WebDavConnectionFormView {
       Toggle({ type: ToggleType.Switch, isOn: !this.useTls })
         .selectedColor(Theme.ACCENT)
         .onChange((value: boolean): void => {
-          this.useTls = !value;
+          const previousDefault: number = defaultWebDavPort(this.useTls);
+          const nextUseTls: boolean = !value;
+          const current: string = this.portText.trim();
+          const currentPort: number = current.length > 0 ? Number(current) : -1;
+          // 空输入或旧默认端口继续表示使用当前协议默认端口；自定义端口保持不变且不写入默认数字。
+          if (current.length === 0 || (Number.isFinite(currentPort) && Math.floor(currentPort) === previousDefault)) {
+            this.portText = '';
+          }
+          this.useTls = nextUseTls;
           if (!this.useTls) {
             this.cancelSelfSigned();
           }
@@ -415,9 +479,9 @@ export struct WebDavConnectionFormView {
                 this.portText = value;
               }, InputType.Number, true, false)
 
-            this.GroupedField($r('app.string.webdav_path'), this.basePath,
+            this.GroupedField($r('app.string.webdav_path'), this.rootPath,
               $r('app.string.webdav_path_placeholder'), (value: string): void => {
-                this.basePath = value;
+                this.rootPath = value;
               }, InputType.Normal, false, false)
           }
           .width('100%')
@@ -437,6 +501,8 @@ export struct WebDavConnectionFormView {
               (value: string): void => {
                 this.password = value;
               }, InputType.Password, false, true)
+
+            this.PasswordStateHint()
           }
           .width('100%')
           .backgroundColor(Theme.WHITE_045)

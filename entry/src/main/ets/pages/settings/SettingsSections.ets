@@ -484,6 +484,11 @@ export struct StorageSection {
     return I18n.plural('folder_count', folderCount);
   }
 
+  private nasSummary(): string {
+    const count: number = this.vm.nasImporter.connections.length;
+    return count > 0 ? I18n.plural('nas_connection_count', count) : I18n.t('nas_no_connection');
+  }
+
   build() {
     Column() {
       SettingsSectionTitle({ title: $r('app.string.storage') })
@@ -505,8 +510,10 @@ export struct StorageSection {
         SettingsRow({
           glyphName: 'externaldrive-3',
           title: $r('app.string.nas_management'),
-          trailing: SettingsRowTrailing.CHEVRON,
-          accessibilityLabel: I18n.t('nas_management'),
+          trailing: SettingsRowTrailing.TEXT_CHEVRON,
+          trailingText: this.nasSummary(),
+          accessibilityLabel: `${I18n.t('nas_management')}` +
+            `${I18n.t('clause_separator')}${this.nasSummary()}`,
           onTap: () => {
             this.onOpenNas();
           }

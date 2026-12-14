@@ -4,6 +4,7 @@ import { SyncOperationError } from '../../common/SyncOperationError';
 import { Logger } from '../../common/Logger';
 import {
   CREATE_BLOCKED_STATES_SQL,
+  CREATE_NAS_CONNECTIONS_SQL,
   CREATE_PLAYLISTS_MIGRATE_SQL,
   CREATE_PLAYLISTS_SQL,
   CREATE_PLAYLIST_MEMBERS_SQL,
@@ -51,8 +52,9 @@ export class CloudTableRegistry {
     await CloudTableRegistry.executeSql(store, CREATE_SONG_LYRICS_SQL);
     await CloudTableRegistry.executeSql(store, CREATE_PLAYLIST_MEMBERS_SQL);
     await CloudTableRegistry.executeSql(store, CREATE_BLOCKED_STATES_SQL);
+    await CloudTableRegistry.executeSql(store, CREATE_NAS_CONNECTIONS_SQL);
     Logger.info('CloudSync',
-      'playlists/songmeta/songfiles/songcovers/songlyrics/playlistmembers/blockedstates tables ready');
+      'playlists/songmeta/songfiles/songcovers/songlyrics/playlistmembers/blockedstates/nasconnections tables ready');
   }
 
   static async registerCore(store: relationalStore.RdbStore,
@@ -128,7 +130,7 @@ export class CloudTableRegistry {
     const createdExpr: string = columns.indexOf('createdAt') >= 0 ? 'createdAt' : '0';
     const updatedExpr: string = columns.indexOf('updatedAt') >= 0 ? 'updatedAt' : '0';
     try {
-      await store.beginTransaction();
+      store.beginTransaction();
       await store.executeSql('DROP TABLE IF EXISTS playlists_migrate');
       await store.executeSql(CREATE_PLAYLISTS_MIGRATE_SQL);
       await store.executeSql(
@@ -136,7 +138,7 @@ export class CloudTableRegistry {
           `SELECT id,${nameExpr},${createdExpr},${updatedExpr} FROM playlists`);
       await store.executeSql('DROP TABLE playlists');
       await store.executeSql('ALTER TABLE playlists_migrate RENAME TO playlists');
-      await store.commit();
+      store.commit();
       Logger.info('CloudSync', 'playlists table migrated with rows preserved');
     } catch (error) {
       try {

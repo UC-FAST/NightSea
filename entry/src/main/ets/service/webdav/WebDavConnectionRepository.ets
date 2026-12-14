@@ -1,7 +1,10 @@
 import { common } from '@kit.AbilityKit';
+import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { WebDavConnection } from '../../model/WebDavConnection';
+import { cloudSyncService } from '../CloudSyncService';
+import { TABLE_NAS_CONNECTIONS } from '../cloud/CloudTableDefinitions';
 import { WebDavClient } from './WebDavClient';
 import { WebDavConnectionStore } from './WebDavConnectionStore';
 import { WebDavSecretStore } from './WebDavSecretStore';
@@ -11,7 +14,16 @@ export class WebDavConnectionSaveResult {
   saved: boolean = false;
   connections: WebDavConnection[] = [];
   secretSaveFailed: boolean = false;
+  changed: boolean = false;
 }
+
+export enum WebDavCloudPullResult {
+  SUCCESS = 0,
+  DISABLED = 1,
+  FAILED = 2
+}
+
+const CLOUD_PULL_TIMEOUT_MS: number = 30000;
 
 /** WebDAV 连接列表与密码的读写；状态由 controller 持有。 */
 export class WebDavConnectionRepository {
@@ -41,6 +53,8 @@ export class WebDavConnectionRepository {
       normalized.id = this.store.generateId();
     }
     const existingPassword: string = password.length > 0 ? password : await this.passwordFor(normalized.id);
+    // 本机已有密码，或云端已标记有密码（本机尚未同步）时，继续保留 hasPassword=true。
+    normalized.hasPassword = existingPassword.length > 0 || normalized.hasPassword;
     this.passwordCache.set(normalized.id, existingPassword);
     if (existingPassword.length > 0) {
       try {
@@ -59,13 +73,15 @@ export class WebDavConnectionRepository {
     }
     next.push(normalized);
     next.sort((a: WebDavConnection, b: WebDavConnection): number => a.name.localeCompare(b.name));
-    this.store.save(next);
+    result.changed = this.store.save(next);
+    this.requestCloudSync(context);
     result.saved = true;
     result.connections = next;
     return result;
   }
 
-  removeConnections(current: WebDavConnection[], connection: WebDavConnection): WebDavConnection[] {
+  removeConnections(context: common.UIAbilityContext | undefined,
+    current: WebDavConnection[], connection: WebDavConnection): WebDavConnection[] {
     const next: WebDavConnection[] = [];
     for (let i = 0; i < current.length; i++) {
       if (current[i].id !== connection.id) {
@@ -76,7 +92,56 @@ export class WebDavConnectionRepository {
       this.store.save(next);
     }
     this.passwordCache.delete(connection.id);
+    this.requestCloudSync(context);
     return next;
+  }
+
+  /** 强制重写本机 NAS 连接行；同步由调用方统一加入表列表。 */
+  forceUpload(context: common.UIAbilityContext | undefined): number {
+    if (context === undefined) {
+      return -1;
+    }
+    this.store.init(context);
+    if (!this.store.available()) {
+      return -1;
+    }
+    return this.store.forceUpload(this.store.load());
+  }
+
+  /** 云优先拉取 NAS 连接表并等待同步结束；仅用于连接管理页下拉刷新。 */
+  async pullFromCloud(context: common.UIAbilityContext | undefined): Promise<WebDavCloudPullResult> {
+    if (context === undefined) {
+      return WebDavCloudPullResult.FAILED;
+    }
+    if (!cloudSyncService.isEnabled()) {
+      return WebDavCloudPullResult.DISABLED;
+    }
+    if (!cloudSyncService.hasNasConnectionTable()) {
+      return WebDavCloudPullResult.FAILED;
+    }
+    try {
+      const ok: boolean = await cloudSyncService.syncTablesNowAndWait(
+        context,
+        [TABLE_NAS_CONNECTIONS],
+        CLOUD_PULL_TIMEOUT_MS,
+        relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST
+      );
+      return ok ? WebDavCloudPullResult.SUCCESS : WebDavCloudPullResult.FAILED;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('WebDav', `pull connections from cloud failed: ${err.code} ${err.message}`);
+      return WebDavCloudPullResult.FAILED;
+    }
+  }
+
+  private requestCloudSync(context: common.UIAbilityContext | undefined): void {
+    if (context === undefined || !cloudSyncService.hasNasConnectionTable()) {
+      return;
+    }
+    cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST,
+      [TABLE_NAS_CONNECTIONS]).catch((err: BusinessError) => {
+      Logger.warn('WebDav', `sync connections failed: ${err.code} ${err.message}`);
+    });
   }
 
   async removeSecret(connectionId: string): Promise<void> {

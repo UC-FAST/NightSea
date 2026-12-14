@@ -24,7 +24,7 @@ import { AccountService } from '../../service/AccountService';
 import { CacheService } from '../../service/CacheService';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import {
-  TABLE_BLOCKED_STATES, TABLE_PLAYLISTS, TABLE_PLAYLIST_MEMBERS,
+  TABLE_BLOCKED_STATES, TABLE_NAS_CONNECTIONS, TABLE_PLAYLISTS, TABLE_PLAYLIST_MEMBERS,
   TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_LYRICS, TABLE_SONG_META
 } from '../../service/cloud/CloudTableDefinitions';
 import {
@@ -53,6 +53,7 @@ export interface CloudLibraryHost {
   setSongs: (songs: Song[]) => void;
   getPlaylists: () => Playlist[];
   setPlaylists: (playlists: Playlist[]) => void;
+  getNasConnectionIds: () => string[];
   getCurrentIndex: () => number;
   setCurrentIndex: (index: number) => void;
   setPlaying: (playing: boolean) => void;
@@ -148,6 +149,9 @@ export class CloudLibraryController {
     next.pendingPlaylistMemberKeys = current.pendingPlaylistMemberKeys;
     next.playlistStatusReady = current.playlistStatusReady;
     next.playlistMemberStatusReady = current.playlistMemberStatusReady;
+    next.nasConnectionKeys = current.nasConnectionKeys;
+    next.pendingNasConnectionKeys = current.pendingNasConnectionKeys;
+    next.nasConnectionStatusReady = current.nasConnectionStatusReady;
     next.syncing = current.syncing;
     return next;
   }
@@ -205,6 +209,58 @@ export class CloudLibraryController {
       return CloudSyncBadgeState.CLOUD_AND_LOCAL;
     }
     return CloudSyncBadgeState.NOT_UPLOADED;
+  }
+
+  /** NAS 连接行云同步状态：只从快照派生；按连接 ID 独立反映待上传/已上传。 */
+  nasConnectionCloudBadgeState(connectionId: string, badge: CloudBadgeUiState): number {
+    if (!this.host.cloudAccountLoggedIn()) {
+      return CloudSyncBadgeState.HIDDEN;
+    }
+    return resolvePlaylistBadgeState(badge.nasConnectionStatusReady,
+      badge.pendingNasConnectionKeys.has(connectionId),
+      false,
+      badge.nasConnectionKeys.has(connectionId));
+  }
+
+  /** 本地 NAS 连接变更（保存/强制上传）后进入待同步；含 nasconnections 的成功同步后清除。 */
+  markNasConnectionsPending(ids: string[]): void {
+    if (ids.length === 0) {
+      return;
+    }
+    const current: CloudBadgeUiState = this.badge();
+    const next: Set<string> = new Set<string>(current.pendingNasConnectionKeys);
+    let changed: boolean = false;
+    for (const id of ids) {
+      if (id.length > 0 && !next.has(id)) {
+        next.add(id);
+        changed = true;
+      }
+    }
+    if (!changed) {
+      return;
+    }
+    this.patchBadge((state: CloudBadgeUiState) => {
+      state.pendingNasConnectionKeys = next;
+    });
+  }
+
+  /** 连接删除后立即从待上传与已上传集合中移除对应 ID。 */
+  onNasConnectionRemoved(connectionId: string): void {
+    if (connectionId.length === 0) {
+      return;
+    }
+    const current: CloudBadgeUiState = this.badge();
+    const pending: Set<string> = new Set<string>(current.pendingNasConnectionKeys);
+    const keys: Set<string> = new Set<string>(current.nasConnectionKeys);
+    const pendingRemoved: boolean = pending.delete(connectionId);
+    const keyRemoved: boolean = keys.delete(connectionId);
+    if (!pendingRemoved && !keyRemoved) {
+      return;
+    }
+    this.patchBadge((state: CloudBadgeUiState) => {
+      state.pendingNasConnectionKeys = pending;
+      state.nasConnectionKeys = keys;
+    });
   }
 
   /** 歌单封面右下角云同步状态：只反映歌单行与成员关系；歌曲上传状态由歌曲行/卡片单独展示。 */
@@ -584,6 +640,9 @@ export class CloudLibraryController {
       next.playlistKeys = new Set<string>();
       next.pendingPlaylistKeys = new Set<string>();
       next.pendingPlaylistMemberKeys = new Set<string>();
+      next.nasConnectionStatusReady = false;
+      next.nasConnectionKeys = new Set<string>();
+      next.pendingNasConnectionKeys = new Set<string>();
     });
     this.pushSongMeta(true);
     this.cloudCovers.pushSongCovers(true);
@@ -648,6 +707,9 @@ export class CloudLibraryController {
       next.pendingPlaylistMemberKeys = new Set<string>();
       next.playlistStatusReady = false;
       next.playlistMemberStatusReady = false;
+      next.nasConnectionStatusReady = false;
+      next.nasConnectionKeys = new Set<string>();
+      next.pendingNasConnectionKeys = new Set<string>();
     });
     if (this.cloudSyncReloadTimer >= 0) {
       clearTimeout(this.cloudSyncReloadTimer);
@@ -673,6 +735,11 @@ export class CloudLibraryController {
 
   onCloudSyncDisabled(): void {
     this.host.invalidateAccountCache();
+    this.patchBadge((next: CloudBadgeUiState) => {
+      next.nasConnectionStatusReady = false;
+      next.nasConnectionKeys = new Set<string>();
+      next.pendingNasConnectionKeys = new Set<string>();
+    });
     this.cloudCovers.clear();
     this.clearMediaSettleCheck();
     this.lastCloudMediaRevision = '';
@@ -1169,9 +1236,30 @@ export class CloudLibraryController {
     }
   }
 
+  /** 同步完成监听内同步调用：本轮实际包含 nasconnections 时立即重建 NAS 连接角标快照。 */
+  onCloudSyncSucceeded(syncedTables: string[]): void {
+    if (syncedTables.indexOf(TABLE_NAS_CONNECTIONS) < 0) {
+      return;
+    }
+    this.reloadNasConnectionStatusFromCloud();
+  }
+
   private async handleCloudSyncChanged(): Promise<void> {
     await this.reloadAfterCloudSync();
     this.scheduleMediaSettleCheck();
+  }
+
+  /** 含 nasconnections 的同步成功后，用同步监听已刷新的连接列表重建云端 keys。 */
+  private reloadNasConnectionStatusFromCloud(): void {
+    if (!this.host.cloudAccountLoggedIn() || !cloudSyncService.hasNasConnectionTable()) {
+      return;
+    }
+    const keys: Set<string> = new Set<string>(this.host.getNasConnectionIds());
+    this.patchBadge((next: CloudBadgeUiState) => {
+      next.nasConnectionKeys = keys;
+      next.pendingNasConnectionKeys = new Set<string>();
+      next.nasConnectionStatusReady = true;
+    });
   }
 
   /**
