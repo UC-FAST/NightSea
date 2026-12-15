@@ -2952,3 +2952,20 @@
 - `devecocli build`：BUILD SUCCESSFUL（exit 0）。
 - `devecocli check lint --incremental`：0 error（17 warning / 2 suggestion，均既有）。
 - 待人工验收：编辑已保存密码的连接，密码框下方不再出现「本机已保存密码；留空保留」；空密码/密码未同步提示仍正常；保存/测试/取消连接行为不变。
+
+## 质量收口 Slice 0：基线验证（已完成）
+
+- 基线提交：`54b9bef chore: snapshot workspace before quality cleanup`（工作区除未跟踪的 `.ai/evidence/` 外干净；evidence 截图未纳入提交）。
+- 构建：`devecocli build` exit 0，BUILD SUCCESSFUL。
+- 静态门禁：V1/V2 414 files 0 violation；invalidation 414 files 0 violation；silent catch 92 marked / 0 unmarked；schema 8 表 aligned。
+- 单测：544/544 通过（Tests run: 544, Failure: 0, Error: 0），`hvigorw ... test` exit 0。
+- `scripts/gate.ps1`：当前可正常执行，exit 0（`check arkts` 414 files 0 errors / 20 warnings；build 成功；4 个 node 门禁通过）。旧记录“CLI 无 check arkts 子命令”已过时。
+- 全量 lint 基线（`devecocli check lint --format json`，19 files checked，34 issues）：
+  - Errors 7，全部为 `@typescript-eslint/await-thenable`：
+    - `entry/src/main/ets/service/cloud/CloudPlaylistDeleteQueue.ets:46,57`
+    - `entry/src/main/ets/service/DefaultCoverService.ets:65,123`
+    - `entry/src/main/ets/service/ImportNotificationService.ets:65`
+    - `entry/src/main/ets/service/webdav/WebDavOnlineMetadataController.ets:314,514`
+  - Warnings 21 / Suggestions 6（既有，保留为基线不修）。
+- 行数基线：PlayerViewModel 2687、CloudSyncService 1565、IndexAssembly 1189、AudioService 1164、CloudLibraryController 1009、MusicFolderSyncController 953、LyricsPage 858、CloudAudioController 804、GridSurface 215、ListSurface 103。
+- 备注：`devecocli check arkts` 在当前 CLI 可用覆盖 414 文件；`check lint --incremental` 在干净工作区 Files checked 0；全量 lint 的 `Files checked` 仅 19 且退出码恒 0，判定以 JSON 的 `severity=Error` 计数为准。
