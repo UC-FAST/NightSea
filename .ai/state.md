@@ -15,6 +15,7 @@
 - 2026-12-15 Pura X 模拟器验证（本地曲库 + WebDAV，自动 UI）：`scripts/gate.ps1` exit 0；本地播放/歌词/seek/重启、文件夹同步排序持久化与移除回落、NAS 浏览/元数据封面/在线播放/下载导入、歌词另存为隔离（并发检索实测）、快速切标签/销毁重建、设置与旋转生命周期均通过；无应用级 ERROR/CRASH。云同步/投播/多设备及超时类路径未验证（模拟器无法登录华为账号）；详见文末「模拟器验证（Pura X，本地 + WebDAV）」。
 - 2026-12-16 修复 NAS 元数据行不即时回显（`2cb65d3`）：新增 `LibraryViewState.nasMetadataRevision`（@Trace）并在元数据应用成功后自增，经 `LibraryPageView`→`CategoryDetailView`→`SongEntryView` 参数驱动原地更新行的参数重新求值；Pura X 模拟器复验首进根目录与 Music 往返均无需下拉刷新即时显示标题/歌手/封面。验证：`scripts/gate.ps1` exit 0，单测 552/552。详见文末「修复：NAS 元数据行即时回显」。
 - 2026-12-16 新增「上传到 NAS」功能（`f879f30`）：歌曲更多菜单单首上传 + 多选管理栏批量上传；`NasUploadSheet` 选择已保存 NAS 连接并浏览/新建目录（MKCOL），仅上传本地音频原文件，同名自动追加 ` (1)` 重命名；`WebDavClient.put/createDirectory`、`WebDavUploadRules/Service/Controller` 与中英文案。验证：`scripts/gate.ps1` exit 0，单测 558/558；Pura X 模拟器完成单首/批量/新建文件夹/自动重命名（同目录多条）/进度/取消/返回层级验证。详见文末「新增功能：上传到 NAS」。
+- 2026-12-16 播放页/歌词页右上角“更多”菜单增加「上传到 NAS」（`4895df1`）：`PlayerTopBar`/`PlayerMenu` 增加 `canUploadNas`/回调，`IndexAssembly.currentSongNasUploadable()` 仅在存在 NAS 连接且当前为本地可上传歌曲时显示，`IndexSheetRouter.uploadPlayerMenuNasSong()` 带入当前歌曲打开现有 `NasUploadSheet`；按用户要求取消测试，仅执行 `scripts/gate.ps1`（check arkts/lint/build/encoding 等静态门禁 exit 0），未运行单测与模拟器验证。
 
 ---
 
