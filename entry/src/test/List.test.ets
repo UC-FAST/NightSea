@@ -85,6 +85,7 @@ import playbackPreferencesControllerTest from './PlaybackPreferencesController.t
 import cloudUploadJournalTest from './CloudUploadJournal.test';
 import lyricsCloudSyncBridgeTest from './LyricsCloudSyncBridge.test';
 import cloudAudioEntryTest from './CloudAudioEntry.test';
+import cloudPlaylistDeleteQueueTest from './CloudPlaylistDeleteQueue.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -174,4 +175,5 @@ export default function testsuite() {
   cloudUploadJournalTest();
   lyricsCloudSyncBridgeTest();
   cloudAudioEntryTest();
+  cloudPlaylistDeleteQueueTest();
 }
