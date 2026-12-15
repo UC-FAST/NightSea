@@ -110,6 +110,7 @@ export class IndexBrowseController {
         if (!this.nasAdapter.applyMetadata(target, result)) {
           return;
         }
+        this.state.nasMetadataRevision++;
         const current: Song | undefined = this.vm.currentSong();
         const isCurrent: boolean = current !== undefined && current.id === target.songId;
         if (result.coverPath.length > 0 && isCurrent) {

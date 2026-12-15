@@ -14,6 +14,8 @@ export struct SongEntryView {
   @Param album: string = '';
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
+  /** 内容刷新版本：仅用于让参数更新闭包在原地修改 Song 后重新求值。 */
+  @Param contentRevision: number = 0;
   @Param coverSize: number = 160;
   /** 非空时用图标替代封面，用于远端文件夹等无封面行。 */
   @Param leadingIcon: string = '';

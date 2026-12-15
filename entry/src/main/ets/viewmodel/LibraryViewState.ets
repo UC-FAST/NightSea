@@ -31,6 +31,8 @@ export class LibraryViewState {
   @Trace showSearchBar: boolean = false;
   /** 列表卡片重建版本：窗口宽度变化时自增，让 LazyForEach 用新尺寸重建可见项。 */
   @Trace layoutEpoch: number = 0;
+  /** NAS 在线元数据回写版本：Song 字段原地更新后自增，驱动 NAS 详情行参数重新求值。 */
+  @Trace nasMetadataRevision: number = 0;
   /** 歌词页顶部歌曲信息底部（vp）：播放页/歌词页共用它的渐隐高度。 */
   @Trace lyricHeaderBottomVp: number = 0;
   /** 全局列表布局：false=大封面网格，true=细长列表。 */

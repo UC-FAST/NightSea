@@ -263,6 +263,7 @@ export struct LibraryPageView {
               letters: this.host.detailLetters(mode),
               selectedLetter: this.state.pageActiveLetters[mode],
               coverSize: this.host.detailCardSize(),
+              contentRevision: mode === LibraryView.NAS ? this.state.nasMetadataRevision : 0,
               languageVersion: this.languageVersion,
               isCurrentSong: this.rootHost.isCurrentSong,
               isHighlightedSong: this.rootHost.isHighlightedSong,

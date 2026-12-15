@@ -42,6 +42,8 @@ export struct CategoryDetailView {
   @Param letters: string[] = [];
   @Param selectedLetter: string = '';
   @Param coverSize: number = 160;
+  /** NAS 元数据回写版本：变化时驱动行参数重新读取原地更新的 Song 字段。 */
+  @Param contentRevision: number = 0;
   @Param languageVersion: number = 0;
   @Param layoutEpoch: number = 0;
   /** 远端目录连接/列目录期间显示标准加载态，避免闪现空页。 */
@@ -137,6 +139,7 @@ export struct CategoryDetailView {
       album: song.album,
       coverPath: song.coverPath,
       coverVersion: this.coverVersionForUi(),
+      contentRevision: this.contentRevision,
       coverSize: this.coverSize,
       leadingIcon: this.leadingIconForSong(song),
       grid: !this.listRowsLayout,
