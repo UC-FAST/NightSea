@@ -2642,7 +2642,7 @@ export class PlayerViewModel {
     this.covers.flushPendingSave();
     this.cloudCovers.dispose();
     this.cloudLibrary.dispose();
-    this.lyricsService.release();
+    this.lyrics.release();
     await this.audio.release();
     await this.cache.flush();
   }

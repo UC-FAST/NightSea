@@ -20,6 +20,8 @@ import { OnlineLyricsMemory } from './OnlineLyricsMemory';
 export class LyricsOnlineSearch {
   private cache: LyricsCacheAccess;
   private service: LyricsService;
+  /** 另存为前补歌词使用独立请求代际，避免取消当前歌曲的在途歌词加载。 */
+  private saveService: LyricsService = new LyricsService();
   private host: LyricsHost;
   private session: LyricsRequestSession;
   private presenter: LyricsTimelinePresenter;
@@ -163,20 +165,33 @@ export class LyricsOnlineSearch {
   }
 
   /** 拉取歌词：有手动来源偏好时先试偏好源，未命中再回退多源搜索。 */
-  async searchLyricsForSong(song: Song): Promise<LyricsResult> {
+  searchLyricsForSong(song: Song): Promise<LyricsResult> {
+    return this.searchWithService(this.service, song);
+  }
+
+  /** 另存为前补歌词：走独立检索实例，不打断当前歌曲的歌词加载。 */
+  searchLyricsForSave(song: Song): Promise<LyricsResult> {
+    return this.searchWithService(this.saveService, song);
+  }
+
+  cancelSaveSearch(): void {
+    this.saveService.cancel();
+  }
+
+  private async searchWithService(service: LyricsService, song: Song): Promise<LyricsResult> {
     if (song.onlineOnly) {
-      return this.service.search(song.title, song.artist, song.durationMs);
+      return service.search(song.title, song.artist, song.durationMs);
     }
     const songKey: string = SongKey.of(song);
     const preferred: string = this.cache.getLyricsSourcePreference(songKey);
     if (preferred.length === 0) {
-      return this.service.search(song.title, song.artist, song.durationMs);
+      return service.search(song.title, song.artist, song.durationMs);
     }
     const manual: LyricsResult =
-      await this.service.searchSource(preferred, song.title, song.artist, song.durationMs);
+      await service.searchSource(preferred, song.title, song.artist, song.durationMs);
     if (isPreferredSourceFinal(manual.cancelled, manual.content)) {
       return manual;
     }
-    return this.service.search(song.title, song.artist, song.durationMs);
+    return service.search(song.title, song.artist, song.durationMs);
   }
 }

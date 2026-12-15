@@ -327,7 +327,7 @@ export class LyricsController {
     }
     this.host.setSaveAsPreparingLyrics(true);
     try {
-      const result: LyricsResult = await this.online.searchLyricsForSong(song);
+      const result: LyricsResult = await this.online.searchLyricsForSave(song);
       if (result.cancelled || result.content.length === 0) {
         return '';
       }
@@ -438,6 +438,7 @@ export class LyricsController {
   /** 清缓存专用：先中止在途请求，再清空状态并推进来源版本。 */
   resetForCacheClear(): void {
     this.service.cancel();
+    this.online.cancelSaveSearch();
     this.session.token++;
     this.session.loadingToken = -1;
     this.presenter.clearRaw();
@@ -456,5 +457,11 @@ export class LyricsController {
 
   currentLyricText(): string {
     return this.presenter.currentLyricText();
+  }
+
+  /** 释放主检索与另存为隔离检索的在途请求。 */
+  release(): void {
+    this.service.release();
+    this.online.cancelSaveSearch();
   }
 }
