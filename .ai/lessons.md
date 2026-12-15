@@ -143,6 +143,30 @@
 - 现象：`devecocli check arkts` 报 `Structural typing is not supported (arkts-no-structural-typing)`。
 - 正确做法：直接 `const timeoutError: Error = new Error(message); timeoutError.name = 'TimeoutError'; reject(timeoutError);`，用 `error.name === 'TimeoutError'` 判断。
 
+## HarmonyOS 系统文件夹选择器（FOLDER 模式）确认方式
+
+- 场景：模拟器上验证「导入音乐 → 同步文件夹 → 添加文件夹」。
+- 错误写法：进入目标文件夹后点右上角 ✓/X 或直接点文件夹图标，结果取消/只进入目录，`picker` 返回 `errorcode -1`。
+- 正确写法：选择器「浏览」→ 进入目标文件夹的父目录 → 点右上角菜单图标 → 「多选」→ 勾选目标文件夹（或底部「全选」）→ 点右上角 ✓ 确认；返回 URI 后应用才提示「音乐库已同步：新增 N 首」。系统保存面板同理需先导航到目标目录再点右上角 ✓。
+
+## 模拟器底部行更多按钮被定位悬浮按钮遮挡
+
+- 场景：Pura X 模拟器列表滚到底部，点击最后一行右侧「更多」无响应。
+- 原因：悬浮定位按钮 `[1104,1640,1212,1748]` 叠在最后一行更多按钮所在区域。
+- 正确写法：先用搜索过滤目标歌曲使其位于首行再操作，或避免点击被遮挡的底部行按钮；每个点击坐标必须来自当时 layout bounds。
+
+## `devecocli ui click` 单次开销与快速连点
+
+- 场景：需要 <350ms 间隔快速切标签，或复现「歌词加载中立即另存为」并发窗口。
+- 做法：`devecocli ui click` 每条命令约 1s 开销；快速操作改用 `hdc -t <serial> shell "uitest uiInput click x y"`（仍用 layout bounds 坐标），并在打开底部菜单后留约 500ms 等待 Sheet 展开/动画完成，避免点到下层行。
+- 文本清理/键盘：`hdc shell "uitest uiInput keyEvent Back"` 收键盘或取消选择器；`keyEvent 2082` 移到末尾、`keyEvent 2055` 退格；密码等输入在弹出键盘后表单会缩放，先收键盘再按当前 layout 定位。
+
+## WebDAV 表单输入与凭据安全
+
+- 场景：模拟器验证 WebDAV 连接；键盘弹出时 Sheet 收缩且内部 `Scroll` 仅露出部分字段。
+- 错误写法：按全屏坐标连续输入用户名/密码，键盘导致滚动后内容追加进同一字段（如用户名变 `webdavtest` 触发 401）。
+- 正确写法：每个字段重新取 layout 的 `TextInput` bounds 再输入；密码字段先点击聚焦再执行不带坐标的 `ui text <text>`；保存/测试前用 `layout` 只打印脱敏字段值确认；证据、提交和 state 不写密码，持久化布局 JSON 不得包含密码字段。
+
 ## await / as 计数自检会数到注释
 
 - 现象：重构后 `grep -oE '\bawait\b'` 计数比 HEAD 多 1，原因是新写的文档注释里出现了 "await" 一词。

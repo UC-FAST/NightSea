@@ -12,6 +12,7 @@
 - 下一轮可选：`IndexAssembly`（1189 行）/ `CloudSyncService`（1565 行）/ `PlayerViewModel`（2640 行）继续收窄；详见已更新的 `docs/god-object-audit.md`「2026-12 更新」。
 - 2026-12-15 潜在缺陷修复：9 个独立提交（`43ef31d` → `22cad24`）修复播放切换旧流、文件夹同步排序持久化、共享封面版本、UI 异步生命周期、云音频并发、AudioService 停止竞态、NAS 元数据资源/陈旧写入、歌单待删队列、云同步变更丢失；验证：`scripts/gate.ps1` exit 0，单测 550/550（+6 新增），全量 lint Errors 0（Warnings 21 / Suggestions 6 基线）。详见文末「潜在缺陷修复」。
 - 2026-12-15 中低优先级缺陷修复：4 个独立提交（`3312c6b` → `e32d753`）修复标签切换封面暂停定时器、云同步中止 stopCloudSync 竞态、另存为歌词搜索取消当前播放歌词、导入超时/会话复位残留；验证：`scripts/gate.ps1` exit 0，单测 552/552（+2 新增），全量 lint Errors 0（Warnings 21 / Suggestions 6 基线）。详见文末「中低优先级缺陷修复」。
+- 2026-12-15 Pura X 模拟器验证（本地曲库 + WebDAV，自动 UI）：`scripts/gate.ps1` exit 0；本地播放/歌词/seek/重启、文件夹同步排序持久化与移除回落、NAS 浏览/元数据封面/在线播放/下载导入、歌词另存为隔离（并发检索实测）、快速切标签/销毁重建、设置与旋转生命周期均通过；无应用级 ERROR/CRASH。云同步/投播/多设备及超时类路径未验证（模拟器无法登录华为账号）；详见文末「模拟器验证（Pura X，本地 + WebDAV）」。
 
 ---
 
@@ -480,3 +481,33 @@
 3. 歌词另存为：当前歌曲歌词仍在加载时为当前或另一首歌执行另存为，当前歌曲歌词最终仍能正常显示，另存为歌词正常写入缓存；清缓存/退出时请求被取消。
 4. 导入超时/中止：大文件导入超时后不复用同一 `songId` 启动回退双写；超时迟到完成或看门狗/会话复位后不残留未发布音频/封面/歌词文件，已发布歌曲不受影响，正常导入仍成功。
 5. 回归抽查：上一轮 9 项高优先级修复的播放切换、曲库排序/封面、设置页销毁、云传输/同步、NAS 元数据场景仍正常。
+
+## 模拟器验证（Pura X，本地 + WebDAV，2026-12-15，自动验证通过）
+
+- 设备：Pura X（`127.0.0.1:5555`，API 26 Release，emulator）。覆盖安装保留既有 8 首曲库；未卸载/清数据/改签名/改系统设置；未改源码。
+- 环境：本地音频位于 Download（用户已导入 8 首）；专用同步目录 `Download/NightSeaSyncTest`（用户放入 4 首）；WebDAV 使用用户提供的连接并保存为 `PuraX-Test`（凭据未落盘/未入提交/证据无密码明文）；通知权限已开通。
+- 基线：`scripts/gate.ps1` exit 0（`check arkts` 416 files 0 errors；lint incremental 0 defects；build success；encoding 507 files 0 U+FFFD；invalidation 416/0；schema 8；silent catch 93/0；V1/V2 416/0）。`devecocli run --device 127.0.0.1:5555 --module entry` 安装启动成功，曲库 8 首保留。
+- 证据目录：`.ai/evidence/emulator-verify-purax-20261215/`（未跟踪，不提交；约 135 个文件：`.png` 截图、`*.json` 关键 layout、`logs-*.txt` 日志）。
+
+### 逐项结果
+
+- **本地基础冒烟：pass**。8 首歌曲列表/封面显示；播放「新疆名歌」→ 暂停（进度保持 21375ms 不前进）→ 恢复 → 下一首「めぐる季節」→ 歌词页滑入（netease 定时歌词）→ 拖动进度 2:43→2:47 正常前进；返回曲库；强制停止重启后 8 首仍在。日志仅系统 AVSession 图像空 URI 提示；无应用级 ERROR/CRASH。
+- **Slice 2 文件夹同步排序持久化：pass**。FOLDER 选择器选中 `NightSeaSyncTest`（4 首）后提示「音乐库已同步：新增 4 首」，曲库 12 首；设排序「名称」升序，顺序 Baby/Burning/Counting/Donde/Mustang/my long…。向专用目录加入新内容 `Bohemian Rhapsody - Queen.flac` 与重复内容 `CopyTest.flac`；同步后目录 5 首（重复内容按指纹跳过），曲库 13 首，Bohemian 插入名称升序正确位置，排序字段/方向保持；重启后 13 首顺序不变。移除专用目录中 Bohemian 副本（仅删该测试副本，Download 原文件保留）并同步：目录 4 首、曲库 12 首、Bohemian 消失；当前歌从被删的 Bohemian 自动切到同位置下一可见歌曲 Burning（第二遍 `removeSongsForFolderSync` 逻辑），截图确认 Burning 行绿色高亮+播放角标、迷你播放器/播放页标题 Burning、时长 4:02、歌词为 Burning 的 netease 命中结果；重启后仍 12 首且排序保持。
+- **WebDAV / NAS 正常链路：pass（超时分支 limited）**。经导入菜单保存连接 `PuraX-Test`；测试连接成功（首次因输入把密码追加进用户名得到 401，修正后无错误；证据未记录凭据）。NAS 标签页出现（tab 栏横向滚动可见）；唯一连接自动进入根目录：文件夹 Music（hello.wav、second-tone.wav）与两首音频 `854932846_da2-1-192.mp3`、`Star Sky - Two Steps From Hell,Thomas Bergersen.flac`。FLAC 经系统元数据失败后走 tag fallback 成功（title/artist/album/duration 330579/cover=1）；刷新后行内显示 Star Sky / Two Steps From Hell/Thomas Bergersen - Battlecry 与内嵌封面；快速进出 Music/返回/下拉刷新/连续选歌后最终根目录元数据与封面正确、无旧任务覆盖；后续 mp3/Star Sky 元数据与封面均可补全（mp3 无标签保持文件名/未知歌手）。在线播放 Star Sky：`Audio state=initialized→prepared→playing`，进度前进，内嵌封面 artwork ready 并写播控元数据；歌词后续 netease 命中。下载并导入 Star Sky：`Import file 1/1 done added=1`、`RDB saveSongs: 13 rows`、`batch done elapsed=314ms`，本地曲库 13 首且迷你播放器可继续播放；再导入根目录 mp3：`RDB saveSongs: 14 rows`、`batch done elapsed=165ms`。
+  - 观察（未修复，待评估）：首次进入/从 Music 返回根目录后，FLAC 元数据解析成功但列表标题/封面未即时回显，下拉刷新后立即显示正确；`onMetadata`/`notifyNasMetadataRow` 在 NAS 根连接路径的即时行刷新时序建议后续排查。快速切换后的最终正确性与无陈旧写入仍通过。
+  - 超时分支（8s/15s/20s）未制造服务端延迟，未复现；依据 Slice 7 代码与 gate。
+- **Slice 1 共享封面版本：limited**。曲库行/迷你播放器/播放页/歌词页封面显示正常（Star Sky 内嵌封面、Burning 等），但本地数据无可替换同路径封面的触发条件，未复现同路径封面更新后的 `coverVersion` 刷新；依据代码检查。
+- **Slice 10 快速切标签/销毁：pass（精确重叠竞态 limited）**。hdc 快速点击（约 100ms 间隔）在 歌曲/歌单/文件夹/歌手/专辑 间切换 10 次后停止：曲库 14 首正常、界面响应、无崩溃/ERROR；再次快速切换后立即强制停止并重启，曲库 14 首恢复，文件夹页显示 NightSeaSyncTest 4 首/音乐 10 首，切标签正常。精确 350ms 定时器重叠需云端封面恢复队列触发，本地未复现，依据代码检查。
+- **Slice 12 歌词另存为隔离：pass**。
+  - 有歌词路径：Mustang cabriolet 行菜单「另存为」→ 系统保存面板显示「将 2 项文件保存至 NightSeaSyncTest」→ 确认返回 2 个 URI，`Save save picker returned 2 uri(s)`（音频 + `.lrc`）。
+  - 真并发路径：选中无标签本地曲目 `854932846_da2-1-192`（由 NAS 下载导入），用搜索过滤至首行后以 `hdc shell uitest uiInput click` 快速执行 播放→更多→另存为。日志显示主歌词检索与另存为独立检索并发交错：主检索 `netease miss / qq no result` 约 00:27:25.1，另存检索 00:27:26.2 开始并同样走 netease/qq/lrclib；另存检索结束后打开保存面板（「将文件保存至 NightSeaSyncTest」，仅音频），主检索仍在 00:27:26.890 正常收尾 `854932846_da2-1-192: miss, networkFailed=false`，未被取消。确认保存返回 1 个 URI（音频）。`ensureLyricsForSave` 独立 `saveService` 隔离验证通过。
+- **Slice 13 导入正常/超时：正常 pass，超时 limited**。正常导入路径通过文件夹同步新增（Bohemian 1 首）、重复内容去重跳过、NAS 下载导入（Star Sky、mp3）及连续多次导入；`Import batch done` 正常、门闩连续可用。120s/180s 超时路径未准备超大慢速文件，未在模拟器复现；依据 `AsyncTimeout.test`（2 用例）与 552 全量单测。
+- **Slice 5 设置/窗口生命周期本地冒烟：pass**。打开设置 Sheet → 滚动至存储区 → 打开「音乐文件夹」子面板并返回 → 打开「NAS连接管理」子面板并返回 → 关闭设置回到曲库；搜索输入唤起键盘后系统返回键收起键盘；旋转屏幕到 2120x1320 横屏再恢复 1320x2120 竖屏，曲库 14 首与迷你播放器保持正常；无崩溃/重复监听/迟到状态。华为账号登录/同步销毁异步路径无法验证（账号不可用）。
+- **歌单与基础页面**：切到歌单 Tab 显示 我的收藏 0 首 / 新建歌单，切回歌曲正常；无异常。
+- **未验证（not_verified）**：Slice 3 投播停止竞态（无投播设备）；Slice 4 云端 only 切歌；Slice 6 云传输单飞；Slice 7 超时分支；Slice 8 云歌单待删队列；Slice 9 云变更监听；Slice 11 云同步中止等待；Slice 5 云端异步销毁部分；多设备同步。原因：模拟器无法登录华为账号/无投播设备/单模拟器。已有 gate 与 552 单测覆盖作为依据。
+
+### 日志与收尾
+
+- 最终 `devecocli log --level E --bundle-name com.mkdir800.nightsea` 无输出；`--crash` 返回 `No crash logs found for bundle 'com.mkdir800.nightsea'`。过程日志中的 `AVSession` / `AVMetadataHelper` 等 E 行为系统侧提示（无封面/元数据格式不支持），不属于应用崩溃/异常。
+- 模拟器保持运行，应用停在歌曲曲库页（14 首，当前本地曲目 `854932846_da2-1-192`）；Download 原文件未删除，只增删了 `NightSeaSyncTest` 内测试副本及保存的测试副本（后续可由用户清理）。
+- 本次无源码改动；仅文档记录与 `.ai/lessons.md` 更新。
