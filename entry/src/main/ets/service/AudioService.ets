@@ -666,6 +666,9 @@ export class AudioService {
     if (this.castSession.isActive()) {
       await this.castSession.stopForPlayerStop();
     }
+    if (token !== this.token) {
+      return;
+    }
     await this.destroyPlayer();
     if (token !== this.token) {
       return;
