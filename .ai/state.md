@@ -2997,3 +2997,12 @@
 - 原因：`LibraryPageView` 的 `linearGradientBlur` 已在后续「曲库顶部布局统一」重构中删除；当前 `GridSurface` / `ListSurface` 的 `fadingEdge` 仍保留，未再做代码改动，作为待观察项。
 - 文档更新：`docs/system-picker-list-blank-case.md` 顶部状态与第 4 节补充 2026-12-15 复核结论（保留原排查记录供后续参考）。
 - 自动验证：本次仅文档改动；沿用 Slice 2 的 build/lint/gates/单测结果（无代码变化）。
+
+## 质量收口 Slice 4：PlayerViewModel 第 2b 轮拆分（已完成）
+
+- `viewmodel/PlayerViewModel.ets`：2687 → 2640 行（node 行计数；-47 行）。`@Trace/@Computed/@Monitor` 声明行 67=67 逐字一致；public 成员 75=75；`as` 4=4、`await` 13=13；`init` 步骤顺序不变。
+- 4a 云 UI 桥接：新增 `controllers/CloudUiBridgeController.ets`（94 行）+ `CloudUiBridgeHost`；原 `attachCloudListeners()` 的监听注册、启动补拉、`songsChangedListener` 全部逐字迁入，VM 仅保留一行委托。`hosts/CloudHosts.ets` 新增 `CloudUiHostContext` + `buildCloudUiBridgeHost` 接线；`PlayerHosts` 增加 `cloudUiBridge` 成员。保持 `webdavImporter.refreshConnections() → nasImporter.refreshConnections() → 计数变化 bumpNasConnectionsSeq → cloudLibrary.onCloudSyncSucceeded(syncedTables)` 顺序与 catch 文案不变。
+- 4b 进度/计数包装：新增 `controllers/PlaybackProgressController.ets`（122 行）+ `PlaybackProgressHost`；承接 `saveProgress/saveProgressAtStart`、`listenedMs/lastTickMs` 字段、75% 计数阈值常量、`resetForSong/accumulate/finalize/onPlayingStopped`。`saveProgress*` 保留为 VM 内薄委托；`handleTime` 调用 `accumulate`、`handleCompleted` 调用 `finalize`、`onPlayingChange(false)` 调用 `onPlayingStopped`。`recordPlay`/`markRecentPlay` 经 host 回到 `PlayStatsController`，日志文案保持一致。
+- 未拆及原因：`loadPlayStats`/`mergeCloudPlayCounts`/`combinedStatForSong` 仅 1~8 行，核心逻辑已在 `PlayStatsController`；`mergeCloudPlayCounts` 与排序/bump 交织，继续保留在 VM 包装，避免额外改动风险。
+- 验证：`devecocli build` exit 0；`check lint --incremental` 0 error（16 warning / 1 suggestion 既有）；V1/V2、失效层、静默 catch（92 marked）、schema、encoding 门禁全过（416 files）；单测 544/544（Failure 0）。
+- 待人工冒烟：云同步登录/退出/开关/强制同步/上传下载/NAS 角标；播放次数累计、统计排序、上次进度恢复、自然播完行为。

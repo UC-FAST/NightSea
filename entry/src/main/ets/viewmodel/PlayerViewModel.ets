@@ -23,6 +23,8 @@ import { AudioCallbacks, AudioService } from '../service/AudioService';
 import { CacheService, LyricsSource } from '../service/CacheService';
 import { CardCommandController } from './controllers/CardCommandController';
 import { PlayStatsController } from './controllers/PlayStatsController';
+import { CloudUiBridgeController } from './controllers/CloudUiBridgeController';
+import { PlaybackProgressController, PlaybackProgressHost } from './controllers/PlaybackProgressController';
 import { ContinuationMatcher } from './controllers/ContinuationMatcher';
 import { ContinuationController } from './controllers/ContinuationController';
 import { LyricsController } from './controllers/LyricsController';
@@ -78,7 +80,7 @@ import {
   PREVIOUS_RESTART_THRESHOLD_MS
 } from './controllers/PlaybackNavigator';
 import { buildPlayerHosts, PlayerHosts } from './hosts/PlayerHosts';
-import { CloudHostContext } from './hosts/CloudHosts';
+import { CloudHostContext, CloudUiHostContext } from './hosts/CloudHosts';
 import { LibraryHostContext } from './hosts/LibraryHosts';
 import { LyricsHostContext } from './hosts/LyricsHosts';
 import { PlaybackHostContext } from './hosts/PlaybackHosts';
@@ -87,10 +89,8 @@ import { CoverFileRow } from '../model/CoverFileRow';
 import { CloudBadgeUiState } from '../model/CloudBadgeUiState';
 
 const PLAY_PROGRESS_SAVE_INTERVAL_MS: number = 5000;
-const PLAY_TICK_MAX_DELTA_MS: number = 1500;
 /** 进度 UI 刷新间隔：timeUpdate 默认 100ms，无需每次都重建进度组件。*/
 const UI_POSITION_INTERVAL_MS: number = 200;
-const PLAY_COUNT_COMPLETE_RATIO: number = 0.75;
 const MISSING_PRUNE_DELAY_MS: number = 800;
 /** 首帧后才扫描历史封面，避免启动阶段集中读文件。*/
 const COVER_INTEGRITY_SCAN_DELAY_MS: number = 1500;
@@ -392,9 +392,9 @@ export class PlayerViewModel {
     (countChanged: boolean) => {
       this.statsSort.onStatsChanged(countChanged);
     });
+  private playbackProgress: PlaybackProgressController =
+    new PlaybackProgressController(this.cache, this.buildPlaybackProgressHost());
   private consecutivePlayFailures: number = 0;
-  private listenedMs: number = 0;
-  private lastTickMs: number = -1;
   private initializing: boolean = false;
   private releasePromise: Promise<void> | undefined = undefined;
   private cardCommands: CardCommandController = new CardCommandController(
@@ -418,9 +418,10 @@ export class PlayerViewModel {
   private readonly playbackHostContext: PlaybackHostContext = this.buildPlaybackHostContext();
   private readonly libraryHostContext: LibraryHostContext = this.buildLibraryHostContext();
   private readonly cloudHostContext: CloudHostContext = this.buildCloudHostContext();
+  private readonly cloudUiHostContext: CloudUiHostContext = this.buildCloudUiHostContext();
   private readonly lyricsHostContext: LyricsHostContext = this.buildLyricsHostContext();
   private readonly hosts: PlayerHosts = buildPlayerHosts(this.playbackHostContext, this.libraryHostContext,
-    this.cloudHostContext, this.lyricsHostContext);
+    this.cloudHostContext, this.cloudUiHostContext, this.lyricsHostContext);
   private readonly playbackPrefs: PlaybackPreferencesController =
     new PlaybackPreferencesController(this.cache, this.buildPlaybackPreferencesAudio(),
       this.hosts.playbackPreferences);
@@ -434,6 +435,8 @@ export class PlayerViewModel {
       this.onlineQueue, this.hosts.onlinePlayback);
   private readonly songShare: SongShareController =
     new SongShareController(this.cache.data.songs, this.hosts.songShare);
+  private readonly cloudUiBridge: CloudUiBridgeController =
+    new CloudUiBridgeController(this.cache.data.songs, this.hosts.cloudUiBridge);
 
   readonly lyrics: LyricsController =
     new LyricsController(this.cache.data.lyrics, this.cache.data.imports, this.lyricsService,
@@ -578,7 +581,7 @@ export class PlayerViewModel {
         this.positionMs = positionMs;
         this.isPlaying = playing;
         this.isSeeking = false;
-        this.resetPlayTracking(song.id);
+        this.playbackProgress.resetForSong(song.id);
         this.playbackPrefs.applyContinuationPlaybackSpeed(speed);
         this.audio.load(song, playing, positionMs);
         this.audio.setFavoriteState(this.isFavorite(song.id));
@@ -894,6 +897,54 @@ export class PlayerViewModel {
       },
       syncMusicFoldersAuto: (uris: string[]): Promise<void> => this.folderSync.syncMusicFoldersAuto(uris),
       ensureLyricsForSave: (song: Song): Promise<string> => this.lyrics.ensureLyricsForSave(song)
+    };
+    return ctx;
+  }
+
+  private buildCloudUiHostContext(): CloudUiHostContext {
+    const ctx: CloudUiHostContext = {
+      scheduleCloudSyncChanged: (): void => {
+        this.cloudLibrary.scheduleCloudSyncChanged();
+      },
+      onCloudSyncCompleted: (): void => {
+        this.lyrics.onCloudSyncCompleted();
+      },
+      refreshWebDavConnections: (): void => {
+        this.webdavImporter.refreshConnections();
+      },
+      getNasConnectionCount: (): number => this.nasImporter.connections.length,
+      refreshNasConnections: (): void => {
+        this.nasImporter.refreshConnections();
+      },
+      bumpNasConnectionsSeq: (): void => {
+        this.nasConnectionsSeq++;
+      },
+      onCloudSyncSucceeded: (syncedTables: string[]): void => {
+        this.cloudLibrary.onCloudSyncSucceeded(syncedTables);
+      },
+      updateSyncBadge: (): void => {
+        this.cloudLibrary.updateSyncBadge();
+      },
+      setAudioWifiOnlyEnabled: (enabled: boolean): void => {
+        this.audioWifiOnlyEnabled = enabled;
+      },
+      setAutoUploadImportedEnabled: (enabled: boolean): void => {
+        this.autoUploadImportedEnabled = enabled;
+      },
+      refreshSourceFilterAvailable: (): void => {
+        this.cloudLibrary.refreshSourceFilterAvailable();
+      },
+      pullPlaylistsFromCloud: (): Promise<void> => this.cloudLibrary.pullPlaylistsFromCloud(),
+      pullCloudAudioFromCloud: (): Promise<void> => this.cloudLibrary.pullCloudAudioFromCloud(),
+      cloudAccountLoggedIn: (): boolean => this.cloudAccountLoggedIn(),
+      refreshCloudFileStatusFromDb: (): Promise<void> => this.cloudLibrary.refreshCloudFileStatusFromDb(),
+      isRestoringLibrary: (): boolean => this.cloudLibrary.isRestoringLibrary(),
+      pushSongMeta: (): void => {
+        this.cloudLibrary.pushSongMeta();
+      },
+      pushSongCovers: (force: boolean = false): void => {
+        this.cloudCovers.pushSongCovers(force);
+      }
     };
     return ctx;
   }
@@ -1219,55 +1270,7 @@ export class PlayerViewModel {
 
   /** 注册云同步/状态/曲库变更监听，并触发启动时的云端拉取与封面推送。 */
   private attachCloudListeners(): void {
-    cloudSyncService.setSyncListener((syncedTables: string[]): void => {
-      this.cloudLibrary.scheduleCloudSyncChanged();
-      this.lyrics.onCloudSyncCompleted();
-      this.webdavImporter.refreshConnections();
-      const previousNasCount: number = this.nasImporter.connections.length;
-      this.nasImporter.refreshConnections();
-      if (this.nasImporter.connections.length !== previousNasCount) {
-        this.nasConnectionsSeq++;
-      }
-      // 在同步完成回调内按本轮表快照立即判定，避免防抖后被后续单表同步覆盖全局状态。
-      this.cloudLibrary.onCloudSyncSucceeded(syncedTables);
-    });
-    cloudSyncService.setSyncStatusListener(() => {
-      this.cloudLibrary.updateSyncBadge();
-    });
-    cloudSyncService.setStateListener((recovered: boolean) => {
-      this.audioWifiOnlyEnabled = cloudSyncService.audioWifiOnlyEnabled;
-      this.autoUploadImportedEnabled = cloudSyncService.autoUploadImportedEnabled;
-      this.cloudLibrary.refreshSourceFilterAvailable();
-      if (recovered) {
-        // 首轮读取失败后重试成功：补跑启动云同步，避免开关恢复但本轮不拉取。
-        this.cloudLibrary.pullPlaylistsFromCloud()
-          .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
-          .catch((err: BusinessError) => {
-            noteFailure('PlayerVM', 'restore cloud library after state reload', err);
-          });
-      }
-    });
-    this.audioWifiOnlyEnabled = cloudSyncService.audioWifiOnlyEnabled;
-    this.autoUploadImportedEnabled = cloudSyncService.autoUploadImportedEnabled;
-    this.cloudLibrary.refreshSourceFilterAvailable();
-    if (this.cloudAccountLoggedIn()) {
-      this.cloudLibrary.refreshCloudFileStatusFromDb().catch((err: BusinessError) => {
-        noteFailure('PlayerVM', 'refreshCloudFileStatusFromDb', err);
-      });
-    }
-    this.cache.data.songs.setSongsChangedListener(() => {
-      if (this.cloudLibrary.isRestoringLibrary()) {
-        return;
-      }
-      this.cloudLibrary.pushSongMeta();
-      this.cloudCovers.pushSongCovers();
-    });
-    this.cloudLibrary.pullPlaylistsFromCloud()
-      .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
-      .catch((err: BusinessError) => {
-        noteFailure('PlayerVM', 'initial cloud library pull', err);
-      });
-    this.cloudCovers.pushSongCovers(true);
+    this.cloudUiBridge.attachListeners();
   }
 
   /** 恢复播放统计、排序与播放偏好。 */
@@ -1451,41 +1454,28 @@ export class PlayerViewModel {
     return this.playStatsController.get(song);
   }
 
-  private recordPlay(songId: string): void {
-    if (this.playStatsController.recordPlay(songId)) {
-      Logger.info('Stats', `counted ${songId} after ${this.listenedMs}ms`);
-    }
-  }
-
-  /** 开始播放时只更新最近播放时间，不增加播放次数。*/
-  private markRecentPlay(songId: string): void {
-    this.playStatsController.markRecent(songId);
-  }
   /** 列表页是否可见：播放页/设置页停留时暂缓统计排序与列表重建。*/
   setLibraryListVisible(visible: boolean): void {
     this.statsSort.setLibraryListVisible(visible);
   }
 
-  private resetPlayTracking(songId: string): void {
-    this.listenedMs = 0;
-    this.playStatsController.resetCounted();
-    this.lastTickMs = -1;
-    this.markRecentPlay(songId);
-  }
-
-  /** 自然播放结束时兜底判定，避免最后一次 timeUpdate 未达到阈值。*/
-  private finalizePlayCount(): void {
-    if (this.onlineSong !== undefined) {
-      return;
-    }
-    const song: Song | undefined = this.songs[this.currentIndex];
-    if (song === undefined || this.playStatsController.isCounted()) {
-      return;
-    }
-    const total: number = this.durationMs > 0 ? this.durationMs : song.durationMs;
-    if (total > 0 && this.listenedMs >= total * PLAY_COUNT_COMPLETE_RATIO) {
-      this.recordPlay(song.id);
-    }
+  private buildPlaybackProgressHost(): PlaybackProgressHost {
+    const host: PlaybackProgressHost = {
+      isOnlinePlayback: (): boolean => this.onlineSong !== undefined,
+      currentLocalSong: (): Song | undefined => this.songs[this.currentIndex],
+      isPlaying: (): boolean => this.isPlaying,
+      getPositionMs: (): number => this.positionMs,
+      getDurationMs: (): number => this.durationMs,
+      isPlayCounted: (): boolean => this.playStatsController.isCounted(),
+      resetPlayCounted: (): void => {
+        this.playStatsController.resetCounted();
+      },
+      recordPlay: (songId: string): boolean => this.playStatsController.recordPlay(songId),
+      markRecentPlay: (songId: string): void => {
+        this.playStatsController.markRecent(songId);
+      }
+    };
+    return host;
   }
 
   private buildCallbacks(): AudioCallbacks {
@@ -1496,7 +1486,7 @@ export class PlayerViewModel {
           this.consecutivePlayFailures = 0;
         }
         else {
-          this.lastTickMs = -1;
+          this.playbackProgress.onPlayingStopped();
           this.saveProgress();
         }
       },
@@ -1624,7 +1614,7 @@ export class PlayerViewModel {
         });
         return;
       }
-      this.resetPlayTracking(song.id);
+      this.playbackProgress.resetForSong(song.id);
       // 先 load：AudioService.load 会同步 resetForLoad 清空旧歌词，再写新歌词。
       this.audio.load(song, true, this.positionMs);
       this.audio.setFavoriteState(this.isFavorite(song.id));
@@ -1658,7 +1648,7 @@ export class PlayerViewModel {
         });
         return;
       }
-      this.resetPlayTracking(song.id);
+      this.playbackProgress.resetForSong(song.id);
       this.audio.load(song, true, this.positionMs);
       this.audio.setFavoriteState(this.isFavorite(song.id));
       this.lyrics.loadLyrics(song, false);
@@ -1759,7 +1749,7 @@ export class PlayerViewModel {
     this.positionMs = 0;
     this.durationMs = song.durationMs;
     this.isSeeking = false;
-    this.resetPlayTracking(song.id);
+    this.playbackProgress.resetForSong(song.id);
     this.saveProgress();
     // 提前预热播控中心与根层背景共用的大图解码，缩短切歌后封面就绪时间
     if (song.coverPath.length > 0) {
@@ -2100,27 +2090,6 @@ export class PlayerViewModel {
     }, delayMs);
   }
 
-  /** 只累计真实播放推进的时间；拖动进度造成的大跳跃不计入。*/
-  private accumulatePlayTime(timeMs: number): void {
-    if (!this.isPlaying || this.playStatsController.isCounted()) {
-      this.lastTickMs = timeMs;
-      return;
-    }
-    const delta: number = timeMs - this.lastTickMs;
-    if (this.lastTickMs >= 0 && delta > 0 && delta <= PLAY_TICK_MAX_DELTA_MS) {
-      this.listenedMs += delta;
-    }
-    this.lastTickMs = timeMs;
-    const song: Song | undefined = this.songs[this.currentIndex];
-    if (song === undefined) {
-      return;
-    }
-    const total: number = this.durationMs > 0 ? this.durationMs : song.durationMs;
-    if (total > 0 && this.listenedMs >= total * PLAY_COUNT_COMPLETE_RATIO) {
-      this.recordPlay(song.id);
-    }
-  }
-
   private handleTime(timeMs: number): void {
     if (this.isSeeking) {
       return;
@@ -2130,7 +2099,7 @@ export class PlayerViewModel {
       this.lastUiPositionAt = now;
       this.positionMs = timeMs;
     }
-    this.accumulatePlayTime(timeMs);
+    this.playbackProgress.accumulate(timeMs);
     this.lyrics.syncLineIndex(timeMs);
     const saveNow: number = Date.now();
     if (saveNow - this.lastSaveTime > PLAY_PROGRESS_SAVE_INTERVAL_MS) {
@@ -2173,11 +2142,11 @@ export class PlayerViewModel {
       if (this.songs.length === 0) {
         return;
       }
-      this.finalizePlayCount();
+      this.playbackProgress.finalize();
       if (this.playMode === PlayModeType.SINGLE) {
         const song: Song | undefined = this.songs[this.currentIndex];
         if (song !== undefined) {
-          this.resetPlayTracking(song.id);
+          this.playbackProgress.resetForSong(song.id);
           if (this.isOggFamily(song)) {
             this.positionMs = 0;
             this.isSeeking = false;
@@ -2568,28 +2537,12 @@ export class PlayerViewModel {
   // ---------------- 进度 ----------------
 
   private saveProgress(): void {
-    if (this.onlineSong !== undefined) {
-      return;
-    }
-    const song: Song | undefined = this.songs[this.currentIndex];
-    if (song === undefined) {
-      return;
-    }
-    this.cache.putString('lastSongId', song.id);
-    this.cache.putNumber('lastPosition', this.positionMs);
+    this.playbackProgress.saveProgress();
   }
 
   /** 自然播完：界面停留在末尾，但记住下次从头开始。*/
   private saveProgressAtStart(): void {
-    if (this.onlineSong !== undefined) {
-      return;
-    }
-    const song: Song | undefined = this.songs[this.currentIndex];
-    if (song === undefined) {
-      return;
-    }
-    this.cache.putString('lastSongId', song.id);
-    this.cache.putNumber('lastPosition', 0);
+    this.playbackProgress.saveProgressAtStart();
   }
 
   onBackground(): void {

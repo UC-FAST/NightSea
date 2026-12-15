@@ -2,6 +2,7 @@ import { BlocklistHost } from '../controllers/BlocklistController';
 import { CloudAudioHost } from '../controllers/CloudAudioController';
 import { CloudCoverHost } from '../controllers/CloudCoverController';
 import { CloudLibraryHost } from '../controllers/CloudLibraryController';
+import { CloudUiBridgeHost } from '../controllers/CloudUiBridgeController';
 import { ContinuationHost } from '../controllers/ContinuationController';
 import { CoverHost } from '../controllers/CoverController';
 import { FolderAutoSyncHost } from '../controllers/FolderAutoSyncScheduler';
@@ -18,7 +19,7 @@ import { PlaylistHost } from '../controllers/PlaylistController';
 import { SongShareHost } from '../controllers/SongShareController';
 import { StatsSortHost } from '../controllers/StatsSortScheduler';
 import { WebDavImportHost } from '../../service/webdav/WebDavImportController';
-import { buildCloudHosts, CloudHostContext } from './CloudHosts';
+import { buildCloudHosts, CloudHostContext, CloudUiHostContext } from './CloudHosts';
 import { buildLibraryHosts, LibraryHostContext } from './LibraryHosts';
 import { buildLyricsHosts, LyricsHostContext } from './LyricsHosts';
 import { buildPlaybackHosts, PlaybackHostContext } from './PlaybackHosts';
@@ -30,6 +31,7 @@ export interface PlayerHosts {
   cloudLibrary: CloudLibraryHost;
   cloudCover: CloudCoverHost;
   cloudAudio: CloudAudioHost;
+  cloudUiBridge: CloudUiBridgeHost;
   playlist: PlaylistHost;
   folderSync: FolderSyncHost;
   folderRegistry: FolderRegistryHost;
@@ -49,10 +51,10 @@ export interface PlayerHosts {
 
 export function buildPlayerHosts(playbackContext: PlaybackHostContext,
   libraryContext: LibraryHostContext, cloudContext: CloudHostContext,
-  lyricsContext: LyricsHostContext): PlayerHosts {
+  cloudUiContext: CloudUiHostContext, lyricsContext: LyricsHostContext): PlayerHosts {
   const playback = buildPlaybackHosts(playbackContext);
   const library = buildLibraryHosts(libraryContext);
-  const cloud = buildCloudHosts(cloudContext);
+  const cloud = buildCloudHosts(cloudContext, cloudUiContext);
   const lyrics = buildLyricsHosts(lyricsContext);
   const hosts: PlayerHosts = {
     continuation: playback.continuation,
@@ -60,6 +62,7 @@ export function buildPlayerHosts(playbackContext: PlaybackHostContext,
     cloudLibrary: cloud.cloudLibrary,
     cloudCover: cloud.cloudCover,
     cloudAudio: cloud.cloudAudio,
+    cloudUiBridge: cloud.cloudUiBridge,
     playlist: library.playlist,
     folderSync: library.folderSync,
     folderRegistry: library.folderRegistry,

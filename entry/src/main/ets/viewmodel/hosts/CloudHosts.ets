@@ -8,6 +8,7 @@ import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudAudioHost } from '../controllers/CloudAudioController';
 import { CloudCoverHost } from '../controllers/CloudCoverController';
 import { CloudLibraryHost } from '../controllers/CloudLibraryController';
+import { CloudUiBridgeHost } from '../controllers/CloudUiBridgeController';
 
 /** 云同步/云音频/云封面相关 Host 需要的最小宿主状态读写口。 */
 export interface CloudHostContext {
@@ -70,17 +71,40 @@ export interface CloudHostContext {
   pushSongCovers: (force?: boolean) => void;
 }
 
+/** 云同步监听桥接需要的最小宿主口。 */
+export interface CloudUiHostContext {
+  scheduleCloudSyncChanged: () => void;
+  onCloudSyncCompleted: () => void;
+  refreshWebDavConnections: () => void;
+  getNasConnectionCount: () => number;
+  refreshNasConnections: () => void;
+  bumpNasConnectionsSeq: () => void;
+  onCloudSyncSucceeded: (syncedTables: string[]) => void;
+  updateSyncBadge: () => void;
+  setAudioWifiOnlyEnabled: (enabled: boolean) => void;
+  setAutoUploadImportedEnabled: (enabled: boolean) => void;
+  refreshSourceFilterAvailable: () => void;
+  pullPlaylistsFromCloud: () => Promise<void>;
+  pullCloudAudioFromCloud: () => Promise<void>;
+  cloudAccountLoggedIn: () => boolean;
+  refreshCloudFileStatusFromDb: () => Promise<void>;
+  isRestoringLibrary: () => boolean;
+  pushSongMeta: () => void;
+  pushSongCovers: (force?: boolean) => void;
+}
+
 export interface CloudHosts {
   cloudLibrary: CloudLibraryHost;
   cloudCover: CloudCoverHost;
   cloudAudio: CloudAudioHost;
+  cloudUiBridge: CloudUiBridgeHost;
 }
 
 function cloudToast(ctx: CloudHostContext, message: string, durationMs?: number): void {
   ctx.showToast(message, durationMs);
 }
 
-export function buildCloudHosts(ctx: CloudHostContext): CloudHosts {
+export function buildCloudHosts(ctx: CloudHostContext, uiCtx: CloudUiHostContext): CloudHosts {
   const cloudLibrary: CloudLibraryHost = {
     getContext: () => ctx.getContext(),
     cloudAccountLoggedIn: (): boolean => ctx.cloudAccountLoggedIn(),
@@ -164,10 +188,56 @@ export function buildCloudHosts(ctx: CloudHostContext): CloudHosts {
     showToast: (message: string, durationMs?: number): void => cloudToast(ctx, message, durationMs)
   };
 
+  const cloudUiBridge: CloudUiBridgeHost = {
+    scheduleCloudSyncChanged: (): void => {
+      uiCtx.scheduleCloudSyncChanged();
+    },
+    onCloudSyncCompleted: (): void => {
+      uiCtx.onCloudSyncCompleted();
+    },
+    refreshWebDavConnections: (): void => {
+      uiCtx.refreshWebDavConnections();
+    },
+    getNasConnectionCount: (): number => uiCtx.getNasConnectionCount(),
+    refreshNasConnections: (): void => {
+      uiCtx.refreshNasConnections();
+    },
+    bumpNasConnectionsSeq: (): void => {
+      uiCtx.bumpNasConnectionsSeq();
+    },
+    onCloudSyncSucceeded: (syncedTables: string[]): void => {
+      uiCtx.onCloudSyncSucceeded(syncedTables);
+    },
+    updateSyncBadge: (): void => {
+      uiCtx.updateSyncBadge();
+    },
+    setAudioWifiOnlyEnabled: (enabled: boolean): void => {
+      uiCtx.setAudioWifiOnlyEnabled(enabled);
+    },
+    setAutoUploadImportedEnabled: (enabled: boolean): void => {
+      uiCtx.setAutoUploadImportedEnabled(enabled);
+    },
+    refreshSourceFilterAvailable: (): void => {
+      uiCtx.refreshSourceFilterAvailable();
+    },
+    pullPlaylistsFromCloud: (): Promise<void> => uiCtx.pullPlaylistsFromCloud(),
+    pullCloudAudioFromCloud: (): Promise<void> => uiCtx.pullCloudAudioFromCloud(),
+    cloudAccountLoggedIn: (): boolean => uiCtx.cloudAccountLoggedIn(),
+    refreshCloudFileStatusFromDb: (): Promise<void> => uiCtx.refreshCloudFileStatusFromDb(),
+    isRestoringLibrary: (): boolean => uiCtx.isRestoringLibrary(),
+    pushSongMeta: (): void => {
+      uiCtx.pushSongMeta();
+    },
+    pushSongCovers: (force: boolean = false): void => {
+      uiCtx.pushSongCovers(force);
+    }
+  };
+
   const hosts: CloudHosts = {
     cloudLibrary: cloudLibrary,
     cloudCover: cloudCover,
-    cloudAudio: cloudAudio
+    cloudAudio: cloudAudio,
+    cloudUiBridge: cloudUiBridge
   };
   return hosts;
 }
