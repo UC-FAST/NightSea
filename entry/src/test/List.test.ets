@@ -88,6 +88,7 @@ import cloudAudioEntryTest from './CloudAudioEntry.test';
 import cloudPlaylistDeleteQueueTest from './CloudPlaylistDeleteQueue.test';
 import cloudChangeWatcherTest from './CloudChangeWatcher.test';
 import asyncTimeoutTest from './AsyncTimeout.test';
+import webDavUploadRulesTest from './WebDavUploadRules.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -180,4 +181,5 @@ export default function testsuite() {
   cloudPlaylistDeleteQueueTest();
   cloudChangeWatcherTest();
   asyncTimeoutTest();
+  webDavUploadRulesTest();
 }

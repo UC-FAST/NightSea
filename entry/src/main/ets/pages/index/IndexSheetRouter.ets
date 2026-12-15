@@ -142,6 +142,9 @@ export class IndexSheetRouter {
       this.vm.nasImporter.refreshConnections();
       this.host.refreshNasTabsAfterConnectionsChanged();
     }
+    if (result.closedKind === SheetKind.NAS_UPLOAD) {
+      this.sheet.uploadSongIds = [];
+    }
     const reopen: (() => void) | undefined = result.reopenAction;
     if (reopen !== undefined) {
       this.delayedUiTasks.schedule(reopen, 0);

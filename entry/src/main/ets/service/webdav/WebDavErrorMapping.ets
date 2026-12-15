@@ -28,3 +28,38 @@ export function webDavErrorKindForCode(code: number): WebDavErrorKind {
   }
   return WebDavErrorKind.NETWORK;
 }
+
+/** 将错误分类映射为既有 Toast 文案 key（与 WebDavUi.webDavErrorText 保持一致）。 */
+export function webDavErrorToastKey(kind: WebDavErrorKind | undefined): string {
+  if (kind === WebDavErrorKind.AUTH) {
+    return 'webdav_auth_failed';
+  }
+  if (kind === WebDavErrorKind.NOT_FOUND) {
+    return 'webdav_not_found';
+  }
+  if (kind === WebDavErrorKind.UNSUPPORTED) {
+    return 'webdav_unsupported';
+  }
+  if (kind === WebDavErrorKind.TIMEOUT) {
+    return 'webdav_timeout';
+  }
+  if (kind === WebDavErrorKind.DNS) {
+    return 'webdav_dns_failed';
+  }
+  if (kind === WebDavErrorKind.TLS) {
+    return 'webdav_tls_failed';
+  }
+  if (kind === WebDavErrorKind.CLEARTEXT) {
+    return 'webdav_cleartext_blocked';
+  }
+  if (kind === WebDavErrorKind.IO) {
+    return 'webdav_io_failed';
+  }
+  if (kind === WebDavErrorKind.PROTOCOL) {
+    return 'webdav_protocol_failed';
+  }
+  if (kind === WebDavErrorKind.CANCELLED) {
+    return 'webdav_cancel_download';
+  }
+  return 'webdav_connect_failed';
+}

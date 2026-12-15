@@ -828,7 +828,8 @@ struct Index {
         compactScreen: this.isCompactScreen,
         safeTop: this.safeTop,
         languageVersion: this.appState.languageVersion,
-        cloudUploadAvailable: this.assembly.cloudUploadAvailable()
+        cloudUploadAvailable: this.assembly.cloudUploadAvailable(),
+        nasUploadAvailable: this.assembly.nasUploadAvailable()
       })
 
       if (this.pageIndex > 0) {
@@ -1164,6 +1165,8 @@ struct Index {
       safeTop: this.safeTop,
       safeBottom: this.safeBottom,
       cloudUploadAvailable: this.assembly.cloudUploadAvailable(),
+      nasUploadAvailable: this.assembly.nasUploadAvailable(),
+      nasUpload: this.assembly.nasUpload,
       currentSongId: this.assembly.currentSongId(),
       metaGroupSongs: this.assembly.router.metaGroupSongs(),
       onOpenMetaGroup: (mode: number, key: string): void => {

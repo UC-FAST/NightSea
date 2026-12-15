@@ -17,6 +17,10 @@ export struct ManageBar {
   @Param cloudUploadAvailable: boolean = false;
   /** 选中项中仅本地可上传的数量；为 0 时上传按钮置灰。 */
   @Param cloudUploadableCount: number = 0;
+  /** 存在已保存 NAS 连接时显示「上传NAS」。 */
+  @Param nasUploadAvailable: boolean = false;
+  /** 选中项中可上传到 NAS 的本地歌曲数量；为 0 时置灰。 */
+  @Param nasUploadableCount: number = 0;
   /** 远端目录管理态：只显示下载导入，不显示本地歌曲操作。 */
   @Param downloadMode: boolean = false;
   /** NAS 根连接管理态：只显示删除连接。 */
@@ -26,6 +30,7 @@ export struct ManageBar {
   @Event onFavorite: () => void = () => {};
   @Event onAddToPlaylist: () => void = () => {};
   @Event onUploadCloud: () => void = () => {};
+  @Event onUploadNas: () => void = () => {};
   @Event onRemoveFromPlaylist: () => void = () => {};
   @Event onBlock: () => void = () => {};
   @Event onDelete: () => void = () => {};
@@ -163,6 +168,33 @@ export struct ManageBar {
               .onClick(() => {
                 if (this.cloudUploadableCount > 0) {
                   this.onUploadCloud();
+                }
+              })
+            }
+
+            if (this.nasUploadAvailable) {
+              Column({ space: MANAGE_ACTION_GAP }) {
+                Icon({
+                  name: 'externaldrive-3',
+                  iconSize: 24,
+                  color: this.nasUploadableCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
+                  strokeWidth: Theme.ICON_STROKE_THIN
+                })
+                Text($r('app.string.nas_upload_short'))
+                  .fontSize(Theme.F_AUX)
+                  .fontColor(this.nasUploadableCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .layoutWeight(1)
+              .height(Theme.ACTION_ROW)
+              .justifyContent(FlexAlign.Center)
+              .borderRadius(Theme.R_THUMB)
+              .accessibilityStateDescription(this.nasUploadableCount > 0 ? '' : I18n.t('disabled_a11y'))
+              .opacity(this.nasUploadableCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
+              .onClick(() => {
+                if (this.nasUploadableCount > 0) {
+                  this.onUploadNas();
                 }
               })
             }

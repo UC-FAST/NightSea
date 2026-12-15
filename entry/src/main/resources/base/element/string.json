@@ -2222,6 +2222,90 @@
                     {
                         "name":  "cloud_transfer_local_no_space",
                         "value":  "本地空间不足，下载未完成"
+                    },
+                    {
+                        "name":  "nas_upload_title",
+                        "value":  "上传到 NAS"
+                    },
+                    {
+                        "name":  "nas_upload_song",
+                        "value":  "上传到 NAS"
+                    },
+                    {
+                        "name":  "nas_upload_short",
+                        "value":  "上传NAS"
+                    },
+                    {
+                        "name":  "nas_upload_here",
+                        "value":  "上传 %d 首到此处"
+                    },
+                    {
+                        "name":  "nas_upload_no_local",
+                        "value":  "所选歌曲没有可上传的本地音频"
+                    },
+                    {
+                        "name":  "nas_upload_no_connections",
+                        "value":  "暂无 NAS 连接，请先在 NAS 标签页添加连接"
+                    },
+                    {
+                        "name":  "nas_upload_select_connection",
+                        "value":  "选择 NAS 连接"
+                    },
+                    {
+                        "name":  "nas_upload_destination",
+                        "value":  "目标：%s"
+                    },
+                    {
+                        "name":  "nas_upload_empty_dir",
+                        "value":  "此目录没有子文件夹，可直接上传到此处"
+                    },
+                    {
+                        "name":  "nas_upload_new_folder",
+                        "value":  "新建文件夹"
+                    },
+                    {
+                        "name":  "nas_upload_new_folder_hint",
+                        "value":  "文件夹名称"
+                    },
+                    {
+                        "name":  "nas_upload_confirm",
+                        "value":  "确定"
+                    },
+                    {
+                        "name":  "nas_upload_folder_invalid",
+                        "value":  "文件夹名称无效"
+                    },
+                    {
+                        "name":  "nas_upload_folder_exists",
+                        "value":  "同名文件夹已存在"
+                    },
+                    {
+                        "name":  "nas_upload_uploading",
+                        "value":  "正在上传 %d/%d"
+                    },
+                    {
+                        "name":  "nas_upload_cancel",
+                        "value":  "取消上传"
+                    },
+                    {
+                        "name":  "nas_upload_done",
+                        "value":  "已上传 %d 首"
+                    },
+                    {
+                        "name":  "nas_upload_partial",
+                        "value":  "已上传 %d 首，%d 首失败"
+                    },
+                    {
+                        "name":  "nas_upload_failed",
+                        "value":  "上传失败"
+                    },
+                    {
+                        "name":  "nas_upload_cancelled",
+                        "value":  "已取消上传"
+                    },
+                    {
+                        "name":  "nas_upload_cancelled_partial",
+                        "value":  "已取消上传，已完成 %d 首"
                     }
                 ]
 }

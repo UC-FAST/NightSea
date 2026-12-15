@@ -2218,6 +2218,90 @@
                     {
                         "name":  "cloud_transfer_local_no_space",
                         "value":  "Local storage is full. Download incomplete."
+                    },
+                    {
+                        "name":  "nas_upload_title",
+                        "value":  "Upload to NAS"
+                    },
+                    {
+                        "name":  "nas_upload_song",
+                        "value":  "Upload to NAS"
+                    },
+                    {
+                        "name":  "nas_upload_short",
+                        "value":  "To NAS"
+                    },
+                    {
+                        "name":  "nas_upload_here",
+                        "value":  "Upload %d here"
+                    },
+                    {
+                        "name":  "nas_upload_no_local",
+                        "value":  "No local audio selected for upload"
+                    },
+                    {
+                        "name":  "nas_upload_no_connections",
+                        "value":  "No NAS connections. Add one in the NAS tab first."
+                    },
+                    {
+                        "name":  "nas_upload_select_connection",
+                        "value":  "Choose NAS connection"
+                    },
+                    {
+                        "name":  "nas_upload_destination",
+                        "value":  "Destination: %s"
+                    },
+                    {
+                        "name":  "nas_upload_empty_dir",
+                        "value":  "No subfolders here. You can upload to this folder."
+                    },
+                    {
+                        "name":  "nas_upload_new_folder",
+                        "value":  "New folder"
+                    },
+                    {
+                        "name":  "nas_upload_new_folder_hint",
+                        "value":  "Folder name"
+                    },
+                    {
+                        "name":  "nas_upload_confirm",
+                        "value":  "OK"
+                    },
+                    {
+                        "name":  "nas_upload_folder_invalid",
+                        "value":  "Invalid folder name"
+                    },
+                    {
+                        "name":  "nas_upload_folder_exists",
+                        "value":  "A folder with this name already exists"
+                    },
+                    {
+                        "name":  "nas_upload_uploading",
+                        "value":  "Uploading %d/%d"
+                    },
+                    {
+                        "name":  "nas_upload_cancel",
+                        "value":  "Cancel upload"
+                    },
+                    {
+                        "name":  "nas_upload_done",
+                        "value":  "Uploaded %d song(s)"
+                    },
+                    {
+                        "name":  "nas_upload_partial",
+                        "value":  "Uploaded %d, failed %d"
+                    },
+                    {
+                        "name":  "nas_upload_failed",
+                        "value":  "Upload failed"
+                    },
+                    {
+                        "name":  "nas_upload_cancelled",
+                        "value":  "Upload cancelled"
+                    },
+                    {
+                        "name":  "nas_upload_cancelled_partial",
+                        "value":  "Upload cancelled, %d completed"
                     }
                 ]
 }

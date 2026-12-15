@@ -34,6 +34,8 @@ export struct SongActionSheet {
   @Param cloudUploadAvailable: boolean = false;
   /** 当前歌曲是否属于仅本地可上传；仅本地歌曲才显示上传入口。 */
   @Param cloudUploadLocalOnly: boolean = false;
+  /** 存在已保存 NAS 连接时显示「上传到 NAS」。 */
+  @Param nasUploadAvailable: boolean = false;
   /** 来自歌单二级页且歌曲属于当前歌单时，主操作显示「移除」。 */
   @Param removeFromPlaylist: boolean = false;
   @Param lyricsSourceLoading: string = '';
@@ -49,6 +51,7 @@ export struct SongActionSheet {
   @Event onShare: () => void = () => {};
   @Event onSaveAs: () => void = () => {};
   @Event onUploadCloud: () => void = () => {};
+  @Event onUploadNas: () => void = () => {};
   @Event onDownloadCloud: () => void = () => {};
   @Event onDownloadImport: () => void = () => {};
   @Event onOpenInfo: () => void = () => {};
@@ -503,6 +506,11 @@ export struct SongActionSheet {
         if (!this.cloudOnly) {
           this.ActionRow('save', $r('app.string.save_as'), false, false, () => {
             this.onSaveAs();
+          })
+        }
+        if (this.nasUploadAvailable && !this.cloudOnly) {
+          this.ActionRow('externaldrive-3', $r('app.string.nas_upload_song'), false, false, () => {
+            this.onUploadNas();
           })
         }
         if (this.cloudUploadAvailable && this.cloudUploadLocalOnly) {

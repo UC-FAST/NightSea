@@ -12,6 +12,8 @@ import { QueueSheet } from './QueueSheet';
 import { PlaybackSpeedSheet } from './PlaybackSpeedSheet';
 import { ImportSheet } from './ImportSheet';
 import { WebDavImportSheet } from './webdav/WebDavImportSheet';
+import { NasUploadSheet } from './webdav/NasUploadSheet';
+import { WebDavUploadController } from '../../../service/webdav/WebDavUploadController';
 import { CreatePlaylistSheet } from './CreatePlaylistSheet';
 import { PlaylistPickerSheet } from './PlaylistPickerSheet';
 import { SongActionSheet } from './SongActionSheet';
@@ -45,6 +47,9 @@ export struct SheetHostView {
   @Param safeBottom: number = 0;
   /** 已登录且云同步开启时才显示上传入口。 */
   @Param cloudUploadAvailable: boolean = false;
+  /** 上传到 NAS：已保存连接存在时显示入口，并共享上传面板控制器。 */
+  @Param nasUploadAvailable: boolean = false;
+  @Require @Param nasUpload: WebDavUploadController;
   @Param currentSongId: string = '';
   @Param metaGroupSongs: Song[] = [];
   @Param sortMode: number = 0;
@@ -259,6 +264,7 @@ export struct SheetHostView {
       cloudOnly: this.actionSongCloudOnly(),
       onlineOnly: this.actionSongOnlineOnly(),
       cloudUploadAvailable: this.cloudUploadAvailable,
+      nasUploadAvailable: this.nasUploadAvailable,
       cloudUploadLocalOnly: this.actionSongLocalOnlyUploadable(),
       removeFromPlaylist: this.session.actionPlaylistId.length > 0,
       desktopLyricSupported: this.vm.desktopLyricSupported,
@@ -288,6 +294,9 @@ export struct SheetHostView {
       },
       onUploadCloud: () => {
         this.songActions.uploadCloud();
+      },
+      onUploadNas: () => {
+        this.songActions.uploadNas();
       },
       onDownloadCloud: () => {
         this.songActions.downloadCloud();
@@ -485,6 +494,15 @@ export struct SheetHostView {
           curve: Theme.EASE
         })
         : TransitionEffect.IDENTITY)
+    } else if (this.session.active === SheetKind.NAS_UPLOAD) {
+      NasUploadSheet({
+        controller: this.nasUpload,
+        songIds: this.session.uploadSongIds,
+        keyboardHeight: this.keyboardHeight,
+        onClose: () => {
+          this.session.close();
+        }
+      })
     } else if (this.session.active === SheetKind.WEBDAV_IMPORT) {
       Column() {
         WebDavImportSheet({

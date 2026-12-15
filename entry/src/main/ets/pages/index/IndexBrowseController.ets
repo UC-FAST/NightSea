@@ -5,6 +5,7 @@ import { noteFailure } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
 import { REFRESH_INDICATOR_MIN_MS, TOAST_SHORT_MS } from '../../common/Timing';
+import { normalizeRemotePath } from '../../common/WebDavPath';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Song } from '../../model/Song';
 import { Playlist } from '../../model/Playlist';
@@ -657,5 +658,26 @@ export class IndexBrowseController {
     setTimeout(() => {
       this.state.listRefreshing = false;
     }, REFRESH_INDICATOR_MIN_MS);
+  }
+
+  /** 上传到 NAS 完成后：若当前正浏览同一目标目录，自动刷新该目录。 */
+  onNasUploadFinished(connectionId: string, remotePath: string): void {
+    if (this.state.viewMode !== LibraryView.NAS || !this.isDetailView()) {
+      return;
+    }
+    if (this.vm.nasImporter.activeConnectionId !== connectionId ||
+      this.vm.nasImporter.currentPath !== normalizeRemotePath(remotePath)) {
+      return;
+    }
+    if (this.nasMetadata !== undefined) {
+      this.nasMetadata.reset();
+    }
+    this.vm.nasImporter.refreshCurrentPath().then(() => {
+      this.host.syncSources();
+      this.host.syncVisibleItemStates();
+      this.ensureNasMetadataForVisibleDetail();
+    }).catch((err: BusinessError) => {
+      noteFailure('Index', 'refreshNasAfterUpload', err);
+    });
   }
 }

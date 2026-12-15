@@ -27,6 +27,8 @@ export interface IndexSheetPresenterHost {
   closeSettingsPanel: () => void;
   resetSettingsPanel: () => void;
   handleWebDavImportBack: () => boolean;
+  /** 上传到 NAS 面板内部回退；true 表示已消费返回。 */
+  handleNasUploadBack: () => boolean;
 }
 
 /**
@@ -67,7 +69,8 @@ export class IndexSheetPresenter {
 
   sheetHeight(): SheetSize | Length {
     const sheet: SheetSession = this.host.getSheet();
-    if (sheet.active === SheetKind.WEBDAV_IMPORT || sheet.active === SheetKind.SYNC_FOLDERS) {
+    if (sheet.active === SheetKind.WEBDAV_IMPORT || sheet.active === SheetKind.SYNC_FOLDERS ||
+      sheet.active === SheetKind.NAS_UPLOAD) {
       return SheetSize.LARGE;
     }
     if (sheet.active === SheetKind.EDIT_PLAYLIST) {
@@ -139,6 +142,9 @@ export class IndexSheetPresenter {
     // 返回手势：歌词二级菜单回到歌曲操作面板；歌单选择/歌曲信息回到上一级菜单。
     if (action.reason === DismissReason.PRESS_BACK) {
       if (sheet.active === SheetKind.WEBDAV_IMPORT && this.host.handleWebDavImportBack()) {
+        return;
+      }
+      if (sheet.active === SheetKind.NAS_UPLOAD && this.host.handleNasUploadBack()) {
         return;
       }
       if (sheet.active === SheetKind.GROUP_SONGS && sheet.parent === SheetKind.SONG_META) {

@@ -1,4 +1,6 @@
 import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
+import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { showAppToast } from '../../common/Toast';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
@@ -17,6 +19,8 @@ import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
 import { cloudSyncBadgeHasCloudData } from '../../model/CloudSyncBadgeState';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { WebDavImportPhase } from '../../service/webdav/WebDavImportController';
+import { WebDavUploadController, WebDavUploadHost } from '../../service/webdav/WebDavUploadController';
+import { isNasUploadableSong } from '../../service/webdav/WebDavUploadRules';
 import { AppUiState } from '../../viewmodel/AppUiState';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
@@ -141,6 +145,8 @@ export class IndexAssembly {
   readonly manage: IndexManageController;
   readonly router: IndexSheetRouter;
   readonly selectionActions: SelectionActionController;
+  /** 上传到 NAS 面板状态机：连接/目录浏览、进度与取消。 */
+  readonly nasUpload: WebDavUploadController;
   readonly rootHost: LibraryRootViewHost;
   readonly headerHost: LibraryFloatingHeaderHost;
   readonly actionRowHost: LibraryActionRowHost;
@@ -161,6 +167,7 @@ export class IndexAssembly {
     this.sheet = refs.sheet;
     this.settingsController = refs.settingsController;
     this.ops = ops;
+    this.nasUpload = new WebDavUploadController(this.buildNasUploadHost());
     this.listPresenter = new IndexListPresenter(this.buildListHost());
     this.detailPresenter = new IndexDetailPresenter(this.buildDetailHost());
     this.dataSourceSync = new IndexDataSourceSync(this.buildDataSourceSyncHost());
@@ -284,6 +291,73 @@ export class IndexAssembly {
   /** 上传云端入口仅在已登录且云同步开关开启时可用。 */
   cloudUploadAvailable(): boolean {
     return this.vm.cloudSourceFilterAvailable && this.appState.cloudSyncEnabled;
+  }
+
+  /** 上传到 NAS 入口在存在已保存 NAS 连接时可用。 */
+  nasUploadAvailable(): boolean {
+    return this.vm.nasImporter.connections.length > 0;
+  }
+
+  private nasUploadableSongIds(ids: string[]): string[] {
+    const result: string[] = [];
+    const seen: Set<string> = new Set<string>();
+    for (let i = 0; i < ids.length; i++) {
+      const id: string = ids[i];
+      if (seen.has(id)) {
+        continue;
+      }
+      const song: Song | undefined = this.vm.songById(id);
+      if (song !== undefined && isNasUploadableSong(song)) {
+        seen.add(id);
+        result.push(id);
+      }
+    }
+    return result;
+  }
+
+  private openNasUpload(songIds: string[]): void {
+    const valid: string[] = this.nasUploadableSongIds(songIds);
+    if (valid.length === 0) {
+      this.toast(I18n.t('nas_upload_no_local'), TOAST_SHORT_MS);
+      return;
+    }
+    this.sheet.uploadSongIds = valid;
+    this.router.requestShowSheet(SheetKind.NAS_UPLOAD);
+  }
+
+  private hostContext(): common.UIAbilityContext | undefined {
+    return this.ops.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+  }
+
+  private buildNasUploadHost(): WebDavUploadHost {
+    const host: WebDavUploadHost = {
+      getContext: (): common.UIAbilityContext | undefined => this.hostContext(),
+      showToast: (message: string, durationMs?: number): void => {
+        this.toast(message, durationMs !== undefined ? durationMs : TOAST_NORMAL_MS);
+      },
+      getSongs: (): Song[] => this.vm.songs,
+      onUploadFinished: (connectionId: string, remotePath: string, succeeded: number,
+        failed: number, cancelled: boolean): void => {
+        if (cancelled) {
+          this.toast(succeeded > 0
+            ? I18n.t('nas_upload_cancelled_partial', succeeded)
+            : I18n.t('nas_upload_cancelled'), TOAST_NORMAL_MS);
+        } else if (failed > 0 && succeeded > 0) {
+          this.toast(I18n.t('nas_upload_partial', succeeded, failed), TOAST_NORMAL_MS);
+        } else if (failed > 0) {
+          this.toast(I18n.t('nas_upload_failed'), TOAST_NORMAL_MS);
+        } else if (succeeded > 0) {
+          this.toast(I18n.t('nas_upload_done', succeeded), TOAST_NORMAL_MS);
+        }
+        if (this.sheet.active === SheetKind.NAS_UPLOAD) {
+          this.sheet.close();
+        }
+        if (succeeded > 0) {
+          this.browse.onNasUploadFinished(connectionId, remotePath);
+        }
+      }
+    };
+    return host;
   }
 
   currentSongUploadable(): boolean {
@@ -635,7 +709,8 @@ export class IndexAssembly {
       resetSettingsPanel: (): void => {
         this.settingsController.reset();
       },
-      handleWebDavImportBack: (): boolean => this.vm.webdavImporter.handleBack()
+      handleWebDavImportBack: (): boolean => this.vm.webdavImporter.handleBack(),
+      handleNasUploadBack: (): boolean => this.nasUpload.handleBack()
     };
     return host;
   }
@@ -766,6 +841,10 @@ export class IndexAssembly {
       },
       uploadSongsToCloud: (ids: string[]): Promise<CloudAudioActionResult> =>
         this.vm.cloudAudio.uploadSongsToCloud(ids),
+      nasUploadableSongIds: (ids: string[]): string[] => this.nasUploadableSongIds(ids),
+      uploadSongsToNas: (ids: string[]): void => {
+        this.openNasUpload(ids);
+      },
       uploadableSongIds: (ids: string[]): string[] =>
         filterLocalOnlyUploadable(ids,
           (id: string): Song | undefined => this.vm.songById(id),
@@ -857,6 +936,9 @@ export class IndexAssembly {
       },
       uploadSongsToCloud: (songIds: string[]): Promise<CloudAudioActionResult> =>
         this.vm.cloudAudio.uploadSongsToCloud(songIds),
+      openNasUpload: (songIds: string[]): void => {
+        this.openNasUpload(songIds);
+      },
       pickLocalLyrics: (songId: string): void => {
         this.vm.lyrics.pickLocalLyrics(songId);
       },
@@ -1148,6 +1230,9 @@ export class IndexAssembly {
       },
       onUploadCloudSelected: (): void => {
         this.selectionActions.uploadCloud();
+      },
+      onUploadNasSelected: (): void => {
+        this.selectionActions.uploadNas();
       },
       onLike: (): void => {
         this.selectionActions.like();

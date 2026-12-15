@@ -62,7 +62,8 @@ function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
     },
     resetSettingsPanel: (): void => {
     },
-    handleWebDavImportBack: (): boolean => false
+    handleWebDavImportBack: (): boolean => false,
+    handleNasUploadBack: (): boolean => false
   };
   return host;
 }

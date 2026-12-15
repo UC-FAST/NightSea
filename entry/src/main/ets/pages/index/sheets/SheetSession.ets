@@ -46,6 +46,8 @@ export class SheetSession {
   /** 外部打开 .lrc 后待应用的歌词文件。 */
   @Trace lyricsApplyUri: string = '';
   @Trace lyricsApplyFileName: string = '';
+  /** 上传到 NAS 面板待上传的本地歌曲 ID。 */
+  @Trace uploadSongIds: string[] = [];
 
   private phase: SheetPhase = SheetPhase.CLOSED;
   private dismissingKind: SheetKind = SheetKind.NONE;

@@ -2,6 +2,7 @@ import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
 import { I18n } from '../../../common/I18n';
 import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
+import { isNasUploadableSong } from '../../../service/webdav/WebDavUploadRules';
 import { LibraryView, SongGroup, songRootActionsDisabled } from '../../../common/library/LibraryTypes';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
@@ -71,6 +72,7 @@ export interface LibrarySelectionHost {
   onAddSelectedToPlaylist: () => void;
   onRemoveSelectedFromPlaylist: () => void;
   onUploadCloudSelected: () => void;
+  onUploadNasSelected: () => void;
   onLike: () => void;
   onBlockSelected: () => void;
   onDeleteSelected: () => void;
@@ -125,12 +127,24 @@ export struct LibraryPageView {
   @Param safeTop: number = 44;
   @Param languageVersion: number = 0;
   @Param cloudUploadAvailable: boolean = false;
+  @Param nasUploadAvailable: boolean = false;
 
   private cloudUploadableSelectedCount(): number {
     return filterLocalOnlyUploadable(
       this.selection.selectedIds,
       (id: string): Song | undefined => this.vm.songById(id),
       this.vm.cloudBadge).length;
+  }
+
+  private nasUploadableSelectedCount(): number {
+    let count: number = 0;
+    for (let i = 0; i < this.selection.selectedIds.length; i++) {
+      const song: Song | undefined = this.vm.songById(this.selection.selectedIds[i]);
+      if (song !== undefined && isNasUploadableSong(song)) {
+        count++;
+      }
+    }
+    return count;
   }
 
   /** 空库时禁用依赖歌曲根页的搜索/布局/排序/管理。 */
@@ -337,6 +351,8 @@ export struct LibraryPageView {
           removeFromPlaylist: this.host.isPlaylistDetail(),
           cloudUploadAvailable: this.cloudUploadAvailable,
           cloudUploadableCount: this.cloudUploadableSelectedCount(),
+          nasUploadAvailable: this.nasUploadAvailable,
+          nasUploadableCount: this.nasUploadableSelectedCount(),
           connectionMode: this.host.manageConnections(),
           downloadMode: this.state.viewMode === LibraryView.NAS && !this.host.manageConnections(),
           downloadEnabled: this.host.canDownloadSelected(),
@@ -348,6 +364,9 @@ export struct LibraryPageView {
           },
           onUploadCloud: () => {
             this.host.onUploadCloudSelected();
+          },
+          onUploadNas: () => {
+            this.host.onUploadNasSelected();
           },
           onAddToPlaylist: () => {
             this.host.onAddSelectedToPlaylist();

@@ -13,6 +13,7 @@ import {
   CloudAudioActionResult,
   cloudAudioUploadResultKey
 } from '../../model/CloudAudioActionResult';
+import { isNasUploadableSong } from '../../service/webdav/WebDavUploadRules';
 
 interface SongActionHost {
   getSong: () => Song | undefined;
@@ -38,6 +39,7 @@ interface SongActionHost {
   shareSong: (song: Song) => void;
   saveSongAs: (song: Song) => void;
   uploadSongsToCloud: (songIds: string[]) => Promise<CloudAudioActionResult>;
+  openNasUpload: (songIds: string[]) => void;
   pickLocalLyrics: (songId: string) => void;
   searchLyricsFromSource: (songId: string, source: string) => Promise<boolean>;
   setLyricsOffset: (songId: string, offsetMs: number) => boolean;
@@ -87,6 +89,8 @@ export class SongActionController {
     },
     uploadSongsToCloud: (songIds: string[]): Promise<CloudAudioActionResult> =>
       Promise.resolve(CloudAudioActionResult.FAILED),
+    openNasUpload: (songIds: string[]): void => {
+    },
     pickLocalLyrics: (songId: string): void => {
     },
     searchLyricsFromSource: (songId: string, source: string): Promise<boolean> => Promise.resolve(false),
@@ -202,6 +206,15 @@ export class SongActionController {
     }
     this.host.setActiveSheet(SheetKind.NONE);
     this.host.saveSongAs(song);
+  }
+
+  uploadNas(): void {
+    const song: Song | undefined = this.host.getSong();
+    if (song === undefined || !isNasUploadableSong(song)) {
+      return;
+    }
+    this.host.setActiveSheet(SheetKind.NONE);
+    this.host.openNasUpload([song.id]);
   }
 
   async uploadCloud(): Promise<void> {
