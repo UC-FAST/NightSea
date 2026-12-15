@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
 import { picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { withTimeout } from '../../common/AsyncTimeout';
+import { isTimeoutError, withTimeout } from '../../common/AsyncTimeout';
 import { addToSizeBucket as addSongToSizeBucket, findMissingByHash as findSongMissingByHash } from '../../common/ImportDedupe';
 import { Logger } from '../../common/Logger';
 import { noteFailure } from '../../common/SafeTask';
@@ -43,6 +43,16 @@ function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
   return I18n.t('import_no_new_empty');
 }
 const FS_ERROR_USER_CANCEL: number = 13900042;
+
+class ImportAttemptResult {
+  song: Song | undefined = undefined;
+  timedOut: boolean = false;
+
+  constructor(song: Song | undefined, timedOut: boolean) {
+    this.song = song;
+    this.timedOut = timedOut;
+  }
+}
 
 /** 导入控制器需要的系统/UI 能力。 */
 export interface ImportUiHost {
@@ -359,6 +369,8 @@ export class ImportController {
     let addedCount: number = 0;
     let importNoNewReason: string = '';
     let importSucceeded: boolean = false;
+    const added: Song[] = [];
+    let publishedToLibrary: boolean = false;
     try {
       // 前置步骤只是尽力而为：失败或超时都不能阻塞导入、也不能把门闩卡住。
       try {
@@ -389,7 +401,6 @@ export class ImportController {
         }
       }
       let hashesDirty: boolean = false;
-      const added: Song[] = [];
       let existingFallback: Song | undefined = undefined;
       let blockedDuplicate: boolean = false;
       let failedCount: number = 0;
@@ -446,15 +457,11 @@ export class ImportController {
         const songId: string = CacheService.newSongId();
         let song: Song | undefined = undefined;
         if (source.useFolderImport) {
-          try {
-            song = await withTimeout(this.imports.importAudioFromFolder(uri, songId, source.folderName,
+          const attempt: ImportAttemptResult = await this.awaitImportAttempt(
+            this.imports.importAudioFromFolder(uri, songId, source.folderName,
               source.sourceFolder, source.size, source.modifiedAt, true, source.logicalSourcePath,
-              source.title),
-              IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
-          } catch (err) {
-            Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
-            song = undefined;
-          }
+              source.title), `import file ${i}`);
+          song = attempt.song;
         } else {
           let copyToSandbox: boolean = source.copyToSandbox;
           if (DIRECT_SOURCE_IMPORT_ENABLED && uri.startsWith('file://')) {
@@ -467,25 +474,20 @@ export class ImportController {
               copyToSandbox = true;
             }
           }
-          try {
-            song = await withTimeout(this.imports.importAudio(uri, songId, copyToSandbox),
-              IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
-          } catch (err) {
-            Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
-            song = undefined;
-          }
-          if (song === undefined && !copyToSandbox) {
+          const attempt: ImportAttemptResult = await this.awaitImportAttempt(
+            this.imports.importAudio(uri, songId, copyToSandbox), `import file ${i}`);
+          song = attempt.song;
+          if (song === undefined && !copyToSandbox && !attempt.timedOut) {
             await MusicFolderService.revokePermission(uri);
-            try {
-              song = await withTimeout(this.imports.importAudio(uri, songId, true),
-                IMPORT_FILE_TIMEOUT_MS, `import file ${i} fallback copy`);
-            } catch (err) {
-              Logger.warn('Import', `import file ${i} fallback failed: ${(err as Error).message}`);
-              song = undefined;
-            }
+            const fallback: ImportAttemptResult = await this.awaitImportAttempt(
+              this.imports.importAudio(uri, songId, true), `import file ${i} fallback`);
+            song = fallback.song;
           }
         }
         if (!this.isImportSessionActive(session)) {
+          if (song !== undefined) {
+            this.discardUnpublishedSong(song);
+          }
           return false;
         }
         if (song !== undefined) {
@@ -518,6 +520,7 @@ export class ImportController {
           ? songs[currentIndex].id : '';
         const wasEmpty: boolean = songs.length === 0;
         this.host.setSongs(songs.concat(added));
+        publishedToLibrary = true;
         this.host.applySort(false);
         this.host.bumpLibraryVersion();
         this.songs.saveSongs(this.host.getSongs());
@@ -569,6 +572,9 @@ export class ImportController {
       addedCount = added.length;
       importSucceeded = true;
     } finally {
+      if (!publishedToLibrary) {
+        this.discardUnpublishedSongs(added);
+      }
       if (session === this.importSession) {
         // 先复位门闩，再处理通知/后台任务，清理异常也不影响后续导入。
         this.host.setImporting(false);
@@ -645,6 +651,45 @@ export class ImportController {
     this.externalImportRetries = 0;
     void importNotificationService.fail();
     void backgroundTaskCoordinator.setImportActive(false);
+  }
+
+  /** 等待单次导入任务；超时后保留原任务，并在其迟到完成时丢弃未发布结果。 */
+  private async awaitImportAttempt(task: Promise<Song | undefined>,
+    label: string): Promise<ImportAttemptResult> {
+    try {
+      const song: Song | undefined = await withTimeout(task, IMPORT_FILE_TIMEOUT_MS, label);
+      return new ImportAttemptResult(song, false);
+    } catch (err) {
+      const error: Error = err as Error;
+      Logger.warn('Import', `${label} failed: ${error.message}`);
+      const timedOut: boolean = isTimeoutError(error);
+      if (timedOut) {
+        task.then((late: Song | undefined): void => {
+          if (late !== undefined) {
+            this.discardUnpublishedSong(late);
+          }
+        }).catch((lateErr: BusinessError) => {
+          Logger.warn('Import', `${label} late failure: ${lateErr.message}`);
+        });
+      }
+      return new ImportAttemptResult(undefined, timedOut);
+    }
+  }
+
+  /** 丢弃尚未写入曲库的导入结果：删除沙箱音频副本、封面与歌词缓存。直接源文件不会被删除。 */
+  private discardUnpublishedSong(song: Song): void {
+    try {
+      this.songs.deleteSong(song, this.host.getSongs());
+      Logger.info('Import', `discarded unpublished import id=${song.id}`);
+    } catch (err) {
+      Logger.warn('Import', `discard unpublished import failed: ${(err as BusinessError).message}`);
+    }
+  }
+
+  private discardUnpublishedSongs(songs: Song[]): void {
+    for (let i = 0; i < songs.length; i++) {
+      this.discardUnpublishedSong(songs[i]);
+    }
   }
 
   /** 为单首歌曲补算内容指纹（优先沙箱副本），返回是否写入。 */

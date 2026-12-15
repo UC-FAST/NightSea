@@ -87,6 +87,7 @@ import lyricsCloudSyncBridgeTest from './LyricsCloudSyncBridge.test';
 import cloudAudioEntryTest from './CloudAudioEntry.test';
 import cloudPlaylistDeleteQueueTest from './CloudPlaylistDeleteQueue.test';
 import cloudChangeWatcherTest from './CloudChangeWatcher.test';
+import asyncTimeoutTest from './AsyncTimeout.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -178,4 +179,5 @@ export default function testsuite() {
   cloudAudioEntryTest();
   cloudPlaylistDeleteQueueTest();
   cloudChangeWatcherTest();
+  asyncTimeoutTest();
 }
