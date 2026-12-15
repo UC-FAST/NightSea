@@ -129,10 +129,33 @@ export class WebDavOnlineMetadataController {
       this.running++;
       const token: number = this.generation;
       this.load(target, token).finally(() => {
-        this.runningIds.delete(target.songId);
+        if (token === this.generation) {
+          this.runningIds.delete(target.songId);
+        }
         this.running--;
         this.pump();
       });
+    }
+  }
+
+  private releasePixelMapQuietly(pixelMap: image.PixelMap): void {
+    pixelMap.release().catch((err: BusinessError) => { // silent-ok: 释放超时后迟到的封面 PixelMap 失败不影响流程
+    });
+  }
+
+  private async awaitPixelMapWithTimeout(producer: Promise<image.PixelMap | undefined>, label: string):
+    Promise<image.PixelMap | undefined> {
+    try {
+      return await withTimeout(producer, COVER_TIMEOUT_MS, label);
+    } catch (error) {
+      producer.then((late: image.PixelMap | undefined): void => {
+        if (late !== undefined) {
+          this.releasePixelMapQuietly(late);
+        }
+      }).catch((lateError: BusinessError) => {
+        Logger.info('AudioMeta', `late cover task failed: ${lateError.message}`);
+      });
+      return undefined;
     }
   }
 
@@ -170,13 +193,16 @@ export class WebDavOnlineMetadataController {
           result.durationMs = Math.round(duration);
         }
       }
-      result.coverPath = await this.loadCover(session, target);
+      result.coverPath = await this.loadCover(session, target, token);
       if (token !== this.generation) {
         return;
       }
       const needsText: boolean = result.title.length === 0 || result.artist.length === 0 ||
         result.album.length === 0 || result.durationMs === 0;
       if (needsText || result.coverPath.length === 0) {
+        if (token !== this.generation) {
+          return;
+        }
         const extension: string = fileExtension(target.remotePath);
         if (extension === 'mp3') {
           const tagInfo: Id3TagInfo | undefined = await this.loadId3Tag(source);
@@ -205,7 +231,7 @@ export class WebDavOnlineMetadataController {
               }
             }
             if (result.coverPath.length === 0 && tagInfo.cover !== undefined) {
-              result.coverPath = await this.saveEmbeddedCover(tagInfo.cover, target);
+              result.coverPath = await this.saveEmbeddedCover(tagInfo.cover, target, token);
             }
           }
         } else if (extension === 'flac') {
@@ -213,7 +239,7 @@ export class WebDavOnlineMetadataController {
           this.applyTagInfo(result, tagInfo);
           if (tagInfo !== undefined && result.coverPath.length === 0 &&
             tagInfo.cover !== undefined) {
-            result.coverPath = await this.saveEmbeddedCover(tagInfo.cover, target);
+            result.coverPath = await this.saveEmbeddedCover(tagInfo.cover, target, token);
           }
           this.logTagFallback(extension, tagInfo, result);
         } else if (extension === 'ogg' || extension === 'oga' || extension === 'opus') {
@@ -224,7 +250,7 @@ export class WebDavOnlineMetadataController {
               result.durationMs = await this.loadOggDuration(source, target, tagInfo);
             }
             if (result.coverPath.length === 0 && tagInfo.cover !== undefined) {
-              result.coverPath = await this.saveEmbeddedCover(tagInfo.cover, target);
+              result.coverPath = await this.saveEmbeddedCover(tagInfo.cover, target, token);
             }
           }
           this.logTagFallback(extension, tagInfo, result);
@@ -312,10 +338,13 @@ export class WebDavOnlineMetadataController {
     let pixelMap: image.PixelMap | undefined = undefined;
     try {
       imageSource = image.createImageSource(fetched.data);
-      pixelMap = await withTimeout(imageSource.createPixelMap(), COVER_TIMEOUT_MS,
+      pixelMap = await this.awaitPixelMapWithTimeout(imageSource.createPixelMap(),
         'online search cover');
       if (pixelMap === undefined) {
         Logger.info('AudioMeta', 'online cover search decode empty');
+        return;
+      }
+      if (task.token !== this.generation) {
         return;
       }
       const saved: string = await this.host.saveCover(task.target.songId, pixelMap);
@@ -346,11 +375,11 @@ export class WebDavOnlineMetadataController {
   }
 
   private async loadCover(session: AudioMetadataSession,
-    target: WebDavOnlineMetadataTarget): Promise<string> {
+    target: WebDavOnlineMetadataTarget, token: number): Promise<string> {
     let pixelMap: image.PixelMap | undefined = undefined;
     try {
-      pixelMap = await withTimeout(session.albumCover(), COVER_TIMEOUT_MS, 'online album cover');
-      if (pixelMap !== undefined) {
+      pixelMap = await this.awaitPixelMapWithTimeout(session.albumCover(), 'online album cover');
+      if (pixelMap !== undefined && token === this.generation) {
         const saved: string = await this.host.saveCover(target.songId, pixelMap);
         if (saved.length > 0) {
           return saved;
@@ -504,8 +533,8 @@ export class WebDavOnlineMetadataController {
   }
 
   private async saveEmbeddedCover(cover: AudioCoverData | undefined,
-    target: WebDavOnlineMetadataTarget): Promise<string> {
-    if (cover === undefined || cover.data.length === 0) {
+    target: WebDavOnlineMetadataTarget, token: number): Promise<string> {
+    if (cover === undefined || cover.data.length === 0 || token !== this.generation) {
       return '';
     }
     let imageSource: image.ImageSource | undefined = undefined;
@@ -513,6 +542,9 @@ export class WebDavOnlineMetadataController {
     try {
       imageSource = image.createImageSource(cover.data.buffer);
       pixelMap = await imageSource.createPixelMap();
+      if (token !== this.generation) {
+        return '';
+      }
       return await this.host.saveCover(target.songId, pixelMap);
     } catch (err) {
       Logger.info('AudioMeta', 'embedded cover decode failed');
