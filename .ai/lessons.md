@@ -12,7 +12,7 @@
   & 'C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat' --mode module -p module=entry@default -p product=default -p buildMode=debug test
   ```
 
-- SDK 配置错误时先执行 `...hvigorw.bat --stop-daemon` 再重跑；仅既有 `FolderSyncGuard.test.ets:18` 失败属已知问题。
+- SDK 配置错误时先执行 `...hvigorw.bat --stop-daemon` 再重跑。历史已知失败的 `FolderSyncGuard.test.ets:18` 已修复；2026-12-15 全量单测 544/544 通过。
 
 ## devecocli UI 坐标
 
@@ -42,7 +42,7 @@
   pwsh -NoProfile -Command '& "$env:APPDATA\npm\devecocli.cmd" check lint --format json --output-path "$env:TEMP\lintout\full.json"; exit $LASTEXITCODE'
   ```
 
-  JSON 为嵌套数组，条目含 `file/line/severity/rule`；用 node 递归展开后按路径过滤。全量模式有既有 17 个 error（与改动无关），门禁仍以 `--incremental` 为准。
+   JSON 为嵌套数组，条目含 `file/line/severity/rule`；用 node 递归展开后按路径过滤。历史上有 17 个既有 error，2026-12-15 已清零；门禁仍以 `--incremental` 与 `check arkts`（414 files）为准。
 
 ## Git Bash heredoc 里写含中文/乱码注释的 Python 脚本
 
@@ -98,16 +98,28 @@
 - 现象：本地单测运行时下 `util.generateRandomUUID()` 返回值不满足 UUID 格式且两次相同（被桩替换），两条用例失败；且 hvigorw test 退出码仍为 0。
 - 正确做法：只对纯函数（如 `isUuidFormat`）写单测；随机/系统 API 包装不进本地单测。结果一律以 `test_result.txt` 的 `Failure` 计数为准，不能只看退出码。
 
-## devecocli check lint 全量模式退出码
+## devecocli 有两个版本（PATH vs APPDATA npm）
 
-- 现象：全量 `check lint --format json --output-path ...` 报 `Errors: 17`（既有）但退出码仍为 0；Summary 的 `Files checked` 只有约 20。
-- 正确做法：全量 lint 只用于按文件过滤 JSON（过滤结果为 0 条即通过）；门禁仍以 `--incremental` 的 `Errors: 0` 为准，不要用全量的退出码判断。
+- 场景：跑 `scripts/gate.ps1` 或需要 `check arkts`。
+- 错误写法：在脚本里优先调用 `& "$env:APPDATA\npm\devecocli.cmd"`（1.3.0-stable，无 `check arkts`，报 `unknown command 'arkts'`）。
+- 正确写法：直接调用 PATH 上的 `devecocli`（当前 1.3.4，支持 `check arkts` 414 files / `check lint`）；`scripts/gate.ps1` 已按此保留。
 
-## 增量 lint 会带出被编辑文件的既有错误
+## 全量 lint 现状与判断方式（2026-12-15 更新）
+
+- 现象：全量 `check lint --format json` 的 `Files checked` 只有 15~19（不是全仓 414），且即使有 error 退出码也可能为 0。
+- 正确做法：判定以 JSON `issues` 里 `severity=Error` 计数为准。2026-12-15 已将 7 个既有 `@typescript-eslint/await-thenable` 清零（当前 0 error / 21 warning / 6 suggestion），warning/suggestion 保留为基线；全仓检查以 `check arkts`（414 files）+ `--incremental` lint 为主。
+
+## 注释乱码门禁
+
+- 场景：`.ets` 注释出现 `�?`（U+FFFD），多由错误编码读写导致。
+- 修复：只改注释行并逐文件用 `git diff -U0` 校验改动行均为注释；按行号替换并保持原换行（LF）。
+- 门禁：`node scripts/check-encoding.mjs` 扫描 `entry/src/main/ets` 与 `entry/src/test` 的 `.ets/.ts`，0 命中才通过；已纳入 `scripts/gate.ps1`。
+
+## 增量 lint 会带出被编辑文件的既有错误（历史；2026-12-15 已清零）
 
 - 场景：拆分 CloudSyncService 时顺手在 `service/cloud/CloudPlaylistDeleteQueue.ets` 里换成纯函数调用（一行改动）。
-- 现象：`check lint --incremental` 立刻报该文件 2 个既有 `@typescript-eslint/await-thenable` Error（`await store.beginTransaction()/commit()`，属全量 17 个既有错误之列），门禁变红。
-- 正确做法：编辑前先看目标文件是否在全量 lint 既有错误清单里；若在且修复会改变 await 时序（"不修逻辑"约束），就不要碰该文件，纯函数改放到新文件/其他调用点。
+- 现象：当时 `check lint --incremental` 报该文件 2 个既有 `@typescript-eslint/await-thenable` Error（`await store.beginTransaction()/commit()`）。现已修复：`beginTransaction`/`commit` 是同步 API，去掉 `await`；`store.delete` 仍保留 `await`。
+- 正确做法：编辑前先看目标文件是否在全量 lint 既有错误清单里；确认 API 同步/异步语义后再改，不要为消 lint 改掉异步时序；纯函数改放到新文件/其他调用点。
 
 ## 确认 build 的 ArkTS 告警是否涉及改动文件
 

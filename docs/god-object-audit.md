@@ -4,6 +4,32 @@
 > 判定维度：对象跨度行数、方法数、字段数、import 数、职责域跨度、跨层依赖。
 > 方法/字段数为静态近似统计（成员层缩进 + 签名匹配，跨行签名计 1 次）；行号基于当前工作区。
 
+## 2026-12 更新（质量收口后实测）
+
+> 行数按 node `split(/\r?\n/).length` 实测（2026-12-15）。以下「原规模」取自本文件历史审计；下文各节保留为历史记录。
+
+已完成拆分：
+
+| 对象 | 当前行数 | 原行数 | 去向 |
+|---|---:|---:|---|
+| `pages/Index.ets` | 1196 | 4202 | `pages/index/` 控制器与 `IndexAssembly` |
+| `service/AudioService.ets` | 1164 | 2194 | `service/audio/`（桌面歌词、投播、会话绑定、规则） |
+| `viewmodel/PlayerViewModel.ets` | 2640 | 2792 | pass 1 偏好/统计调度/自动同步/歌词信号；pass 2a 在线播放/分享；pass 2b `CloudUiBridgeController` / `PlaybackProgressController` |
+| `service/webdav/WebDavImportController.ets` | 449 | 1113 | `service/webdav/` 连接/浏览/下载子控制器 |
+| `service/CacheService.ets` | 465 | 885 | 窄接口 `service/cache/*Access` |
+| `viewmodel/controllers/LyricsController.ets` | 461 | 976 | 在线/云/时间轴/本地文件子控制器 |
+| `viewmodel/controllers/CloudLibraryController.ets` | 1009 | 1506 | 徽标快照/对账/歌单合并/接续加载/规则 |
+| `viewmodel/controllers/CloudAudioController.ets` | 804 | 971 | `CloudTransferGate` / `CloudUploadJournal` / 规则 |
+| `viewmodel/controllers/MusicFolderSyncController.ets` | 953 | 943 | `syncOneMusicFolder` 拆步骤 + `FolderSyncRun`/侧车歌词/规则 |
+| `pages/LyricsPage.ets` | 858 | 857 | 未拆（单域展示 UI） |
+
+仍偏大（后续候选）：
+
+- `PlayerViewModel.ets` 2640 行：核心播放状态机与跨控制器编排，继续拆需保持 67 条 `@Trace/@Computed/@Monitor` 声明行与 public 成员不变。
+- `CloudSyncService.ets` 1565 行：逐表 API 已下沉 `service/cloud/CloudTableApi.ets`，仍含调度/看门狗/表注册；`IndexAssembly.ets` 1189 行（页面装配与全部 Host 工厂）；`CloudLibraryController.ets` 1009 行、`MusicFolderSyncController.ets` 953 行、`LyricsPage.ets` 858 行、`CloudAudioController.ets` 804 行。
+- 超宽接口已按领域分组（仅命名/组合拆分，调用点未变）：`LibraryPageViewHost`（39 成员）→ `LibraryTabHost` / `LibraryDetailHost` / `LibrarySelectionHost` / `LibraryActionHost`；`ImportHost`（27 成员）→ `ImportUiHost` / `ImportProgressHost` / `ImportLibraryHost`。
+- 质量门禁：全量 lint error 由 7 清零（全部 `await-thenable`）；`scripts/check-encoding.mjs` 纳入 `scripts/gate.ps1`；gate 增加 `check lint --incremental`。
+
 ## 结论速览
 
 | 级别 | 对象 | 位置 | 规模 | 主要问题 |
