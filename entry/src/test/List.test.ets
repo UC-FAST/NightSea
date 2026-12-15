@@ -86,6 +86,7 @@ import cloudUploadJournalTest from './CloudUploadJournal.test';
 import lyricsCloudSyncBridgeTest from './LyricsCloudSyncBridge.test';
 import cloudAudioEntryTest from './CloudAudioEntry.test';
 import cloudPlaylistDeleteQueueTest from './CloudPlaylistDeleteQueue.test';
+import cloudChangeWatcherTest from './CloudChangeWatcher.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -176,4 +177,5 @@ export default function testsuite() {
   lyricsCloudSyncBridgeTest();
   cloudAudioEntryTest();
   cloudPlaylistDeleteQueueTest();
+  cloudChangeWatcherTest();
 }

@@ -1,23 +1,23 @@
-import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { systemTimerScheduler, TimerScheduler } from '../../common/TimerScheduler';
 import {
   CLOUD_AUTO_PULL_THROTTLE_MS,
   CLOUD_CHANGE_DEBOUNCE_MS,
   CLOUD_SUPPRESS_TRAILING_COOLDOWN_MS
 } from '../../common/Timing';
 
-interface CloudChangeWatcherDeps {
+export interface CloudChangeWatcherDeps<TContext> {
   getStore: () => relationalStore.RdbStore | undefined;
   isSyncing: () => boolean;
   isEnabled: () => boolean;
-  getContext: () => common.UIAbilityContext | undefined;
-  autoPull: (context: common.UIAbilityContext, tables: string[]) => void;
+  getContext: () => TContext | undefined;
+  autoPull: (context: TContext, tables: string[]) => void;
 }
 
 /** 订阅云端数据变化，节流/防抖后触发一次云端优先拉取。 */
-export class CloudChangeWatcher {
+export class CloudChangeWatcher<TContext> {
   private subscribed: boolean = false;
   private timer: number = 0;
   private lastAutoPullAt: number = 0;
@@ -26,10 +26,12 @@ export class CloudChangeWatcher {
   /** 本次抑制窗口是否为本地变更同步；true 时允许窗口结束后补一次拉取。 */
   private suppressTrailingAllowed: boolean = false;
   private lastSuppressTrailingAt: number = 0;
-  private deps: CloudChangeWatcherDeps;
+  private deps: CloudChangeWatcherDeps<TContext>;
+  private timers: TimerScheduler;
 
-  constructor(deps: CloudChangeWatcherDeps) {
+  constructor(deps: CloudChangeWatcherDeps<TContext>, timers: TimerScheduler = systemTimerScheduler) {
     this.deps = deps;
+    this.timers = timers;
   }
 
   subscribe(): void {
@@ -40,7 +42,7 @@ export class CloudChangeWatcher {
     try {
       store.on('dataChange', relationalStore.SubscribeType.SUBSCRIBE_TYPE_CLOUD,
         (changed: Array<string>) => {
-          this.handleChanged(changed);
+          this.onTablesChanged(changed);
         });
       this.subscribed = true;
     } catch (error) {
@@ -61,36 +63,38 @@ export class CloudChangeWatcher {
 
   dispose(): void {
     if (this.timer !== 0) {
-      clearTimeout(this.timer);
+      this.timers.clearTimeout(this.timer);
       this.timer = 0;
     }
+    this.pendingChangedTables.clear();
   }
 
-  private handleChanged(changed: Array<string>): void {
+  /** 记录一次云端表变更；同步进行中也保留，待本轮结束后再补拉。 */
+  onTablesChanged(changed: Array<string>): void {
     Logger.info('CloudSync', `cloud data changed: ${changed.length} table(s)`);
-    if (this.deps.isSyncing()) {
-      // 自身同步引起的变更，忽略，避免循环。
-      return;
-    }
     for (const table of changed) {
       if (table.length > 0) {
         this.pendingChangedTables.add(table);
       }
     }
+    if (this.pendingChangedTables.size === 0) {
+      return;
+    }
+    if (this.deps.isSyncing()) {
+      this.schedulePull(CLOUD_CHANGE_DEBOUNCE_MS);
+      return;
+    }
     const now: number = Date.now();
     if (now < this.suppressUntil) {
       // 刚完成的同步会在本地写入同源数据：忽略回声，但本地变更同步允许窗口结束后补拉一次。
-      this.scheduleSuppressedTrailing(now);
+      if (this.suppressTrailingAllowed) {
+        this.scheduleSuppressedTrailing(now);
+      } else {
+        this.pendingChangedTables.clear();
+      }
       return;
     }
-    const throttleLeft: number =
-      this.lastAutoPullAt + CLOUD_AUTO_PULL_THROTTLE_MS - now;
-    if (throttleLeft > 0) {
-      // 节流窗口内的远端变更不能直接丢：窗口结束补一次拉取。
-      this.schedulePull(throttleLeft + CLOUD_CHANGE_DEBOUNCE_MS);
-      return;
-    }
-    this.schedulePull(CLOUD_CHANGE_DEBOUNCE_MS);
+    this.scheduleOrPull(now);
   }
 
   /**
@@ -112,39 +116,60 @@ export class CloudChangeWatcher {
     this.schedulePull(this.suppressUntil - now + CLOUD_CHANGE_DEBOUNCE_MS);
   }
 
+  private scheduleOrPull(now: number): void {
+    const throttleLeft: number =
+      this.lastAutoPullAt + CLOUD_AUTO_PULL_THROTTLE_MS - now;
+    if (throttleLeft > 0) {
+      // 节流窗口内的远端变更不能直接丢：窗口结束补一次拉取。
+      this.schedulePull(throttleLeft + CLOUD_CHANGE_DEBOUNCE_MS);
+      return;
+    }
+    this.schedulePull(CLOUD_CHANGE_DEBOUNCE_MS);
+  }
+
   private schedulePull(delayMs: number): void {
     if (this.timer !== 0) {
       return;
     }
-    this.timer = setTimeout(() => {
+    this.timer = this.timers.setTimeout(() => {
       this.timer = 0;
-      const tables: string[] = [];
-      this.pendingChangedTables.forEach((table: string) => {
-        tables.push(table);
-      });
-      this.pendingChangedTables.clear();
-      this.autoPull(tables);
+      this.flushPendingPull();
     }, Math.max(0, delayMs));
   }
 
-  private autoPull(tables: string[]): void {
-    const context: common.UIAbilityContext | undefined = this.deps.getContext();
-    if (context === undefined || !this.deps.isEnabled()) {
+  private flushPendingPull(): void {
+    if (this.pendingChangedTables.size === 0) {
       return;
     }
     if (this.deps.isSyncing()) {
+      this.schedulePull(CLOUD_CHANGE_DEBOUNCE_MS);
+      return;
+    }
+    const context: TContext | undefined = this.deps.getContext();
+    if (context === undefined || !this.deps.isEnabled()) {
+      this.pendingChangedTables.clear();
       return;
     }
     const now: number = Date.now();
     if (now < this.suppressUntil) {
-      this.scheduleSuppressedTrailing(now);
+      if (this.suppressTrailingAllowed) {
+        this.scheduleSuppressedTrailing(now);
+      } else {
+        this.pendingChangedTables.clear();
+      }
       return;
     }
-    if (now - this.lastAutoPullAt < CLOUD_AUTO_PULL_THROTTLE_MS) {
-      this.schedulePull(this.lastAutoPullAt + CLOUD_AUTO_PULL_THROTTLE_MS - now +
-        CLOUD_CHANGE_DEBOUNCE_MS);
+    const throttleLeft: number =
+      this.lastAutoPullAt + CLOUD_AUTO_PULL_THROTTLE_MS - now;
+    if (throttleLeft > 0) {
+      this.schedulePull(throttleLeft + CLOUD_CHANGE_DEBOUNCE_MS);
       return;
     }
+    const tables: string[] = [];
+    this.pendingChangedTables.forEach((table: string) => {
+      tables.push(table);
+    });
+    this.pendingChangedTables.clear();
     this.lastAutoPullAt = now;
     this.deps.autoPull(context, tables);
   }

@@ -227,7 +227,8 @@ export class CloudSyncService {
   private activeCall: CloudSyncCall | undefined = undefined;
   private syncListener: ((tables: string[]) => void) | undefined = undefined;
   private statusListener: (() => void) | undefined = undefined;
-  private cloudChangeWatcher: CloudChangeWatcher = new CloudChangeWatcher({
+  private cloudChangeWatcher: CloudChangeWatcher<common.UIAbilityContext> =
+    new CloudChangeWatcher<common.UIAbilityContext>({
     getStore: () => this.store,
     isSyncing: () => this.syncing,
     isEnabled: () => this.cloudSyncEnabled,
