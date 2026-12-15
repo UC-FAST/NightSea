@@ -11,6 +11,7 @@
 - 环境注意：PATH 上的 `devecocli` 为 1.3.4（支持 `check arkts`/`check lint`）；`%APPDATA%\npm\devecocli.cmd` 为 1.3.0-stable（无 `check arkts`）；`gate.ps1` 直接调用 `devecocli`，不要改用 APPDATA 路径。
 - 下一轮可选：`IndexAssembly`（1189 行）/ `CloudSyncService`（1565 行）/ `PlayerViewModel`（2640 行）继续收窄；详见已更新的 `docs/god-object-audit.md`「2026-12 更新」。
 - 2026-12-15 潜在缺陷修复：9 个独立提交（`43ef31d` → `22cad24`）修复播放切换旧流、文件夹同步排序持久化、共享封面版本、UI 异步生命周期、云音频并发、AudioService 停止竞态、NAS 元数据资源/陈旧写入、歌单待删队列、云同步变更丢失；验证：`scripts/gate.ps1` exit 0，单测 550/550（+6 新增），全量 lint Errors 0（Warnings 21 / Suggestions 6 基线）。详见文末「潜在缺陷修复」。
+- 2026-12-15 中低优先级缺陷修复：4 个独立提交（`3312c6b` → `e32d753`）修复标签切换封面暂停定时器、云同步中止 stopCloudSync 竞态、另存为歌词搜索取消当前播放歌词、导入超时/会话复位残留；验证：`scripts/gate.ps1` exit 0，单测 552/552（+2 新增），全量 lint Errors 0（Warnings 21 / Suggestions 6 基线）。详见文末「中低优先级缺陷修复」。
 
 ---
 
@@ -441,3 +442,41 @@
 5. NAS 元数据：快速切换/刷新 NAS 目录或封面请求超时后，无旧封面写入与内存持续增长，后续歌曲元数据/封面仍能补全。
 
 未做项：排查报告中「中低优先级（待进一步确认或复现）」的 4 项不在本轮修复范围；本次未做 UI 自动验证，以上 5 条待人工验收。
+
+## 中低优先级缺陷修复（2026-12-15，已完成，自动验证通过）
+
+继续修复排查报告中剩余 4 项「中低优先级（待进一步确认或复现）」问题，独立提交、独立验证（基线 `cbe4f7c`）：
+
+- Slice 10（`3312c6b`）标签切换封面暂停定时器：
+  - `pages/index/IndexTabsController.ets`：新增 `coverPauseTimer` 与 `pauseCoverRestoreBriefly()`；快速连续切标签时重置 350ms 定时器；`dispose()` 清理定时器并在自己持有暂停时恢复 `setCoverRestorePaused(false)`，避免定时器重叠或页面退出后仍修改共享 ViewModel。
+- Slice 11（`dd14ae3`）云同步中止 `stopCloudSync` 竞态：
+  - `service/CloudSyncService.ets`：`abortStaleSync()` 记录底层 `stopCloudSync()` 的 Promise（带序号避免旧 Promise 清理新状态）为 `abortStopPromise`；新增 `awaitPendingAbortStop()`；`syncNow()`/`syncSongFilesNow()` 在新同步置 `syncing=true` 前等待、等待后二次检查并发；`waitForIdleForMutation()` 在恢复判定后也等待中止完成，避免迟到的 stop 误中止新同步。
+- Slice 12（`a901aad`）另存为歌词搜索隔离：
+  - `viewmodel/controllers/LyricsOnlineSearch.ets`：新增独立 `saveService: LyricsService = new LyricsService()` 与 `searchLyricsForSave()`/`cancelSaveSearch()`；主检索与另存为检索共享 `searchWithService()` 逻辑但使用独立 generation/requests，互不取消。
+  - `viewmodel/controllers/LyricsController.ets`：`ensureLyricsForSave()` 改用 `searchLyricsForSave()`；`resetForCacheClear()` 同时取消另存为检索；新增 `release()` 释放主/另存为检索。
+  - `viewmodel/PlayerViewModel.ets`：`doRelease()` 改调 `this.lyrics.release()`。
+- Slice 13（`e32d753`）导入超时/会话复位残留：
+  - `common/AsyncTimeout.ets`：超时错误标记 `name='TimeoutError'` 并导出 `isTimeoutError(error)`，调用方可区分超时（底层任务可能仍在继续）与普通失败。
+  - `viewmodel/controllers/ImportController.ets`：新增 `ImportAttemptResult` 与 `awaitImportAttempt()`；超时后不启动同 `songId` 的直连回退，并为迟到完成的导入结果挂清理；新增 `discardUnpublishedSong(songs)` 通过 `SongLibraryStore.deleteSong()` 清理未发布音频副本/封面/歌词缓存；`added` 提前声明并在 finally 中按 `publishedToLibrary` 清理未发布结果；当前歌导入后检测到会话失效时先丢弃当前结果再返回。
+  - 新增 `entry/src/test/AsyncTimeout.test.ets`（2 用例）并注册到 `List.test.ets`。
+
+### 自动验证（最终）
+
+- `scripts/gate.ps1`：exit 0。
+  - `devecocli check arkts`：416 files，0 errors。
+  - `devecocli check lint --incremental`：0 defects（干净工作区 0 files）。
+  - `devecocli build`：BUILD SUCCESSFUL（exitCode=0）。
+  - encoding：507 files，0 U+FFFD；invalidation：416 files，0 violation。
+  - schema：8 tables aligned；silent catch：93 marked / 0 unmarked；V1/V2：416 files，0 violation。
+- 全量单测：552/552（`Tests run: 552, Failure: 0, Error: 0, Pass: 552, Ignore: 0`），`hvigorw ... test` exit 0（原 550 + AsyncTimeout 2）。
+- 全量 lint（`devecocli check lint --format json`）：Issues 27，Errors 0，Warnings 21，Suggestions 6，Files checked 15（与质量收口基线一致）。
+- 工作区：除未跟踪 `.ai/evidence/`（历史截图，不提交）外无未提交改动。
+- 本轮提交链：`cbe4f7c`（基线）→ `3312c6b` → `dd14ae3` → `a901aad` → `e32d753`。
+
+### 待人工验收（≤5 条）
+
+1. 标签切换：快速连续切换多个分类标签后后台封面恢复不会被前一个定时器提前解除；离开 Index 页面时暂停状态恢复，重建后封面恢复仍正常。
+2. 云同步恢复：模拟同步卡死/回前台/手动同步，旧同步被中止后新一轮同步能正常完成、不被迟到 `stopCloudSync` 误中止；开关禁用/启用正常。
+3. 歌词另存为：当前歌曲歌词仍在加载时为当前或另一首歌执行另存为，当前歌曲歌词最终仍能正常显示，另存为歌词正常写入缓存；清缓存/退出时请求被取消。
+4. 导入超时/中止：大文件导入超时后不复用同一 `songId` 启动回退双写；超时迟到完成或看门狗/会话复位后不残留未发布音频/封面/歌词文件，已发布歌曲不受影响，正常导入仍成功。
+5. 回归抽查：上一轮 9 项高优先级修复的播放切换、曲库排序/封面、设置页销毁、云传输/同步、NAS 元数据场景仍正常。

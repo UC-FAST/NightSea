@@ -131,6 +131,18 @@
 - 错误写法：`od -c file | head -2 | grep -c '\r'`（对 LF 文件也返回非 0，误判为 CRLF，随后把整个文件转成 CRLF）。
 - 正确写法：`python -c "b=open(p,'rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`；改写文件后按原风格写回。本仓库 `MusicFolderSyncController.ets`、`List.test.ets` 均为 LF。
 
+## CodeLinter 对 await 字段 Promise 的 await-thenable 误报
+
+- 场景：在 async 方法内 `await this.abortStopPromise`（字段显式为 `Promise<void> | undefined`，已在 `if` 中判空；局部变量也同样触发）。
+- 现象：`devecocli check lint --incremental` 报 `Unexpected await of a non-Promise`，但 build 与 check arkts 均通过。
+- 正确做法：抽成返回 `Promise<void>` 的私有方法（`const pending = this.x; if (pending !== undefined) return pending; return Promise.resolve();`），调用处 `await this.awaitPendingAbortStop()`，lint 即清零；`scripts/gate.ps1` 只看 lint 退出码，必须读输出确认 Errors 0。
+
+## ArkTS 中 Error 子类传给回调类型报 structural typing
+
+- 场景：定义 `class TimeoutError extends Error {}`，在 `reject(new TimeoutError(...))` 中传给形参类型为 `Error` 的回调。
+- 现象：`devecocli check arkts` 报 `Structural typing is not supported (arkts-no-structural-typing)`。
+- 正确做法：直接 `const timeoutError: Error = new Error(message); timeoutError.name = 'TimeoutError'; reject(timeoutError);`，用 `error.name === 'TimeoutError'` 判断。
+
 ## await / as 计数自检会数到注释
 
 - 现象：重构后 `grep -oE '\bawait\b'` 计数比 HEAD 多 1，原因是新写的文档注释里出现了 "await" 一词。
