@@ -26,6 +26,7 @@ export struct PlayerTopBar {
   @Param dotsController: IndicatorComponentController = new IndicatorComponentController();
   @Param songId: string = '';
   @Param canUpload: boolean = false;
+  @Param canUploadNas: boolean = false;
   /** 在线播放仅支持部分操作，菜单按钮可见但只展示在线菜单项。 */
   @Param showMenu: boolean = true;
   @Param onlineOnly: boolean = false;
@@ -37,6 +38,8 @@ export struct PlayerTopBar {
   @Event onMenuShare: () => void = () => {
   };
   @Event onMenuUpload: () => void = () => {
+  };
+  @Event onMenuUploadNas: () => void = () => {
   };
   @Event onMenuDownloadImport: () => void = () => {
   };
@@ -95,6 +98,7 @@ export struct PlayerTopBar {
   PlayerMenuBuilder() {
     PlayerMenu({
       canUpload: this.canUpload,
+      canUploadNas: this.canUploadNas,
       onlineOnly: this.onlineOnly,
       onAddToPlaylist: () => {
         this.closeMenu(() => {
@@ -109,6 +113,11 @@ export struct PlayerTopBar {
       onUpload: () => {
         this.closeMenu(() => {
           this.onMenuUpload();
+        });
+      },
+      onUploadNas: () => {
+        this.closeMenu(() => {
+          this.onMenuUploadNas();
         });
       },
       onDownloadImport: () => {

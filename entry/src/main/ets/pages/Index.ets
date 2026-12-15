@@ -948,6 +948,7 @@ struct Index {
             dotsController: this.pageDotsController,
             songId: this.assembly.currentSongId(),
             canUpload: this.assembly.currentSongUploadable(),
+            canUploadNas: this.assembly.currentSongNasUploadable(),
             showMenu: this.assembly.hasCurrent(),
             onlineOnly: this.vm.isOnlinePlayback(),
             onBack: () => {
@@ -961,6 +962,9 @@ struct Index {
             },
             onMenuUpload: () => {
               this.assembly.router.uploadPlayerMenuSong();
+            },
+            onMenuUploadNas: () => {
+              this.assembly.router.uploadPlayerMenuNasSong();
             },
             onMenuDownloadImport: () => {
               this.assembly.router.downloadPlayerMenuOnlineSong();

@@ -9,6 +9,8 @@ const MENU_PADDING: number = 6;
 @ComponentV2
 export struct PlayerMenu {
   @Param canUpload: boolean = false;
+  /** 存在已保存 NAS 连接且当前为本地可上传歌曲时显示「上传到 NAS」。 */
+  @Param canUploadNas: boolean = false;
   /** 在线播放仅支持下载导入与歌曲信息，隐藏本地专属菜单项。 */
   @Param onlineOnly: boolean = false;
   @Event onAddToPlaylist: () => void = () => {
@@ -16,6 +18,8 @@ export struct PlayerMenu {
   @Event onShare: () => void = () => {
   };
   @Event onUpload: () => void = () => {
+  };
+  @Event onUploadNas: () => void = () => {
   };
   @Event onDownloadImport: () => void = () => {
   };
@@ -62,6 +66,11 @@ export struct PlayerMenu {
         if (this.canUpload) {
           this.MenuIcon('cloud-arrow-up', $r('app.string.cloud_audio_upload_song'), () => {
             this.onUpload();
+          })
+        }
+        if (this.canUploadNas) {
+          this.MenuIcon('externaldrive-3', $r('app.string.nas_upload_song'), () => {
+            this.onUploadNas();
           })
         }
       }

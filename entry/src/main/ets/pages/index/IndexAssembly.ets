@@ -365,6 +365,12 @@ export class IndexAssembly {
       isLocalOnlyUploadable(this.vm.currentSong(), this.vm.cloudBadge);
   }
 
+  /** 播放页/歌词页更多菜单：当前歌曲可上传到 NAS。 */
+  currentSongNasUploadable(): boolean {
+    const song: Song | undefined = this.vm.currentSong();
+    return song !== undefined && isNasUploadableSong(song) && this.nasUploadAvailable();
+  }
+
   // ---------------- 视图派生 ----------------
 
   private isDetailView(mode: number = this.state.viewMode): boolean {

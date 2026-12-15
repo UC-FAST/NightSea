@@ -2,6 +2,7 @@ import { TimerBag } from '../../common/TimerBag';
 import { LibraryView, LyricsSubmenu, SheetKind } from '../../common/library/LibraryTypes';
 import { filterSongs, groupKeyOfSong } from '../../common/library/LibraryData';
 import { Song } from '../../model/Song';
+import { isNasUploadableSong } from '../../service/webdav/WebDavUploadRules';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../../viewmodel/controllers/PlaylistPickerController';
@@ -254,6 +255,16 @@ export class IndexSheetRouter {
       return;
     }
     this.songActions.uploadCloud();
+  }
+
+  /** 播放页/歌词页更多菜单：打开上传到 NAS 面板并带入当前歌曲。 */
+  uploadPlayerMenuNasSong(): void {
+    const song: Song | undefined = this.preparePlayerMenuAction();
+    if (song === undefined || !isNasUploadableSong(song)) {
+      return;
+    }
+    this.sheet.uploadSongIds = [song.id];
+    this.requestShowSheet(SheetKind.NAS_UPLOAD);
   }
 
   openPlayerMenuInfo(): void {
