@@ -7,6 +7,15 @@ import {
   MANAGE_ACTION_PADDING, MANAGE_DOWNLOAD_PILL_WIDTH, MANAGE_PLAYLIST_PILL_WIDTH, MINI_PLAYER_LIFT,
   MINI_PLAYER_MAX_WIDTH, PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
 } from '../../common/library/LibraryConstants';
+import {
+  ManageUploadAction,
+  resolveManageUploadAction
+} from '../../common/library/ManageUploadRules';
+
+const UPLOAD_MENU_ICON_BUTTON_SIZE: number = 44;
+const UPLOAD_MENU_ICON_SIZE: number = 22;
+const UPLOAD_MENU_ICON_GAP: number = 4;
+const UPLOAD_MENU_PADDING: number = 6;
 
 @ComponentV2
 export struct ManageBar {
@@ -34,6 +43,131 @@ export struct ManageBar {
   @Event onRemoveFromPlaylist: () => void = () => {};
   @Event onBlock: () => void = () => {};
   @Event onDelete: () => void = () => {};
+  @Local private uploadMenuVisible: boolean = false;
+
+  aboutToDisappear(): void {
+    this.uploadMenuVisible = false;
+  }
+
+  @Monitor('cloudUploadableCount', 'nasUploadableCount', 'cloudUploadAvailable', 'nasUploadAvailable',
+    'selectedCount')
+  onUploadOptionsChanged(): void {
+    this.uploadMenuVisible = false;
+  }
+
+  private uploadAction(): ManageUploadAction {
+    return resolveManageUploadAction(this.cloudUploadAvailable, this.cloudUploadableCount,
+      this.nasUploadAvailable, this.nasUploadableCount);
+  }
+
+  private uploadEnabled(): boolean {
+    return this.uploadAction() !== ManageUploadAction.NONE;
+  }
+
+  private cloudUploadEnabled(): boolean {
+    return this.cloudUploadAvailable && this.cloudUploadableCount > 0;
+  }
+
+  private nasUploadEnabled(): boolean {
+    return this.nasUploadAvailable && this.nasUploadableCount > 0;
+  }
+
+  private handleUploadTap(): void {
+    const action: ManageUploadAction = this.uploadAction();
+    if (action === ManageUploadAction.NONE) {
+      return;
+    }
+    if (action === ManageUploadAction.OPEN_MENU) {
+      this.uploadMenuVisible = true;
+      return;
+    }
+    if (action === ManageUploadAction.DIRECT_CLOUD) {
+      this.onUploadCloud();
+      return;
+    }
+    this.onUploadNas();
+  }
+
+  private closeUploadMenu(action: () => void): void {
+    this.uploadMenuVisible = false;
+    action();
+  }
+
+  @Builder
+  CloudUploadMenuItem() {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Icon({
+        name: 'cloud-arrow-up',
+        iconSize: UPLOAD_MENU_ICON_SIZE,
+        color: this.cloudUploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
+        strokeWidth: Theme.ICON_STROKE_THIN
+      })
+    }
+    .width(UPLOAD_MENU_ICON_BUTTON_SIZE)
+    .height(UPLOAD_MENU_ICON_BUTTON_SIZE)
+    .padding(0)
+    .borderRadius(Theme.R_FULL)
+    .backgroundColor(Color.Transparent)
+    .opacity(this.cloudUploadEnabled() ? 1 : DISABLED_ACTION_OPACITY)
+    .accessibilityText($r('app.string.cloud_audio_upload_to_cloud'))
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
+    .accessibilityGroup(true)
+    .accessibilityStateDescription(this.cloudUploadEnabled() ? '' : I18n.t('disabled_a11y'))
+    .onClick(() => {
+      if (!this.cloudUploadEnabled()) {
+        return;
+      }
+      this.closeUploadMenu(() => {
+        this.onUploadCloud();
+      });
+    })
+  }
+
+  @Builder
+  NasUploadMenuItem() {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Icon({
+        name: 'externaldrive-3',
+        iconSize: UPLOAD_MENU_ICON_SIZE,
+        color: this.nasUploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
+        strokeWidth: Theme.ICON_STROKE_THIN
+      })
+    }
+    .width(UPLOAD_MENU_ICON_BUTTON_SIZE)
+    .height(UPLOAD_MENU_ICON_BUTTON_SIZE)
+    .padding(0)
+    .borderRadius(Theme.R_FULL)
+    .backgroundColor(Color.Transparent)
+    .opacity(this.nasUploadEnabled() ? 1 : DISABLED_ACTION_OPACITY)
+    .accessibilityText($r('app.string.nas_upload_song'))
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
+    .accessibilityGroup(true)
+    .accessibilityStateDescription(this.nasUploadEnabled() ? '' : I18n.t('disabled_a11y'))
+    .onClick(() => {
+      if (!this.nasUploadEnabled()) {
+        return;
+      }
+      this.closeUploadMenu(() => {
+        this.onUploadNas();
+      });
+    })
+  }
+
+  @Builder
+  UploadMenuBuilder() {
+    Row({ space: UPLOAD_MENU_ICON_GAP }) {
+      if (this.cloudUploadAvailable) {
+        this.CloudUploadMenuItem()
+      }
+      if (this.nasUploadAvailable) {
+        this.NasUploadMenuItem()
+      }
+    }
+    .padding(UPLOAD_MENU_PADDING)
+    .alignItems(VerticalAlign.Center)
+  }
 
   @Builder
   DeleteAction() {
@@ -146,55 +280,45 @@ export struct ManageBar {
               }
             })
 
-            if (this.cloudUploadAvailable) {
+            if (this.cloudUploadAvailable || this.nasUploadAvailable) {
               Column({ space: MANAGE_ACTION_GAP }) {
                 Icon({
-                  name: 'cloud-arrow-up',
+                  name: 'upload',
                   iconSize: 24,
-                  color: this.cloudUploadableCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
+                  color: this.uploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
                   strokeWidth: Theme.ICON_STROKE_THIN
                 })
-                Text($r('app.string.cloud_audio_upload_short'))
+                Text($r('app.string.manage_upload_short'))
                   .fontSize(Theme.F_AUX)
-                  .fontColor(this.cloudUploadableCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                  .fontColor(this.uploadEnabled() ? Theme.TEXT_2 : Theme.TEXT_3)
                   .maxLines(1)
               }
               .layoutWeight(1)
               .height(Theme.ACTION_ROW)
               .justifyContent(FlexAlign.Center)
               .borderRadius(Theme.R_THUMB)
-              .accessibilityStateDescription(this.cloudUploadableCount > 0 ? '' : I18n.t('disabled_a11y'))
-              .opacity(this.cloudUploadableCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
+              .accessibilityText($r('app.string.manage_upload_short'))
+              .accessibilityRole(AccessibilityRoleType.BUTTON)
+              .accessibilityLevel('yes')
+              .accessibilityStateDescription(this.uploadEnabled() ? '' : I18n.t('disabled_a11y'))
+              .opacity(this.uploadEnabled() ? 1 : DISABLED_ACTION_OPACITY)
               .onClick(() => {
-                if (this.cloudUploadableCount > 0) {
-                  this.onUploadCloud();
-                }
+                this.handleUploadTap();
               })
-            }
-
-            if (this.nasUploadAvailable) {
-              Column({ space: MANAGE_ACTION_GAP }) {
-                Icon({
-                  name: 'externaldrive-3',
-                  iconSize: 24,
-                  color: this.nasUploadableCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
-                  strokeWidth: Theme.ICON_STROKE_THIN
-                })
-                Text($r('app.string.nas_upload_short'))
-                  .fontSize(Theme.F_AUX)
-                  .fontColor(this.nasUploadableCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-              }
-              .layoutWeight(1)
-              .height(Theme.ACTION_ROW)
-              .justifyContent(FlexAlign.Center)
-              .borderRadius(Theme.R_THUMB)
-              .accessibilityStateDescription(this.nasUploadableCount > 0 ? '' : I18n.t('disabled_a11y'))
-              .opacity(this.nasUploadableCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
-              .onClick(() => {
-                if (this.nasUploadableCount > 0) {
-                  this.onUploadNas();
+              .bindPopup(this.uploadMenuVisible, {
+                builder: this.UploadMenuBuilder,
+                placement: Placement.Top,
+                enableArrow: false,
+                autoCancel: true,
+                mask: true,
+                popupColor: Theme.CARD_SOLID,
+                backgroundBlurStyle: BlurStyle.NONE,
+                radius: Theme.R_CARD,
+                shadow: ShadowStyle.OUTER_DEFAULT_MD,
+                targetSpace: 8,
+                focusable: true,
+                onStateChange: (event: PopupStateChangeParam) => {
+                  this.uploadMenuVisible = event.isVisible;
                 }
               })
             }

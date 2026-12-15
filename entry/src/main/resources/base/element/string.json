@@ -2100,6 +2100,10 @@
                         "value":  "上传"
                     },
                     {
+                        "name":  "cloud_audio_upload_to_cloud",
+                        "value":  "上传到云端"
+                    },
+                    {
                         "name":  "cloud_audio_upload_selected",
                         "value":  "上传选中"
                     },
@@ -2234,6 +2238,10 @@
                     {
                         "name":  "nas_upload_short",
                         "value":  "上传NAS"
+                    },
+                    {
+                        "name":  "manage_upload_short",
+                        "value":  "上传"
                     },
                     {
                         "name":  "nas_upload_here",
