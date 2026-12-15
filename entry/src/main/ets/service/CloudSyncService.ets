@@ -225,6 +225,9 @@ export class CloudSyncService {
   cloudSyncEnabled: boolean = false;
   /** 当前进行中的 cloudSync 调用；旧表/已结束调用的迟到回调凭对象身份失效。 */
   private activeCall: CloudSyncCall | undefined = undefined;
+  /** 中止卡死同步时发出的底层 stopCloudSync；新同步开始前等待其完成。 */
+  private abortStopPromise: Promise<void> | undefined = undefined;
+  private abortStopSeq: number = 0;
   private syncListener: ((tables: string[]) => void) | undefined = undefined;
   private statusListener: (() => void) | undefined = undefined;
   private cloudChangeWatcher: CloudChangeWatcher<common.UIAbilityContext> =
@@ -484,11 +487,28 @@ export class CloudSyncService {
     this.publishSyncActive();
     const store: relationalStore.RdbStore | undefined = this.store;
     if (store !== undefined) {
-      store.stopCloudSync().catch((error: BusinessError) => {
-        Logger.warn('CloudSync', `abort stopCloudSync failed: ${error.code} ${error.message}`);
-      });
+      const seq: number = ++this.abortStopSeq;
+      const pending: Promise<void> = store.stopCloudSync()
+        .catch((error: BusinessError) => {
+          Logger.warn('CloudSync', `abort stopCloudSync failed: ${error.code} ${error.message}`);
+        })
+        .finally(() => {
+          if (seq === this.abortStopSeq) {
+            this.abortStopPromise = undefined;
+          }
+        });
+      this.abortStopPromise = pending;
     }
     Logger.warn('CloudSync', `sync aborted: ${reason}`);
+  }
+
+  /** 等待上一次中止发出的 stopCloudSync 落定，避免其迟到回调误中止新同步。 */
+  private awaitPendingAbortStop(): Promise<void> {
+    const pending: Promise<void> | undefined = this.abortStopPromise;
+    if (pending !== undefined) {
+      return pending;
+    }
+    return Promise.resolve();
   }
 
   /** 前台恢复/手动同步前调用：无进展的旧同步直接放弃，返回是否中止过。 */
@@ -921,6 +941,12 @@ export class CloudSyncService {
       this.publishSyncActive();
       return;
     }
+    await this.awaitPendingAbortStop();
+    if (this.syncing) {
+      this.mergePendingSync(mode, tables);
+      this.publishSyncActive();
+      return;
+    }
     this.syncing = true;
     this.publishSyncActive();
     const generation: number = ++this.syncGeneration;
@@ -1000,6 +1026,7 @@ export class CloudSyncService {
     timeoutMs: number = PLAYLIST_SYNC_WAIT_MS): Promise<boolean> {
     this.context = context;
     this.recoverIfStalled();
+    await this.awaitPendingAbortStop();
     if (!this.syncing && !this.pendingSync) {
       return true;
     }
@@ -1049,6 +1076,12 @@ export class CloudSyncService {
       this.publishSyncActive();
       return false;
     }
+    if (this.syncing) {
+      this.mergePendingSync(mode, [TABLE_SONG_FILES]);
+      this.publishSyncActive();
+      return false;
+    }
+    await this.awaitPendingAbortStop();
     if (this.syncing) {
       this.mergePendingSync(mode, [TABLE_SONG_FILES]);
       this.publishSyncActive();
