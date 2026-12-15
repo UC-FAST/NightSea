@@ -10,6 +10,7 @@
 - 系统选择器列表空白：2026-12-15 用户人工复测已不复现（`linearGradientBlur` 已在既有重构删除；`GridSurface`/`ListSurface` 的 `fadingEdge` 保留为待观察项），本次未改 UI 代码。
 - 环境注意：PATH 上的 `devecocli` 为 1.3.4（支持 `check arkts`/`check lint`）；`%APPDATA%\npm\devecocli.cmd` 为 1.3.0-stable（无 `check arkts`）；`gate.ps1` 直接调用 `devecocli`，不要改用 APPDATA 路径。
 - 下一轮可选：`IndexAssembly`（1189 行）/ `CloudSyncService`（1565 行）/ `PlayerViewModel`（2640 行）继续收窄；详见已更新的 `docs/god-object-audit.md`「2026-12 更新」。
+- 2026-12-15 潜在缺陷修复：9 个独立提交（`43ef31d` → `22cad24`）修复播放切换旧流、文件夹同步排序持久化、共享封面版本、UI 异步生命周期、云音频并发、AudioService 停止竞态、NAS 元数据资源/陈旧写入、歌单待删队列、云同步变更丢失；验证：`scripts/gate.ps1` exit 0，单测 550/550（+6 新增），全量 lint Errors 0（Warnings 21 / Suggestions 6 基线）。详见文末「潜在缺陷修复」。
 
 ---
 
@@ -390,3 +391,53 @@
   3. 曲库页面冒烟：一级/二级列表、Tabs、多选管理、导入/同步入口正常（Slice 5 接口拆分应无感）。
   4. 系统选择器：4 个入口 + 列表/网格 + 二级页打开选择器期间列表仍正常（Slice 3 已复测通过，可抽查回归）。
   5. 中文注释：`viewmodel/PlayerViewModel.ets` 与 `viewmodel/controllers/PlaybackNavigator.ets` 注释显示正常、无 `�?`。
+
+## 潜在缺陷修复（2026-12-15，已完成，自动验证通过）
+
+基于只读排查确认的 9 项高优先级问题，按计划切片独立提交、独立验证（基线 `8a2c7a0`）：
+
+- Slice 1（`43ef31d`）共享封面版本：
+  - `pages/Index.ets`：`RootOverlayView` 传入 `coverVersion: this.coverVersionForUi()`，同路径换封面时播放页/歌词页共享 `CoverArt` 能触发版本刷新。
+- Slice 2（`fd5ad54`）文件夹同步排序持久化：
+  - `viewmodel/controllers/MusicFolderSyncController.ets`：`commitFolderSongs` 在 `applySort(false)` 后保存 `this.host.getSongs()`；清理与当前歌被移除后的 `resetPlaybackAfterCurrentRemoved` 同用排序后数组，避免重启顺序回退及首行时长/歌词错位。
+- Slice 3（`e371644`）AudioService stop 竞态：
+  - `service/AudioService.ets`：`stop()` 在投播 `await stopForPlayerStop()` 后、`destroyPlayer()` 前增加 token 校验，避免旧 stop 误销毁新 load 的播放器/fd。
+- Slice 4（`4b1bfe3`）cloudOnly 切换旧流：
+  - `viewmodel/PlayerViewModel.ets`：`playIndex` 的 `cloudOnly` 分支在下载前同步重置播放状态并调用 `audio.stop()`，下载成功后再正常 `playIndex`；失败时不再残留旧 NAS/本地音频。
+- Slice 5（`93f7107`）UI 销毁后异步回调：
+  - `pages/SettingsCloudController.ets`：新增 `disposed` 与 `showToastIfActive`；登录/退出/云同步开关/手动同步/强制上传在异步等待后抑制 host UI 写入、toast、busy 复位与 force 定时器；提前捕获 context，`bind()` 复位状态。
+  - `pages/index/IndexWindowController.ets`：新增 `disposed`；`getLastWindow().then()` 发现已销毁不再挂键盘/尺寸监听或写安全区，`dispose()` 置位后保留原有解绑。
+- Slice 6（`70ebc47`）云音频传输并发：
+  - `viewmodel/controllers/CloudAudioController.ets`：上传/下载增加 `transferStarting` 单飞锁，在首个 await 前占用、所有路径 `finally` 释放；提前返回只释放锁，不清理其它任务状态；`recoverPendingUploads()` 在拿锁后执行。
+- Slice 7（`097b060`）NAS 在线元数据：
+  - `service/webdav/WebDavOnlineMetadataController.ets`：新增 `awaitPixelMapWithTimeout`，超时后迟到 PixelMap 自动释放；`loadCover`/`saveEmbeddedCover`/`searchCover` 在写封面与标签兜底前加代际校验；`pump()` finally 只在同代际删除 `runningIds`，避免旧任务误删新任务占位。
+- Slice 8（`fefc0bc`）歌单待删队列：
+  - `service/cloud/CloudPlaylistDeleteQueue.ets`：导出纯函数 `pendingIdsWithoutFlushed`；`flush()` 增加 `flushing` 单飞保护，提交后只移除本次处理 id，保留期间新入队删除。
+  - 新增 `entry/src/test/CloudPlaylistDeleteQueue.test.ets`（3 用例）并注册到 `List.test.ets`。
+- Slice 9（`22cad24`）云同步变更保留：
+  - `service/cloud/CloudChangeWatcher.ets`：泛型化 `CloudChangeWatcher<TContext>`，注入 `TimerScheduler`，新增公开 `onTablesChanged`；同步中先保留待拉取表并重排 timer，仅在真正 `autoPull` 前清空；“禁止尾随”抑制窗口继续丢弃 cloud-first 自身回声；`dispose()` 清理 timer 与 pending。
+  - `service/CloudSyncService.ets`：字段改为 `CloudChangeWatcher<common.UIAbilityContext>` 并显式泛型构造。
+  - 新增 `entry/src/test/CloudChangeWatcher.test.ets`（3 用例）并注册到 `List.test.ets`。
+
+### 自动验证（最终）
+
+- `scripts/gate.ps1`：exit 0。
+  - `devecocli check arkts`：416 files，0 errors。
+  - `devecocli check lint --incremental`：0 defects（干净工作区 0 files）。
+  - `devecocli build`：BUILD SUCCESSFUL（exitCode=0）。
+  - encoding：506 files，0 U+FFFD；invalidation：416 files，0 violation。
+  - schema：8 tables aligned；silent catch：93 marked / 0 unmarked；V1/V2：416 files，0 violation。
+- 全量单测：550/550（`Tests run: 550, Failure: 0, Error: 0, Pass: 550, Ignore: 0`），`hvigorw ... test` exit 0（原 544 + 新增 6）。
+- 全量 lint（`devecocli check lint --format json`）：Issues 27，Errors 0，Warnings 21，Suggestions 6，Files checked 15（与质量收口基线一致）。
+- 工作区：除未跟踪 `.ai/evidence/`（历史截图，按约定不提交）外无未提交改动。
+- 提交链（本轮）：`8a2c7a0`（基线）→ `43ef31d` → `fd5ad54` → `e371644` → `4b1bfe3` → `93f7107` → `70ebc47` → `097b060` → `fefc0bc` → `22cad24`。
+
+### 待人工验收（≤5 条）
+
+1. 播放切换：NAS 在线播放中点击仅云端歌曲（可模拟下载失败/慢），旧 NAS 音频应立即停止且界面不再显示播放中，下载成功后正常播放；投播中停止/删除当前歌曲后立即切新歌，新歌不被误停。
+2. 曲库/封面：按标题/添加时间排序 → 文件夹同步新增歌曲 → 重启，排序保持一致；当前歌被移除后首行高亮、时长、歌词一致；替换同路径封面后播放页/歌词页共享封面随版本更新。
+3. UI 生命周期：设置页手动同步/登录/强制上传中关闭面板再打开，无迟到 toast/状态异常；Index 快速销毁重建后键盘高度与窗口尺寸监听不重复。
+4. 云传输/同步：开启仅 Wi-Fi 后连续快速触发上传/下载，第二个操作提示忙碌且任务状态不串；待删队列 flush 期间删除的歌单重启后不被拉回；设备 B 在设备 A 同步中修改数据，A 本轮结束能自动补拉且不形成循环。
+5. NAS 元数据：快速切换/刷新 NAS 目录或封面请求超时后，无旧封面写入与内存持续增长，后续歌曲元数据/封面仍能补全。
+
+未做项：排查报告中「中低优先级（待进一步确认或复现）」的 4 项不在本轮修复范围；本次未做 UI 自动验证，以上 5 条待人工验收。
