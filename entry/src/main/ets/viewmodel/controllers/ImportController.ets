@@ -44,15 +44,23 @@ function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
 }
 const FS_ERROR_USER_CANCEL: number = 13900042;
 
-/** 导入控制器需要宿主提供的观察状态与曲库联动口。 */
-export interface ImportHost {
+/** 导入控制器需要的系统/UI 能力。 */
+export interface ImportUiHost {
   getContext: () => common.UIAbilityContext | undefined;
   getUiContext: () => UIContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
   ensureNotificationPermission: () => Promise<boolean>;
+}
+
+/** 导入进度与初始化状态。 */
+export interface ImportProgressHost {
   isInitialized: () => boolean;
   isImporting: () => boolean;
   setImporting: (importing: boolean) => void;
+}
+
+/** 导入后与曲库/播放联动的宿主口。 */
+export interface ImportLibraryHost {
   getSongs: () => Song[];
   setSongs: (songs: Song[]) => void;
   getCurrentIndex: () => number;
@@ -73,6 +81,10 @@ export interface ImportHost {
   applyBlockedStatesToNewSongs: () => void;
   getFolderUris: () => string[];
   recoverStaleFolderState: (now: number) => void;
+}
+
+/** 导入控制器需要宿主提供的观察状态与曲库联动口；按 UI/进度/曲库分组。 */
+export interface ImportHost extends ImportUiHost, ImportProgressHost, ImportLibraryHost {
 }
 
 /** 文件选择/导入/去重/外部分享队列/看门狗。 */

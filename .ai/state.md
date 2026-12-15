@@ -3006,3 +3006,10 @@
 - 未拆及原因：`loadPlayStats`/`mergeCloudPlayCounts`/`combinedStatForSong` 仅 1~8 行，核心逻辑已在 `PlayStatsController`；`mergeCloudPlayCounts` 与排序/bump 交织，继续保留在 VM 包装，避免额外改动风险。
 - 验证：`devecocli build` exit 0；`check lint --incremental` 0 error（16 warning / 1 suggestion 既有）；V1/V2、失效层、静默 catch（92 marked）、schema、encoding 门禁全过（416 files）；单测 544/544（Failure 0）。
 - 待人工冒烟：云同步登录/退出/开关/强制同步/上传下载/NAS 角标；播放次数累计、统计排序、上次进度恢复、自然播完行为。
+
+## 质量收口 Slice 5：收窄超宽 Host 接口（已完成）
+
+- `pages/index/components/LibraryPageView.ets`：`LibraryPageViewHost`（39 成员）按职责拆为 `LibraryTabHost`（3：Tabs 回调）、`LibraryDetailHost`（19：二级详情派生值与回调）、`LibrarySelectionHost`（8：多选管理动作）、`LibraryActionHost`（9：页面级搜索/管理/刷新状态与动作）；保留 `LibraryPageViewHost extends` 四个子接口，调用点与组件 `@Param` 类型不变。
+- `viewmodel/controllers/ImportController.ets`：`ImportHost`（27 成员）拆为 `ImportUiHost`（4：context/uiContext/showToast/notification 权限）、`ImportProgressHost`（3：isInitialized/isImporting/setImporting）、`ImportLibraryHost`（20：曲库/播放联动口）；`ImportHost extends` 三者，`LibraryHosts`/`PlayerHosts` 的显式类型不变。
+- 自检：展开前后接口成员集合一致（LibraryPageViewHost 39=39，ImportHost 27=27；node 脚本比对通过）。
+- 验证：`devecocli build` exit 0；`check lint --incremental` 0 error；V1/V2、失效层、静默 catch（92 marked）、schema、encoding 全过（416 files）；单测 544/544（Failure 0）。无运行时行为变化。

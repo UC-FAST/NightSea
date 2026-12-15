@@ -34,13 +34,15 @@ export interface LibraryActionRowHost {
   onManage: () => void;
 }
 
-/** 列表主页面（Tabs + 悬浮页头 + 管理栏 + 二级页）的派生值与回调。 */
-export interface LibraryPageViewHost {
-  isSearching: () => boolean;
-  isPlaylistDetail: () => boolean;
-  managePlaylists: () => boolean;
-  manageConnections: () => boolean;
-  libraryOverlayOpen: (mode: number) => boolean;
+/** Tabs 切换与动画回调。 */
+export interface LibraryTabHost {
+  onTabChange: (index: number) => void;
+  onAnimationStart: (index: number, targetIndex: number) => void;
+  onTabAnimationEnd: (index: number) => void;
+}
+
+/** 二级详情页的派生值与回调。 */
+export interface LibraryDetailHost {
   detailRestoreIndex: (mode: number) => number;
   detailPaddingRight: (mode: number) => number;
   detailColumnsTemplate: () => string;
@@ -58,23 +60,38 @@ export interface LibraryPageViewHost {
   detailRowActions: (mode: number) => boolean;
   detailLeadingIcon: (song: Song) => string;
   detailSongSelectable: (song: Song) => boolean;
+  onDetailVisibleRange: (mode: number, first: number, last: number) => void;
+  onPlayDetailSong: (song: Song) => void;
+}
+
+/** 多选管理栏动作。 */
+export interface LibrarySelectionHost {
   onDownloadSelected: () => void;
   canDownloadSelected: () => boolean;
-  onTabChange: (index: number) => void;
-  onAnimationStart: (index: number, targetIndex: number) => void;
-  onTabAnimationEnd: (index: number) => void;
   onAddSelectedToPlaylist: () => void;
   onRemoveSelectedFromPlaylist: () => void;
   onUploadCloudSelected: () => void;
   onLike: () => void;
   onBlockSelected: () => void;
   onDeleteSelected: () => void;
+}
+
+/** 页面级搜索/管理/刷新状态与动作。 */
+export interface LibraryActionHost {
+  isSearching: () => boolean;
+  isPlaylistDetail: () => boolean;
+  managePlaylists: () => boolean;
+  manageConnections: () => boolean;
+  libraryOverlayOpen: (mode: number) => boolean;
   onClearSearch: () => void;
   onShowAllSource: () => void;
   onAddSongs: () => void;
   onRefresh: () => void;
-  onDetailVisibleRange: (mode: number, first: number, last: number) => void;
-  onPlayDetailSong: (song: Song) => void;
+}
+
+/** 列表主页面（Tabs + 悬浮页头 + 管理栏 + 二级页）的派生值与回调；按职责拆成子接口便于收窄依赖。 */
+export interface LibraryPageViewHost extends LibraryTabHost, LibraryDetailHost,
+  LibrarySelectionHost, LibraryActionHost {
 }
 
 /** 曲库主页面：负责 Tabs、悬浮页头、管理栏与二级页覆盖层。 */
