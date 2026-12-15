@@ -657,7 +657,7 @@ export class MusicFolderSyncController {
         this.commitFolderSongs(run, nextSongs);
         if (currentId.length > 0 && this.host.indexOfId(currentId) < 0) {
           await this.host.audioStop();
-          this.resetPlaybackAfterCurrentRemoved(nextSongs);
+          this.resetPlaybackAfterCurrentRemoved(this.host.getSongs());
         } else if (currentId.length > 0) {
           this.host.setCurrentIndex(this.host.indexOfId(currentId));
         } else if (wasEmpty && run.added.length > 0) {
@@ -864,7 +864,8 @@ export class MusicFolderSyncController {
     this.host.setSongs(nextSongs);
     this.host.applySort(false);
     this.host.bumpLibraryVersion();
-    this.songs.saveSongs(nextSongs);
+    const committedSongs: Song[] = this.host.getSongs();
+    this.songs.saveSongs(committedSongs);
     if (run.updated > 0 || run.coversChanged) {
       this.host.bumpCoverVersion();
     }
@@ -876,8 +877,8 @@ export class MusicFolderSyncController {
         this.host.removeIdsFromPlaylists(run.removedIds);
       }
       this.host.rebuildShuffleOrder();
-      cleanupLocalRemovedSongs(this.songs, this.cloudFiles, this.host.getContext(), run.removedSongs, nextSongs, options,
-        new Map<string, SongFileRow>());
+      cleanupLocalRemovedSongs(this.songs, this.cloudFiles, this.host.getContext(), run.removedSongs,
+        committedSongs, options, new Map<string, SongFileRow>());
     }
   }
 
