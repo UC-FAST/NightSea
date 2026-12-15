@@ -924,6 +924,7 @@ struct Index {
         coverX: this.morphX(),
         coverY: this.morphY(),
         coverHiddenOnCompactLyrics: this.coverHiddenOnCompactLyrics(),
+        coverVersion: this.coverVersionForUi(),
         onCoverClick: () => {
           if (this.morphActive || this.sideBySide()) {
             return;
