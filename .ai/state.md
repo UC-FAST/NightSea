@@ -376,3 +376,17 @@
 - `.ai/lessons.md`：更新 `FolderSyncGuard.test.ets:18` 已知失败已修复（全量单测 544/544）；更新全量 lint 7 个 error 已清零与判断方式；新增「devecocli PATH 1.3.4 vs APPDATA npm 1.3.0-stable」「注释乱码门禁」两条错题记录。
 - `docs/system-picker-list-blank-case.md`：Slice 3 已更新顶部状态与第 4 节复核结论；复核链接/文件说明仍准确。
 - 本次仅文档/连续性记录改动，无代码变化；不重跑构建/单测。
+
+## 质量收口 Slice 7：全量回归与交付（已完成）
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 416 files 0 errors；`check lint --incremental` 0 files / 0 defects；build BUILD SUCCESSFUL；encoding 504 files 0 U+FFFD；invalidation 416 files 0 violation；schema 8 表 aligned；silent catch 92 marked / 0 unmarked；V1/V2 416 files 0 violation）。
+- 单测：544/544（Tests run: 544, Failure: 0, Error: 0），`hvigorw ... test` exit 0。
+- 全量 lint（`devecocli check lint --format json`）：Issues 27，Errors 0，Warnings 21，Suggestions 6（既有基线，保留不修），Files checked 15。
+- 工作区：除未跟踪的 `.ai/evidence/`（183MB 历史截图，按计划不纳入提交）外无未提交改动。
+- 提交历史（基线起）：`54b9bef`（基线）→ `30a25a3`（Slice 0）→ `eaa2901`（Slice 1）→ `af6dd64`（Slice 2）→ `3516fc3`（Slice 3）→ `99480cb`（Slice 4）→ `a56fa43`（Slice 5）→ `257b1a9`（Slice 6）→ 本记录提交（Slice 7）。
+- 待人工验收（≤5 条）：
+  1. 云同步：登录/退出、云同步开关、强制同步、上传/下载、NAS 角标冷启动后应显示已上传而非一直同步中（Slice 4a）。
+  2. 播放统计与进度：播放一首至 75% 后次数 +1、统计排序刷新、切歌/重启后上次进度恢复、自然播完停在末尾且下次从头（Slice 4b）。
+  3. 曲库页面冒烟：一级/二级列表、Tabs、多选管理、导入/同步入口正常（Slice 5 接口拆分应无感）。
+  4. 系统选择器：4 个入口 + 列表/网格 + 二级页打开选择器期间列表仍正常（Slice 3 已复测通过，可抽查回归）。
+  5. 中文注释：`viewmodel/PlayerViewModel.ets` 与 `viewmodel/controllers/PlaybackNavigator.ets` 注释显示正常、无 `�?`。
