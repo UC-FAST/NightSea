@@ -1,6 +1,6 @@
 import { PlayStat } from '../../model/PlayStat';
 
-/** 播放统计读写；由 CacheService 实现。 */
+/** 播放统计读写；由 CacheService 暴露的领域访问对象实现。 */
 export interface PlayStatsStore {
   didPlayStatsLoadFail(): boolean;
   loadPlayStats(): PlayStat[];

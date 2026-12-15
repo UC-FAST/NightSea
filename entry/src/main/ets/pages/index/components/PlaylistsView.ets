@@ -162,6 +162,7 @@ export struct PlaylistsView {
           AddPlaylistTile({
             grid: !this.listRowsLayout,
             coverSize: this.coverSize,
+            trailingInset: Theme.PAGE_PADDING,
             label: I18n.t('new_playlist'),
             onTap: () => {
               this.onNewPlaylist();

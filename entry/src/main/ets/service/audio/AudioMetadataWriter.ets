@@ -66,7 +66,7 @@ export class AudioMetadataWriter {
 
   /** 按当前歌曲解析封面，避免投播 item 复用上一首的 lastArtwork。 */
   async getArtworkForSong(song: Song): Promise<image.PixelMap | undefined> {
-    if (song.coverPath.length === 0 || !CacheService.getInstance().hasFile(song.coverPath)) {
+    if (song.coverPath.length === 0 || !CacheService.getInstance().data.songs.hasFile(song.coverPath)) {
       await this.prepareEmptyArtwork();
       return this.emptyArtwork;
     }
@@ -74,7 +74,7 @@ export class AudioMetadataWriter {
       return this.lastArtwork;
     }
     const pixelMap: image.PixelMap | undefined =
-      await CacheService.getInstance().loadCover(song.coverPath);
+      await CacheService.getInstance().data.cover.loadCover(song.coverPath);
     if (pixelMap !== undefined) {
       return pixelMap;
     }
@@ -84,7 +84,7 @@ export class AudioMetadataWriter {
 
   /** 投播 item 的封面 URI；本地文件转 file://，远端能否读取由投播服务决定。 */
   getAlbumCoverUri(song: Song): string {
-    if (song.coverPath.length === 0 || !CacheService.getInstance().hasFile(song.coverPath)) {
+    if (song.coverPath.length === 0 || !CacheService.getInstance().data.songs.hasFile(song.coverPath)) {
       return '';
     }
     if (song.coverPath.startsWith('file://') || song.coverPath.startsWith('content://')) {
@@ -118,7 +118,7 @@ export class AudioMetadataWriter {
       return;
     }
     const generated: image.PixelMap | undefined =
-      await CacheService.getInstance().loadDefaultArtwork();
+      await CacheService.getInstance().data.cover.loadDefaultArtwork();
     if (generated !== undefined) {
       this.emptyArtwork = generated;
       return;
@@ -158,7 +158,7 @@ export class AudioMetadataWriter {
     const songId: string = song.id;
 
     if (song.coverPath.length === 0) {
-      if (CacheService.getInstance().isCoverMissed(songId)) {
+      if (CacheService.getInstance().data.cover.isCoverMissed(songId)) {
         this.lastArtwork = this.emptyArtwork;
         this.lastArtworkPath = '';
         this.writeMetadata(song, this.emptyArtwork, 'default');
@@ -177,7 +177,7 @@ export class AudioMetadataWriter {
     }
 
     const startedAt: number = Date.now();
-    CacheService.getInstance().loadCover(song.coverPath).then((pixelMap: image.PixelMap | undefined) => {
+    CacheService.getInstance().data.cover.loadCover(song.coverPath).then((pixelMap: image.PixelMap | undefined) => {
       if (token !== this.metadataToken) {
         return;
       }
@@ -255,7 +255,7 @@ export class AudioMetadataWriter {
       if (current === undefined || current.id !== songId) {
         return;
       }
-      if (current.coverPath.length > 0 && CacheService.getInstance().hasFile(current.coverPath)) {
+      if (current.coverPath.length > 0 && CacheService.getInstance().data.songs.hasFile(current.coverPath)) {
         return;
       }
       this.lastArtwork = this.emptyArtwork;

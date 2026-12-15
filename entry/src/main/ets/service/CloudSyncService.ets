@@ -43,6 +43,9 @@ import {
   buildSyncSnapshot,
   CloudSyncTableProgress,
   CloudSyncTotals,
+  cloudSyncLogTableName,
+  failedSyncTable,
+  hasCloudSyncFinishTimedOut,
   mergeTableProgress,
   sumTableResults
 } from './cloud/CloudSyncProgress';
@@ -104,7 +107,7 @@ export class CloudSyncService {
   }
 
   /** 已注册到云同步的表名。 */
-  tables: string[] = [];
+  private tableNames: string[] = [];
   /** 最近一次同步中每张表的结果。 */
   tableResults: CloudSyncTableResult[] = [];
   phase: CloudSyncPhase = CloudSyncPhase.NOT_INITIALIZED;
@@ -136,13 +139,13 @@ export class CloudSyncService {
   private configStore: CloudSyncConfigStore = new CloudSyncConfigStore();
   private tableSetup: CloudTableSetup = new CloudTableSetup({
     getStore: () => this.store,
-    getTables: () => this.tables,
+    getTables: () => this.tableNames,
     setTables: (tables: string[]): void => {
-      this.tables = tables;
+      this.tableNames = tables;
     },
     addTable: (table: string): void => {
-      if (this.tables.indexOf(table) < 0) {
-        this.tables.push(table);
+      if (this.tableNames.indexOf(table) < 0) {
+        this.tableNames.push(table);
       }
     },
     getConfig: () => this.cloudSyncConfig(),
@@ -160,7 +163,7 @@ export class CloudSyncService {
     }
   });
   /** 逐表读写/强制上传/查询门面（含待上报歌单删除队列）；共享状态经 host 回调读取，不复制。 */
-  private tableApi: CloudTableApi = new CloudTableApi({
+  readonly tables: CloudTableApi = new CloudTableApi({
     init: (context: common.UIAbilityContext): Promise<boolean> => this.init(context),
     getStore: () => this.store,
     setContext: (context: common.UIAbilityContext): void => {
@@ -191,13 +194,13 @@ export class CloudSyncService {
     },
     applySongMeta: (context: common.UIAbilityContext, rows: SongMetaRow[],
       fullUpload: boolean): Promise<boolean> =>
-      this.tableApi.applySongMeta(context, rows, fullUpload)
+      this.tables.applySongMeta(context, rows, fullUpload)
         .then((diff: SongMetaDiffResult): boolean => diff.changed()),
     applyCoverFiles: (context: common.UIAbilityContext, rows: CoverFileRow[]): Promise<boolean> =>
-      this.tableApi.uploadCoverFilesNow(context, rows),
+      this.tables.uploadCoverFilesNow(context, rows),
     applyPlaylistMembers: (context: common.UIAbilityContext,
       rows: PlaylistMemberRow[]): Promise<boolean> =>
-      this.tableApi.applyPlaylistMembers(context, rows),
+      this.tables.applyPlaylistMembers(context, rows),
     requestSync: (context: common.UIAbilityContext, table: string): void => {
       this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
         .catch((err: BusinessError) => {
@@ -230,7 +233,7 @@ export class CloudSyncService {
     isEnabled: () => this.cloudSyncEnabled,
     getContext: () => this.context,
     autoPull: (context: common.UIAbilityContext, changedTables: string[]): void => {
-      const selected: string[] = expandCloudChangedTables(changedTables, this.tables);
+      const selected: string[] = expandCloudChangedTables(changedTables, this.tableNames);
       const tableLabel: string = selected.length > 0 ? selected.join(',') : 'all';
       Logger.info('CloudSync', `auto pull from cloud tables=${tableLabel}`);
       this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST,
@@ -339,7 +342,7 @@ export class CloudSyncService {
     this.audioWifiOnlyEnabled = cached.audioWifiOnlyEnabled;
     this.autoUploadImportedEnabled = cached.autoUploadImportedEnabled;
     this.cloudSyncEnabled = cached.cloudSyncEnabled;
-    this.tableApi.loadPendingPlaylistDeletes(cached.pendingPlaylistDeletes);
+    this.tables.loadPendingPlaylistDeletes(cached.pendingPlaylistDeletes);
     this.stateLoaded = true;
     appUiState.cloudSyncEnabled = this.cloudSyncEnabled;
     appUiState.cloudSyncStateLoaded = true;
@@ -411,7 +414,7 @@ export class CloudSyncService {
   }
 
   hasTables(): boolean {
-    return this.tables.length > 0;
+    return this.tableNames.length > 0;
   }
 
   isEnabled(): boolean {
@@ -560,7 +563,6 @@ export class CloudSyncService {
     }
   }
 
-
   /** 建表并注册歌单云同步表；本地建表成功即可读写，云注册失败只影响上云。 */
   private async ensurePlaylistSetup(context: common.UIAbilityContext): Promise<boolean> {
     return this.tableSetup.ensurePlaylistSetup(context);
@@ -572,7 +574,7 @@ export class CloudSyncService {
    */
   async registerCloudTables(context: common.UIAbilityContext, tables: string[]): Promise<boolean> {
     if (tables.length === 0) {
-      this.tables = [];
+      this.tableNames = [];
       this.phase = CloudSyncPhase.NO_TABLES;
       return false;
     }
@@ -583,7 +585,7 @@ export class CloudSyncService {
     }
     try {
       await CloudTableRegistry.registerTables(store, tables, this.cloudSyncConfig());
-      this.tables = tables.slice();
+      this.tableNames = tables.slice();
       this.cloudChangeWatcher.subscribe();
       this.phase = CloudSyncPhase.IDLE;
       this.message = '';
@@ -717,9 +719,9 @@ export class CloudSyncService {
           Logger.warn('CloudSync', `stop cloud sync failed: ${err.code} ${err.message}`);
         }
         await this.waitForSyncIdle(SYNC_DISABLE_WAIT_MS);
-        if (this.tables.length > 0) {
+        if (this.tableNames.length > 0) {
           try {
-            await store.setDistributedTables(this.tables, relationalStore.DistributedType.DISTRIBUTED_CLOUD,
+            await store.setDistributedTables(this.tableNames, relationalStore.DistributedType.DISTRIBUTED_CLOUD,
               this.cloudSyncConfig());
           } catch (error) {
             const err = error as BusinessError;
@@ -737,7 +739,7 @@ export class CloudSyncService {
     if (!ok) {
       return false;
     }
-    if (this.tables.length === 0) {
+    if (this.tableNames.length === 0) {
       // 启动期注册失败时 ready 已置位，这里显式重试一次建表与注册，避免开关开启但无表。
       const setup: boolean = await this.ensurePlaylistSetup(context);
       if (!setup) {
@@ -748,8 +750,8 @@ export class CloudSyncService {
         return false;
       }
     }
-    if (this.tables.length > 0) {
-      const registered: boolean = await this.registerCloudTables(context, this.tables.slice());
+    if (this.tableNames.length > 0) {
+      const registered: boolean = await this.registerCloudTables(context, this.tableNames.slice());
       if (!registered) {
         return false;
       }
@@ -788,7 +790,7 @@ export class CloudSyncService {
       this.configStore.appendStateAudit(context, 'restore failed at init');
       return false;
     }
-    if (this.tables.length === 0) {
+    if (this.tableNames.length === 0) {
       const setup: boolean = await this.ensurePlaylistSetup(context);
       if (!setup) {
         this.markCloudSyncEnabled(context, false, 'restore');
@@ -796,15 +798,15 @@ export class CloudSyncService {
         return false;
       }
     }
-    if (this.tables.length > 0) {
-      const registered: boolean = await this.registerCloudTables(context, this.tables.slice());
+    if (this.tableNames.length > 0) {
+      const registered: boolean = await this.registerCloudTables(context, this.tableNames.slice());
       if (!registered) {
         this.markCloudSyncEnabled(context, false, 'restore');
         this.configStore.appendStateAudit(context, 'restore failed at register');
         return false;
       }
     }
-    const flushed: boolean = await this.flushPendingPlaylistDeletes(context);
+    const flushed: boolean = await this.tables.flushPendingPlaylistDeletes(context);
     if (!flushed) {
       Logger.warn('CloudSync', 'restore: flush pending playlist deletes failed');
     }
@@ -847,7 +849,7 @@ export class CloudSyncService {
     this.lastPlaylistSyncAt = 0;
     this.previousPlaylistSyncAt = 0;
     this.lastSyncTables = [];
-    this.tableApi.loadPendingPlaylistDeletes([]);
+    this.tables.loadPendingPlaylistDeletes([]);
     appUiState.cloudLastSyncAt = 0;
     this.phase = CloudSyncPhase.STOPPED;
     this.configStore.setSyncAccountId(context, accountId);
@@ -857,7 +859,7 @@ export class CloudSyncService {
   }
 
   private activeTables(): string[] {
-    return this.tables.slice();
+    return this.tableNames.slice();
   }
 
   /** 合并同步进行中收到的请求；删除类 NATIVE_FIRST 请求不能被后续请求降级。 */
@@ -884,19 +886,6 @@ export class CloudSyncService {
     this.pendingSyncFull = false;
   }
 
-  /** 记录一条待上报的歌单删除（同步关闭或未登录时调用）。 */
-  queuePlaylistDelete(context: common.UIAbilityContext, id: string): void {
-    this.tableApi.queuePlaylistDelete(context, id);
-  }
-
-  /**
-   * 把待上报的歌单删除写入同步表（playlists + playlistmembers 行），
-   * 靠 RDB 变更日志在下次同步时传播到云端。
-   */
-  async flushPendingPlaylistDeletes(context: common.UIAbilityContext): Promise<boolean> {
-    return this.tableApi.flushPendingPlaylistDeletes(context);
-  }
-
   /** 手动触发端云同步；默认按最新修改时间双向同步。 */
   async syncNow(context: common.UIAbilityContext,
     mode: relationalStore.SyncMode = relationalStore.SyncMode.SYNC_MODE_TIME_FIRST,
@@ -919,7 +908,7 @@ export class CloudSyncService {
       return;
     }
     const selectedTables: string[] = tables !== undefined && tables.length > 0
-      ? tables.filter((table: string) => this.tables.indexOf(table) >= 0)
+      ? tables.filter((table: string) => this.tableNames.indexOf(table) >= 0)
       : this.activeTables();
     if (selectedTables.length === 0) {
       this.phase = CloudSyncPhase.NO_TABLES;
@@ -944,6 +933,18 @@ export class CloudSyncService {
           await delay(retryDelays[attempt]);
         }
         await this.runCloudSync(store, mode, selectedTables, generation);
+        if (generation === this.syncGeneration) {
+          const failedTable: string | undefined =
+            failedSyncTable(this.tableResults, this.code, this.total, this.failed);
+          if (failedTable !== undefined) {
+            const repaired: number = this.repairStaleDeleteLogs(store, failedTable);
+            if (repaired > 0) {
+              Logger.warn('CloudSync',
+                `retrying sync after repairing ${repaired} stale ${failedTable} delete log(s)`);
+              await this.runCloudSync(store, mode, selectedTables, generation);
+            }
+          }
+        }
         if (this.code !== CLOUD_SYNC_CODE_DISABLED) {
           break;
         }
@@ -1086,6 +1087,62 @@ export class CloudSyncService {
     return false;
   }
 
+  /**
+   * 清理 RDB 端云同步遗留的删除墓碑：系统 clouddrive 对云端已不存在的
+   * 删除目标可能反复 batchDelete 后返回 UNKNOWN_ERROR，导致对应表永久失败。
+   * 仅在确认本轮只有单表一条操作失败后调用。
+   */
+  private repairStaleDeleteLogs(store: relationalStore.RdbStore, table: string): number {
+    const logTable: string | undefined = cloudSyncLogTableName(table);
+    if (logTable === undefined) {
+      return 0;
+    }
+    const where: string = "data_key = -1 AND cloud_gid IS NOT NULL AND cloud_gid <> ''";
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    let count: number = 0;
+    try {
+      resultSet = store.querySqlSync(
+        `SELECT COUNT(*) AS c FROM ${logTable} WHERE ${where}`);
+      if (resultSet.goToNextRow()) {
+        count = resultSet.getLong(resultSet.getColumnIndex('c'));
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `query stale ${table} delete logs failed: ${err.code} ${err.message}`);
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close stale delete log result failed');
+        }
+      }
+    }
+    if (count <= 0) {
+      return 0;
+    }
+    try {
+      store.executeSync(`DELETE FROM ${logTable} WHERE ${where}`);
+      Logger.warn('CloudSync', `repaired stale delete logs table=${table} count=${count}`);
+      return count;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync',
+        `repair stale ${table} delete logs failed: ${err.code} ${err.message}`);
+      return 0;
+    }
+  }
+
+  /** 等待同步完成回调：按最近一次进度判定空闲超时，避免正常长同步被固定 5 秒截断。 */
+  private async waitForCallFinish(call: CloudSyncCall): Promise<void> {
+    while (!call.finished) {
+      if (hasCloudSyncFinishTimedOut(this.lastSyncActivityAt, Date.now(), SYNC_FINISH_TIMEOUT_MS)) {
+        return;
+      }
+      await delay(SYNC_IDLE_POLL_MS);
+    }
+  }
+
   /** 多表一次 cloudSync 调用；失败由后续同步重试，不在本轮退化为逐表调用。 */
   private async syncTableBatch(store: relationalStore.RdbStore, mode: relationalStore.SyncMode,
     tables: string[], generation: number): Promise<CloudTableSyncResult> {
@@ -1106,10 +1163,7 @@ export class CloudSyncService {
           this.touchSyncActivity();
           this.handleProgress(details, call);
         });
-      const finished: Promise<void> | undefined = call.wait;
-      if (finished !== undefined) {
-        await Promise.race([finished, delay(SYNC_FINISH_TIMEOUT_MS)]);
-      }
+      await this.waitForCallFinish(call);
       if (generation !== this.syncGeneration) {
         return result;
       }
@@ -1215,11 +1269,8 @@ export class CloudSyncService {
               this.touchSyncActivity();
               this.handleProgress(details, call);
             });
-          // cloudSync 的 Promise 可能早于 SYNC_FINISH 回调返回，等待完成回调（最多 5 秒）。
-          const finished: Promise<void> | undefined = call.wait;
-          if (finished !== undefined) {
-            await Promise.race([finished, delay(SYNC_FINISH_TIMEOUT_MS)]);
-          }
+          // cloudSync 的 Promise 可能早于 SYNC_FINISH 回调返回，等待完成回调（按最近进度空闲超时）。
+          await this.waitForCallFinish(call);
           if (generation !== this.syncGeneration) {
             return;
           }
@@ -1349,49 +1400,8 @@ export class CloudSyncService {
     }
   }
 
-  /** 写入/更新歌单行到本地同步表，并触发防抖上云。 */
-
-  /** 删除本地同步表中的歌单行，并触发防抖上云。 */
-  async upsertPlaylists(context: common.UIAbilityContext, playlists: Playlist[],
-    schedule: boolean = true): Promise<boolean> {
-    return this.tableApi.upsertPlaylists(context, playlists, schedule);
-  }
-
-  async forceUploadPlaylists(context: common.UIAbilityContext, playlists: Playlist[]): Promise<boolean> {
-    return this.tableApi.forceUploadPlaylists(context, playlists);
-  }
-
-  async forceUploadPlaylistMembers(context: common.UIAbilityContext,
-    rows: PlaylistMemberRow[]): Promise<boolean> {
-    return this.tableApi.forceUploadPlaylistMembers(context, rows);
-  }
-
-  async forceUploadSongMeta(context: common.UIAbilityContext, rows: SongMetaRow[]): Promise<boolean> {
-    return this.tableApi.forceUploadSongMeta(context, rows);
-  }
-
-  async deletePlaylistRow(context: common.UIAbilityContext, id: string): Promise<boolean> {
-    return this.tableApi.deletePlaylistRow(context, id);
-  }
-
-  /** 5 秒防抖收集歌曲元数据；fullUpload 为 true 时强制覆盖上传全部本地行。 */
-  async queryPlaylistMemberships(): Promise<PlaylistMemberRow[]> {
-    return this.tableApi.queryPlaylistMemberships();
-  }
-
   queuePlaylistMemberUpload(context: common.UIAbilityContext, rows: PlaylistMemberRow[]): void {
     this.uploadQueue.queuePlaylistMemberUpload(context, rows);
-  }
-
-  async uploadPlaylistMembersNow(context: common.UIAbilityContext,
-    rows: PlaylistMemberRow[]): Promise<boolean> {
-    return this.tableApi.uploadPlaylistMembersNow(context, rows);
-  }
-
-
-
-  async deletePlaylistMembers(context: common.UIAbilityContext, playlistId: string): Promise<void> {
-    return this.tableApi.deletePlaylistMembers(context, playlistId);
   }
 
   queueSongMetaUpload(context: common.UIAbilityContext, rows: SongMetaRow[],
@@ -1399,53 +1409,14 @@ export class CloudSyncService {
     this.uploadQueue.queueSongMetaUpload(context, rows, fullUpload);
   }
 
-  /** 立即写入 songmeta 并确认目标 songKey 已落到本地表；用于上传前补元数据。 */
-  async uploadSongMetaNow(context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean = false): Promise<boolean> {
-    return this.tableApi.uploadSongMetaNow(context, rows, fullUpload);
-  }
-
   /**
    * 写入 songmeta：增量模式只提交变化行并删除本设备不再拥有的行。
    * 全量模式（账号登录时）覆盖写入全部本地行，不删除其他设备的数据。
    */
 
-  /** 用户删除歌曲时移除对应云端音频行，避免下次同步把它重新还原。 */
-  async deleteSongFiles(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.tableApi.deleteSongFiles(context, songKeys);
-  }
-
-  async deleteSongMetaRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.tableApi.deleteSongMetaRows(context, songKeys);
-  }
-
-  /** 软删除 songmeta：写墓碑而不是删行，保证另一端无法把旧行重新上传。 */
-  async tombstoneSongMetaRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.tableApi.tombstoneSongMetaRows(context, songKeys);
-  }
-
-  /** 立即写入音频行，返回是否发生变化。 */
-  async uploadSongFilesNow(context: common.UIAbilityContext, rows: SongFileRow[],
-    force: boolean = false): Promise<boolean> {
-    return this.tableApi.uploadSongFilesNow(context, rows, force);
-  }
-
-  /** 立即写入 songcovers 行（不走 5 秒防抖），供发布前封面提交使用。 */
-  async uploadCoverFilesNow(context: common.UIAbilityContext,
-    rows: CoverFileRow[]): Promise<boolean> {
-    return this.tableApi.uploadCoverFilesNow(context, rows);
-  }
-
-
-  async deleteCoverFiles(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.tableApi.deleteCoverFiles(context, songKeys);
-  }
-
   queueCoverFileUpload(context: common.UIAbilityContext, rows: CoverFileRow[]): void {
     this.uploadQueue.queueCoverFileUpload(context, rows);
   }
-
-
 
   private loadOwnedSongKeys(context: common.UIAbilityContext): Set<string> {
     return this.configStore.loadOwnedSongKeys(context);
@@ -1453,62 +1424,6 @@ export class CloudSyncService {
 
   private saveOwnedSongKeys(context: common.UIAbilityContext, keys: Set<string>): void {
     this.configStore.saveOwnedSongKeys(context, keys);
-  }
-
-
-  /** 读取本地同步表（云端同步完成后即为最新合并结果）。 */
-
-  /** 等待正在执行或排队的同步结束，避免启动期自动同步与手动同步互相抢锁。 */
-  async queryPlaylists(): Promise<Playlist[]> {
-    return this.tableApi.queryPlaylists();
-  }
-
-  async querySongFiles(): Promise<SongFileRow[]> {
-    return this.tableApi.querySongFiles();
-  }
-
-  async querySongLyrics(): Promise<SongLyricRow[]> {
-    return this.tableApi.querySongLyrics();
-  }
-
-  async querySongLyric(songKey: string): Promise<SongLyricRow | undefined> {
-    return this.tableApi.querySongLyric(songKey);
-  }
-
-  async queryBlockedStates(): Promise<BlockedState[]> {
-    return this.tableApi.queryBlockedStates();
-  }
-
-  async upsertBlockedStates(context: common.UIAbilityContext, states: BlockedState[]): Promise<void> {
-    return this.tableApi.upsertBlockedStates(context, states);
-  }
-
-  async queryCoverFiles(): Promise<CoverFileRow[]> {
-    return this.tableApi.queryCoverFiles();
-  }
-
-  /** 写入单条歌词行；行落本地后由 lyricStore 触发防抖同步。 */
-  async upsertSongLyric(context: common.UIAbilityContext, row: SongLyricRow): Promise<boolean> {
-    return this.tableApi.upsertSongLyric(context, row);
-  }
-
-  /** 批量写入歌词行（首次回填/本地冲突修正）。 */
-  async upsertSongLyrics(context: common.UIAbilityContext, rows: SongLyricRow[]): Promise<number> {
-    return this.tableApi.upsertSongLyrics(context, rows);
-  }
-
-  /** 用户删除歌曲时移除云端歌词行，避免下次同步重新拉回。 */
-  async deleteSongLyricRows(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
-    return this.tableApi.deleteSongLyricRows(context, songKeys);
-  }
-
-  async querySongMeta(): Promise<SongMetaRow[]> {
-    return this.tableApi.querySongMeta();
-  }
-
-  /** 本地云端媒体表轻量修订号；供同步完成后的曲库兜底重载判断。 */
-  async queryMediaRevision(): Promise<string> {
-    return this.tableApi.queryMediaRevision();
   }
 
   private async waitForSyncIdle(timeoutMs: number): Promise<boolean> {
@@ -1534,7 +1449,7 @@ export class CloudSyncService {
     if (this.syncing || this.phase !== CloudSyncPhase.SUCCESS) {
       return undefined;
     }
-    return this.queryPlaylists();
+    return this.tables.queryPlaylists();
   }
 
   /** 合并短时间内的多次改动，避免并发 cloudSync。 */
@@ -1576,15 +1491,13 @@ export class CloudSyncService {
   getSnapshot(): CloudSyncSnapshot {
     const totals: CloudSyncTotals =
       new CloudSyncTotals(this.total, this.successful, this.failed, this.remained);
-    return buildSyncSnapshot(this.phase, this.tables, this.tableResults, totals, this.message,
+    return buildSyncSnapshot(this.phase, this.tableNames, this.tableResults, totals, this.message,
       this.code, this.lastSyncAt);
   }
 
   private handleProgress(details: relationalStore.ProgressDetails, call: CloudSyncCall): void {
     const tableNames: string[] = Object.keys(details.details);
-    Logger.info('CloudSync',
-      `progress schedule=${details.schedule} code=${details.code} ` +
-        `message=${details.message ?? ''} tables=${tableNames.length}`);
+    const detailsText: string[] = [];
     for (const tableName of tableNames) {
       const table: relationalStore.TableDetails = details.details[tableName];
       const tableTotal: number = table.upload.total + table.download.total;
@@ -1596,6 +1509,7 @@ export class CloudSyncService {
       call.successful = tableSuccessful;
       call.failed = tableFailed;
       call.remained = tableRemained;
+      detailsText.push(`${tableName}:${tableSuccessful}/${tableTotal},r=${tableRemained},f=${tableFailed}`);
       // 逐表同步时保留其他表的结果，替换当前表的统计。
       mergeTableProgress(this.tableResults,
         new CloudSyncTableProgress(tableName, tableTotal, tableSuccessful, tableFailed, tableRemained));
@@ -1605,6 +1519,11 @@ export class CloudSyncService {
     this.successful = totals.successful;
     this.failed = totals.failed;
     this.remained = totals.remained;
+    Logger.info('CloudSync',
+      `progress schedule=${details.schedule} code=${details.code} ` +
+        `message=${details.message ?? ''} tables=${tableNames.length} ` +
+        `total=${this.total} ok=${this.successful} failed=${this.failed} remained=${this.remained} ` +
+        `detail=${detailsText.join(';')}`);
     call.code = details.code;
     if (details.message !== undefined && details.message.length > 0) {
       call.message = details.message;

@@ -16,3 +16,8 @@ export class CloudAudioUsage {
   count: number = 0;
   bytes: number = 0;
 }
+
+/** 云端管理列表只展示已上传到云端的条目。 */
+export function filterUploadedCloudAudioEntries(entries: CloudAudioEntry[]): CloudAudioEntry[] {
+  return entries.filter((entry: CloudAudioEntry): boolean => entry.uploaded);
+}

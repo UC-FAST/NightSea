@@ -41,13 +41,16 @@ import { CloudCoverController } from './controllers/CloudCoverController';
 import { CloudLibraryController } from './controllers/CloudLibraryController';
 import { TrackNumberController } from './controllers/TrackNumberController';
 import {
-  DESKTOP_LYRIC_ENABLED_KEY, PLAY_WITH_OTHER_APPS_KEY, PLAYBACK_SPEED_KEY, PlaybackPreferencesController,
-  VOLUME_BALANCE_TARGET_KEY
+  DESKTOP_LYRIC_ENABLED_KEY, PLAY_WITH_OTHER_APPS_KEY, PLAYBACK_SPEED_KEY, PlaybackPreferencesAudio,
+  PlaybackPreferencesController, VOLUME_BALANCE_TARGET_KEY
 } from './controllers/PlaybackPreferencesController';
 import { StatsSortScheduler } from './controllers/StatsSortScheduler';
 import { FolderAutoSyncScheduler } from './controllers/FolderAutoSyncScheduler';
 import { LyricsUiSignalController } from './controllers/LyricsUiSignalController';
-import { OnlinePlaybackController } from './controllers/OnlinePlaybackController';
+import {
+  OnlinePlaybackAudio, OnlinePlaybackController, OnlinePlaybackCoverCache
+} from './controllers/OnlinePlaybackController';
+import { LyricsPlaybackOutput } from './controllers/LyricsTimelinePresenter';
 import { SongShareController } from './controllers/SongShareController';
 import { backgroundTaskCoordinator } from '../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../service/ImportNotificationService';
@@ -75,7 +78,10 @@ import {
   PREVIOUS_RESTART_THRESHOLD_MS
 } from './controllers/PlaybackNavigator';
 import { buildPlayerHosts, PlayerHosts } from './hosts/PlayerHosts';
-import { PlayerHostContext } from './hosts/PlayerHostContext';
+import { CloudHostContext } from './hosts/CloudHosts';
+import { LibraryHostContext } from './hosts/LibraryHosts';
+import { LyricsHostContext } from './hosts/LyricsHosts';
+import { PlaybackHostContext } from './hosts/PlaybackHosts';
 import { SongFileRow } from '../model/SongFileRow';
 import { CoverFileRow } from '../model/CoverFileRow';
 import { CloudBadgeUiState } from '../model/CloudBadgeUiState';
@@ -380,7 +386,7 @@ export class PlayerViewModel {
   private libraryShuffle: LibraryShuffle = new LibraryShuffle();
   private songIndex: Map<string, number> = new Map<string, number>();
   private playStatsController: PlayStatsController = new PlayStatsController(
-    this.cache,
+    this.cache.data.stats, this.cache,
     (id: string) => this.songById(id),
     () => this.cloudLibrary.pushSongMeta(),
     (countChanged: boolean) => {
@@ -407,111 +413,146 @@ export class PlayerViewModel {
     () => this.songs,
     (id: string) => this.blocklist.isBlocked(id),
     (id: string) => this.songById(id));
-  private readonly hostContext: PlayerHostContext = this.buildHostContext();
-  private readonly hosts: PlayerHosts = buildPlayerHosts(this.hostContext);
+  private queue: PlaybackQueue = new PlaybackQueue();
+  private prefetchCloudNextEnabled: boolean = false;
+  private readonly playbackHostContext: PlaybackHostContext = this.buildPlaybackHostContext();
+  private readonly libraryHostContext: LibraryHostContext = this.buildLibraryHostContext();
+  private readonly cloudHostContext: CloudHostContext = this.buildCloudHostContext();
+  private readonly lyricsHostContext: LyricsHostContext = this.buildLyricsHostContext();
+  private readonly hosts: PlayerHosts = buildPlayerHosts(this.playbackHostContext, this.libraryHostContext,
+    this.cloudHostContext, this.lyricsHostContext);
   private readonly playbackPrefs: PlaybackPreferencesController =
-    new PlaybackPreferencesController(this.cache, this.audio, this.hosts.playbackPreferences);
+    new PlaybackPreferencesController(this.cache, this.buildPlaybackPreferencesAudio(),
+      this.hosts.playbackPreferences);
   private readonly statsSort: StatsSortScheduler = new StatsSortScheduler(this.hosts.statsSort);
   private readonly folderAutoSync: FolderAutoSyncScheduler =
     new FolderAutoSyncScheduler(this.cache, this.hosts.folderAutoSync);
   private readonly lyricsSignals: LyricsUiSignalController =
     new LyricsUiSignalController(this.hosts.lyricsUiSignals);
   private readonly onlinePlayback: OnlinePlaybackController =
-    new OnlinePlaybackController(this.cache, this.audio, this.onlineQueue, this.hosts.onlinePlayback);
-  private readonly songShare: SongShareController = new SongShareController(this.cache, this.hosts.songShare);
+    new OnlinePlaybackController(this.buildOnlinePlaybackCache(), this.buildOnlinePlaybackAudio(),
+      this.onlineQueue, this.hosts.onlinePlayback);
+  private readonly songShare: SongShareController =
+    new SongShareController(this.cache.data.songs, this.hosts.songShare);
 
   readonly lyrics: LyricsController =
-    new LyricsController(this.cache, this.lyricsService, this.audio, this.hosts.lyrics);
-  readonly libraryOps: LibraryMutationController =
-    new LibraryMutationController(this.cache, this.audio, this.hosts.libraryMutation);
-  readonly blocklist: BlocklistController =
-    new BlocklistController(this.cache, this.audio, this.hosts.blocklist);
-  readonly covers: CoverController =
-    new CoverController(this.cache, this.audio, this.hosts.cover);
-  readonly importer: ImportController = new ImportController(this.cache, this.hosts.importHost);
+    new LyricsController(this.cache.data.lyrics, this.cache.data.imports, this.lyricsService,
+      this.buildLyricsPlaybackOutput(), this.hosts.lyrics);
+  readonly libraryOps: LibraryMutationController = new LibraryMutationController(
+    this.cache.data.songs, this.cache.data.cloudAudio, this.cache, this.audio,
+    this.hosts.libraryMutation);
+  readonly blocklist: BlocklistController = new BlocklistController(
+    this.cache.data.blocked, this.cache.data.status, this.cache, this.audio, this.hosts.blocklist);
+  readonly covers: CoverController = new CoverController(
+    this.cache.data.songs, this.cache.data.cover, this.cache, this.audio, this.hosts.cover);
+  readonly importer: ImportController =
+    new ImportController(this.cache.data.songs, this.cache.data.imports, this.hosts.importHost);
   readonly webdavImporter: WebDavImportController =
     new WebDavImportController(this.importer, this.hosts.webdavImport);
   @Trace readonly nasImporter: WebDavImportController =
     new WebDavImportController(this.importer, this.hosts.webdavImport, 'webdav-tab', true);
-  readonly folderSync: MusicFolderSyncController =
-    new MusicFolderSyncController(this.cache, this.importer, this.hosts.folderSync);
+  readonly folderSync: MusicFolderSyncController = new MusicFolderSyncController(
+    this.cache.data.songs, this.cache.data.imports, this.cache.data.lyrics,
+    this.cache.data.cloudAudio, this.cache, this.importer, this.hosts.folderSync);
   readonly musicFolders: MusicFolderRegistry = new MusicFolderRegistry(this.cache, this.hosts.folderRegistry);
-  readonly playlistManager: PlaylistController = new PlaylistController(this.cache, this.hosts.playlist);
-  readonly cloudAudio: CloudAudioController = new CloudAudioController(this.cache, this.hosts.cloudAudio);
-  readonly cloudCovers: CloudCoverController =
-    new CloudCoverController(this.cache, this.audio, this.covers, this.hosts.cloudCover);
+  readonly playlistManager: PlaylistController = new PlaylistController(
+    this.cache.data.playlists, this.cache.data.status, this.cache, this.cache, this.hosts.playlist);
+  readonly cloudAudio: CloudAudioController = new CloudAudioController(
+    this.cache.data.songs, this.cache.data.cloudAudio, this.cache, this.hosts.cloudAudio);
+  readonly cloudCovers: CloudCoverController = new CloudCoverController(
+    this.cache.data.songs, this.cache.data.cover, this.audio, this.covers, this.hosts.cloudCover);
   readonly cloudLibrary: CloudLibraryController = new CloudLibraryController(
-    this.cache, this.hosts.cloudLibrary, this.playStatsController, this.playlistManager,
+    this.cache.data.songs, this.cache.data.playlists, this.cache.data.cover, this.cache,
+    this.hosts.cloudLibrary, this.playStatsController, this.playlistManager,
     this.cloudAudio, this.cloudCovers, this.blocklist, this.covers, this.lyrics, this.libraryOps);
   readonly continuation: ContinuationController = new ContinuationController(
     this.hosts.continuation, this.continuationMatcher, this.blocklist, this.cloudAudio,
     this.cloudLibrary);
   readonly trackNumbers: TrackNumberController = new TrackNumberController(
-    this.cache, () => this.songs, () => this.bumpLibraryVersion());
+    this.cache.data.songs, () => this.songs, () => this.bumpLibraryVersion());
 
-  /** 过渡性上下文：只�?VM 的私有状态委托给 host 工厂，不改变任何语义�?*/
-  private buildHostContext(): PlayerHostContext {
-    const ctx: PlayerHostContext = {
-      getContext: (): common.UIAbilityContext | undefined => this.context,
-      getUiContext: (): UIContext | undefined => this.uiContext,
+  private handleNasConnectionRemoved(connectionId: string): void {
+    void this.onlinePlayback.stopForRemovedConnection(connectionId).then((stopped: boolean) => {
+      if (!stopped) {
+        return;
+      }
+      this.selectHighlightedSongIfNeeded();
+    }).catch((err: BusinessError) => {
+      noteFailure('Player', 'stop online playback for removed NAS connection', err);
+      this.selectHighlightedSongIfNeeded();
+    });
+  }
+
+  private buildOnlinePlaybackCache(): OnlinePlaybackCoverCache {
+    const cache: OnlinePlaybackCoverCache = {
+      saveOnlineCover: (id: string, pixelMap: image.PixelMap): Promise<string> =>
+        this.cache.data.cover.saveOnlineCover(id, pixelMap)
+    };
+    return cache;
+  }
+
+  private buildOnlinePlaybackAudio(): OnlinePlaybackAudio {
+    const audio: OnlinePlaybackAudio = {
+      setFavoriteState: (favorite: boolean): void => {
+        this.audio.setFavoriteState(favorite);
+      },
+      loadOnline: (song: Song, source: WebDavStreamSource, autoPlay: boolean,
+        startPosition: number): Promise<void> =>
+        this.audio.loadOnline(song, source, autoPlay, startPosition),
+      stop: (): Promise<void> => this.audio.stop()
+    };
+    return audio;
+  }
+
+  private buildPlaybackPreferencesAudio(): PlaybackPreferencesAudio {
+    const audio: PlaybackPreferencesAudio = {
+      setLoopMode: (mode: PlayModeType): void => {
+        this.audio.setLoopMode(mode);
+      },
+      setSpeed: (speed: number): void => {
+        this.audio.setSpeed(speed);
+      },
+      setVolumeBalance: (enabled: boolean, song: Song | undefined, targetLufs: number): void => {
+        this.audio.setVolumeBalance(enabled, song, targetLufs);
+      },
+      setVolumeBalanceTarget: (targetLufs: number, song: Song | undefined): void => {
+        this.audio.setVolumeBalanceTarget(targetLufs, song);
+      },
+      setPlayWithOtherApps: (enabled: boolean): void => {
+        this.audio.setPlayWithOtherApps(enabled);
+      },
+      setDesktopLyricEnabled: (enabled: boolean): void => {
+        this.audio.setDesktopLyricEnabled(enabled);
+      },
+      isDesktopLyricSupported: (): Promise<boolean | undefined> => this.audio.isDesktopLyricSupported()
+    };
+    return audio;
+  }
+
+  private buildLyricsPlaybackOutput(): LyricsPlaybackOutput {
+    const output: LyricsPlaybackOutput = {
+      setLyrics: (lyric: string, singleLine: string, nextLine: string = ''): void => {
+        this.audio.setLyrics(lyric, singleLine, nextLine);
+      },
+      updateLyricLine: (singleLine: string, nextLine: string = ''): void => {
+        this.audio.updateLyricLine(singleLine, nextLine);
+      }
+    };
+    return output;
+  }
+
+  private buildPlaybackHostContext(): PlaybackHostContext {
+    const ctx: PlaybackHostContext = {
       hasUiContext: (): boolean => this.uiContext !== undefined,
       isInitialized: (): boolean => this.initialized,
-      isImporting: (): boolean => this.isImporting,
-      isFolderSyncing: (): boolean => this.folderSyncing,
       isPlaying: (): boolean => this.isPlaying,
-      isFavorite: (id: string): boolean => this.isFavorite(id),
-      cloudAccountLoggedIn: (): boolean => this.cloudAccountLoggedIn(),
       showToast: (message: string, durationMs: number = TOAST_DEFAULT_MS): void => {
         this.showToast(message, durationMs);
       },
-
-      getSongs: (): Song[] => this.songs,
-      setSongs: (songs: Song[]): void => {
-        this.songs = songs;
-      },
-      getPlaylists: (): Playlist[] => this.playlists,
-      setPlaylists: (playlists: Playlist[]): void => {
-        this.playlists = playlists;
-      },
-      songById: (id: string): Song | undefined => this.songById(id),
-      getSongById: (id: string): Song | undefined => this.songById(id),
       currentSong: (): Song | undefined => this.currentSong(),
-      getCurrentSong: (): Song | undefined => this.currentSong(),
+      getSongs: (): Song[] => this.songs,
       songAt: (index: number): Song => this.songs[index],
       indexOfId: (id: string): number => this.indexOfId(id),
-      firstVisibleSongIndex: (): number => this.firstVisibleSongIndex(),
-      selectHighlightedSongIfNeeded: (): void => this.selectHighlightedSongIfNeeded(),
-      rebuildSongIndex: (): void => {
-        this.rebuildSongIndex();
-      },
-      setSongIndexEntry: (id: string, index: number): void => {
-        this.songIndex.set(id, index);
-      },
-      notifyMissingSongs: (count: number): void => this.notifyMissingSongs(count),
-      rebuildPlaylistSongIds: (): void => {
-        this.playlistManager.rebuildPlaylistSongIds();
-      },
-      removeIdsFromPlaylists: (ids: string[]): void => {
-        this.playlistManager.removeIdsFromPlaylists(ids);
-      },
-      removeSongs: (ids: string[]): Promise<void> => this.libraryOps.removeSongs(ids),
-      nextVisibleIndexIn: (songs: Song[], startIndex: number): number =>
-        nearestVisibleIndex(songs, this.blockedIds, this.isCloudSongsHidden(), startIndex),
-      isCloudSyncEnabled: (): boolean => cloudSyncService.isEnabled(),
-      removeSongsForFolderSync: (ids: string[]): Promise<void> =>
-        this.libraryOps.removeSongsForFolderSync(ids),
-      removeCloudOnlyEntries: (ids: string[]): Promise<void> => this.libraryOps.removeCloudOnlyEntries(ids),
-      publishImportedSong: (song: Song): void => {
-        this.libraryOps.publishImportedSong(song);
-      },
-      applySort: (persist: boolean): void => {
-        this.applySort(persist);
-      },
-      bumpLibraryVersion: (): void => {
-        this.bumpLibraryVersion();
-      },
-      getLibraryVersion: (): number => this.libraryVersion,
-
       getCurrentIndex: (): number => this.currentIndex,
       setCurrentIndex: (index: number): void => {
         this.applyCurrentIndex(index);
@@ -519,42 +560,14 @@ export class PlayerViewModel {
       getPlayMode: (): PlayModeType => this.playMode,
       getPlaybackSpeed: (): number => this.playbackSpeed,
       getPositionMs: (): number => this.positionMs,
-      getDurationMs: (): number => this.durationMs,
-      setPlaying: (playing: boolean): void => {
-        this.isPlaying = playing;
-      },
-      setSeeking: (seeking: boolean): void => {
-        this.isSeeking = seeking;
-      },
-      setPositionMs: (positionMs: number): void => {
-        this.positionMs = positionMs;
-      },
-      setDurationMs: (durationMs: number): void => {
-        this.durationMs = durationMs;
-      },
-      getPlayQueueIds: (): string[] => this.queue.ids,
-      setPlayQueueIds: (ids: string[]): void => {
-        this.queue.ids = ids;
-        this.queueIds = ids.slice();
-      },
       getQueueSignature: (): string => this.queue.ids.join('\u0001'),
       bumpQueueVersion: (): void => {
         this.queueIds = this.queue.ids.slice();
       },
-      setQueueRemovedAt: (index: number): void => {
-        this.queue.removedAt = index;
-      },
-      rebuildShuffleOrder: (): void => {
-        this.libraryShuffle.rebuild(this.songs.length, this.currentIndex);
-      },
       playIndex: (index: number): void => this.playIndex(index),
-      pause: (): void => this.pause(),
       seekTo: (positionMs: number): void => this.seekTo(positionMs),
-      next: (): void => this.next(),
-      nextPlayableIndex: (index: number, step: number): number =>
-        this.playbackNavigator.nextPlayableIndex(index, step),
-      audioStop: (): Promise<void> => this.audio.stop(),
       isBlocked: (id: string): boolean => this.blocklist.isBlocked(id),
+      pause: (): void => this.pause(),
       saveProgress: (): void => {
         this.saveProgress();
       },
@@ -574,10 +587,144 @@ export class PlayerViewModel {
         this.saveProgress();
         this.playerOpenSeq = Date.now();
       },
+      rebuildShuffleOrder: (): void => {
+        this.libraryShuffle.rebuild(this.songs.length, this.currentIndex);
+      },
+      setPlayModeState: (mode: PlayModeType): void => {
+        this.playMode = mode;
+      },
+      setPlaybackSpeedState: (speed: number): void => {
+        this.playbackSpeed = speed;
+      },
+      getVolumeBalance: (): boolean => this.volumeBalance,
+      setVolumeBalanceState: (enabled: boolean): void => {
+        this.volumeBalance = enabled;
+      },
+      getVolumeBalanceTarget: (): number => this.volumeBalanceTarget,
+      setVolumeBalanceTargetState: (target: number): void => {
+        this.volumeBalanceTarget = target;
+      },
+      getPlayWithOtherApps: (): boolean => this.playWithOtherApps,
+      setPlayWithOtherAppsState: (enabled: boolean): void => {
+        this.playWithOtherApps = enabled;
+      },
+      getDesktopLyricEnabled: (): boolean => this.desktopLyricEnabled,
+      setDesktopLyricEnabledState: (enabled: boolean): void => {
+        this.desktopLyricEnabled = enabled;
+      },
+      setDesktopLyricSupportedState: (supported: boolean): void => {
+        this.desktopLyricSupported = supported;
+      },
+      getSortMode: (): SongSortMode => this.sortMode,
+      applySort: (persist: boolean): void => {
+        this.applySort(persist);
+      },
+      bumpLibraryVersion: (): void => {
+        this.bumpLibraryVersion();
+      },
+      getOnlineSong: (): Song | undefined => this.onlineSong,
+      setOnlineSongState: (song: Song | undefined): void => {
+        this.onlineSong = song;
+      },
+      bumpOnlineQueueVersion: (): void => {
+        this.onlineQueueVersion++;
+      },
+      bumpBackgroundSongVersion: (): void => {
+        this.backgroundSongVersion++;
+      },
+      setPlaying: (playing: boolean): void => {
+        this.isPlaying = playing;
+      },
+      setPositionMs: (positionMs: number): void => {
+        this.positionMs = positionMs;
+      },
+      setDurationMs: (durationMs: number): void => {
+        this.durationMs = durationMs;
+      },
+      setSeeking: (seeking: boolean): void => {
+        this.isSeeking = seeking;
+      },
+      bumpCloudPlayRequestId: (): void => {
+        this.cloudPlayRequestId++;
+      },
+      setQueueRemovedAt: (index: number): void => {
+        this.queue.removedAt = index;
+      },
+      resetPlayFailures: (): void => {
+        this.consecutivePlayFailures = 0;
+      },
+      resetLyrics: (): void => {
+        this.lyrics.resetState(false);
+      },
+      loadLyrics: (song: Song, force: boolean): Promise<void> => this.lyrics.loadLyrics(song, force),
+      bumpCoverVersionNow: (): void => {
+        this.bumpRevision(RevisionDomain.COVER);
+      },
+      isNasSelfSignedTls: (connectionId: string): boolean => this.nasImporter.isSelfSignedTls(connectionId),
+      resolveNasStreamSource: (connectionId: string, remotePath: string): Promise<WebDavStreamSource | undefined> =>
+        this.nasImporter.resolveStreamSource(connectionId, remotePath)
+    };
+    return ctx;
+  }
 
-      getBlockedIds: (): string[] => this.blockedIds,
-      setBlockedIds: (ids: string[]): void => {
-        this.blockedIds = ids;
+  private buildLibraryHostContext(): LibraryHostContext {
+    const ctx: LibraryHostContext = {
+      getContext: (): common.UIAbilityContext | undefined => this.context,
+      getUiContext: (): UIContext | undefined => this.uiContext,
+      showToast: (message: string, durationMs: number = TOAST_DEFAULT_MS): void => {
+        this.showToast(message, durationMs);
+      },
+      cloudAccountLoggedIn: (): boolean => this.cloudAccountLoggedIn(),
+      isInitialized: (): boolean => this.initialized,
+      isImporting: (): boolean => this.isImporting,
+      isFolderSyncing: (): boolean => this.folderSyncing,
+      isPlaying: (): boolean => this.isPlaying,
+      isFavorite: (id: string): boolean => this.isFavorite(id),
+      getSongs: (): Song[] => this.songs,
+      setSongs: (songs: Song[]): void => {
+        this.songs = songs;
+      },
+      getPlaylists: (): Playlist[] => this.playlists,
+      setPlaylists: (playlists: Playlist[]): void => {
+        this.playlists = playlists;
+      },
+      songById: (id: string): Song | undefined => this.songById(id),
+      currentSong: (): Song | undefined => this.currentSong(),
+      indexOfId: (id: string): number => this.indexOfId(id),
+      firstVisibleSongIndex: (): number => this.firstVisibleSongIndex(),
+      selectHighlightedSongIfNeeded: (): void => this.selectHighlightedSongIfNeeded(),
+      rebuildSongIndex: (): void => {
+        this.rebuildSongIndex();
+      },
+      setSongIndexEntry: (id: string, index: number): void => {
+        this.songIndex.set(id, index);
+      },
+      notifyMissingSongs: (count: number): void => this.notifyMissingSongs(count),
+      rebuildPlaylistSongIds: (): void => {
+        this.playlistManager.rebuildPlaylistSongIds();
+      },
+      removeIdsFromPlaylists: (ids: string[]): void => {
+        this.playlistManager.removeIdsFromPlaylists(ids);
+      },
+      removeSongs: (ids: string[]): Promise<void> => this.libraryOps.removeSongs(ids),
+      removeSongsForFolderSync: (ids: string[]): Promise<void> =>
+        this.libraryOps.removeSongsForFolderSync(ids),
+      nextVisibleIndexIn: (songs: Song[], startIndex: number): number =>
+        nearestVisibleIndex(songs, this.blockedIds, this.isCloudSongsHidden(), startIndex),
+      isCloudSyncEnabled: (): boolean => cloudSyncService.isEnabled(),
+      publishImportedSong: (song: Song): void => {
+        this.libraryOps.publishImportedSong(song);
+      },
+      applySort: (persist: boolean): void => {
+        this.applySort(persist);
+      },
+      bumpLibraryVersion: (): void => {
+        this.bumpLibraryVersion();
+      },
+      getLibraryVersion: (): number => this.libraryVersion,
+      getCurrentIndex: (): number => this.currentIndex,
+      setCurrentIndex: (index: number): void => {
+        this.applyCurrentIndex(index);
       },
       getPlaylistVersion: (): number => this.playlistVersion,
       bumpPlaylistVersion: (): void => {
@@ -589,34 +736,44 @@ export class PlayerViewModel {
       setAudioFavoriteState: (favorite: boolean): void => {
         this.audio.setFavoriteState(favorite);
       },
-
-      getLyricsLines: (): LyricsLine[] => this.lyricsLines,
-      getCurrentLyricIndex: (): number => this.currentLyricIndex,
-      setLyricsLines: (lines: LyricsLine[]): void => {
-        this.lyricsLines = lines;
-        this.lyricsSignals.markDirtyIfBackgrounded();
-        if (lines.length > 0) {
-          this.lyricsCleared = false;
-          this.lyricsFailed = false;
-        }
+      getBlockedIds: (): string[] => this.blockedIds,
+      setBlockedIds: (ids: string[]): void => {
+        this.blockedIds = ids;
       },
-      setCurrentLyricIndex: (index: number): void => {
-        this.currentLyricIndex = index;
+      setPlaying: (playing: boolean): void => {
+        this.isPlaying = playing;
       },
-      setLyricsLoading: (loading: boolean): void => {
-        this.lyricsLoading = loading;
+      setSeeking: (seeking: boolean): void => {
+        this.isSeeking = seeking;
       },
-      setLyricsFailed: (failed: boolean): void => {
-        this.lyricsFailed = failed;
+      setPositionMs: (positionMs: number): void => {
+        this.positionMs = positionMs;
       },
-      setLyricsNoTimeline: (noTimeline: boolean): void => {
-        this.lyricsNoTimeline = noTimeline;
+      setDurationMs: (durationMs: number): void => {
+        this.durationMs = durationMs;
       },
-      setLyricsCleared: (cleared: boolean): void => {
-        this.lyricsCleared = cleared;
+      getPlayQueueIds: (): string[] => this.queue.ids,
+      setPlayQueueIds: (ids: string[]): void => {
+        this.queue.ids = ids;
+        this.queueIds = ids.slice();
       },
-      setSaveAsPreparingLyrics: (value: boolean): void => {
-        this.saveAsPreparingLyrics = value;
+      bumpQueueVersion: (): void => {
+        this.queueIds = this.queue.ids.slice();
+      },
+      setQueueRemovedAt: (index: number): void => {
+        this.queue.removedAt = index;
+      },
+      rebuildShuffleOrder: (): void => {
+        this.libraryShuffle.rebuild(this.songs.length, this.currentIndex);
+      },
+      playIndex: (index: number): void => this.playIndex(index),
+      next: (): void => this.next(),
+      nextPlayableIndex: (index: number, step: number): number =>
+        this.playbackNavigator.nextPlayableIndex(index, step),
+      audioStop: (): Promise<void> => this.audio.stop(),
+      isBlocked: (id: string): boolean => this.blocklist.isBlocked(id),
+      saveProgress: (): void => {
+        this.saveProgress();
       },
       resetLyrics: (): void => {
         this.lyrics.resetState(false);
@@ -632,31 +789,13 @@ export class PlayerViewModel {
         }
         const source: LyricsSource = song.onlineOnly
           ? new LyricsSource('api', this.lyrics.onlineLyricsSource(song.id))
-          : this.cache.getLyricsSource(song.id);
+          : this.cache.data.lyrics.getLyricsSource(song.id);
         this.lyricsSourceSignature = `${song.id}:${source.type}:${source.detail}`;
       },
-      markCloudLyricsApplied: (songId: string): void => {
-        this.cloudLyricsAppliedSongId = songId;
-      },
-      clearCloudLyricsApplied: (songId: string): void => {
-        if (this.cloudLyricsAppliedSongId === songId) {
-          this.cloudLyricsAppliedSongId = '';
-        }
-      },
-      isCloudLyricsApplied: (songId: string): boolean =>
-        this.cloudLyricsAppliedSongId === songId,
-
       bumpCoverVersion: (): void => {
         this.cloudCovers.bumpCoverVersion();
       },
-      bumpCoverVersionNow: (): void => {
-        this.bumpRevision(RevisionDomain.COVER);
-      },
       getCloudCoverForSong: (song: Song): CoverFileRow | undefined => this.cloudCovers.cloudCoverForSong(song),
-      prepareCoversForPublish: (songs: Song[]): Promise<CoverFileRow[]> =>
-        this.cloudCovers.prepareCoversForPublish(songs),
-      commitCoversForPublish: (rows: CoverFileRow[]): Promise<boolean> =>
-        this.cloudCovers.commitCoversForPublish(rows),
       pushSongCovers: (force: boolean = false): void => {
         this.cloudCovers.pushSongCovers(force);
       },
@@ -668,84 +807,28 @@ export class PlayerViewModel {
       },
       uploadSongCoversAfterCoverFetch: (songs: Song[]): Promise<void> =>
         this.covers.uploadSongCoversAfterCoverFetch(songs),
-
-      getCloudSourceFilterAvailable: (): boolean => this.cloudSourceFilterAvailable,
-      setCloudSourceFilterAvailable: (available: boolean): void => {
-        this.cloudSourceFilterAvailable = available;
-        appUiState.cloudSourceFilterAvailable = available;
-      },
-      getCloudBadge: (): CloudBadgeUiState => this.cloudBadge,
-      setCloudBadge: (state: CloudBadgeUiState): void => {
-        this.cloudBadge = state;
-      },
-      getCloudAudioCount: (): number => this.cloudAudioCount,
-      setCloudAudioCount: (count: number): void => {
-        this.cloudAudioCount = count;
-        appUiState.cloudAudioCount = count;
-      },
-      getCloudAudioBytes: (): number => this.cloudAudioBytes,
-      setCloudAudioBytes: (bytes: number): void => {
-        this.cloudAudioBytes = bytes;
-        appUiState.cloudAudioBytes = bytes;
-      },
-      getCloudAudioBusy: (): boolean => this.cloudAudioBusy,
-      setCloudAudioBusy: (busy: boolean): void => {
-        this.cloudAudioBusy = busy;
-      },
-      getCloudAudioUploadingSongId: (): string => this.cloudAudioUploadingSongId,
-      setCloudAudioUploadingSongId: (id: string): void => {
-        this.cloudAudioUploadingSongId = id;
-      },
-      getCloudAudioDownloadingIds: (): string[] => this.cloudAudioDownloadingIds,
-      setCloudAudioDownloadingIds: (ids: string[]): void => {
-        this.cloudAudioDownloadingIds = ids;
-        appUiState.cloudAudioDownloadingIds = ids.slice();
-      },
-      getAudioWifiOnlyEnabled: (): boolean => this.audioWifiOnlyEnabled,
-      setAudioWifiOnlyEnabled: (enabled: boolean): void => {
-        this.audioWifiOnlyEnabled = enabled;
-      },
-      getAutoUploadImportedEnabled: (): boolean => this.autoUploadImportedEnabled,
-      setAutoUploadImportedEnabled: (enabled: boolean): void => {
-        this.autoUploadImportedEnabled = enabled;
-      },
-      refreshCloudFileStatusFromDb: (): Promise<void> => this.cloudLibrary.refreshCloudFileStatusFromDb(),
-      markCloudUploading: (rows: SongFileRow[]): void => {
-        this.cloudLibrary.markCloudUploading(rows);
-      },
-      clearCloudUploadingForSongs: (songs: Song[]): void => {
-        this.cloudLibrary.clearCloudUploadingForSongs(songs);
-      },
-      buildSongMetaRows: (): SongMetaRow[] => this.cloudLibrary.buildSongMetaRows(),
-      buildSongMetaRowsForSongs: (songs: Song[]): SongMetaRow[] =>
-        this.cloudLibrary.buildSongMetaRows(songs),
-      mergeCloudPlayCounts: (metas: SongMetaRow[]): boolean => this.mergeCloudPlayCounts(metas),
-      invalidateAccountCache: (): void => {
-        PLAYER_CACHE_STATE.accountCacheValid = false;
-      },
       pushPlaylistToCloud: (playlist: Playlist): Promise<void> => this.cloudLibrary.pushPlaylistToCloud(playlist),
       markPlaylistMembershipPending: (playlistId: string): void =>
         this.cloudLibrary.markPlaylistMembershipPending(playlistId),
       removePlaylistFromCloud: (id: string): Promise<void> => this.cloudLibrary.removePlaylistFromCloud(id),
-      getNasConnectionIds: (): string[] => this.nasImporter.connections.map(
-        (connection: WebDavConnection): string => connection.id),
+      localCloudPlaylists: (): Playlist[] => this.cloudLibrary.localCloudPlaylists(),
+      reloadPlaylistsFromCloud: (): Promise<void> => this.cloudLibrary.reloadPlaylistsFromCloud(),
+      forceUploadNasConnections: (): Promise<number> =>
+        this.webdavImporter.forceUploadConnections(),
+      buildSongMetaRows: (): SongMetaRow[] => this.cloudLibrary.buildSongMetaRows(),
       markNasConnectionsPending: (ids: string[]): void => {
         this.cloudLibrary.markNasConnectionsPending(ids);
       },
       removeNasConnectionState: (id: string): void => {
         this.cloudLibrary.onNasConnectionRemoved(id);
+        this.handleNasConnectionRemoved(id);
       },
-      localCloudPlaylists: (): Playlist[] => this.cloudLibrary.localCloudPlaylists(),
-      reloadPlaylistsFromCloud: (): Promise<void> => this.cloudLibrary.reloadPlaylistsFromCloud(),
-      forceUploadNasConnections: (): Promise<number> =>
-        this.webdavImporter.forceUploadConnections(),
       clearCloudStatusForKeys: (keys: string[]): void => {
         this.cloudLibrary.clearCloudStatusForKeys(keys);
       },
       autoUploadImportedSongs: (songs: Song[]): void => {
         this.cloudAudio.autoUploadImportedSongs(songs);
       },
-
       ensureNotificationPermission: (): Promise<boolean> => this.ensureNotificationPermission(),
       setFolderSyncing: (syncing: boolean): void => {
         this.folderSyncing = syncing;
@@ -799,39 +882,9 @@ export class PlayerViewModel {
       recoverStaleFolderState: (now: number): void => {
         this.recoverStaleFolderState(now);
       },
-
       setImporting: (importing: boolean): void => {
         this.isImporting = importing;
       },
-
-      setPlayModeState: (mode: PlayModeType): void => {
-        this.playMode = mode;
-      },
-      setPlaybackSpeedState: (speed: number): void => {
-        this.playbackSpeed = speed;
-      },
-      getVolumeBalance: (): boolean => this.volumeBalance,
-      setVolumeBalanceState: (enabled: boolean): void => {
-        this.volumeBalance = enabled;
-      },
-      getVolumeBalanceTarget: (): number => this.volumeBalanceTarget,
-      setVolumeBalanceTargetState: (target: number): void => {
-        this.volumeBalanceTarget = target;
-      },
-      getPlayWithOtherApps: (): boolean => this.playWithOtherApps,
-      setPlayWithOtherAppsState: (enabled: boolean): void => {
-        this.playWithOtherApps = enabled;
-      },
-      getDesktopLyricEnabled: (): boolean => this.desktopLyricEnabled,
-      setDesktopLyricEnabledState: (enabled: boolean): void => {
-        this.desktopLyricEnabled = enabled;
-      },
-      setDesktopLyricSupportedState: (supported: boolean): void => {
-        this.desktopLyricSupported = supported;
-      },
-
-      getSortMode: (): SongSortMode => this.sortMode,
-
       getAutoSyncFolderKeys: (): string[] => this.autoSyncFolderKeys,
       setAutoSyncFolderKeys: (keys: string[]): void => {
         this.autoSyncFolderKeys = keys;
@@ -840,7 +893,200 @@ export class PlayerViewModel {
         this.folderAutoSyncing = syncing;
       },
       syncMusicFoldersAuto: (uris: string[]): Promise<void> => this.folderSync.syncMusicFoldersAuto(uris),
+      ensureLyricsForSave: (song: Song): Promise<string> => this.lyrics.ensureLyricsForSave(song)
+    };
+    return ctx;
+  }
 
+  private buildCloudHostContext(): CloudHostContext {
+    const ctx: CloudHostContext = {
+      getContext: (): common.UIAbilityContext | undefined => this.context,
+      cloudAccountLoggedIn: (): boolean => this.cloudAccountLoggedIn(),
+      showToast: (message: string, durationMs: number = TOAST_DEFAULT_MS): void => {
+        this.showToast(message, durationMs);
+      },
+      getSongs: (): Song[] => this.songs,
+      setSongs: (songs: Song[]): void => {
+        this.songs = songs;
+      },
+      getPlaylists: (): Playlist[] => this.playlists,
+      setPlaylists: (playlists: Playlist[]): void => {
+        this.playlists = playlists;
+      },
+      getNasConnectionIds: (): string[] => this.nasImporter.connections.map(
+        (connection: WebDavConnection): string => connection.id),
+      getCurrentIndex: (): number => this.currentIndex,
+      setCurrentIndex: (index: number): void => {
+        this.applyCurrentIndex(index);
+      },
+      setPlaying: (playing: boolean): void => {
+        this.isPlaying = playing;
+      },
+      setSeeking: (seeking: boolean): void => {
+        this.isSeeking = seeking;
+      },
+      setPositionMs: (positionMs: number): void => {
+        this.positionMs = positionMs;
+      },
+      setDurationMs: (durationMs: number): void => {
+        this.durationMs = durationMs;
+      },
+      getPlayQueueIds: (): string[] => this.queue.ids,
+      setPlayQueueIds: (ids: string[]): void => {
+        this.queue.ids = ids;
+        this.queueIds = ids.slice();
+      },
+      bumpQueueVersion: (): void => {
+        this.queueIds = this.queue.ids.slice();
+      },
+      getCloudSourceFilterAvailable: (): boolean => this.cloudSourceFilterAvailable,
+      setCloudSourceFilterAvailable: (available: boolean): void => {
+        this.cloudSourceFilterAvailable = available;
+        appUiState.cloudSourceFilterAvailable = available;
+      },
+      getCloudBadge: (): CloudBadgeUiState => this.cloudBadge,
+      setCloudBadge: (state: CloudBadgeUiState): void => {
+        this.cloudBadge = state;
+      },
+      getCloudAudioCount: (): number => this.cloudAudioCount,
+      setCloudAudioCount: (count: number): void => {
+        this.cloudAudioCount = count;
+        appUiState.cloudAudioCount = count;
+      },
+      getCloudAudioBytes: (): number => this.cloudAudioBytes,
+      setCloudAudioBytes: (bytes: number): void => {
+        this.cloudAudioBytes = bytes;
+        appUiState.cloudAudioBytes = bytes;
+      },
+      bumpLibraryVersion: (): void => {
+        this.bumpLibraryVersion();
+      },
+      selectHighlightedSongIfNeeded: (): void => this.selectHighlightedSongIfNeeded(),
+      bumpPlaylistVersion: (): void => {
+        this.bumpPlaylistVersion();
+      },
+      songById: (id: string): Song | undefined => this.songById(id),
+      currentSong: (): Song | undefined => this.currentSong(),
+      indexOfId: (id: string): number => this.indexOfId(id),
+      isFavorite: (id: string): boolean => this.isFavorite(id),
+      saveProgress: (): void => {
+        this.saveProgress();
+      },
+      rebuildSongIndex: (): void => {
+        this.rebuildSongIndex();
+      },
+      playIndex: (index: number): void => this.playIndex(index),
+      mergeCloudPlayCounts: (metas: SongMetaRow[]): boolean => this.mergeCloudPlayCounts(metas),
+      removeCloudOnlyEntries: (ids: string[]): Promise<void> => this.libraryOps.removeCloudOnlyEntries(ids),
+      invalidateAccountCache: (): void => {
+        PLAYER_CACHE_STATE.accountCacheValid = false;
+      },
+      bumpCoverVersionNow: (): void => {
+        this.bumpRevision(RevisionDomain.COVER);
+      },
+      getCloudAudioBusy: (): boolean => this.cloudAudioBusy,
+      setCloudAudioBusy: (busy: boolean): void => {
+        this.cloudAudioBusy = busy;
+      },
+      getCloudAudioUploadingSongId: (): string => this.cloudAudioUploadingSongId,
+      setCloudAudioUploadingSongId: (id: string): void => {
+        this.cloudAudioUploadingSongId = id;
+      },
+      getCloudAudioDownloadingIds: (): string[] => this.cloudAudioDownloadingIds,
+      setCloudAudioDownloadingIds: (ids: string[]): void => {
+        this.cloudAudioDownloadingIds = ids;
+        appUiState.cloudAudioDownloadingIds = ids.slice();
+      },
+      getAudioWifiOnlyEnabled: (): boolean => this.audioWifiOnlyEnabled,
+      setAudioWifiOnlyEnabled: (enabled: boolean): void => {
+        this.audioWifiOnlyEnabled = enabled;
+      },
+      getAutoUploadImportedEnabled: (): boolean => this.autoUploadImportedEnabled,
+      setAutoUploadImportedEnabled: (enabled: boolean): void => {
+        this.autoUploadImportedEnabled = enabled;
+      },
+      refreshCloudFileStatusFromDb: (): Promise<void> => this.cloudLibrary.refreshCloudFileStatusFromDb(),
+      markCloudUploading: (rows: SongFileRow[]): void => {
+        this.cloudLibrary.markCloudUploading(rows);
+      },
+      clearCloudUploadingForSongs: (songs: Song[]): void => {
+        this.cloudLibrary.clearCloudUploadingForSongs(songs);
+      },
+      buildSongMetaRows: (): SongMetaRow[] => this.cloudLibrary.buildSongMetaRows(),
+      buildSongMetaRowsForSongs: (songs: Song[]): SongMetaRow[] =>
+        this.cloudLibrary.buildSongMetaRows(songs),
+      prepareCoversForPublish: (songs: Song[]): Promise<CoverFileRow[]> =>
+        this.cloudCovers.prepareCoversForPublish(songs),
+      commitCoversForPublish: (rows: CoverFileRow[]): Promise<boolean> =>
+        this.cloudCovers.commitCoversForPublish(rows),
+      pushSongCovers: (force: boolean = false): void => {
+        this.cloudCovers.pushSongCovers(force);
+      }
+    };
+    return ctx;
+  }
+
+  private buildLyricsHostContext(): LyricsHostContext {
+    const ctx: LyricsHostContext = {
+      getSongs: (): Song[] => this.songs,
+      getCurrentIndex: (): number => this.currentIndex,
+      currentSong: (): Song | undefined => this.currentSong(),
+      getPositionMs: (): number => this.positionMs,
+      getDurationMs: (): number => this.durationMs,
+      getContext: (): common.UIAbilityContext | undefined => this.context,
+      showToast: (message: string, durationMs: number = TOAST_DEFAULT_MS): void => {
+        this.showToast(message, durationMs);
+      },
+      getLyricsLines: (): LyricsLine[] => this.lyricsLines,
+      getCurrentLyricIndex: (): number => this.currentLyricIndex,
+      indexOfId: (songId: string): number => this.indexOfId(songId),
+      setLyricsLines: (lines: LyricsLine[]): void => {
+        this.lyricsLines = lines;
+        this.lyricsSignals.markDirtyIfBackgrounded();
+        if (lines.length > 0) {
+          this.lyricsCleared = false;
+          this.lyricsFailed = false;
+        }
+      },
+      setCurrentLyricIndex: (index: number): void => {
+        this.currentLyricIndex = index;
+      },
+      setLyricsLoading: (loading: boolean): void => {
+        this.lyricsLoading = loading;
+      },
+      setLyricsFailed: (failed: boolean): void => {
+        this.lyricsFailed = failed;
+      },
+      setLyricsNoTimeline: (noTimeline: boolean): void => {
+        this.lyricsNoTimeline = noTimeline;
+      },
+      setLyricsCleared: (cleared: boolean): void => {
+        this.lyricsCleared = cleared;
+      },
+      setSaveAsPreparingLyrics: (value: boolean): void => {
+        this.saveAsPreparingLyrics = value;
+      },
+      bumpLyricsSourceVersion: (): void => {
+        const song: Song | undefined = this.currentSong();
+        if (song === undefined) {
+          this.lyricsSourceSignature = '';
+          return;
+        }
+        const source: LyricsSource = song.onlineOnly
+          ? new LyricsSource('api', this.lyrics.onlineLyricsSource(song.id))
+          : this.cache.data.lyrics.getLyricsSource(song.id);
+        this.lyricsSourceSignature = `${song.id}:${source.type}:${source.detail}`;
+      },
+      markCloudLyricsApplied: (songId: string): void => {
+        this.cloudLyricsAppliedSongId = songId;
+      },
+      clearCloudLyricsApplied: (songId: string): void => {
+        if (this.cloudLyricsAppliedSongId === songId) {
+          this.cloudLyricsAppliedSongId = '';
+        }
+      },
+      isCloudLyricsApplied: (songId: string): boolean =>
+        this.cloudLyricsAppliedSongId === songId,
       setExternalLyricsUri: (uri: string): void => {
         this.externalLyricsUri = uri;
       },
@@ -855,30 +1101,7 @@ export class PlayerViewModel {
       },
       bumpLyricsRebuildSeq: (): void => {
         this.lyricsRebuildSeq++;
-      },
-
-      getOnlineSong: (): Song | undefined => this.onlineSong,
-      setOnlineSongState: (song: Song | undefined): void => {
-        this.onlineSong = song;
-      },
-      bumpOnlineQueueVersion: (): void => {
-        this.onlineQueueVersion++;
-      },
-      bumpBackgroundSongVersion: (): void => {
-        this.backgroundSongVersion++;
-      },
-      bumpCloudPlayRequestId: (): void => {
-        this.cloudPlayRequestId++;
-      },
-      resetPlayFailures: (): void => {
-        this.consecutivePlayFailures = 0;
-      },
-      loadLyrics: (song: Song, force: boolean): Promise<void> => this.lyrics.loadLyrics(song, force),
-      isNasSelfSignedTls: (connectionId: string): boolean => this.nasImporter.isSelfSignedTls(connectionId),
-      resolveNasStreamSource: (connectionId: string, remotePath: string): Promise<WebDavStreamSource | undefined> =>
-        this.nasImporter.resolveStreamSource(connectionId, remotePath),
-
-      ensureLyricsForSave: (song: Song): Promise<string> => this.lyrics.ensureLyricsForSave(song)
+      }
     };
     return ctx;
   }
@@ -968,16 +1191,16 @@ export class PlayerViewModel {
     this.cache.init(context);
     gripState.start();
     ShareService.cleanup(context);
-    this.songs = this.cache.loadSongs();
-    const songsOk: boolean = !this.cache.didSongsLoadFail();
+    this.songs = this.cache.data.songs.loadSongs();
+    const songsOk: boolean = !this.cache.data.songs.didSongsLoadFail();
     Logger.info('LibraryStartup',
       `loaded songs=${this.songs.length} loadFailed=${!songsOk}`);
     if (songsOk) {
       this.covers.normalizeCoverPaths();
     }
     this.rebuildSongIndex();
-    this.playlists = this.cache.loadPlaylists();
-    const playlistsOk: boolean = !this.cache.didPlaylistsLoadFail();
+    this.playlists = this.cache.data.playlists.loadPlaylists();
+    const playlistsOk: boolean = !this.cache.data.playlists.didPlaylistsLoadFail();
     if (songsOk && playlistsOk) {
       this.playlistManager.prunePlaylists();
       this.playlistManager.ensureFavoritesPlaylist(true);
@@ -1032,7 +1255,7 @@ export class PlayerViewModel {
         noteFailure('PlayerVM', 'refreshCloudFileStatusFromDb', err);
       });
     }
-    this.cache.setSongsChangedListener(() => {
+    this.cache.data.songs.setSongsChangedListener(() => {
       if (this.cloudLibrary.isRestoringLibrary()) {
         return;
       }
@@ -1077,7 +1300,7 @@ export class PlayerViewModel {
     }
     this.autoSyncFolderKeys = this.folderAutoSync.loadKeys();
     const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
-      !song.cloudOnly && !this.cache.isOwnedAudioPath(song.filePath));
+      !song.cloudOnly && !this.cache.data.songs.isOwnedAudioPath(song.filePath));
     if (directSongs.length > 0) {
       void SongSourceService.activateSongs(directSongs);
     }
@@ -1326,7 +1549,7 @@ export class PlayerViewModel {
         this.currentLoudnessPeak = peak;
         this.currentLoudnessReady = true;
         this.currentLoudnessSource = 'measured-v2';
-        if (!this.cache.updateSongLoudness(song.id, gainDb, peak, true, 'measured-v2')) {
+        if (!this.cache.data.songs.updateSongLoudness(song.id, gainDb, peak, true, 'measured-v2')) {
           this.covers.scheduleSaveSongs();
         }
       },
@@ -1540,7 +1763,7 @@ export class PlayerViewModel {
     this.saveProgress();
     // 提前预热播控中心与根层背景共用的大图解码，缩短切歌后封面就绪时间
     if (song.coverPath.length > 0) {
-      this.cache.loadCover(song.coverPath).catch((err: BusinessError) => {
+      this.cache.data.cover.loadCover(song.coverPath).catch((err: BusinessError) => {
         Logger.warn('Cover', `warm cover failed: ${err.message}`);
       });
     }
@@ -1610,8 +1833,6 @@ export class PlayerViewModel {
   * 歌单播放队列（仅存歌�?id）�?
   * 为空时按音乐库顺序播放；currentIndex 始终指向音乐库，保证封面/歌词/实况窗等逻辑不变�?
   */
-  private queue: PlaybackQueue = new PlaybackQueue();
-  private prefetchCloudNextEnabled: boolean = false;
   private readonly playbackNavigator: PlaybackNavigator =
     new PlaybackNavigator(this.hosts.playbackNavigator, this.queue, this.libraryShuffle);
 
@@ -2029,9 +2250,9 @@ export class PlayerViewModel {
     const freed: number = this.cache.clearAll();
     for (let i = 0; i < this.songs.length; i++) {
       // 重新解析封面路径；内嵌封面源仍在音频文件内，稍后会自动重新提取。
-      this.songs[i].coverPath = this.cache.resolveCoverPath(this.songs[i]);
+      this.songs[i].coverPath = this.cache.data.cover.resolveCoverPath(this.songs[i]);
     }
-    this.cache.saveSongs(this.songs);
+    this.cache.data.songs.saveSongs(this.songs);
     this.cloudCovers.bumpCoverVersion();
     // 清理后立即重建缓存：全库封面后台补齐，当前歌曲歌词重新加载。
     this.covers.refreshMissingCovers();
@@ -2040,7 +2261,7 @@ export class PlayerViewModel {
   }
 
   getCacheSize(): number {
-    return this.cache.getLyricsCacheSize() + this.cache.getCoverCacheSize();
+    return this.cache.data.lyrics.getLyricsCacheSize() + this.cache.data.cover.getCoverCacheSize();
   }
 
 
@@ -2304,7 +2525,7 @@ export class PlayerViewModel {
     return this.folderAutoSync.isEnabled(uri);
   }
 
-  /** 逐文件夹自动同步开关：当前仅持久化设置，自动同步逻辑后续接入。 */
+  /** 逐文件夹自动同步开关：委托 FolderAutoSyncScheduler 持久化并在自动同步调度中生效。 */
   setFolderAutoSyncEnabled(uri: string, enabled: boolean): void {
     this.folderAutoSync.setEnabled(uri, enabled);
   }
@@ -2332,7 +2553,7 @@ export class PlayerViewModel {
     // 随机播放顺序依赖歌曲下标：排序后按需重建，避免每次排序都�?O(n) 洗牌�?
     this.libraryShuffle.invalidate();
     if (persist) {
-      this.cache.saveSongs(this.songs);
+      this.cache.data.songs.saveSongs(this.songs);
       this.cache.putNumber('sortMode', this.sortMode);
       this.cache.putBoolean('sortAsc', this.sortAscending);
     }
@@ -2451,6 +2672,10 @@ export class PlayerViewModel {
     }
     cloudSyncService.setSyncStatusListener(undefined);
     gripState.stop();
+    this.importer.dispose();
+    this.statsSort.reset();
+    this.lyricsSignals.dispose();
+    this.playbackPrefs.dispose();
     this.covers.flushPendingSave();
     this.cloudCovers.dispose();
     this.cloudLibrary.dispose();

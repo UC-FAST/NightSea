@@ -19,7 +19,6 @@ import { CloudSongMetaStore, SongMetaDiffResult } from './CloudSongMetaStore';
 import { CloudMemberCoverStore } from './CloudMemberCoverStore';
 import { CloudLyricStore } from './CloudLyricStore';
 import { TABLE_BLOCKED_STATES } from './CloudTableDefinitions';
-import { selectWritableBlockedStates } from './CloudTableApiRules';
 
 /**
  * CloudSyncService 向逐表 API 暴露的窄接口：同步库句柄、懒初始化、表注册与调度触发。
@@ -238,7 +237,10 @@ export class CloudTableApi {
     }
     try {
       store.beginTransaction();
-      for (const state of selectWritableBlockedStates(states)) {
+      for (const state of states) {
+        if (state.songKey.length === 0) {
+          continue;
+        }
         const values: relationalStore.ValuesBucket = {
           'songKey': state.songKey,
           'title': state.title,

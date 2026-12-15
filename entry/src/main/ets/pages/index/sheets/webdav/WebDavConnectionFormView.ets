@@ -97,16 +97,13 @@ export struct WebDavConnectionFormView {
     return defaultWebDavPort(this.useTls);
   }
 
-  /** 密码输入框下方状态提示；UNKNOWN（查询中/失败）时不显示。 */
+  /** 密码输入框下方状态提示；本机已保存或 UNKNOWN（查询中/失败）时不显示。 */
   private passwordStateHintText(): string {
     if (!this.isEditing()) {
       // 新连接尚未保存：未输入密码时按空密码提示，输入后隐藏。
       return this.password.length > 0 ? '' : I18n.t('webdav_password_empty_hint');
     }
     const state: WebDavPasswordState = this.controller.passwordStatusFor(this.connection.id);
-    if (state === WebDavPasswordState.LOCAL) {
-      return I18n.t('webdav_password_local_hint');
-    }
     if (state === WebDavPasswordState.NOT_SYNCED) {
       return I18n.t('webdav_password_not_synced_hint');
     }

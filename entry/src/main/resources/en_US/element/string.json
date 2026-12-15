@@ -777,10 +777,6 @@
                        "value":  "No password (this connection does not require one)"
                    },
                    {
-                       "name":  "webdav_password_local_hint",
-                       "value":  "Password saved on this device; leave blank to keep it"
-                   },
-                   {
                        "name":  "webdav_password_not_synced_hint",
                        "value":  "Password is not synced to this device; enter it again"
                    },

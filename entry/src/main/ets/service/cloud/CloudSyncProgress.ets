@@ -3,6 +3,27 @@ import {
   CloudSyncSnapshot,
   CloudSyncTableResult
 } from '../../model/CloudSyncState';
+import {
+  TABLE_BLOCKED_STATES,
+  TABLE_NAS_CONNECTIONS,
+  TABLE_PLAYLIST_MEMBERS,
+  TABLE_PLAYLISTS,
+  TABLE_SONG_COVERS,
+  TABLE_SONG_FILES,
+  TABLE_SONG_LYRICS,
+  TABLE_SONG_META
+} from './CloudTableDefinitions';
+
+const CLOUD_SYNC_TABLES: string[] = [
+  TABLE_PLAYLISTS,
+  TABLE_PLAYLIST_MEMBERS,
+  TABLE_SONG_META,
+  TABLE_SONG_FILES,
+  TABLE_SONG_COVERS,
+  TABLE_SONG_LYRICS,
+  TABLE_BLOCKED_STATES,
+  TABLE_NAS_CONNECTIONS
+];
 
 /** 单张表一次同步的计数，用于合并进度回调。 */
 export class CloudSyncTableProgress {
@@ -35,6 +56,38 @@ export class CloudSyncTotals {
     this.failed = failed;
     this.remained = remained;
   }
+}
+
+/** 完成回调超时判定：按最近一次同步进度计算空闲时间，持续进度会顺延等待。 */
+export function hasCloudSyncFinishTimedOut(lastActivityAt: number, now: number,
+  idleTimeoutMs: number): boolean {
+  return now - lastActivityAt >= idleTimeoutMs;
+}
+
+/** 返回唯一失败表名：仅 code=1、总操作数=1、失败数=1 且只有一张表失败时有效。 */
+export function failedSyncTable(results: CloudSyncTableResult[], code: number,
+  total: number, failed: number): string | undefined {
+  if (code !== 1 || failed !== 1 || total !== 1) {
+    return undefined;
+  }
+  let failedTable: string | undefined = undefined;
+  for (const result of results) {
+    if (result.failed > 0) {
+      if (failedTable !== undefined) {
+        return undefined;
+      }
+      failedTable = result.table;
+    }
+  }
+  return failedTable;
+}
+
+/** 仅允许已知云同步表映射到其 RDB 端云同步日志表，避免拼接任意表名。 */
+export function cloudSyncLogTableName(table: string): string | undefined {
+  if (CLOUD_SYNC_TABLES.indexOf(table) < 0) {
+    return undefined;
+  }
+  return `naturalbase_rdb_aux_${table}_log`;
 }
 
 /** 逐表合并进度：同表替换统计，新表追加，保留其他表结果。 */

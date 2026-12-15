@@ -8,7 +8,8 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { SongFileRow } from '../../model/SongFileRow';
 import { CloudCoverFile } from '../../service/cache/CoverFileStore';
 import { CoverSource } from '../../service/cache/CoverMetadataStore';
-import { CacheService } from '../../service/CacheService';
+import { CoverCacheAccess } from '../../service/cache/CoverCacheAccess';
+import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
 import { AudioService } from '../../service/AudioService';
 import { cloudFileSyncService } from '../../service/CloudFileSyncService';
 import { cloudSyncService } from '../../service/CloudSyncService';
@@ -33,7 +34,8 @@ export interface CloudCoverHost {
 
 /** 云端封面队列/恢复/延迟写库。 */
 export class CloudCoverController {
-  private cache: CacheService;
+  private songs: SongLibraryStore;
+  private cover: CoverCacheAccess;
   private audio: AudioService;
   private covers: CoverController;
   private host: CloudCoverHost;
@@ -45,8 +47,10 @@ export class CloudCoverController {
   private cloudCoverPersistTimer: number = -1;
   private cloudCoverFileSyncPending: boolean = false;
 
-  constructor(cache: CacheService, audio: AudioService, covers: CoverController, host: CloudCoverHost) {
-    this.cache = cache;
+  constructor(songs: SongLibraryStore, cover: CoverCacheAccess, audio: AudioService,
+    covers: CoverController, host: CloudCoverHost) {
+    this.songs = songs;
+    this.cover = cover;
     this.audio = audio;
     this.covers = covers;
     this.host = host;
@@ -85,7 +89,7 @@ export class CloudCoverController {
 
   pushSongCovers(force: boolean = false): void {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (context === undefined || !this.host.cloudAccountLoggedIn() || this.cache.didSongsLoadFail()) {
+    if (context === undefined || !this.host.cloudAccountLoggedIn() || this.songs.didSongsLoadFail()) {
       return;
     }
     this.pushSongCoversAsync(context, force).catch((err: BusinessError) => {
@@ -173,7 +177,7 @@ export class CloudCoverController {
     }
     const updates: SongCoverPathUpdate[] = this.pendingSongCoverUpdates;
     this.pendingSongCoverUpdates = [];
-    if (!this.cache.updateSongCoverPaths(updates)) {
+    if (!this.songs.updateSongCoverPaths(updates)) {
       this.covers.scheduleSaveSongs();
     }
     this.bumpCoverVersion();
@@ -197,7 +201,7 @@ export class CloudCoverController {
   /** 构建待上传的封面行；发布后补封面要求音频已发布，发布前准备不要求。 */
   private async buildCoverRows(context: common.UIAbilityContext, songs: Song[],
     requirePublishedAudio: boolean, force: boolean): Promise<CoverFileRow[]> {
-    const existingRows: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
+    const existingRows: CoverFileRow[] = await cloudSyncService.tables.queryCoverFiles();
     const existingByKey: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
     for (let i = 0; i < existingRows.length; i++) {
       if (existingRows[i].songKey.length > 0) {
@@ -206,7 +210,7 @@ export class CloudCoverController {
     }
     const audioKeys: Set<string> = new Set<string>();
     if (requirePublishedAudio) {
-      const fileRows: SongFileRow[] = await cloudSyncService.querySongFiles();
+      const fileRows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
       for (let i = 0; i < fileRows.length; i++) {
         if (fileRows[i].songKey.length > 0) {
           audioKeys.add(fileRows[i].songKey);
@@ -224,11 +228,11 @@ export class CloudCoverController {
       if (songKey.length === 0 || (requirePublishedAudio && !audioKeys.has(songKey))) {
         continue;
       }
-      const source: CoverSource = this.cache.getCoverSource(song.id);
+      const source: CoverSource = this.cover.getCoverSource(song.id);
       if (source.type === 'cloud' && existingByKey.has(songKey)) {
         continue;
       }
-      const file: CloudCoverFile | undefined = await this.cache.prepareCloudCoverFile(context, song);
+      const file: CloudCoverFile | undefined = await this.cover.prepareCloudCoverFile(context, song);
       if (file === undefined) {
         continue;
       }
@@ -289,7 +293,7 @@ export class CloudCoverController {
     if (context === undefined) {
       return false;
     }
-    const written: boolean = await cloudSyncService.uploadCoverFilesNow(context, rows);
+    const written: boolean = await cloudSyncService.tables.uploadCoverFilesNow(context, rows);
     if (!written) {
       Logger.warn('CloudCover', 'pre-publish cover rows write returned false');
     }
@@ -316,7 +320,7 @@ export class CloudCoverController {
     if (cover === undefined) {
       return '';
     }
-    const path: string = await this.cache.restoreCloudCoverFile(context, song.id, cover);
+    const path: string = await this.cover.restoreCloudCoverFile(context, song.id, cover);
     if (path.length === 0) {
       this.requestCloudCoverFileSync();
     }
@@ -362,7 +366,7 @@ export class CloudCoverController {
 
   private onCloudCoverQueueDrained(): void {
     this.flush();
-    this.cache.flushCoverSources();
+    this.cover.flushCoverSources();
   }
 
   private onCloudCoverRestoreFailed(item: CloudCoverRestoreItem): void {

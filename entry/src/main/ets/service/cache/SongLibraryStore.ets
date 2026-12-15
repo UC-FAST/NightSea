@@ -1,7 +1,7 @@
 import { Song } from '../../model/Song';
 import { SongCoverPathUpdate, SongTrackNumberUpdate } from './SongRepository';
 
-/** 歌曲库读写与单曲文件清理；由 CacheService 实现。 */
+/** 歌曲库读写与单曲文件清理；由 CacheService 暴露的领域访问对象实现。 */
 export interface SongLibraryStore {
   setSongsChangedListener(listener: (() => void) | undefined): void;
   didSongsLoadFail(): boolean;

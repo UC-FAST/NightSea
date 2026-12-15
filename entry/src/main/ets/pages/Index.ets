@@ -254,7 +254,7 @@ struct Index {
     const host: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.vm.init(host);
     this.assembly.browse.ensureNasMetadataController();
-    CacheService.getInstance().loadDefaultArtwork().catch((err: BusinessError) => {
+    CacheService.getInstance().data.cover.loadDefaultArtwork().catch((err: BusinessError) => {
       noteFailure('Index', 'loadDefaultArtwork', err);
     });
     // 卡片冷启动可能在无 UI 时先完成 init，这里把音频回调重新绑定到 @Local 代理。
@@ -489,12 +489,6 @@ struct Index {
     this.assembly.router.refreshMetaSongReference();
   }
 
-  /** 屏蔽名单变化时同步刷新播放页专辑/歌手菜单的计数。 */
-  @Monitor('vm.blockedIds')
-  onBlockedIdsChangedForMeta(mon?: IMonitor): void {
-    this.assembly.router.refreshMetaSongReference();
-  }
-
   @Monitor('vm.libraryVersion')
   onLibraryChanged(mon?: IMonitor): void {
     this.assembly.router.refreshSongReferences();
@@ -515,9 +509,10 @@ struct Index {
     this.assembly.syncVisibleItemStates();
   }
 
-  /** 屏蔽名单数组替换：派生列表和歌单摘要一起失效。 */
+  /** 屏蔽名单数组替换：同步播放页专辑/歌手菜单计数，并失效派生列表和歌单摘要。 */
   @Monitor('vm.blockedIds')
   onBlockedIdsReplaced(mon?: IMonitor): void {
+    this.assembly.router.refreshMetaSongReference();
     this.assembly.refreshBlockedSources();
   }
 

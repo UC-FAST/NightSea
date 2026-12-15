@@ -524,7 +524,6 @@ export struct StorageSection {
           title: $r('app.string.clear_cache'),
           trailing: SettingsRowTrailing.TEXT_CHEVRON,
           trailingText: formatBytes(this.cacheSize),
-          trailingTextColor: Theme.TEXT_3,
           accessibilityLabel: `${I18n.t('clear_cache')}` +
             `${I18n.t('clause_separator')}${formatBytes(this.cacheSize)}`,
           onTap: () => {

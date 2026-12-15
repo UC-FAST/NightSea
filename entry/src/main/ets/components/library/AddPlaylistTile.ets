@@ -14,6 +14,8 @@ const GRID_TITLE_GAP: number = 8;
 export struct AddPlaylistTile {
   @Param grid: boolean = false;
   @Param coverSize: number = 150;
+  /** 列表模式箭头右侧内缩；与同一列表中 CollectionRow 的 trailingInset 保持一致。 */
+  @Param trailingInset: number = 0;
   /** 入口文案由调用方传入，确保语言切换时随父组件重建。 */
   @Param label: string = '';
   @Event onTap: () => void = () => {
@@ -66,7 +68,7 @@ export struct AddPlaylistTile {
       })
         .accessibilityLevel('no')
     }
-    .padding({ right: Theme.PAGE_PADDING })
+    .padding({ right: this.trailingInset })
   }
 
   build() {

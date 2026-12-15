@@ -6,7 +6,9 @@ import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import { writeLrcOffset } from '../../model/Lyrics';
-import { CacheService, LyricsSource } from '../../service/CacheService';
+import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
+import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
+import { LyricsSource } from '../../service/cache/LyricsSource';
 import { MusicFolderService } from '../../service/MusicFolderService';
 import { LyricsCloudSyncBridge } from './LyricsCloudSyncBridge';
 import { LyricsHost } from './LyricsHost';
@@ -21,15 +23,18 @@ export interface LyricsLocalFilesOps {
 
 /** 本地 .lrc 选择/应用与歌词文件级偏移读写。 */
 export class LyricsLocalFiles {
-  private cache: CacheService;
+  private cache: LyricsCacheAccess;
+  private imports: AudioImportAccess;
   private host: LyricsHost;
   private onlineLyrics: OnlineLyricsMemory;
-  private cloud: LyricsCloudSyncBridge;
+  private cloud: LyricsCloudSyncBridge<common.UIAbilityContext>;
   private ops: LyricsLocalFilesOps;
 
-  constructor(cache: CacheService, host: LyricsHost, onlineLyrics: OnlineLyricsMemory,
-    cloud: LyricsCloudSyncBridge, ops: LyricsLocalFilesOps) {
+  constructor(cache: LyricsCacheAccess, imports: AudioImportAccess, host: LyricsHost,
+    onlineLyrics: OnlineLyricsMemory, cloud: LyricsCloudSyncBridge<common.UIAbilityContext>,
+    ops: LyricsLocalFilesOps) {
     this.cache = cache;
+    this.imports = imports;
     this.host = host;
     this.onlineLyrics = onlineLyrics;
     this.cloud = cloud;
@@ -126,7 +131,7 @@ export class LyricsLocalFiles {
       return false;
     }
     const song: Song = this.host.getSongs()[index];
-    if (!this.cache.importLyricsFromUri(uri, song.id)) {
+    if (!this.imports.importLyricsFromUri(uri, song.id)) {
       this.host.showToast(I18n.t('lyrics_read_failed'), TOAST_DEFAULT_MS);
       return false;
     }

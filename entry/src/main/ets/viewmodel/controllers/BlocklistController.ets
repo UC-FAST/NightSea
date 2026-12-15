@@ -6,8 +6,10 @@ import { noteFailure } from '../../common/SafeTask';
 import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
 import { BlockedState } from '../../model/BlockedState';
+import { SettingsAccess } from '../../common/SettingsAccess';
 import { AudioService } from '../../service/AudioService';
-import { CacheService } from '../../service/CacheService';
+import { BlockedSongsStore } from '../../service/cache/BlockedSongsStore';
+import { LibraryStatusAccess } from '../../service/cache/CacheAccess';
 import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
 import { cloudSyncService } from '../../service/CloudSyncService';
 
@@ -40,22 +42,27 @@ export interface BlocklistHost {
 
 /** 屏蔽名单：加载/落盘、云端合并、当前曲处理。 */
 export class BlocklistController {
-  private cache: CacheService;
+  private blocked: BlockedSongsStore;
+  private status: LibraryStatusAccess;
+  private settings: SettingsAccess;
   private audio: AudioService;
   private host: BlocklistHost;
   private blockedSet: Set<string> = new Set<string>();
   private blockedStates: Map<string, BlockedState> = new Map<string, BlockedState>();
   private blockedMetaStates: Map<string, BlockedState> = new Map<string, BlockedState>();
 
-  constructor(cache: CacheService, audio: AudioService, host: BlocklistHost) {
-    this.cache = cache;
+  constructor(blocked: BlockedSongsStore, status: LibraryStatusAccess, settings: SettingsAccess,
+    audio: AudioService, host: BlocklistHost) {
+    this.blocked = blocked;
+    this.status = status;
+    this.settings = settings;
     this.audio = audio;
     this.host = host;
   }
 
   /** 启动时读取本机名单并加载状态。 */
   initialize(): void {
-    this.host.setBlockedIds(this.cache.loadBlockedIds());
+    this.host.setBlockedIds(this.blocked.loadBlockedIds());
     this.rebuildSet();
     this.loadBlockedStates();
   }
@@ -66,8 +73,8 @@ export class BlocklistController {
 
   /** 启动时加载屏蔽状态；把旧版 blockedIds 补齐为状态记录并重建本机名单。 */
   loadBlockedStates(): void {
-    const loaded: BlockedState[] = this.cache.loadBlockedStates();
-    const status: LibraryLoadStatus = this.cache.getLoadStatus();
+    const loaded: BlockedState[] = this.blocked.loadBlockedStates();
+    const status: LibraryLoadStatus = this.status.getLoadStatus();
     const statesOk: boolean = !status.blockedStatesFailed;
     const idsOk: boolean = !status.blockedIdsFailed;
     if (!statesOk) {
@@ -118,12 +125,12 @@ export class BlocklistController {
     this.blockedStates.forEach((state: BlockedState) => {
       states.push(state);
     });
-    this.cache.saveBlockedStates(states);
+    this.blocked.saveBlockedStates(states);
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (!syncCloud || context === undefined || !this.host.cloudAccountLoggedIn()) {
       return;
     }
-    cloudSyncService.upsertBlockedStates(context, states).catch((err: BusinessError) => {
+    cloudSyncService.tables.upsertBlockedStates(context, states).catch((err: BusinessError) => {
       noteFailure('Blocklist', 'upsertBlockedStates', err);
     });
   }
@@ -136,7 +143,7 @@ export class BlocklistController {
       return;
     }
     try {
-      const cloudRows: BlockedState[] = await cloudSyncService.queryBlockedStates();
+      const cloudRows: BlockedState[] = await cloudSyncService.tables.queryBlockedStates();
       const current: Song | undefined = this.host.getCurrentSong();
       const wasBlocked: boolean = current !== undefined && this.isBlocked(current.id);
       let localChanged: boolean = false;
@@ -170,7 +177,7 @@ export class BlocklistController {
         Logger.info('CloudSync', `blockedstates merged from cloud: ${cloudRows.length}`);
       }
       if (toPush.length > 0) {
-        cloudSyncService.upsertBlockedStates(context, toPush).catch((err: BusinessError) => {
+        cloudSyncService.tables.upsertBlockedStates(context, toPush).catch((err: BusinessError) => {
           noteFailure('Blocklist', 'pushMergedBlockedStates', err);
         });
       }
@@ -376,8 +383,8 @@ export class BlocklistController {
         } else {
           this.host.setCurrentIndex(-1);
           this.host.setDurationMs(0);
-          this.cache.putString('lastSongId', '');
-          this.cache.putNumber('lastPosition', 0);
+          this.settings.putString('lastSongId', '');
+          this.settings.putNumber('lastPosition', 0);
         }
         this.audio.stop().then(() => {
           if (nextIndex < 0) {
@@ -400,6 +407,6 @@ export class BlocklistController {
   }
 
   private saveBlockedIds(): void {
-    this.cache.saveBlockedIds(this.host.getBlockedIds());
+    this.blocked.saveBlockedIds(this.host.getBlockedIds());
   }
 }

@@ -86,8 +86,10 @@ export default function webDavPathTest() {
       expect(guessAudioExtension('song', 'audio/flac')).assertEqual('flac');
       expect(guessAudioExtension('song', 'audio/x-wav')).assertEqual('wav');
       expect(guessAudioExtension('song', 'application/octet-stream')).assertEqual('mp3');
-      expect(webDavConnectionSubtitle(makeConnection())).assertEqual('192.168.1.10/dav');
-      expect(webDavConnectionSubtitle(makeConnection(false, 5005))).assertEqual('192.168.1.10:5005/dav');
+      expect(webDavConnectionSubtitle(makeConnection())).assertEqual('http://192.168.1.10/dav');
+      expect(webDavConnectionSubtitle(makeConnection(false, 5005))).assertEqual('http://192.168.1.10:5005/dav');
+      expect(webDavConnectionSubtitle(makeConnection(true))).assertEqual('https://192.168.1.10/dav');
+      expect(webDavConnectionSubtitle(makeConnection(true, 8443))).assertEqual('https://192.168.1.10:8443/dav');
     });
 
     it('normalizes_connection_input', 0, () => {

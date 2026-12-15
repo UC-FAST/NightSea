@@ -10,8 +10,11 @@ import { FAVORITE_PLAYLIST_DEFAULT_NAME, FAVORITE_PLAYLIST_ID, Playlist } from '
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
+import { SettingsAccess } from '../../common/SettingsAccess';
 import { CacheService } from '../../service/CacheService';
+import { CacheLifecycleAccess, LibraryStatusAccess } from '../../service/cache/CacheAccess';
 import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
+import { PlaylistStore } from '../../service/cache/PlaylistStore';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { forceUploadTables } from '../../service/cloud/ForceSyncTables';
 
@@ -42,21 +45,28 @@ export interface PlaylistHost {
 
 /** 歌单 CRUD、成员表、收藏歌单、云端成员推送/合并。 */
 export class PlaylistController {
-  private cache: CacheService;
+  private playlists: PlaylistStore;
+  private status: LibraryStatusAccess;
+  private settings: SettingsAccess;
+  private lifecycle: CacheLifecycleAccess;
   private host: PlaylistHost;
   private playlistMembers: Map<string, PlaylistMemberRow> = new Map<string, PlaylistMemberRow>();
   private playlistIndex: Map<string, Playlist> = new Map<string, Playlist>();
   private playlistCacheSource: Playlist[] | undefined = undefined;
   private playlistVersionAtCache: number = -1;
 
-  constructor(cache: CacheService, host: PlaylistHost) {
-    this.cache = cache;
+  constructor(playlists: PlaylistStore, status: LibraryStatusAccess, settings: SettingsAccess,
+    lifecycle: CacheLifecycleAccess, host: PlaylistHost) {
+    this.playlists = playlists;
+    this.status = status;
+    this.settings = settings;
+    this.lifecycle = lifecycle;
     this.host = host;
   }
 
   loadPlaylistMemberships(): void {
-    const loaded: PlaylistMemberRow[] = this.cache.loadPlaylistMemberships();
-    const status: LibraryLoadStatus = this.cache.getLoadStatus();
+    const loaded: PlaylistMemberRow[] = this.playlists.loadPlaylistMemberships();
+    const status: LibraryLoadStatus = this.status.getLoadStatus();
     if (status.membershipsFailed) {
       Logger.warn('Cache', 'playlist memberships load failed; keep current state');
       return;
@@ -92,7 +102,7 @@ export class PlaylistController {
       }
     }
     if (missing.length > 0) {
-      this.cache.upsertPlaylistMemberships(missing);
+      this.playlists.upsertPlaylistMemberships(missing);
     }
     this.rebuildPlaylistSongIds();
   }
@@ -117,15 +127,15 @@ export class PlaylistController {
     this.playlistMembers.forEach((row: PlaylistMemberRow) => {
       members.push(row);
     });
-    const listsOk: boolean = await cloudSyncService.forceUploadPlaylists(context, locals);
+    const listsOk: boolean = await cloudSyncService.tables.forceUploadPlaylists(context, locals);
     if (!listsOk) {
       return -1;
     }
-    const membersOk: boolean = await cloudSyncService.forceUploadPlaylistMembers(context, members);
+    const membersOk: boolean = await cloudSyncService.tables.forceUploadPlaylistMembers(context, members);
     if (!membersOk) {
       return -1;
     }
-    const metaOk: boolean = await cloudSyncService.forceUploadSongMeta(context, metaRows);
+    const metaOk: boolean = await cloudSyncService.tables.forceUploadSongMeta(context, metaRows);
     if (!metaOk) {
       return -1;
     }
@@ -148,7 +158,7 @@ export class PlaylistController {
     this.playlistMembers.forEach((row: PlaylistMemberRow) => {
       rows.push(row);
     });
-    await cloudSyncService.uploadPlaylistMembersNow(context, rows);
+    await cloudSyncService.tables.uploadPlaylistMembersNow(context, rows);
   }
 
   async mergePlaylistMemberships(cloudRows: PlaylistMemberRow[]): Promise<void> {
@@ -158,7 +168,7 @@ export class PlaylistController {
       const local: PlaylistMemberRow | undefined = this.playlistMembers.get(row.id);
       if (local === undefined || row.updatedAt > local.updatedAt) {
         this.playlistMembers.set(row.id, row);
-        this.cache.upsertPlaylistMemberships([row]);
+        this.playlists.upsertPlaylistMemberships([row]);
       }
     }
     const toPush: PlaylistMemberRow[] = [];
@@ -262,7 +272,7 @@ export class PlaylistController {
     if (changed) {
       this.host.setPlaylists(playlists.slice());
       this.host.bumpPlaylistVersion();
-      this.cache.savePlaylists(this.host.getPlaylists());
+      this.playlists.savePlaylists(this.host.getPlaylists());
     }
   }
 
@@ -285,7 +295,7 @@ export class PlaylistController {
     playlist.name = trimmed;
     this.host.setPlaylists(playlists.concat([playlist]));
     this.host.bumpPlaylistVersion();
-    this.cache.savePlaylists(this.host.getPlaylists());
+    this.playlists.savePlaylists(this.host.getPlaylists());
     this.host.pushPlaylistToCloud(playlist).catch((err: BusinessError) => {
       noteFailure('Playlist', 'pushNewPlaylist', err);
     });
@@ -321,7 +331,7 @@ export class PlaylistController {
     target.updatedAt = Date.now();
     this.host.setPlaylists(playlists.slice());
     this.host.bumpPlaylistVersion();
-    this.cache.savePlaylists(this.host.getPlaylists());
+    this.playlists.savePlaylists(this.host.getPlaylists());
     this.host.pushPlaylistToCloud(target).catch((err: BusinessError) => {
       noteFailure('Playlist', 'pushRenamedPlaylist', err);
     });
@@ -343,8 +353,8 @@ export class PlaylistController {
     if (next.length !== playlists.length) {
       this.host.setPlaylists(next);
       this.host.bumpPlaylistVersion();
-      this.cache.savePlaylists(this.host.getPlaylists());
-      this.cache.deletePlaylistMemberships(id);
+      this.playlists.savePlaylists(this.host.getPlaylists());
+      this.playlists.deletePlaylistMemberships(id);
       if (this.host.cloudAccountLoggedIn()) {
         this.host.removePlaylistFromCloud(id).catch((err: BusinessError) => {
           noteFailure('Playlist', 'removePlaylistFromCloud', err);
@@ -353,7 +363,7 @@ export class PlaylistController {
         // 同步关闭或未登录：先记录待删除，避免重新开启同步时被云端拉回。
         const context: common.UIAbilityContext | undefined = this.host.getContext();
         if (context !== undefined) {
-          cloudSyncService.queuePlaylistDelete(context, id);
+          cloudSyncService.tables.queuePlaylistDelete(context, id);
         }
       }
     }
@@ -385,7 +395,7 @@ export class PlaylistController {
       this.host.setPlaylists([created].concat(others));
       this.host.bumpPlaylistVersion();
       if (persist) {
-        this.cache.savePlaylists(this.host.getPlaylists());
+        this.playlists.savePlaylists(this.host.getPlaylists());
       }
       return;
     }
@@ -408,13 +418,13 @@ export class PlaylistController {
       changed = true;
     }
     if (changed && persist) {
-      this.cache.savePlaylists(this.host.getPlaylists());
+      this.playlists.savePlaylists(this.host.getPlaylists());
     }
   }
 
   /** 一次性把自建歌单 ID 迁移为 UUID，并补齐 createdAt / updatedAt。 */
   migratePlaylistIdsIfNeeded(playlistsOk: boolean): void {
-    if (this.cache.getNumber('playlistIdScheme', 1) >= 2) {
+    if (this.settings.getNumber('playlistIdScheme', 1) >= 2) {
       return;
     }
     if (!playlistsOk) {
@@ -436,9 +446,9 @@ export class PlaylistController {
         playlist.updatedAt = playlist.createdAt;
       }
     }
-    this.cache.savePlaylists(playlists);
-    this.cache.putNumber('playlistIdScheme', 2);
-    this.cache.flushSync();
+    this.playlists.savePlaylists(playlists);
+    this.settings.putNumber('playlistIdScheme', 2);
+    this.lifecycle.flushSync();
     this.host.bumpPlaylistVersion();
     Logger.info('Migration', `playlist ids migrated: ${count}`);
   }
@@ -465,7 +475,7 @@ export class PlaylistController {
       playlist.updatedAt = Date.now();
       this.host.setPlaylists(this.host.getPlaylists().slice());
       this.host.bumpPlaylistVersion();
-      this.cache.savePlaylists(this.host.getPlaylists());
+      this.playlists.savePlaylists(this.host.getPlaylists());
       for (const addedId of addedIds) {
         this.setPlaylistMembership(id, addedId, 1);
       }
@@ -496,7 +506,7 @@ export class PlaylistController {
       playlist.updatedAt = Date.now();
       this.host.setPlaylists(this.host.getPlaylists().slice());
       this.host.bumpPlaylistVersion();
-      this.cache.savePlaylists(this.host.getPlaylists());
+      this.playlists.savePlaylists(this.host.getPlaylists());
       for (const removedId of removedIds) {
         this.setPlaylistMembership(playlistId, removedId, 0);
       }
@@ -536,7 +546,7 @@ export class PlaylistController {
     if (changed) {
       this.host.setPlaylists(playlists.slice());
       this.host.bumpPlaylistVersion();
-      this.cache.savePlaylists(this.host.getPlaylists());
+      this.playlists.savePlaylists(this.host.getPlaylists());
     }
   }
 
@@ -554,7 +564,7 @@ export class PlaylistController {
     if (changed) {
       this.host.setPlaylists(playlists.slice());
       this.host.bumpPlaylistVersion();
-      this.cache.savePlaylists(this.host.getPlaylists());
+      this.playlists.savePlaylists(this.host.getPlaylists());
     }
   }
 
@@ -594,7 +604,7 @@ export class PlaylistController {
     row.member = member;
     row.updatedAt = Date.now();
     this.playlistMembers.set(id, row);
-    this.cache.upsertPlaylistMemberships([row]);
+    this.playlists.upsertPlaylistMemberships([row]);
     this.host.markPlaylistMembershipPending(playlistId);
     this.pushPlaylistMembershipToCloud(row);
   }

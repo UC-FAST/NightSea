@@ -93,7 +93,8 @@ export class IndexStateRefs {
 
 /**
  * Index 的装配层：持有 LazyForEach 数据源、滚动器、presenter 与各流程控制器，
- * 并构建子组件所需的 Host。跨控制器回调均为惰性闭包，调用时才解析目标实例。
+ * 并构建子组件所需的 Host。跨控制器回调均为惰性闭包，调用时才解析目标实例；
+ * 构造期间禁止在 host 工厂内主动调用尚未赋值的控制器方法。
  */
 export class IndexAssembly {
   /** 页面级延迟 UI 任务：aboutToDisappear 统一取消。 */

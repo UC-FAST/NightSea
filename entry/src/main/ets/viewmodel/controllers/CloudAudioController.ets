@@ -13,7 +13,9 @@ import { SongMetaRow } from '../../model/SongMetaRow';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { CloudAudioEntry, CloudAudioUsage } from '../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
-import { CacheService } from '../../service/CacheService';
+import { SettingsAccess } from '../../common/SettingsAccess';
+import { CloudAudioFileStore } from '../../service/cache/CloudAudioFileStore';
+import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
 import { CloudAudioFile, CloudAudioRestoreResult } from '../../service/cache/CloudAudioStore';
 import { cloudFileSyncService, CloudFileSyncOutcome } from '../../service/CloudFileSyncService';
 import { cloudSyncService } from '../../service/CloudSyncService';
@@ -26,7 +28,10 @@ import {
   cloudTransferNotificationService
 } from '../../service/CloudTransferNotificationService';
 import { CloudTransferGate, CloudTransferGateHost } from './CloudTransferGate';
-import { CloudUploadJournal, CloudUploadJournalHost } from './CloudUploadJournal';
+import {
+  CloudUploadJournal, CloudUploadJournalHost, CloudUploadJournalStore
+} from './CloudUploadJournal';
+import { CloudUploadJournalCloudService } from './CloudUploadJournalCloudService';
 
 const UPLOAD_FILE_SYNC_TIMEOUT_MS: number = 120000;
 const DOWNLOAD_RETRY_ATTEMPTS: number = 60;
@@ -71,7 +76,9 @@ export interface CloudAudioHost {
 
 /** 云端音频上传/下载/删除/占用/纯云播放。 */
 export class CloudAudioController {
-  private cache: CacheService;
+  private songs: SongLibraryStore;
+  private cloudFiles: CloudAudioFileStore;
+  private settings: SettingsAccess;
   private host: CloudAudioHost;
   private cloudDownloadTasks: Map<string, Promise<CloudDownloadOutcome>> =
     new Map<string, Promise<CloudDownloadOutcome>>();
@@ -80,21 +87,33 @@ export class CloudAudioController {
   private transferTotal: number = 0;
   private transferCompleted: number = 0;
   private gate: CloudTransferGate;
-  private journal: CloudUploadJournal;
+  private journal: CloudUploadJournal<common.UIAbilityContext>;
 
-  constructor(cache: CacheService, host: CloudAudioHost) {
-    this.cache = cache;
+  constructor(songs: SongLibraryStore, cloudFiles: CloudAudioFileStore,
+    settings: SettingsAccess, host: CloudAudioHost) {
+    this.songs = songs;
+    this.cloudFiles = cloudFiles;
+    this.settings = settings;
     this.host = host;
     const gateHost: CloudTransferGateHost = {
       getAudioWifiOnlyEnabled: (): boolean => host.getAudioWifiOnlyEnabled(),
       showToast: (message: string, durationMs?: number): void => host.showToast(message, durationMs)
     };
     this.gate = new CloudTransferGate(gateHost);
-    const journalHost: CloudUploadJournalHost = {
+    const journalHost: CloudUploadJournalHost<common.UIAbilityContext> = {
       getContext: () => host.getContext(),
       cloudAccountLoggedIn: (): boolean => host.cloudAccountLoggedIn()
     };
-    this.journal = new CloudUploadJournal(cache, journalHost);
+    const journalStore: CloudUploadJournalStore<common.UIAbilityContext> = {
+      getString: (key: string, defValue: string): string => settings.getString(key, defValue),
+      putString: (key: string, value: string): void => settings.putString(key, value),
+      getBoolean: (key: string, defValue: boolean): boolean => settings.getBoolean(key, defValue),
+      putBoolean: (key: string, value: boolean): void => settings.putBoolean(key, value),
+      removeCloudFile: (context: common.UIAbilityContext, cloudPath: string): void =>
+        cloudFiles.removeCloudFile(context, cloudPath)
+    };
+    this.journal = new CloudUploadJournal<common.UIAbilityContext>(journalStore,
+      new CloudUploadJournalCloudService(), journalHost);
   }
 
   private beginTransfer(kind: CloudTransferKind, total: number): void {
@@ -267,7 +286,7 @@ export class CloudAudioController {
         continue;
       }
       if (song.filePath.length === 0 || song.filePath.startsWith(CLOUD_FILE_URI_PREFIX) ||
-        !this.cache.hasFile(song.filePath)) {
+        !this.songs.hasFile(song.filePath)) {
         continue;
       }
       selected.push(song);
@@ -306,7 +325,7 @@ export class CloudAudioController {
         return CloudAudioActionResult.NOTHING_TO_TRANSFER;
       }
       uploadedRows = rows;
-      const existingRows: SongFileRow[] = await cloudSyncService.querySongFiles();
+      const existingRows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
       const existingKeys: Set<string> = new Set<string>();
       for (let i = 0; i < existingRows.length; i++) {
         if (existingRows[i].songKey.length > 0) {
@@ -350,7 +369,7 @@ export class CloudAudioController {
         return CloudAudioActionResult.FAILED;
       }
       const metaRows: SongMetaRow[] = this.host.buildSongMetaRowsForSongs(metaSongs);
-      const metaReady: boolean = await cloudSyncService.forceUploadSongMeta(context, metaRows);
+      const metaReady: boolean = await cloudSyncService.tables.forceUploadSongMeta(context, metaRows);
       if (!metaReady) {
         Logger.warn('CloudAudio', 'songmeta upload after audio failed');
         this.removePreparedCoverFiles(context, preparedCoverRows);
@@ -362,7 +381,7 @@ export class CloudAudioController {
       if (!coverSynced) {
         Logger.warn('CloudAudio', 'cover before publish not confirmed, continue publishing');
       }
-      const changed: boolean = await cloudSyncService.uploadSongFilesNow(context, rows);
+      const changed: boolean = await cloudSyncService.tables.uploadSongFilesNow(context, rows);
       if (!changed) {
         await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
         return CloudAudioActionResult.FAILED;
@@ -414,9 +433,9 @@ export class CloudAudioController {
   }
 
   async getCloudAudioUsage(): Promise<CloudAudioUsage> {
-    const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
-    const covers: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
-    const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+    const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+    const covers: CoverFileRow[] = await cloudSyncService.tables.queryCoverFiles();
+    const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
     const deletedKeys: Set<string> = new Set<string>();
     for (const meta of metas) {
       if (isDeletedSongMeta(meta) && meta.songKey.length > 0) {
@@ -445,8 +464,8 @@ export class CloudAudioController {
   }
 
   async getCloudAudioEntries(): Promise<CloudAudioEntry[]> {
-    const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
-    const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+    const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+    const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
     const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
     const deletedKeys: Set<string> = new Set<string>();
     for (const meta of metas) {
@@ -467,7 +486,7 @@ export class CloudAudioController {
     }
     const entries: CloudAudioEntry[] = [];
     const seenKeys: Set<string> = new Set<string>();
-    const coverRows: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
+    const coverRows: CoverFileRow[] = await cloudSyncService.tables.queryCoverFiles();
     const coverSizes: Map<string, number> = new Map<string, number>();
     for (const cover of coverRows) {
       if (cover.songKey.length > 0) {
@@ -499,7 +518,7 @@ export class CloudAudioController {
         }
       }
       entry.canUpload = !song.cloudOnly && song.filePath.length > 0 &&
-        !song.filePath.startsWith(CLOUD_FILE_URI_PREFIX) && this.cache.hasFile(song.filePath);
+        !song.filePath.startsWith(CLOUD_FILE_URI_PREFIX) && this.songs.hasFile(song.filePath);
       entries.push(entry);
     }
     for (const row of rows) {
@@ -604,12 +623,12 @@ export class CloudAudioController {
     }
     this.host.setCloudAudioBusy(true);
     try {
-      const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
+      const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
       const wanted: Set<string> = new Set<string>();
       for (const row of rows) {
         if (keys.indexOf(row.songKey) >= 0) {
           wanted.add(row.songKey);
-          this.cache.removeCloudFile(context, row.cloudPath);
+          this.cloudFiles.removeCloudFile(context, row.cloudPath);
         }
       }
       if (wanted.size === 0) {
@@ -619,9 +638,9 @@ export class CloudAudioController {
       wanted.forEach((key: string) => {
         removeKeys.push(key);
       });
-      await cloudSyncService.deleteCoverFiles(context, removeKeys);
-      await cloudSyncService.deleteSongMetaRows(context, removeKeys);
-      await cloudSyncService.deleteSongFiles(context, removeKeys);
+      await cloudSyncService.tables.deleteCoverFiles(context, removeKeys);
+      await cloudSyncService.tables.deleteSongMetaRows(context, removeKeys);
+      await cloudSyncService.tables.deleteSongFiles(context, removeKeys);
       await cloudSyncService.syncNow(context);
       cloudFileSyncService.start().catch((err: BusinessError) => {
         noteFailure('CloudAudio', 'startCloudFileSync after removal', err);
@@ -658,7 +677,7 @@ export class CloudAudioController {
       await this.host.removeCloudOnlyEntries(removeIds);
     }
     if (changed) {
-      this.cache.saveSongs(songs);
+      this.songs.saveSongs(songs);
       this.host.rebuildSongIndex();
       this.host.bumpLibraryVersion();
     }
@@ -675,11 +694,11 @@ export class CloudAudioController {
       if (songKey.length === 0 || song.cloudOnly) {
         continue;
       }
-      if (!this.cache.isOwnedAudioPath(song.filePath)) {
+      if (!this.songs.isOwnedAudioPath(song.filePath)) {
         await SongSourceService.ensureAccess(song);
       }
       this.host.setCloudAudioUploadingSongId(song.id);
-      const file: CloudAudioFile | undefined = await this.cache.prepareCloudAudioFile(context, song);
+      const file: CloudAudioFile | undefined = await this.cloudFiles.prepareCloudAudioFile(context, song);
       if (file === undefined) {
         continue;
       }
@@ -699,7 +718,7 @@ export class CloudAudioController {
   private removePreparedCoverFiles(context: common.UIAbilityContext,
     rows: CoverFileRow[]): void {
     for (let i = 0; i < rows.length; i++) {
-      this.cache.removeCloudFile(context, rows[i].cloudPath);
+      this.cloudFiles.removeCloudFile(context, rows[i].cloudPath);
     }
   }
 
@@ -733,7 +752,7 @@ export class CloudAudioController {
       let audioPath: string = '';
       for (let attempt = 0; attempt < DOWNLOAD_RETRY_ATTEMPTS; attempt++) {
         const restored: CloudAudioRestoreResult =
-          await this.cache.restoreCloudAudio(context, song.id, row);
+          await this.cloudFiles.restoreCloudAudio(context, song.id, row);
         if (restored.path.length > 0) {
           audioPath = restored.path;
           break;
@@ -771,7 +790,7 @@ export class CloudAudioController {
           song.trackNo = trackNo;
         }
       }
-      this.cache.saveSongs(this.host.getSongs());
+      this.songs.saveSongs(this.host.getSongs());
       this.host.rebuildSongIndex();
       this.host.bumpLibraryVersion();
       return CloudDownloadOutcome.OK;

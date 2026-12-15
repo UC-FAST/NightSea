@@ -1,19 +1,24 @@
 import { Song } from '../../model/Song';
 import { estimateTimeline, findLineIndex, LyricsLine, parseLrc } from '../../model/Lyrics';
-import { AudioService } from '../../service/AudioService';
 import { LyricsHost } from './LyricsHost';
 import { buildStandardLrc, lyricTextAt, nextDistinctLyricText, resolveTimelineDuration } from './LyricsRules';
+
+/** 歌词时间轴向播控中心/桌面歌词下发的端口。 */
+export interface LyricsPlaybackOutput {
+  setLyrics: (lyric: string, singleLine: string, nextLine?: string) => void;
+  updateLyricLine: (singleLine: string, nextLine?: string) => void;
+}
 
 /**
  * 歌词解析/时间轴/播控输出：把歌词正文写入宿主观察状态，并同步播控中心与桌面歌词。
  * 观察状态仍由宿主持有，本类只保存最近一次下发的标准 LRC。
  */
 export class LyricsTimelinePresenter {
-  private audio: AudioService;
+  private audio: LyricsPlaybackOutput;
   private host: LyricsHost;
   private lyricsRaw: string = '';
 
-  constructor(audio: AudioService, host: LyricsHost) {
+  constructor(audio: LyricsPlaybackOutput, host: LyricsHost) {
     this.audio = audio;
     this.host = host;
   }

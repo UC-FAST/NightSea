@@ -11,8 +11,10 @@ import {
 import { SongRemovalOptions, SongRemovalReason, songRemovalOptions } from '../../common/SongRemovalOptions';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
+import { SettingsAccess } from '../../common/SettingsAccess';
 import { AudioService } from '../../service/AudioService';
-import { CacheService } from '../../service/CacheService';
+import { CloudAudioFileStore } from '../../service/cache/CloudAudioFileStore';
+import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
 import {
   cleanupCloudRemovedSongs, cleanupLocalRemovedSongs, SongCleanupCloudResult
 } from '../../service/SongCleanupService';
@@ -53,12 +55,17 @@ export interface LibraryMutationHost {
 
 /** 导入发布与歌曲删除：集中处理 songs/currentIndex/队列/歌词的跨域联动。 */
 export class LibraryMutationController {
-  private cache: CacheService;
+  private songs: SongLibraryStore;
+  private cloudFiles: CloudAudioFileStore;
+  private settings: SettingsAccess;
   private audio: AudioService;
   private host: LibraryMutationHost;
 
-  constructor(cache: CacheService, audio: AudioService, host: LibraryMutationHost) {
-    this.cache = cache;
+  constructor(songs: SongLibraryStore, cloudFiles: CloudAudioFileStore, settings: SettingsAccess,
+    audio: AudioService, host: LibraryMutationHost) {
+    this.songs = songs;
+    this.cloudFiles = cloudFiles;
+    this.settings = settings;
     this.audio = audio;
     this.host = host;
   }
@@ -135,21 +142,21 @@ export class LibraryMutationController {
         this.host.saveProgress();
       } else {
         this.host.setCurrentIndex(-1);
-        this.cache.putString('lastSongId', '');
-        this.cache.putNumber('lastPosition', 0);
+        this.settings.putString('lastSongId', '');
+        this.settings.putNumber('lastPosition', 0);
       }
     } else if (currentId.length > 0) {
       this.host.setCurrentIndex(this.host.indexOfId(currentId));
     }
 
-    this.cache.saveSongs(remaining);
+    this.songs.saveSongs(remaining);
     if (options.removePlaylistRefs) {
       this.host.removeIdsFromPlaylists(ids);
     }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     const cloudResult: SongCleanupCloudResult =
-      await cleanupCloudRemovedSongs(this.cache, context, removed, options);
-    cleanupLocalRemovedSongs(this.cache, context, removed, remaining, options, cloudResult.fileRowsByKey);
+      await cleanupCloudRemovedSongs(this.cloudFiles, context, removed, options);
+    cleanupLocalRemovedSongs(this.songs, this.cloudFiles, context, removed, remaining, options, cloudResult.fileRowsByKey);
     this.host.rebuildShuffleOrder();
   }
 
@@ -190,16 +197,16 @@ export class LibraryMutationController {
         this.host.saveProgress();
       } else {
         this.host.setCurrentIndex(-1);
-        this.cache.putString('lastSongId', '');
-        this.cache.putNumber('lastPosition', 0);
+        this.settings.putString('lastSongId', '');
+        this.settings.putNumber('lastPosition', 0);
       }
     } else if (currentId.length > 0) {
       this.host.setCurrentIndex(this.host.indexOfId(currentId));
     }
-    this.cache.saveSongs(remaining);
+    this.songs.saveSongs(remaining);
     const options: SongRemovalOptions =
       songRemovalOptions(SongRemovalReason.CLOUD_ONLY, this.host.isCloudSyncEnabled());
-    cleanupLocalRemovedSongs(this.cache, this.host.getContext(), removed, remaining, options,
+    cleanupLocalRemovedSongs(this.songs, this.cloudFiles, this.host.getContext(), removed, remaining, options,
       new Map<string, SongFileRow>());
     this.host.rebuildShuffleOrder();
   }
@@ -281,15 +288,15 @@ export class LibraryMutationController {
       ? liveSongs[currentIndex].id : '';
     this.host.setSongs(alive);
     this.host.bumpLibraryVersion();
-    this.cache.saveSongs(alive);
+    this.songs.saveSongs(alive);
     this.host.rebuildSongIndex();
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     const options: SongRemovalOptions =
       songRemovalOptions(SongRemovalReason.MISSING_FILE, this.host.isCloudSyncEnabled());
-    cleanupCloudRemovedSongs(this.cache, context, removedSongs, options).catch((err: BusinessError) => {
+    cleanupCloudRemovedSongs(this.cloudFiles, context, removedSongs, options).catch((err: BusinessError) => {
       noteFailure('LibraryMutation', 'cleanupCloudRemovedSongs', err);
     });
-    cleanupLocalRemovedSongs(this.cache, context, removedSongs, alive, options,
+    cleanupLocalRemovedSongs(this.songs, this.cloudFiles, context, removedSongs, alive, options,
       new Map<string, SongFileRow>());
     let removedCurrent: boolean = false;
     for (let i = 0; i < removedSongs.length; i++) {
@@ -311,8 +318,8 @@ export class LibraryMutationController {
       this.host.setDurationMs(0);
       this.host.setCurrentIndex(-1);
       this.host.resetLyrics();
-      this.cache.putString('lastSongId', '');
-      this.cache.putNumber('lastPosition', 0);
+      this.settings.putString('lastSongId', '');
+      this.settings.putNumber('lastPosition', 0);
     } else if (currentId.length > 0) {
       this.host.setCurrentIndex(this.host.indexOfId(currentId));
     }

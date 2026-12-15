@@ -187,9 +187,9 @@ export class CloudBadgeSnapshot {
     if (!ready) {
       return;
     }
-    const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
-    const coverRows: CoverFileRow[] = await cloudSyncService.queryCoverFiles();
-    const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+    const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+    const coverRows: CoverFileRow[] = await cloudSyncService.tables.queryCoverFiles();
+    const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
     const deletedKeys: Set<string> = collectDeletedMetaKeys(metas);
     this.refreshCloudFileKeys(rows, coverRows, deletedKeys);
   }

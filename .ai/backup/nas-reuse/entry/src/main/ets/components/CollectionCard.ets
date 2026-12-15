@@ -1,0 +1,150 @@
+import { Theme } from '../common/Theme';
+import { Icon } from '../common/Icons';
+import { CoverArt } from './CoverArt';
+import { SelectOverlay } from './SelectOverlay';
+import { CloudStateBadge } from './CloudStateBadge';
+import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
+import { collectionSecondaryText } from '../common/MediaText';
+import {
+  collectionA11yLabel, longPressCustomActions, selectionStateText
+} from '../common/MediaA11y';
+import { playRevealScale } from '../common/RevealScale';
+import { CARD_SUBTITLE_GAP, CARD_TITLE_GAP } from '../common/LayoutConstants';
+
+const FAVORITE_ICON_SIZE: number = 40;
+const CLOUD_BADGE_MARGIN: number = 8;
+
+/**
+ * 集合网格卡片：歌单、文件夹、歌手、专辑的封面网格布局。
+ * 与歌曲网格共用同一套列宽与圆角语言，所有分类统一圆角矩形封面。
+ */
+@ComponentV2
+export struct CollectionCard {
+  @Param title: string = '';
+  @Param subtitle: string = '';
+  @Param countText: string = '';
+  @Param coverPath: string = '';
+  @Param coverVersion: number = 0;
+  @Param coverSize: number = 150;
+  @Param favorite: boolean = false;
+  @Param selectable: boolean = false;
+  @Param selected: boolean = false;
+  @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
+  /** 列表批量刷新时关闭封面/收藏心的入场缩放，避免整页脉动。 */
+  @Param revealAnimation: boolean = true;
+  /** 非空时暴露读屏自定义动作（如进入多选管理）。 */
+  @Param longPressActionLabel: string = '';
+
+  @Event onTap: () => void = () => {
+  };
+  @Event onLongPress: () => void = () => {
+  };
+
+  @Local private longPressed: boolean = false;
+  @Local private heartScale: number = 1;
+
+  private coverRadius(): number {
+    return Theme.R_CARD;
+  }
+
+  private secondaryText(): string {
+    return collectionSecondaryText(this.subtitle, this.countText);
+  }
+
+  private accessibilityLabel(): string {
+    return collectionA11yLabel(this.title, this.secondaryText(), this.cloudState);
+  }
+
+  @Builder
+  CoverBlock() {
+    if (this.favorite) {
+      Row() {
+        Icon({ name: 'heart-fill', iconSize: FAVORITE_ICON_SIZE, color: Theme.ACCENT })
+      }
+      .width(this.coverSize)
+      .height(this.coverSize)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(this.coverRadius())
+      .backgroundColor(Theme.WHITE_08)
+      .scale({ x: this.heartScale, y: this.heartScale })
+      .accessibilityLevel('no')
+      .onAppear(() => {
+        if (this.revealAnimation) {
+          playRevealScale(this.getUIContext(), (value: number): void => {
+            this.heartScale = value;
+          });
+        }
+      })
+    } else {
+      CoverArt({
+        path: this.coverPath,
+        dimension: this.coverSize,
+        radius: this.coverRadius(),
+        version: this.coverVersion,
+        revealAnimation: this.revealAnimation
+      })
+        .accessibilityLevel('no')
+    }
+  }
+
+  build() {
+    Column() {
+      Stack() {
+        this.CoverBlock()
+
+        if (this.selectable) {
+          SelectOverlay({ selected: this.selected, coverSize: this.coverSize })
+        }
+
+        CloudStateBadge({
+          state: this.cloudState,
+          badgeSize: Theme.BADGE_SIZE_CARD,
+          iconSize: Theme.BADGE_ICON_CARD,
+          left: this.coverSize - Theme.BADGE_SIZE_CARD - CLOUD_BADGE_MARGIN,
+          top: this.coverSize - Theme.BADGE_SIZE_CARD - CLOUD_BADGE_MARGIN
+        })
+      }
+      .width(this.coverSize)
+      .height(this.coverSize)
+
+      Text(this.title)
+        .width('100%')
+        .fontSize(Theme.F_LIST_TITLE)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Theme.TEXT_1)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .margin({ top: CARD_TITLE_GAP })
+
+      Text(this.secondaryText())
+        .width('100%')
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.TEXT_3)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .margin({ top: CARD_SUBTITLE_GAP })
+    }
+    .width(this.coverSize)
+    .alignItems(HorizontalAlign.Start)
+    .onClick(() => {
+      if (this.longPressed) {
+        this.longPressed = false;
+        return;
+      }
+      this.onTap();
+    })
+    .gesture(LongPressGesture({ repeat: false, duration: Theme.LONG_PRESS_MS })
+      .onAction(() => {
+        this.longPressed = true;
+        this.onLongPress();
+      }))
+    .accessibilityText(this.accessibilityLabel())
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
+    .accessibilityGroup(true)
+    .accessibilityStateDescription(selectionStateText(this.selectable, this.selected))
+    .accessibilityCustomActions(longPressCustomActions(this.longPressActionLabel, () => {
+      this.onLongPress();
+    }))
+  }
+}

@@ -36,7 +36,7 @@ export interface IndexDetailHost {
  * 二级页歌曲派生与歌单列表派生。
  *
  * 不再持有任何字符串缓存键与摘要缓存：每次即时计算，
- * 由 Index 的 @Computed 负责缓存计算结果。
+ * 由 Index 在 build 中按当前状态即时派生。
  */
 export class IndexDetailPresenter {
   private host: IndexDetailHost;
@@ -167,7 +167,7 @@ export class IndexDetailPresenter {
     return this.visiblePlaylists().length === 0;
   }
 
-  /** 歌单行数量与封面摘要：一次性按全部歌单计算，供 Index 的 @Computed 缓存。*/
+  /** 歌单行数量与封面摘要：一次性按全部歌单计算，由 Index 在 build 中即时调用。*/
   playlistSummaries(): Map<string, NightSeaPlaylistSummary> {
     // 成员/屏蔽/曲库/封面版本变化时重建摘要。
     this.host.getPlaylistVersion();

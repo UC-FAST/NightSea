@@ -1,3 +1,4 @@
+import { systemTimerScheduler, TimerScheduler } from '../../common/TimerScheduler';
 import { SongSortMode } from '../../model/Song';
 import { statsSortApplies } from './PlayerPreferenceRules';
 
@@ -17,12 +18,14 @@ export interface StatsSortHost {
  */
 export class StatsSortScheduler {
   private host: StatsSortHost;
+  private timers: TimerScheduler;
   private statsSortTimer: number = -1;
   private statsSortPending: boolean = false;
   private libraryListVisible: boolean = true;
 
-  constructor(host: StatsSortHost) {
+  constructor(host: StatsSortHost, timers: TimerScheduler = systemTimerScheduler) {
     this.host = host;
+    this.timers = timers;
   }
 
   /** 最近播放/播放次数排序时，统计变化后合并重排，避免逐首切歌都全库排序。 */
@@ -34,7 +37,7 @@ export class StatsSortScheduler {
     if (!this.libraryListVisible || this.statsSortTimer >= 0) {
       return;
     }
-    this.statsSortTimer = setTimeout(() => {
+    this.statsSortTimer = this.timers.setTimeout(() => {
       this.statsSortTimer = -1;
       this.flushStatsSort();
     }, STATS_SORT_DEBOUNCE_MS);
@@ -43,10 +46,16 @@ export class StatsSortScheduler {
   /** 用户主动排序优先：取消待执行的统计重排，避免 1.2s 后又被旧统计顺序覆盖。 */
   cancelPending(): void {
     if (this.statsSortTimer >= 0) {
-      clearTimeout(this.statsSortTimer);
+      this.timers.clearTimeout(this.statsSortTimer);
       this.statsSortTimer = -1;
     }
     this.statsSortPending = false;
+  }
+
+  /** release：取消待执行重排并恢复默认列表可见性。 */
+  reset(): void {
+    this.cancelPending();
+    this.libraryListVisible = true;
   }
 
   /** 列表页是否可见：播放页/设置页停留时暂缓统计排序与列表重建。 */

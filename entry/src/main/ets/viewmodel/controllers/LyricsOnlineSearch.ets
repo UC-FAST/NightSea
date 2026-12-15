@@ -1,3 +1,4 @@
+import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
@@ -22,12 +23,13 @@ export class LyricsOnlineSearch {
   private host: LyricsHost;
   private session: LyricsRequestSession;
   private presenter: LyricsTimelinePresenter;
-  private cloud: LyricsCloudSyncBridge;
+  private cloud: LyricsCloudSyncBridge<common.UIAbilityContext>;
   /** 在线歌词仅会话内缓存；不写歌词文件或云端。 */
   readonly memory: OnlineLyricsMemory = new OnlineLyricsMemory();
 
   constructor(cache: LyricsCacheAccess, service: LyricsService, host: LyricsHost,
-    session: LyricsRequestSession, presenter: LyricsTimelinePresenter, cloud: LyricsCloudSyncBridge) {
+    session: LyricsRequestSession, presenter: LyricsTimelinePresenter,
+    cloud: LyricsCloudSyncBridge<common.UIAbilityContext>) {
     this.cache = cache;
     this.service = service;
     this.host = host;

@@ -1,5 +1,6 @@
 import { I18n } from '../common/I18n';
 import { CacheService, LyricsSource } from '../service/CacheService';
+import { CacheAccess } from '../service/cache/CacheAccess';
 import { CoverSource } from '../service/cache/CoverMetadataStore';
 import { MusicFolderService } from '../service/MusicFolderService';
 import { SongIdDebugInfo, SongIdDebugService } from '../service/SongIdDebugService';
@@ -84,13 +85,13 @@ export class SongInfoPresenter {
 
   lyricsSource(songId: string): SongInfoLyricsView {
     const view: SongInfoLyricsView = new SongInfoLyricsView();
-    const cache: CacheService = CacheService.getInstance();
-    if (cache.isLyricsUserCleared(songId)) {
+    const cache: CacheAccess = CacheService.getInstance().data;
+    if (cache.lyrics.isLyricsUserCleared(songId)) {
       view.label = I18n.t('lyrics_source_cleared');
       view.path = '';
       return view;
     }
-    const source: LyricsSource = cache.getLyricsSource(songId);
+    const source: LyricsSource = cache.lyrics.getLyricsSource(songId);
     if (source.type === 'local') {
       view.label = I18n.t('source_local_lyrics');
       view.path = source.detail;
@@ -103,9 +104,9 @@ export class SongInfoPresenter {
       return view;
     }
     view.path = '';
-    if (cache.hasLyrics(songId)) {
+    if (cache.lyrics.hasLyrics(songId)) {
       view.label = I18n.t('source_cached_unknown');
-    } else if (cache.isLyricsMissed(songId)) {
+    } else if (cache.lyrics.isLyricsMissed(songId)) {
       view.label = I18n.t('no_lyrics');
     } else {
       view.label = I18n.t('source_not_loaded');
@@ -115,14 +116,14 @@ export class SongInfoPresenter {
 
   coverSource(songId: string, coverPath: string): SongInfoCoverView {
     const view: SongInfoCoverView = new SongInfoCoverView();
-    const cache: CacheService = CacheService.getInstance();
-    if (coverPath.length === 0 || !cache.hasFile(coverPath)) {
-      view.missing = cache.isCoverMissed(songId);
+    const cache: CacheAccess = CacheService.getInstance().data;
+    if (coverPath.length === 0 || !cache.songs.hasFile(coverPath)) {
+      view.missing = cache.cover.isCoverMissed(songId);
       view.label = view.missing ? I18n.t('source_no_cover') : I18n.t('source_not_loaded');
       return view;
     }
     view.missing = false;
-    const source: CoverSource = cache.getCoverSource(songId);
+    const source: CoverSource = cache.cover.getCoverSource(songId);
     if (source.type === 'local') {
       view.label = I18n.t('source_embedded_cover');
       return view;

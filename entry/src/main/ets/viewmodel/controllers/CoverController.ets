@@ -9,7 +9,9 @@ import { GENERIC_FOLDER_ALIASES, ROOT_FOLDER_NAME } from '../../common/Constants
 import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { AudioService } from '../../service/AudioService';
-import { CacheService } from '../../service/CacheService';
+import { SettingsAccess } from '../../common/SettingsAccess';
+import { CoverCacheAccess } from '../../service/cache/CoverCacheAccess';
+import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
 import { CoverResult, CoverService } from '../../service/CoverService';
 import { cloudFileSyncService } from '../../service/CloudFileSyncService';
 import { SongSourceService } from '../../service/SongSourceService';
@@ -40,7 +42,9 @@ export interface CoverHost {
 
 /** 本地封面补齐/限流/批量任务；云端封面队列仍由云端控制器负责。 */
 export class CoverController {
-  private cache: CacheService;
+  private songs: SongLibraryStore;
+  private cover: CoverCacheAccess;
+  private settings: SettingsAccess;
   private audio: AudioService;
   private host: CoverHost;
   private coverFetching: string[] = [];
@@ -51,8 +55,11 @@ export class CoverController {
   private saveSongsTimer: number = -1;
   private coverWorkPaused: boolean = false;
 
-  constructor(cache: CacheService, audio: AudioService, host: CoverHost) {
-    this.cache = cache;
+  constructor(songs: SongLibraryStore, cover: CoverCacheAccess, settings: SettingsAccess,
+    audio: AudioService, host: CoverHost) {
+    this.songs = songs;
+    this.cover = cover;
+    this.settings = settings;
     this.audio = audio;
     this.host = host;
   }
@@ -62,10 +69,10 @@ export class CoverController {
     const missing: Song[] = [];
     for (let i = 0; i < songs.length; i++) {
       const song: Song = songs[i];
-      if (this.cache.resolveCoverPath(song).length > 0) {
+      if (this.cover.resolveCoverPath(song).length > 0) {
         continue;
       }
-      if (!includeMissed && this.cache.isCoverMissed(song.id)) {
+      if (!includeMissed && this.cover.isCoverMissed(song.id)) {
         continue;
       }
       missing.push(song);
@@ -121,7 +128,7 @@ export class CoverController {
         await this.ensureCover(list[i]);
         const itemElapsed: number = Date.now() - itemStartedAt;
         const coverService: CoverService = CoverService.getInstance();
-        if (this.cache.resolveCoverPath(list[i]).length === 0 && coverService.wasRateLimited()) {
+        if (this.cover.resolveCoverPath(list[i]).length === 0 && coverService.wasRateLimited()) {
           consecutiveRateLimits++;
           Logger.warn('Cover', `rate limited, pause 5s (${consecutiveRateLimits})`);
           await delay(COVER_RATE_LIMIT_PAUSE_MS);
@@ -209,7 +216,7 @@ export class CoverController {
     if (this.saveSongsTimer >= 0) {
       clearTimeout(this.saveSongsTimer);
       this.saveSongsTimer = -1;
-      this.cache.saveSongs(this.host.getSongs());
+      this.songs.saveSongs(this.host.getSongs());
     }
   }
 
@@ -217,7 +224,7 @@ export class CoverController {
   normalizeCoverPaths(): void {
     const songs: Song[] = this.host.getSongs();
     for (let i = 0; i < songs.length; i++) {
-      songs[i].coverPath = this.cache.resolveCoverPath(songs[i]);
+      songs[i].coverPath = this.cover.resolveCoverPath(songs[i]);
     }
   }
 
@@ -226,7 +233,7 @@ export class CoverController {
    * 随后按现有优先级重新补齐（内嵌/云端/联网）。
    */
   async repairCorruptCovers(): Promise<void> {
-    if (this.cache.getNumber(COVER_INTEGRITY_KEY, 0) >= COVER_INTEGRITY_VERSION) {
+    if (this.settings.getNumber(COVER_INTEGRITY_KEY, 0) >= COVER_INTEGRITY_VERSION) {
       return;
     }
     const songs: Song[] = this.host.getSongs();
@@ -241,16 +248,16 @@ export class CoverController {
         continue;
       }
       Logger.warn('Cover', `repair: incomplete cover removed: ${path}`);
-      this.cache.removeCoverFile(path);
+      this.cover.removeCoverFile(path);
       song.coverPath = '';
       changed = true;
       if ((i + 1) % COVER_INTEGRITY_YIELD_INTERVAL === 0) {
         await delay(0);
       }
     }
-    this.cache.putNumber(COVER_INTEGRITY_KEY, COVER_INTEGRITY_VERSION);
+    this.settings.putNumber(COVER_INTEGRITY_KEY, COVER_INTEGRITY_VERSION);
     if (changed) {
-      this.cache.saveSongs(songs);
+      this.songs.saveSongs(songs);
       this.host.bumpCoverVersion();
       this.refreshMissingCovers(false);
     }
@@ -268,17 +275,17 @@ export class CoverController {
 
   private async restoreCloudCoverWithSync(context: common.UIAbilityContext, song: Song,
     coverRow: CoverFileRow): Promise<string> {
-    const restored: string = await this.cache.restoreCloudCoverFile(context, song.id, coverRow);
+    const restored: string = await this.cover.restoreCloudCoverFile(context, song.id, coverRow);
     if (restored.length > 0) {
       return restored;
     }
     await cloudFileSyncService.startAndWait(CLOUD_COVER_SYNC_WAIT_MS);
-    return await this.cache.restoreCloudCoverFile(context, song.id, coverRow);
+    return await this.cover.restoreCloudCoverFile(context, song.id, coverRow);
   }
 
   private applyCoverPath(song: Song, path: string): void {
     if (path.length > 0) {
-      this.cache.clearCoverMissed(song.id);
+      this.cover.clearCoverMissed(song.id);
     }
     if (song.coverPath === path) {
       return;
@@ -304,7 +311,7 @@ export class CoverController {
         return;
       }
     }
-    this.cache.removeCoverFile(path);
+    this.cover.removeCoverFile(path);
   }
 
   /** 封面补全时合并写盘，避免每首封面都序列化整个歌曲列表。 */
@@ -314,7 +321,7 @@ export class CoverController {
     }
     this.saveSongsTimer = setTimeout(() => {
       this.saveSongsTimer = -1;
-      this.cache.saveSongs(this.host.getSongs());
+      this.songs.saveSongs(this.host.getSongs());
     }, SAVE_SONGS_DEBOUNCE_MS);
   }
 
@@ -337,13 +344,13 @@ export class CoverController {
 
   async ensureCover(song: Song, respectMissed: boolean = false): Promise<boolean> {
     if (this.coverFetching.indexOf(song.id) >= 0) {
-      return song.coverPath.length > 0 && this.cache.hasFile(song.coverPath);
+      return song.coverPath.length > 0 && this.songs.hasFile(song.coverPath);
     }
-    if (song.coverPath.length > 0 && this.cache.hasFile(song.coverPath)) {
-      this.cache.clearCoverMissed(song.id);
+    if (song.coverPath.length > 0 && this.songs.hasFile(song.coverPath)) {
+      this.cover.clearCoverMissed(song.id);
       return true;
     }
-    const coverMissed: boolean = this.cache.isCoverMissed(song.id);
+    const coverMissed: boolean = this.cover.isCoverMissed(song.id);
     const generation: number = this.coverGeneration;
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     this.coverFetching.push(song.id);
@@ -356,7 +363,7 @@ export class CoverController {
           return false;
         }
         if (restored.length > 0) {
-          this.cache.setCoverSource(song.id, 'cloud', coverRow.cloudPath);
+          this.cover.setCoverSource(song.id, 'cloud', coverRow.cloudPath);
           this.applyCoverPath(song, restored);
           return true;
         }
@@ -364,10 +371,10 @@ export class CoverController {
       // 本地音频文件内嵌封面优先；每个会话对同一首歌只尝试提取一次
       if (!song.cloudOnly && song.filePath.length > 0 && this.embeddedChecked.indexOf(song.id) < 0) {
         this.embeddedChecked.push(song.id);
-        if (!this.cache.isOwnedAudioPath(song.filePath)) {
+        if (!this.songs.isOwnedAudioPath(song.filePath)) {
           await SongSourceService.ensureAccess(song);
         }
-        const embedded: string = await this.cache.extractEmbeddedCover(song.filePath, song.id);
+        const embedded: string = await this.cover.extractEmbeddedCover(song.filePath, song.id);
         if (!this.host.isInitialized() || generation !== this.coverGeneration) {
           return false;
         }
@@ -383,7 +390,7 @@ export class CoverController {
           return false;
         }
         if (restored.length > 0) {
-          this.cache.setCoverSource(song.id, 'cloud', coverRow.cloudPath);
+          this.cover.setCoverSource(song.id, 'cloud', coverRow.cloudPath);
           this.applyCoverPath(song, restored);
           return true;
         }
@@ -400,12 +407,12 @@ export class CoverController {
       }
       if (fetched === undefined) {
         if (song.title.trim().length > 0) {
-          this.cache.markCoverMissed(song.id);
+          this.cover.markCoverMissed(song.id);
           this.host.bumpCoverVersion();
         }
         return false;
       }
-      const savedPath: string = await this.cache.saveCoverFromData(song.id, fetched.data, 'api', fetched.source);
+      const savedPath: string = await this.cover.saveCoverFromData(song.id, fetched.data, 'api', fetched.source);
       if (generation !== this.coverGeneration) {
         return false;
       }

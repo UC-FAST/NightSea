@@ -1,0 +1,254 @@
+import { describe, expect, it } from '@ohos/hypium';
+import { image } from '@kit.ImageKit';
+import { PlayModeType } from '../main/ets/model/PlayMode';
+import { Song } from '../main/ets/model/Song';
+import { WebDavStreamSource } from '../main/ets/service/webdav/WebDavStreamSource';
+import { OnlinePlaybackQueue } from '../main/ets/viewmodel/OnlinePlaybackQueue';
+import {
+  OnlinePlaybackAudio, OnlinePlaybackController, OnlinePlaybackCoverCache, OnlinePlaybackHost
+} from '../main/ets/viewmodel/controllers/OnlinePlaybackController';
+
+class OnlineState {
+  playMode: PlayModeType = PlayModeType.LIST;
+  onlineSong: Song | undefined = undefined;
+  playing: boolean = false;
+  positionMs: number = 0;
+  durationMs: number = 0;
+  seeking: boolean = false;
+  currentIndex: number = 0;
+  toasts: string[] = [];
+  selfSignedTls: boolean = false;
+  resolveSource: (connectionId: string, remotePath: string) =>
+    Promise<WebDavStreamSource | undefined> =
+    (): Promise<WebDavStreamSource | undefined> => Promise.resolve(undefined);
+}
+
+class OnlineAudioState {
+  favorites: boolean[] = [];
+  loadedSongs: Song[] = [];
+  loadedAutoPlay: boolean[] = [];
+  loadedStartPositions: number[] = [];
+  stopCalls: number = 0;
+}
+
+class DeferredSource {
+  promise: Promise<WebDavStreamSource | undefined>;
+  private resolveFn: (source: WebDavStreamSource | undefined) => void =
+    (source: WebDavStreamSource | undefined): void => {
+    };
+
+  constructor() {
+    this.promise = new Promise<WebDavStreamSource | undefined>(
+      (resolve: (value: WebDavStreamSource | undefined) => void): void => {
+        this.resolveFn = resolve;
+      });
+  }
+
+  resolve(source: WebDavStreamSource | undefined): void {
+    this.resolveFn(source);
+  }
+}
+
+function makeSong(id: string): Song {
+  const song: Song = new Song();
+  song.id = id;
+  song.title = id;
+  song.onlineOnly = true;
+  song.remoteConnectionId = 'nas-1';
+  song.sourcePath = `/${id}.mp3`;
+  return song;
+}
+
+function makeSource(url: string = 'http://nas/a.mp3', allowSelfSigned: boolean = false): WebDavStreamSource {
+  const source: WebDavStreamSource = new WebDavStreamSource();
+  source.url = url;
+  source.allowSelfSigned = allowSelfSigned;
+  return source;
+}
+
+function makeHost(state: OnlineState): OnlinePlaybackHost {
+  const host: OnlinePlaybackHost = {
+    showToast: (message: string, durationMs?: number): void => {
+      state.toasts.push(message);
+    },
+    getPlayMode: (): PlayModeType => state.playMode,
+    getOnlineSong: (): Song | undefined => state.onlineSong,
+    setOnlineSongState: (song: Song | undefined): void => {
+      state.onlineSong = song;
+    },
+    bumpOnlineQueueVersion: (): void => {
+    },
+    bumpBackgroundSongVersion: (): void => {
+    },
+    setCurrentIndex: (index: number): void => {
+      state.currentIndex = index;
+    },
+    setPlaying: (playing: boolean): void => {
+      state.playing = playing;
+    },
+    setPositionMs: (positionMs: number): void => {
+      state.positionMs = positionMs;
+    },
+    setDurationMs: (durationMs: number): void => {
+      state.durationMs = durationMs;
+    },
+    setSeeking: (seeking: boolean): void => {
+      state.seeking = seeking;
+    },
+    bumpCloudPlayRequestId: (): void => {
+    },
+    setQueueRemovedAt: (index: number): void => {
+    },
+    resetPlayFailures: (): void => {
+    },
+    resetLyrics: (): void => {
+    },
+    loadLyrics: (song: Song, force: boolean): Promise<void> => Promise.resolve(),
+    bumpCoverVersionNow: (): void => {
+    },
+    isNasSelfSignedTls: (connectionId: string): boolean => state.selfSignedTls,
+    resolveNasStreamSource: (connectionId: string, remotePath: string):
+      Promise<WebDavStreamSource | undefined> => state.resolveSource(connectionId, remotePath)
+  };
+  return host;
+}
+
+function makeAudio(state: OnlineAudioState): OnlinePlaybackAudio {
+  const audio: OnlinePlaybackAudio = {
+    setFavoriteState: (favorite: boolean): void => {
+      state.favorites.push(favorite);
+    },
+    loadOnline: (song: Song, source: WebDavStreamSource, autoPlay: boolean,
+      startPosition: number): Promise<void> => {
+      state.loadedSongs.push(song);
+      state.loadedAutoPlay.push(autoPlay);
+      state.loadedStartPositions.push(startPosition);
+      return Promise.resolve();
+    },
+    stop: (): Promise<void> => {
+      state.stopCalls += 1;
+      return Promise.resolve();
+    }
+  };
+  return audio;
+}
+
+const emptyCoverCache: OnlinePlaybackCoverCache = {
+  saveOnlineCover: (id: string, pixelMap: image.PixelMap): Promise<string> => Promise.resolve('')
+};
+
+export default function onlinePlaybackControllerTest() {
+  describe('online_playback_controller', () => {
+    it('discards_stale_stream_resolution_after_leave', 0, async () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      const deferred: DeferredSource = new DeferredSource();
+      state.resolveSource = (): Promise<WebDavStreamSource | undefined> => deferred.promise;
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), new OnlinePlaybackQueue(), makeHost(state));
+      const song: Song = makeSong('a');
+      state.onlineSong = song;
+      const task: Promise<void> = controller.startOnlineTarget(song, 0);
+      controller.leaveOnlineMode();
+      deferred.resolve(makeSource());
+      await task;
+      expect(audioState.favorites.length).assertEqual(0);
+      expect(audioState.loadedSongs.length).assertEqual(0);
+    });
+
+    it('loads_online_source_for_current_session', 0, async () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      state.resolveSource = (): Promise<WebDavStreamSource | undefined> =>
+        Promise.resolve(makeSource());
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), new OnlinePlaybackQueue(), makeHost(state));
+      const song: Song = makeSong('a');
+      state.onlineSong = song;
+      await controller.startOnlineTarget(song, 320);
+      expect(audioState.favorites.length).assertEqual(1);
+      expect(audioState.favorites[0]).assertFalse();
+      expect(audioState.loadedSongs.length).assertEqual(1);
+      expect(audioState.loadedSongs[0].id).assertEqual('a');
+      expect(audioState.loadedAutoPlay[0]).assertTrue();
+      expect(audioState.loadedStartPositions[0]).assertEqual(320);
+    });
+
+    it('rejects_self_signed_https_stream', 0, async () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      state.resolveSource = (): Promise<WebDavStreamSource | undefined> =>
+        Promise.resolve(makeSource('https://nas/a.mp3', true));
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), new OnlinePlaybackQueue(), makeHost(state));
+      const song: Song = makeSong('a');
+      state.onlineSong = song;
+      await controller.startOnlineTarget(song, 0);
+      expect(state.playing).assertFalse();
+      expect(state.toasts.length).assertEqual(1);
+      expect(audioState.loadedSongs.length).assertEqual(0);
+    });
+
+    it('rejects_self_signed_connection_in_play_nas_online', 0, () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      state.selfSignedTls = true;
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), new OnlinePlaybackQueue(), makeHost(state));
+      const song: Song = makeSong('a');
+      const started: boolean = controller.playNasOnline([song], song.id);
+      expect(started).assertFalse();
+      expect(state.toasts.length).assertEqual(1);
+      expect(audioState.loadedSongs.length).assertEqual(0);
+    });
+
+    it('stops_online_playback_when_owning_connection_removed', 0, async () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      const song: Song = makeSong('a');
+      queue.setSongs([song], song.id);
+      state.onlineSong = song;
+      state.playing = true;
+      state.positionMs = 1200;
+      state.durationMs = 5000;
+      state.seeking = true;
+      state.currentIndex = 3;
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), queue, makeHost(state));
+
+      const stopped: boolean = await controller.stopForRemovedConnection('nas-1');
+
+      expect(stopped).assertTrue();
+      expect(state.onlineSong === undefined).assertTrue();
+      expect(queue.count()).assertEqual(0);
+      expect(state.playing).assertFalse();
+      expect(state.positionMs).assertEqual(0);
+      expect(state.durationMs).assertEqual(0);
+      expect(state.seeking).assertFalse();
+      expect(state.currentIndex).assertEqual(-1);
+      expect(audioState.stopCalls).assertEqual(1);
+      expect(state.toasts.length).assertEqual(0);
+    });
+
+    it('ignores_connection_removed_for_unrelated_connection', 0, async () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      const song: Song = makeSong('a');
+      queue.setSongs([song], song.id);
+      state.onlineSong = song;
+      state.playing = true;
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), queue, makeHost(state));
+
+      const stopped: boolean = await controller.stopForRemovedConnection('nas-2');
+
+      expect(stopped).assertFalse();
+      expect(state.onlineSong === song).assertTrue();
+      expect(queue.count()).assertEqual(1);
+      expect(state.playing).assertTrue();
+      expect(audioState.stopCalls).assertEqual(0);
+    });
+  });
+}

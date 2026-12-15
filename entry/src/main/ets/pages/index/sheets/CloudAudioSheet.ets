@@ -7,7 +7,7 @@ import { noteFailure } from '../../../common/SafeTask';
 import { Logger } from '../../../common/Logger';
 import { CLOUD_AUDIO_REFRESH_THROTTLE_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../../common/Timing';
 import { formatBytes } from '../../../model/Song';
-import { CloudAudioEntry } from '../../../model/CloudAudioEntry';
+import { CloudAudioEntry, filterUploadedCloudAudioEntries } from '../../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../../model/CloudAudioActionResult';
 import { AppUiState } from '../../../viewmodel/AppUiState';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
@@ -115,7 +115,8 @@ export struct CloudAudioSheet {
           showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_DEFAULT_MS);
         }
       }
-      this.entries = await this.vm.cloudAudio.getCloudAudioEntries();
+      const all: CloudAudioEntry[] = await this.vm.cloudAudio.getCloudAudioEntries();
+      this.entries = filterUploadedCloudAudioEntries(all);
       this.entrySource.setItems(this.entries);
       await this.vm.cloudLibrary.refreshCloudAudioUsage();
       this.pruneSelection();
@@ -261,16 +262,6 @@ export struct CloudAudioSheet {
     this.selectedIds = ids;
   }
 
-  private uploadableIds(): string[] {
-    const ids: string[] = [];
-    for (const entry of this.entries) {
-      if (this.isSelected(entry.songId) && entry.canUpload && !entry.uploaded) {
-        ids.push(entry.songId);
-      }
-    }
-    return ids;
-  }
-
   private removableIds(): string[] {
     const ids: string[] = [];
     for (const entry of this.entries) {
@@ -289,38 +280,6 @@ export struct CloudAudioSheet {
       }
     }
     return ids;
-  }
-
-  private async uploadSelected(): Promise<void> {
-    const ids: string[] = this.uploadableIds();
-    if (ids.length === 0 || this.busy) {
-      return;
-    }
-    this.busy = true;
-    try {
-      const result: CloudAudioActionResult = await this.vm.cloudAudio.uploadSongsToCloud(ids);
-      if (result === CloudAudioActionResult.SUCCESS) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_audio_upload_done'), TOAST_DEFAULT_MS);
-        this.selectedIds = [];
-        await this.refresh();
-        this.onChanged();
-      } else if (result === CloudAudioActionResult.WIFI_REQUIRED) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_audio_wifi_required'), TOAST_ERROR_MS);
-      } else if (result === CloudAudioActionResult.NOTHING_TO_TRANSFER) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_audio_upload_no_local'), TOAST_ERROR_MS);
-      } else if (result === CloudAudioActionResult.NOT_LOGGED_IN) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_audio_not_logged_in'), TOAST_ERROR_MS);
-      } else if (result === CloudAudioActionResult.BUSY) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_audio_busy'), TOAST_ERROR_MS);
-      } else if (result === CloudAudioActionResult.CLOUD_STORAGE_FULL) {
-        showAppToast(this.getUIContext(), I18n.t('cloud_audio_cloud_full'), TOAST_ERROR_MS);
-      } else {
-        showAppToast(this.getUIContext(), I18n.t('cloud_audio_upload_failed'), TOAST_ERROR_MS);
-      }
-    } finally {
-      this.busy = false;
-      this.flushPendingRefresh();
-    }
   }
 
   private async downloadSelected(): Promise<void> {
@@ -403,15 +362,6 @@ export struct CloudAudioSheet {
   @Builder
   EntryRow(entry: CloudAudioEntry) {
     Row({ space: 12 }) {
-      Checkbox({ name: entry.songKey })
-        .select(this.isSelected(entry.songId))
-        .selectedColor(Theme.ACCENT)
-        .unselectedColor(Theme.TEXT_3)
-        .shape(CheckBoxShape.CIRCLE)
-        .width(Theme.CHECK_SIZE)
-        .height(Theme.CHECK_SIZE)
-        .hitTestBehavior(HitTestMode.None)
-
       this.EntryCover(entry)
 
       Column({ space: 2 }) {
@@ -427,16 +377,23 @@ export struct CloudAudioSheet {
           .fontColor(Theme.TEXT_3)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(entry.uploaded
-          ? I18n.t('cloud_audio_uploaded', formatBytes(entry.sizeBytes))
-          : I18n.t('cloud_audio_not_uploaded', formatBytes(entry.sizeBytes)))
+        Text(I18n.t('cloud_audio_uploaded', formatBytes(entry.sizeBytes)))
           .width('100%')
           .fontSize(Theme.F_AUX)
-          .fontColor(entry.uploaded ? Theme.ACCENT : Theme.TEXT_3)
+          .fontColor(Theme.ACCENT)
           .maxLines(1)
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
+
+      Checkbox({ name: entry.songKey })
+        .select(this.isSelected(entry.songId))
+        .selectedColor(Theme.ACCENT)
+        .unselectedColor(Theme.TEXT_3)
+        .shape(CheckBoxShape.CIRCLE)
+        .width(Theme.CHECK_SIZE)
+        .height(Theme.CHECK_SIZE)
+        .hitTestBehavior(HitTestMode.None)
     }
     .width('100%')
     .height(Theme.ROW_TWO_LINE)
@@ -474,22 +431,6 @@ export struct CloudAudioSheet {
         .fontColor(Theme.TEXT_3)
         .layoutWeight(1)
         .maxLines(1)
-
-      Button({ type: ButtonType.Normal, stateEffect: true }) {
-        Icon({ name: 'upload', iconSize: 20, color: Theme.ON_ACCENT, strokeWidth: 1.8 })
-      }
-      .width(40)
-      .height(40)
-      .borderRadius(Theme.R_FULL)
-      .backgroundColor(Theme.ACCENT)
-      .enabled(this.uploadableIds().length > 0 && !this.busy)
-      .opacity(this.uploadableIds().length > 0 && !this.busy ? 1 : 0.45)
-      .accessibilityText(I18n.t('cloud_audio_upload_selected'))
-      .onClick(() => {
-        this.uploadSelected().catch((err: BusinessError) => {
-          noteFailure('CloudAudioSheet', 'upload selected', err);
-        });
-      })
 
       Button({ type: ButtonType.Normal, stateEffect: true }) {
         Icon({ name: 'download', iconSize: 20, color: Theme.ACCENT, strokeWidth: 1.8 })

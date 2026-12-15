@@ -8,13 +8,23 @@ import { clampLoudnessTarget, loudnessModeTarget } from '../../model/LoudnessTar
 import { isPlaybackSpeedSupported } from '../../model/PlaybackSpeed';
 import { nextPlayMode, PlayModeType, playModeKey } from '../../model/PlayMode';
 import { Song } from '../../model/Song';
-import { AudioService } from '../../service/AudioService';
 import { SettingsAccess } from '../../common/SettingsAccess';
 
 export const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
 export const PLAY_WITH_OTHER_APPS_KEY: string = 'playWithOtherApps';
 export const PLAYBACK_SPEED_KEY: string = 'playbackSpeed';
 export const VOLUME_BALANCE_TARGET_KEY: string = 'volumeBalanceTarget';
+
+/** 播放偏好下发给音频服务的端口。 */
+export interface PlaybackPreferencesAudio {
+  setLoopMode: (mode: PlayModeType) => void;
+  setSpeed: (speed: number) => void;
+  setVolumeBalance: (enabled: boolean, song: Song | undefined, targetLufs: number) => void;
+  setVolumeBalanceTarget: (targetLufs: number, song: Song | undefined) => void;
+  setPlayWithOtherApps: (enabled: boolean) => void;
+  setDesktopLyricEnabled: (enabled: boolean) => void;
+  isDesktopLyricSupported: () => Promise<boolean | undefined>;
+}
 
 export interface PlaybackPreferencesHost {
   currentSong: () => Song | undefined;
@@ -41,12 +51,13 @@ export interface PlaybackPreferencesHost {
  */
 export class PlaybackPreferencesController {
   private cache: SettingsAccess;
-  private audio: AudioService;
+  private audio: PlaybackPreferencesAudio;
   private host: PlaybackPreferencesHost;
   private desktopLyricSupportChecked: boolean = false;
   private desktopLyricUiListener: (() => void) | undefined = undefined;
+  private disposed: boolean = false;
 
-  constructor(cache: SettingsAccess, audio: AudioService, host: PlaybackPreferencesHost) {
+  constructor(cache: SettingsAccess, audio: PlaybackPreferencesAudio, host: PlaybackPreferencesHost) {
     this.cache = cache;
     this.audio = audio;
     this.host = host;
@@ -176,7 +187,7 @@ export class PlaybackPreferencesController {
       return;
     }
     this.audio.isDesktopLyricSupported().then((supported: boolean | undefined) => {
-      if (supported === undefined) {
+      if (supported === undefined || this.disposed) {
         return;
       }
       this.host.setDesktopLyricSupportedState(supported);
@@ -201,6 +212,13 @@ export class PlaybackPreferencesController {
   /** 歌词菜单注册开关镜像回调；菜单关闭时传 undefined 注销。 */
   setDesktopLyricUiListener(listener: (() => void) | undefined): void {
     this.desktopLyricUiListener = listener;
+  }
+
+  /** release：注销 UI 监听并阻止迟到的异步支持查询写回。 */
+  dispose(): void {
+    this.disposed = true;
+    this.desktopLyricUiListener = undefined;
+    this.desktopLyricSupportChecked = false;
   }
 
   notifyDesktopLyricUi(): void {

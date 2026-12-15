@@ -220,9 +220,10 @@ export function guessAudioExtension(name: string, mimeType: string): string {
   return 'mp3';
 }
 
-/** 连接列表副标题：host[:port]/rootPath（显式端口；仅默认端口省略）。 */
+/** 连接列表副标题：scheme://host[:port]/rootPath（显式端口；仅默认端口省略）。 */
 export function webDavConnectionSubtitle(connection: WebDavConnection): string {
+  const scheme: string = connection.useTls ? 'https' : 'http';
   const portPart: string =
     connection.port === defaultWebDavPort(connection.useTls) ? '' : `:${connection.port}`;
-  return `${connection.host}${portPart}${normalizeRemotePath(connection.rootPath)}`;
+  return `${scheme}://${connection.host}${portPart}${normalizeRemotePath(connection.rootPath)}`;
 }

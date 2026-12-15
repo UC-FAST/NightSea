@@ -28,7 +28,7 @@ export interface IndexListHost {
  * 歌曲/分组列表的筛选、分组、索引与播放全部派生。
  *
  * 不再持有任何字符串缓存键：每次从 @Trace 数据即时计算，
- * 由 Index 的 @Computed 负责缓存计算结果。
+ * 由 Index 在 build 中按当前状态即时派生。
  */
 export class IndexListPresenter {
   private host: IndexListHost;

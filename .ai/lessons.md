@@ -1,0 +1,125 @@
+# 错题本
+
+## hvigorw 单测
+
+- 场景：在 NightSea 项目根目录跑 hypium 单测。
+- 错误写法：`.\hvigorw.cmd --mode module -p module=entry@default -p product=default -p buildMode=debug test`
+  （项目根没有 hvigorw wrapper，且当前 shell 未设置 `DEVECO_SDK_HOME`）。
+- 正确写法：
+
+  ```powershell
+  $env:DEVECO_SDK_HOME='C:\Program Files\Huawei\DevEco Studio\sdk'
+  & 'C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat' --mode module -p module=entry@default -p product=default -p buildMode=debug test
+  ```
+
+- SDK 配置错误时先执行 `...hvigorw.bat --stop-daemon` 再重跑；仅既有 `FolderSyncGuard.test.ets:18` 失败属已知问题。
+
+## devecocli UI 坐标
+
+- 场景：根据 `ui screenshot` 目测点击，平板/手机坐标与 `ui click` 实际坐标不一致。
+- 错误写法：直接使用截图上的像素坐标点击。
+- 正确写法：先 `ui layout --depth 20 --format json`，用节点 `bounds` 计算中心点再 `ui click`；截图可能被缩放，不能作为点击坐标来源。
+
+## Git Bash 调用 pwsh 的引号
+
+- 场景：在 Git Bash（Claude Code 的 Bash 工具）里转调 pwsh 执行 devecocli。
+- 错误写法：`pwsh -NoProfile -Command "& \"$env:APPDATA\npm\devecocli.cmd\" build"`
+  （外层双引号让 bash 先展开 `$env`，变成 `:APPDATA\npm\...`，pwsh 报 term not recognized；且 `echo $?` 仍可能是 0，误判成功）。
+- 正确写法：外层用单引号，交给 pwsh 展开：
+
+  ```bash
+  pwsh -NoProfile -Command '& "$env:APPDATA\npm\devecocli.cmd" build; exit $LASTEXITCODE'
+  ```
+
+## devecocli check lint 指定路径
+
+- 场景：想只检查新建（未跟踪）的 .ets 文件是否引入 lint 告警。
+- 错误写法：`devecocli check lint entry/src/main/ets/service/audio/Foo.ets`（或目录）
+  （实测不按路径收敛：要么 `Files checked: 0`，要么报出无关目录的文件；`--incremental` 只看 git 已知改动，未跟踪的新文件不一定被检查）。
+- 正确写法：全量跑并输出 JSON，再按文件过滤：
+
+  ```bash
+  pwsh -NoProfile -Command '& "$env:APPDATA\npm\devecocli.cmd" check lint --format json --output-path "$env:TEMP\lintout\full.json"; exit $LASTEXITCODE'
+  ```
+
+  JSON 为嵌套数组，条目含 `file/line/severity/rule`；用 node 递归展开后按路径过滤。全量模式有既有 17 个 error（与改动无关），门禁仍以 `--incremental` 为准。
+
+## Git Bash heredoc 里写含中文/乱码注释的 Python 脚本
+
+- 场景：用 `python - <<'PYEOF' ... PYEOF` 直接在 Bash 工具里跑多段替换脚本，脚本字符串里带有源码中的 `�?` 乱码注释。
+- 错误写法：整段脚本塞进 heredoc（实测报 `unexpected EOF while looking for matching ''`，脚本根本没执行）。
+- 正确写法：先用 Write 工具把脚本写到 `$TEMP/xxx/edit.py`，再 `python "$TEMP/xxx/edit.py" <目标文件>`；含乱码的注释行用正则 `/\*\*[^\n]*\*/` 匹配，不要逐字匹配。
+
+## node -e 内联脚本里的反斜杠
+
+- 错误写法：`node -e "...replace(/\\/g,'/')..."`（bash 双引号先吃掉一层反斜杠，node 报 SyntaxError）。
+- 正确写法：把过滤脚本写成文件再 `node file.js args`；路径归一化用 `split('\').join('/')`。
+
+## 管道后的退出码
+
+- 错误写法：`node scripts/check-x.mjs | tail -3; echo $?`（拿到的是 tail 的退出码）。
+- 正确写法：`node scripts/check-x.mjs >/dev/null 2>&1; echo $?`，或用 `${PIPESTATUS[0]}`。
+
+## devecocli check lint --output-path 已存在
+
+- 错误写法：重复使用同一个 `--output-path "$env:TEMP\lintout\full.json"`（第二次报 `Output file already exists`，退出码 1）。
+- 正确写法：每次先删再写，或换新文件名：
+
+  ```bash
+  pwsh -NoProfile -Command '$o="$env:TEMP\lintout\x-full.json"; Remove-Item -Force -ErrorAction SilentlyContinue $o; & "$env:APPDATA\npm\devecocli.cmd" check lint --format json --output-path $o; exit $LASTEXITCODE'
+  ```
+
+## 过滤脚本里的反斜杠（更正上文）
+
+- 错误写法：JS 里写 `split('\')`（这是未闭合字符串，node 报 SyntaxError）；用 sed 去改反斜杠转义也屡次失败。
+- 正确写法：用 Write 工具直接写 .js 文件，路径归一化写 `split(String.fromCharCode(92)).join('/')`，彻底不出现反斜杠字面量。
+
+## 工作区文件与 HEAD 比对（autocrlf）
+
+- 场景：重构前备份工作区文件，再用 `git show HEAD:path | diff -q - backup` 确认备份即 HEAD。
+- 错误写法：直接 `diff -q`（`core.autocrlf=true`，工作区是 CRLF、HEAD blob 是 LF，报 differ 误判为有未提交改动）。
+- 正确写法：`diff --strip-trailing-cr -q <(git show HEAD:path) backup`；新建文件写 LF 即可，git 会按 autocrlf 处理。
+
+## 公共成员自检要限定在类体内
+
+- 场景：拆分时把文件顶部的 enum / host interface 挪到新文件并 `export { ... } from` 重新导出，再用 `grep '^  name('` 比对 HEAD 与新文件的公共成员。
+- 错误写法：对整个文件 grep（enum 成员 `LIST = 0`、interface 成员 `getContext: () => ...` 也是两格缩进，会被误报为"公共成员减少"）。
+- 正确写法：先截取类体再比对，例如 `awk '/^export class Foo/,0' file | grep ...`；HEAD 侧用 `sed -n '<类起始行>,$p'`。
+
+## bash -c 里的 `$'\r$'`
+
+- 场景：在 for 循环里用 `grep -c $'\r$' $f` 统计 CRLF 行。
+- 错误写法：直接写在 Bash 工具命令里（一次报 `unexpected EOF while looking for matching ')'`；另一次计数等于总行数，结果是假的）。
+- 正确写法：把统计逻辑写进 .sh 文件，用 `CR=$(printf '\r'); grep -c "${CR}\$" "$f"`，再 `bash file.sh <files>`。本仓库 .ets 工作区多为 LF，git 的 "LF will be replaced by CRLF" 警告是正常提示，不代表改坏了换行。
+
+## 本地单测里的 util.generateRandomUUID
+
+- 场景：给 `common/IdUtil.ets` 的 `generateUuid()` 写 hypium 断言（格式合法、两次不同）。
+- 现象：本地单测运行时下 `util.generateRandomUUID()` 返回值不满足 UUID 格式且两次相同（被桩替换），两条用例失败；且 hvigorw test 退出码仍为 0。
+- 正确做法：只对纯函数（如 `isUuidFormat`）写单测；随机/系统 API 包装不进本地单测。结果一律以 `test_result.txt` 的 `Failure` 计数为准，不能只看退出码。
+
+## devecocli check lint 全量模式退出码
+
+- 现象：全量 `check lint --format json --output-path ...` 报 `Errors: 17`（既有）但退出码仍为 0；Summary 的 `Files checked` 只有约 20。
+- 正确做法：全量 lint 只用于按文件过滤 JSON（过滤结果为 0 条即通过）；门禁仍以 `--incremental` 的 `Errors: 0` 为准，不要用全量的退出码判断。
+
+## 增量 lint 会带出被编辑文件的既有错误
+
+- 场景：拆分 CloudSyncService 时顺手在 `service/cloud/CloudPlaylistDeleteQueue.ets` 里换成纯函数调用（一行改动）。
+- 现象：`check lint --incremental` 立刻报该文件 2 个既有 `@typescript-eslint/await-thenable` Error（`await store.beginTransaction()/commit()`，属全量 17 个既有错误之列），门禁变红。
+- 正确做法：编辑前先看目标文件是否在全量 lint 既有错误清单里；若在且修复会改变 await 时序（"不修逻辑"约束），就不要碰该文件，纯函数改放到新文件/其他调用点。
+
+## 确认 build 的 ArkTS 告警是否涉及改动文件
+
+- 场景：第二次 `devecocli build` 增量命中缓存，输出里看不到改动文件的 ArkTS WARN，无法判断是"无告警"还是"未重新编译"。
+- 正确做法：先 `touch` 改动文件再 build，并确认输出含 `Finished :entry:default@CompileArkTS`；再用 `Select-String` 过滤文件名。
+
+## 判断文件换行风格（CRLF/LF）
+
+- 错误写法：`od -c file | head -2 | grep -c '\r'`（对 LF 文件也返回非 0，误判为 CRLF，随后把整个文件转成 CRLF）。
+- 正确写法：`python -c "b=open(p,'rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`；改写文件后按原风格写回。本仓库 `MusicFolderSyncController.ets`、`List.test.ets` 均为 LF。
+
+## await / as 计数自检会数到注释
+
+- 现象：重构后 `grep -oE '\bawait\b'` 计数比 HEAD 多 1，原因是新写的文档注释里出现了 "await" 一词。
+- 正确做法：注释里避免出现 `await`/`as` 关键字（改写为"异步等待点"等），或计数前先剔除注释行；不一致时先 `grep -n await | grep -v 'await [a-zA-Z(]'` 找出非代码命中。

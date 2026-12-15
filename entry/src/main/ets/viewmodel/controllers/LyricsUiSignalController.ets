@@ -1,3 +1,5 @@
+import { systemTimerScheduler, TimerScheduler } from '../../common/TimerScheduler';
+
 /** 回前台后补发歌词页刷新/居中：视图挂载可能晚于生命周期回调。 */
 const LYRIC_RECENTER_RETRY_DELAY_MS: number = 300;
 const LYRIC_RECENTER_RETRY_LONG_MS: number = 1200;
@@ -16,12 +18,16 @@ export interface LyricsUiSignalHost {
  */
 export class LyricsUiSignalController {
   private host: LyricsUiSignalHost;
+  private timers: TimerScheduler;
   /** App 是否在前台：后台期间歌词内容变化时置脏，回前台补一次列表重建。 */
   private appForeground: boolean = true;
   private lyricsDirtyWhileBackground: boolean = false;
+  private recenterRetryTimer: number = -1;
+  private recenterRetryLongTimer: number = -1;
 
-  constructor(host: LyricsUiSignalHost) {
+  constructor(host: LyricsUiSignalHost, timers: TimerScheduler = systemTimerScheduler) {
     this.host = host;
+    this.timers = timers;
   }
 
   /** 登记外部打开的 .lrc；不直接操作 UI，交由 Index 在页面就绪后弹层。 */
@@ -78,11 +84,32 @@ export class LyricsUiSignalController {
     if (rebuildNeeded) {
       this.requestRebuild();
     }
-    setTimeout(() => {
+    this.clearRetryTimers();
+    this.recenterRetryTimer = this.timers.setTimeout(() => {
+      this.recenterRetryTimer = -1;
       this.requestRecenter();
     }, LYRIC_RECENTER_RETRY_DELAY_MS);
-    setTimeout(() => {
+    this.recenterRetryLongTimer = this.timers.setTimeout(() => {
+      this.recenterRetryLongTimer = -1;
       this.requestRecenter();
     }, LYRIC_RECENTER_RETRY_LONG_MS);
+  }
+
+  /** release：取消待补发的刷新/居中定时器并复位前后台标记。 */
+  dispose(): void {
+    this.clearRetryTimers();
+    this.appForeground = true;
+    this.lyricsDirtyWhileBackground = false;
+  }
+
+  private clearRetryTimers(): void {
+    if (this.recenterRetryTimer >= 0) {
+      this.timers.clearTimeout(this.recenterRetryTimer);
+      this.recenterRetryTimer = -1;
+    }
+    if (this.recenterRetryLongTimer >= 0) {
+      this.timers.clearTimeout(this.recenterRetryLongTimer);
+      this.recenterRetryLongTimer = -1;
+    }
   }
 }

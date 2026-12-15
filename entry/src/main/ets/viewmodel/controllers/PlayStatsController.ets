@@ -3,11 +3,13 @@ import { Song } from '../../model/Song';
 import { SongKey } from '../../common/SongKey';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { Logger } from '../../common/Logger';
-import { CacheService } from '../../service/CacheService';
+import { SettingsAccess } from '../../common/SettingsAccess';
+import { PlayStatsStore } from '../../service/cache/PlayStatsStore';
 
 /** 播放统计：加载/迁移、单行持久化、云端 playCount 合并、播放计数。 */
 export class PlayStatsController {
-  private cache: CacheService;
+  private stats: PlayStatsStore;
+  private settings: SettingsAccess;
   private songById: (id: string) => Song | undefined;
   private onSongMetaNeeded: () => void;
   private onChanged: (countChanged: boolean) => void;
@@ -15,11 +17,12 @@ export class PlayStatsController {
   private playStats: Map<string, PlayStat> = new Map<string, PlayStat>();
   private playCounted: boolean = false;
 
-  constructor(cache: CacheService,
+  constructor(stats: PlayStatsStore, settings: SettingsAccess,
     songById: (id: string) => Song | undefined,
     onSongMetaNeeded: () => void,
     onChanged: (countChanged: boolean) => void) {
-    this.cache = cache;
+    this.stats = stats;
+    this.settings = settings;
     this.songById = songById;
     this.onSongMetaNeeded = onSongMetaNeeded;
     this.onChanged = onChanged;
@@ -27,11 +30,11 @@ export class PlayStatsController {
 
   load(): void {
     this.playStats.clear();
-    const stats: PlayStat[] = this.cache.loadPlayStats();
-    if (this.cache.didPlayStatsLoadFail()) {
+    const stats: PlayStat[] = this.stats.loadPlayStats();
+    if (this.stats.didPlayStatsLoadFail()) {
       return;
     }
-    const keyedBySongKey: boolean = this.cache.getBoolean('playStatsKeyedBySongKey', false);
+    const keyedBySongKey: boolean = this.settings.getBoolean('playStatsKeyedBySongKey', false);
     if (keyedBySongKey) {
       for (let i = 0; i < stats.length; i++) {
         if (stats[i].id.length > 0) {
@@ -62,7 +65,7 @@ export class PlayStatsController {
         existing.lastPlayedAt = Math.max(existing.lastPlayedAt, old.lastPlayedAt);
       }
     }
-    this.cache.putBoolean('playStatsKeyedBySongKey', true);
+    this.settings.putBoolean('playStatsKeyedBySongKey', true);
     this.save();
   }
 
@@ -101,7 +104,7 @@ export class PlayStatsController {
       this.playStats.forEach((stat: PlayStat) => {
         list.push(stat);
       });
-      this.cache.savePlayStats(list);
+      this.stats.savePlayStats(list);
     }
     return changed;
   }
@@ -157,12 +160,12 @@ export class PlayStatsController {
     this.playStats.forEach((stat: PlayStat) => {
       list.push(stat);
     });
-    this.cache.savePlayStats(list);
+    this.stats.savePlayStats(list);
     this.onSongMetaNeeded();
   }
 
   private persist(stat: PlayStat): void {
-    if (this.cache.savePlayStat(stat)) {
+    if (this.stats.savePlayStat(stat)) {
       this.onSongMetaNeeded();
       return;
     }

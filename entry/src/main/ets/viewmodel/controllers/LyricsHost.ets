@@ -2,29 +2,33 @@ import { common } from '@kit.AbilityKit';
 import { Song } from '../../model/Song';
 import { LyricsLine } from '../../model/Lyrics';
 
-/** 歌词控制器需要宿主提供的观察状态读写口。 */
-export interface LyricsHost {
+/** 歌词云同步桥需要的最小宿主读写口；上下文类型可注入以便单测。 */
+export interface LyricsCloudBridgeHost<TContext> {
   getSongs: () => Song[];
   getCurrentIndex: () => number;
-  getCurrentSong: () => Song | undefined;
-  getPositionMs: () => number;
-  getDurationMs: () => number;
-  getContext: () => common.UIAbilityContext | undefined;
-  getLyricsLines: () => LyricsLine[];
-  getCurrentLyricIndex: () => number;
+  getContext: () => TContext | undefined;
   indexOfId: (songId: string) => number;
-  setLyricsLines: (lines: LyricsLine[]) => void;
-  setCurrentLyricIndex: (index: number) => void;
   setLyricsLoading: (loading: boolean) => void;
   setLyricsFailed: (failed: boolean) => void;
-  setLyricsNoTimeline: (noTimeline: boolean) => void;
   setLyricsCleared: (cleared: boolean) => void;
-  setSaveAsPreparingLyrics: (value: boolean) => void;
   bumpLyricsSourceVersion: () => void;
   markCloudLyricsApplied: (songId: string) => void;
   clearCloudLyricsApplied: (songId: string) => void;
   isCloudLyricsApplied: (songId: string) => boolean;
   showToast: (message: string, durationMs?: number) => void;
+}
+
+/** 歌词控制器需要宿主提供的观察状态读写口。 */
+export interface LyricsHost extends LyricsCloudBridgeHost<common.UIAbilityContext> {
+  getCurrentSong: () => Song | undefined;
+  getPositionMs: () => number;
+  getDurationMs: () => number;
+  getLyricsLines: () => LyricsLine[];
+  getCurrentLyricIndex: () => number;
+  setLyricsLines: (lines: LyricsLine[]) => void;
+  setCurrentLyricIndex: (index: number) => void;
+  setLyricsNoTimeline: (noTimeline: boolean) => void;
+  setSaveAsPreparingLyrics: (value: boolean) => void;
 }
 
 /**

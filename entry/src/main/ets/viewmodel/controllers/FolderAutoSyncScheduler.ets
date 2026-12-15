@@ -3,6 +3,7 @@ import { Logger } from '../../common/Logger';
 import { noteFailure } from '../../common/SafeTask';
 import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS, AUTO_FOLDER_SYNC_START_DELAY_MS } from '../../common/Timing';
 import { SettingsAccess } from '../../common/SettingsAccess';
+import { systemTimerScheduler, TimerScheduler } from '../../common/TimerScheduler';
 import { MusicFolderService } from '../../service/MusicFolderService';
 import { dedupeFolderKeys, toggleFolderKey } from './PlayerPreferenceRules';
 
@@ -26,22 +27,27 @@ export interface FolderAutoSyncHost {
 export class FolderAutoSyncScheduler {
   private cache: SettingsAccess;
   private host: FolderAutoSyncHost;
+  private timers: TimerScheduler;
+  private nowMs: () => number;
   /** 冷启动时 onForeground 早于 init 完成：先记下，init 收尾补触发。 */
   private pendingForegroundAutoSync: boolean = false;
   private autoSyncTimer: number = -1;
   /** 上次实际启动自动同步的时间，用于 15 秒节流。 */
   private lastAutoFolderSyncAttemptAt: number = 0;
 
-  constructor(cache: SettingsAccess, host: FolderAutoSyncHost) {
+  constructor(cache: SettingsAccess, host: FolderAutoSyncHost,
+    timers: TimerScheduler = systemTimerScheduler, nowMs?: () => number) {
     this.cache = cache;
     this.host = host;
+    this.timers = timers;
+    this.nowMs = nowMs !== undefined ? nowMs : (): number => Date.now();
   }
 
   isEnabled(uri: string): boolean {
     return this.host.getAutoSyncFolderKeys().indexOf(MusicFolderService.dedupKey(uri)) >= 0;
   }
 
-  /** 逐文件夹自动同步开关：当前仅持久化设置，自动同步逻辑后续接入。 */
+  /** 逐文件夹自动同步开关：持久化设置并在后续自动同步调度中生效。 */
   setEnabled(uri: string, enabled: boolean): void {
     const key: string = MusicFolderService.dedupKey(uri);
     const next: string[] | undefined = toggleFolderKey(this.host.getAutoSyncFolderKeys(), key, enabled);
@@ -85,7 +91,7 @@ export class FolderAutoSyncScheduler {
     if (this.autoSyncTimer >= 0) {
       return;
     }
-    this.autoSyncTimer = setTimeout(() => {
+    this.autoSyncTimer = this.timers.setTimeout(() => {
       this.autoSyncTimer = -1;
       this.run();
     }, AUTO_FOLDER_SYNC_START_DELAY_MS);
@@ -93,7 +99,7 @@ export class FolderAutoSyncScheduler {
 
   cancelScheduled(): void {
     if (this.autoSyncTimer >= 0) {
-      clearTimeout(this.autoSyncTimer);
+      this.timers.clearTimeout(this.autoSyncTimer);
       this.autoSyncTimer = -1;
     }
   }
@@ -133,7 +139,7 @@ export class FolderAutoSyncScheduler {
     if (!this.host.isInitialized() || this.host.isFolderSyncing() || this.host.isImporting()) {
       return;
     }
-    const now: number = Date.now();
+    const now: number = this.nowMs();
     if (now - this.lastAutoFolderSyncAttemptAt < AUTO_FOLDER_SYNC_MIN_INTERVAL_MS) {
       return;
     }

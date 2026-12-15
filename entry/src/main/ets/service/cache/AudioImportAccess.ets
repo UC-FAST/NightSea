@@ -1,6 +1,6 @@
 import { Song } from '../../model/Song';
 
-/** 音频/歌词导入与文件夹刷新；由 CacheService 实现。 */
+/** 音频/歌词导入与文件夹刷新；由 CacheService 暴露的领域访问对象实现。 */
 export interface AudioImportAccess {
   importAudio(uri: string, id: string, copyToSandbox?: boolean): Promise<Song | undefined>;
   importAudioFromFolder(uri: string, id: string, folderName: string,

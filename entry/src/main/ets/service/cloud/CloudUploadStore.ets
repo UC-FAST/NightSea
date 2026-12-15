@@ -44,7 +44,7 @@ export class CloudUploadStore {
           'createdAt': playlist.createdAt,
           'updatedAt': playlist.updatedAt
         };
-        await store.insert(TABLE_PLAYLISTS, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+        store.insertSync(TABLE_PLAYLISTS, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
       Logger.info('CloudSync', `playlists upserted: ${playlists.length}`);
       if (schedule) {
@@ -68,20 +68,17 @@ export class CloudUploadStore {
       return false;
     }
     try {
-      await store.beginTransaction();
+      store.beginTransaction();
       for (const playlist of playlists) {
-        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_PLAYLISTS);
-        predicates.equalTo('id', playlist.id);
-        await store.delete(predicates);
         const values: relationalStore.ValuesBucket = {
           'id': playlist.id,
           'name': playlist.name,
           'createdAt': playlist.createdAt,
           'updatedAt': playlist.updatedAt
         };
-        await store.insert(TABLE_PLAYLISTS, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+        store.insertSync(TABLE_PLAYLISTS, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
-      await store.commit();
+      store.commit();
       Logger.info('CloudSync', `playlists forced for upload: ${playlists.length}`);
       return true;
     } catch (error) {
@@ -107,16 +104,12 @@ export class CloudUploadStore {
       return false;
     }
     try {
-      await store.beginTransaction();
+      store.beginTransaction();
       for (const row of rows) {
-        const predicates: relationalStore.RdbPredicates =
-          new relationalStore.RdbPredicates(TABLE_PLAYLIST_MEMBERS);
-        predicates.equalTo('id', row.id);
-        await store.delete(predicates);
-        await store.insert(TABLE_PLAYLIST_MEMBERS, CloudSyncRows.playlistMemberValues(row),
+        store.insertSync(TABLE_PLAYLIST_MEMBERS, CloudSyncRows.playlistMemberValues(row),
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
-      await store.commit();
+      store.commit();
       Logger.info('CloudSync', `playlistmembers forced for upload: ${rows.length}`);
       return true;
     } catch (error) {
@@ -141,18 +134,15 @@ export class CloudUploadStore {
       return false;
     }
     try {
-      await store.beginTransaction();
+      store.beginTransaction();
       for (const row of rows) {
         if (row.songKey.length === 0) {
           continue;
         }
-        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_META);
-        predicates.equalTo('songKey', row.songKey);
-        await store.delete(predicates);
-        await store.insert(TABLE_SONG_META, CloudSyncRows.songMetaValues(row),
+        store.insertSync(TABLE_SONG_META, CloudSyncRows.songMetaValues(row),
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
-      await store.commit();
+      store.commit();
       Logger.info('CloudSync', `songmeta forced for upload: ${rows.length}`);
       return true;
     } catch (error) {

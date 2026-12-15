@@ -4,17 +4,17 @@ import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
-import { AudioService } from '../../service/AudioService';
-import { CacheService } from '../../service/CacheService';
+import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
 import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
 import { LyricsResult, LyricsService } from '../../service/LyricsService';
 import { lyricsCloudSyncService } from '../../service/LyricsCloudSyncService';
+import { LyricsCloudGatewayImpl } from './LyricsCloudGatewayImpl';
 import { LyricsCloudSyncBridge } from './LyricsCloudSyncBridge';
 import { LyricsHost, LyricsRequestSession } from './LyricsHost';
 import { LyricsLocalFiles, LyricsLocalFilesOps } from './LyricsLocalFiles';
 import { LyricsOnlineSearch } from './LyricsOnlineSearch';
 import { isAutoLoadThrottled } from './LyricsRules';
-import { LyricsTimelinePresenter } from './LyricsTimelinePresenter';
+import { LyricsPlaybackOutput, LyricsTimelinePresenter } from './LyricsTimelinePresenter';
 import { OnlineLyricsMemory } from './OnlineLyricsMemory';
 
 export { LyricsHost } from './LyricsHost';
@@ -36,26 +36,27 @@ export class LyricsController {
   /** 同曲自动加载在途标记：云端查询阶段也要避免重复进入。 */
   private autoLoadInFlightSongId: string = '';
   private presenter: LyricsTimelinePresenter;
-  private cloud: LyricsCloudSyncBridge;
+  private cloud: LyricsCloudSyncBridge<common.UIAbilityContext>;
   private online: LyricsOnlineSearch;
   private localFiles: LyricsLocalFiles;
   /** 在线歌词仅会话内缓存；实例由 LyricsOnlineSearch 持有。 */
   private onlineLyrics: OnlineLyricsMemory;
 
-  constructor(cache: CacheService, service: LyricsService, audio: AudioService, host: LyricsHost) {
+  constructor(cache: LyricsCacheAccess, imports: AudioImportAccess, service: LyricsService,
+    audio: LyricsPlaybackOutput, host: LyricsHost) {
     this.cache = cache;
     this.service = service;
     this.host = host;
     this.presenter = new LyricsTimelinePresenter(audio, host);
-    this.cloud = new LyricsCloudSyncBridge(cache, host, this.session, this.presenter,
-      (song: Song): void => this.loadLyricsFromCache(song));
+    this.cloud = new LyricsCloudSyncBridge<common.UIAbilityContext>(cache, host, this.session,
+      this.presenter, (song: Song): void => this.loadLyricsFromCache(song), new LyricsCloudGatewayImpl());
     this.online = new LyricsOnlineSearch(cache, service, host, this.session, this.presenter, this.cloud);
     this.onlineLyrics = this.online.memory;
     const localOps: LyricsLocalFilesOps = {
       lyricsContent: (songId: string): string => this.lyricsContent(songId),
       loadLyricsFromCache: (song: Song): void => this.loadLyricsFromCache(song)
     };
-    this.localFiles = new LyricsLocalFiles(cache, host, this.onlineLyrics, this.cloud, localOps);
+    this.localFiles = new LyricsLocalFiles(cache, imports, host, this.onlineLyrics, this.cloud, localOps);
   }
 
   private currentSong(): Song | undefined {

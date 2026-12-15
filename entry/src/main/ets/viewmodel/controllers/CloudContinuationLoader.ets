@@ -44,8 +44,8 @@ export class CloudContinuationLoader {
           Logger.warn('Continue', `cloud sync before continuation failed: ${err.code} ${err.message}`);
         }
       }
-      const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
-      const files: SongFileRow[] = await cloudSyncService.querySongFiles();
+      const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
+      const files: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
       const candidates: Song[] = buildContinuationCandidates(metas, files, (): number => Date.now());
       Logger.info('Continue', `cloud continuation candidates=${candidates.length}`);
       return candidates;

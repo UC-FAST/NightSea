@@ -78,8 +78,13 @@ import lyricsRulesTest from './LyricsRules.test';
 import webDavStreamRulesTest from './WebDavStreamRules.test';
 import idUtilTest from './IdUtil.test';
 import cloudLibraryRulesTest from './CloudLibraryRules.test';
-import cloudTableApiRulesTest from './CloudTableApiRules.test';
 import folderSyncRulesTest from './FolderSyncRules.test';
+import onlinePlaybackControllerTest from './OnlinePlaybackController.test';
+import schedulerTimersTest from './SchedulerTimers.test';
+import playbackPreferencesControllerTest from './PlaybackPreferencesController.test';
+import cloudUploadJournalTest from './CloudUploadJournal.test';
+import lyricsCloudSyncBridgeTest from './LyricsCloudSyncBridge.test';
+import cloudAudioEntryTest from './CloudAudioEntry.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -162,6 +167,11 @@ export default function testsuite() {
   webDavStreamRulesTest();
   idUtilTest();
   cloudLibraryRulesTest();
-  cloudTableApiRulesTest();
   folderSyncRulesTest();
+  onlinePlaybackControllerTest();
+  schedulerTimersTest();
+  playbackPreferencesControllerTest();
+  cloudUploadJournalTest();
+  lyricsCloudSyncBridgeTest();
+  cloudAudioEntryTest();
 }

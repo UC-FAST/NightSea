@@ -50,7 +50,7 @@ export class CloudLibraryReconciler {
     }
     this.reconcilingDeletedSongs = true;
     try {
-      const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+      const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
       const metaKeys: CloudMetaKeySets = partitionSongMetaKeys(metas);
       const cloudKeys: Set<string> = metaKeys.liveKeys;
       const deletedKeys: Set<string> = metaKeys.deletedKeys;
@@ -77,11 +77,11 @@ export class CloudLibraryReconciler {
       }
       const context: common.UIAbilityContext | undefined = this.host.getContext();
       if (context !== undefined) {
-        const files: SongFileRow[] = await cloudSyncService.querySongFiles();
+        const files: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
         const fileKeys: Set<string> = collectSongFileKeys(files);
         const cleanupKeys: string[] = collectCloudFileCleanupKeys(staleKeys, deletedKeys, fileKeys);
         if (cleanupKeys.length > 0) {
-          await cloudSyncService.deleteSongFiles(context, cleanupKeys);
+          await cloudSyncService.tables.deleteSongFiles(context, cleanupKeys);
         }
       }
     } finally {
@@ -106,13 +106,13 @@ export class CloudLibraryReconciler {
     if (!cloudSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
       return;
     }
-    const files: SongFileRow[] = await cloudSyncService.querySongFiles();
+    const files: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
     const fileKeys: Set<string> = collectSongFileKeys(files);
     const metaSynced: boolean = cloudSyncService.didLastSyncInclude(TABLE_SONG_META);
     let metaKeys: Set<string> = new Set<string>();
     let deletedKeys: Set<string> = new Set<string>();
     if (metaSynced) {
-      const metas: SongMetaRow[] = await cloudSyncService.querySongMeta();
+      const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
       const sets: CloudMetaKeySets = partitionSongMetaKeys(metas);
       metaKeys = sets.liveKeys;
       deletedKeys = sets.deletedKeys;

@@ -150,10 +150,6 @@ export class WebDavConnectionStore {
       store.beginTransaction();
       for (let i = 0; i < connections.length; i++) {
         const connection: WebDavConnection = connections[i];
-        const predicates: relationalStore.RdbPredicates =
-          new relationalStore.RdbPredicates(TABLE_NAS_CONNECTIONS);
-        predicates.equalTo('id', connection.id);
-        store.deleteSync(predicates);
         store.insertSync(TABLE_NAS_CONNECTIONS, connectionRowValues(connection, now),
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }

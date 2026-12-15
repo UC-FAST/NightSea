@@ -12,7 +12,8 @@ import { CloudSyncPhase } from '../model/CloudSyncState';
 import {
   TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_LYRICS, TABLE_SONG_META
 } from './cloud/CloudTableDefinitions';
-import { CacheService } from './CacheService';
+import { CloudAudioFileStore } from './cache/CloudAudioFileStore';
+import { SongLibraryStore } from './cache/SongLibraryStore';
 import { cloudFileSyncService } from './CloudFileSyncService';
 import { cloudSyncService } from './CloudSyncService';
 import { SongInfoService } from './SongInfoService';
@@ -21,7 +22,7 @@ export class SongCleanupCloudResult {
   fileRowsByKey: Map<string, SongFileRow> = new Map<string, SongFileRow>();
 }
 
-export async function cleanupCloudRemovedSongs(cache: CacheService,
+export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileStore,
   context: common.UIAbilityContext | undefined,
   removed: Song[], options: SongRemovalOptions): Promise<SongCleanupCloudResult> {
   const result: SongCleanupCloudResult = new SongCleanupCloudResult();
@@ -39,24 +40,24 @@ export async function cleanupCloudRemovedSongs(cache: CacheService,
     await cloudSyncService.waitForIdleForMutation(context);
   }
   if (options.deleteCloudAudioBlobs) {
-    const rows: SongFileRow[] = await cloudSyncService.querySongFiles();
+    const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
     for (let i = 0; i < rows.length; i++) {
       result.fileRowsByKey.set(rows[i].songKey, rows[i]);
     }
   }
   if (options.tombstoneSongMetaRows) {
-    await cloudSyncService.tombstoneSongMetaRows(context, keys);
+    await cloudSyncService.tables.tombstoneSongMetaRows(context, keys);
   } else if (options.deleteSongMetaRows) {
-    await cloudSyncService.deleteSongMetaRows(context, keys);
+    await cloudSyncService.tables.deleteSongMetaRows(context, keys);
   }
   if (options.deleteCoverRows) {
-    await cloudSyncService.deleteCoverFiles(context, keys);
+    await cloudSyncService.tables.deleteCoverFiles(context, keys);
   }
   if (options.deleteSongLyricRows) {
-    await cloudSyncService.deleteSongLyricRows(context, keys);
+    await cloudSyncService.tables.deleteSongLyricRows(context, keys);
   }
   if (options.deleteSongFileRows) {
-    await cloudSyncService.deleteSongFiles(context, keys);
+    await cloudSyncService.tables.deleteSongFiles(context, keys);
   }
   if (deleteCloudRows) {
     const tables: string[] = [];
@@ -86,7 +87,7 @@ export async function cleanupCloudRemovedSongs(cache: CacheService,
     for (let i = 0; i < keys.length; i++) {
       const row: SongFileRow | undefined = result.fileRowsByKey.get(keys[i]);
       if (row !== undefined && row.cloudPath.length > 0) {
-        cache.removeCloudFile(context, row.cloudPath);
+        cloudFiles.removeCloudFile(context, row.cloudPath);
         deleted = true;
       }
     }
@@ -99,16 +100,16 @@ export async function cleanupCloudRemovedSongs(cache: CacheService,
   return result;
 }
 
-export function cleanupLocalRemovedSongs(cache: CacheService,
+export function cleanupLocalRemovedSongs(songs: SongLibraryStore, cloudFiles: CloudAudioFileStore,
   context: common.UIAbilityContext | undefined,
   removed: Song[], remaining: Song[], options: SongRemovalOptions,
   fileRowsByKey: Map<string, SongFileRow>): void {
   for (let i = 0; i < removed.length; i++) {
     const song: Song = removed[i];
     SongInfoService.invalidate(song.filePath);
-    cache.deleteSong(song, remaining);
+    songs.deleteSong(song, remaining);
     if (options.deleteCloudAudioCopies) {
-      cache.removeCloudAudioCopy(song);
+      cloudFiles.removeCloudAudioCopy(song);
     }
     if (options.deleteCloudLibraryCopies && context !== undefined) {
       if (options.cloudLibraryCopiesRequireCloudPath && song.cloudPath.length === 0) {
@@ -121,8 +122,8 @@ export function cleanupLocalRemovedSongs(cache: CacheService,
       } else if (song.cloudPath.length > 0) {
         fileName = song.cloudPath;
       }
-      cache.removeCloudLibraryAudioCopy(context, song.id, fileName);
-      cache.removeLegacyCloudAudioCopy(context, song);
+      cloudFiles.removeCloudLibraryAudioCopy(context, song.id, fileName);
+      cloudFiles.removeLegacyCloudAudioCopy(context, song);
     }
   }
 }

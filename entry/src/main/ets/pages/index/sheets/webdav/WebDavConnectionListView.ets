@@ -8,7 +8,6 @@ import { EmptyStateView } from '../../../../components/EmptyStateView';
 import { ListSurface } from '../../../../components/ListSurface';
 import { WebDavConnection } from '../../../../model/WebDavConnection';
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
-import { WebDavPasswordState } from '../../../../service/webdav/WebDavPasswordState';
 import { webDavErrorText } from './WebDavUi';
 
 const ROW_HEIGHT: number = 72;
@@ -47,24 +46,8 @@ export struct WebDavConnectionListView {
     }
   }
 
-  private passwordStateLabel(connection: WebDavConnection): string {
-    const state: WebDavPasswordState = this.controller.passwordStatusFor(connection.id);
-    if (state === WebDavPasswordState.LOCAL) {
-      return I18n.t('webdav_password_state_local');
-    }
-    if (state === WebDavPasswordState.NOT_SYNCED) {
-      return I18n.t('webdav_password_state_not_synced');
-    }
-    if (state === WebDavPasswordState.EMPTY) {
-      return I18n.t('webdav_password_state_empty');
-    }
-    return '';
-  }
-
   private connectionSubtitle(connection: WebDavConnection): string {
-    const base: string = webDavConnectionSubtitle(connection);
-    const label: string = this.passwordStateLabel(connection);
-    return label.length > 0 ? `${base} · ${label}` : base;
+    return webDavConnectionSubtitle(connection);
   }
 
   private confirmDelete(connection: WebDavConnection): void {
@@ -204,7 +187,7 @@ export struct WebDavConnectionListView {
                 ForEach(this.controller.connections, (connection: WebDavConnection) => {
                   this.ConnectionRow(connection)
                 }, (connection: WebDavConnection) =>
-                  `${connection.id}-${this.controller.passwordStatusFor(connection.id)}-${this.languageVersion}`)
+                  `${connection.id}-${this.languageVersion}`)
               }
               .width('100%')
 

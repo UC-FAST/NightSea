@@ -2,7 +2,10 @@ import { describe, expect, it } from '@ohos/hypium';
 import { CloudSyncPhase, CloudSyncTableResult } from '../main/ets/model/CloudSyncState';
 import {
   buildSyncSnapshot,
+  cloudSyncLogTableName,
   CloudSyncTableProgress,
+  failedSyncTable,
+  hasCloudSyncFinishTimedOut,
   mergeTableProgress,
   sumTableResults
 } from '../main/ets/service/cloud/CloudSyncProgress';
@@ -49,6 +52,36 @@ export default function cloudSyncProgressTest() {
       expect(totals.successful).assertEqual(2);
       expect(totals.failed).assertEqual(1);
       expect(totals.remained).assertEqual(0);
+    });
+
+    it('finish_timeout_tracks_last_progress_activity', 0, () => {
+      expect(hasCloudSyncFinishTimedOut(1000, 4000, 5000)).assertFalse();
+      expect(hasCloudSyncFinishTimedOut(1000, 5999, 5000)).assertFalse();
+      expect(hasCloudSyncFinishTimedOut(1000, 6000, 5000)).assertTrue();
+    });
+
+    it('detects_single_failed_table_for_code_one', 0, () => {
+      const results: CloudSyncTableResult[] = [
+        tableResult('playlists', 0, 0, 0, 0),
+        tableResult('nasconnections', 1, 0, 1, 0)
+      ];
+      expect(failedSyncTable(results, 1, 1, 1)).assertEqual('nasconnections');
+      expect(failedSyncTable(results, 2, 1, 1)).assertUndefined();
+      expect(failedSyncTable(results, 1, 2, 1)).assertUndefined();
+      expect(failedSyncTable([
+        tableResult('playlists', 1, 0, 1, 0),
+        tableResult('songmeta', 1, 0, 1, 0)
+      ], 1, 2, 2)).assertUndefined();
+    });
+
+    it('maps_only_known_sync_tables_to_log_tables', 0, () => {
+      expect(cloudSyncLogTableName('playlists')).assertEqual('naturalbase_rdb_aux_playlists_log');
+      expect(cloudSyncLogTableName('songmeta')).assertEqual('naturalbase_rdb_aux_songmeta_log');
+      expect(cloudSyncLogTableName('nasconnections'))
+        .assertEqual('naturalbase_rdb_aux_nasconnections_log');
+      expect(cloudSyncLogTableName('songs')).assertUndefined();
+      expect(cloudSyncLogTableName('')).assertUndefined();
+      expect(cloudSyncLogTableName('playlists; DROP TABLE playlists')).assertUndefined();
     });
 
     it('snapshot_copies_tables_and_results', 0, () => {

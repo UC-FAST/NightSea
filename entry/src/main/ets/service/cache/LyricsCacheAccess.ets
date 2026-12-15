@@ -1,6 +1,6 @@
 import { LyricsSource } from './LyricsSource';
 
-/** 歌词缓存、更新时间、清除/未命中标记与来源偏好；由 CacheService 实现。 */
+/** 歌词缓存、更新时间、清除/未命中标记与来源偏好；由 CacheService 暴露的领域访问对象实现。 */
 export interface LyricsCacheAccess {
   loadLyrics(id: string): string;
   saveLyrics(id: string, content: string, sourceType?: string, sourceDetail?: string): boolean;

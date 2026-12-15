@@ -1,0 +1,445 @@
+import { KeyboardAvoidMode } from '@kit.ArkUI';
+import { Theme } from '../../../../common/Theme';
+import { I18n } from '../../../../common/I18n';
+import { WebDavConnection } from '../../../../model/WebDavConnection';
+import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
+import { webDavErrorText } from './WebDavUi';
+import {
+  SHEET_BUTTON_GAP,
+  SHEET_BUTTON_HEIGHT,
+  SHEET_FIELD_SIDE_PADDING,
+  SHEET_INPUT_HEIGHT
+} from '../../../../common/LayoutConstants';
+
+const FIELD_GAP: number = 12;
+const GROUP_ROW_HEIGHT: number = 52;
+const GROUP_LABEL_WIDTH: number = 88;
+const GROUP_SIDE_PADDING: number = 16;
+
+@ComponentV2
+export struct WebDavConnectionFormView {
+  @Require @Param controller: WebDavImportController;
+  @Require @Param connection: WebDavConnection;
+  @Param embedded: boolean = false;
+  @Local private name: string = '';
+  @Local private host: string = '';
+  @Local private portText: string = '';
+  @Local private basePath: string = '/';
+  @Local private username: string = '';
+  @Local private password: string = '';
+  @Local private useTls: boolean = false;
+  @Local private allowSelfSigned: boolean = false;
+  @Local private busy: boolean = false;
+  @Local private testing: boolean = false;
+  @Local private validationError: string = '';
+  @Local private accountFieldFocused: boolean = false;
+  private formScroller: Scroller = new Scroller();
+
+  aboutToAppear(): void {
+    this.resetFromConnection();
+    if (this.embedded) {
+      return;
+    }
+    try {
+      this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.NONE);
+    } catch (err) { // silent-ok: 由半模态自身处理键盘避让
+    }
+  }
+
+  aboutToDisappear(): void {
+    if (this.embedded) {
+      return;
+    }
+    try {
+      this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.OFFSET);
+    } catch (err) { // silent-ok: 页面退出时统一复位
+    }
+  }
+
+  @Monitor('connection')
+  onConnectionChanged(): void {
+    this.resetFromConnection();
+  }
+
+  private scrollAccountFields(): void {
+    this.formScroller.scrollEdge(Edge.Bottom);
+  }
+
+  private resetFromConnection(): void {
+    this.name = this.connection.name;
+    this.host = this.connection.host;
+    this.portText = this.connection.port > 0 ? `${this.connection.port}` : '';
+    this.basePath = this.connection.basePath;
+    this.username = this.connection.username;
+    this.password = '';
+    this.useTls = this.connection.useTls;
+    this.allowSelfSigned = this.connection.allowSelfSigned;
+    this.validationError = '';
+    this.busy = false;
+    this.testing = false;
+  }
+
+  private isEditing(): boolean {
+    return this.connection.id.length > 0;
+  }
+
+  private previewUrl(): string {
+    const scheme: string = this.useTls ? 'https' : 'http';
+    const host: string = this.host.trim().length > 0 ? this.host.trim() : '[ip]';
+    const port: string = this.portText.trim().length > 0
+      ? this.portText.trim()
+      : (this.useTls ? '443' : '80');
+    let path: string = this.basePath.trim();
+    if (path.length === 0) {
+      path = '/';
+    } else if (!path.startsWith('/')) {
+      path = `/${path}`;
+    }
+    return `${scheme}://${host}:${port}${path}`;
+  }
+
+  private validate(): boolean {
+    const host: string = this.host.trim();
+    if (host.length === 0 || host.indexOf(' ') >= 0) {
+      this.validationError = I18n.t('webdav_invalid_host');
+      return false;
+    }
+    if (this.portText.trim().length > 0) {
+      const port: number = Number(this.portText.trim());
+      if (!Number.isFinite(port) || port <= 0 || port > 65535) {
+        this.validationError = I18n.t('webdav_invalid_port');
+        return false;
+      }
+    }
+    this.validationError = '';
+    return true;
+  }
+
+  private buildDraft(): WebDavConnection {
+    const draft: WebDavConnection = new WebDavConnection();
+    draft.id = this.connection.id;
+    draft.name = this.name.trim();
+    draft.host = this.host.trim();
+    draft.port = this.portText.trim().length > 0 ? Math.floor(Number(this.portText.trim())) : 0;
+    draft.basePath = this.basePath.trim();
+    draft.username = this.username.trim();
+    draft.useTls = this.useTls;
+    draft.allowSelfSigned = this.allowSelfSigned;
+    return draft;
+  }
+
+  private async save(): Promise<void> {
+    if (this.busy || this.testing || !this.validate()) {
+      return;
+    }
+    this.busy = true;
+    try {
+      await this.controller.saveConnection(this.buildDraft(), this.password);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async testConnection(): Promise<void> {
+    if (this.busy || this.testing || !this.validate()) {
+      return;
+    }
+    this.testing = true;
+    try {
+      await this.controller.testConnection(this.buildDraft(), this.password);
+    } catch (err) { // silent-ok: 控制器已处理连接错误
+    } finally {
+      this.testing = false;
+    }
+  }
+
+  @Builder
+  FieldLabel(label: Resource) {
+    Text(label)
+      .fontSize(Theme.F_AUX)
+      .fontColor(Theme.TEXT_3)
+      .width('100%')
+  }
+
+  @Builder
+  TextField(label: Resource, value: string, placeholder: Resource,
+    onChange: (value: string) => void, inputType: InputType) {
+    Column({ space: 6 }) {
+      this.FieldLabel(label)
+      TextInput({ text: value, placeholder: placeholder })
+        .height(SHEET_INPUT_HEIGHT)
+        .padding({ left: SHEET_FIELD_SIDE_PADDING, right: SHEET_FIELD_SIDE_PADDING })
+        .fontSize(Theme.F_SECONDARY)
+        .fontColor(Theme.TEXT_1)
+        .placeholderColor(Theme.TEXT_3)
+        .backgroundColor(Theme.WHITE_06)
+        .borderRadius(Theme.R_FULL)
+        .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
+        .caretColor(Theme.ACCENT)
+        .type(inputType)
+        .accessibilityText(label)
+        .onChange(onChange)
+    }
+    .width('100%')
+  }
+
+  @Builder
+  GroupedField(label: Resource, value: string, placeholder: Resource,
+    onChange: (value: string) => void, inputType: InputType, showDivider: boolean,
+    scrollOnFocus: boolean) {
+    Column() {
+      Row({ space: 8 }) {
+        Text(label)
+          .width(GROUP_LABEL_WIDTH)
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.TEXT_1)
+
+        TextInput({ text: value, placeholder: placeholder })
+          .layoutWeight(1)
+          .height(GROUP_ROW_HEIGHT)
+          .padding(0)
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.TEXT_1)
+          .placeholderColor(Theme.TEXT_3)
+          .backgroundColor(Theme.TRANSPARENT)
+          .borderRadius(0)
+          .caretColor(Theme.ACCENT)
+          .type(inputType)
+          .accessibilityText(label)
+          .onChange(onChange)
+          .onFocus(() => {
+            if (scrollOnFocus) {
+              this.accountFieldFocused = true;
+              this.scrollAccountFields();
+            }
+          })
+          .onBlur(() => {
+            if (scrollOnFocus) {
+              this.accountFieldFocused = false;
+            }
+          })
+      }
+      .width('100%')
+      .padding({ left: GROUP_SIDE_PADDING, right: GROUP_SIDE_PADDING })
+
+      if (showDivider) {
+        Divider()
+          .strokeWidth(Theme.HAIRLINE_WIDTH)
+          .color(Theme.STROKE)
+          .margin({ left: GROUP_SIDE_PADDING, right: GROUP_SIDE_PADDING })
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  ToggleRow(label: Resource, isOn: boolean, onChange: (value: boolean) => void) {
+    Row() {
+      Text(label)
+        .fontSize(Theme.F_SECONDARY)
+        .fontColor(Theme.TEXT_1)
+        .layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: isOn })
+        .selectedColor(Theme.ACCENT)
+        .onChange(onChange)
+    }
+    .width('100%')
+    .height(SHEET_INPUT_HEIGHT)
+  }
+
+  @Builder
+  ErrorText() {
+    if (this.validationError.length > 0) {
+      Text(this.validationError)
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.DANGER)
+        .width('100%')
+    } else if (this.controller.errorKind !== undefined) {
+      Text(webDavErrorText(this.controller.errorKind))
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.DANGER)
+        .width('100%')
+    }
+  }
+
+  @Builder
+  UrlPreview() {
+    Column({ space: 6 }) {
+      Text($r('app.string.webdav_url_preview'))
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.TEXT_3)
+        .width('100%')
+      Text(this.previewUrl())
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.TEXT_2)
+        .width('100%')
+        .padding({
+          left: SHEET_FIELD_SIDE_PADDING,
+          right: SHEET_FIELD_SIDE_PADDING,
+          top: 12,
+          bottom: 12
+        })
+        .backgroundColor(Theme.WHITE_05)
+        .borderRadius(12)
+        .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .copyOption(CopyOptions.LocalDevice)
+    }
+    .width('100%')
+    .padding({ top: 12 })
+  }
+
+  @Builder
+  ButtonRow() {
+    Row({ space: SHEET_BUTTON_GAP }) {
+      Row() {
+        if (this.testing) {
+          LoadingProgress()
+            .width(Theme.SPINNER_SIZE_SMALL)
+            .height(Theme.SPINNER_SIZE_SMALL)
+            .color(Theme.ACCENT)
+        } else {
+          Text($r('app.string.webdav_test_connection'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Theme.ACCENT)
+        }
+      }
+      .layoutWeight(1)
+      .height(SHEET_BUTTON_HEIGHT)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(Theme.R_FULL)
+      .backgroundColor(Theme.ACCENT_LT_GLOW)
+      .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE_ACCENT })
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
+      .enabled(!this.busy && !this.testing)
+      .onClick(() => {
+        this.testConnection().catch(() => { // silent-ok: 测试失败已在表单内展示错误
+        });
+      })
+
+      Row() {
+        if (this.busy) {
+          LoadingProgress()
+            .width(Theme.SPINNER_SIZE_SMALL)
+            .height(Theme.SPINNER_SIZE_SMALL)
+            .color(Theme.ON_ACCENT)
+        } else {
+          Text($r('app.string.webdav_save'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Theme.ON_ACCENT)
+        }
+      }
+      .layoutWeight(1)
+      .height(SHEET_BUTTON_HEIGHT)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(Theme.R_FULL)
+      .backgroundColor(Theme.ACCENT)
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
+      .enabled(!this.busy && !this.testing)
+      .onClick(() => {
+        this.save().catch(() => { // silent-ok: 保存失败已在表单内展示错误
+        });
+      })
+    }
+    .width('100%')
+    .padding({ top: 12 })
+  }
+
+  build() {
+    Column() {
+      Scroll(this.formScroller) {
+        Column({ space: FIELD_GAP }) {
+          this.TextField($r('app.string.webdav_name'), this.name,
+            $r('app.string.webdav_name_placeholder'), (value: string): void => {
+              this.name = value;
+            }, InputType.Normal)
+
+          Column() {
+            this.GroupedField($r('app.string.webdav_host'), this.host,
+              $r('app.string.webdav_host_placeholder'), (value: string): void => {
+                this.host = value;
+              }, InputType.Normal, true, false)
+
+            this.GroupedField($r('app.string.webdav_port'), this.portText,
+              $r('app.string.webdav_port_placeholder'), (value: string): void => {
+                this.portText = value;
+              }, InputType.Number, true, false)
+
+            this.GroupedField($r('app.string.webdav_path'), this.basePath,
+              $r('app.string.webdav_path_placeholder'), (value: string): void => {
+                this.basePath = value;
+              }, InputType.Normal, false, false)
+          }
+          .width('100%')
+          .backgroundColor(Theme.WHITE_045)
+          .borderRadius(Theme.R_CARD)
+          .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
+          .clip(true)
+
+          Column() {
+            this.GroupedField($r('app.string.webdav_username'), this.username,
+              $r('app.string.webdav_username_placeholder'), (value: string): void => {
+                this.username = value;
+              }, InputType.Normal, true, true)
+
+            this.GroupedField($r('app.string.webdav_password'), this.password,
+              this.isEditing() ? $r('app.string.webdav_password_keep') : $r('app.string.webdav_password_placeholder'),
+              (value: string): void => {
+                this.password = value;
+              }, InputType.Password, false, true)
+          }
+          .width('100%')
+          .backgroundColor(Theme.WHITE_045)
+          .borderRadius(Theme.R_CARD)
+          .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
+          .clip(true)
+
+          this.ToggleRow($r('app.string.webdav_https'), this.useTls, (value: boolean): void => {
+            this.useTls = value;
+          })
+
+          if (this.useTls) {
+            this.ToggleRow($r('app.string.webdav_allow_self_signed'), this.allowSelfSigned,
+              (value: boolean): void => {
+                this.allowSelfSigned = value;
+              })
+            if (this.allowSelfSigned) {
+              Text($r('app.string.webdav_self_signed_warning'))
+                .fontSize(Theme.F_AUX)
+                .fontColor(Theme.TEXT_3)
+                .width('100%')
+            }
+          } else {
+            Text($r('app.string.webdav_http_insecure'))
+              .fontSize(Theme.F_AUX)
+              .fontColor(Theme.TEXT_3)
+              .width('100%')
+          }
+
+          this.ErrorText()
+        }
+        .width('100%')
+        .padding({ top: 12, bottom: 12 })
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .align(Alignment.Top)
+      .onAreaChange((): void => {
+        if (this.accountFieldFocused) {
+          this.scrollAccountFields();
+        }
+      })
+
+      this.UrlPreview()
+      this.ButtonRow()
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+}

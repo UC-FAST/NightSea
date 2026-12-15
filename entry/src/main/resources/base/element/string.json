@@ -776,16 +776,12 @@
                        "name":  "webdav_password_state_not_synced",
                        "value":  "密码未同步"
                    },
-                   {
-                       "name":  "webdav_password_empty_hint",
-                       "value":  "空密码（该连接不需要密码）"
-                   },
-                   {
-                       "name":  "webdav_password_local_hint",
-                       "value":  "本机已保存密码；留空保留"
-                   },
-                   {
-                       "name":  "webdav_password_not_synced_hint",
+                    {
+                        "name":  "webdav_password_empty_hint",
+                        "value":  "空密码（该连接不需要密码）"
+                    },
+                    {
+                        "name":  "webdav_password_not_synced_hint",
                        "value":  "密码未同步到本机，请重新输入"
                    },
                    {

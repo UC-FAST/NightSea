@@ -1,38 +1,38 @@
-import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
-import { AccountService } from '../../service/AccountService';
 import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
-import { cloudSyncService } from '../../service/CloudSyncService';
 import { TABLE_SONG_LYRICS } from '../../service/cloud/CloudTableDefinitions';
-import { lyricsCloudSyncService } from '../../service/LyricsCloudSyncService';
-import { LyricsHost, LyricsRequestSession } from './LyricsHost';
+import { LyricsCloudBridgeHost, LyricsRequestSession } from './LyricsHost';
+import { LyricsCloudGateway } from './LyricsCloudGateway';
 import { LyricsTimelinePresenter } from './LyricsTimelinePresenter';
 
 /**
  * 歌词云同步桥：同步完成后的合并/回填、按需拉取、手动拉取与写入排队。
  * 请求代际与 LyricsController 共享；本地缓存重载回调到控制器的 loadLyricsFromCache。
  */
-export class LyricsCloudSyncBridge {
+export class LyricsCloudSyncBridge<TContext> {
   private cache: LyricsCacheAccess;
-  private host: LyricsHost;
+  private host: LyricsCloudBridgeHost<TContext>;
   private session: LyricsRequestSession;
   private presenter: LyricsTimelinePresenter;
   private reloadFromCache: (song: Song) => void;
+  private gateway: LyricsCloudGateway<TContext>;
   /** 首次歌词云同步后做一次本地回填；失败时下次同步重试。 */
   private cloudReconciled: boolean = false;
   private cloudMergePromise: Promise<void> | undefined = undefined;
 
-  constructor(cache: LyricsCacheAccess, host: LyricsHost, session: LyricsRequestSession,
-    presenter: LyricsTimelinePresenter, reloadFromCache: (song: Song) => void) {
+  constructor(cache: LyricsCacheAccess, host: LyricsCloudBridgeHost<TContext>,
+    session: LyricsRequestSession, presenter: LyricsTimelinePresenter,
+    reloadFromCache: (song: Song) => void, gateway: LyricsCloudGateway<TContext>) {
     this.cache = cache;
     this.host = host;
     this.session = session;
     this.presenter = presenter;
     this.reloadFromCache = reloadFromCache;
+    this.gateway = gateway;
   }
 
   /** 账号切换/退出登录后允许下一次同步重新做本地歌词回填。 */
@@ -49,14 +49,14 @@ export class LyricsCloudSyncBridge {
 
   /** 拉取云端歌词并回填本地；重复调用复用同一个合并 Promise。 */
   async pullCloudLyricsFromCloud(force: boolean = false): Promise<void> {
-    if (!force && !cloudSyncService.didLastSyncInclude(TABLE_SONG_LYRICS)) {
+    if (!force && !this.gateway.didLastSyncInclude(TABLE_SONG_LYRICS)) {
       return;
     }
     const running: Promise<void> | undefined = this.cloudMergePromise;
     if (running !== undefined) {
       return running;
     }
-    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    const context: TContext | undefined = this.host.getContext();
     if (context === undefined) {
       return;
     }
@@ -72,7 +72,7 @@ export class LyricsCloudSyncBridge {
   }
 
   /** 云同步后：当前来源为云同步且云端正文变化时，立即刷新当前歌词页。 */
-  private async refreshCloudSourcedCurrent(context: common.UIAbilityContext): Promise<void> {
+  private async refreshCloudSourcedCurrent(context: TContext): Promise<void> {
     const songs: Song[] = this.host.getSongs();
     const index: number = this.host.getCurrentIndex();
     if (index < 0 || index >= songs.length) {
@@ -84,7 +84,7 @@ export class LyricsCloudSyncBridge {
     }
     let refreshed: boolean = false;
     try {
-      refreshed = await lyricsCloudSyncService.refreshIfCloudDiffers(context, song, this.cache,
+      refreshed = await this.gateway.refreshIfCloudDiffers(context, song, this.cache,
         (): boolean => this.host.isCloudLyricsApplied(song.id));
     } catch (error) {
       const err = error as BusinessError;
@@ -106,7 +106,7 @@ export class LyricsCloudSyncBridge {
     this.reloadFromCache(nowSongs[nowIndex]);
   }
 
-  private async runCloudLyricsMerge(context: common.UIAbilityContext): Promise<void> {
+  private async runCloudLyricsMerge(context: TContext): Promise<void> {
     const songs: Song[] = this.host.getSongs();
     if (songs.length === 0) {
       return;
@@ -116,7 +116,7 @@ export class LyricsCloudSyncBridge {
     if (!this.cloudReconciled) {
       try {
         const written: number =
-          await lyricsCloudSyncService.reconcileLocal(context, songs, this.cache);
+          await this.gateway.reconcileLocal(context, songs, this.cache);
         this.cloudReconciled = true;
         Logger.info('LyricsCloud', `initial cloud reconcile rows=${written}`);
       } catch (error) {
@@ -125,7 +125,7 @@ export class LyricsCloudSyncBridge {
       }
     }
     const changed: string[] =
-      await lyricsCloudSyncService.materialize(this.host.getSongs(), this.cache);
+      await this.gateway.materialize(this.host.getSongs(), this.cache);
     if (changed.length === 0) {
       return;
     }
@@ -142,12 +142,12 @@ export class LyricsCloudSyncBridge {
     if (song.onlineOnly) {
       return false;
     }
-    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    const context: TContext | undefined = this.host.getContext();
     if (context === undefined) {
       return false;
     }
     try {
-      const handled: boolean = await lyricsCloudSyncService.pull(context, song, this.cache);
+      const handled: boolean = await this.gateway.pull(context, song, this.cache);
       if (token !== this.session.token) {
         return true;
       }
@@ -176,14 +176,12 @@ export class LyricsCloudSyncBridge {
     if (song.onlineOnly) {
       return;
     }
-    lyricsCloudSyncService.queueSave(this.host.getContext(), song, content, sourceType, sourceDetail);
+    this.gateway.queueSave(this.host.getContext(), song, content, sourceType, sourceDetail);
   }
 
   /** 云同步歌词是否可用：登录且云同步已启用。 */
   isCloudLyricsAvailable(): boolean {
-    return AccountService.load().isLoggedIn() &&
-      cloudSyncService.isStateLoaded() &&
-      cloudSyncService.isEnabled();
+    return this.gateway.isAvailable();
   }
 
   /** 来源菜单“云同步”：按当前歌曲手动拉取云端歌词。 */
@@ -203,10 +201,10 @@ export class LyricsCloudSyncBridge {
       this.host.setLyricsFailed(false);
     }
     let handled: boolean = false;
-    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    const context: TContext | undefined = this.host.getContext();
     if (context !== undefined) {
       try {
-        handled = await lyricsCloudSyncService.pull(context, song, this.cache, true);
+        handled = await this.gateway.pull(context, song, this.cache, true);
       } catch (error) {
         const err = error as BusinessError;
         Logger.warn('LyricsCloud', `manual pull cloud lyrics failed: ${err.code} ${err.message}`);

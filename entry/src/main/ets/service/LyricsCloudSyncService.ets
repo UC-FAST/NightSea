@@ -43,7 +43,7 @@ export class LyricsCloudSyncService {
     row.sourceDetail = sourceDetail;
     row.cleared = false;
     row.updatedAt = Date.now();
-    await cloudSyncService.upsertSongLyric(context, row);
+    await cloudSyncService.tables.upsertSongLyric(context, row);
   }
 
   /** 用户清除歌词：写入 cleared=1 墓碑，其他设备不再自动回填。 */
@@ -59,7 +59,7 @@ export class LyricsCloudSyncService {
     row.sourceDetail = '';
     row.cleared = true;
     row.updatedAt = Date.now();
-    await cloudSyncService.upsertSongLyric(context, row);
+    await cloudSyncService.tables.upsertSongLyric(context, row);
   }
 
   /**
@@ -79,7 +79,7 @@ export class LyricsCloudSyncService {
     if (!ready) {
       return false;
     }
-    const row: SongLyricRow | undefined = await cloudSyncService.querySongLyric(songKey);
+    const row: SongLyricRow | undefined = await cloudSyncService.tables.querySongLyric(songKey);
     if (row === undefined) {
       return false;
     }
@@ -132,7 +132,7 @@ export class LyricsCloudSyncService {
     if (!ready) {
       return false;
     }
-    const row: SongLyricRow | undefined = await cloudSyncService.querySongLyric(songKey);
+    const row: SongLyricRow | undefined = await cloudSyncService.tables.querySongLyric(songKey);
     if (row === undefined || !isStillCloudApplied()) {
       return false;
     }
@@ -153,7 +153,7 @@ export class LyricsCloudSyncService {
    * 返回发生变化的本地歌曲 id。
    */
   async materialize(songs: Song[], cache: LyricsCacheAccess): Promise<string[]> {
-    const rows: SongLyricRow[] = await cloudSyncService.querySongLyrics();
+    const rows: SongLyricRow[] = await cloudSyncService.tables.querySongLyrics();
     if (rows.length === 0 || songs.length === 0) {
       return [];
     }
@@ -213,7 +213,7 @@ export class LyricsCloudSyncService {
     if (songs.length === 0) {
       return 0;
     }
-    const rows: SongLyricRow[] = await cloudSyncService.querySongLyrics();
+    const rows: SongLyricRow[] = await cloudSyncService.tables.querySongLyrics();
     const rowByKey: Map<string, SongLyricRow> = new Map<string, SongLyricRow>();
     for (const row of rows) {
       if (row.songKey.length > 0) {
@@ -267,7 +267,7 @@ export class LyricsCloudSyncService {
     if (pending.length === 0) {
       return 0;
     }
-    const written: number = await cloudSyncService.upsertSongLyrics(context, pending);
+    const written: number = await cloudSyncService.tables.upsertSongLyrics(context, pending);
     Logger.info('LyricsCloud', `reconcile local lyrics rows=${written}/${pending.length}`);
     return written;
   }

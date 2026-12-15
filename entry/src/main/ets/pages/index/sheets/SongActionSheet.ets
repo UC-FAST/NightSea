@@ -115,7 +115,7 @@ export struct SongActionSheet {
       this.activeLyricsSource = this.vm.lyrics.onlineLyricsSource(this.songId);
       return;
     }
-    const origin: LyricsSource = CacheService.getInstance().getLyricsSource(this.songId);
+    const origin: LyricsSource = CacheService.getInstance().data.lyrics.getLyricsSource(this.songId);
     this.activeLyricsSource = origin.type === 'api' ? origin.detail : '';
   }
 

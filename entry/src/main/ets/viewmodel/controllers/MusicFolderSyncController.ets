@@ -17,7 +17,12 @@ import { SongFileRow } from '../../model/SongFileRow';
 import { SongRemovalOptions, SongRemovalReason, songRemovalOptions } from '../../common/SongRemovalOptions';
 import { FolderSyncResult, FolderSyncSnapshot } from '../../common/FolderSyncResult';
 import { shouldKeepEmptyScan, shouldKeepPartialScan } from '../../common/FolderSyncGuard';
+import { SettingsAccess } from '../../common/SettingsAccess';
 import { CacheService } from '../../service/CacheService';
+import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
+import { CloudAudioFileStore } from '../../service/cache/CloudAudioFileStore';
+import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
+import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
 import { cleanupLocalRemovedSongs } from '../../service/SongCleanupService';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../../service/ImportNotificationService';
@@ -100,17 +105,25 @@ export interface FolderSyncHost extends FolderSidecarLyricsHost {
 
 /** 单/全文件夹扫描、导入发布、进度、空结果保护。 */
 export class MusicFolderSyncController {
-  private cache: CacheService;
+  private songs: SongLibraryStore;
+  private imports: AudioImportAccess;
+  private cloudFiles: CloudAudioFileStore;
+  private settings: SettingsAccess;
   private importer: ImportController;
   private host: FolderSyncHost;
   private sidecarLyrics: FolderSidecarLyricsImporter;
   private lastFolderSyncProgressAt: number = 0;
 
-  constructor(cache: CacheService, importer: ImportController, host: FolderSyncHost) {
-    this.cache = cache;
+  constructor(songs: SongLibraryStore, imports: AudioImportAccess, lyrics: LyricsCacheAccess,
+    cloudFiles: CloudAudioFileStore, settings: SettingsAccess, importer: ImportController,
+    host: FolderSyncHost) {
+    this.songs = songs;
+    this.imports = imports;
+    this.cloudFiles = cloudFiles;
+    this.settings = settings;
     this.importer = importer;
     this.host = host;
-    this.sidecarLyrics = new FolderSidecarLyricsImporter(cache, cache, host);
+    this.sidecarLyrics = new FolderSidecarLyricsImporter(lyrics, imports, host);
   }
 
   /** 单文件夹同步：加锁、更新进度并在结束后提示结果。 */
@@ -521,8 +534,8 @@ export class MusicFolderSyncController {
           }
           this.noteBlockedSeen(run, existing.id);
           if (shouldRefreshScannedFile(item.sourceSize, item.sourceModifiedAt, existing.size, existing.modifiedAt)) {
-            const copyToSandbox: boolean = this.cache.isOwnedAudioPath(existing.filePath);
-            const refreshed: Song | undefined = await this.cache.refreshAudioFromFolder(item.uri, existing, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, copyToSandbox);
+            const copyToSandbox: boolean = this.songs.isOwnedAudioPath(existing.filePath);
+            const refreshed: Song | undefined = await this.imports.refreshAudioFromFolder(item.uri, existing, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, copyToSandbox);
             if (refreshed !== undefined) {
               // 同路径内容已变化：旧的技术信息缓存不能再用。
               SongInfoService.invalidate(existing.filePath);
@@ -607,13 +620,13 @@ export class MusicFolderSyncController {
         }
         const songId: string = CacheService.newSongId();
         const direct: boolean = DIRECT_SOURCE_IMPORT_ENABLED && activated;
-        let song: Song | undefined = await this.cache.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, !direct);
+        let song: Song | undefined = await this.imports.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, !direct);
         if (song === undefined && direct) {
-          song = await this.cache.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, true);
+          song = await this.imports.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, true);
         }
         if (!this.isFolderSyncSessionActive(session)) {
           if (song !== undefined) {
-            this.cache.deleteSong(song, this.host.getSongs());
+            this.songs.deleteSong(song, this.host.getSongs());
           }
           this.discardFolderSyncAdditions(run.added);
           return result;
@@ -653,7 +666,7 @@ export class MusicFolderSyncController {
         }
         this.uploadFolderAdditions(run.added);
       } else if (run.hashesDirty) {
-        this.cache.saveSongs(this.host.getSongs());
+        this.songs.saveSongs(this.host.getSongs());
       }
 
       // ---- 阶段 4：结果汇总 ----
@@ -851,7 +864,7 @@ export class MusicFolderSyncController {
     this.host.setSongs(nextSongs);
     this.host.applySort(false);
     this.host.bumpLibraryVersion();
-    this.cache.saveSongs(nextSongs);
+    this.songs.saveSongs(nextSongs);
     if (run.updated > 0 || run.coversChanged) {
       this.host.bumpCoverVersion();
     }
@@ -863,7 +876,7 @@ export class MusicFolderSyncController {
         this.host.removeIdsFromPlaylists(run.removedIds);
       }
       this.host.rebuildShuffleOrder();
-      cleanupLocalRemovedSongs(this.cache, this.host.getContext(), run.removedSongs, nextSongs, options,
+      cleanupLocalRemovedSongs(this.songs, this.cloudFiles, this.host.getContext(), run.removedSongs, nextSongs, options,
         new Map<string, SongFileRow>());
     }
   }
@@ -880,8 +893,8 @@ export class MusicFolderSyncController {
       this.host.saveProgress();
     } else {
       this.host.setDurationMs(0);
-      this.cache.putString('lastSongId', '');
-      this.cache.putNumber('lastPosition', 0);
+      this.settings.putString('lastSongId', '');
+      this.settings.putNumber('lastPosition', 0);
     }
   }
 
@@ -933,7 +946,7 @@ export class MusicFolderSyncController {
       this.host.bumpLibraryVersion();
     }
     const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.DISCARD_ADDITIONS);
-    cleanupLocalRemovedSongs(this.cache, this.host.getContext(), songs, remaining, options,
+    cleanupLocalRemovedSongs(this.songs, this.cloudFiles, this.host.getContext(), songs, remaining, options,
       new Map<string, SongFileRow>());
   }
 }

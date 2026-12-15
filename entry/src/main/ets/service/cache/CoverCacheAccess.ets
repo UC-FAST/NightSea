@@ -8,7 +8,7 @@ import { CloudCoverFile } from './CoverFileStore';
 
 /**
  * 封面文件、未命中标记与来源元数据；内存 PixelMap 缓存部分复用 CoverAccess。
- * 由 CacheService 实现。
+ * 由 CacheService 暴露的领域访问对象实现。
  */
 export interface CoverCacheAccess extends CoverAccess {
   markCoverMissed(id: string): void;

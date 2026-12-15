@@ -22,6 +22,8 @@ import {
 import { ImportSource } from '../../model/ImportSource';
 import { Song } from '../../model/Song';
 import { CacheService } from '../../service/CacheService';
+import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
+import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../../service/ImportNotificationService';
 import { AudioFingerprint, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
@@ -75,7 +77,8 @@ export interface ImportHost {
 
 /** 文件选择/导入/去重/外部分享队列/看门狗。 */
 export class ImportController {
-  private cache: CacheService;
+  private songs: SongLibraryStore;
+  private imports: AudioImportAccess;
   private host: ImportHost;
   private importSession: number = 0;
   private importStartedAt: number = 0;
@@ -87,8 +90,9 @@ export class ImportController {
   private externalImportRetries: number = 0;
   private pendingExternalToast: string = '';
 
-  constructor(cache: CacheService, host: ImportHost) {
-    this.cache = cache;
+  constructor(songs: SongLibraryStore, imports: AudioImportAccess, host: ImportHost) {
+    this.songs = songs;
+    this.imports = imports;
     this.host = host;
   }
 
@@ -224,7 +228,7 @@ export class ImportController {
   /** 把歌曲原地迁移到扫描到的文件，并按新路径重解析元数据；返回封面是否变化。 */
   async moveSongToFolder(song: Song, item: ScannedAudio, folderUri: string): Promise<boolean> {
     const previousSource: string = song.sourcePath;
-    const direct: boolean = !this.cache.isOwnedAudioPath(song.filePath);
+    const direct: boolean = !this.songs.isOwnedAudioPath(song.filePath);
     song.sourcePath = item.uri;
     song.sourceFolder = folderUri;
     song.folder = item.folderName;
@@ -234,7 +238,7 @@ export class ImportController {
       const nextPath: string = SongSourceService.directPath(item.uri);
       song.filePath = nextPath.length > 0 ? nextPath : item.uri;
     }
-    return this.cache.refreshMovedMetadata(item.uri, song, previousSource);
+    return this.imports.refreshMovedMetadata(item.uri, song, previousSource);
   }
 
   /** 判断匹配歌曲的原来源文件是否已不存在；权限不足等未知情况按"仍存在"处理。 */
@@ -431,7 +435,7 @@ export class ImportController {
         let song: Song | undefined = undefined;
         if (source.useFolderImport) {
           try {
-            song = await withTimeout(this.cache.importAudioFromFolder(uri, songId, source.folderName,
+            song = await withTimeout(this.imports.importAudioFromFolder(uri, songId, source.folderName,
               source.sourceFolder, source.size, source.modifiedAt, true, source.logicalSourcePath,
               source.title),
               IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
@@ -452,7 +456,7 @@ export class ImportController {
             }
           }
           try {
-            song = await withTimeout(this.cache.importAudio(uri, songId, copyToSandbox),
+            song = await withTimeout(this.imports.importAudio(uri, songId, copyToSandbox),
               IMPORT_FILE_TIMEOUT_MS, `import file ${i}`);
           } catch (err) {
             Logger.warn('Import', `import file ${i} failed: ${(err as Error).message}`);
@@ -461,7 +465,7 @@ export class ImportController {
           if (song === undefined && !copyToSandbox) {
             await MusicFolderService.revokePermission(uri);
             try {
-              song = await withTimeout(this.cache.importAudio(uri, songId, true),
+              song = await withTimeout(this.imports.importAudio(uri, songId, true),
                 IMPORT_FILE_TIMEOUT_MS, `import file ${i} fallback copy`);
             } catch (err) {
               Logger.warn('Import', `import file ${i} fallback failed: ${(err as Error).message}`);
@@ -504,7 +508,7 @@ export class ImportController {
         this.host.setSongs(songs.concat(added));
         this.host.applySort(false);
         this.host.bumpLibraryVersion();
-        this.cache.saveSongs(this.host.getSongs());
+        this.songs.saveSongs(this.host.getSongs());
         if (!playFirst) {
           if (currentId.length > 0) {
             const currentPos: number = this.host.indexOfId(currentId);
@@ -528,7 +532,7 @@ export class ImportController {
         this.host.autoUploadImportedSongs(added);
       } else {
         if (hashesDirty) {
-          this.cache.saveSongs(this.host.getSongs());
+          this.songs.saveSongs(this.host.getSongs());
         }
         if (existingFallback !== undefined && playFirst) {
           this.notifyImport(I18n.t('import_duplicate_played'));

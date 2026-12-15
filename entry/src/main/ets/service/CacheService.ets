@@ -6,40 +6,33 @@ import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
 import { nightSeaDatabase } from './NightSeaDatabase';
 import { isCoverStillReferenced } from '../common/CoverReference';
-import { ensureDir, fileExists, removeFile } from '../common/FileUtil';
+import { ensureDir, removeFile } from '../common/FileUtil';
 import { Song } from '../model/Song';
-import { SongFileRow } from '../model/SongFileRow';
-import { CoverFileRow } from '../model/CoverFileRow';
 import { Playlist } from '../model/Playlist';
-import { PlaylistMemberRow } from '../model/PlaylistMemberRow';
 import { PlayStat } from '../model/PlayStat';
 import { BlockedState } from '../model/BlockedState';
-import { CoverAccess, CoverCacheHit, setCoverAccess } from '../common/CoverAccess';
-import { PreferenceAccess, setPreferenceAccess } from '../common/PreferenceAccess';
+import { setCoverAccess } from '../common/CoverAccess';
+import { setPreferenceAccess } from '../common/PreferenceAccess';
 import { LibraryLoadStatus } from './cache/LoadStatus';
 import { PreferencesStore } from './cache/PreferencesStore';
 import { PlayStatsRepository } from './cache/PlayStatsRepository';
 import { BlockedRepository } from './cache/BlockedRepository';
-import { LyricsCacheStore, LyricsSourceEntry } from './cache/LyricsCacheStore';
-import { SongRepository, SongCoverPathUpdate, SongTrackNumberUpdate } from './cache/SongRepository';
+import { LyricsCacheStore } from './cache/LyricsCacheStore';
+import { SongRepository } from './cache/SongRepository';
 import { PlaylistRepository } from './cache/PlaylistRepository';
-import { CloudAudioFile, CloudAudioRestoreResult, CloudAudioStore } from './cache/CloudAudioStore';
+import { CloudAudioStore } from './cache/CloudAudioStore';
 import { AudioImportStore } from './cache/AudioImportStore';
 import { CoverCacheStore } from './cache/CoverCacheStore';
-import { CoverMetadataStore, CoverSource } from './cache/CoverMetadataStore';
-import { CoverFileStore, CloudCoverFile } from './cache/CoverFileStore';
-import { SongSourceService } from './SongSourceService';
+import { CoverMetadataStore } from './cache/CoverMetadataStore';
+import { CoverFileStore } from './cache/CoverFileStore';
 import { LyricsSource } from './cache/LyricsSource';
 import { SettingsAccess } from '../common/SettingsAccess';
-import { SongLibraryStore } from './cache/SongLibraryStore';
-import { PlaylistStore } from './cache/PlaylistStore';
-import { PlayStatsStore } from './cache/PlayStatsStore';
-import { BlockedSongsStore } from './cache/BlockedSongsStore';
-import { LyricsCacheAccess } from './cache/LyricsCacheAccess';
-import { CoverCacheAccess } from './cache/CoverCacheAccess';
-import { CloudAudioFileStore } from './cache/CloudAudioFileStore';
-import { AudioImportAccess } from './cache/AudioImportAccess';
 import { generateSongId, generateUuid, isUuidFormat } from '../common/IdUtil';
+import { CacheAccess, CacheLifecycleAccess } from './cache/CacheAccess';
+import { LibraryCacheAccess } from './cache/LibraryCacheAccess';
+import { LyricsCacheAccessImpl } from './cache/LyricsCacheAccessImpl';
+import { CoverCacheAccessImpl } from './cache/CoverCacheAccessImpl';
+import { AudioFileCacheAccess } from './cache/AudioFileCacheAccess';
 
 /** 歌词来源类型已移至 cache/LyricsSource；此处重新导出以保持既有导入路径。 */
 export { LyricsSource };
@@ -51,9 +44,7 @@ export { LyricsSource };
  * - 封面：filesDir/covers/<id>.png，并做内存级 PixelMap 缓存，避免列表滚动反复解码
  * - 音频：新导入优先直接引用源文件；历史歌曲保留 distributedFilesDir/music 副本
  */
-export class CacheService implements CoverAccess, PreferenceAccess, SettingsAccess, SongLibraryStore,
-  PlaylistStore, PlayStatsStore, BlockedSongsStore, LyricsCacheAccess, CoverCacheAccess,
-  CloudAudioFileStore, AudioImportAccess {
+export class CacheService implements SettingsAccess, CacheLifecycleAccess {
   private static readonly instance: CacheService = new CacheService();
   static getInstance(): CacheService {
     return CacheService.instance;
@@ -66,9 +57,10 @@ export class CacheService implements CoverAccess, PreferenceAccess, SettingsAcce
   private cloudAudioStore: CloudAudioStore = new CloudAudioStore();
   private audioImportStore: AudioImportStore = new AudioImportStore(
     () => this.musicDir,
-    (id: string, pixelMap: image.PixelMap) => this.saveCover(id, pixelMap),
+    (id: string, pixelMap: image.PixelMap) => this.coverFileStore.saveCover(id, pixelMap),
     (id: string, content: string, sourceType: string, sourceDetail: string) =>
-      this.saveLyrics(id, content, sourceType, sourceDetail));
+      this.lyricsStore !== undefined
+        ? this.lyricsStore.saveLyrics(id, content, sourceType, sourceDetail) : false);
   private statsRepo: PlayStatsRepository | undefined = undefined;
   private blockedRepo: BlockedRepository | undefined = undefined;
   private lyricsStore: LyricsCacheStore | undefined = undefined;
@@ -84,41 +76,41 @@ export class CacheService implements CoverAccess, PreferenceAccess, SettingsAcce
   private coverFileStore: CoverFileStore = new CoverFileStore(this.coverCacheStore, this.coverMetadataStore);
   /** 核心数据已迁移到 RDB 并可用；false 时回退到 Preferences。 */
   private rdbReady: boolean = false;
+  /** 领域访问集合：控制器按窄接口从这里取用。 */
+  readonly data: CacheAccess;
+  private libraryAccess: LibraryCacheAccess;
+  private lyricsAccessImpl: LyricsCacheAccessImpl;
+  private coverAccessImpl: CoverCacheAccessImpl;
+  private audioFileAccess: AudioFileCacheAccess;
 
-  /** 注册歌曲库保存回调（用于触发云端元数据上传）。 */
-  setSongsChangedListener(listener: (() => void) | undefined): void {
-    this.songRepo.setSongsChangedListener(listener);
-  }
-
-  didSongsLoadFail(): boolean {
-    return this.songRepo.didLoadFail();
-  }
-
-  didPlaylistsLoadFail(): boolean {
-    return this.playlistRepo.didLoadFail();
-  }
-
-  didPlayStatsLoadFail(): boolean {
-    return this.statsRepo !== undefined ? this.statsRepo.didLoadFail() : true;
-  }
-
-  didBlockedStatesLoadFail(): boolean {
-    return this.blockedRepo !== undefined ? this.blockedRepo.didStatesLoadFail() : true;
-  }
-
-  didBlockedIdsLoadFail(): boolean {
-    return this.blockedRepo !== undefined ? this.blockedRepo.didIdsLoadFail() : true;
-  }
-
-  getLoadStatus(): LibraryLoadStatus {
-    const status: LibraryLoadStatus = new LibraryLoadStatus();
-    status.songsFailed = this.songRepo.didLoadFail();
-    status.playlistsFailed = this.playlistRepo.didLoadFail();
-    status.membershipsFailed = this.playlistRepo.didMembershipsLoadFail();
-    status.playStatsFailed = this.statsRepo !== undefined ? this.statsRepo.didLoadFail() : true;
-    status.blockedStatesFailed = this.blockedRepo !== undefined ? this.blockedRepo.didStatesLoadFail() : true;
-    status.blockedIdsFailed = this.blockedRepo !== undefined ? this.blockedRepo.didIdsLoadFail() : true;
-    return status;
+  constructor() {
+    this.lyricsAccessImpl = new LyricsCacheAccessImpl(() => this.lyricsStore);
+    this.coverAccessImpl = new CoverCacheAccessImpl(this.coverCacheStore, this.coverFileStore,
+      this.coverMetadataStore);
+    this.audioFileAccess = new AudioFileCacheAccess(this.cloudAudioStore, () => this.audioImportStore);
+    this.libraryAccess = new LibraryCacheAccess(
+      () => this.songRepo,
+      () => this.playlistRepo,
+      () => this.statsRepo,
+      () => this.blockedRepo,
+      () => this.musicDir,
+      () => this.cloudLibraryAudioDir,
+      () => this.legacyCloudAudioDir,
+      (path: string, exceptSongId: string, songsInUse: Song[]): void => {
+        this.removeCoverIfUnused(path, exceptSongId, songsInUse);
+      },
+      (id: string): void => {
+        this.lyricsAccessImpl.deleteLyrics(id);
+      },
+      (id: string): void => {
+        this.coverAccessImpl.clearCoverMissed(id);
+      },
+      (id: string): void => {
+        this.coverMetadataStore.removeSource(id);
+      });
+    this.data = new CacheAccess(this.libraryAccess, this.libraryAccess, this.libraryAccess,
+      this.libraryAccess, this.libraryAccess, this.lyricsAccessImpl, this.coverAccessImpl,
+      this.audioFileAccess, this.audioFileAccess);
   }
 
   init(context: common.UIAbilityContext): void {
@@ -142,7 +134,7 @@ export class CacheService implements CoverAccess, PreferenceAccess, SettingsAcce
     this.lyricsDir = `${context.filesDir}/lyrics`;
     this.cloudAudioStore.initDirs(`${context.cacheDir}/cloud_audio`, `${context.filesDir}/cloud_library`);
     this.prefsStore.setPreferences(this.prefs);
-    setCoverAccess(this);
+    setCoverAccess(this.data.cover);
     setPreferenceAccess(this);
     this.songRepo.setRdbReady(false);
     this.playlistRepo.setRdbReady(false);
@@ -203,11 +195,11 @@ export class CacheService implements CoverAccess, PreferenceAccess, SettingsAcce
     if (store === undefined || prefs === undefined) {
       return false;
     }
-    const songs: Song[] = this.loadSongsFromPrefs();
-    const playlists: Playlist[] = this.loadPlaylistsFromPrefs();
-    const stats: PlayStat[] = this.loadPlayStatsFromPrefs();
-    const states: BlockedState[] = this.loadBlockedStatesFromPrefs();
-    const status: LibraryLoadStatus = this.getLoadStatus();
+    const songs: Song[] = this.libraryAccess.loadSongsFromPrefs();
+    const playlists: Playlist[] = this.libraryAccess.loadPlaylistsFromPrefs();
+    const stats: PlayStat[] = this.libraryAccess.loadPlayStatsFromPrefs();
+    const states: BlockedState[] = this.libraryAccess.loadBlockedStatesFromPrefs();
+    const status: LibraryLoadStatus = this.libraryAccess.getLoadStatus();
     if (status.hasCoreFailure()) {
       Logger.warn('Cache', 'RDB migration aborted: legacy data parse failed');
       return false;
@@ -384,157 +376,6 @@ export class CacheService implements CoverAccess, PreferenceAccess, SettingsAcce
       Logger.warn('Cache', `preferences flush failed: ${(err as BusinessError).message}`);
     }
   }
-  // ---------------- 歌曲库 ----------------
-
-  loadSongsFromPrefs(): Song[] {
-    return this.songRepo.loadFromPrefs();
-  }
-
-  saveSongsToPrefs(songs: Song[]): void {
-    this.songRepo.saveToPrefs(songs);
-  }
-
-  loadSongs(): Song[] {
-    return this.songRepo.load();
-  }
-
-  saveSongs(songs: Song[]): void {
-    this.songRepo.save(songs);
-  }
-
-  updateSongCoverPaths(updates: SongCoverPathUpdate[]): boolean {
-    return this.songRepo.updateCoverPaths(updates);
-  }
-
-  updateSongTrackNumbers(updates: SongTrackNumberUpdate[]): boolean {
-    return this.songRepo.updateTrackNumbers(updates);
-  }
-
-  updateSongLoudness(id: string, gainDb: number, peak: number, ready: boolean, source: string): boolean {
-    return this.songRepo.updateLoudness(id, gainDb, peak, ready, source);
-  }
-
-  // ---------------- 自建歌单 ----------------
-
-  loadPlaylists(): Playlist[] {
-    return this.playlistRepo.load();
-  }
-
-  savePlaylists(playlists: Playlist[]): void {
-    this.playlistRepo.save(playlists);
-  }
-
-  loadPlaylistMemberships(): PlaylistMemberRow[] {
-    return this.playlistRepo.loadMemberships();
-  }
-
-  upsertPlaylistMemberships(rows: PlaylistMemberRow[]): void {
-    this.playlistRepo.upsertMemberships(rows);
-  }
-
-  deletePlaylistMemberships(playlistId: string): void {
-    this.playlistRepo.deleteMemberships(playlistId);
-  }
-
-  // ---------------- 播放统计 ----------------
-
-  loadPlayStats(): PlayStat[] {
-    return this.statsRepo !== undefined ? this.statsRepo.load() : [];
-  }
-
-  savePlayStats(stats: PlayStat[]): void {
-    if (this.statsRepo !== undefined) {
-      this.statsRepo.save(stats);
-    }
-  }
-
-  /** 单行写入播放统计；RDB 不可用时返回 false，由调用方回退到整表保存。 */
-  savePlayStat(stat: PlayStat): boolean {
-    return this.statsRepo !== undefined ? this.statsRepo.saveOne(stat) : false;
-  }
-
-  loadBlockedStates(): BlockedState[] {
-    return this.blockedRepo !== undefined ? this.blockedRepo.loadStates() : [];
-  }
-
-  saveBlockedStates(states: BlockedState[]): void {
-    if (this.blockedRepo !== undefined) {
-      this.blockedRepo.saveStates(states);
-    }
-  }
-
-  loadBlockedIds(): string[] {
-    return this.blockedRepo !== undefined ? this.blockedRepo.loadIds() : [];
-  }
-
-  saveBlockedIds(ids: string[]): void {
-    if (this.blockedRepo !== undefined) {
-      this.blockedRepo.saveIds(ids);
-    }
-  }
-
-  /** 沙箱文件是否仍存在，用于启动时检测被外部删除的音频。 */
-  hasFile(path: string): boolean {
-    return fileExists(path);
-  }
-
-  // ---------------- 播放统计（迁移兼容入口） ----------------
-
-  loadPlayStatsFromPrefs(): PlayStat[] {
-    return this.statsRepo !== undefined ? this.statsRepo.loadFromPrefs() : [];
-  }
-
-  savePlayStatsToPrefs(stats: PlayStat[]): void {
-    if (this.statsRepo !== undefined) {
-      this.statsRepo.saveToPrefs(stats);
-    }
-  }
-
-  // ---------------- 屏蔽名单（迁移兼容入口） ----------------
-
-  loadBlockedStatesFromPrefs(): BlockedState[] {
-    return this.blockedRepo !== undefined ? this.blockedRepo.loadStatesFromPrefs() : [];
-  }
-
-  saveBlockedStatesToPrefs(states: BlockedState[]): void {
-    if (this.blockedRepo !== undefined) {
-      this.blockedRepo.saveStatesToPrefs(states);
-    }
-  }
-
-  // ---------------- 自建歌单（迁移兼容入口） ----------------
-
-  loadPlaylistsFromPrefs(): Playlist[] {
-    return this.playlistRepo.loadFromPrefs();
-  }
-
-  savePlaylistsToPrefs(playlists: Playlist[]): void {
-    this.playlistRepo.saveToPrefs(playlists);
-  }
-
-  /** 路径是否属于应用自己管理的音频副本（沙箱曲库、云端下载/旧云缓存）。 */
-  isOwnedAudioPath(path: string): boolean {
-    if (path.length === 0) {
-      return false;
-    }
-    return (this.musicDir.length > 0 && path.startsWith(`${this.musicDir}/`)) ||
-      (this.cloudLibraryAudioDir.length > 0 && path.startsWith(`${this.cloudLibraryAudioDir}/`)) ||
-      (this.legacyCloudAudioDir.length > 0 && path.startsWith(`${this.legacyCloudAudioDir}/`));
-  }
-
-  /** 删除歌曲对应的沙箱音频、封面、歌词与歌词索引；直连源文件绝不删除。 */
-  deleteSong(song: Song, songsInUse: Song[] = []): void {
-    if (this.isOwnedAudioPath(song.filePath)) {
-      removeFile(song.filePath);
-    } else {
-      SongSourceService.release(song);
-    }
-    this.removeCoverIfUnused(song.coverPath, song.id, songsInUse);
-    this.deleteLyrics(song.id);
-    this.clearCoverMissed(song.id);
-    this.coverMetadataStore.removeSource(song.id);
-  }
-
   /** 封面文件只有不再被任何剩余歌曲引用时才删除，并同步清理内存缓存。 */
   private removeCoverIfUnused(path: string, exceptSongId: string, songsInUse: Song[]): void {
     if (path.length === 0 || isCoverStillReferenced(path, exceptSongId, songsInUse)) {
@@ -588,272 +429,8 @@ export class CacheService implements CoverAccess, PreferenceAccess, SettingsAcce
     this.prefsPut(key, value);
   }
 
-  // ---------------- 歌词缓存 ----------------
-
-  loadLyrics(id: string): string {
-    return this.lyricsStore !== undefined ? this.lyricsStore.loadLyrics(id) : '';
-  }
-
-  saveLyrics(id: string, content: string, sourceType: string = '', sourceDetail: string = ''): boolean {
-    return this.lyricsStore !== undefined
-      ? this.lyricsStore.saveLyrics(id, content, sourceType, sourceDetail) : false;
-  }
-
-  /** 从云端歌词行恢复本地文件，并保留云端更新时间。 */
-  saveLyricsFromCloud(id: string, content: string, sourceType: string = '',
-    sourceDetail: string = '', updatedAt: number = 0): boolean {
-    return this.lyricsStore !== undefined
-      ? this.lyricsStore.saveLyricsFromCloud(id, content, sourceType, sourceDetail, updatedAt)
-      : false;
-  }
-
-  /** 本地歌词更新时间；旧索引回退文件 mtime。 */
-  getLyricsUpdatedAt(id: string): number {
-    return this.lyricsStore !== undefined ? this.lyricsStore.getUpdatedAt(id) : 0;
-  }
-
-  touchLyricsUpdatedAt(id: string, updatedAt: number): void {
-    if (this.lyricsStore !== undefined) {
-      this.lyricsStore.touchUpdatedAt(id, updatedAt);
-    }
-  }
-
-  getLyricsClearedAt(id: string): number {
-    return this.lyricsStore !== undefined ? this.lyricsStore.getClearedAt(id) : 0;
-  }
-
-  hasCachedLyrics(id: string): boolean {
-    return this.lyricsStore !== undefined ? this.lyricsStore.hasCached(id) : false;
-  }
-
-  /** 删除单曲歌词文件、索引记录、「暂无歌词」标记与用户清除标记。 */
-  deleteLyrics(id: string): void {
-    if (this.lyricsStore !== undefined) {
-      this.lyricsStore.deleteForSong(id);
-    }
-  }
-
-  /** 歌曲是否已有缓存歌词（不区分来源）。 */
-  hasLyrics(id: string): boolean {
-    return this.lyricsStore !== undefined ? this.lyricsStore.hasLyrics(id) : false;
-  }
-
-  /** 记录一次歌词搜索已完成但没有结果。 */
-  markLyricsMissed(id: string): void {
-    if (this.lyricsStore !== undefined) {
-      this.lyricsStore.markMissed(id);
-    }
-  }
-
-  isLyricsMissed(id: string): boolean {
-    return this.lyricsStore !== undefined ? this.lyricsStore.isMissed(id) : false;
-  }
-
-  /** 记录用户主动清除歌词；自动加载会跳过该歌曲，直到写入新歌词或显式重搜。 */
-  markLyricsUserCleared(id: string): void {
-    this.markLyricsUserClearedAt(id, Date.now());
-  }
-
-  markLyricsUserClearedAt(id: string, at: number): void {
-    if (this.lyricsStore !== undefined) {
-      this.lyricsStore.markUserClearedAt(id, at);
-    }
-  }
-
-  clearLyricsUserCleared(id: string): void {
-    if (this.lyricsStore !== undefined) {
-      this.lyricsStore.clearUserCleared(id);
-    }
-  }
-
-  isLyricsUserCleared(id: string): boolean {
-    return this.lyricsStore !== undefined ? this.lyricsStore.isUserCleared(id) : false;
-  }
-
-  markCoverMissed(id: string): void {
-    this.coverMetadataStore.markMissed(id);
-  }
-
-  clearCoverMissed(id: string): void {
-    this.coverMetadataStore.clearMissed(id);
-  }
-
-  isCoverMissed(id: string): boolean {
-    return this.coverMetadataStore.isMissed(id);
-  }
-
-  /** 读取歌词来源。 */
-  getLyricsSource(id: string): LyricsSource {
-    const entry: LyricsSourceEntry | undefined = this.lyricsStore !== undefined
-      ? this.lyricsStore.getSource(id) : undefined;
-    return entry !== undefined ? new LyricsSource(entry.type, entry.detail) : new LyricsSource();
-  }
-
-  /** 读取单曲在线歌词来源偏好；未设置返回空串。 */
-  getLyricsSourcePreference(songKey: string): string {
-    return this.lyricsStore !== undefined ? this.lyricsStore.getSourcePreference(songKey) : '';
-  }
-
-  /** 手动选择在线歌词源：记录偏好，下次播放该曲时优先使用。 */
-  setLyricsSourcePreference(songKey: string, source: string): boolean {
-    return this.lyricsStore !== undefined ? this.lyricsStore.setSourcePreference(songKey, source) : false;
-  }
-
-  getLyricsCacheSize(): number {
-    return this.lyricsStore !== undefined ? this.lyricsStore.getCacheSize() : 0;
-  }
-
-  clearLyrics(): number {
-    return this.lyricsStore !== undefined ? this.lyricsStore.clearAll() : 0;
-  }
-
-  // ---------------- 封面 ----------------
-
-  getCachedCover(path: string, preferredSize: number = 0): image.PixelMap | undefined {
-    return this.coverCacheStore.getCachedCover(path, preferredSize);
-  }
-
-  getCachedCoverHit(path: string, preferredSize: number = 0): CoverCacheHit | undefined {
-    return this.coverCacheStore.getCachedCoverHit(path, preferredSize);
-  }
-
-  async acquireCover(path: string, size: number, owner: number,
-    priority: number = 2): Promise<image.PixelMap | undefined> {
-    return this.coverCacheStore.acquireCover(path, size, owner, priority);
-  }
-
-  releaseCover(owner: number): void {
-    this.coverCacheStore.releaseCover(owner);
-  }
-
-  async loadCover(path: string, size: number = 0): Promise<image.PixelMap | undefined> {
-    return this.coverCacheStore.loadCover(path, size);
-  }
-
-  async loadDefaultArtwork(): Promise<image.PixelMap | undefined> {
-    return this.coverCacheStore.loadDefaultArtwork();
-  }
-
-  peekDefaultArtwork(): image.PixelMap | undefined {
-    return this.coverCacheStore.peekDefaultArtwork();
-  }
-
-  private async saveCover(id: string, pixelMap: image.PixelMap): Promise<string> {
-    return this.coverFileStore.saveCover(id, pixelMap);
-  }
-
-  /** 远端在线条目的临时封面：不写入本地封面来源索引。 */
-  async saveOnlineCover(id: string, pixelMap: image.PixelMap): Promise<string> {
-    return this.coverFileStore.saveTransientCover(id, pixelMap);
-  }
-
-  // ---------------- 云音频文件 ----------------
-
-  removeCloudAudioCopy(song: Song): void {
-    this.cloudAudioStore.removeCloudAudioCopy(song);
-  }
-
-  removeCloudLibraryAudioCopy(context: common.UIAbilityContext, songId: string,
-    fileName: string): boolean {
-    return this.cloudAudioStore.removeCloudLibraryAudioCopy(context, songId, fileName);
-  }
-
-  removeLegacyCloudAudioCopy(context: common.UIAbilityContext, song: Song): boolean {
-    return this.cloudAudioStore.removeLegacyCloudAudioCopy(context, song);
-  }
-
-  removeCloudFile(context: common.UIAbilityContext, cloudPath: string): void {
-    this.cloudAudioStore.removeCloudFile(context, cloudPath);
-  }
-
-  async prepareCloudAudioFile(context: common.UIAbilityContext,
-    song: Song): Promise<CloudAudioFile | undefined> {
-    return this.cloudAudioStore.prepareCloudAudioFile(context, song);
-  }
-
-  async restoreCloudAudio(context: common.UIAbilityContext, songId: string,
-    row: SongFileRow): Promise<CloudAudioRestoreResult> {
-    return this.cloudAudioStore.restoreCloudAudio(context, songId, row);
-  }
-
-  async saveCoverFromData(id: string, data: ArrayBuffer, sourceType: string = '',
-    sourceDetail: string = ''): Promise<string> {
-    return this.coverFileStore.saveCoverFromData(id, data, sourceType, sourceDetail);
-  }
-
-  resolveCoverPath(song: Song): string {
-    return this.coverFileStore.resolveCoverPath(song);
-  }
-
-  async prepareCloudCoverFile(context: common.UIAbilityContext,
-    song: Song): Promise<CloudCoverFile | undefined> {
-    return this.coverFileStore.prepareCloudCoverFile(context, song);
-  }
-
-  async restoreCloudCoverFile(context: common.UIAbilityContext, songId: string,
-    row: CoverFileRow): Promise<string> {
-    return this.coverFileStore.restoreCloudCoverFile(context, songId, row);
-  }
-
-  removeCoverFile(path: string): void {
-    this.coverFileStore.removeCoverFile(path);
-  }
-
-  async extractEmbeddedCover(filePath: string, id: string): Promise<string> {
-    return this.coverFileStore.extractEmbeddedCover(filePath, id);
-  }
-
-  getCoverCacheSize(): number {
-    return this.coverFileStore.getCoverCacheSize();
-  }
-
-  clearCovers(): number {
-    return this.coverFileStore.clearCovers();
-  }
-
   clearAll(): number {
-    return this.clearLyrics() + this.clearCovers();
-  }
-
-  getCoverSource(id: string): CoverSource {
-    return this.coverMetadataStore.getSource(id);
-  }
-
-  setCoverSource(id: string, sourceType: string, sourceDetail: string): void {
-    this.coverMetadataStore.setSource(id, sourceType, sourceDetail);
-  }
-
-  flushCoverSources(): void {
-    this.coverMetadataStore.flushSources();
-  }
-
-  // ---------------- 导入 ----------------
-
-  async importAudio(uri: string, id: string, copyToSandbox: boolean = true): Promise<Song | undefined> {
-    return this.audioImportStore.importAudio(uri, id, copyToSandbox);
-  }
-
-  async importAudioFromFolder(uri: string, id: string, folderName: string,
-    sourceFolder: string, sourceSize: number = 0, sourceModifiedAt: number = 0,
-    copyToSandbox: boolean = true, logicalSourcePath: string = '',
-    preferredTitle: string = ''): Promise<Song | undefined> {
-    return this.audioImportStore.importAudioFromFolder(uri, id, folderName,
-      sourceFolder, sourceSize, sourceModifiedAt, copyToSandbox, logicalSourcePath, preferredTitle);
-  }
-
-  async refreshAudioFromFolder(uri: string, existing: Song, folderName: string,
-    sourceFolder: string, sourceSize: number, sourceModifiedAt: number,
-    copyToSandbox: boolean = true): Promise<Song | undefined> {
-    return this.audioImportStore.refreshAudioFromFolder(uri, existing, folderName,
-      sourceFolder, sourceSize, sourceModifiedAt, copyToSandbox);
-  }
-
-  async refreshMovedMetadata(uri: string, song: Song, previousSourcePath: string): Promise<boolean> {
-    return this.audioImportStore.refreshMovedMetadata(uri, song, previousSourcePath);
-  }
-
-  importLyricsFromUri(uri: string, id: string, preserveOffsetMs: number = -1): boolean {
-    return this.audioImportStore.importLyricsFromUri(uri, id, preserveOffsetMs);
+    return this.data.lyrics.clearLyrics() + this.data.cover.clearCovers();
   }
 
   /** 生成新的 UUID 主键（歌曲、歌单、设备标识等）。 */

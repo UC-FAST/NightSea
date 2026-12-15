@@ -536,6 +536,9 @@ export class IndexBrowseController {
       return;
     }
     if (!entry.isDirectory) {
+      if (this.togglePlaybackIfCurrent(song)) {
+        return;
+      }
       const songs: Song[] = this.detailSongs()
         .filter((item: Song): boolean => !this.nasAdapter.isDirectorySong(item));
       if (songs.length > 0) {

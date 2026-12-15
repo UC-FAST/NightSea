@@ -3,10 +3,21 @@ import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { PlayModeType } from '../../model/PlayMode';
 import { Song } from '../../model/Song';
-import { AudioService } from '../../service/AudioService';
-import { CoverCacheAccess } from '../../service/cache/CoverCacheAccess';
 import { WebDavStreamSource } from '../../service/webdav/WebDavStreamSource';
 import { OnlinePlaybackQueue } from '../OnlinePlaybackQueue';
+
+/** 在线播放所需的音频输出端口。 */
+export interface OnlinePlaybackAudio {
+  setFavoriteState: (favorite: boolean) => void;
+  loadOnline: (song: Song, source: WebDavStreamSource, autoPlay: boolean,
+    startPosition: number) => Promise<void>;
+  stop: () => Promise<void>;
+}
+
+/** 在线播放所需的临时封面缓存端口。 */
+export interface OnlinePlaybackCoverCache {
+  saveOnlineCover: (id: string, pixelMap: image.PixelMap) => Promise<string>;
+}
 
 export interface OnlinePlaybackHost {
   showToast: (message: string, durationMs?: number) => void;
@@ -38,14 +49,14 @@ export interface OnlinePlaybackHost {
  * 播放状态机的在线分支点（toggle/resume/next/previous/handleCompleted/handlePlayError）仍在 VM。
  */
 export class OnlinePlaybackController {
-  private cache: CoverCacheAccess;
-  private audio: AudioService;
+  private cache: OnlinePlaybackCoverCache;
+  private audio: OnlinePlaybackAudio;
   private host: OnlinePlaybackHost;
   private onlineQueue: OnlinePlaybackQueue;
   /** 在线会话代际：切歌/离开在线模式时递增，过期的流地址解析结果直接丢弃。 */
   private onlineSessionToken: number = 0;
 
-  constructor(cache: CoverCacheAccess, audio: AudioService, onlineQueue: OnlinePlaybackQueue,
+  constructor(cache: OnlinePlaybackCoverCache, audio: OnlinePlaybackAudio, onlineQueue: OnlinePlaybackQueue,
     host: OnlinePlaybackHost) {
     this.cache = cache;
     this.audio = audio;
@@ -189,5 +200,28 @@ export class OnlinePlaybackController {
     this.host.setOnlineSongState(undefined);
     this.onlineQueue.clear();
     this.host.bumpOnlineQueueVersion();
+  }
+
+  /** 删除当前在线播放所属 NAS 连接：停止音频、清空在线状态并丢弃在途流地址解析。 */
+  async stopForRemovedConnection(connectionId: string): Promise<boolean> {
+    const current: Song | undefined = this.host.getOnlineSong();
+    if (current === undefined || current.remoteConnectionId !== connectionId) {
+      return false;
+    }
+    this.onlineSessionToken++;
+    this.host.setCurrentIndex(-1);
+    this.host.setOnlineSongState(undefined);
+    this.onlineQueue.clear();
+    this.host.bumpOnlineQueueVersion();
+    this.host.bumpBackgroundSongVersion();
+    this.host.bumpCloudPlayRequestId();
+    this.host.setPlaying(false);
+    this.host.setPositionMs(0);
+    this.host.setDurationMs(0);
+    this.host.setSeeking(false);
+    this.host.resetPlayFailures();
+    this.host.resetLyrics();
+    await this.audio.stop();
+    return true;
   }
 }
