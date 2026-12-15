@@ -172,6 +172,18 @@
 - 现象：重构后 `grep -oE '\bawait\b'` 计数比 HEAD 多 1，原因是新写的文档注释里出现了 "await" 一词。
 - 正确做法：注释里避免出现 `await`/`as` 关键字（改写为"异步等待点"等），或计数前先剔除注释行；不一致时先 `grep -n await | grep -v 'await [a-zA-Z(]'` 找出非代码命中。
 
+## WebDAV 原始 PUT / MKCOL 与上传方式
+
+- 场景：为 NAS 增加上传本地音频。
+- 错误写法：使用 `@ohos.request.uploadFile` / `request.agent` 上传（默认 `multipart/form-data`，不符合 WebDAV 原始 PUT）；或 `http.request` 不设置 `extraData`。
+- 正确写法：`http.createHttp()`，`method: RequestMethod.PUT`，`extraData: ArrayBuffer`（二进制原始 body），headers 带 `Authorization`/`Content-Type`；MKCOL 使用 `method: POST` + `customMethod: 'MKCOL'`，目录 URL 带尾斜杠；监听 `dataSendProgress` 更新进度，关闭/取消时 `destroy()` 中止并映射为 `WebDavErrorKind.CANCELLED`。`@ohos.net.http` 不支持流式原始 PUT 请求体，需整文件读入 `ArrayBuffer`（每次仅一首）。
+
+## SheetSession 关闭后排队重开时的待处理数据
+
+- 场景：从歌曲更多菜单（`SONG_ACTIONS`）关闭后立即打开「上传到 NAS」面板并携带 `uploadSongIds`。
+- 错误写法：在 `SheetSession.clearAfterDismiss()` 里清空 `uploadSongIds`（`onSheetDisappear` 先 `clearAfterDismiss` 再执行排队的 reopen，会丢掉待上传歌曲）。
+- 正确写法：待处理数据在关闭→重开期间保留，在 `IndexSheetRouter.onSheetDisappear` 按实际关闭面板类型清理（`closedKind === SheetKind.NAS_UPLOAD` 时清空 `uploadSongIds`）。
+
 ## LazyForEach 同 key + 普通对象原地修改 + @Builder 按值参数不刷新
 
 - 场景：NAS 元数据异步回写直接修改普通类 `Song` 字段后，`dataSource.notifyRange(index,index)`（`onDataChange`）未让行内标题/歌手/封面更新，必须下拉刷新触发 `setItems`（`onDataReloaded`）才显示。

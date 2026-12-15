@@ -14,6 +14,7 @@
 - 2026-12-15 中低优先级缺陷修复：4 个独立提交（`3312c6b` → `e32d753`）修复标签切换封面暂停定时器、云同步中止 stopCloudSync 竞态、另存为歌词搜索取消当前播放歌词、导入超时/会话复位残留；验证：`scripts/gate.ps1` exit 0，单测 552/552（+2 新增），全量 lint Errors 0（Warnings 21 / Suggestions 6 基线）。详见文末「中低优先级缺陷修复」。
 - 2026-12-15 Pura X 模拟器验证（本地曲库 + WebDAV，自动 UI）：`scripts/gate.ps1` exit 0；本地播放/歌词/seek/重启、文件夹同步排序持久化与移除回落、NAS 浏览/元数据封面/在线播放/下载导入、歌词另存为隔离（并发检索实测）、快速切标签/销毁重建、设置与旋转生命周期均通过；无应用级 ERROR/CRASH。云同步/投播/多设备及超时类路径未验证（模拟器无法登录华为账号）；详见文末「模拟器验证（Pura X，本地 + WebDAV）」。
 - 2026-12-16 修复 NAS 元数据行不即时回显（`2cb65d3`）：新增 `LibraryViewState.nasMetadataRevision`（@Trace）并在元数据应用成功后自增，经 `LibraryPageView`→`CategoryDetailView`→`SongEntryView` 参数驱动原地更新行的参数重新求值；Pura X 模拟器复验首进根目录与 Music 往返均无需下拉刷新即时显示标题/歌手/封面。验证：`scripts/gate.ps1` exit 0，单测 552/552。详见文末「修复：NAS 元数据行即时回显」。
+- 2026-12-16 新增「上传到 NAS」功能（`f879f30`）：歌曲更多菜单单首上传 + 多选管理栏批量上传；`NasUploadSheet` 选择已保存 NAS 连接并浏览/新建目录（MKCOL），仅上传本地音频原文件，同名自动追加 ` (1)` 重命名；`WebDavClient.put/createDirectory`、`WebDavUploadRules/Service/Controller` 与中英文案。验证：`scripts/gate.ps1` exit 0，单测 558/558；Pura X 模拟器完成单首/批量/新建文件夹/自动重命名（同目录多条）/进度/取消/返回层级验证。详见文末「新增功能：上传到 NAS」。
 
 ---
 
@@ -536,3 +537,33 @@
   - 进入 `Music` 后系统返回根目录（metadataCache 清空重取，`00:47:55.700` 再次 tag fallback），不刷新立即显示正确元数据；行顺序不跳动。
   - `devecocli log --level E --bundle-name com.mkdir800.nightsea --from 2m` 无应用级 E 日志；`--crash` 无崩溃记录。
 - 证据目录：`.ai/evidence/nas-metadata-immediate-refresh-20261216/`（未跟踪，不提交：截图、layout JSON、tag fallback 日志）。
+
+## 新增功能：上传到 NAS（2026-12-16，已完成 `f879f30`）
+
+### 实现
+
+- `service/webdav/WebDavUploadRules.ets`：纯规则 `isNasUploadableSong` / `filterNasUploadableSongs` / `filterNasUploadableIds`、`webDavSafeUploadName` / `webDavUploadSourceName`（沙箱 `<songId>.<ext>` 时优先原始 sourcePath 文件名）、`uniqueWebDavUploadName`（大小写不敏感，扩展名前追加 ` (1)` 序号）、`webDavUploadContentType`、`joinWebDavRemotePath`、`isValidWebDavFolderName`；新增 `entry/src/test/WebDavUploadRules.test.ets` 6 条并注册 `List.test.ets`。
+- `service/webdav/WebDavClient.ets`：新增原始 `put(remotePath, ArrayBuffer, contentType, onProgress, isCancelled)`（HTTP PUT + `extraData` 二进制、`dataSendProgress`、读超时 120s、自签名 `remoteValidation:'skip'`、关闭时 destroy 中止）与 `createDirectory(remotePath)`（POST + `customMethod:'MKCOL'`，200/201 成功、405 已存在返回 false）。
+- `service/webdav/WebDavUploadService.ets`：`WebDavUploadRequest/Result` + 顺序上传；逐首通过 `SongSourceService.ensureAccess/openReadOnly` + `fileIo` 读入完整 `ArrayBuffer`，上传后释放；支持进度回调、单首失败继续、取消标记与取消位置；不触碰 UI 状态。
+- `service/webdav/WebDavUploadController.ets`（`@ObservedV2`）：连接列表 → 目录浏览（仅文件夹）→ 新建文件夹（MKCOL 后进入）→ 上传进度/取消；代际 `session/connectToken` 防迟到结果；后台任务 `retain/releaseOnDemandTransfer`；`handleBack` 目录/连接层级返回；`dispose` 中止请求并释放资源。
+- 弹层与入口：
+  - `SheetKind.NAS_UPLOAD = 17`；`SheetSession.uploadSongIds`（关闭其他面板转打开时保留，`closedKind===NAS_UPLOAD` 时清空）；`IndexSheetPresenter` LARGE 高度与返回回调 `handleNasUploadBack`。
+  - 新增 `pages/index/sheets/webdav/NasUploadSheet.ets`（连接列表、目录浏览、新建文件夹内联表单+键盘 inset、底部目标与上传按钮、进度条与取消）；`SheetHostView` 分支与参数；中英文 `nas_upload_*` 资源。
+  - 单首：`SongActionSheet` 本地歌曲「上传到 NAS」+ `SongActionController.uploadNas()`。
+  - 批量：`ManageBar` 增加「上传NAS」（本地可上传数量为 0 时置灰）、`SelectionActionController.uploadNas()`、`LibraryPageView` 新增 `nasUploadAvailable`/计数与回调。
+  - `IndexAssembly` 持有 `nasUpload` 控制器与宿主：`nasUploadAvailable()`、`openNasUpload()`、`onUploadFinished`（Toast 汇总、关闭面板、若停留在目标目录则 `IndexBrowseController.onNasUploadFinished()` 刷新）。
+- 已知限制/说明：`@ohos.net.http` 无流式原始 PUT 请求体，上传需整首读入 `ArrayBuffer`（每次仅一首，超大文件有内存峰值）；取消为尽力中止，服务端可能已提交正在发送中的完整文件；不自动上传 `.lrc`/封面；不上传 `onlineOnly`/`cloudOnly`；请求失败/不支持的 MKCOL/PUT 走既有错误分类 Toast。
+
+### 自动验证
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 420 files 0 errors；lint incremental Errors 0；build BUILD SUCCESSFUL；encoding 512 files 0 U+FFFD；invalidation 420/0；schema 8 aligned；silent catch 96 marked / 0 unmarked；V1/V2 420/0）。
+- 全量单测：558/558（Tests run: 558, Failure: 0, Error: 0；原 552 + `WebDavUploadRules` 6）。
+- Pura X 模拟器（`127.0.0.1:5555`，保留既有数据；登录框/连接凭据未写入证据）：
+  - 单首：歌曲行「更多」出现「上传到 NAS」；面板列出 `PuraX-Test`，连接后进入根目录；「新建文件夹」输入 `NightSeaUploadTest` 后 MKCOL 成功并进入新目录；上传 1 首（Baby, I Love You）完成后自动关闭并回到曲库，NAS 根出现 `NightSeaUploadTest`，目录内显示解析后的标题/歌手（`Baby, I Love You (LP版)` / `Ramones - End of the Century`）。
+  - 自动重命名：重复上传同一首到同目录后该目录出现 2 条同名行（未覆盖，生成唯一远端名）；再次批量上传后为 3 条 Baby + 1 条 Burning，证明批内/跨批均重命名。
+  - 批量：多选管理栏显示「收藏/加入歌单/上传NAS/屏蔽/删除」无重叠；选择 2 首后点「上传NAS」→ 目标确认按钮显示「上传 2 首到此处」，上传中布局显示「正在上传 2/2」「50%」「取消上传」。
+  - 取消：批量上传瞬间点「取消上传」→ Toast「已取消上传」、面板关闭；服务端可能保留已在途的完整文件（目录由 4 项变为 5 项），无崩溃；返回/再次打开正常。
+  - 返回层级：面板内从子目录系统返回到根目录、再返回到连接列表、再返回关闭面板均正常。
+  - 日志：`devecocli log --level E --bundle-name com.mkdir800.nightsea` 无应用级 NightSea 异常（仅系统组件提示）；`--crash` 无崩溃记录。
+- 证据目录：`.ai/evidence/nas-upload-20261216/`（未跟踪，不提交：关键 layout JSON 与日志）。
+- 模拟器远端 `PuraX-Test` 根目录留下测试目录 `NightSeaUploadTest`（内含 5 个测试音频文件），待用户按需清理。
