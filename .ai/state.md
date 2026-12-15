@@ -568,3 +568,17 @@
   - 日志：`devecocli log --level E --bundle-name com.mkdir800.nightsea` 无应用级 NightSea 异常（仅系统组件提示）；`--crash` 无崩溃记录。
 - 证据目录：`.ai/evidence/nas-upload-20261216/`（未跟踪，不提交：关键 layout JSON 与日志）。
 - 模拟器远端 `PuraX-Test` 根目录留下测试目录 `NightSeaUploadTest`（内含 5 个测试音频文件），待用户按需清理。
+
+## 管理栏合并上传按钮与目标菜单（2026-12-16）
+
+### 实现
+
+- 新增 `common/library/ManageUploadRules.ets`：`ManageUploadAction { NONE, DIRECT_CLOUD, DIRECT_NAS, OPEN_MENU }` 与纯函数 `resolveManageUploadAction(cloudAvailable, cloudUploadableCount, nasAvailable, nasUploadableCount)`；两个目标都已配置时返回 `OPEN_MENU`（即使某一项目前可上传数量为 0，菜单中该项置灰），仅一个目标配置且可用时直达，均不可用返回 `NONE`；新增 `entry/src/test/ManageUploadRules.test.ets` 4 条并注册 `List.test.ets`。
+- `components/library/ManageBar.ets`：原「上传云端」「上传NAS」两个操作项合并为单个「上传」按钮（图标 `upload`、文案 `manage_upload_short`），点击由 `resolveManageUploadAction` 决定：直达云端 / 直达 NAS / 打开菜单；菜单使用与播放页「更多」一致的 `bindPopup`（`Placement.Top`、`enableArrow:false`、`autoCancel:true`、`mask:true`、`popupColor: Theme.CARD_SOLID`、`backgroundBlurStyle: BlurStyle.NONE`、`radius: Theme.R_CARD`、`shadow: ShadowStyle.OUTER_DEFAULT_MD`、`targetSpace: 8`），内容为横向图标按钮（44×44、图标 22vp、间距 4、padding 6）：云端 `cloud-arrow-up`（新文案 `cloud_audio_upload_to_cloud` 上传到云端/Upload to cloud）、NAS `externaldrive-3`（复用 `nas_upload_song`）；不可用项降透明度并阻止点击；`@Local uploadMenuVisible` + `@Monitor` 在选中数量/可上传数量/可用性变化时关闭菜单，`aboutToDisappear` 复位；菜单项使用无参 `@Builder` 直接读取组件状态，避免 `@Builder` 按值参数不刷新。
+- i18n：`base`/`en_US` 新增 `manage_upload_short`（上传/Upload）、`cloud_audio_upload_to_cloud`（上传到云端/Upload to cloud）；保留 `nas_upload_short` 与 `cloud_audio_upload_short` 资源不删。
+
+### 自动验证
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 421 files 0 errors；lint incremental Errors 0；build BUILD SUCCESSFUL；encoding 514 files 0 U+FFFD；invalidation 421/0；schema 8 aligned；silent catch 96 marked / 0 unmarked；V1/V2 421/0）。
+- 全量单测：562/562（Tests run: 562, Failure: 0, Error: 0, Pass: 562, Ignore: 0；原 558 + `ManageUploadRules` 4），`hvigorw ... test` exit 0（运行前需设 `DEVECO_SDK_HOME`）。
+- 模拟器/真机 UI 验证未执行（按用户此前偏好取消测试；且模拟器无法登录华为账号，`cloudUploadAvailable=false`，双目标弹出菜单需真机人工验收；仅 NAS 场景与单按钮布局待验收）。

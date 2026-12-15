@@ -189,3 +189,8 @@
 - 场景：NAS 元数据异步回写直接修改普通类 `Song` 字段后，`dataSource.notifyRange(index,index)`（`onDataChange`）未让行内标题/歌手/封面更新，必须下拉刷新触发 `setItems`（`onDataReloaded`）才显示。
 - 原因：LazyForEach key 与 `Song` 引用均未变；行由 `@Builder SongItem(song)` 按值传对象生成，`SongEntryView` 的 @Param 表达式未读取任何随数据变化的 @Trace 状态，参数更新闭包不会重新求值。
 - 正确做法：在 `@ObservedV2` 视图状态增加 `@Trace` 版本号，数据回写成功后自增，并作为 `@Param` 传进行组件参数初始化表达式（`SongEntryView({ contentRevision: this.contentRevision, title: song.title, ... })`），使闭包重新求值并读取原地修改的 `Song` 字段；不改变 key/顺序/对象身份，避免整表 reload 或重建行。
+
+## 合并上传按钮的 popup 菜单项刷新
+
+- 场景：`ManageBar` 合并为单个「上传」按钮，弹出云端/NAS 两个菜单项。
+- 正确做法：菜单项用无参 `@Builder` 直接读取 `this.cloudUploadAvailable`/`this.cloudUploadableCount` 等状态，避免 `@Builder` 按值参数在状态变化后不刷新；禁用态用 `opacity` + `onClick` 入口判断并补 `accessibilityStateDescription`，不要依赖 `.enabled(false)`（会叠加系统禁用样式）；`@Local uploadMenuVisible` 配合 `@Monitor` 在选中计数/可用性变化及 `aboutToDisappear` 时关闭，防止菜单悬空。
