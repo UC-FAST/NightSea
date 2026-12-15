@@ -171,3 +171,9 @@
 
 - 现象：重构后 `grep -oE '\bawait\b'` 计数比 HEAD 多 1，原因是新写的文档注释里出现了 "await" 一词。
 - 正确做法：注释里避免出现 `await`/`as` 关键字（改写为"异步等待点"等），或计数前先剔除注释行；不一致时先 `grep -n await | grep -v 'await [a-zA-Z(]'` 找出非代码命中。
+
+## LazyForEach 同 key + 普通对象原地修改 + @Builder 按值参数不刷新
+
+- 场景：NAS 元数据异步回写直接修改普通类 `Song` 字段后，`dataSource.notifyRange(index,index)`（`onDataChange`）未让行内标题/歌手/封面更新，必须下拉刷新触发 `setItems`（`onDataReloaded`）才显示。
+- 原因：LazyForEach key 与 `Song` 引用均未变；行由 `@Builder SongItem(song)` 按值传对象生成，`SongEntryView` 的 @Param 表达式未读取任何随数据变化的 @Trace 状态，参数更新闭包不会重新求值。
+- 正确做法：在 `@ObservedV2` 视图状态增加 `@Trace` 版本号，数据回写成功后自增，并作为 `@Param` 传进行组件参数初始化表达式（`SongEntryView({ contentRevision: this.contentRevision, title: song.title, ... })`），使闭包重新求值并读取原地修改的 `Song` 字段；不改变 key/顺序/对象身份，避免整表 reload 或重建行。

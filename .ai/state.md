@@ -13,6 +13,7 @@
 - 2026-12-15 潜在缺陷修复：9 个独立提交（`43ef31d` → `22cad24`）修复播放切换旧流、文件夹同步排序持久化、共享封面版本、UI 异步生命周期、云音频并发、AudioService 停止竞态、NAS 元数据资源/陈旧写入、歌单待删队列、云同步变更丢失；验证：`scripts/gate.ps1` exit 0，单测 550/550（+6 新增），全量 lint Errors 0（Warnings 21 / Suggestions 6 基线）。详见文末「潜在缺陷修复」。
 - 2026-12-15 中低优先级缺陷修复：4 个独立提交（`3312c6b` → `e32d753`）修复标签切换封面暂停定时器、云同步中止 stopCloudSync 竞态、另存为歌词搜索取消当前播放歌词、导入超时/会话复位残留；验证：`scripts/gate.ps1` exit 0，单测 552/552（+2 新增），全量 lint Errors 0（Warnings 21 / Suggestions 6 基线）。详见文末「中低优先级缺陷修复」。
 - 2026-12-15 Pura X 模拟器验证（本地曲库 + WebDAV，自动 UI）：`scripts/gate.ps1` exit 0；本地播放/歌词/seek/重启、文件夹同步排序持久化与移除回落、NAS 浏览/元数据封面/在线播放/下载导入、歌词另存为隔离（并发检索实测）、快速切标签/销毁重建、设置与旋转生命周期均通过；无应用级 ERROR/CRASH。云同步/投播/多设备及超时类路径未验证（模拟器无法登录华为账号）；详见文末「模拟器验证（Pura X，本地 + WebDAV）」。
+- 2026-12-16 修复 NAS 元数据行不即时回显（`2cb65d3`）：新增 `LibraryViewState.nasMetadataRevision`（@Trace）并在元数据应用成功后自增，经 `LibraryPageView`→`CategoryDetailView`→`SongEntryView` 参数驱动原地更新行的参数重新求值；Pura X 模拟器复验首进根目录与 Music 往返均无需下拉刷新即时显示标题/歌手/封面。验证：`scripts/gate.ps1` exit 0，单测 552/552。详见文末「修复：NAS 元数据行即时回显」。
 
 ---
 
@@ -511,3 +512,27 @@
 - 最终 `devecocli log --level E --bundle-name com.mkdir800.nightsea` 无输出；`--crash` 返回 `No crash logs found for bundle 'com.mkdir800.nightsea'`。过程日志中的 `AVSession` / `AVMetadataHelper` 等 E 行为系统侧提示（无封面/元数据格式不支持），不属于应用崩溃/异常。
 - 模拟器保持运行，应用停在歌曲曲库页（14 首，当前本地曲目 `854932846_da2-1-192`）；Download 原文件未删除，只增删了 `NightSeaSyncTest` 内测试副本及保存的测试副本（后续可由用户清理）。
 - 本次无源码改动；仅文档记录与 `.ai/lessons.md` 更新。
+
+## 修复：NAS 元数据行即时回显（2026-12-16，已完成，自动验证通过）
+
+### 根因（代码路径 + 模拟器证据）
+
+- `WebDavOnlineMetadataController.load()` 在 FLAC tag fallback + 封面保存成功后调用 `host.onMetadata`，`IndexBrowseController.onMetadata()` 中 `NasLibraryAdapter.applyMetadata()` 实际已原地更新 `songById` 的 `Song` 字段并写入 `metadataCache`（证据：同路径下拉刷新不再触发 tag fallback，仅重建 `Song` 对象回填即显示正确）。
+- UI 不刷新：`Song` 是普通类（无 `@ObservedV2/@Trace`）；`CategoryDetailView` 的 LazyForEach key `${mode}-${song.id}-${index}-${languageVersion}-${layoutEpoch}` 与 `Song` 引用均不变；行由 `@Builder SongItem(song)` 按值传对象生成，`SongEntryView` 的 `title/artist/album/coverPath` 参数闭包不读取任何随元数据变化的 @Trace 状态，`notifyRange(index,index)`→`onDataChange(index)` 不会重新求值重渲染。置脏 300ms 校正路径的 `setItemsIfChanged` 也因元素引用相同返回 `false`，随后 `notifyRange` 同样无效；只有下拉刷新/切换目录触发 `setItems`→`onDataReloaded` 才重建行。
+
+### 实现（`2cb65d3`）
+
+- `viewmodel/LibraryViewState.ets`：新增 `@Trace nasMetadataRevision: number = 0`（NAS 元数据回写版本）。
+- `pages/index/IndexBrowseController.ets`：`onMetadata` 在 `nasAdapter.applyMetadata(...)` 成功后自增 `this.state.nasMetadataRevision`；保留 `notifyNasMetadataRow` 与 300ms 校正路径（数据源持有旧对象时仍由 `setItems` 替换）。
+- `pages/index/components/LibraryPageView.ets`：向 `CategoryDetailView` 传 `contentRevision: mode === LibraryView.NAS ? this.state.nasMetadataRevision : 0`。
+- `pages/index/components/CategoryDetailView.ets` / `SongEntryView.ets`：新增 `@Param contentRevision`；在 `SongItem(song)` 的 `SongEntryView({...})` 参数中传入，使版本变化时参数更新闭包重新读取同一 `Song` 引用的最新 `title/artist/album/coverPath`，仅变化参数触发目标行局部重渲染；LazyForEach key、顺序、滚动位置与对象身份保持不变。
+
+### 自动验证与模拟器复验
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 416 files 0 errors；lint incremental Errors 0；build BUILD SUCCESSFUL；encoding 507 files 0 U+FFFD；invalidation 416/0；schema 8 aligned；silent catch 93 marked / 0 unmarked；V1/V2 416/0）。
+- 单测：552/552（Tests run: 552, Failure: 0, Error: 0）。
+- Pura X（`127.0.0.1:5555`，保留既有数据与 `PuraX-Test` 连接）覆盖安装实测：
+  - 重启后切入 NAS 标签，根目录 FLAC tag fallback 成功（`00:47:23.316 tag fallback ext=flac found=true ... cover=1`），不做下拉刷新，layout/截图立即显示 `Star Sky` / `Two Steps From Hell/Thomas Bergersen - Battlecry` 及内嵌封面；`854932846_da2-1-192.mp3` 行保持文件名/未知歌手。
+  - 进入 `Music` 后系统返回根目录（metadataCache 清空重取，`00:47:55.700` 再次 tag fallback），不刷新立即显示正确元数据；行顺序不跳动。
+  - `devecocli log --level E --bundle-name com.mkdir800.nightsea --from 2m` 无应用级 E 日志；`--crash` 无崩溃记录。
+- 证据目录：`.ai/evidence/nas-metadata-immediate-refresh-20261216/`（未跟踪，不提交：截图、layout JSON、tag fallback 日志）。
