@@ -84,6 +84,7 @@ export class CloudAudioController {
     new Map<string, Promise<CloudDownloadOutcome>>();
   private songFilePushToken: number = 0;
   private transferActive: boolean = false;
+  private transferStarting: boolean = false;
   private transferTotal: number = 0;
   private transferCompleted: number = 0;
   private gate: CloudTransferGate;
@@ -198,73 +199,78 @@ export class CloudAudioController {
 
   /** 下载选中的云端歌曲；已有本地副本的歌曲自动跳过。 */
   async downloadCloudAudioForSongs(songIds: string[]): Promise<CloudAudioActionResult> {
-    if (this.host.getCloudAudioBusy() || this.transferActive) {
+    if (this.host.getCloudAudioBusy() || this.transferActive || this.transferStarting) {
       return CloudAudioActionResult.BUSY;
     }
-    if (songIds.length === 0) {
-      return CloudAudioActionResult.NOTHING_TO_TRANSFER;
-    }
-    if (!cloudSyncService.isEnabled()) {
-      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
-      return CloudAudioActionResult.FAILED;
-    }
-    if (!this.host.cloudAccountLoggedIn()) {
-      return CloudAudioActionResult.NOT_LOGGED_IN;
-    }
-    if (!(await this.gate.canTransferCloudAudio(false))) {
-      return CloudAudioActionResult.WIFI_REQUIRED;
-    }
-    const eligible: string[] = [];
-    for (const id of songIds) {
-      const song: Song | undefined = this.host.songById(id);
-      if (song !== undefined && song.cloudOnly) {
-        eligible.push(id);
-      }
-    }
-    if (eligible.length === 0) {
-      return CloudAudioActionResult.NOTHING_TO_TRANSFER;
-    }
-    this.beginTransfer(CloudTransferKind.DOWNLOAD, eligible.length);
-    let attempted: boolean = false;
-    let downloaded: boolean = false;
-    let storageFull: boolean = false;
-    let completed: number = 0;
+    this.transferStarting = true;
     try {
-      this.host.setCloudAudioDownloadingIds(eligible.slice());
-      for (const id of eligible) {
-        try {
-          attempted = true;
-          const outcome: CloudDownloadOutcome =
-            await this.ensureCloudSongDownloadedDetailed(id, false);
-          if (outcome === CloudDownloadOutcome.OK) {
-            downloaded = true;
-          } else if (outcome === CloudDownloadOutcome.LOCAL_STORAGE_FULL) {
-            storageFull = true;
-            break;
-          }
-        } finally {
-          this.removeCloudAudioDownloadingId(id);
-          completed++;
-          this.updateTransfer(completed);
+      if (songIds.length === 0) {
+        return CloudAudioActionResult.NOTHING_TO_TRANSFER;
+      }
+      if (!cloudSyncService.isEnabled()) {
+        this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+        return CloudAudioActionResult.FAILED;
+      }
+      if (!this.host.cloudAccountLoggedIn()) {
+        return CloudAudioActionResult.NOT_LOGGED_IN;
+      }
+      if (!(await this.gate.canTransferCloudAudio(false))) {
+        return CloudAudioActionResult.WIFI_REQUIRED;
+      }
+      const eligible: string[] = [];
+      for (const id of songIds) {
+        const song: Song | undefined = this.host.songById(id);
+        if (song !== undefined && song.cloudOnly) {
+          eligible.push(id);
         }
       }
-      if (storageFull) {
-        return CloudAudioActionResult.LOCAL_STORAGE_FULL;
+      if (eligible.length === 0) {
+        return CloudAudioActionResult.NOTHING_TO_TRANSFER;
       }
-      if (downloaded) {
-        return CloudAudioActionResult.SUCCESS;
+      this.beginTransfer(CloudTransferKind.DOWNLOAD, eligible.length);
+      let attempted: boolean = false;
+      let downloaded: boolean = false;
+      let storageFull: boolean = false;
+      let completed: number = 0;
+      try {
+        this.host.setCloudAudioDownloadingIds(eligible.slice());
+        for (const id of eligible) {
+          try {
+            attempted = true;
+            const outcome: CloudDownloadOutcome =
+              await this.ensureCloudSongDownloadedDetailed(id, false);
+            if (outcome === CloudDownloadOutcome.OK) {
+              downloaded = true;
+            } else if (outcome === CloudDownloadOutcome.LOCAL_STORAGE_FULL) {
+              storageFull = true;
+              break;
+            }
+          } finally {
+            this.removeCloudAudioDownloadingId(id);
+            completed++;
+            this.updateTransfer(completed);
+          }
+        }
+        if (storageFull) {
+          return CloudAudioActionResult.LOCAL_STORAGE_FULL;
+        }
+        if (downloaded) {
+          return CloudAudioActionResult.SUCCESS;
+        }
+        return attempted ? CloudAudioActionResult.FAILED : CloudAudioActionResult.NOTHING_TO_TRANSFER;
+      } finally {
+        this.host.setCloudAudioDownloadingIds([]);
+        this.endTransfer(downloaded, false, storageFull);
       }
-      return attempted ? CloudAudioActionResult.FAILED : CloudAudioActionResult.NOTHING_TO_TRANSFER;
     } finally {
-      this.host.setCloudAudioDownloadingIds([]);
-      this.endTransfer(downloaded, false, storageFull);
+      this.transferStarting = false;
     }
   }
 
   /** 只上传用户选中的歌曲，songfiles 行即上传清单。 */
   async uploadSongsToCloud(songIds: string[]): Promise<CloudAudioActionResult> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (this.host.getCloudAudioBusy() || this.transferActive) {
+    if (this.host.getCloudAudioBusy() || this.transferActive || this.transferStarting) {
       return CloudAudioActionResult.BUSY;
     }
     if (context === undefined) {
@@ -276,138 +282,143 @@ export class CloudAudioController {
     if (!this.host.cloudAccountLoggedIn()) {
       return CloudAudioActionResult.NOT_LOGGED_IN;
     }
-    if (!(await this.gate.canTransferCloudAudio(false))) {
-      return CloudAudioActionResult.WIFI_REQUIRED;
-    }
-    const selected: Song[] = [];
-    for (const id of songIds) {
-      const song: Song | undefined = this.host.songById(id);
-      if (song === undefined || song.cloudOnly) {
-        continue;
-      }
-      if (song.filePath.length === 0 || song.filePath.startsWith(CLOUD_FILE_URI_PREFIX) ||
-        !this.songs.hasFile(song.filePath)) {
-        continue;
-      }
-      selected.push(song);
-    }
-    if (selected.length === 0) {
-      return CloudAudioActionResult.NOTHING_TO_TRANSFER;
-    }
-    await this.recoverPendingUploads();
-    this.beginTransfer(CloudTransferKind.UPLOAD, selected.length);
-    let success: boolean = false;
-    let storageFull: boolean = false;
-    let published: boolean = false;
-    let uploadedRows: SongFileRow[] = [];
-    let newKeys: string[] = [];
-    let preparedCoverRows: CoverFileRow[] = [];
-    this.host.setCloudAudioBusy(true);
-    this.host.setCloudAudioUploadingSongId(selected[0].id);
+    this.transferStarting = true;
     try {
-      // 音频复制/准备也是上传流程的一部分；先标记，避免准备阶段仍显示“未上传”。
-      const pendingRows: SongFileRow[] = [];
-      for (const song of selected) {
-        const key: string = SongKey.of(song);
-        if (key.length > 0) {
-          const row: SongFileRow = new SongFileRow();
-          row.songKey = key;
-          pendingRows.push(row);
+      if (!(await this.gate.canTransferCloudAudio(false))) {
+        return CloudAudioActionResult.WIFI_REQUIRED;
+      }
+      const selected: Song[] = [];
+      for (const id of songIds) {
+        const song: Song | undefined = this.host.songById(id);
+        if (song === undefined || song.cloudOnly) {
+          continue;
         }
+        if (song.filePath.length === 0 || song.filePath.startsWith(CLOUD_FILE_URI_PREFIX) ||
+          !this.songs.hasFile(song.filePath)) {
+          continue;
+        }
+        selected.push(song);
       }
-      this.host.markCloudUploading(pendingRows);
-      const token: number = ++this.songFilePushToken;
-      const rows: SongFileRow[] | undefined = await this.buildSongFileRows(context, token, selected);
-      if (rows === undefined) {
-        return CloudAudioActionResult.BUSY;
-      }
-      if (rows.length === 0) {
+      if (selected.length === 0) {
         return CloudAudioActionResult.NOTHING_TO_TRANSFER;
       }
-      uploadedRows = rows;
-      const existingRows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
-      const existingKeys: Set<string> = new Set<string>();
-      for (let i = 0; i < existingRows.length; i++) {
-        if (existingRows[i].songKey.length > 0) {
-          existingKeys.add(existingRows[i].songKey);
+      await this.recoverPendingUploads();
+      this.beginTransfer(CloudTransferKind.UPLOAD, selected.length);
+      let success: boolean = false;
+      let storageFull: boolean = false;
+      let published: boolean = false;
+      let uploadedRows: SongFileRow[] = [];
+      let newKeys: string[] = [];
+      let preparedCoverRows: CoverFileRow[] = [];
+      this.host.setCloudAudioBusy(true);
+      this.host.setCloudAudioUploadingSongId(selected[0].id);
+      try {
+        // 音频复制/准备也是上传流程的一部分；先标记，避免准备阶段仍显示“未上传”。
+        const pendingRows: SongFileRow[] = [];
+        for (const song of selected) {
+          const key: string = SongKey.of(song);
+          if (key.length > 0) {
+            const row: SongFileRow = new SongFileRow();
+            row.songKey = key;
+            pendingRows.push(row);
+          }
         }
-      }
-      const newRows: SongFileRow[] = rows.filter((row: SongFileRow): boolean =>
-        !existingKeys.has(row.songKey));
-      newKeys = newRows.map((row: SongFileRow): string => row.songKey);
-      if (newRows.length > 0) {
-        this.journal.savePendingUploads(newRows);
-      }
-      // 只为本次选中且音频准备成功的歌曲补 songmeta；songfiles 仍是发布开关。
-      const uploadedKeys: Set<string> = new Set<string>();
-      for (let i = 0; i < rows.length; i++) {
-        uploadedKeys.add(rows[i].songKey);
-      }
-      const metaSongs: Song[] = selected.filter((song: Song): boolean =>
-        uploadedKeys.has(SongKey.of(song)));
-      // 发布前准备封面文件；与音频文件共用下一次文件同步上传。
-      preparedCoverRows = await this.host.prepareCoversForPublish(metaSongs);
-      // 先把音频与封面文件同步到云端，成功后再写清单行，避免空间不足时误报“已上传”。
-      const outcome: CloudFileSyncOutcome =
-        await cloudFileSyncService.startAndWait(UPLOAD_FILE_SYNC_TIMEOUT_MS);
-      if (outcome === CloudFileSyncOutcome.CLOUD_STORAGE_FULL) {
-        storageFull = true;
-        Logger.warn('CloudAudio', 'cloud storage full during audio upload');
-        this.removePreparedCoverFiles(context, preparedCoverRows);
-        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
-        return CloudAudioActionResult.CLOUD_STORAGE_FULL;
-      }
-      if (outcome === CloudFileSyncOutcome.TIMEOUT) {
-        // 超时不代表上传失败：保留 PENDING_UPLOAD_KEY 与云文件，交给 recoverPendingUploads 判断清理。
-        Logger.warn('CloudAudio', 'file sync timed out, keep pending for recovery');
+        this.host.markCloudUploading(pendingRows);
+        const token: number = ++this.songFilePushToken;
+        const rows: SongFileRow[] | undefined = await this.buildSongFileRows(context, token, selected);
+        if (rows === undefined) {
+          return CloudAudioActionResult.BUSY;
+        }
+        if (rows.length === 0) {
+          return CloudAudioActionResult.NOTHING_TO_TRANSFER;
+        }
+        uploadedRows = rows;
+        const existingRows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+        const existingKeys: Set<string> = new Set<string>();
+        for (let i = 0; i < existingRows.length; i++) {
+          if (existingRows[i].songKey.length > 0) {
+            existingKeys.add(existingRows[i].songKey);
+          }
+        }
+        const newRows: SongFileRow[] = rows.filter((row: SongFileRow): boolean =>
+          !existingKeys.has(row.songKey));
+        newKeys = newRows.map((row: SongFileRow): string => row.songKey);
+        if (newRows.length > 0) {
+          this.journal.savePendingUploads(newRows);
+        }
+        // 只为本次选中且音频准备成功的歌曲补 songmeta；songfiles 仍是发布开关。
+        const uploadedKeys: Set<string> = new Set<string>();
+        for (let i = 0; i < rows.length; i++) {
+          uploadedKeys.add(rows[i].songKey);
+        }
+        const metaSongs: Song[] = selected.filter((song: Song): boolean =>
+          uploadedKeys.has(SongKey.of(song)));
+        // 发布前准备封面文件；与音频文件共用下一次文件同步上传。
+        preparedCoverRows = await this.host.prepareCoversForPublish(metaSongs);
+        // 先把音频与封面文件同步到云端，成功后再写清单行，避免空间不足时误报“已上传”。
+        const outcome: CloudFileSyncOutcome =
+          await cloudFileSyncService.startAndWait(UPLOAD_FILE_SYNC_TIMEOUT_MS);
+        if (outcome === CloudFileSyncOutcome.CLOUD_STORAGE_FULL) {
+          storageFull = true;
+          Logger.warn('CloudAudio', 'cloud storage full during audio upload');
+          this.removePreparedCoverFiles(context, preparedCoverRows);
+          await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
+          return CloudAudioActionResult.CLOUD_STORAGE_FULL;
+        }
+        if (outcome === CloudFileSyncOutcome.TIMEOUT) {
+          // 超时不代表上传失败：保留 PENDING_UPLOAD_KEY 与云文件，交给 recoverPendingUploads 判断清理。
+          Logger.warn('CloudAudio', 'file sync timed out, keep pending for recovery');
+          return CloudAudioActionResult.FAILED;
+        }
+        if (outcome !== CloudFileSyncOutcome.SUCCESS) {
+          Logger.warn('CloudAudio', `file sync before upload failed: ${outcome}`);
+          this.removePreparedCoverFiles(context, preparedCoverRows);
+          await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
+          return CloudAudioActionResult.FAILED;
+        }
+        const metaRows: SongMetaRow[] = this.host.buildSongMetaRowsForSongs(metaSongs);
+        const metaReady: boolean = await cloudSyncService.tables.forceUploadSongMeta(context, metaRows);
+        if (!metaReady) {
+          Logger.warn('CloudAudio', 'songmeta upload after audio failed');
+          this.removePreparedCoverFiles(context, preparedCoverRows);
+          await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
+          return CloudAudioActionResult.FAILED;
+        }
+        // 封面先于 songfiles 发布：先把封面行同步到云端，B 看到歌曲时即可直接恢复云封面。
+        const coverSynced: boolean = await this.host.commitCoversForPublish(preparedCoverRows);
+        if (!coverSynced) {
+          Logger.warn('CloudAudio', 'cover before publish not confirmed, continue publishing');
+        }
+        const changed: boolean = await cloudSyncService.tables.uploadSongFilesNow(context, rows);
+        if (!changed) {
+          await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
+          return CloudAudioActionResult.FAILED;
+        }
+        published = true;
+        await cloudSyncService.syncNow(context);
+        await this.host.refreshCloudFileStatusFromDb();
+        success = true;
+        this.journal.removePendingKeys(newKeys);
+        // 发布成功后再补封面；封面失败不影响歌曲发布，自动同步会重试。
+        this.host.pushSongCovers(true);
+        this.updateTransfer(selected.length);
+        return CloudAudioActionResult.SUCCESS;
+      } catch (error) {
+        const err = error as BusinessError;
+        Logger.warn('CloudAudio', `upload songs failed: ${err.code} ${err.message}`);
+        if (!published) {
+          this.removePreparedCoverFiles(context, preparedCoverRows);
+          await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
+        }
         return CloudAudioActionResult.FAILED;
+      } finally {
+        this.host.setCloudAudioBusy(false);
+        this.host.setCloudAudioUploadingSongId('');
+        this.host.clearCloudUploadingForSongs(selected);
+        this.endTransfer(success, storageFull);
       }
-      if (outcome !== CloudFileSyncOutcome.SUCCESS) {
-        Logger.warn('CloudAudio', `file sync before upload failed: ${outcome}`);
-        this.removePreparedCoverFiles(context, preparedCoverRows);
-        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
-        return CloudAudioActionResult.FAILED;
-      }
-      const metaRows: SongMetaRow[] = this.host.buildSongMetaRowsForSongs(metaSongs);
-      const metaReady: boolean = await cloudSyncService.tables.forceUploadSongMeta(context, metaRows);
-      if (!metaReady) {
-        Logger.warn('CloudAudio', 'songmeta upload after audio failed');
-        this.removePreparedCoverFiles(context, preparedCoverRows);
-        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
-        return CloudAudioActionResult.FAILED;
-      }
-      // 封面先于 songfiles 发布：先把封面行同步到云端，B 看到歌曲时即可直接恢复云封面。
-      const coverSynced: boolean = await this.host.commitCoversForPublish(preparedCoverRows);
-      if (!coverSynced) {
-        Logger.warn('CloudAudio', 'cover before publish not confirmed, continue publishing');
-      }
-      const changed: boolean = await cloudSyncService.tables.uploadSongFilesNow(context, rows);
-      if (!changed) {
-        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
-        return CloudAudioActionResult.FAILED;
-      }
-      published = true;
-      await cloudSyncService.syncNow(context);
-      await this.host.refreshCloudFileStatusFromDb();
-      success = true;
-      this.journal.removePendingKeys(newKeys);
-      // 发布成功后再补封面；封面失败不影响歌曲发布，自动同步会重试。
-      this.host.pushSongCovers(true);
-      this.updateTransfer(selected.length);
-      return CloudAudioActionResult.SUCCESS;
-    } catch (error) {
-      const err = error as BusinessError;
-      Logger.warn('CloudAudio', `upload songs failed: ${err.code} ${err.message}`);
-      if (!published) {
-        this.removePreparedCoverFiles(context, preparedCoverRows);
-        await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
-      }
-      return CloudAudioActionResult.FAILED;
     } finally {
-      this.host.setCloudAudioBusy(false);
-      this.host.setCloudAudioUploadingSongId('');
-      this.host.clearCloudUploadingForSongs(selected);
-      this.endTransfer(success, storageFull);
+      this.transferStarting = false;
     }
   }
 
