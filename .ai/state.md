@@ -2977,3 +2977,15 @@
 - 逐行恢复注释中文（补齐被截断的词语与句末标点），未改动任何代码/装饰器/字段/字符串；`@Trace/@Monitor/@Computed/@Local/@Param` 计数前后一致（PlayerViewModel 82=82，PlaybackNavigator 0=0）；`git diff` 校验全部改动行均为注释行。
 - 验证：`devecocli build` exit 0；`check lint --incremental` 0 error（16 warning/1 suggestion 既有）；V1/V2、失效层、静默 catch（92 marked）、schema、encoding 门禁全过；单测 544/544（Failure 0）。
 - 后续：`scripts/gate.ps1` 加入 encoding 门禁在 Slice 2 处理。
+
+## 质量收口 Slice 2：gate.ps1 补强 + 全量 lint error 清零（已完成）
+
+- `scripts/gate.ps1`：原 `check arkts` 实际可用（414 files 0 errors），保留该步；新增 `devecocli check lint --incremental` 与 `node scripts/check-encoding.mjs` 两步，其余步骤不变。验证 `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/gate.ps1` exit 0。
+- 环境注意：PATH 上的 `devecocli` 为 1.3.4（支持 `check arkts` 与 `check lint`）；`%APPDATA%\npm\devecocli.cmd` 为 1.3.0-stable（无 `check arkts`）。gate.ps1 保持直接调用 `devecocli`（PATH 1.3.4）；不要改成优先用 APPDATA 路径。
+- 全量 lint error 7 → 0（全部 `@typescript-eslint/await-thenable`）：
+  - `service/cloud/CloudPlaylistDeleteQueue.ets:46,57`：`store.beginTransaction()` / `store.commit()` 为同步 API，去掉 `await`（`store.delete` 的 `await` 保留）。
+  - `service/DefaultCoverService.ets`：`this.pngPromise = this.writePng(path)` 改为先声明局部 `const pending: Promise<string>` 再 `await pending`（字段仍指向同一 Promise，并发复用不变）；`await image.createImagePacker()` 去掉 `await`（同步工厂，与 `CoverFileStore`/`FormCardService` 一致）。
+  - `service/ImportNotificationService.ets:65`：`requestEnableNotification(context)` 结果先赋给显式类型 `const request: Promise<void>` 再 `await request`（规避 lint 重载解析误判，运行期仍为 Promise 重载，行为不变）。
+  - `service/webdav/WebDavOnlineMetadataController.ets:314,514`：`image.createImageSource(...)` 为同步工厂，去掉 `await`。
+- 全量 lint 复验：Errors 0（该模式仅检查部分文件，`Files checked` 15~19 且退出码恒 0，判定以 JSON `severity=Error` 计数为准）。
+- 验证：`devecocli build` exit 0；`check lint --incremental` 0 error；V1/V2、失效层、静默 catch（92 marked）、schema、encoding 全过；`scripts/gate.ps1` exit 0；单测 544/544（Failure 0）。

@@ -60,9 +60,10 @@ export class DefaultCoverService {
     if (this.pngPromise !== undefined) {
       return this.pngPromise;
     }
-    this.pngPromise = this.writePng(path);
+    const pending: Promise<string> = this.writePng(path);
+    this.pngPromise = pending;
     try {
-      const result: string = await this.pngPromise;
+      const result: string = await pending;
       if (result.length > 0) {
         removeFileQuiet(legacy);
       }
@@ -120,7 +121,7 @@ export class DefaultCoverService {
     let packer: image.ImagePacker | undefined = undefined;
     const temp: string = `${path}.tmp`;
     try {
-      packer = await image.createImagePacker();
+      packer = image.createImagePacker();
       const option: image.PackingOption = { format: 'image/png', quality: 100 };
       const buffer: ArrayBuffer = await packer.packToData(pixelMap, option);
       if (buffer.byteLength === 0) {

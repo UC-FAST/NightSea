@@ -6,8 +6,16 @@ Write-Host '== devecocli check arkts =='
 devecocli check arkts
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
+Write-Host '== devecocli check lint (incremental) =='
+devecocli check lint --incremental
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
 Write-Host '== devecocli build =='
 devecocli build
+if ($LASTEXITCODE -ne 0) { exit 1 }
+
+Write-Host '== encoding gate =='
+node scripts/check-encoding.mjs
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 Write-Host '== invalidation gate =='

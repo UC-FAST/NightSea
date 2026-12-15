@@ -43,7 +43,7 @@ export class CloudPlaylistDeleteQueue {
     }
     const ids: string[] = this.pendingIds.slice();
     try {
-      await store.beginTransaction();
+      store.beginTransaction();
       for (const id of ids) {
         const playlistPredicates: relationalStore.RdbPredicates =
           new relationalStore.RdbPredicates(TABLE_PLAYLISTS);
@@ -54,7 +54,7 @@ export class CloudPlaylistDeleteQueue {
         memberPredicates.equalTo('playlistId', id);
         await store.delete(memberPredicates);
       }
-      await store.commit();
+      store.commit();
       this.pendingIds = [];
       this.deps.save(context, this.pendingIds);
       Logger.info('CloudSync', `pending playlist deletes flushed: ${ids.length}`);

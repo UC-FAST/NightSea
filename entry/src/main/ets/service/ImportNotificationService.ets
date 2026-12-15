@@ -62,7 +62,8 @@ class ImportNotificationService {
       return false;
     }
     try {
-      await notificationManager.requestEnableNotification(context);
+      const request: Promise<void> = notificationManager.requestEnableNotification(context);
+      await request;
       this.enabled = await notificationManager.isNotificationEnabled();
     } catch (err) {
       this.enabled = false;

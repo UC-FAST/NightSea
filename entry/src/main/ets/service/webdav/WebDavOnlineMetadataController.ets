@@ -311,7 +311,7 @@ export class WebDavOnlineMetadataController {
     let imageSource: image.ImageSource | undefined = undefined;
     let pixelMap: image.PixelMap | undefined = undefined;
     try {
-      imageSource = await image.createImageSource(fetched.data);
+      imageSource = image.createImageSource(fetched.data);
       pixelMap = await withTimeout(imageSource.createPixelMap(), COVER_TIMEOUT_MS,
         'online search cover');
       if (pixelMap === undefined) {
@@ -511,7 +511,7 @@ export class WebDavOnlineMetadataController {
     let imageSource: image.ImageSource | undefined = undefined;
     let pixelMap: image.PixelMap | undefined = undefined;
     try {
-      imageSource = await image.createImageSource(cover.data.buffer);
+      imageSource = image.createImageSource(cover.data.buffer);
       pixelMap = await imageSource.createPixelMap();
       return await this.host.saveCover(target.songId, pixelMap);
     } catch (err) {
