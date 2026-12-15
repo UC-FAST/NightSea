@@ -56,6 +56,8 @@ export class IndexTabsTargets {
 export class IndexTabsController {
   /** 标签拖动重排后短暂忽略 Tabs 位置事件，避免 ForEach 重排的过渡位置改写 viewMode。*/
   private tabReorderGuard: boolean = false;
+  /** 切标签期间暂停后台封面恢复的定时器；重复切换需重置，销毁时清理并恢复。 */
+  private coverPauseTimer: number = -1;
   /** 完整标签顺序：NAS 隐藏时仍保留其原位置。 */
   private fullTabOrder: number[] = DEFAULT_TAB_ORDER.slice();
   /** 进入 NAS 前所在的非 NAS 标签，连接归零时返回。 */
@@ -104,7 +106,23 @@ export class IndexTabsController {
 
   dispose(): void {
     this.tabReorderGuard = false;
+    if (this.coverPauseTimer >= 0) {
+      clearTimeout(this.coverPauseTimer);
+      this.coverPauseTimer = -1;
+      this.vm.covers.setCoverRestorePaused(false);
+    }
     this.host.setTabAnimationDuration(TAB_ANIMATION_DURATION_MS);
+  }
+
+  private pauseCoverRestoreBriefly(): void {
+    this.vm.covers.setCoverRestorePaused(true);
+    if (this.coverPauseTimer >= 0) {
+      clearTimeout(this.coverPauseTimer);
+    }
+    this.coverPauseTimer = setTimeout(() => {
+      this.coverPauseTimer = -1;
+      this.vm.covers.setCoverRestorePaused(false);
+    }, TAB_SWITCH_COVER_PAUSE_MS);
   }
 
   setNasConnectionsChanging(changing: boolean): void {
@@ -309,10 +327,7 @@ export class IndexTabsController {
       });
     }
     // 切标签期间暂停后台封面恢复，避免与列表重建封面解码抢主线程。
-    this.vm.covers.setCoverRestorePaused(true);
-    setTimeout(() => {
-      this.vm.covers.setCoverRestorePaused(false);
-    }, TAB_SWITCH_COVER_PAUSE_MS);
+    this.pauseCoverRestoreBriefly();
     if (!this.selection.manageMode) {
       try {
         // AUTO：标签已完整可见时不滚动，被屏幕边缘裁切时只移动到刚好完整显示。
