@@ -1727,9 +1727,19 @@ export class PlayerViewModel {
     if (index < 0 || index >= this.songs.length) {
       return;
     }
+    const wasOnline: boolean = this.onlineSong !== undefined;
     this.onlinePlayback.leaveOnlineMode();
     const target: Song = this.songs[index];
     if (target.cloudOnly) {
+      if (wasOnline || this.isPlaying || this.audio.hasPlayer()) {
+        this.isPlaying = false;
+        this.positionMs = 0;
+        this.durationMs = 0;
+        this.isSeeking = false;
+        this.audio.stop().catch((err: BusinessError) => {
+          noteFailure('PlayerVM', 'stop previous playback before cloud-only play', err);
+        });
+      }
       const requestId: number = ++this.cloudPlayRequestId;
       this.downloadCloudOnlySong(target, requestId).catch((err: BusinessError) => {
         noteFailure('PlayerVM', 'downloadCloudOnlySong on playIndex', err);
