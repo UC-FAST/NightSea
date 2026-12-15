@@ -2989,3 +2989,11 @@
   - `service/webdav/WebDavOnlineMetadataController.ets:314,514`：`image.createImageSource(...)` 为同步工厂，去掉 `await`。
 - 全量 lint 复验：Errors 0（该模式仅检查部分文件，`Files checked` 15~19 且退出码恒 0，判定以 JSON `severity=Error` 计数为准）。
 - 验证：`devecocli build` exit 0；`check lint --incremental` 0 error；V1/V2、失效层、静默 catch（92 marked）、schema、encoding 全过；`scripts/gate.ps1` exit 0；单测 544/544（Failure 0）。
+
+## 质量收口 Slice 3：系统选择器打开时列表空白（复核结论：已不复现，未改代码）
+
+- 按计划先由用户在当前最新调试包上人工复测：列表布局与网格布局、4 个选择器入口（选择文件导入/选择音乐文件夹导入/选择本地歌词/另存为）、二级详情页（歌手/专辑）与歌单歌曲编辑面板。
+- 复测结果：**已经不空白**（选择器打开期间列表行正常显示）。
+- 原因：`LibraryPageView` 的 `linearGradientBlur` 已在后续「曲库顶部布局统一」重构中删除；当前 `GridSurface` / `ListSurface` 的 `fadingEdge` 仍保留，未再做代码改动，作为待观察项。
+- 文档更新：`docs/system-picker-list-blank-case.md` 顶部状态与第 4 节补充 2026-12-15 复核结论（保留原排查记录供后续参考）。
+- 自动验证：本次仅文档改动；沿用 Slice 2 的 build/lint/gates/单测结果（无代码变化）。
