@@ -74,10 +74,18 @@ export class SettingsCloudController {
     }
   };
   private forceUploadTimer: number = -1;
+  private disposed: boolean = false;
 
   bind(vm: PlayerViewModel, host: SettingsCloudHost): void {
+    this.disposed = false;
     this.vm = vm;
     this.host = host;
+  }
+
+  private showToastIfActive(message: string, duration: number): void {
+    if (!this.disposed) {
+      this.host.showToast(message, duration);
+    }
   }
 
   initialize(): void {
@@ -111,9 +119,11 @@ export class SettingsCloudController {
     try {
       const result: AccountLoginResult = await AccountService.login(this.host.getContext());
       if (result.ok) {
-        this.host.setAccount(result.profile);
+        if (!this.disposed) {
+          this.host.setAccount(result.profile);
+        }
         await this.vm.cloudLibrary.onAccountLoggedIn();
-        this.host.showToast(I18n.t('account_login_success'), TOAST_DEFAULT_MS);
+        this.showToastIfActive(I18n.t('account_login_success'), TOAST_DEFAULT_MS);
         return;
       }
       if (result.canceled) {
@@ -122,9 +132,11 @@ export class SettingsCloudController {
       const message: string = result.errorCode > 0
         ? I18n.t('account_login_failed_code', result.errorCode)
         : I18n.t('account_login_failed');
-      this.host.showToast(message, TOAST_ERROR_MS);
+      this.showToastIfActive(message, TOAST_ERROR_MS);
     } finally {
-      this.host.setAccountBusy(false);
+      if (!this.disposed) {
+        this.host.setAccountBusy(false);
+      }
     }
   }
 
@@ -137,18 +149,23 @@ export class SettingsCloudController {
     try {
       await cloudSyncService.pauseForLogout(context);
       await AccountService.logout(context);
-      this.host.setAccount(new AccountProfile());
+      if (!this.disposed) {
+        this.host.setAccount(new AccountProfile());
+      }
       this.vm.cloudLibrary.onAccountLoggedOut();
       await this.vm.cloudLibrary.purgeCloudOnlySongsForLogout();
-      this.host.showToast(I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
+      this.showToastIfActive(I18n.t('account_logged_out'), TOAST_DEFAULT_MS);
     } finally {
-      this.host.setAccountBusy(false);
+      if (!this.disposed) {
+        this.host.setAccountBusy(false);
+      }
     }
   }
 
-  private async disableAfterCloudRejected(): Promise<void> {
-    const context: common.UIAbilityContext = this.host.getContext();
-    this.clearSyncFailure();
+  private async disableAfterCloudRejected(context: common.UIAbilityContext): Promise<void> {
+    if (!this.disposed) {
+      this.clearSyncFailure();
+    }
     await cloudSyncService.setCloudSyncEnabled(context, false, 'cloud-disabled');
     const vm: PlayerViewModel | undefined = this.vm;
     if (vm !== undefined) {
@@ -156,15 +173,16 @@ export class SettingsCloudController {
       vm.handleCloudSyncDisabled();
       vm.cloudLibrary.refreshSourceFilterAvailable();
     }
-    this.host.showToast(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
+    this.showToastIfActive(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
   }
 
   async toggle(enabled: boolean): Promise<void> {
     if (this.vm === undefined || this.host.isSyncToggleBusy()) {
       return;
     }
+    const context: common.UIAbilityContext = this.host.getContext();
     if (!cloudSyncService.isStateLoaded()) {
-      cloudSyncService.ensureCachedStateLoaded(this.host.getContext());
+      cloudSyncService.ensureCachedStateLoaded(context);
       if (!cloudSyncService.isStateLoaded()) {
         Logger.warn('CloudSync', 'toggle ignored: cached state not loaded');
         return;
@@ -174,13 +192,18 @@ export class SettingsCloudController {
     if (enabled === cloudSyncService.isEnabled()) {
       return;
     }
+    if (this.disposed) {
+      return;
+    }
     this.host.setSyncToggleBusy(true);
     // 先同步记录用户意图并更新 UI，再准备数据；实际启停由 applyCloudSyncEnabled 完成，避免重复写审计。
-    cloudSyncService.markCloudSyncEnabled(this.host.getContext(), enabled, 'settings');
+    cloudSyncService.markCloudSyncEnabled(context, enabled, 'settings');
     try {
       if (!enabled) {
-        this.clearSyncFailure();
-        this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+        if (!this.disposed) {
+          this.clearSyncFailure();
+        }
+        this.showToastIfActive(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
       } else {
         try {
           await this.vm.cloudLibrary.prepareLocalPlaylistsForSync();
@@ -190,19 +213,21 @@ export class SettingsCloudController {
         }
       }
       const applied: boolean =
-        await cloudSyncService.applyCloudSyncEnabled(this.host.getContext(), enabled);
+        await cloudSyncService.applyCloudSyncEnabled(context, enabled);
       if (enabled && !applied) {
         // 启动准备失败（init/建表/注册）时回退开关，避免显示开启但实际没有云表。
-        cloudSyncService.markCloudSyncEnabled(this.host.getContext(), false, 'enable-failed');
-        this.clearSyncFailure();
+        cloudSyncService.markCloudSyncEnabled(context, false, 'enable-failed');
+        if (!this.disposed) {
+          this.clearSyncFailure();
+        }
         this.vm.cloudLibrary.onCloudSyncDisabled();
         this.vm.handleCloudSyncDisabled();
         this.vm.cloudLibrary.refreshSourceFilterAvailable();
-        this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
         return;
       }
       if (enabled && cloudSyncService.getSnapshot().code === CLOUD_SYNC_CODE_DISABLED) {
-        await this.disableAfterCloudRejected();
+        await this.disableAfterCloudRejected(context);
         return;
       }
       if (!enabled) {
@@ -211,7 +236,9 @@ export class SettingsCloudController {
       }
       this.vm.cloudLibrary.refreshSourceFilterAvailable();
     } finally {
-      this.host.setSyncToggleBusy(false);
+      if (!this.disposed) {
+        this.host.setSyncToggleBusy(false);
+      }
     }
   }
 
@@ -282,22 +309,23 @@ export class SettingsCloudController {
       return;
     }
     if (!this.host.getCloudSyncEnabled()) {
-      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      this.showToastIfActive(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
       return;
     }
     if (this.isForceMode()) {
       this.host.requestForceUploadConfirm();
       return;
     }
+    const context: common.UIAbilityContext = this.host.getContext();
     this.host.setSyncBusy(true);
     try {
-      const ready: boolean = await cloudSyncService.init(this.host.getContext());
+      const ready: boolean = await cloudSyncService.init(context);
       if (!ready || !cloudSyncService.hasTables()) {
-        this.host.showToast(I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
         return;
       }
       const startedAt: number = Date.now();
-      const idle: boolean = await cloudSyncService.syncNowAndWait(this.host.getContext());
+      const idle: boolean = await cloudSyncService.syncNowAndWait(context);
       const snapshot: CloudSyncSnapshot = cloudSyncService.getSnapshot();
       Logger.warn('CloudSync',
         `manual sync result idle=${idle} phase=${snapshot.phase} code=${snapshot.code} ` +
@@ -307,34 +335,36 @@ export class SettingsCloudController {
         await vm.cloudLibrary.reloadPlaylistsFromCloud();
         await vm.cloudLibrary.refreshCloudAudioUsage();
         this.armForceUpload();
-        this.host.showToast(this.buildSyncSuccessMessage(snapshot), TOAST_LONG_MS);
+        this.showToastIfActive(this.buildSyncSuccessMessage(snapshot), TOAST_LONG_MS);
       } else if (!idle) {
-        this.host.showToast(I18n.t('cloud_sync_still_running'), TOAST_ERROR_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_still_running'), TOAST_ERROR_MS);
       } else if (snapshot.phase === CloudSyncPhase.SUCCESS) {
         this.clearSyncFailure();
-        this.host.showToast(I18n.t('cloud_sync_up_to_date'), TOAST_DEFAULT_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_up_to_date'), TOAST_DEFAULT_MS);
       } else if (snapshot.phase === CloudSyncPhase.NO_TABLES) {
         this.clearSyncFailure();
-        this.host.showToast(I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_no_data'), TOAST_DEFAULT_MS);
       } else if (snapshot.phase === CloudSyncPhase.SYNCING) {
-        this.host.showToast(I18n.t('cloud_sync_syncing'), TOAST_DEFAULT_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_syncing'), TOAST_DEFAULT_MS);
       } else if (snapshot.code === 3) {
         this.clearSyncFailure();
-        this.host.showToast(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
       } else {
         if (canOfferForceSync(snapshot)) {
           this.armSyncFailure();
         } else {
           this.clearSyncFailure();
         }
-        this.host.showToast(this.syncFailureMessage(snapshot), TOAST_LONG_MS);
+        this.showToastIfActive(this.syncFailureMessage(snapshot), TOAST_LONG_MS);
       }
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `manual sync failed: code=${err.code} message=${err.message}`);
-      this.host.showToast(I18n.t('cloud_sync_failed_reason', err.message), TOAST_ERROR_MS);
+      this.showToastIfActive(I18n.t('cloud_sync_failed_reason', err.message), TOAST_ERROR_MS);
     } finally {
-      this.host.setSyncBusy(false);
+      if (!this.disposed) {
+        this.host.setSyncBusy(false);
+      }
     }
   }
 
@@ -344,7 +374,7 @@ export class SettingsCloudController {
       return;
     }
     if (!this.host.getCloudSyncEnabled()) {
-      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      this.showToastIfActive(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
       return;
     }
     this.host.setSyncBusy(true);
@@ -354,20 +384,23 @@ export class SettingsCloudController {
       if (count > 0) {
         this.clearSyncFailure();
         await vm.cloudLibrary.refreshCloudAudioUsage();
-        this.host.showToast(I18n.t('cloud_sync_force_done'), TOAST_LONG_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_force_done'), TOAST_LONG_MS);
       } else if (count === 0) {
         this.clearSyncFailure();
-        this.host.showToast(I18n.t('cloud_sync_force_empty'), TOAST_DEFAULT_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_force_empty'), TOAST_DEFAULT_MS);
       } else {
         this.armSyncFailure();
-        this.host.showToast(I18n.t('cloud_sync_force_failed'), TOAST_ERROR_MS);
+        this.showToastIfActive(I18n.t('cloud_sync_force_failed'), TOAST_ERROR_MS);
       }
     } finally {
-      this.host.setSyncBusy(false);
+      if (!this.disposed) {
+        this.host.setSyncBusy(false);
+      }
     }
   }
 
   dispose(): void {
+    this.disposed = true;
     this.disarmForceUpload();
   }
 
@@ -431,6 +464,9 @@ export class SettingsCloudController {
   }
 
   private armForceUpload(): void {
+    if (this.disposed) {
+      return;
+    }
     this.host.setForceUploadArmed(true);
     this.cancelForceUploadTimer();
     this.forceUploadTimer = setTimeout(() => {
@@ -440,6 +476,9 @@ export class SettingsCloudController {
   }
 
   private armSyncFailure(): void {
+    if (this.disposed) {
+      return;
+    }
     this.host.setSyncFailed(true);
     this.host.setSyncFailedAt(Date.now());
     this.host.setForceUploadArmed(true);
@@ -452,6 +491,9 @@ export class SettingsCloudController {
   }
 
   private clearSyncFailure(): void {
+    if (this.disposed) {
+      return;
+    }
     const wasFailed: boolean = this.host.isSyncFailed();
     this.host.setSyncFailed(false);
     this.host.setSyncFailedAt(0);

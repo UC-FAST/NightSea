@@ -37,6 +37,7 @@ export interface IndexWindowHost {
 export class IndexWindowController {
   private host: IndexWindowHost;
   private mainWindow: window.Window | undefined = undefined;
+  private disposed: boolean = false;
 
   constructor(host: IndexWindowHost) {
     this.host = host;
@@ -98,6 +99,9 @@ export class IndexWindowController {
     try {
       window.getLastWindow(this.host.getUIContext().getHostContext() as common.Context)
         .then((win: window.Window) => {
+          if (this.disposed) {
+            return;
+          }
           this.mainWindow = win;
           this.updateSystemBars(true);
           this.updateSafeTop(win);
@@ -120,9 +124,14 @@ export class IndexWindowController {
     try {
       window.getLastWindow(this.host.getUIContext().getHostContext() as common.Context)
         .then((win: window.Window) => {
+          if (this.disposed) {
+            return;
+          }
           this.updateSafeTop(win);
         }).catch(() => {
-          this.host.setSafeTop(44);
+          if (!this.disposed) {
+            this.host.setSafeTop(44);
+          }
         });
     } catch (err) {
       this.host.setSafeTop(44);
@@ -130,6 +139,7 @@ export class IndexWindowController {
   }
 
   dispose(): void {
+    this.disposed = true;
     if (this.mainWindow !== undefined) {
       try {
         this.mainWindow.off('keyboardHeightChange');
