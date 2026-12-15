@@ -2969,3 +2969,11 @@
   - Warnings 21 / Suggestions 6（既有，保留为基线不修）。
 - 行数基线：PlayerViewModel 2687、CloudSyncService 1565、IndexAssembly 1189、AudioService 1164、CloudLibraryController 1009、MusicFolderSyncController 953、LyricsPage 858、CloudAudioController 804、GridSurface 215、ListSurface 103。
 - 备注：`devecocli check arkts` 在当前 CLI 可用覆盖 414 文件；`check lint --incremental` 在干净工作区 Files checked 0；全量 lint 的 `Files checked` 仅 19 且退出码恒 0，判定以 JSON 的 `severity=Error` 计数为准。
+
+## 质量收口 Slice 1：注释乱码修复 + 编码门禁（已完成）
+
+- 新增 `scripts/check-encoding.mjs`：扫描 `entry/src/main/ets` 与 `entry/src/test` 下 `.ets/.ts` 的 U+FFFD（`�`），命中输出 `路径:行:列` 并退出 1。
+- 扫描结果 114 行 / 2 文件：`viewmodel/PlayerViewModel.ets` 108 行、`viewmodel/controllers/PlaybackNavigator.ets` 6 行；全部为注释行。
+- 逐行恢复注释中文（补齐被截断的词语与句末标点），未改动任何代码/装饰器/字段/字符串；`@Trace/@Monitor/@Computed/@Local/@Param` 计数前后一致（PlayerViewModel 82=82，PlaybackNavigator 0=0）；`git diff` 校验全部改动行均为注释行。
+- 验证：`devecocli build` exit 0；`check lint --incremental` 0 error（16 warning/1 suggestion 既有）；V1/V2、失效层、静默 catch（92 marked）、schema、encoding 门禁全过；单测 544/544（Failure 0）。
+- 后续：`scripts/gate.ps1` 加入 encoding 门禁在 Slice 2 处理。

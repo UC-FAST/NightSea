@@ -88,43 +88,43 @@ import { CloudBadgeUiState } from '../model/CloudBadgeUiState';
 
 const PLAY_PROGRESS_SAVE_INTERVAL_MS: number = 5000;
 const PLAY_TICK_MAX_DELTA_MS: number = 1500;
-/** 进度 UI 刷新间隔：timeUpdate 默认 100ms，无需每次都重建进度组件�?*/
+/** 进度 UI 刷新间隔：timeUpdate 默认 100ms，无需每次都重建进度组件。*/
 const UI_POSITION_INTERVAL_MS: number = 200;
 const PLAY_COUNT_COMPLETE_RATIO: number = 0.75;
 const MISSING_PRUNE_DELAY_MS: number = 800;
-/** 首帧后才扫描历史封面，避免启动阶段集中读文件�?*/
+/** 首帧后才扫描历史封面，避免启动阶段集中读文件。*/
 const COVER_INTEGRITY_SCAN_DELAY_MS: number = 1500;
 const PLAY_FAILURE_RETRY_DELAY_MS: number = 800;
 const SEEK_IDLE_TIMEOUT_MS: number = 2000;
 const SEEK_RESUME_DEBOUNCE_MS: number = 400;
 const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
-/** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）�?*/
-/** 文件选择器用户取消时返回的错误码，不提示失败�?*/
+/** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）。*/
+/** 文件选择器用户取消时返回的错误码，不提示失败。*/
 
 /**
- * 渲染路径运行时状态（非派生数据）�?
+ * 渲染路径运行时状态（非派生数据）。
  *
- * 必须是普通类（不能加 @ObservedV2）：行渲�?滚动回调里写入时不能触发状态通知�?
- * 否则会与 @Monitor 重入形成栈溢出。派生列表一律改�?@Computed / 即时计算，不在此缓存�?
+ * 必须是普通类（不能加 @ObservedV2）：行渲染/滚动回调里写入时不能触发状态通知。
+ * 否则会与 @Monitor 重入形成栈溢出。派生列表一律改为 @Computed / 即时计算，不在此缓存。
  */
 class NightSeaPlayerRuntimeState {
   accountCacheValid: boolean = false;
   cachedAccountLoggedIn: boolean = false;
 }
 
-/** 模块级运行时状态：不能�?V2 观察，避�?UI 读取时触�?@Monitor 重入�?*/
+/** 模块级运行时状态：不能被 V2 观察，避免 UI 读取时触发 @Monitor 重入。*/
 const PLAYER_CACHE_STATE: NightSeaPlayerRuntimeState = new NightSeaPlayerRuntimeState();
 
 /**
- * 播放状态唯一来源�?
+ * 播放状态唯一来源。
  *
- * 使用 @ObservedV2 模块单例：接收它�?V2 组件通过 @Param 共享同一实例�?
- * @Trace 字段提供深度观测，@Computed 负责派生数据缓存与失效�?
- * 非组件服务（EntryAbility / CloudSyncService 等）可直接写 @Trace 字段�?
+ * 使用 @ObservedV2 模块单例：接收它的 V2 组件通过 @Param 共享同一实例。
+ * @Trace 字段提供深度观测，@Computed 负责派生数据缓存与失效。
+ * 非组件服务（EntryAbility / CloudSyncService 等）可直接写 @Trace 字段。
  */
 @ObservedV2
 export class PlayerViewModel {
-  /** 延迟创建：确�?@ObservedV2 装饰器已生效后再实例化单例�?*/
+  /** 延迟创建：确保 @ObservedV2 装饰器已生效后再实例化单例。*/
   private static instance: PlayerViewModel | undefined = undefined;
   private uiContext: UIContext | undefined = undefined;
 
@@ -135,9 +135,9 @@ export class PlayerViewModel {
   }
 
   /**
-   * UI 首次挂载后重新绑定音频回调�?
-   * 卡片冷启动可能在�?Index 的情况下完成 init，此�?AudioService 捕获的是原始实例�?
-   * 通过 @State 代理调用本方法后，回调改由代理触发，播放进度/状态才能刷新界面�?
+   * UI 首次挂载后重新绑定音频回调。
+   * 卡片冷启动可能在没有 Index 的情况下完成 init，此时 AudioService 捕获的是原始实例。
+   * 通过 @State 代理调用本方法后，回调改由代理触发，播放进度/状态才能刷新界面。
    */
   attachUI(ui: UIContext): void {
     this.uiContext = ui;
@@ -152,7 +152,7 @@ export class PlayerViewModel {
     Logger.info('ViewModel', 'ui attached');
   }
 
-  /** 系统语言变化：让列表缓存失效并刷新播控中心本地化元数据�?*/
+  /** 系统语言变化：让列表缓存失效并刷新播控中心本地化元数据。*/
   onLocaleChanged(): void {
     this.bumpLibraryVersion();
     this.audio.refreshLocale();
@@ -168,14 +168,14 @@ export class PlayerViewModel {
     this.lyricsSignals.clearExternalLyrics();
   }
 
-  /** 曲库整体变化：推�?@Trace 版本，Index �?@Monitor 据此重建数据源�?*/
+  /** 曲库整体变化：推进 @Trace 版本，Index 通过 @Monitor 据此重建数据源。*/
   private bumpLibraryVersion(): void {
     this.bumpRevision(RevisionDomain.LIBRARY);
   }
 
   /**
-   * 唯一失效入口：所有领域版本号只能在这里自增�?
-   * 直接�?xxxVersion++ 会被 scripts/check-invalidation.mjs 拦截�?
+   * 唯一失效入口：所有领域版本号只能在这里自增。
+   * 直接写 xxxVersion++ 会被 scripts/check-invalidation.mjs 拦截。
    */
   bumpRevision(domain: RevisionDomain): void {
     switch (domain) {
@@ -186,7 +186,7 @@ export class PlayerViewModel {
     }
   }
 
-  /** 统一更新当前歌曲索引；@Trace 字段变化会通知全部读取方�?*/
+  /** 统一更新当前歌曲索引；@Trace 字段变化会通知全部读取方。*/
   private applyCurrentIndex(index: number, preserveBackground: boolean = false): void {
     const previousId: string = this.songIdAtIndex(this.currentIndex);
     this.currentIndex = index;
@@ -204,7 +204,7 @@ export class PlayerViewModel {
     showAppToast(this.uiContext, message, duration);
   }
 
-  /** 通知权限未开启时，先询问用户是否去开启�?*/
+  /** 通知权限未开启时，先询问用户是否去开启。*/
   private async confirmNotificationPermission(): Promise<boolean> {
     const ui: UIContext | undefined = this.uiContext;
     if (ui === undefined) {
@@ -236,7 +236,7 @@ export class PlayerViewModel {
     }
   }
 
-  /** 确保通知权限；未开启时弹应用内对话框并跳转系统通知设置�?*/
+  /** 确保通知权限；未开启时弹应用内对话框并跳转系统通知设置。*/
   private async ensureNotificationPermission(): Promise<boolean> {
     if (await importNotificationService.prepare()) {
       return true;
@@ -283,7 +283,7 @@ export class PlayerViewModel {
   @Trace backgroundSongVersion: number = 0;
   @Trace sortMode: SongSortMode = SongSortMode.ADDED_AT;
   @Trace sortAscending: boolean = false;
-  /** 设置页“平衡歌曲音量”开关；默认关闭�?*/
+  /** 设置页“平衡歌曲音量”开关；默认关闭。*/
   @Trace volumeBalance: boolean = false;
   /** 响度归一化目标档位（LUFS）。 */
   @Trace volumeBalanceTarget: number = LOUDNESS_TARGET_STANDARD;
@@ -291,31 +291,31 @@ export class PlayerViewModel {
   @Trace desktopLyricSupported: boolean = false;
   /** 允许和其他应用同时播放：开启后通过应用音频会话混音，默认关闭。 */
   @Trace playWithOtherApps: boolean = false;
-  /** 当前歌曲响度增益的响应式状态，供歌曲信息面板直接刷新�?*/
+  /** 当前歌曲响度增益的响应式状态，供歌曲信息面板直接刷新。*/
   @Trace currentLoudnessSongId: string = '';
   @Trace currentLoudnessGainDb: number = 0;
   @Trace currentLoudnessPeak: number = 0;
   @Trace currentLoudnessReady: boolean = false;
   @Trace currentLoudnessSource: string = '';
-  /** 用户自建歌单，持久化�?Preferences�?*/
+  /** 用户自建歌单，持久化到 Preferences。*/
   @Trace playlists: Playlist[] = [];
 
-  // ---- 播放状�?----
+  // ---- 播放状态 ----
   @Trace isPlaying: boolean = false;
   @Trace positionMs: number = 0;
   @Trace durationMs: number = 0;
-  /** 上一次刷�?positionMs 的时间；用于限制进度 UI 刷新频率�?*/
+  /** 上一次刷新 positionMs 的时间；用于限制进度 UI 刷新频率。*/
   private lastUiPositionAt: number = 0;
   @Trace playMode: PlayModeType = PlayModeType.LIST;
   /** 预埋倍速（0.5–2.0 七档）：全局记忆，暂无 UI 入口。 */
   @Trace playbackSpeed: number = DEFAULT_PLAYBACK_SPEED;
-  /** 可观察队�?id 快照，替�?queueVersion�?*/
+  /** 可观察队列 id 快照，替代 queueVersion。*/
   @Trace queueIds: string[] = [];
-  /** 接续成功后请求打开播放页的序号�?*/
+  /** 接续成功后请求打开播放页的序号。*/
   @Trace playerOpenSeq: number = 0;
-  /** 曲库内容版本号：歌曲数组被整体替换（导入/删除/同步）时自增，用于列表缓存失效�?*/
+  /** 曲库内容版本号：歌曲数组被整体替换（导入/删除/同步）时自增，用于列表缓存失效。*/
   @Trace libraryVersion: number = 0;
-  /** 歌单结构版本号：歌单增删改名或成员变化时自增，用于歌单相关缓存失效�?*/
+  /** 歌单结构版本号：歌单增删改名或成员变化时自增，用于歌单相关缓存失效。*/
   @Trace playlistVersion: number = 0;
   /** NAS 连接数量变化序号：云同步刷新连接后驱动 Index 重算标签可见性。 */
   @Trace nasConnectionsSeq: number = 0;
@@ -324,30 +324,30 @@ export class PlayerViewModel {
   @Trace isImporting: boolean = false;
   @Trace isSeeking: boolean = false;
 
-  // ---- 音乐文件�?----
-  /** 参与同步的音乐文件夹 URI 列表，持久化�?Preferences�?*/
+  // ---- 音乐文件夹 ----
+  /** 参与同步的音乐文件夹 URI 列表，持久化到 Preferences。*/
   @Trace folderUris: string[] = [];
   @Trace folderSyncing: boolean = false;
   /** 回前台/冷启动自动触发的文件夹同步；仅此时导入图标不显示 loading。 */
   @Trace folderAutoSyncing: boolean = false;
-  /** 当前正在同步的文件夹与整体进度，用于设置页展示�?*/
+  /** 当前正在同步的文件夹与整体进度，用于设置页展示。*/
   @Trace folderSyncUri: string = '';
   @Trace folderSyncIndex: number = 0;
   @Trace folderSyncTotal: number = 0;
-  /** 当前文件夹已处理/已扫描数量�?*/
+  /** 当前文件夹已处理/已扫描数量。*/
   @Trace folderSyncProcessed: number = 0;
   @Trace folderSyncScanned: number = 0;
-  /** 当前文件夹同步前的歌曲数，以及本次已新增数量�?*/
+  /** 当前文件夹同步前的歌曲数，以及本次已新增数量。*/
   @Trace folderSyncBaseCount: number = 0;
   @Trace folderSyncAddedCount: number = 0;
   /** 已开启自动同步的文件夹身份键（MusicFolderService.dedupKey）；默认关闭，回前台/冷启动时自动同步。 */
   @Trace autoSyncFolderKeys: string[] = [];
 
   // ---- 设置 ----
-  // 歌词字号不提供设置项，全应用统一使用大字号（�?LyricsPage.lineSize�?
+  // 歌词字号不提供设置项，全应用统一使用大字号（见 LyricsPage.lineSize。
 
   // ---- 封面 ----
-  /** 封面异步下载完成后自增，驱动列表/背景/播放页重新读�?coverPath�?*/
+  /** 封面异步下载完成后自增，驱动列表/背景/播放页重新读取 coverPath。*/
   @Trace coverVersion: number = 0;
 
   // ---- 歌词 ----
@@ -364,9 +364,9 @@ export class PlayerViewModel {
   @Trace lyricsLoading: boolean = false;
   @Trace lyricsFailed: boolean = false;
   @Trace lyricsNoTimeline: boolean = false;
-  /** 用户主动清除歌词后置 true，确保空状态优先于残留加载态�?*/
+  /** 用户主动清除歌词后置 true，确保空状态优先于残留加载态。*/
   @Trace lyricsCleared: boolean = false;
-  /** 歌词来源变更计数：歌曲信息页据此刷新来源显示�?*/
+  /** 歌词来源变更计数：歌曲信息页据此刷新来源显示。*/
   /** 歌词来源快照签名：变化时信息页/操作面板重新读取来源。 */
   @Trace lyricsSourceSignature: string = '';
   /** 最近一次应用歌词来自云同步的歌曲 id；用于“云同步”来源高亮。 */
@@ -1114,24 +1114,24 @@ export class PlayerViewModel {
   private folderSyncProgressAt: number = 0;
   private folderSyncSession: number = 0;
 
-  /** 接续恢复任务版本：连续接续时旧任务不得再落到播放状态�?*/
+  /** 接续恢复任务版本：连续接续时旧任务不得再落到播放状态。*/
   @Trace audioWifiOnlyEnabled: boolean = true;
   @Trace autoUploadImportedEnabled: boolean = true;
   @Trace cloudAudioBusy: boolean = false;
-  /** 云端管理上传时当前正在处理的歌曲 ID�?*/
+  /** 云端管理上传时当前正在处理的歌曲 ID。*/
   @Trace cloudAudioUploadingSongId: string = '';
-  /** 云端管理多选下载中尚未完成的歌�?ID�?*/
+  /** 云端管理多选下载中尚未完成的歌曲 ID。*/
   @Trace cloudAudioDownloadingIds: string[] = [];
-  /** 云角标整体快照；歌曲/歌单角标都从这里读取�?*/
+  /** 云角标整体快照；歌曲/歌单角标都从这里读取。*/
   @Trace cloudBadge: CloudBadgeUiState = new CloudBadgeUiState();
-  /** 是否显示全部/本地/云端来源切换�?*/
+  /** 是否显示全部/本地/云端来源切换。*/
   @Trace cloudSourceFilterAvailable: boolean = false;
-  /** 云端音频行统计；设置页“云端管理”直接读取�?*/
+  /** 云端音频行统计；设置页“云端管理”直接读取。*/
   @Trace cloudAudioCount: number = 0;
   @Trace cloudAudioBytes: number = 0;
-  /** 已写入云�?playlists 同步表的歌单 id，不含收藏固定歌单�?*/
-  /** 正在写入云端同步表的歌单 id�?*/
-  /** 另存为时正在联网获取歌词，用于界面加载遮罩�?*/
+  /** 已写入云端 playlists 同步表的歌单 id，不含收藏固定歌单。*/
+  /** 正在写入云端同步表的歌单 id。*/
+  /** 另存为时正在联网获取歌词，用于界面加载遮罩。*/
   @Trace saveAsPreparingLyrics: boolean = false;
   private cloudPlayRequestId: number = 0;
 
@@ -1182,7 +1182,7 @@ export class PlayerViewModel {
     cloudTransferNotificationService.init(context);
     backgroundTaskCoordinator.init(context);
     AccountService.init(context);
-    // 云同步开关只依赖 preferences：先于曲库初始化加载，避免任一曲库步骤抛异常导致状态被跳过�?
+    // 云同步开关只依赖 preferences：先于曲库初始化加载，避免任一曲库步骤抛异常导致状态被跳过。
     cloudSyncService.loadCachedState(context);
   }
 
@@ -1206,7 +1206,7 @@ export class PlayerViewModel {
       this.playlistManager.ensureFavoritesPlaylist(true);
     }
     else {
-      // 读取失败时只保证内存里有收藏入口，绝不把空数据写回偏好�?
+      // 读取失败时只保证内存里有收藏入口，绝不把空数据写回偏好。
       this.playlistManager.ensureFavoritesPlaylist(false);
     }
     this.playlistManager.migratePlaylistIdsIfNeeded(playlistsOk);
@@ -1239,7 +1239,7 @@ export class PlayerViewModel {
       this.autoUploadImportedEnabled = cloudSyncService.autoUploadImportedEnabled;
       this.cloudLibrary.refreshSourceFilterAvailable();
       if (recovered) {
-        // 首轮读取失败后重试成功：补跑启动云同步，避免开关恢复但本轮不拉取�?
+        // 首轮读取失败后重试成功：补跑启动云同步，避免开关恢复但本轮不拉取。
         this.cloudLibrary.pullPlaylistsFromCloud()
           .then(() => this.cloudLibrary.pullCloudAudioFromCloud())
           .catch((err: BusinessError) => {
@@ -1356,9 +1356,9 @@ export class PlayerViewModel {
 
   /** initialized 置位后的延迟任务：封面补齐/修复、排队命令与缺失文件校验。 */
   private scheduleDeferredWork(songsOk: boolean): void {
-    // 后台补齐从未尝试过的歌曲封面，不阻塞启动�?
+    // 后台补齐从未尝试过的歌曲封面，不阻塞启动。
     this.covers.refreshMissingCovers(false);
-    // 一次性清理历史截�?PNG，并自动重新补齐封面�?
+    // 一次性清理历史截断 PNG，并自动重新补齐封面。
     setTimeout(() => {
       this.covers.repairCorruptCovers().catch((err: BusinessError) => {
         Logger.warn('Cover', `repair corrupt covers failed: ${err.message}`);
@@ -1368,13 +1368,13 @@ export class PlayerViewModel {
     this.flushCardCommands();
     this.importer.drainExternalImports();
     this.folderAutoSync.flushPendingAfterInit();
-    // 首屏渲染后再异步校验缺失文件，避免逐首同步 IO 阻塞启动�?
+    // 首屏渲染后再异步校验缺失文件，避免逐首同步 IO 阻塞启动。
     if (songsOk) {
       this.schedulePruneMissingSongs();
     }
   }
   // ---------------- 桌面卡片命令 ----------------
-  /** 卡片按钮入口：未初始化时排队，避免冷启动第一次点击无效�?*/
+  /** 卡片按钮入口：未初始化时排队，避免冷启动第一次点击无效。*/
   handleCardCommand(command: string): void {
     this.cardCommands.handle(command);
   }
@@ -1384,7 +1384,7 @@ export class PlayerViewModel {
 
   // ---------------- 音乐库索引与统计 ----------------
 
-  /** 首屏之后异步检查缺失文件，避免启动时逐首同步 access�?*/
+  /** 首屏之后异步检查缺失文件，避免启动时逐首同步 access。*/
   private schedulePruneMissingSongs(): void {
     setTimeout(() => {
       this.libraryOps.pruneMissingSongs().catch((err: BusinessError) => {
@@ -1416,7 +1416,7 @@ export class PlayerViewModel {
     if (index !== undefined && index >= 0 && index < this.songs.length && this.songs[index].id === id) {
       return index;
     }
-    // 索引尚未建立或已过期时回退到线性查找，保证正确�?
+    // 索引尚未建立或已过期时回退到线性查找，保证正确。
     for (let i = 0; i < this.songs.length; i++) {
       if (this.songs[i].id === id) {
         return i;
@@ -1425,7 +1425,7 @@ export class PlayerViewModel {
     return -1;
   }
 
-  /** 歌单结构变化：推�?@Trace 版本，歌单列�?详情据此重算�?*/
+  /** 歌单结构变化：推进 @Trace 版本，歌单列表/详情据此重算。*/
   private bumpPlaylistVersion(): void {
     this.bumpRevision(RevisionDomain.PLAYLIST);
   }
@@ -1434,7 +1434,7 @@ export class PlayerViewModel {
     this.playStatsController.load();
   }
 
-  /** 云端 playCount 与本地统计取较大值，避免跨设备次数回退�?*/
+  /** 云端 playCount 与本地统计取较大值，避免跨设备次数回退。*/
   private mergeCloudPlayCounts(metas: SongMetaRow[]): boolean {
     const changed: boolean = this.playStatsController.mergeCloud(metas);
     if (changed) {
@@ -1446,7 +1446,7 @@ export class PlayerViewModel {
     return changed;
   }
 
-  /** 本机播放统计；无记录返回 undefined�?*/
+  /** 本机播放统计；无记录返回 undefined。*/
   private combinedStatForSong(song: Song): PlayStat | undefined {
     return this.playStatsController.get(song);
   }
@@ -1457,11 +1457,11 @@ export class PlayerViewModel {
     }
   }
 
-  /** 开始播放时只更新最近播放时间，不增加播放次数�?*/
+  /** 开始播放时只更新最近播放时间，不增加播放次数。*/
   private markRecentPlay(songId: string): void {
     this.playStatsController.markRecent(songId);
   }
-  /** 列表页是否可见：播放�?设置页停留时暂缓统计排序与列表重建�?*/
+  /** 列表页是否可见：播放页/设置页停留时暂缓统计排序与列表重建。*/
   setLibraryListVisible(visible: boolean): void {
     this.statsSort.setLibraryListVisible(visible);
   }
@@ -1473,7 +1473,7 @@ export class PlayerViewModel {
     this.markRecentPlay(songId);
   }
 
-  /** 自然播放结束时兜底判定，避免最后一�?timeUpdate 未达到阈值�?*/
+  /** 自然播放结束时兜底判定，避免最后一次 timeUpdate 未达到阈值。*/
   private finalizePlayCount(): void {
     if (this.onlineSong !== undefined) {
       return;
@@ -1575,7 +1575,7 @@ export class PlayerViewModel {
 
   // ---------------- 应用接续 ----------------
 
-  /** 源端生成接续快照；无当前歌曲或尚未初始化时返�?undefined�?*/
+  /** 源端生成接续快照；无当前歌曲或尚未初始化时返回 undefined。*/
   createContinuationSnapshot(): ContinuationSnapshot | undefined {
     if (this.onlineSong !== undefined) {
       return undefined;
@@ -1583,14 +1583,14 @@ export class PlayerViewModel {
     return this.continuation.createSnapshot();
   }
 
-  /** 源端迁移前暂停并保存进度，避免目标设备接续后双端同时出声�?*/
+  /** 源端迁移前暂停并保存进度，避免目标设备接续后双端同时出声。*/
   pauseForContinuation(): void {
     this.continuation.pauseForContinuation();
   }
 
   /**
    * 目标端恢复接续：本地命中直接恢复；cloudOnly 下载后恢复；
-   * 本地无条目且账号已登录时，从云端候选回退匹配�?
+   * 本地无条目且账号已登录时，从云端候选回退匹配。
    */
   applyContinuation(snapshot: ContinuationSnapshot): void {
     this.continuation.apply(snapshot);
@@ -1671,7 +1671,7 @@ export class PlayerViewModel {
     this.audio.pause();
   }
 
-  /** 播放失败：跳下一首，连续失败达到曲库数量后停止，避免死循环�?*/
+  /** 播放失败：跳下一首，连续失败达到曲库数量后停止，避免死循环。*/
   private handlePlayError(message: string): void {
     if (this.onlineSong !== undefined) {
       this.consecutivePlayFailures++;
@@ -1787,7 +1787,7 @@ export class PlayerViewModel {
     this.playbackNavigator.next();
   }
 
-  /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头�?*/
+  /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头。*/
   previousTrack(): void {
     if (this.onlineSong !== undefined) {
       this.onlinePlayback.previousOnline();
@@ -1796,7 +1796,7 @@ export class PlayerViewModel {
     this.playbackNavigator.previousTrack();
   }
 
-  /** 预览下一首，不改变当前播放、队列或随机游标�?*/
+  /** 预览下一首，不改变当前播放、队列或随机游标。*/
   peekNextSong(): Song | undefined {
     if (this.onlineSong !== undefined) {
       return this.onlineQueue.peek(1, this.playMode);
@@ -1804,7 +1804,7 @@ export class PlayerViewModel {
     return this.playbackNavigator.peekNextSong();
   }
 
-  /** 预览上一首，不改变当前播放、队列或随机游标�?*/
+  /** 预览上一首，不改变当前播放、队列或随机游标。*/
   peekPreviousSong(): Song | undefined {
     if (this.onlineSong !== undefined) {
       return this.onlineQueue.peek(-1, this.playMode);
@@ -1830,8 +1830,8 @@ export class PlayerViewModel {
   // ---------------- 播放队列 ----------------
 
   /**
-  * 歌单播放队列（仅存歌�?id）�?
-  * 为空时按音乐库顺序播放；currentIndex 始终指向音乐库，保证封面/歌词/实况窗等逻辑不变�?
+  * 歌单播放队列（仅存歌曲 id）。
+  * 为空时按音乐库顺序播放；currentIndex 始终指向音乐库，保证封面/歌词/实况窗等逻辑不变。
   */
   private readonly playbackNavigator: PlaybackNavigator =
     new PlaybackNavigator(this.hosts.playbackNavigator, this.queue, this.libraryShuffle);
@@ -1842,7 +1842,7 @@ export class PlayerViewModel {
     this.queueIds = this.queue.ids.slice();
   }
 
-  /** 用户主动清空队列：列表保持空态，直到重新点歌或重新入队�?*/
+  /** 用户主动清空队列：列表保持空态，直到重新点歌或重新入队。*/
   clearPlayQueueByUser(): void {
     this.queue.clearByUser();
     this.prefetchCloudNextEnabled = false;
@@ -1858,7 +1858,7 @@ export class PlayerViewModel {
     this.onlineQueueVersion++;
   }
 
-  /** 全部播放一组歌曲（文件�?歌手/专辑分组）�?*/
+  /** 全部播放一组歌曲（文件夹/歌手/专辑分组）。*/
   playSongs(songs: Song[]): boolean {
     if (songs.length === 0) {
       return false;
@@ -1869,7 +1869,7 @@ export class PlayerViewModel {
     return true;
   }
 
-  /** 从一组歌曲中的指定一首开始播放；队列按传入顺序�?*/
+  /** 从一组歌曲中的指定一首开始播放；队列按传入顺序。*/
   playSongsFrom(songs: Song[], songId: string): boolean {
     if (songs.length === 0) {
       return false;
@@ -1947,7 +1947,7 @@ export class PlayerViewModel {
     });
   }
 
-  /** 队列为空时按当前可见歌曲生成队列，供删除/排序使用�?*/
+  /** 队列为空时按当前可见歌曲生成队列，供删除/排序使用。*/
   private ensureQueueMaterialized(): void {
     const visible: Song[] = this.queue.ids.length > 0 || this.queue.clearedByUser
       ? [] : this.visibleSongs();
@@ -1975,7 +1975,7 @@ export class PlayerViewModel {
     }
   }
 
-  /** 按歌�?ID 播放；用于队列面板等只持有复制对象的场景�?*/
+  /** 按歌曲 ID 播放；用于队列面板等只持有复制对象的场景。*/
   playSongById(songId: string): boolean {
     if (this.onlineSong !== undefined) {
       const onlineIndex: number = this.onlineQueue.indexOf(songId);
@@ -1992,7 +1992,7 @@ export class PlayerViewModel {
     return true;
   }
 
-  /** 从歌单中的指定歌曲开始播放，保留歌单队列�?*/
+  /** 从歌单中的指定歌曲开始播放，保留歌单队列。*/
   playPlaylistSong(playlistId: string, songId: string): boolean {
     const songs: Song[] = this.playlistSongs(playlistId);
     if (songs.length === 0) {
@@ -2013,7 +2013,7 @@ export class PlayerViewModel {
     return true;
   }
 
-  /** 设为本首播放：把歌曲插到当前播放之后�?*/
+  /** 设为本首播放：把歌曲插到当前播放之后。*/
   playNextInQueue(songId: string): boolean {
     if (this.onlineSong !== undefined) {
       return false;
@@ -2025,14 +2025,14 @@ export class PlayerViewModel {
     const currentSong: Song | undefined = this.songs[this.currentIndex];
     const currentId: string = currentSong !== undefined ? currentSong.id : '';
     if (songId === currentId) {
-      // 当前歌曲已经在播放，不把它从队列中抽出来插到队首�?
+      // 当前歌曲已经在播放，不把它从队列中抽出来插到队首。
       return true;
     }
     this.queue.insertNext(songId, currentId);
     this.queueIds = this.queue.ids.slice();
     return true;
   }
-  /** 歌曲是否已在当前播放队列中（队列为空且未被清空时，音乐库本身就是隐式队列）�?*/
+  /** 歌曲是否已在当前播放队列中（队列为空且未被清空时，音乐库本身就是隐式队列）。*/
   isInPlayQueue(songId: string): boolean {
     if (songId.length === 0) {
       return false;
@@ -2049,7 +2049,7 @@ export class PlayerViewModel {
     return this.indexOfId(songId) >= 0 && !this.blocklist.isBlocked(songId);
   }
 
-  /** 追加到播放队列末尾；已在队列中时不重复添加�?*/
+  /** 追加到播放队列末尾；已在队列中时不重复添加。*/
   addToQueueEnd(songId: string): boolean {
     if (this.onlineSong !== undefined) {
       return false;
@@ -2084,7 +2084,7 @@ export class PlayerViewModel {
     this.scheduleSeekEnd(SEEK_RESUME_DEBOUNCE_MS);
   }
 
-  /** 点击歌词行：定位到该行时间，并把高亮锁定到该行�?*/
+  /** 点击歌词行：定位到该行时间，并把高亮锁定到该行。*/
   seekToLyricLine(lineIndex: number, startTime: number): void {
     this.seekTo(startTime);
     this.lyrics.selectLine(lineIndex);
@@ -2100,7 +2100,7 @@ export class PlayerViewModel {
     }, delayMs);
   }
 
-  /** 只累计真实播放推进的时间；拖动进度造成的大跳跃不计入�?*/
+  /** 只累计真实播放推进的时间；拖动进度造成的大跳跃不计入。*/
   private accumulatePlayTime(timeMs: number): void {
     if (!this.isPlaying || this.playStatsController.isCounted()) {
       this.lastTickMs = timeMs;
@@ -2218,7 +2218,7 @@ export class PlayerViewModel {
           return;
         }
       }
-      // 顺序播放：最后一首自然结束后停在末尾，不自动回到第一�?
+      // 顺序播放：最后一首自然结束后停在末尾，不自动回到第一。
       this.isPlaying = false;
       this.positionMs = this.durationMs;
       this.saveProgressAtStart();
@@ -2243,7 +2243,7 @@ export class PlayerViewModel {
   // ---------------- 设置 ----------------
 
   clearCache(): number {
-    // 先中止在途歌词请求，避免清空后又被写回�?
+    // 先中止在途歌词请求，避免清空后又被写回。
     this.lyrics.resetForCacheClear();
     this.covers.resetForCacheClear();
 
@@ -2292,19 +2292,19 @@ export class PlayerViewModel {
     }
   }
 
-  /** �?UI/即时判定：直接读取收藏歌单，避免 @Computed 在同批次写入后读到旧值�?*/
+  /** 非 UI/即时判定：直接读取收藏歌单，避免 @Computed 在同批次写入后读到旧值。*/
   isFavorite(songId: string): boolean {
     const playlist: Playlist | undefined = this.playlistManager.getPlaylist(FAVORITE_PLAYLIST_ID);
     return playlist !== undefined && playlist.songIds.indexOf(songId) >= 0;
   }
 
-  /** UI 收藏判定：读�?@Trace playlistVersion 建立渲染依赖，再直接查收藏歌单�?*/
+  /** UI 收藏判定：读取 @Trace playlistVersion 建立渲染依赖，再直接查收藏歌单。*/
   isFavoriteForUi(songId: string): boolean {
     this.playlistVersion;
     return this.isFavorite(songId);
   }
 
-  /** 切换收藏状态，返回切换后是否已收藏�?*/
+  /** 切换收藏状态，返回切换后是否已收藏。*/
   toggleFavorite(songId: string): boolean {
     const target: Song | undefined = this.songById(songId);
     if (target !== undefined && target.onlineOnly) {
@@ -2356,7 +2356,7 @@ export class PlayerViewModel {
     return this.songs[this.currentIndex];
   }
 
-  /** 歌曲累计完整播放次数（本�?+ 其他设备）�?*/
+  /** 歌曲累计完整播放次数（本机 + 其他设备）。*/
   playCount(songId: string): number {
     const song: Song | undefined = this.songById(songId);
     if (song !== undefined && song.onlineOnly) {
@@ -2370,19 +2370,19 @@ export class PlayerViewModel {
     return stat !== undefined ? stat.count : 0;
   }
 
-  /** 音乐库中未被屏蔽的歌曲；云同步关�?未登录时同时排除 cloudOnly。每次按当前状态计算�?*/
+  /** 音乐库中未被屏蔽的歌曲；云同步关闭/未登录时同时排除 cloudOnly。每次按当前状态计算。*/
   visibleSongs(): Song[] {
     return this.computeVisibleSongs();
   }
 
   private computeVisibleSongs(): Song[] {
-    // 直接读取 @Trace blockedIds / 云端状态：屏蔽名单或登录状态变化时派生列表必须失效�?
+    // 直接读取 @Trace blockedIds / 云端状态：屏蔽名单或登录状态变化时派生列表必须失效。
     return deriveVisibleSongs(this.songs, this.blockedIds, this.isCloudSongsHidden());
   }
 
-  /** 云同步关�?未登录时，cloudOnly 歌曲只保留数据，不参与展示、队列与点播�?*/
+  /** 云同步关闭/未登录时，cloudOnly 歌曲只保留数据，不参与展示、队列与点播。*/
   isCloudSongsHidden(): boolean {
-    // 读取 @Trace 云端状态建�?UI 依赖：登�?开关变化后可见歌曲列表自动重算�?
+    // 读取 @Trace 云端状态建立 UI 依赖：登录/开关变化后可见歌曲列表自动重算。
     const stateLoaded: boolean = appUiState.cloudSyncStateLoaded;
     const syncEnabled: boolean = appUiState.cloudSyncEnabled;
     if (!stateLoaded || !syncEnabled) {
@@ -2391,7 +2391,7 @@ export class PlayerViewModel {
     return !this.cloudAccountLoggedIn();
   }
 
-  /** 关闭云同步时清理不可用的当前云歌曲；仅手动关闭路径调用，退出登录仍�?purge�?*/
+  /** 关闭云同步时清理不可用的当前云歌曲；仅手动关闭路径调用，退出登录仍走 purge。*/
   handleCloudSyncDisabled(): void {
     const song: Song | undefined = this.currentSong();
     if (song === undefined || !song.cloudOnly) {
@@ -2411,7 +2411,7 @@ export class PlayerViewModel {
     Logger.info('Player', 'cleared hidden cloud-only current song after cloud sync disabled');
   }
 
-  /** 当前歌曲列表（排序后）首个可见歌曲下标；空库或全部屏蔽时返回 -1�?*/
+  /** 当前歌曲列表（排序后）首个可见歌曲下标；空库或全部屏蔽时返回 -1。*/
   private firstVisibleSongIndex(): number {
     for (let i = 0; i < this.songs.length; i++) {
       if (!this.blocklist.isBlocked(this.songs[i].id)) {
@@ -2421,7 +2421,7 @@ export class PlayerViewModel {
     return -1;
   }
 
-  /** 首次有歌且没有当前歌曲时，选中当前高亮（列表首行可见）歌曲；只设为当前，不自动播放�?*/
+  /** 首次有歌且没有当前歌曲时，选中当前高亮（列表首行可见）歌曲；只设为当前，不自动播放。*/
   private selectHighlightedSongIfNeeded(): void {
     if (this.onlineSong !== undefined) {
       return;
@@ -2454,7 +2454,7 @@ export class PlayerViewModel {
       `selected first visible song after library filled: ${this.songs[index].id}`);
   }
 
-  /** 当前播放队列：有歌单队列时按队列顺序，否则为音乐库顺序。每次按当前状态计算�?*/
+  /** 当前播放队列：有歌单队列时按队列顺序，否则为音乐库顺序。每次按当前状态计算。*/
   currentQueueSongs(): Song[] {
     if (this.onlineSong !== undefined) {
       return this.onlineQueue.all();
@@ -2481,18 +2481,18 @@ export class PlayerViewModel {
 
   // ---------------- 歌单管理 ----------------
 
-  /** 改变排序方式并持久化；当前播放歌曲通过 id 重新定位�?*/
+  /** 改变排序方式并持久化；当前播放歌曲通过 id 重新定位。*/
   sortSongs(mode: SongSortMode, ascending: boolean): void {
-    // 用户主动排序优先：取消待执行的统计重排，避免 1.2s 后又被旧统计顺序覆盖�?
+    // 用户主动排序优先：取消待执行的统计重排，避免 1.2s 后又被旧统计顺序覆盖。
     this.statsSort.cancelPending();
     this.sortMode = mode;
     this.sortAscending = ascending;
     this.applySort(true);
-    // 排序即改变可见顺序，通知 Index 同步数据源，避免 LazyForEach 保持旧顺序�?
+    // 排序即改变可见顺序，通知 Index 同步数据源，避免 LazyForEach 保持旧顺序。
     this.bumpLibraryVersion();
   }
 
-  /** 设置页“平衡歌曲音量”开关：持久化并立即作用于当前歌曲�?*/
+  /** 设置页“平衡歌曲音量”开关：持久化并立即作用于当前歌曲。*/
   setVolumeBalance(enabled: boolean): void {
     this.playbackPrefs.setVolumeBalance(enabled);
   }
@@ -2550,7 +2550,7 @@ export class PlayerViewModel {
     if (currentId.length > 0) {
       this.applyCurrentIndex(this.indexOfId(currentId), true);
     }
-    // 随机播放顺序依赖歌曲下标：排序后按需重建，避免每次排序都�?O(n) 洗牌�?
+    // 随机播放顺序依赖歌曲下标：排序后按需重建，避免每次排序都做 O(n) 洗牌。
     this.libraryShuffle.invalidate();
     if (persist) {
       this.cache.data.songs.saveSongs(this.songs);
@@ -2559,7 +2559,7 @@ export class PlayerViewModel {
     }
   }
 
-  /** 按指定方式排序一组歌曲并返回新数组，不修改曲库顺序（二级页局部排序）�?*/
+  /** 按指定方式排序一组歌曲并返回新数组，不修改曲库顺序（二级页局部排序）。*/
   sortSongList(songs: Song[], mode: SongSortMode, ascending: boolean): Song[] {
     return deriveSortedSongs(songs, mode, ascending,
       (song: Song): PlayStat | undefined => this.combinedStatForSong(song));
@@ -2579,7 +2579,7 @@ export class PlayerViewModel {
     this.cache.putNumber('lastPosition', this.positionMs);
   }
 
-  /** 自然播完：界面停留在末尾，但记住下次从头开始�?*/
+  /** 自然播完：界面停留在末尾，但记住下次从头开始。*/
   private saveProgressAtStart(): void {
     if (this.onlineSong !== undefined) {
       return;
@@ -2606,7 +2606,7 @@ export class PlayerViewModel {
   onForeground(): void {
     // 先取走后台期间的歌词脏标记，再恢复前台状态：只有歌词真的变化过才重建列表。
     const rebuildNeeded: boolean = this.lyricsSignals.enterForeground();
-    // 长锁屏后上一轮云同步可能卡死：先放弃无进展的旧同步，恢复 UI 与可重试状态�?
+    // 长锁屏后上一轮云同步可能卡死：先放弃无进展的旧同步，恢复 UI 与可重试状态。
     cloudSyncService.recoverIfStalled();
     this.audio.setAppForeground(true);
     this.playbackPrefs.notifyDesktopLyricUi();
