@@ -211,3 +211,27 @@
 - 规则：随机模式下“首次按播放/全部播放/NAS 目录全部播放”不固定第一首，应用统一导出的 `pickShuffleStartIndex(playable, roll)` 从随机位置循环取首个可播歌曲；显式点选单曲仍从用户所选歌曲开始，非随机模式保持原起点。
 - 可播口径：曲库/在线导航统一跳过 blocked 与 cloudOnly（本地首次播放）；`playSongs` 的队列可含云端可下载歌曲，因此只过滤 blocked 以保留既有 `playIndex` 的 cloudOnly 下载播放语义；在线全部播放仅取 `onlineOnly` 歌曲。
 - 单测用固定 `roll` 验证起点/回绕/全不可播，并通过“首曲不可播时结果不为 0”断言避免随机值导致的抖动。
+
+## 局部单测环境拼音转换返回空串
+
+- 场景：`detailSnapshot` 的字母索引测试在本地测试环境始终返回空字母（`PinyinHelper.initial` 得到 `#`）。
+- 原因：单测环境 `Transliterator.transform` 可用但可能返回空串，`PinyinHelper.raw` 直接采用空结果，导致拉丁化文本为空。
+- 正确做法：`raw` 仅在转换结果非空时覆盖原文小写结果；拉丁化与首字母仍按原规则过滤，中文转换失败时仍自然降级。
+
+## V2 高频 morph 状态隔离
+
+- 场景：播放页/歌词页跟手滑动时 `coverMorph/morphActive` 每帧变化，若留在 `Index` 的 `@Local` 并驱动 `RootOverlayView`，会带动整棵 `Index.build` 重算。
+- 正确做法：将高频状态放入独立 `@ObservedV2 MorphState`，由 `CoverMorphOverlay` 在自身 build 中读取并计算几何；`PlayerDock` 直接接收 `MorphState` 读取 `coverMorph`；`Index` build 不读取这些字段，仅在回调里读写并做 epsilon/布尔变化判断。
+
+## partial 云元数据写回 owned keys
+
+- 场景：播放统计只推送单曲 songmeta 增量时，若直接以本次 desired keys 覆盖 owned keys，会丢失其它歌曲归属记录，导致后续增量删除语义错误。
+- 正确做法：`CloudSongMetaStore.applySongMeta(..., partial=true)` 保存 owned keys 时使用 `mergeOwnedSongKeys(loadOwnedKeys(), desiredKeys)`；`CloudUploadQueue` 按 songKey 合并 pending，partial 合并并保留标记，`fullUpload && !partial` 才整体替换并清空 partial 标记。
+
+## LazyForEach 稳定 key 与封面版本
+
+- 二次页/歌词 Apply/GroupSongs 列表 key 不再包含 index/coverVersion，行被回收复用更稳定；封面版本变化改由 `@Monitor('coverVersion')` 调用数据源 `reload()` 刷新行参数，避免 key 变化导致整列表重建抖动。
+
+## 文件戳缓存与写入同步
+
+- `FormCardService` 对快照/卡片 id/类型文件使用 `statSync` 的 `size_mtime` 戳缓存解析结果；写入成功后必须同时刷新对应缓存与戳，读缓存返回的对象在可变写路径先拷贝，避免写失败时内存缓存与磁盘不一致。

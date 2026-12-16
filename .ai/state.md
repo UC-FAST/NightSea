@@ -619,3 +619,23 @@
 - 新增 `docs/performance-redundancy-audit.md`：基于 `master @ c96abdd` 的静态代码审查，记录运行效率问题（P-1～P-17：滚动/渲染期重复全库派生、歌单摘要按行重建、批量收藏/屏蔽 O(n²) 与逐首写库、云封面推送跳过判断过晚、统计/进度落盘放大、主线程同步 IO、排序比较器重复计算、拼音缓存全清抖动、歌词/列表渲染与 LazyForEach key 等）、冗余实现（R-1～R-11）、可复用模块/函数（U-1～U-8）、未使用/可收窄导出（D-1 8 个零调用 public 方法、D-2 候选）与后续 5 个实施切片。
 - 性质：仅审计文档，不改业务代码；未做真机 Profiler/UI 测试。
 - 自动验证：未运行 gate/单测/模拟器（无源码/资源变更）；文档编码与引用行号人工复核。
+
+## 性能/冗余整改实施（2026-12-16）
+
+### 已完成切片
+
+- Slice 1（`8581c43`、Slice 1b、`277a3f2`）：抽取 `common/HashUtil.ets`（`fnv1aString/fnv1aBytes/formCardHash`）、`ArrayUtils.ets`（`shuffledCopy/sameArrayItems`）、`RemotePath.ets`、`AudioFormats.ets`，并统一 WebDAV 错误映射、端口/路径处理、音频扩展名/MIME、封面缓存键、UUID、`RdbUtils.runInTransaction`、`FileUtil.removeFileQuiet`、`Debouncer`；新增/扩展对应单测。
+- Slice 2（`63797af`、`5a141a1`）：`SongRemovalMath.splitSongsByIds` 改 Set；新增 `PlaylistBatchRules`（`collectAddableSongIds/partitionSongIds`）与 `BlocklistBatchRules`（`collectNewBlockedIds`）；`PlaylistController` 批量成员读写与索引，`BlocklistController.blockSongs` 批量屏蔽一次处理队列/当前曲，`PlayerViewModel.likeSongs`/`SelectionActionController` 批量收藏/屏蔽。
+- Slice 3（`26e44d7`、`0ac477f`、`d026473`）：滚动/字母索引直读 `groupSources/playlistsSource/detailSources`；新增 `LibraryGridLayout`、`rootGridLayout`、`RootRenderState` 与 `LibraryRootContent`；`PlayAllHeader` 改为 count/titleOnly 派生、`IndexListPresenter.playAllCountForView` 不构造歌单；新增 `PlaylistsViewItem`、`playlistSummary`；新增 `DetailViewData`/`detailSnapshot` 快照与 `CategoryDetailView` 单入口；新增 `BoundedStringCache`、`PinyinHelper.normalizeQuery/matchesNormalized`、`matchesSongQueryPrepared` 与查询预归一化。`PinyinHelper.raw` 兜底：转换结果为空时保留原文小写，避免部分环境空转换导致索引为空。
+- Slice 4（`b441a21`、`ae70eb3`、`faa9191`）：`CoverMetadataStore` 来源 Map 索引；`CoverFileStore.cloudCoverPath`；`CloudCoverController` 按封面文件 size+mtime 缓存准备结果；`CoverController.refreshMissingCovers(includeMissed, trustExistingPaths)`，启动延迟任务 trusted；`PlayStatsController` 传递单曲 id；`CloudLibraryController.pushSongMetaForSong` 5 秒合并增量；`CloudUploadQueue`/`CloudSongMetaStore` 支持 `partial` 并新增 `mergeOwnedSongKeys`；`PlaybackProgressController` 去重写；`FormCardService` 文件戳缓存且写入同步更新缓存；`LyricsCacheStore` 内存索引 + 400ms 合并落盘 + `flushIndex()`，`CacheService.flush/flushSync` 触发落盘；`SongSorting` 预取统计值、歌单名比较预计算显示名。
+- Slice 5（`875ca2b`、`edabf96`、`d351bc1`、`d24251e`、`2931108`）：歌词页 `LazyForEach` + `LyricLineView` 并移除 `currentLyricIndex` 传参；`CategoryDetailView`/`GroupSongsSheet`/`LyricsApplySheet` 稳定 key（封面变化用 `coverVersion` monitor reload）；`CoverArt` 缓存命中版本变化短路 + `CollectionRow/Card` 启用 `deferLoad`；新增 `MorphState`（`@ObservedV2`）与 `CoverMorphOverlay`，Index 不再读取 morph；收藏 id Set 版本索引、云下载 O(1) `AppUiState.isCloudAudioDownloading`、非当前行播放态短路；清理队列计数镜像、选择 revision、屏蔽名单/文件夹计数缓存（新增 `FolderSongCounts` 纯函数+单测）、NAS 上传目录缓存、云音频选择 Set 与按钮派生计数、WebDAV 连接 List 直出、`playFromList` 使用 `indexOfId`、`CoverController` Set/Map 与批量释放封面路径。
+
+### 未完成 / 待人工
+
+- Slice 5.7 公共 UI 组件抽取（`common/Dialog.ets` 替换 16 处确认弹窗、`SheetButtonRow`、`SheetTextField`、`WebDavConnectionRow`、空态/心形弹跳 `FavoritePop`）尚未实施；需按项单独改动并做视觉/无障碍人工验收。
+- 真机/人工验收待执行：桌面卡片歌词与快照、歌词缓存重启/清缓存、进度恢复、云封面/云元数据 partial 同步（模拟器无法登录华为账号）、各列表 tabs/二级页/滚动/字母/空态、歌词页长歌词/滚动/高亮/切歌/后台重建、morph 动画、收藏/下载状态、队列/屏蔽/文件夹/NAS 上传/云音频/WebDAV 列表、各确认弹窗与 Sheet 控件视觉。
+
+### 自动验证基线
+
+- 最终提交 `d24251e`（+ `2931108`）：`scripts/gate.ps1` exit 0（`check arkts` 435 files 0 errors；lint Errors 0；build BUILD SUCCESSFUL；encoding 537 files 0 U+FFFD；invalidation 435/0；schema 8 aligned；silent catch 86 marked / 0 unmarked；V1/V2 435/0）。
+- 全量单测：613/613（原 573 + Slice 1 14 + Slice 2 10 + Slice 3 11 + Slice 4 3 + Slice 5 2），`hvigorw ... test` exit 0。
