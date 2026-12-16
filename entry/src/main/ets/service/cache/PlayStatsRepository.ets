@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, safeRollback } from '../RdbUtils';
+import { closeResultSet, runInTransaction } from '../RdbUtils';
 import { PlayStat } from '../../model/PlayStat';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
@@ -112,8 +112,7 @@ export class PlayStatsRepository {
       this.saveToPrefs(stats);
       return;
     }
-    try {
-      store.beginTransaction();
+    const ok: boolean = runInTransaction(store, (): void => {
       store.executeSync('DELETE FROM play_stats');
       if (stats.length > 0) {
         const rows: relationalStore.ValuesBucket[] = [];
@@ -127,11 +126,8 @@ export class PlayStatsRepository {
         }
         store.batchInsertSync('play_stats', rows);
       }
-      store.commit();
-    } catch (error) {
-      safeRollback(store);
-      const err = error as BusinessError;
-      Logger.warn('Cache', `RDB savePlayStats failed: ${err.code} ${err.message}`);
+    }, 'Cache', 'RDB savePlayStats failed');
+    if (!ok) {
       this.saveToPrefs(stats);
     }
   }

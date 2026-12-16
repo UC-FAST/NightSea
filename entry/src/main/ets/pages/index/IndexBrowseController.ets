@@ -4,6 +4,7 @@ import { image } from '@kit.ImageKit';
 import { noteFailure } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
+import { Debouncer } from '../../common/Debouncer';
 import { REFRESH_INDICATOR_MIN_MS, TOAST_SHORT_MS } from '../../common/Timing';
 import { normalizeRemotePath } from '../../common/WebDavPath';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
@@ -52,7 +53,7 @@ export class IndexBrowseController {
   /** NAS 详情当前显示顺序的 songId -> index；元数据结果只刷新目标行。 */
   private nasDetailIndexById: Map<string, number> = new Map<string, number>();
   private nasDetailDirty: boolean = false;
-  private nasDetailReconcileTimer: number = -1;
+  private nasDetailReconcileDebouncer: Debouncer = new Debouncer(NAS_DETAIL_RECONCILE_MS);
   private readonly vm: PlayerViewModel;
   private readonly state: LibraryViewState;
   private readonly selection: LibrarySelection;
@@ -198,13 +199,9 @@ export class IndexBrowseController {
   }
 
   private scheduleNasDetailReconcile(): void {
-    if (this.nasDetailReconcileTimer >= 0) {
-      clearTimeout(this.nasDetailReconcileTimer);
-    }
-    this.nasDetailReconcileTimer = setTimeout(() => {
-      this.nasDetailReconcileTimer = -1;
+    this.nasDetailReconcileDebouncer.schedule(() => {
       this.flushNasDetailReconcile();
-    }, NAS_DETAIL_RECONCILE_MS);
+    });
   }
 
   private flushNasDetailReconcile(): void {
@@ -225,10 +222,7 @@ export class IndexBrowseController {
 
   /** aboutToDisappear：取消待执行的 NAS 详情校正。 */
   disposeReconcile(): void {
-    if (this.nasDetailReconcileTimer >= 0) {
-      clearTimeout(this.nasDetailReconcileTimer);
-      this.nasDetailReconcileTimer = -1;
-    }
+    this.nasDetailReconcileDebouncer.cancel();
     this.nasDetailDirty = false;
   }
 

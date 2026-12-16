@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, safeRollback } from '../RdbUtils';
+import { closeResultSet, runInTransaction } from '../RdbUtils';
 import { Playlist } from '../../model/Playlist';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { nightSeaDatabase } from '../NightSeaDatabase';
@@ -144,8 +144,7 @@ export class PlaylistRepository {
       this.saveToPrefs(playlists);
       return;
     }
-    try {
-      store.beginTransaction();
+    const ok: boolean = runInTransaction(store, (): void => {
       store.executeSync('DELETE FROM library_playlists');
       if (playlists.length > 0) {
         const rows: relationalStore.ValuesBucket[] = [];
@@ -161,11 +160,8 @@ export class PlaylistRepository {
         }
         store.batchInsertSync('library_playlists', rows);
       }
-      store.commit();
-    } catch (error) {
-      safeRollback(store);
-      const err = error as BusinessError;
-      Logger.warn('Cache', `RDB savePlaylists failed: ${err.code} ${err.message}`);
+    }, 'Cache', 'RDB savePlaylists failed');
+    if (!ok) {
       this.saveToPrefs(playlists);
     }
   }
@@ -218,8 +214,7 @@ export class PlaylistRepository {
     if (store === undefined) {
       return;
     }
-    try {
-      store.beginTransaction();
+    runInTransaction(store, (): void => {
       for (const row of rows) {
         const values: relationalStore.ValuesBucket = {
           'id': row.id,
@@ -231,12 +226,7 @@ export class PlaylistRepository {
         store.insertSync('playlistmembers', values,
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
-      store.commit();
-    } catch (error) {
-      safeRollback(store);
-      const err = error as BusinessError;
-      Logger.warn('Cache', `save playlistmembers failed: ${err.code} ${err.message}`);
-    }
+    }, 'Cache', 'save playlistmembers failed');
   }
 
   deleteMemberships(playlistId: string): void {

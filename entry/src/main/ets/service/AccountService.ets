@@ -2,8 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { authentication } from '@kit.AccountKit';
 import { preferences } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { util } from '@kit.ArkTS';
 import { Logger } from '../common/Logger';
+import { generateUuid } from '../common/IdUtil';
 import { AccountProfile } from '../model/AccountProfile';
 
 const ACCOUNT_PREFS_NAME: string = 'account';
@@ -78,7 +78,7 @@ export class AccountService {
       request.scopes = ['openid', 'profile'];
       // true：用户未登录或未授权时拉起系统登录/授权页面。
       request.forceAuthorization = true;
-      const requestState: string = util.generateRandomUUID();
+      const requestState: string = generateUuid();
       request.state = requestState;
       const controller: authentication.AuthenticationController =
         new authentication.AuthenticationController(context);
@@ -159,7 +159,7 @@ export class AccountService {
     try {
       const provider: authentication.HuaweiIDProvider = new authentication.HuaweiIDProvider();
       const request: authentication.CancelAuthorizationRequest = provider.createCancelAuthorizationRequest();
-      const requestState: string = util.generateRandomUUID();
+      const requestState: string = generateUuid();
       request.state = requestState;
       const controller: authentication.AuthenticationController =
         new authentication.AuthenticationController(context);

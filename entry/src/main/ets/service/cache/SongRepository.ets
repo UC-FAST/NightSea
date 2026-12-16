@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, RdbRowUpdate, safeRollback, updateRowsById } from '../RdbUtils';
+import { closeResultSet, RdbRowUpdate, runInTransaction, updateRowsById } from '../RdbUtils';
 import { Song } from '../../model/Song';
 import { normalizeSongFields } from '../../model/SongNormalize';
 import { nightSeaDatabase } from '../NightSeaDatabase';
@@ -149,8 +149,7 @@ export class SongRepository {
       return;
     }
     const startedAt: number = Date.now();
-    try {
-      store.beginTransaction();
+    const ok: boolean = runInTransaction(store, (): void => {
       store.executeSync('DELETE FROM songs');
       if (songs.length > 0) {
         const rows: relationalStore.ValuesBucket[] = [];
@@ -159,15 +158,13 @@ export class SongRepository {
         }
         store.batchInsertSync('songs', rows);
       }
-      store.commit();
-      Logger.info('Cache', `RDB saveSongs: ${songs.length} rows in ${Date.now() - startedAt}ms`);
-      this.notifySongsChanged();
-    } catch (error) {
-      safeRollback(store);
-      const err = error as BusinessError;
-      Logger.warn('Cache', `RDB saveSongs failed: ${err.code} ${err.message}`);
+    }, 'Cache', 'RDB saveSongs failed');
+    if (!ok) {
       this.saveToPrefs(songs);
+      return;
     }
+    Logger.info('Cache', `RDB saveSongs: ${songs.length} rows in ${Date.now() - startedAt}ms`);
+    this.notifySongsChanged();
   }
 
   /**

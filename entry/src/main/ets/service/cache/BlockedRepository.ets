@@ -2,7 +2,7 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, safeRollback } from '../RdbUtils';
+import { closeResultSet, runInTransaction } from '../RdbUtils';
 import { BlockedState } from '../../model/BlockedState';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
@@ -102,8 +102,7 @@ export class BlockedRepository {
       this.saveStatesToPrefs(states);
       return;
     }
-    try {
-      store.beginTransaction();
+    const ok: boolean = runInTransaction(store, (): void => {
       store.executeSync('DELETE FROM blocked_states');
       if (states.length > 0) {
         const rows: relationalStore.ValuesBucket[] = [];
@@ -121,11 +120,8 @@ export class BlockedRepository {
         }
         store.batchInsertSync('blocked_states', rows);
       }
-      store.commit();
-    } catch (error) {
-      safeRollback(store);
-      const err = error as BusinessError;
-      Logger.warn('Cache', `RDB saveBlockedStates failed: ${err.code} ${err.message}`);
+    }, 'Cache', 'RDB saveBlockedStates failed');
+    if (!ok) {
       this.saveStatesToPrefs(states);
     }
   }
@@ -172,8 +168,7 @@ export class BlockedRepository {
       this.saveIdsToPrefs(ids);
       return;
     }
-    try {
-      store.beginTransaction();
+    const ok: boolean = runInTransaction(store, (): void => {
       store.executeSync('DELETE FROM blocked_ids');
       if (ids.length > 0) {
         const rows: relationalStore.ValuesBucket[] = [];
@@ -183,11 +178,8 @@ export class BlockedRepository {
         }
         store.batchInsertSync('blocked_ids', rows);
       }
-      store.commit();
-    } catch (error) {
-      safeRollback(store);
-      const err = error as BusinessError;
-      Logger.warn('Cache', `RDB saveBlockedIds failed: ${err.code} ${err.message}`);
+    }, 'Cache', 'RDB saveBlockedIds failed');
+    if (!ok) {
       this.saveIdsToPrefs(ids);
     }
   }

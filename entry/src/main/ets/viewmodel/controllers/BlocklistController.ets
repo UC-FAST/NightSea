@@ -183,7 +183,7 @@ export class BlocklistController {
       }
     } catch (error) {
       const err = error as BusinessError;
-      Logger.warn('CloudSync', `reload blockedstates failed: ${err.code} ${err.message}`);
+      noteFailure('CloudSync', 'reloadBlockedStatesFromCloud', err);
     }
   }
 

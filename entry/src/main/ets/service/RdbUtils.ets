@@ -34,7 +34,7 @@ export class RdbRowUpdate {
 }
 
 /** 同步事务包装：失败时回滚并记录日志。 */
-function runInTransaction(store: relationalStore.RdbStore, action: () => void,
+export function runInTransaction(store: relationalStore.RdbStore, action: () => void,
   tag: string = 'Cache', detail: string = 'transaction failed'): boolean {
   try {
     store.beginTransaction();

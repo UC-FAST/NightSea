@@ -1,4 +1,5 @@
 import { I18n } from '../../common/I18n';
+import { Debouncer } from '../../common/Debouncer';
 import { Theme } from '../../common/Theme';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { HeaderActionButton } from '../HeaderActionButton';
@@ -40,23 +41,16 @@ export struct LibraryHeader {
   @Event onCloseDetailView: () => void = () => {};
   @Event onSearchChange: (value: string) => void = () => {};
 
-  private searchToggleTimer: number = -1;
+  private searchToggleDebouncer: Debouncer = new Debouncer(SEARCH_TOGGLE_DELAY_MS);
 
   aboutToDisappear(): void {
-    if (this.searchToggleTimer >= 0) {
-      clearTimeout(this.searchToggleTimer);
-      this.searchToggleTimer = -1;
-    }
+    this.searchToggleDebouncer.cancel();
   }
 
   private scheduleSearchToggle(): void {
-    if (this.searchToggleTimer >= 0) {
-      clearTimeout(this.searchToggleTimer);
-    }
-    this.searchToggleTimer = setTimeout(() => {
-      this.searchToggleTimer = -1;
+    this.searchToggleDebouncer.schedule(() => {
       this.onToggleSearch();
-    }, SEARCH_TOGGLE_DELAY_MS);
+    });
   }
 
   /** 普通导入或手动文件夹同步显示 loading；回前台/冷启动自动同步不占用导入入口。 */

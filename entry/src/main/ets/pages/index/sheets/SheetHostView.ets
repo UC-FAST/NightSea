@@ -1,4 +1,5 @@
 import { I18n } from '../../../common/I18n';
+import { Debouncer } from '../../../common/Debouncer';
 import { Theme } from '../../../common/Theme';
 import { isLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
@@ -74,23 +75,16 @@ export struct SheetHostView {
   /** 仅从导入菜单进入 WebDAV/同步文件夹时启用一次横向滑入；避免影响普通开关面板动画。 */
   @Local private importSubEntrySlide: boolean = false;
   @Local private importSubEntryOffset: string = '0%';
-  private importSubEntryResetTimer: number = -1;
+  private importSubEntryResetDebouncer: Debouncer = new Debouncer(IMPORT_SUB_ENTRY_SLIDE_MS + 50);
 
   aboutToDisappear(): void {
-    if (this.importSubEntryResetTimer >= 0) {
-      clearTimeout(this.importSubEntryResetTimer);
-      this.importSubEntryResetTimer = -1;
-    }
+    this.importSubEntryResetDebouncer.cancel();
   }
 
   private scheduleImportSubEntryReset(): void {
-    if (this.importSubEntryResetTimer >= 0) {
-      clearTimeout(this.importSubEntryResetTimer);
-    }
-    this.importSubEntryResetTimer = setTimeout(() => {
-      this.importSubEntryResetTimer = -1;
+    this.importSubEntryResetDebouncer.schedule(() => {
       this.importSubEntrySlide = false;
-    }, IMPORT_SUB_ENTRY_SLIDE_MS + 50);
+    });
   }
 
   private beginImportSubEntry(): void {

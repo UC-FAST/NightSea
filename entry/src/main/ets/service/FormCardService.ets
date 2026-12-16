@@ -7,7 +7,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../model/Song';
 import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
-import { fileExists } from '../common/FileUtil';
+import { fileExists, removeFileQuiet } from '../common/FileUtil';
 import { formCardHash } from '../common/HashUtil';
 
 /** 桌面卡片展示所需的当前播放快照，主应用与卡片进程通过沙箱文件共享。 */
@@ -583,10 +583,7 @@ export class FormCardService {
         if (full === keepPath) {
           continue;
         }
-        try {
-          fileIo.unlinkSync(full);
-        } catch (err) { // silent-ok: 旧卡片背景被占用时下次再清理
-        }
+        removeFileQuiet(full);
       }
     } catch (err) { // silent-ok: 卡片目录不可读时跳过清理
     }

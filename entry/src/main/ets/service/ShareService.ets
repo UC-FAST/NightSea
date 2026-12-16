@@ -7,6 +7,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../model/Song';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
+import { ensureDir, removeFileQuiet } from '../common/FileUtil';
 import { SongInfoService } from './SongInfoService';
 import {
   extensionWithDot as rawExtensionWithDot,
@@ -37,11 +38,7 @@ export class ShareService {
       }
       const names: string[] = fileIo.listFileSync(dir);
       for (let i = 0; i < names.length; i++) {
-        try {
-          fileIo.unlinkSync(`${dir}/${names[i]}`);
-        } catch (err) {
-          Logger.warn('Share', `cleanup file failed: ${(err as BusinessError).message}`);
-        }
+        removeFileQuiet(`${dir}/${names[i]}`);
       }
     } catch (err) {
       Logger.warn('Share', `cleanup failed: ${(err as BusinessError).message}`);
@@ -107,12 +104,8 @@ export class ShareService {
       `${I18n.displaySongTitle(song.title)} - ${I18n.displayArtist(song.artist)}`);
     const dest: string = `${dir}/${name}${extension}`;
     try {
-      if (!fileIo.accessSync(dir)) {
-        fileIo.mkdirSync(dir, true);
-      }
-      if (fileIo.accessSync(dest)) {
-        fileIo.unlinkSync(dest);
-      }
+      ensureDir(dir);
+      removeFileQuiet(dest);
       fileIo.copyFileSync(song.filePath, dest);
       return dest;
     } catch (err) {

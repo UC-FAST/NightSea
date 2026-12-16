@@ -1,8 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { util } from '@kit.ArkTS';
 import { Logger } from '../../common/Logger';
+import { generateUuid } from '../../common/IdUtil';
+import { closeResultSet, runInTransaction } from '../RdbUtils';
 import {
   isValidWebDavConnection,
   normalizeWebDavConnection,
@@ -80,12 +81,7 @@ export class WebDavConnectionStore {
       Logger.warn('WebDav', `load connections failed: ${error.code} ${error.message}`);
       return [];
     } finally {
-      if (resultSet !== undefined) {
-        try {
-          resultSet.close();
-        } catch (err) { // silent-ok: 关闭连接查询结果失败不影响返回
-        }
-      }
+      closeResultSet(resultSet, 'WebDav');
     }
     result.sort((a: WebDavConnection, b: WebDavConnection): number => a.name.localeCompare(b.name));
     return result;
@@ -146,29 +142,21 @@ export class WebDavConnectionStore {
       return 0;
     }
     const now: number = Date.now();
-    try {
-      store.beginTransaction();
+    const ok: boolean = runInTransaction(store, (): void => {
       for (let i = 0; i < connections.length; i++) {
         const connection: WebDavConnection = connections[i];
         store.insertSync(TABLE_NAS_CONNECTIONS, connectionRowValues(connection, now),
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
-      store.commit();
-      Logger.info('WebDav', `connections forced for upload: ${connections.length}`);
-      return connections.length;
-    } catch (error) {
-      try {
-        store.rollBack();
-      } catch (rollbackError) {
-        Logger.warn('WebDav', 'force upload connections rollback failed');
-      }
-      const err: BusinessError = error as BusinessError;
-      Logger.warn('WebDav', `force upload connections failed: ${err.code} ${err.message}`);
+    }, 'WebDav', 'force upload connections failed');
+    if (!ok) {
       return -1;
     }
+    Logger.info('WebDav', `connections forced for upload: ${connections.length}`);
+    return connections.length;
   }
 
   generateId(): string {
-    return util.generateRandomUUID();
+    return generateUuid();
   }
 }

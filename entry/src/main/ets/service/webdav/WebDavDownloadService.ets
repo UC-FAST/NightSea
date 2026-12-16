@@ -1,8 +1,8 @@
 import { fileIo } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { ensureDir } from '../../common/FileUtil';
+import { generateUuid } from '../../common/IdUtil';
+import { ensureDir, removeFileQuiet } from '../../common/FileUtil';
 import { guessAudioExtension } from '../../common/WebDavPath';
 import { webDavStableFileKey } from '../../common/WebDavDedup';
 import { ImportSource } from '../../model/ImportSource';
@@ -59,7 +59,7 @@ export class WebDavDownloadService {
         continue;
       }
       const extension: string = guessAudioExtension(entry.name, entry.mimeType);
-      const tempPath: string = `${request.tempDir}/${util.generateRandomUUID()}.${extension}`;
+      const tempPath: string = `${request.tempDir}/${generateUuid()}.${extension}`;
       request.onEntryStart(entry);
       try {
         ensureDir(request.tempDir);
@@ -92,10 +92,7 @@ export class WebDavDownloadService {
       }
       const names: string[] = fileIo.listFileSync(tempDir);
       for (let i = 0; i < names.length; i++) {
-        try {
-          fileIo.unlinkSync(`${tempDir}/${names[i]}`);
-        } catch (err) { // silent-ok: 清理单个残留文件失败不影响启动
-        }
+        removeFileQuiet(`${tempDir}/${names[i]}`);
       }
     } catch (err) {
       Logger.warn('WebDav', `cleanup temp failed: ${(err as BusinessError).message}`);
@@ -104,12 +101,7 @@ export class WebDavDownloadService {
 
   deleteFiles(paths: string[]): void {
     for (let i = 0; i < paths.length; i++) {
-      try {
-        if (fileIo.accessSync(paths[i])) {
-          fileIo.unlinkSync(paths[i]);
-        }
-      } catch (err) { // silent-ok: 清理下载临时文件失败不影响结果
-      }
+      removeFileQuiet(paths[i]);
     }
   }
 }

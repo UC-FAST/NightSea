@@ -2,20 +2,12 @@ import { http } from '@kit.NetworkKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { removeFileQuiet } from '../../common/FileUtil';
 import { WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
 import { webDavErrorKindForCode, webDavErrorKindForHttpStatus } from './WebDavErrorMapping';
 
 const CONNECT_TIMEOUT_MS: number = 20000;
 const READ_TIMEOUT_MS: number = 120000;
-
-function deleteQuietly(path: string): void {
-  try {
-    if (fileIo.accessSync(path)) {
-      fileIo.unlinkSync(path);
-    }
-  } catch (err) { // silent-ok: 删除半文件失败不覆盖原始错误
-  }
-}
 
 /** 流式 HTTP 下载；WebDAV 与后续协议共用，调用方负责提供临时文件路径。 */
 export class HttpDownloader {
@@ -93,7 +85,7 @@ export class HttpDownloader {
       onProgress(received, received);
       return received;
     } catch (err) {
-      deleteQuietly(destPath);
+      removeFileQuiet(destPath);
       if (err instanceof WebDavError) {
         throw err;
       }
