@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { LibraryShuffle } from '../main/ets/viewmodel/LibraryShuffle';
+import { LibraryShuffle, pickShuffleStartIndex } from '../main/ets/viewmodel/LibraryShuffle';
 
 export default function libraryShuffleTest() {
   describe('LibraryShuffle', () => {
@@ -44,6 +44,17 @@ export default function libraryShuffleTest() {
       const nextPeek: number = shuffle.peekIndex(1, 5, -1, (value: number): boolean => true);
       const nextStep: number = shuffle.stepIndex(1, 5, -1, (value: number): boolean => true);
       expect(nextStep).assertEqual(nextPeek);
+    });
+
+    it('picks_shuffle_start_from_random_roll_and_wraps', 0, () => {
+      expect(pickShuffleStartIndex([], 0.3)).assertEqual(-1);
+      expect(pickShuffleStartIndex([false, false], 0.3)).assertEqual(-1);
+      expect(pickShuffleStartIndex([false, true, true], 0)).assertEqual(1);
+      expect(pickShuffleStartIndex([false, true, true], 0.4)).assertEqual(1);
+      expect(pickShuffleStartIndex([false, true, true], 0.9)).assertEqual(2);
+      expect(pickShuffleStartIndex([false, false, true], 0.2)).assertEqual(2);
+      expect(pickShuffleStartIndex([true, true], 1)).assertEqual(0);
+      expect(pickShuffleStartIndex([false, true], -1)).assertEqual(1);
     });
   });
 }

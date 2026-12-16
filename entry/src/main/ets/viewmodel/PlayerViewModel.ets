@@ -71,7 +71,7 @@ import { cloudSyncService } from '../service/CloudSyncService';
 import { SongMetaRow } from '../model/SongMetaRow';
 import { WebDavConnection } from '../model/WebDavConnection';
 import { PlaybackQueue } from './PlaybackQueue';
-import { LibraryShuffle } from './LibraryShuffle';
+import { LibraryShuffle, pickShuffleStartIndex } from './LibraryShuffle';
 import {
   derivePlaylistSongs, deriveQueueSongs, deriveSortedSongs, deriveVisibleSongs, nearestVisibleIndex
 } from './PlayerQueries';
@@ -1605,7 +1605,10 @@ export class PlayerViewModel {
       return;
     }
     if (this.currentIndex < 0) {
-      this.playIndex(0);
+      const startIndex: number = this.playbackNavigator.firstPlayIndex();
+      if (startIndex >= 0) {
+        this.playIndex(startIndex);
+      }
       return;
     }
     if (!this.audio.hasPlayer()) {
@@ -1638,7 +1641,10 @@ export class PlayerViewModel {
     }
     if (this.currentIndex < 0) {
       if (this.songs.length > 0) {
-        this.playIndex(0);
+        const startIndex: number = this.playbackNavigator.firstPlayIndex();
+        if (startIndex >= 0) {
+          this.playIndex(startIndex);
+        }
       }
       return;
     }
@@ -1868,7 +1874,19 @@ export class PlayerViewModel {
     }
     this.prefetchCloudNextEnabled = true;
     this.applySongQueue(songs);
-    this.playIndex(this.indexOfId(songs[0].id));
+    let startIndex: number = this.indexOfId(songs[0].id);
+    if (this.playMode === PlayModeType.SHUFFLE) {
+      const playable: boolean[] = [];
+      for (let i = 0; i < songs.length; i++) {
+        const index: number = this.indexOfId(songs[i].id);
+        playable.push(index >= 0 && !this.blocklist.isBlocked(songs[i].id));
+      }
+      const pick: number = pickShuffleStartIndex(playable, Math.random());
+      if (pick >= 0) {
+        startIndex = this.indexOfId(songs[pick].id);
+      }
+    }
+    this.playIndex(startIndex);
     return true;
   }
 
@@ -1899,6 +1917,11 @@ export class PlayerViewModel {
   /** NAS 远端在线播放：队列来自当前可见目录，只保留音频。 */
   playNasOnline(songs: Song[], startId: string): boolean {
     return this.onlinePlayback.playNasOnline(songs, startId);
+  }
+
+  /** 全部播放 NAS 在线目录：随机模式从随机一首在线歌曲开始。 */
+  playNasOnlineAll(songs: Song[]): boolean {
+    return this.onlinePlayback.playNasOnlineAll(songs);
   }
 
   isOnlinePlayback(): boolean {

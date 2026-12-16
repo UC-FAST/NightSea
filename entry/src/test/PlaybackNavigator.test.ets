@@ -121,5 +121,50 @@ export default function playbackNavigatorTest() {
       expect(state.playedIndex).assertEqual(0);
       expect(state.seekedMs).assertEqual(-1);
     });
+
+    it('starts_non_shuffle_from_first_index', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a'), makeSong('b')];
+      state.currentIndex = -1;
+      state.playMode = PlayModeType.LIST;
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), new PlaybackQueue(), new LibraryShuffle());
+      expect(navigator.firstPlayIndex()).assertEqual(0);
+    });
+
+    it('starts_shuffle_from_random_playable_index', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a', true), makeSong('b'), makeSong('c')];
+      state.currentIndex = -1;
+      state.playMode = PlayModeType.SHUFFLE;
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), new PlaybackQueue(), new LibraryShuffle());
+      const index: number = navigator.firstPlayIndex();
+      expect(index === 1 || index === 2).assertTrue();
+    });
+
+    it('returns_minus_one_when_no_shuffle_start_playable', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a', true), makeSong('b')];
+      state.blockedIds.add('b');
+      state.currentIndex = -1;
+      state.playMode = PlayModeType.SHUFFLE;
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), new PlaybackQueue(), new LibraryShuffle());
+      expect(navigator.firstPlayIndex()).assertEqual(-1);
+    });
+
+    it('starts_shuffle_from_queue_when_queue_present', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a'), makeSong('b'), makeSong('c')];
+      state.currentIndex = -1;
+      state.playMode = PlayModeType.SHUFFLE;
+      const queue: PlaybackQueue = makeQueue(['b', 'c']);
+      state.queueSignature = queue.ids.join('\u0001');
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), queue, new LibraryShuffle());
+      const index: number = navigator.firstPlayIndex();
+      expect(index === 1 || index === 2).assertTrue();
+    });
   });
 }

@@ -4,6 +4,7 @@ import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { PlayModeType } from '../../model/PlayMode';
 import { Song } from '../../model/Song';
 import { WebDavStreamSource } from '../../service/webdav/WebDavStreamSource';
+import { pickShuffleStartIndex } from '../LibraryShuffle';
 import { OnlinePlaybackQueue } from '../OnlinePlaybackQueue';
 
 /** 在线播放所需的音频输出端口。 */
@@ -62,6 +63,25 @@ export class OnlinePlaybackController {
     this.audio = audio;
     this.onlineQueue = onlineQueue;
     this.host = host;
+  }
+
+  /** 全部播放 NAS 在线目录：随机模式从随机一首在线歌曲开始。 */
+  playNasOnlineAll(songs: Song[]): boolean {
+    if (songs.length === 0) {
+      return false;
+    }
+    let startId: string = songs[0].id;
+    if (this.host.getPlayMode() === PlayModeType.SHUFFLE) {
+      const playable: boolean[] = [];
+      for (let i = 0; i < songs.length; i++) {
+        playable.push(songs[i].onlineOnly);
+      }
+      const pick: number = pickShuffleStartIndex(playable, Math.random());
+      if (pick >= 0) {
+        startId = songs[pick].id;
+      }
+    }
+    return this.playNasOnline(songs, startId);
   }
 
   /** NAS 远端在线播放：队列来自当前可见目录，只保留音频。 */

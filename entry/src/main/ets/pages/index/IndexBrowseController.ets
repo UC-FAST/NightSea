@@ -590,7 +590,7 @@ export class IndexBrowseController {
         this.host.toast(I18n.t('no_songs_title'), TOAST_SHORT_MS);
         return;
       }
-      this.vm.playNasOnline(songs, songs[0].id);
+      this.vm.playNasOnlineAll(songs);
       return;
     }
     const source: Song[] = this.detailSources[this.state.viewMode].toArray();

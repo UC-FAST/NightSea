@@ -1,7 +1,7 @@
 import { Song } from '../../model/Song';
 import { PlayModeType } from '../../model/PlayMode';
 import { PlaybackQueue } from '../PlaybackQueue';
-import { LibraryShuffle } from '../LibraryShuffle';
+import { LibraryShuffle, pickShuffleStartIndex } from '../LibraryShuffle';
 
 export const PREVIOUS_RESTART_THRESHOLD_MS: number = 10000;
 
@@ -29,6 +29,34 @@ export class PlaybackNavigator {
     this.host = host;
     this.queue = queue;
     this.libraryShuffle = libraryShuffle;
+  }
+
+  /** 首次播放起始下标：随机模式随机选可播歌曲，其他模式保持从 0 开始。 */
+  firstPlayIndex(): number {
+    const songs: Song[] = this.host.getSongs();
+    if (songs.length === 0) {
+      return -1;
+    }
+    if (this.host.getPlayMode() !== PlayModeType.SHUFFLE) {
+      return 0;
+    }
+    const isPlayableSong = (id: string): boolean => {
+      const index: number = this.host.indexOfId(id);
+      return index >= 0 && index < songs.length && !this.host.isBlocked(id) && !songs[index].cloudOnly;
+    };
+    if (this.queue.ids.length > 0) {
+      const id: string | undefined = this.queue.nextShuffleId(1, '', this.host.getQueueSignature(),
+        isPlayableSong);
+      if (id !== undefined) {
+        return this.host.indexOfId(id);
+      }
+      return -1;
+    }
+    const playable: boolean[] = [];
+    for (let i = 0; i < songs.length; i++) {
+      playable.push(!this.host.isBlocked(songs[i].id) && !songs[i].cloudOnly);
+    }
+    return pickShuffleStartIndex(playable, Math.random());
   }
 
   next(): void {

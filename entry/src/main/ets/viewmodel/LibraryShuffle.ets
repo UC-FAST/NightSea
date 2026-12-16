@@ -1,3 +1,20 @@
+/** 在 [0,total) 的随机起点向后循环查找第一首可播歌曲；空列表或全不可播返回 -1。 */
+export function pickShuffleStartIndex(playable: boolean[], roll: number): number {
+  const total: number = playable.length;
+  if (total === 0) {
+    return -1;
+  }
+  const normalized: number = roll >= 0 ? roll : 0;
+  const start: number = Math.floor(normalized * total) % total;
+  for (let i = 0; i < total; i++) {
+    const index: number = (start + i) % total;
+    if (playable[index]) {
+      return index;
+    }
+  }
+  return -1;
+}
+
 export class LibraryShuffle {
   private order: number[] = [];
   private cursor: number = -1;
