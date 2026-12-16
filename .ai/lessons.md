@@ -194,3 +194,14 @@
 
 - 场景：`ManageBar` 合并为单个「上传」按钮，弹出云端/NAS 两个菜单项。
 - 正确做法：菜单项用无参 `@Builder` 直接读取 `this.cloudUploadAvailable`/`this.cloudUploadableCount` 等状态，避免 `@Builder` 按值参数在状态变化后不刷新；禁用态用 `opacity` + `onClick` 入口判断并补 `accessibilityStateDescription`，不要依赖 `.enabled(false)`（会叠加系统禁用样式）；`@Local uploadMenuVisible` 配合 `@Monitor` 在选中计数/可用性变化及 `aboutToDisappear` 时关闭，防止菜单悬空。
+
+## 随机播放顺序缓存的失效时机
+
+- 场景：队列模式随机播放切到列表再切回随机、或重新播放同一歌单时随机顺序不变。
+- 原因：`PlaybackQueue` 随机缓存只按队列 id 签名（`ids.join('\u0001')`）与长度判断命中；`setIds`/`clear` 未清缓存，且 `setPlayMode(SHUFFLE)` 只重建了 `LibraryShuffle`，没有通知队列重新洗牌。
+- 正确做法：随机缓存必须在「新队列开始」（`setIds`）、清空队列（`clear`/`clearByUser`）与「重新进入随机模式」（`setPlayMode(SHUFFLE)` 经独立宿主端口触发 `queue.invalidateShuffle()`）时失效；不要把队列随机失效塞进 `rebuildShuffleOrder`（曲库增删/排序也会调用它，会误打乱队列随机顺序）。
+
+## 在线播放随机导航
+
+- 场景：NAS 在线队列在 SHUFFLE 模式下预览与实际切歌不一致、上一首也是随机、可能连续重复。
+- 正确做法：与本地随机一致使用预生成洗牌袋（`shuffleOrder` + `shuffleDirty`），按当前曲 id（含 detached 曲）无状态定位游标，`peek/next/previous` 共用同一 `shuffleTarget(step)` 计算；`setSongs`/`clear`/`remove` 时失效，`setIndex` 直接跳转无需失效（下一次按当前 id 重新定位）。

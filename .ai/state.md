@@ -582,3 +582,18 @@
 - `scripts/gate.ps1`：exit 0（`check arkts` 421 files 0 errors；lint incremental Errors 0；build BUILD SUCCESSFUL；encoding 514 files 0 U+FFFD；invalidation 421/0；schema 8 aligned；silent catch 96 marked / 0 unmarked；V1/V2 421/0）。
 - 全量单测：562/562（Tests run: 562, Failure: 0, Error: 0, Pass: 562, Ignore: 0；原 558 + `ManageUploadRules` 4），`hvigorw ... test` exit 0（运行前需设 `DEVECO_SDK_HOME`）。
 - 模拟器/真机 UI 验证未执行（按用户此前偏好取消测试；且模拟器无法登录华为账号，`cloudUploadAvailable=false`，双目标弹出菜单需真机人工验收；仅 NAS 场景与单按钮布局待验收）。
+
+## 随机播放逻辑修复（2026-12-16）
+
+### 实现
+
+- 队列随机：`PlaybackQueue` 新增 `invalidateShuffle()` 清空 `shuffleOrder`/`shuffleVersion`，在 `setIds`、`clear`、`clearByUser` 时调用，重播同一歌单或重建队列必定重新洗牌；`PlaybackPreferencesController.setPlayMode(SHUFFLE)` 在重建曲库随机顺序的同时，经新增的 `PlaybackPreferencesHost.invalidateQueueShuffle` → `PlaybackHostContext` → `PlaybackHosts` → `PlayerViewModel` 调用 `queue.invalidateShuffle()`，切回随机模式重新生成队列随机顺序（曲库增删/排序仍只重建曲库随机顺序）。
+- 曲库随机边界：`LibraryShuffle.stepIndex` 在 `currentIndex < 0` 时按 `start = step >= 0 ? -1 : 0` 起步，与 `peekIndex` 对齐，修复无当前曲时 `step=-1` 跳过随机排列末项及 rebuild 分支偏移。
+- 在线（NAS）随机：`OnlinePlaybackQueue` 新增洗牌袋 `shuffleOrder`（song id 列表）+ `shuffleDirty`，`setSongs`/`clear`/`remove` 失效；`shuffleTarget(step)` 以当前曲 id（含 detached 曲）定位游标，按 `step` 环绕并跳过当前曲（单曲队列返回自身）；`peek(SHUFFLE)` 直接复用该计算，`next(SHUFFLE)`/`previous(SHUFFLE)` 基于同一随机排列步进并更新 `index`/清理 detached；删除 `randomOther()`。一轮洗牌内不重复，`previous` 回到实际上一首，预览与实际切歌一致；移除当前曲会重新洗牌（与本地队列一致）。
+
+### 自动验证
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 421 files 0 errors；lint incremental Errors 0；build BUILD SUCCESSFUL；encoding 514 files 0 U+FFFD；invalidation 421/0；schema 8 aligned；silent catch 96 marked / 0 unmarked；V1/V2 421/0）。
+- 全量单测：568/568（Tests run: 568, Failure: 0, Error: 0, Pass: 568, Ignore: 0；原 562 + 6），`hvigorw ... test` exit 0。
+- 新增用例：`PlaybackQueue` 1 条（`setIds`/`invalidateShuffle`/`clear`/`clearByUser` 使随机缓存失效）；`LibraryShuffle` 1 条（无当前曲时 `stepIndex(±1)` 与 `peekIndex(±1)` 一致）；`OnlinePlayback` 4 条（随机预览与 next/previous 一致且 previous 回到原曲；一轮遍历不重复且回起点；首尾边界预览回绕；单曲队列重复自身）；`PlaybackPreferencesController` 补充队列随机失效计数（仅切入 SHUFFLE 时 +1）。
+- 模拟器/真机 UI 未执行（纯导航逻辑修复，以单测覆盖）。
