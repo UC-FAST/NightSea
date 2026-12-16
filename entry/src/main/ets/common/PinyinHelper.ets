@@ -76,7 +76,10 @@ export class PinyinHelper {
     const trans: i18n.Transliterator | undefined = PinyinHelper.trans;
     if (trans !== undefined) {
       try {
-        result = PinyinHelper.stripMarks(trans.transform(text).toLowerCase());
+        const transformed: string = PinyinHelper.stripMarks(trans.transform(text).toLowerCase());
+        if (transformed.length > 0) {
+          result = transformed;
+        }
       } catch (err) {
         result = text.toLowerCase();
       }

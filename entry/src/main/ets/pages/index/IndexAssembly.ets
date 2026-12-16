@@ -10,7 +10,7 @@ import { TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/Timing';
 import { filterLocalOnlyUploadable, isLocalOnlyUploadable } from '../../common/CloudUploadEligibility';
 import { LibraryView, SheetKind, SongGroup, SongSourceFilter } from '../../common/library/LibraryTypes';
 import {
-  GRID_ROW_GAP, HEADER_CONTROL_SIZE, SONG_ROW_INDEX_GAP, TAB_BAR_TOP_MARGIN
+  GRID_ROW_GAP, HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, SONG_ROW_INDEX_GAP, TAB_BAR_TOP_MARGIN
 } from '../../common/library/LibraryConstants';
 import { hasCloudOnlySongs } from '../../common/library/LibraryData';
 import { Song, SongSortMode } from '../../model/Song';
@@ -35,13 +35,14 @@ import {
 } from './components/LibraryRootView';
 import { IndexListHost, IndexListPresenter } from './IndexListPresenter';
 import { IndexDetailHost, IndexDetailPresenter } from './IndexDetailPresenter';
+import { DetailViewData } from './DetailViewData';
 import { IndexDataSourceSync, IndexDataSourceSyncHost } from './IndexDataSourceSync';
 import { IndexSheetPresenter, IndexSheetPresenterHost } from './IndexSheetPresenter';
 import { GridMetrics, LibraryGridLayout } from './GridMetrics';
 import { IndexTouchController } from './IndexTouchController';
 import { SongActionController } from './SongActionController';
 import { SelectionActionController, SelectionActionHost } from './SelectionActionController';
-import { EMPTY_PLAYLIST_SUMMARY, NightSeaPlaylistSummary } from './PlaylistSummaryCache';
+import { NightSeaPlaylistSummary } from './PlaylistSummaryCache';
 import { NasLibraryAdapter } from './NasLibraryAdapter';
 import { IndexSearchSortController, IndexSearchSortHost } from './IndexSearchSortController';
 import { IndexScrollController, IndexScrollHost, IndexScrollTargets } from './IndexScrollController';
@@ -430,9 +431,10 @@ export class IndexAssembly {
     if (playlist === undefined || playlist.songIds.length === 0) {
       return false;
     }
+    const memberSet: Set<string> = new Set<string>(playlist.songIds);
     const songs: Song[] = this.vm.songs;
     for (let i = 0; i < songs.length; i++) {
-      if (songs[i].cloudOnly && playlist.songIds.indexOf(songs[i].id) >= 0) {
+      if (songs[i].cloudOnly && memberSet.has(songs[i].id)) {
         return true;
       }
     }
@@ -490,9 +492,25 @@ export class IndexAssembly {
   }
 
   private playlistSummary(playlist: Playlist): NightSeaPlaylistSummary {
-    const summary: NightSeaPlaylistSummary | undefined =
-      this.detailPresenter.playlistSummaries().get(playlist.id);
-    return summary !== undefined ? summary : EMPTY_PLAYLIST_SUMMARY;
+    return this.detailPresenter.playlistSummary(playlist);
+  }
+
+  /** 二级页一次渲染的派生快照：计数/来源/隐藏云歌/字母/布局一次算齐。 */
+  detailViewData(mode: number): DetailViewData {
+    const data: DetailViewData = new DetailViewData();
+    const snapshot = this.detailPresenter.detailSnapshot(mode);
+    data.songCount = snapshot.songCount;
+    data.hasSongsNoSource = snapshot.hasSongsNoSource;
+    data.hasHiddenCloudSongs = this.detailHasHiddenCloudSongs(mode);
+    data.letters = snapshot.letters;
+    const hasIndex: boolean = snapshot.letters.length > 0;
+    data.paddingRight = hasIndex ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
+    data.columnsTemplate = this.gridMetrics.templateFor(this.state.listRowsLayout
+      ? this.gridMetrics.collectionColumns() : this.gridMetrics.detailColumns(data.paddingRight));
+    data.coverSize = this.gridMetrics.detailCardWidth(data.paddingRight);
+    data.rowsGap = this.state.listRowsLayout ? 0 : GRID_ROW_GAP;
+    data.contentEndOffset = this.libraryListEndOffset();
+    return data;
   }
 
   private pageTitle(): string {
@@ -1230,16 +1248,7 @@ export class IndexAssembly {
       manageConnections: (): boolean => managesConnections(this.state),
       libraryOverlayOpen: (mode: number): boolean => libraryOverlayOpenIn(this.state, mode),
       detailRestoreIndex: (mode: number): number => this.scroll.detailVisibleFirst[mode],
-      detailPaddingRight: (mode: number): number => this.scroll.detailPaddingRight(mode),
-      detailColumnsTemplate: (): string => this.gridMetrics.templateFor(this.state.listRowsLayout
-        ? this.gridMetrics.collectionColumns() : this.gridMetrics.detailColumns(this.scroll.detailPaddingRight(this.state.viewMode))),
-      detailRowsGap: (): number => this.state.listRowsLayout ? 0 : GRID_ROW_GAP,
-      detailContentEndOffset: (): number => this.libraryListEndOffset(),
-      detailSongCount: (mode: number): number => this.detailPresenter.detailSongCountForUi(mode),
-      detailHasSongsNoSource: (mode: number): boolean => this.detailPresenter.detailHasSongsNoSourceForUi(mode),
-      detailHasHiddenCloudSongs: (mode: number): boolean => this.detailHasHiddenCloudSongs(mode),
-      detailLetters: (mode: number): string[] => this.scroll.detailIndexLetters(mode),
-      detailCardSize: (): number => this.gridMetrics.detailCardWidth(this.scroll.detailPaddingRight(this.state.viewMode)),
+      detailViewData: (mode: number): DetailViewData => this.detailViewData(mode),
       detailCloudSourceAvailable: (mode: number): boolean => this.state.viewMode === LibraryView.NAS
         ? true : this.vm.cloudSourceFilterAvailable,
       detailSourceFilter: (mode: number): number => this.state.viewMode === LibraryView.NAS

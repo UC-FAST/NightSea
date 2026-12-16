@@ -9,6 +9,7 @@ class DetailState {
   artistSongs: Song[] = [];
   searchText: string = '';
   sourceKey: number = 0;
+  librarySortMode: SongSortMode = SongSortMode.ADDED_AT;
 }
 
 function makeSong(id: string, title: string = ''): Song {
@@ -32,7 +33,7 @@ function buildHost(state: DetailState): IndexDetailHost {
     getSelectedGroupKey: (mode: number): string => mode === LibraryView.ARTISTS ? 'tara' : '',
     getDetailSortMode: (mode: number): number => -1,
     getDetailSortAscending: (mode: number): boolean => true,
-    getLibrarySortMode: (): SongSortMode => SongSortMode.ADDED_AT,
+    getLibrarySortMode: (): SongSortMode => state.librarySortMode,
     getLibrarySortAscending: (): boolean => false,
     getPlaylistVersion: (): number => 1,
     getLibraryVersion: (): number => 1,
@@ -110,6 +111,50 @@ export default function detailPresenterModeTest() {
       expect(presenter.detailSongs(LibraryView.ARTISTS, true).length).assertEqual(2);
       state.searchText = '';
       expect(presenter.detailSongCountForUi(LibraryView.ARTISTS)).assertEqual(3);
+    });
+
+    it('snapshot_matches_detail_counts_and_flags', 0, () => {
+      const state: DetailState = new DetailState();
+      const songs: Song[] = [makeSong('a', 'Alpha'), makeSong('b', 'Beta'), makeSong('c', 'Alpha Live')];
+      songs[1].cloudOnly = true;
+      state.artistSongs = songs;
+      const presenter: IndexDetailPresenter = new IndexDetailPresenter(buildHost(state));
+      state.sourceFilter = SongSourceFilter.LOCAL;
+      let snapshot = presenter.detailSnapshot(LibraryView.ARTISTS);
+      expect(snapshot.songCount).assertEqual(2);
+      expect(snapshot.hasSongsNoSource).assertTrue();
+      state.sourceFilter = SongSourceFilter.CLOUD;
+      snapshot = presenter.detailSnapshot(LibraryView.ARTISTS);
+      expect(snapshot.songCount).assertEqual(1);
+      expect(snapshot.hasSongsNoSource).assertTrue();
+      state.searchText = 'Alpha';
+      snapshot = presenter.detailSnapshot(LibraryView.ARTISTS);
+      expect(snapshot.songCount).assertEqual(0);
+      expect(snapshot.hasSongsNoSource).assertTrue();
+      state.searchText = '';
+      state.sourceFilter = SongSourceFilter.ALL;
+      snapshot = presenter.detailSnapshot(LibraryView.ALBUMS);
+      expect(snapshot.songCount).assertEqual(0);
+      expect(snapshot.hasSongsNoSource).assertFalse();
+    });
+
+    it('snapshot_letters_only_show_for_title_sort_without_search', 0, () => {
+      const state: DetailState = new DetailState();
+      const songs: Song[] = [];
+      for (let i = 0; i < 10; i++) {
+        songs.push(makeSong(`s${i}`, `${String.fromCharCode(65 + i)} Song`));
+      }
+      state.artistSongs = songs;
+      state.librarySortMode = SongSortMode.TITLE;
+      const presenter: IndexDetailPresenter = new IndexDetailPresenter(buildHost(state));
+      const snapshot = presenter.detailSnapshot(LibraryView.ARTISTS);
+      expect(snapshot.songCount).assertEqual(10);
+      expect(snapshot.letters.length > 0).assertTrue();
+      state.searchText = 'Song';
+      expect(presenter.detailSnapshot(LibraryView.ARTISTS).letters.length).assertEqual(0);
+      state.searchText = '';
+      state.librarySortMode = SongSortMode.ADDED_AT;
+      expect(presenter.detailSnapshot(LibraryView.ARTISTS).letters.length).assertEqual(0);
     });
   });
 }

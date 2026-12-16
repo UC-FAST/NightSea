@@ -15,6 +15,7 @@ import { IndexTouchController } from '../IndexTouchController';
 import { GRID_GAP, INDEX_SLIDE_MS, SONG_ROW_INDEX_GAP } from '../../../common/library/LibraryConstants';
 import { EMPTY_STATE_TOP_PADDING } from '../../../common/LayoutConstants';
 import { sourceFilterIconName } from '../../../common/library/LibraryTypes';
+import { DetailViewData } from '../DetailViewData';
 
 @ComponentV2
 export struct CategoryDetailView {
@@ -27,21 +28,13 @@ export struct CategoryDetailView {
   @Param detailScroller: ListScroller = new ListScroller();
   @Param restoreIndex: number = 0;
   @Param listRowsLayout: boolean = true;
-  @Param paddingRight: number = Theme.PAGE_PADDING;
-  @Param columnsTemplate: string = '1fr';
-  @Param rowsGap: number = 0;
-  @Param contentEndOffset: number = 0;
+  @Param viewData: DetailViewData = new DetailViewData();
   @Param refreshing: boolean = false;
-  @Param songCount: number = 0;
-  @Param hasSongsNoSource: boolean = false;
   @Param sourceFilter: number = 0;
   @Param cloudSourceFilterAvailable: boolean = false;
   @Param searching: boolean = false;
   @Param playlistDetail: boolean = false;
-  @Param hasHiddenCloudSongs: boolean = false;
-  @Param letters: string[] = [];
   @Param selectedLetter: string = '';
-  @Param coverSize: number = 160;
   /** NAS 元数据回写版本：变化时驱动行参数重新读取原地更新的 Song 字段。 */
   @Param contentRevision: number = 0;
   @Param languageVersion: number = 0;
@@ -87,15 +80,15 @@ export struct CategoryDetailView {
   }
 
   private indexBarVisible(): boolean {
-    return this.letters.length > 0;
+    return this.viewData.letters.length > 0;
   }
 
   private reserveIndexSpace(): boolean {
-    return this.letters.length > 0;
+    return this.viewData.letters.length > 0;
   }
 
   private indexSidePadding(): number {
-    return this.paddingRight + (this.reserveIndexSpace() ? SONG_ROW_INDEX_GAP : 0);
+    return this.viewData.paddingRight + (this.reserveIndexSpace() ? SONG_ROW_INDEX_GAP : 0);
   }
 
   private isFavoriteForUi(songId: string): boolean {
@@ -140,7 +133,7 @@ export struct CategoryDetailView {
       coverPath: song.coverPath,
       coverVersion: this.coverVersionForUi(),
       contentRevision: this.contentRevision,
-      coverSize: this.coverSize,
+      coverSize: this.viewData.coverSize,
       leadingIcon: this.leadingIconForSong(song),
       grid: !this.listRowsLayout,
       isCurrent: this.isCurrentSong(song),
@@ -199,7 +192,7 @@ export struct CategoryDetailView {
         .width('100%')
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
-      } else if (this.songCount === 0) {
+      } else if (this.viewData.songCount === 0) {
         if (this.searching) {
           EmptyStateView({
             iconName: 'search',
@@ -212,13 +205,13 @@ export struct CategoryDetailView {
               this.onClearSearch();
             }
           })
-        } else if (!this.cloudSourceFilterAvailable && (!this.playlistDetail || this.hasHiddenCloudSongs)) {
+        } else if (!this.cloudSourceFilterAvailable && (!this.playlistDetail || this.viewData.hasHiddenCloudSongs)) {
           EmptyStateView({
             iconName: 'cloud-off',
             title: I18n.t('cloud_sync_turned_off'),
             compact: true
           })
-        } else if (this.sourceFilter !== 0 && this.hasSongsNoSource) {
+        } else if (this.sourceFilter !== 0 && this.viewData.hasSongsNoSource) {
           EmptyStateView({
             iconName: sourceFilterIconName(this.sourceFilter),
             title: I18n.t('source_filter_empty'),
@@ -257,10 +250,10 @@ export struct CategoryDetailView {
             paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
             paddingLeft: this.indexDisplayOnLeft ? this.indexSidePadding() : Theme.PAGE_PADDING,
             paddingRight: this.indexDisplayOnLeft ? Theme.PAGE_PADDING : this.indexSidePadding(),
-            columnsTemplate: this.columnsTemplate,
+            columnsTemplate: this.viewData.columnsTemplate,
             columnsGap: GRID_GAP,
-            rowsGap: this.rowsGap,
-            contentEndOffset: this.contentEndOffset,
+            rowsGap: this.viewData.rowsGap,
+            contentEndOffset: this.viewData.contentEndOffset,
             refreshing: this.refreshing,
             showRefreshIndicator: true,
             onRefresh: () => {
@@ -275,7 +268,7 @@ export struct CategoryDetailView {
             onScrollIndex: (first: number, last: number) => {
               this.onVisibleRange(first, last);
               if (this.indexTouch.isTouching() || this.indexTouch.isScrollGuarded() ||
-                this.letters.length === 0) {
+                this.viewData.letters.length === 0) {
                 return;
               }
               if (first < 0 || first >= this.detailSource.totalCount()) {
@@ -300,7 +293,7 @@ export struct CategoryDetailView {
             AlphabetIndexHost({
               targetOnLeft: this.grip.isLeft(),
               contextKey: 'detail-' + this.mode,
-              letters: this.letters,
+              letters: this.viewData.letters,
               selectedLetter: this.selectedLetter,
               onSelect: (letter: string) => {
                 this.indexTouch.onSelect(this.mode, letter, true);

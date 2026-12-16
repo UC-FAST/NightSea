@@ -4,11 +4,10 @@ import { FAVORITE_PLAYLIST_ID, Playlist } from '../../../model/Playlist';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
-import { CollectionRow } from '../../../components/CollectionRow';
-import { CollectionCard } from '../../../components/CollectionCard';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
 import { LibraryRootGrid } from './LibraryRootGrid';
+import { PlaylistsViewItem } from './PlaylistsViewItem';
 import { LibraryGridLayout } from '../GridMetrics';
 
 @ComponentV2
@@ -79,77 +78,19 @@ export struct PlaylistsView {
     }) {
       LazyForEach(this.playlistsSource, (playlist: Playlist) => {
         GridItem() {
-          if (this.listRowsLayout) {
-            CollectionRow({
-              title: I18n.displayPlaylistName(playlist),
-              countText: I18n.plural('song_count_short', this.getSummary(playlist).count),
-              coverPath: this.getSummary(playlist).cover,
-              coverVersion: this.vm.coverVersion,
-              favorite: playlist.id === FAVORITE_PLAYLIST_ID,
-              selectable: this.selection.manageMode,
-              selected: this.selection.isSelected(playlist.id),
-              cloudState: this.vm.cloudLibrary.playlistCloudState(playlist, this.vm.cloudBadge),
-              revealAnimation: false,
-              longPressActionLabel: this.selection.manageMode || this.isPlaylistDetail
-                ? '' : I18n.t('manage'),
-              trailingInset: Theme.PAGE_PADDING,
-              onTap: () => {
-                if (this.selection.manageMode) {
-                  if (playlist.id === FAVORITE_PLAYLIST_ID) {
-                    this.onFavoritesBlocked();
-                  } else {
-                    this.selection.toggle(playlist.id);
-                  }
-                } else {
-                  this.onOpenPlaylist(playlist.id);
-                }
-              },
-              onLongPress: () => {
-                if (this.selection.manageMode || this.isPlaylistDetail) {
-                  return;
-                }
-                this.onEnterManage();
-                if (playlist.id !== FAVORITE_PLAYLIST_ID) {
-                  this.selection.toggle(playlist.id);
-                }
-              }
-            })
-          } else {
-            CollectionCard({
-              title: I18n.displayPlaylistName(playlist),
-              countText: I18n.plural('song_count_short', this.getSummary(playlist).count),
-              coverPath: this.getSummary(playlist).cover,
-              coverVersion: this.vm.coverVersion,
-              coverSize: this.layout.coverSize,
-              favorite: playlist.id === FAVORITE_PLAYLIST_ID,
-              selectable: this.selection.manageMode,
-              selected: this.selection.isSelected(playlist.id),
-              cloudState: this.vm.cloudLibrary.playlistCloudState(playlist, this.vm.cloudBadge),
-              revealAnimation: false,
-              longPressActionLabel: this.selection.manageMode || this.isPlaylistDetail
-                ? '' : I18n.t('manage'),
-              onTap: () => {
-                if (this.selection.manageMode) {
-                  if (playlist.id === FAVORITE_PLAYLIST_ID) {
-                    this.onFavoritesBlocked();
-                  } else {
-                    this.selection.toggle(playlist.id);
-                  }
-                } else {
-                  this.onOpenPlaylist(playlist.id);
-                }
-              },
-              onLongPress: () => {
-                if (this.selection.manageMode || this.isPlaylistDetail) {
-                  return;
-                }
-                this.onEnterManage();
-                if (playlist.id !== FAVORITE_PLAYLIST_ID) {
-                  this.selection.toggle(playlist.id);
-                }
-              }
-            })
-          }
+          PlaylistsViewItem({
+            vm: this.vm,
+            selection: this.selection,
+            playlist: playlist,
+            summary: this.getSummary(playlist),
+            coverVersion: this.vm.coverVersion,
+            listRowsLayout: this.listRowsLayout,
+            coverSize: this.layout.coverSize,
+            isPlaylistDetail: this.isPlaylistDetail,
+            onOpenPlaylist: this.onOpenPlaylist,
+            onEnterManage: this.onEnterManage,
+            onFavoritesBlocked: this.onFavoritesBlocked
+          })
         }
       }, (playlist: Playlist) =>
         `${playlist.id}-${playlist.name}-${playlist.songIds.length}-${this.languageVersion}-${this.layoutEpoch}`)

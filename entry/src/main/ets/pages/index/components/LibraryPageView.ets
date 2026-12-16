@@ -15,6 +15,7 @@ import { LibraryFloatingHeaderView, LibraryFloatingHeaderHost } from './LibraryF
 import { CategoryDetailView } from './CategoryDetailView';
 import { SongActionController } from '../SongActionController';
 import { IndexTouchController } from '../IndexTouchController';
+import { DetailViewData } from '../DetailViewData';
 
 /** 一级根页与二级详情页共用的顶部操作行数据源；由 Index 统一解析。 */
 export interface LibraryActionRowHost {
@@ -44,15 +45,7 @@ export interface LibraryTabHost {
 /** 二级详情页的派生值与回调。 */
 export interface LibraryDetailHost {
   detailRestoreIndex: (mode: number) => number;
-  detailPaddingRight: (mode: number) => number;
-  detailColumnsTemplate: () => string;
-  detailRowsGap: () => number;
-  detailContentEndOffset: () => number;
-  detailSongCount: (mode: number) => number;
-  detailHasSongsNoSource: (mode: number) => boolean;
-  detailHasHiddenCloudSongs: (mode: number) => boolean;
-  detailLetters: (mode: number) => string[];
-  detailCardSize: () => number;
+  detailViewData: (mode: number) => DetailViewData;
   detailCloudSourceAvailable: (mode: number) => boolean;
   detailSourceFilter: (mode: number) => number;
   detailLoading: (mode: number) => boolean;
@@ -255,15 +248,10 @@ export struct LibraryPageView {
               detailScroller: this.detailScrollers[mode],
               restoreIndex: this.host.detailRestoreIndex(mode),
               listRowsLayout: this.state.listRowsLayout,
-              paddingRight: this.host.detailPaddingRight(mode),
-              columnsTemplate: this.host.detailColumnsTemplate(),
-              rowsGap: this.host.detailRowsGap(),
-              contentEndOffset: this.host.detailContentEndOffset(),
+              viewData: this.host.detailViewData(mode),
               refreshing: this.refreshing,
               layoutEpoch: this.state.layoutEpoch,
               loading: this.host.detailLoading(mode),
-              songCount: this.host.detailSongCount(mode),
-              hasSongsNoSource: this.host.detailHasSongsNoSource(mode),
               sourceFilter: this.host.detailSourceFilter(mode),
               cloudSourceFilterAvailable: this.host.detailCloudSourceAvailable(mode),
               emptyTitle: this.host.detailEmptyTitle(mode),
@@ -271,10 +259,7 @@ export struct LibraryPageView {
               showFavoriteActions: mode !== LibraryView.NAS,
               searching: this.host.isSearching(),
               playlistDetail: this.host.isPlaylistDetail(),
-              hasHiddenCloudSongs: this.host.detailHasHiddenCloudSongs(mode),
-              letters: this.host.detailLetters(mode),
               selectedLetter: this.state.pageActiveLetters[mode],
-              coverSize: this.host.detailCardSize(),
               contentRevision: mode === LibraryView.NAS ? this.state.nasMetadataRevision : 0,
               languageVersion: this.languageVersion,
               isCurrentSong: this.rootHost.isCurrentSong,

@@ -8,6 +8,7 @@ import { I18n } from '../../common/I18n';
 import { PinyinHelper } from '../../common/PinyinHelper';
 import { firstCoverPath } from '../../common/CoverUtil';
 import { NightSeaPlaylistSummary } from './PlaylistSummaryCache';
+import { DetailSongsSnapshot } from './DetailViewData';
 
 export interface IndexDetailHost {
   getSelectedPlaylistId: () => string;
@@ -45,8 +46,8 @@ export class IndexDetailPresenter {
     this.host = host;
   }
 
-  /** 二级页歌曲：必须按页面 mode 计算，避免非激活页用当前 viewMode 取到错误分组。*/
-  detailSongs(mode: number, applySource: boolean): Song[] {
+  /** 二级页搜索过滤后的歌曲（未按来源过滤/排序）。 */
+  private searchBaseSongs(mode: number): Song[] {
     // 读取歌单/曲库/屏蔽版本建立 UI 依赖：成员变化、删除歌曲后详情立即重算。
     this.host.getPlaylistVersion();
     this.host.getLibraryVersion();
@@ -63,11 +64,39 @@ export class IndexDetailPresenter {
       const query: string = this.host.getAppliedSearchText();
       songs = songs.filter((song: Song): boolean => matchesSongQuery(song, query));
     }
+    return songs;
+  }
+
+  /** 来源过滤 + 按有效排序返回二级页显示歌曲。 */
+  private displaySongsFromBase(mode: number, base: Song[], applySource: boolean): Song[] {
+    let songs: Song[] = base;
     if (applySource && mode !== LibraryView.NAS) {
       songs = this.host.applySourceFilter(songs);
     }
     return this.host.sortSongList(songs, this.effectiveSortMode(mode),
       this.effectiveSortAscending(mode));
+  }
+
+  /** 二级页歌曲：必须按页面 mode 计算，避免非激活页用当前 viewMode 取到错误分组。*/
+  detailSongs(mode: number, applySource: boolean): Song[] {
+    return this.displaySongsFromBase(mode, this.searchBaseSongs(mode), applySource);
+  }
+
+  /** 一次渲染只算一次：搜索、来源、排序、字母都由同一份 base 派生。 */
+  detailSnapshot(mode: number): DetailSongsSnapshot {
+    const snapshot: DetailSongsSnapshot = new DetailSongsSnapshot();
+    if (mode < 0) {
+      return snapshot;
+    }
+    const base: Song[] = this.searchBaseSongs(mode);
+    snapshot.hasSongsNoSource = base.length > 0;
+    const displaySongs: Song[] = this.displaySongsFromBase(mode, base, true);
+    snapshot.songCount = displaySongs.length;
+    if (this.isDetailView(mode) && !this.isSearching() &&
+      this.effectiveSortMode(mode) === SongSortMode.TITLE) {
+      snapshot.letters = computeDetailIndex(displaySongs, INDEX_MIN_GROUPS).letters;
+    }
+    return snapshot;
   }
 
   detailSongCountForUi(mode: number): number {
@@ -167,24 +196,18 @@ export class IndexDetailPresenter {
     return this.visiblePlaylists().length === 0;
   }
 
-  /** 歌单行数量与封面摘要：一次性按全部歌单计算，由 Index 在 build 中即时调用。*/
-  playlistSummaries(): Map<string, NightSeaPlaylistSummary> {
+  /** 单个歌单的数量与封面摘要：由行组件按需调用一次。 */
+  playlistSummary(playlist: Playlist): NightSeaPlaylistSummary {
     // 成员/屏蔽/曲库/封面版本变化时重建摘要。
     this.host.getPlaylistVersion();
     this.host.getBlockedIds();
     this.host.getLibraryVersion();
     this.host.getCoverVersion();
-    const result: Map<string, NightSeaPlaylistSummary> = new Map<string, NightSeaPlaylistSummary>();
-    const playlists: Playlist[] = this.host.getPlaylists();
-    for (let i = 0; i < playlists.length; i++) {
-      const playlist: Playlist = playlists[i];
-      const songs: Song[] = this.host.getPlaylistSongs(playlist.id);
-      const summary: NightSeaPlaylistSummary = new NightSeaPlaylistSummary();
-      summary.count = songs.length;
-      summary.cover = playlist.id === FAVORITE_PLAYLIST_ID ? '' : firstCoverPath(songs);
-      result.set(playlist.id, summary);
-    }
-    return result;
+    const songs: Song[] = this.host.getPlaylistSongs(playlist.id);
+    const summary: NightSeaPlaylistSummary = new NightSeaPlaylistSummary();
+    summary.count = songs.length;
+    summary.cover = playlist.id === FAVORITE_PLAYLIST_ID ? '' : firstCoverPath(songs);
+    return summary;
   }
 
   private isGroupDetail(mode: number): boolean {
