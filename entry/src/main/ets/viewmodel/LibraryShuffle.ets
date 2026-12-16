@@ -42,12 +42,17 @@ export class LibraryShuffle {
     if (this.order.length === 0) {
       return -1;
     }
-    let start: number = this.cursor;
-    if (start < 0) {
-      start = this.order.indexOf(currentIndex);
+    let start: number;
+    if (currentIndex < 0) {
+      start = step >= 0 ? -1 : 0;
+    } else {
+      start = this.cursor;
       if (start < 0) {
-        this.rebuild(total, currentIndex);
-        start = 0;
+        start = this.order.indexOf(currentIndex);
+        if (start < 0) {
+          this.rebuild(total, currentIndex);
+          start = step >= 0 ? -1 : 0;
+        }
       }
     }
     const size: number = this.order.length;

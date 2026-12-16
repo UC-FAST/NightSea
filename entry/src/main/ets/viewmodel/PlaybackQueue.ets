@@ -9,17 +9,25 @@ export class PlaybackQueue {
     this.ids = [];
     this.clearedByUser = false;
     this.removedAt = -1;
+    this.invalidateShuffle();
   }
 
   clearByUser(): void {
     this.ids = [];
     this.clearedByUser = true;
     this.removedAt = -1;
+    this.invalidateShuffle();
   }
 
   setIds(ids: string[]): void {
     this.ids = ids;
     this.clearedByUser = false;
+    this.invalidateShuffle();
+  }
+
+  invalidateShuffle(): void {
+    this.shuffleOrder = [];
+    this.shuffleVersion = '';
   }
 
   ensure(materializedIds: string[]): boolean {

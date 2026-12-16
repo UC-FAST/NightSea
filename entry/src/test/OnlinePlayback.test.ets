@@ -173,5 +173,51 @@ export default function onlinePlaybackTest() {
       expect(queue.setSongs([makeSong('a')], 'missing')).assertFalse();
       expect(queue.count()).assertEqual(0);
     });
+
+    it('shuffle_preview_matches_next_previous_and_returns_back', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(queue.setSongs([makeSong('a'), makeSong('b'), makeSong('c'), makeSong('d')], 'b')).assertTrue();
+      const nextPeek: Song | undefined = queue.peek(1, PlayModeType.SHUFFLE);
+      const nextActual: Song | undefined = queue.next(PlayModeType.SHUFFLE);
+      expect(nextPeek !== undefined).assertTrue();
+      expect(nextActual !== undefined).assertTrue();
+      expect(nextActual?.id).assertEqual(nextPeek?.id);
+      const prevPeek: Song | undefined = queue.peek(-1, PlayModeType.SHUFFLE);
+      const prevActual: Song | undefined = queue.previous(PlayModeType.SHUFFLE);
+      expect(prevActual?.id).assertEqual(prevPeek?.id);
+      expect(prevActual?.id).assertEqual('b');
+    });
+
+    it('shuffle_cycle_visits_every_song_before_repeat', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(queue.setSongs([makeSong('a'), makeSong('b'), makeSong('c'), makeSong('d')], 'a')).assertTrue();
+      const visited: string[] = ['a'];
+      for (let i = 0; i < 3; i++) {
+        const next: Song | undefined = queue.next(PlayModeType.SHUFFLE);
+        expect(next !== undefined).assertTrue();
+        const id: string = next !== undefined ? next.id : '';
+        expect(visited.indexOf(id)).assertEqual(-1);
+        visited.push(id);
+      }
+      expect(queue.next(PlayModeType.SHUFFLE)?.id).assertEqual('a');
+    });
+
+    it('shuffle_peek_wraps_at_edges', 0, () => {
+      const lastQueue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(lastQueue.setSongs([makeSong('a'), makeSong('b')], 'b')).assertTrue();
+      expect(lastQueue.peek(1, PlayModeType.SHUFFLE)?.id).assertEqual('a');
+      const firstQueue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(firstQueue.setSongs([makeSong('a'), makeSong('b')], 'a')).assertTrue();
+      expect(firstQueue.peek(-1, PlayModeType.SHUFFLE)?.id).assertEqual('b');
+    });
+
+    it('repeats_single_song_in_shuffle_mode', 0, () => {
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      expect(queue.setSongs([makeSong('a')], 'a')).assertTrue();
+      expect(queue.peek(1, PlayModeType.SHUFFLE)?.id).assertEqual('a');
+      expect(queue.peek(-1, PlayModeType.SHUFFLE)?.id).assertEqual('a');
+      expect(queue.next(PlayModeType.SHUFFLE)?.id).assertEqual('a');
+      expect(queue.previous(PlayModeType.SHUFFLE)?.id).assertEqual('a');
+    });
   });
 }

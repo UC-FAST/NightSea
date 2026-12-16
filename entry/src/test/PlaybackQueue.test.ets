@@ -80,6 +80,27 @@ export default function playbackQueueTest() {
       expect(queue.shuffleReady('sig')).assertFalse();
     });
 
+    it('invalidates_cached_shuffle_on_set_ids_and_clear', 0, () => {
+      const queue: PlaybackQueue = new PlaybackQueue();
+      queue.setIds(['a', 'b', 'c']);
+      queue.rebuildShuffle('sig');
+      expect(queue.shuffleReady('sig')).assertTrue();
+      queue.setIds(['a', 'b', 'c']);
+      expect(queue.shuffleReady('sig')).assertFalse();
+      expect(queue.shuffleOrder.length).assertEqual(0);
+      expect(queue.shuffleVersion).assertEqual('');
+      queue.rebuildShuffle('sig');
+      queue.invalidateShuffle();
+      expect(queue.shuffleReady('sig')).assertFalse();
+      queue.rebuildShuffle('sig');
+      queue.clear();
+      expect(queue.shuffleReady('sig')).assertFalse();
+      queue.setIds(['a']);
+      queue.rebuildShuffle('sig');
+      queue.clearByUser();
+      expect(queue.shuffleReady('sig')).assertFalse();
+    });
+
     it('steps_sequential_ids_with_wrap_and_sequence_start', 0, () => {
       const queue: PlaybackQueue = new PlaybackQueue();
       queue.setIds(['a', 'b', 'c']);

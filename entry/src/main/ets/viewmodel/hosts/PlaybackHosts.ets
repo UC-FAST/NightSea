@@ -32,6 +32,7 @@ export interface PlaybackHostContext {
   restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean,
     speed: number) => void;
   rebuildShuffleOrder: () => void;
+  invalidateQueueShuffle: () => void;
   setPlayModeState: (mode: PlayModeType) => void;
   setPlaybackSpeedState: (speed: number) => void;
   getVolumeBalance: () => boolean;
@@ -112,6 +113,7 @@ export function buildPlaybackHosts(ctx: PlaybackHostContext): PlaybackHosts {
     currentSong: (): Song | undefined => ctx.currentSong(),
     showToast: (message: string, durationMs?: number): void => playbackToast(ctx, message, durationMs),
     rebuildShuffleOrder: (): void => ctx.rebuildShuffleOrder(),
+    invalidateQueueShuffle: (): void => ctx.invalidateQueueShuffle(),
     getPlayMode: (): PlayModeType => ctx.getPlayMode(),
     setPlayModeState: (mode: PlayModeType): void => ctx.setPlayModeState(mode),
     getPlaybackSpeed: (): number => ctx.getPlaybackSpeed(),

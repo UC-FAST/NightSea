@@ -593,6 +593,9 @@ export class PlayerViewModel {
       rebuildShuffleOrder: (): void => {
         this.libraryShuffle.rebuild(this.songs.length, this.currentIndex);
       },
+      invalidateQueueShuffle: (): void => {
+        this.queue.invalidateShuffle();
+      },
       setPlayModeState: (mode: PlayModeType): void => {
         this.playMode = mode;
       },

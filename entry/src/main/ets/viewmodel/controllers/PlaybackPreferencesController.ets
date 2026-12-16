@@ -30,6 +30,7 @@ export interface PlaybackPreferencesHost {
   currentSong: () => Song | undefined;
   showToast: (message: string, durationMs?: number) => void;
   rebuildShuffleOrder: () => void;
+  invalidateQueueShuffle: () => void;
   getPlayMode: () => PlayModeType;
   setPlayModeState: (mode: PlayModeType) => void;
   getPlaybackSpeed: () => number;
@@ -69,6 +70,7 @@ export class PlaybackPreferencesController {
     this.host.setPlayModeState(mode);
     if (mode === PlayModeType.SHUFFLE) {
       this.host.rebuildShuffleOrder();
+      this.host.invalidateQueueShuffle();
     }
     this.cache.putNumber('playMode', mode);
     this.audio.setLoopMode(mode);

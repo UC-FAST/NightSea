@@ -34,5 +34,16 @@ export default function libraryShuffleTest() {
       const changed: number = shuffle.peekIndex(1, 2, 0, (value: number): boolean => true);
       expect(changed >= 0 && changed < 2).assertTrue();
     });
+
+    it('stepping_from_no_current_matches_peek', 0, () => {
+      const shuffle: LibraryShuffle = new LibraryShuffle();
+      shuffle.rebuild(5, -1);
+      const prevPeek: number = shuffle.peekIndex(-1, 5, -1, (value: number): boolean => true);
+      const prevStep: number = shuffle.stepIndex(-1, 5, -1, (value: number): boolean => true);
+      expect(prevStep).assertEqual(prevPeek);
+      const nextPeek: number = shuffle.peekIndex(1, 5, -1, (value: number): boolean => true);
+      const nextStep: number = shuffle.stepIndex(1, 5, -1, (value: number): boolean => true);
+      expect(nextStep).assertEqual(nextPeek);
+    });
   });
 }

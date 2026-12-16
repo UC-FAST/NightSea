@@ -43,6 +43,7 @@ class PrefsHostState {
   currentSong: Song | undefined = undefined;
   toasts: string[] = [];
   shuffleRebuilds: number = 0;
+  queueShuffleInvalidations: number = 0;
   playMode: PlayModeType = PlayModeType.LIST;
   playbackSpeed: number = 1;
   volumeBalance: boolean = false;
@@ -61,6 +62,9 @@ function makePrefsHost(state: PrefsHostState): PlaybackPreferencesHost {
     },
     rebuildShuffleOrder: (): void => {
       state.shuffleRebuilds++;
+    },
+    invalidateQueueShuffle: (): void => {
+      state.queueShuffleInvalidations++;
     },
     getPlayMode: (): PlayModeType => state.playMode,
     setPlayModeState: (mode: PlayModeType): void => {
@@ -158,10 +162,14 @@ export default function playbackPreferencesControllerTest() {
       controller.setPlayMode(PlayModeType.SHUFFLE);
       expect(hostState.playMode).assertEqual(PlayModeType.SHUFFLE);
       expect(hostState.shuffleRebuilds).assertEqual(1);
+      expect(hostState.queueShuffleInvalidations).assertEqual(1);
       expect(audioState.loopModes.length).assertEqual(1);
       expect(audioState.loopModes[0]).assertEqual(PlayModeType.SHUFFLE);
       expect(settings.getNumber('playMode', 0)).assertEqual(PlayModeType.SHUFFLE);
       expect(hostState.toasts.length).assertEqual(1);
+      controller.setPlayMode(PlayModeType.LIST);
+      expect(hostState.shuffleRebuilds).assertEqual(1);
+      expect(hostState.queueShuffleInvalidations).assertEqual(1);
     });
 
     it('applies_speed_volume_and_mix_settings', 0, () => {

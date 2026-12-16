@@ -8,12 +8,15 @@ export class OnlinePlaybackQueue {
   /** 当前歌曲被移出列表后仍继续播放：保留引用并从 detachedAt 位置继续导航。 */
   private detachedCurrent: Song | undefined = undefined;
   private detachedAt: number = -1;
+  private shuffleOrder: string[] = [];
+  private shuffleDirty: boolean = true;
 
   setSongs(songs: Song[], startId: string): boolean {
     this.songs = songs.filter((song: Song): boolean => song.onlineOnly);
     this.index = -1;
     this.detachedCurrent = undefined;
     this.detachedAt = -1;
+    this.invalidateShuffle();
     for (let i = 0; i < this.songs.length; i++) {
       if (this.songs[i].id === startId) {
         this.index = i;
@@ -32,6 +35,59 @@ export class OnlinePlaybackQueue {
     this.index = -1;
     this.detachedCurrent = undefined;
     this.detachedAt = -1;
+    this.invalidateShuffle();
+  }
+
+  private invalidateShuffle(): void {
+    this.shuffleOrder = [];
+    this.shuffleDirty = true;
+  }
+
+  private ensureShuffle(): void {
+    if (!this.shuffleDirty && this.shuffleOrder.length === this.songs.length) {
+      return;
+    }
+    const order: string[] = [];
+    for (let i = 0; i < this.songs.length; i++) {
+      order.push(this.songs[i].id);
+    }
+    for (let i = order.length - 1; i > 0; i--) {
+      const j: number = Math.floor(Math.random() * (i + 1));
+      const temp: string = order[i];
+      order[i] = order[j];
+      order[j] = temp;
+    }
+    this.shuffleOrder = order;
+    this.shuffleDirty = false;
+  }
+
+  private shuffleTarget(step: number): Song | undefined {
+    if (this.songs.length === 0) {
+      return undefined;
+    }
+    this.ensureShuffle();
+    const current: Song | undefined = this.detachedCurrent !== undefined ? this.detachedCurrent : this.current();
+    const currentId: string = current !== undefined ? current.id : '';
+    let cursor: number = this.shuffleOrder.indexOf(currentId);
+    if (cursor < 0) {
+      cursor = step > 0 ? -1 : 0;
+    }
+    const size: number = this.shuffleOrder.length;
+    for (let i = 0; i < size; i++) {
+      cursor = (cursor + step + size) % size;
+      const candidateId: string = this.shuffleOrder[cursor];
+      if (size === 1) {
+        return this.songs[0];
+      }
+      if (candidateId === currentId) {
+        continue;
+      }
+      const targetIndex: number = this.indexOf(candidateId);
+      if (targetIndex >= 0) {
+        return this.songs[targetIndex];
+      }
+    }
+    return undefined;
   }
 
   count(): number {
@@ -77,6 +133,7 @@ export class OnlinePlaybackQueue {
     const nextSongs: Song[] = this.songs.slice();
     nextSongs.splice(removeAt, 1);
     this.songs = nextSongs;
+    this.invalidateShuffle();
     if (this.detachedCurrent !== undefined) {
       if (removeAt < this.detachedAt) {
         this.detachedAt--;
@@ -103,6 +160,9 @@ export class OnlinePlaybackQueue {
     if (this.songs.length === 0) {
       return undefined;
     }
+    if (mode === PlayModeType.SHUFFLE) {
+      return this.shuffleTarget(step);
+    }
     let target: number;
     if (this.detachedCurrent !== undefined) {
       target = step > 0 ? this.detachedAt + step - 1 : this.detachedAt + step;
@@ -127,9 +187,14 @@ export class OnlinePlaybackQueue {
       return this.current();
     }
     if (mode === PlayModeType.SHUFFLE) {
+      const target: Song | undefined = this.shuffleTarget(1);
+      if (target === undefined) {
+        return undefined;
+      }
       this.detachedCurrent = undefined;
       this.detachedAt = -1;
-      return this.randomOther();
+      this.index = this.indexOf(target.id);
+      return target;
     }
     if (this.detachedCurrent !== undefined) {
       let targetIndex: number = this.detachedAt;
@@ -171,9 +236,14 @@ export class OnlinePlaybackQueue {
       return this.current();
     }
     if (mode === PlayModeType.SHUFFLE) {
+      const target: Song | undefined = this.shuffleTarget(-1);
+      if (target === undefined) {
+        return undefined;
+      }
       this.detachedCurrent = undefined;
       this.detachedAt = -1;
-      return this.randomOther();
+      this.index = this.indexOf(target.id);
+      return target;
     }
     if (this.detachedCurrent !== undefined) {
       let targetIndex: number = this.detachedAt - 1;
@@ -201,21 +271,5 @@ export class OnlinePlaybackQueue {
     }
     this.index--;
     return this.current();
-  }
-
-  private randomOther(): Song | undefined {
-    if (this.songs.length === 0) {
-      return undefined;
-    }
-    if (this.songs.length === 1) {
-      this.index = 0;
-      return this.songs[0];
-    }
-    let target: number = Math.floor(Math.random() * this.songs.length);
-    if (target === this.index) {
-      target = (target + 1) % this.songs.length;
-    }
-    this.index = target;
-    return this.songs[target];
   }
 }
