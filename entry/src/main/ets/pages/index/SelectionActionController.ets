@@ -4,6 +4,7 @@ import { Song } from '../../model/Song';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
+import { showConfirmDialog } from '../../common/Dialog';
 import { noteFailure } from '../../common/SafeTask';
 import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_SHORT_MS } from '../../common/Timing';
 import {
@@ -94,21 +95,13 @@ export class SelectionActionController {
       return;
     }
     const count: number = selected.length;
-    this.host.getUIContext().showAlertDialog({
+    showConfirmDialog(this.host.getUIContext(), {
       title: I18n.t('block_song_title'),
       message: I18n.plural('block_selected_message', count),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('block'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.blockSelected();
-        }
+      confirmLabel: I18n.t('block'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        this.blockSelected();
       }
     });
   }
@@ -161,29 +154,21 @@ export class SelectionActionController {
       return;
     }
     const count: number = targets.length;
-    this.host.getUIContext().showAlertDialog({
+    showConfirmDialog(this.host.getUIContext(), {
       title: I18n.t('delete_playlists_title'),
       message: count === 1
         ? I18n.t('delete_playlist_message_one')
         : I18n.plural('delete_playlists_message_many', count),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('delete'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          for (let i = 0; i < targets.length; i++) {
-            this.host.deletePlaylist(targets[i]);
-            if (this.host.getSelectedPlaylistId() === targets[i]) {
-              this.host.setSelectedPlaylistId('');
-            }
+      confirmLabel: I18n.t('delete'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        for (let i = 0; i < targets.length; i++) {
+          this.host.deletePlaylist(targets[i]);
+          if (this.host.getSelectedPlaylistId() === targets[i]) {
+            this.host.setSelectedPlaylistId('');
           }
-          this.host.exitSelection();
         }
+        this.host.exitSelection();
       }
     });
   }
@@ -192,24 +177,16 @@ export class SelectionActionController {
     if (ids.length === 0) {
       return;
     }
-    this.host.getUIContext().showAlertDialog({
+    showConfirmDialog(this.host.getUIContext(), {
       title: I18n.t('webdav_delete_title'),
       message: I18n.t('webdav_delete_message'),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('webdav_cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('webdav_delete'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.host.exitSelection();
-          this.host.deleteConnections(ids.slice()).catch((err: BusinessError) => {
-            noteFailure('SelectionAction', 'deleteConnections', err);
-          });
-        }
+      confirmLabel: I18n.t('webdav_delete'),
+      cancelLabel: I18n.t('webdav_cancel'),
+      onConfirm: () => {
+        this.host.exitSelection();
+        this.host.deleteConnections(ids.slice()).catch((err: BusinessError) => {
+          noteFailure('SelectionAction', 'deleteConnections', err);
+        });
       }
     });
   }

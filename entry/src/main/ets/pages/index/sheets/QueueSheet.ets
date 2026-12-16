@@ -1,5 +1,6 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { I18n } from '../../../common/I18n';
+import { showConfirmDialog } from '../../../common/Dialog';
 import { Theme } from '../../../common/Theme';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
@@ -99,21 +100,13 @@ export struct QueueSheet {
 
   /** 清空队列前二次确认，避免垃圾桶单击直接清空。 */
   private confirmClearQueue(): void {
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: I18n.t('clear_queue'),
       message: I18n.t('clear_queue_confirm_message'),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('clear_queue_confirm_action'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.onClear();
-        }
+      confirmLabel: I18n.t('clear_queue_confirm_action'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        this.onClear();
       }
     });
   }

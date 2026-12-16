@@ -11,19 +11,24 @@ export struct SongPickerEmptyState {
 
   @Event onClearSearch: () => void = () => {};
 
+  @Builder
+  SearchEmpty() {
+    EmptyStateView({
+      iconName: 'search',
+      title: I18n.t('no_matching_songs'),
+      actionLabel: I18n.t('clear_search'),
+      compact: true,
+      fill: false,
+      topPadding: EMPTY_STATE_TOP_PADDING,
+      onAction: () => {
+        this.onClearSearch();
+      }
+    })
+  }
+
   build() {
-    if (this.query.trim().length > 0) {
-      EmptyStateView({
-        iconName: 'search',
-        title: I18n.t('no_matching_songs'),
-        actionLabel: I18n.t('clear_search'),
-        compact: true,
-        fill: false,
-        topPadding: EMPTY_STATE_TOP_PADDING,
-        onAction: () => {
-          this.onClearSearch();
-        }
-      })
+    if (this.query.trim().length > 0 || (!this.cloudOnlyHidden && !this.showNoSongs)) {
+      this.SearchEmpty()
     } else if (this.cloudOnlyHidden) {
       EmptyStateView({
         iconName: 'cloud-off',
@@ -32,25 +37,13 @@ export struct SongPickerEmptyState {
         fill: false,
         topPadding: EMPTY_STATE_TOP_PADDING
       })
-    } else if (this.showNoSongs) {
+    } else {
       EmptyStateView({
         iconName: 'music',
         title: I18n.t('no_songs_title'),
         compact: true,
         fill: false,
         topPadding: EMPTY_STATE_TOP_PADDING
-      })
-    } else {
-      EmptyStateView({
-        iconName: 'search',
-        title: I18n.t('no_matching_songs'),
-        actionLabel: I18n.t('clear_search'),
-        compact: true,
-        fill: false,
-        topPadding: EMPTY_STATE_TOP_PADDING,
-        onAction: () => {
-          this.onClearSearch();
-        }
       })
     }
   }

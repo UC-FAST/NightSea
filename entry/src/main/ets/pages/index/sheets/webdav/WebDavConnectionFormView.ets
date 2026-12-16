@@ -10,6 +10,7 @@ import {
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
 import { WebDavPasswordState } from '../../../../service/webdav/WebDavPasswordState';
 import { webDavErrorText } from './WebDavUi';
+import { showConfirmDialog } from '../../../../common/Dialog';
 import {
   SHEET_BUTTON_GAP,
   SHEET_BUTTON_HEIGHT,
@@ -254,30 +255,24 @@ export struct WebDavConnectionFormView {
 
   private confirmEnableSelfSigned(): void {
     this.selfSignedConfirmed = false;
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: $r('app.string.webdav_self_signed_title'),
       message: $r('app.string.webdav_self_signed_message'),
-      autoCancel: true,
+      confirmLabel: I18n.t('webdav_self_signed_enable'),
+      cancelLabel: I18n.t('webdav_cancel'),
+      onCancel: () => {
+        this.cancelSelfSigned();
+      },
+      onConfirm: () => {
+        this.selfSignedConfirmed = true;
+        this.allowSelfSigned = true;
+      },
       onWillDismiss: (action: DismissDialogAction) => {
         if (!this.selfSignedConfirmed) {
           this.cancelSelfSigned();
         }
         this.selfSignedConfirmed = false;
         action.dismiss();
-      },
-      primaryButton: {
-        value: I18n.t('webdav_cancel'),
-        action: () => {
-          this.cancelSelfSigned();
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('webdav_self_signed_enable'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.selfSignedConfirmed = true;
-          this.allowSelfSigned = true;
-        }
       }
     });
   }

@@ -22,6 +22,7 @@ import { WebDavContentView } from '../index/sheets/webdav/WebDavContentView';
 import { SHEET_HEADER_BOTTOM_GAP_LARGE } from '../../common/LayoutConstants';
 import { DISABLED_ACTION_OPACITY } from '../../common/library/LibraryConstants';
 import { countSongsByFolderKey } from '../../common/FolderSongCounts';
+import { showConfirmDialog } from '../../common/Dialog';
 
 const BLOCK_LIST_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 12;
@@ -125,21 +126,13 @@ export struct SettingsBlockSheet {
     if (count === 0) {
       return;
     }
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: I18n.t('restore_all'),
       message: I18n.t('restore_all_confirm_message', count),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('restore_all'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.vm.blocklist.unblockAll();
-        }
+      confirmLabel: I18n.t('restore_all'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        this.vm.blocklist.unblockAll();
       }
     });
   }
@@ -288,21 +281,13 @@ export struct SettingsFolderSheet {
     const name: string = MusicFolderService.folderName(uri);
     const count: number = this.vm.musicFolders.folderSongCount(uri);
     if (count === 0) {
-      this.getUIContext().showAlertDialog({
+      showConfirmDialog(this.getUIContext(), {
         title: I18n.t('remove_music_folder'),
         message: I18n.t('remove_folder_message', name),
-        autoCancel: true,
-        primaryButton: {
-          value: I18n.t('cancel'),
-          action: () => {
-          }
-        },
-        secondaryButton: {
-          value: I18n.t('remove'),
-          fontColor: Theme.DANGER,
-          action: () => {
-            this.removeFolder(uri, name, false);
-          }
+        confirmLabel: I18n.t('remove'),
+        cancelLabel: I18n.t('cancel'),
+        onConfirm: () => {
+          this.removeFolder(uri, name, false);
         }
       });
       return;

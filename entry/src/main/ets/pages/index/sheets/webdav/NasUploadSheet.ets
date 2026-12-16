@@ -10,6 +10,7 @@ import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_INPUT_HEIGHT, SHEET_ROW_HEIGHT
 } from '../../../../common/LayoutConstants';
 import { SheetPadPreset, SheetScaffold } from '../../../../components/SheetScaffold';
+import { EmptyStateView } from '../../../../components/EmptyStateView';
 import { WebDavConnection } from '../../../../model/WebDavConnection';
 import { WebDavBrowserItem } from '../../../../model/WebDavBrowserItem';
 import {
@@ -141,17 +142,13 @@ export struct NasUploadSheet {
   @Builder
   ConnectionsView() {
     if (this.controller.connections.length === 0) {
-      Column({ space: 12 }) {
-        Icon({ name: 'externaldrive-3', iconSize: 36, color: Theme.TEXT_3 })
-        Text(I18n.t('nas_upload_no_connections'))
-          .fontSize(Theme.F_SECONDARY)
-          .fontColor(Theme.TEXT_3)
-          .textAlign(TextAlign.Center)
-      }
-      .width('100%')
-      .layoutWeight(1)
-      .padding({ left: 24, right: 24 })
-      .justifyContent(FlexAlign.Center)
+      EmptyStateView({
+        iconName: 'externaldrive-3',
+        title: I18n.t('nas_upload_no_connections'),
+        compact: true,
+        fill: true,
+        titleColor: Theme.TEXT_3
+      })
     } else {
       List({ space: 4 }) {
         ForEach(this.controller.connections, (connection: WebDavConnection) => {
@@ -357,17 +354,14 @@ export struct NasUploadSheet {
       if (this.controller.phase === WebDavUploadPhase.LISTING) {
         this.LoadingView()
       } else if (this.directories.length === 0) {
-        Column({ space: 10 }) {
-          Icon({ name: 'folder', iconSize: 32, color: Theme.TEXT_3 })
-          Text(I18n.t('nas_upload_empty_dir'))
-            .fontSize(Theme.F_SECONDARY)
-            .fontColor(Theme.TEXT_3)
-            .textAlign(TextAlign.Center)
-        }
-        .width('100%')
-        .layoutWeight(1)
-        .padding({ left: 24, right: 24 })
-        .justifyContent(FlexAlign.Center)
+        EmptyStateView({
+          iconName: 'folder',
+          title: I18n.t('nas_upload_empty_dir'),
+          compact: true,
+          fill: true,
+          gap: 10,
+          titleColor: Theme.TEXT_3
+        })
       } else {
         List({ space: 4 }) {
           ForEach(this.directories, (item: WebDavBrowserItem) => {

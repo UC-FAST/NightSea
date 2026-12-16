@@ -9,6 +9,7 @@ import { ListSurface } from '../../../../components/ListSurface';
 import { WebDavConnection } from '../../../../model/WebDavConnection';
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
 import { webDavErrorText } from './WebDavUi';
+import { showConfirmDialog } from '../../../../common/Dialog';
 
 const ROW_HEIGHT: number = 72;
 const ROW_SIDE_PADDING: number = 8;
@@ -51,22 +52,14 @@ export struct WebDavConnectionListView {
   }
 
   private confirmDelete(connection: WebDavConnection): void {
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: $r('app.string.webdav_delete_title'),
       message: $r('app.string.webdav_delete_message'),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('webdav_cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('webdav_delete'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.controller.deleteConnection(connection).catch(() => { // silent-ok: 删除连接失败仅影响本地列表
-          });
-        }
+      confirmLabel: I18n.t('webdav_delete'),
+      cancelLabel: I18n.t('webdav_cancel'),
+      onConfirm: () => {
+        this.controller.deleteConnection(connection).catch(() => { // silent-ok: 删除连接失败仅影响本地列表
+        });
       }
     });
   }

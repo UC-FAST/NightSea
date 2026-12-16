@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { FavoritePopAnimator } from '../common/FavoritePop';
 import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { CoverArt } from './CoverArt';
@@ -17,9 +18,6 @@ import { CARD_SUBTITLE_GAP, CARD_TITLE_GAP } from '../common/LayoutConstants';
 const ACTION_SIZE: number = 28;
 const OVERLAY_MARGIN: number = 8;
 const FAVORITE_ACTION_GAP: number = 4;
-const FAVORITE_POP_UP_MS: number = 110;
-const FAVORITE_POP_DOWN_MS: number = 140;
-const FAVORITE_POP_SCALE: number = 1.18;
 
 @ComponentV2
 export struct SongCard {
@@ -64,30 +62,15 @@ export struct SongCard {
   @Local private pressed: boolean = false;
   @Local private longPressed: boolean = false;
   @Local private favoriteScale: number = 1;
-  private favoriteAnimToken: number = 0;
+  private favoritePop: FavoritePopAnimator = new FavoritePopAnimator();
 
   aboutToDisappear(): void {
-    this.favoriteAnimToken++;
+    this.favoritePop.cancel();
   }
 
   private playFavoritePop(): void {
-    const token: number = ++this.favoriteAnimToken;
-    this.getUIContext().animateTo({
-      duration: FAVORITE_POP_UP_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.favoriteAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: FAVORITE_POP_DOWN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.favoriteScale = 1;
-        });
-      }
-    }, () => {
-      this.favoriteScale = FAVORITE_POP_SCALE;
+    this.favoritePop.play(this.getUIContext(), (scale: number) => {
+      this.favoriteScale = scale;
     });
   }
 

@@ -7,6 +7,7 @@ import { formatBytes } from '../model/Song';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { gripState } from '../viewmodel/GripState';
 import { showAppToast } from '../common/Toast';
+import { showConfirmDialog } from '../common/Dialog';
 import { TOAST_DEFAULT_MS } from '../common/Timing';
 import { I18n } from '../common/I18n';
 import { AccountProfile } from '../model/AccountProfile';
@@ -218,23 +219,15 @@ export struct SettingsPage {
   }
 
   private confirmLogout(): void {
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: I18n.t('account_logout'),
       message: I18n.t('account_logout_message'),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('account_logout'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.cloudController.logout().catch((err: BusinessError) => {
-            noteFailure('SettingsPage', 'logout', err);
-          });
-        }
+      confirmLabel: I18n.t('account_logout'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        this.cloudController.logout().catch((err: BusinessError) => {
+          noteFailure('SettingsPage', 'logout', err);
+        });
       }
     });
   }
@@ -245,44 +238,29 @@ export struct SettingsPage {
   }
 
   private confirmForceUploadLocalData(): void {
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: I18n.t('cloud_sync_force_confirm_title'),
       message: I18n.t('cloud_sync_force_confirm_message'),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('cloud_sync_force_action'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.cloudController.forceUpload().catch((err: BusinessError) => {
-            noteFailure('SettingsPage', 'forceUpload', err);
-          });
-        }
+      confirmLabel: I18n.t('cloud_sync_force_action'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        this.cloudController.forceUpload().catch((err: BusinessError) => {
+          noteFailure('SettingsPage', 'forceUpload', err);
+        });
       }
     });
   }
 
   private confirmClearCache(): void {
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: I18n.t('clear_cache'),
       message: I18n.t('clear_cache_message'),
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('clear'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          const freed: number = this.vm.clearCache();
-          this.cacheSize = this.vm.getCacheSize();
-          showAppToast(this.getUIContext(), I18n.t('cleared_cache', formatBytes(freed)), TOAST_DEFAULT_MS);
-        }
+      confirmLabel: I18n.t('clear'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        const freed: number = this.vm.clearCache();
+        this.cacheSize = this.vm.getCacheSize();
+        showAppToast(this.getUIContext(), I18n.t('cleared_cache', formatBytes(freed)), TOAST_DEFAULT_MS);
       }
     });
   }

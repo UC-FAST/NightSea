@@ -15,6 +15,7 @@ import { NasLibraryAdapter } from './NasLibraryAdapter';
 import { IndexScrollController } from './IndexScrollController';
 import { IndexTabsController } from './IndexTabsController';
 import { managesConnections } from './IndexViewQueries';
+import { showConfirmDialog } from '../../common/Dialog';
 
 export interface IndexManageHost {
   getUIContext: () => UIContext;
@@ -242,44 +243,28 @@ export class IndexManageController {
     if (count === 0) {
       return;
     }
-    this.host.getUIContext().showAlertDialog({
+    showConfirmDialog(this.host.getUIContext(), {
       title: I18n.t('restore_all'),
       message: I18n.t('restore_all_confirm_message', count),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('restore_all'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.vm.blocklist.unblockAll();
-        }
+      confirmLabel: I18n.t('restore_all'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        this.vm.blocklist.unblockAll();
       }
     });
   }
 
   confirmBlockSong(song: Song): void {
-    this.host.getUIContext().showAlertDialog({
+    showConfirmDialog(this.host.getUIContext(), {
       title: I18n.t('block_song_title'),
       message: I18n.t('block_song_message', I18n.displaySongTitle(song.title)),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('block'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          const changed: boolean = this.vm.blocklist.blockSong(song.id);
-          this.host.refreshBlockedSources();
-          this.host.ensureGroupDetailValid();
-          this.host.toast(changed ? I18n.t('blocked_song') : I18n.t('already_blocked'), TOAST_NORMAL_MS);
-        }
+      confirmLabel: I18n.t('block'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        const changed: boolean = this.vm.blocklist.blockSong(song.id);
+        this.host.refreshBlockedSources();
+        this.host.ensureGroupDetailValid();
+        this.host.toast(changed ? I18n.t('blocked_song') : I18n.t('already_blocked'), TOAST_NORMAL_MS);
       }
     });
   }

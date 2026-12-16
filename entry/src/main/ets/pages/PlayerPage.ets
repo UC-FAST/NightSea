@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { FavoritePopAnimator } from '../common/FavoritePop';
 import { Song } from '../model/Song';
 import { CoverFrame } from '../model/CoverFrame';
 import { Icon } from '../common/Icons';
@@ -15,9 +16,6 @@ import { PageEdgeFade, EDGE_FADE_TOP_BASE } from '../components/PageEdgeFade';
 
 
 const COVER_LIFT: number = 24;
-const FAVORITE_POP_UP_MS: number = 110;
-const FAVORITE_POP_DOWN_MS: number = 140;
-const FAVORITE_POP_SCALE: number = 1.18;
 const INFO_PRESS_MS: number = 90;
 const INFO_RETURN_MS: number = 150;
 const INFO_PRESS_SCALE: number = 0.94;
@@ -139,7 +137,7 @@ struct PlayerView {
   @Local private contentWidth: number = 0;
   @Local private favoriteScale: number = 1;
   @Local private infoPressScale: number = 1;
-  private favoriteAnimToken: number = 0;
+  private favoritePop: FavoritePopAnimator = new FavoritePopAnimator();
   private pageOriginX: number = 0;
   private pageOriginY: number = 0;
   private pageOriginReady: boolean = false;
@@ -150,7 +148,7 @@ struct PlayerView {
   private coverFrameTimer: number = -1;
 
   aboutToDisappear(): void {
-    this.favoriteAnimToken++;
+    this.favoritePop.cancel();
     if (this.coverFrameTimer >= 0) {
       clearTimeout(this.coverFrameTimer);
       this.coverFrameTimer = -1;
@@ -301,23 +299,8 @@ struct PlayerView {
   }
 
   private playFavoritePop(): void {
-    const token: number = ++this.favoriteAnimToken;
-    this.getUIContext().animateTo({
-      duration: FAVORITE_POP_UP_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.favoriteAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: FAVORITE_POP_DOWN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.favoriteScale = 1;
-        });
-      }
-    }, () => {
-      this.favoriteScale = FAVORITE_POP_SCALE;
+    this.favoritePop.play(this.getUIContext(), (scale: number) => {
+      this.favoriteScale = scale;
     });
   }
 

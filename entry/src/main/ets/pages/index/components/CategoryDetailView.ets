@@ -16,6 +16,7 @@ import { GRID_GAP, INDEX_SLIDE_MS, SONG_ROW_INDEX_GAP } from '../../../common/li
 import { EMPTY_STATE_TOP_PADDING } from '../../../common/LayoutConstants';
 import { sourceFilterIconName } from '../../../common/library/LibraryTypes';
 import { DetailViewData } from '../DetailViewData';
+import { showConfirmDialog } from '../../../common/Dialog';
 
 @ComponentV2
 export struct CategoryDetailView {
@@ -104,21 +105,13 @@ export struct CategoryDetailView {
   }
 
   private confirmCancelDownload(song: Song): void {
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: I18n.t('webdav_cancel_download'),
       message: I18n.t('webdav_cancel_download_message', I18n.displaySongTitle(song.title)),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('webdav_continue_download'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('webdav_cancel_download'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.vm.nasImporter.cancelDownload();
-        }
+      confirmLabel: I18n.t('webdav_cancel_download'),
+      cancelLabel: I18n.t('webdav_continue_download'),
+      onConfirm: () => {
+        this.vm.nasImporter.cancelDownload();
       }
     });
   }

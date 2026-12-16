@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { FavoritePopAnimator } from '../common/FavoritePop';
 import { I18n } from '../common/I18n';
 import { Icon, iconFontWeight, iconSymbol } from '../common/Icons';
 import { CoverArt } from './CoverArt';
@@ -21,9 +22,6 @@ const SELECT_LEADING_GAP: number = 8;
 const MORE_ACTION_GAP: number = 4;
 /** 更多按钮右侧内边距：比左侧间距更小，使操作组整体靠右。 */
 const MORE_ACTION_RIGHT_INSET: number = 4;
-const FAVORITE_POP_UP_MS: number = 110;
-const FAVORITE_POP_DOWN_MS: number = 140;
-const FAVORITE_POP_SCALE: number = 1.18;
 
 @ComponentV2
 export struct SongRow {
@@ -68,30 +66,15 @@ export struct SongRow {
   };
 
   @Local private favoriteScale: number = 1;
-  private favoriteAnimToken: number = 0;
+  private favoritePop: FavoritePopAnimator = new FavoritePopAnimator();
 
   aboutToDisappear(): void {
-    this.favoriteAnimToken++;
+    this.favoritePop.cancel();
   }
 
   private playFavoritePop(): void {
-    const token: number = ++this.favoriteAnimToken;
-    this.getUIContext().animateTo({
-      duration: FAVORITE_POP_UP_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.favoriteAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: FAVORITE_POP_DOWN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.favoriteScale = 1;
-        });
-      }
-    }, () => {
-      this.favoriteScale = FAVORITE_POP_SCALE;
+    this.favoritePop.play(this.getUIContext(), (scale: number) => {
+      this.favoriteScale = scale;
     });
   }
 

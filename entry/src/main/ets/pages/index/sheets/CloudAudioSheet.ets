@@ -3,6 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Theme } from '../../../common/Theme';
 import { I18n } from '../../../common/I18n';
 import { showAppToast } from '../../../common/Toast';
+import { showConfirmDialog } from '../../../common/Dialog';
 import { noteFailure } from '../../../common/SafeTask';
 import { Logger } from '../../../common/Logger';
 import { CLOUD_AUDIO_REFRESH_THROTTLE_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../../common/Timing';
@@ -347,23 +348,15 @@ export struct CloudAudioSheet {
     if (ids.length === 0 || this.busy) {
       return;
     }
-    this.getUIContext().showAlertDialog({
+    showConfirmDialog(this.getUIContext(), {
       title: I18n.t('cloud_audio_remove_selected'),
       message: I18n.t('cloud_audio_remove_confirm'),
-      autoCancel: true,
-      primaryButton: {
-        value: I18n.t('cancel'),
-        action: () => {
-        }
-      },
-      secondaryButton: {
-        value: I18n.t('clear'),
-        fontColor: Theme.DANGER,
-        action: () => {
-          this.performRemoveSelected(ids).catch((err: BusinessError) => {
-            noteFailure('CloudAudioSheet', 'remove selected', err);
-          });
-        }
+      confirmLabel: I18n.t('clear'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        this.performRemoveSelected(ids).catch((err: BusinessError) => {
+          noteFailure('CloudAudioSheet', 'remove selected', err);
+        });
       }
     });
   }

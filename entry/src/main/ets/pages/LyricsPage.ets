@@ -1,4 +1,5 @@
 import { Theme } from '../common/Theme';
+import { FavoritePopAnimator } from '../common/FavoritePop';
 import { LyricsLine } from '../model/Lyrics';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { PageEdgeFade, EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
@@ -49,9 +50,6 @@ const LYRICS_MENU_PRESS_SCALE: number = 0.9;
 const INFO_PRESS_MS: number = 90;
 const INFO_RETURN_MS: number = 150;
 const INFO_PRESS_SCALE: number = 0.94;
-const FAVORITE_POP_UP_MS: number = 110;
-const FAVORITE_POP_DOWN_MS: number = 140;
-const FAVORITE_POP_SCALE: number = 1.18;
 
 /**
  * 歌词页：与播放页共用同一套背景和上下渐隐；歌词在渐隐下层，顶部歌曲信息与空状态在渐隐上层。
@@ -103,7 +101,7 @@ export struct LyricsPage {
   @Local private favoriteScale: number = 1;
   @Local private lyricsMenuPressScale: number = 1;
   @Local private infoPressScale: number = 1;
-  private favoriteAnimToken: number = 0;
+  private favoritePop: FavoritePopAnimator = new FavoritePopAnimator();
   private scroller: Scroller = new Scroller();
   private userScrolling: boolean = false;
   private autoScrolling: boolean = false;
@@ -131,7 +129,7 @@ export struct LyricsPage {
   }
 
   aboutToDisappear(): void {
-    this.favoriteAnimToken++;
+    this.favoritePop.cancel();
     this.disposed = true;
     this.userScrolling = false;
     this.autoScrolling = false;
@@ -266,23 +264,8 @@ export struct LyricsPage {
   }
 
   private playFavoritePop(): void {
-    const token: number = ++this.favoriteAnimToken;
-    this.getUIContext().animateTo({
-      duration: FAVORITE_POP_UP_MS,
-      curve: Theme.EASE,
-      onFinish: () => {
-        if (token !== this.favoriteAnimToken) {
-          return;
-        }
-        this.getUIContext().animateTo({
-          duration: FAVORITE_POP_DOWN_MS,
-          curve: Theme.EASE
-        }, () => {
-          this.favoriteScale = 1;
-        });
-      }
-    }, () => {
-      this.favoriteScale = FAVORITE_POP_SCALE;
+    this.favoritePop.play(this.getUIContext(), (scale: number) => {
+      this.favoriteScale = scale;
     });
   }
 
