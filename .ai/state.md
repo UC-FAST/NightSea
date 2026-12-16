@@ -632,7 +632,7 @@
 
 ### 未完成 / 待人工
 
-- Slice 5.7 公共 UI 组件抽取（`common/Dialog.ets` 替换 16 处确认弹窗、`SheetButtonRow`、`SheetTextField`、`WebDavConnectionRow`、空态/心形弹跳 `FavoritePop`）尚未实施；需按项单独改动并做视觉/无障碍人工验收。
+- Slice 5.7 部分完成：新增 `common/Dialog.ets`（`showConfirmDialog`）替换 15 处两按钮确认弹窗（3 按钮的移除文件夹弹窗保留原样）；新增 `common/FavoritePop.ets` 统一播放页/歌词页/歌曲行/歌曲卡片心形弹跳；`SongPickerEmptyState` 合并搜索空态分支；`NasUploadSheet` 两处空态改用 `EmptyStateView`。`SheetButtonRow`、`SheetTextField`、`WebDavConnectionRow` 未抽取（WebDAV 表单/登录框样式差异大，需人工视觉验收后单独实施）。
 - 真机/人工验收待执行：桌面卡片歌词与快照、歌词缓存重启/清缓存、进度恢复、云封面/云元数据 partial 同步（模拟器无法登录华为账号）、各列表 tabs/二级页/滚动/字母/空态、歌词页长歌词/滚动/高亮/切歌/后台重建、morph 动画、收藏/下载状态、队列/屏蔽/文件夹/NAS 上传/云音频/WebDAV 列表、各确认弹窗与 Sheet 控件视觉。
 
 ### 自动验证基线

@@ -235,3 +235,9 @@
 ## 文件戳缓存与写入同步
 
 - `FormCardService` 对快照/卡片 id/类型文件使用 `statSync` 的 `size_mtime` 戳缓存解析结果；写入成功后必须同时刷新对应缓存与戳，读缓存返回的对象在可变写路径先拷贝，避免写失败时内存缓存与磁盘不一致。
+
+## ArkTS 对象字面量赋值给 class 参数会报类型不匹配
+
+- 现象：`showConfirmDialog(ui, { title, message, ... })` 报 `not assignable to parameter of type 'ConfirmDialogOptions'`。
+- 原因：ArkTS 严格模式下对象字面量不能直接实例化为 class；即使参数/变量已有类类型上下文也会报错。
+- 正确做法：把纯参数容器定义为 `interface`（可选字段配默认值在函数内部兜底），或显式 `new Class()` 后逐字段赋值；回调入参同样优先用 interface 承载对象字面量。
