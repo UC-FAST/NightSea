@@ -35,6 +35,21 @@ export class AppUiState {
   @Trace foldableDevice: boolean = false;
   @Trace appColorMode: number = 0;
 
+  private downloadingSetSource: string[] | undefined = undefined;
+  private downloadingSet: Set<string> = new Set<string>();
+
+  /** O(1) 判断云音频是否正在下载：按数组引用惰性重建内部 Set。 */
+  isCloudAudioDownloading(id: string): boolean {
+    if (this.downloadingSetSource !== this.cloudAudioDownloadingIds) {
+      this.downloadingSetSource = this.cloudAudioDownloadingIds;
+      this.downloadingSet.clear();
+      for (let i = 0; i < this.cloudAudioDownloadingIds.length; i++) {
+        this.downloadingSet.add(this.cloudAudioDownloadingIds[i]);
+      }
+    }
+    return this.downloadingSet.has(id);
+  }
+
   /** 唯一语言版本写入口：系统语言变化时通知所有列表重建。 */
   bumpLanguage(): void {
     this.languageVersion = Date.now();

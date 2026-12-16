@@ -84,7 +84,7 @@ export struct SongListView {
       coverSize: this.layout.coverSize,
       grid: !this.listRowsLayout,
       isCurrent: this.isCurrentSong(song),
-      playing: this.vm.isPlaying,
+      playing: this.isCurrentSong(song) && this.vm.isPlaying,
       highlighted: this.isHighlightedSong(song),
       selectable: this.selection.manageMode,
       isFavorite: this.isFavoriteForUi(song.id),

@@ -385,6 +385,8 @@ export class PlayerViewModel {
   private seekTimer: number = -1;
   private libraryShuffle: LibraryShuffle = new LibraryShuffle();
   private songIndex: Map<string, number> = new Map<string, number>();
+  private favoriteSetVersion: number = -1;
+  private favoriteIdSet: Set<string> = new Set<string>();
   private playStatsController: PlayStatsController = new PlayStatsController(
     this.cache.data.stats, this.cache,
     (id: string) => this.songById(id),
@@ -2303,10 +2305,19 @@ export class PlayerViewModel {
     }
   }
 
-  /** 非 UI/即时判定：直接读取收藏歌单，避免 @Computed 在同批次写入后读到旧值。*/
+  /** 非 UI/即时判定：按 playlistVersion 增量维护收藏 id 集合，避免逐行线性扫描。*/
   isFavorite(songId: string): boolean {
-    const playlist: Playlist | undefined = this.playlistManager.getPlaylist(FAVORITE_PLAYLIST_ID);
-    return playlist !== undefined && playlist.songIds.indexOf(songId) >= 0;
+    if (this.favoriteSetVersion !== this.playlistVersion) {
+      this.favoriteSetVersion = this.playlistVersion;
+      this.favoriteIdSet.clear();
+      const playlist: Playlist | undefined = this.playlistManager.getPlaylist(FAVORITE_PLAYLIST_ID);
+      if (playlist !== undefined) {
+        for (let i = 0; i < playlist.songIds.length; i++) {
+          this.favoriteIdSet.add(playlist.songIds[i]);
+        }
+      }
+    }
+    return this.favoriteIdSet.has(songId);
   }
 
   /** UI 收藏判定：读取 @Trace playlistVersion 建立渲染依赖，再直接查收藏歌单。*/

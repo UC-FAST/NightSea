@@ -22,6 +22,7 @@ import { cloudSyncService } from '../../service/CloudSyncService';
 import { isDeletedSongMeta } from '../../service/cloud/CloudSongTombstone';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { SongSourceService } from '../../service/SongSourceService';
+import { appUiState } from '../AppUiState';
 import { LoudnessTagService } from '../../service/LoudnessTagService';
 import {
   CloudTransferKind,
@@ -159,7 +160,7 @@ export class CloudAudioController {
   }
 
   isDownloading(songId: string): boolean {
-    return this.host.getCloudAudioDownloadingIds().indexOf(songId) >= 0;
+    return appUiState.isCloudAudioDownloading(songId);
   }
 
   setAudioWifiOnlyEnabled(enabled: boolean): void {
