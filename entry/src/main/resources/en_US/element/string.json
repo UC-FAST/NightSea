@@ -772,12 +772,8 @@
                        "name":  "webdav_password_state_not_synced",
                        "value":  "Password not synced"
                    },
-                   {
-                       "name":  "webdav_password_empty_hint",
-                       "value":  "No password (this connection does not require one)"
-                   },
-                   {
-                       "name":  "webdav_password_not_synced_hint",
+                    {
+                        "name":  "webdav_password_not_synced_hint",
                        "value":  "Password is not synced to this device; enter it again"
                    },
                    {
