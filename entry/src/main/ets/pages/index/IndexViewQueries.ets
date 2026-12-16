@@ -1,4 +1,5 @@
 import { SongSortMode } from '../../model/Song';
+import { sameArrayItems } from '../../common/ArrayUtils';
 import { LibraryView } from '../../common/library/LibraryTypes';
 import { LibraryViewState } from '../../viewmodel/LibraryViewState';
 
@@ -44,15 +45,7 @@ export function libraryOverlayOpenIn(state: LibraryViewState, mode: number): boo
 }
 
 export function sameTabOrder(left: number[], right: number[]): boolean {
-  if (left.length !== right.length) {
-    return false;
-  }
-  for (let i = 0; i < left.length; i++) {
-    if (left[i] !== right[i]) {
-      return false;
-    }
-  }
-  return true;
+  return sameArrayItems(left, right);
 }
 
 export function firstNonNasMode(order: number[]): number {

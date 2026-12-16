@@ -7,6 +7,7 @@ import { SongKey } from '../../common/SongKey';
 import { CLOUD_AUDIO_DIR_NAME } from '../../common/CloudConstants';
 import { ensureDir, fileExists, removeFile } from '../../common/FileUtil';
 import { fileExtensionOr } from '../../common/FolderPath';
+import { fnv1aString } from '../../common/HashUtil';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 
@@ -44,7 +45,7 @@ export class CloudAudioStore {
     if (key.length === 0) {
       return;
     }
-    removeFile(`${this.cloudAudioDir}/${CloudAudioStore.hash(key)}.${fileExtensionOr(song.filePath, 'mp3')}`);
+    removeFile(`${this.cloudAudioDir}/${fnv1aString(key)}.${fileExtensionOr(song.filePath, 'mp3')}`);
   }
 
   /** 删除 files/cloud_library 下按歌曲 id 保存的下载副本。 */
@@ -73,7 +74,7 @@ export class CloudAudioStore {
     if (extension.length === 0) {
       return false;
     }
-    const target: string = `${context.cacheDir}/cloud_audio/${CloudAudioStore.hash(key)}.${extension}`;
+    const target: string = `${context.cacheDir}/cloud_audio/${fnv1aString(key)}.${extension}`;
     if (!fileExists(target)) {
       return false;
     }
@@ -109,7 +110,7 @@ export class CloudAudioStore {
       if (songKey.length === 0) {
         return undefined;
       }
-      const fileName: string = `${CloudAudioStore.hash(songKey)}.${extension}`;
+      const fileName: string = `${fnv1aString(songKey)}.${extension}`;
       const target: string = `${this.cloudAudioDir}/${fileName}`;
       let copyNeeded: boolean = true;
       if (fileExists(target)) {
@@ -187,15 +188,6 @@ export class CloudAudioStore {
       Logger.warn('CloudAudio', `copy cloud file failed: ${err.code} ${err.message}`);
       return result;
     }
-  }
-
-  private static hash(text: string): string {
-    let value: number = 0x811c9dc5;
-    for (let i = 0; i < text.length; i++) {
-      value = value ^ text.charCodeAt(i);
-      value = Math.imul(value, 0x01000193) >>> 0;
-    }
-    return `${value.toString(16)}_${text.length.toString(16)}`;
   }
 
 }

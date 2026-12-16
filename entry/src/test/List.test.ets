@@ -90,6 +90,8 @@ import cloudChangeWatcherTest from './CloudChangeWatcher.test';
 import asyncTimeoutTest from './AsyncTimeout.test';
 import webDavUploadRulesTest from './WebDavUploadRules.test';
 import manageUploadRulesTest from './ManageUploadRules.test';
+import hashUtilTest from './HashUtil.test';
+import arrayUtilsTest from './ArrayUtils.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -184,4 +186,6 @@ export default function testsuite() {
   asyncTimeoutTest();
   webDavUploadRulesTest();
   manageUploadRulesTest();
+  hashUtilTest();
+  arrayUtilsTest();
 }

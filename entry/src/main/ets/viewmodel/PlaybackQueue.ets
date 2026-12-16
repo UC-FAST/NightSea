@@ -1,3 +1,5 @@
+import { shuffledCopy } from '../common/ArrayUtils';
+
 export class PlaybackQueue {
   ids: string[] = [];
   clearedByUser: boolean = false;
@@ -185,14 +187,7 @@ export class PlaybackQueue {
   }
 
   rebuildShuffle(version: string): void {
-    const order: string[] = this.ids.slice();
-    for (let i = order.length - 1; i > 0; i--) {
-      const j: number = Math.floor(Math.random() * (i + 1));
-      const temp: string = order[i];
-      order[i] = order[j];
-      order[j] = temp;
-    }
-    this.shuffleOrder = order;
+    this.shuffleOrder = shuffledCopy(this.ids, Math.random);
     this.shuffleVersion = version;
   }
 }

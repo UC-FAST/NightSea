@@ -3,6 +3,7 @@ import { Song } from '../../model/Song';
 import { SongGroup } from './LibraryTypes';
 import { PinyinHelper } from '../PinyinHelper';
 import { I18n } from '../I18n';
+import { sameArrayItems } from '../ArrayUtils';
 import { hashLastOrder } from './SortKeys';
 
 /** 去重并按 A–Z 排序，'#' 始终排在最后。 */
@@ -74,16 +75,5 @@ export function computeDetailIndex(songs: Song[], minGroups: number): DetailInde
 
 /** 两组索引字母内容是否完全一致（顺序敏感）；用于复用数组引用，避免无谓的索引条重置。 */
 export function sameStringArray(a: string[], b: string[]): boolean {
-  if (a === b) {
-    return true;
-  }
-  if (a.length !== b.length) {
-    return false;
-  }
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) {
-      return false;
-    }
-  }
-  return true;
+  return sameArrayItems(a, b);
 }

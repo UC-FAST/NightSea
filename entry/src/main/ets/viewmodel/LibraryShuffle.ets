@@ -1,3 +1,5 @@
+import { shuffledCopy } from '../common/ArrayUtils';
+
 /** 在 [0,total) 的随机起点向后循环查找第一首可播歌曲；空列表或全不可播返回 -1。 */
 export function pickShuffleStartIndex(playable: boolean[], roll: number): number {
   const total: number = playable.length;
@@ -31,16 +33,11 @@ export class LibraryShuffle {
   }
 
   rebuild(total: number, currentIndex: number): void {
-    const order: number[] = [];
+    const indices: number[] = [];
     for (let i = 0; i < total; i++) {
-      order.push(i);
+      indices.push(i);
     }
-    for (let i = order.length - 1; i > 0; i--) {
-      const j: number = Math.floor(Math.random() * (i + 1));
-      const temp: number = order[i];
-      order[i] = order[j];
-      order[j] = temp;
-    }
+    const order: number[] = shuffledCopy(indices, Math.random);
     this.order = order;
     this.cursor = currentIndex >= 0 && currentIndex < total ? order.indexOf(currentIndex) : -1;
     this.dirty = false;

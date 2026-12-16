@@ -1,3 +1,4 @@
+import { shuffledCopy } from '../common/ArrayUtils';
 import { Song } from '../model/Song';
 import { PlayModeType } from '../model/PlayMode';
 
@@ -51,13 +52,7 @@ export class OnlinePlaybackQueue {
     for (let i = 0; i < this.songs.length; i++) {
       order.push(this.songs[i].id);
     }
-    for (let i = order.length - 1; i > 0; i--) {
-      const j: number = Math.floor(Math.random() * (i + 1));
-      const temp: string = order[i];
-      order[i] = order[j];
-      order[j] = temp;
-    }
-    this.shuffleOrder = order;
+    this.shuffleOrder = shuffledCopy(order, Math.random);
     this.shuffleDirty = false;
   }
 

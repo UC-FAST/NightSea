@@ -7,6 +7,7 @@ import { SongKey } from '../../common/SongKey';
 import { CLOUD_COVER_DIR_NAME, CLOUD_COVER_PATH_PREFIX } from '../../common/CloudConstants';
 import { ensureDir, fileExists, removeFile } from '../../common/FileUtil';
 import { isCompletePngBuffer, isPngBuffer } from '../../common/CoverPng';
+import { fnv1aBytes, fnv1aString } from '../../common/HashUtil';
 import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { CoverCacheStore } from './CoverCacheStore';
@@ -93,7 +94,7 @@ export class CoverFileStore {
       if (png === undefined || !isCompletePngBuffer(png)) {
         return undefined;
       }
-      const fileName: string = `${CoverFileStore.hash(songKey)}.png`;
+      const fileName: string = `${fnv1aString(songKey)}.png`;
       const cloudPath: string = `${CLOUD_COVER_PATH_PREFIX}${fileName}`;
       const dir: string = `${context.cloudFileDir}/${CLOUD_COVER_DIR_NAME}`;
       ensureDir(dir);
@@ -227,7 +228,7 @@ export class CoverFileStore {
       Logger.warn('Cache', 'incomplete cover png, skip save');
       return '';
     }
-    const hash: string = CoverFileStore.hashBytes(buffer);
+    const hash: string = fnv1aBytes(new Uint8Array(buffer));
     const path: string = `${this.coverDir}/${CoverFileStore.COVER_FILE_PREFIX}${hash}.png`;
     if (fileExists(path)) {
       this.coverMetadataStore.setSource(id, sourceType, sourceDetail);
@@ -283,7 +284,7 @@ export class CoverFileStore {
       Logger.warn('Cache', 'incomplete cover png bytes, skip save');
       return '';
     }
-    const hash: string = CoverFileStore.hashBytes(buffer);
+    const hash: string = fnv1aBytes(new Uint8Array(buffer));
     const path: string = `${this.coverDir}/${CoverFileStore.COVER_FILE_PREFIX}${hash}.png`;
     if (await this.fileExistsAsync(path)) {
       this.coverMetadataStore.setSource(id, sourceType, sourceDetail);
@@ -374,25 +375,6 @@ export class CoverFileStore {
         }
       }
     }
-  }
-
-  private static hashBytes(data: ArrayBuffer): string {
-    const bytes: Uint8Array = new Uint8Array(data);
-    let value: number = 0x811c9dc5;
-    for (let i = 0; i < bytes.length; i++) {
-      value = value ^ bytes[i];
-      value = Math.imul(value, 0x01000193) >>> 0;
-    }
-    return `${value.toString(16)}_${bytes.length.toString(16)}`;
-  }
-
-  private static hash(text: string): string {
-    let value: number = 0x811c9dc5;
-    for (let i = 0; i < text.length; i++) {
-      value = value ^ text.charCodeAt(i);
-      value = Math.imul(value, 0x01000193) >>> 0;
-    }
-    return `${value.toString(16)}_${text.length.toString(16)}`;
   }
 
   private async fileExistsAsync(path: string): Promise<boolean> {

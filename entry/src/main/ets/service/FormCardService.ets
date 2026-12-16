@@ -8,6 +8,7 @@ import { Song } from '../model/Song';
 import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
 import { fileExists } from '../common/FileUtil';
+import { formCardHash } from '../common/HashUtil';
 
 /** 桌面卡片展示所需的当前播放快照，主应用与卡片进程通过沙箱文件共享。 */
 class CardSnapshot {
@@ -63,9 +64,6 @@ const DEFAULT_COVER_KEY: string = 'default_cover_v2';
  * - 卡片进程在 onAddForm 时登记 formId，主应用据此调用 formProvider.updateForm；
  * - 播放状态变化时写快照、生成毛玻璃封面并推送到所有已添加的卡片。
  */
-const HASH_MULTIPLIER: number = 31;
-const HASH_MODULUS: number = 1000000007;
-
 export class FormCardService {
   /** 同步序号：后发起的更新优先，避免旧封面/旧状态后写完覆盖新状态。 */
   private static syncVersion: number = 0;
@@ -358,8 +356,8 @@ export class FormCardService {
       snapshot.hasSong = true;
       if (song.coverPath.length > 0) {
         const seed: string = `${song.id}|${song.coverPath}`;
-        snapshot.coverKey = `cover_${FormCardService.hash(seed)}`;
-        snapshot.backdropKey = `backdrop_${FormCardService.hash(seed)}_v2`;
+        snapshot.coverKey = `cover_${formCardHash(seed)}`;
+        snapshot.backdropKey = `backdrop_${formCardHash(seed)}_v2`;
       } else {
         snapshot.backdropKey = DEFAULT_BACKDROP_KEY;
       }
@@ -567,15 +565,6 @@ export class FormCardService {
         }
       }
     }
-  }
-
-  /** 简单字符串散列：用于让每次歌曲切换使用不同的图片 key，避免卡片复用旧缓存。 */
-  private static hash(seed: string): number {
-    let value: number = 0;
-    for (let i = 0; i < seed.length; i++) {
-      value = (value * HASH_MULTIPLIER + seed.charCodeAt(i)) % HASH_MODULUS;
-    }
-    return value;
   }
 
   private static backdropPath(context: common.Context, key: string): string {
