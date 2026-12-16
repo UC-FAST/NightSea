@@ -639,3 +639,30 @@
 
 - 最终提交 `d24251e`（+ `2931108`）：`scripts/gate.ps1` exit 0（`check arkts` 435 files 0 errors；lint Errors 0；build BUILD SUCCESSFUL；encoding 537 files 0 U+FFFD；invalidation 435/0；schema 8 aligned；silent catch 86 marked / 0 unmarked；V1/V2 435/0）。
 - 全量单测：613/613（原 573 + Slice 1 14 + Slice 2 10 + Slice 3 11 + Slice 4 3 + Slice 5 2），`hvigorw ... test` exit 0。
+
+## 管理页上传目标半模态菜单（2026-12-16）
+
+- 管理栏“上传”改为经 `SheetKind.UPLOAD_OPTIONS` 打开 `UploadTargetSheet`：标题“上传”，首行“上传到云端”（仅云同步可用时显示），其余行显示当前已保存 NAS 连接；云同步未启用且仅一个 NAS 连接时直接进入 NAS 上传面板并自动连接该连接。
+- `ManageUploadRules` 移除 `DIRECT_CLOUD`：云同步未启用 + 单 NAS → `DIRECT_NAS`，其余可上传场景 → `OPEN_MENU`；`SelectionActionController.uploadNasToConnection` 传递目标连接，`NasUploadSheet.targetConnectionId` 在 `controller.open()` 后自动 `selectConnection`。
+- `SheetSession` 保存上传菜单行可用状态与目标连接；`uploadTargetConnectionId` 按既有约定不在 `clearAfterDismiss` 中清空，仅 `NAS_UPLOAD` 关闭时清空，保证菜单关闭后排队重开 NAS 面板时目标连接不丢失。
+- 自动验证：`scripts/gate.ps1` exit 0（438 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 540 0 U+FFFD；invalidation 438/0；schema 8 aligned；silent catch 86/0；V1/V2 438/0）；全量单测 614/614（`ManageUploadRules` 扩展为 5 条，`IndexSheetPresenter` 增加 `UPLOAD_OPTIONS` 高度断言）。
+- 人工验收待执行：管理页进入上传菜单/隐藏云端行/单 NAS 直达自动连接/多 NAS 行选择自动连接/禁用态与无障碍视觉。
+
+## 歌曲更多菜单上传入口合并（2026-12-16）
+
+- 新增 `common/library/UploadTargetRules.ets`：`UploadTargetKind`（NONE/CLOUD/NAS/BOTH）、`resolveUploadTargetKind`、`uploadTargetIconName`；`ManageBar` 与 `SongActionSheet` 共用同一图标规则（云端 `cloud-arrow-up`、NAS `externaldrive-3`、两者/回退 `upload`）。
+- `SongActionSheet` 将“上传”和“上传到 NAS”两行合并为单行：仅云端显示“上传到云端”，仅 NAS 显示“上传到 NAS”，两者皆可显示“上传”，都不可用隐藏；两者皆可时打开 `UPLOAD_OPTIONS` 上传目标菜单，`SheetSession.uploadMenuSongId` 区分歌曲来源与管理栏多选来源。
+- `SongActionController.uploadNasToConnection` 与 `SongActionHost.openNasUpload(songIds, connectionId)` 支持单曲 NAS 上传带目标连接；目标菜单选云端走单曲云上传，选 NAS 连接关闭后排队重开 `NAS_UPLOAD` 自动连接。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding/invalidation/schema/silent catch/V1V2 全通过）；全量单测 616/616（新增 `UploadTargetRules` 2 条）。
+- 人工验收待执行：歌曲更多菜单四种上传目标分支的文本/图标/点击行为，以及两者皆可时目标菜单→云端/NAS 连接跳转。
+
+## 播放页更多菜单上传入口合并（2026-12-16）
+
+- `PlayerMenu` 将云端/NAS 两个上传图标合并为一个，复用 `UploadTargetRules`：仅云端 `cloud-arrow-up`（无障碍“上传到云端”），仅 NAS `externaldrive-3`（“上传到 NAS”），两者皆可 `upload`（“上传”并打开 `UPLOAD_OPTIONS` 目标菜单），都不可用或在线播放不显示。
+- `PlayerTopBar`/`Index` 接线 `onMenuUploadMenu`，`IndexSheetRouter.uploadPlayerMenuTargets(cloudEnabled, nasEnabled)` 设置 `uploadMenuSongId = song.id` 并打开目标菜单；单曲回调复用既有 `SheetHostView` 分支（云端 `songActions.uploadCloud()`、NAS `uploadNasToConnection` 自动连接）。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 616/616。
+
+## 删除歌曲信息调试信息页面与入口（2026-12-16）
+
+- 删除 `components/SongDebugDialog.ets` 与 `service/SongIdDebugService.ets`；`SongInfoSheet` 移除标题五连击入口（`onTitleTap`/计数/定时器/`debugController`）与 `contentHash` 参数；`SongInfoPresenter` 移除 `debugInfoText`/`schemeText`/`idFormatText`；`SheetHostView` 移除调试传参；`Timing.ets` 移除 `DEBUG_TAP_RESET_MS`；中英文字符串各移除 12 个调试键。
+- 自动验证：`scripts/gate.ps1` exit 0（437 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 616/616；残留引用检索无命中。

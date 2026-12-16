@@ -32,7 +32,7 @@ export interface SelectionActionHost {
   uploadSongsToCloud: (ids: string[]) => Promise<CloudAudioActionResult>;
   uploadableSongIds: (ids: string[]) => string[];
   nasUploadableSongIds: (ids: string[]) => string[];
-  uploadSongsToNas: (ids: string[]) => void;
+  uploadSongsToNas: (ids: string[], connectionId: string) => void;
   removeSongs: (ids: string[]) => Promise<void>;
   /** 选中歌曲中已同步/正在同步云端的数量，用于删除确认文案。 */
   cloudSyncedSongCount: (ids: string[]) => number;
@@ -80,13 +80,17 @@ export class SelectionActionController {
   }
 
   uploadNas(): void {
+    this.uploadNasToConnection('');
+  }
+
+  uploadNasToConnection(connectionId: string): void {
     const selected: string[] = this.host.nasUploadableSongIds(this.host.getSelectedIds().slice());
     this.host.exitSelection();
     if (selected.length === 0) {
       this.host.toast(I18n.t('nas_upload_no_local'), TOAST_ERROR_MS);
       return;
     }
-    this.host.uploadSongsToNas(selected);
+    this.host.uploadSongsToNas(selected, connectionId);
   }
 
   confirmBlock(): void {

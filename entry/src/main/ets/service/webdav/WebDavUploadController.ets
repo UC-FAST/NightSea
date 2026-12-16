@@ -338,7 +338,7 @@ export class WebDavUploadController {
       this.folderInputVisible = false;
       this.folderInputName = '';
       this.phase = WebDavUploadPhase.IDLE;
-      await this.loadPath(targetPath);
+      await this.loadPath(this.currentPath);
     } catch (err) {
       if (session !== this.session || token !== this.connectToken) {
         return;

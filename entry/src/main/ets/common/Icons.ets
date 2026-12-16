@@ -151,6 +151,9 @@ export function iconSymbol(name: string): Resource {
   if (name === 'folder') {
     return $r('sys.symbol.folder');
   }
+  if (name === 'folder-badge-plus') {
+    return $r('sys.symbol.folder_badge_plus');
+  }
   if (name === 'close') {
     return $r('sys.symbol.xmark');
   }

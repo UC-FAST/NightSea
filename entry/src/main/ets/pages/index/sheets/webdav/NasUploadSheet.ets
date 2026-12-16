@@ -11,6 +11,7 @@ import {
 } from '../../../../common/LayoutConstants';
 import { SheetPadPreset, SheetScaffold } from '../../../../components/SheetScaffold';
 import { EmptyStateView } from '../../../../components/EmptyStateView';
+import { NasUploadBar } from './NasUploadBar';
 import { WebDavConnection } from '../../../../model/WebDavConnection';
 import { WebDavBrowserItem } from '../../../../model/WebDavBrowserItem';
 import {
@@ -27,6 +28,7 @@ const CHEVRON_SIZE: number = 18;
 export struct NasUploadSheet {
   @Require @Param controller: WebDavUploadController;
   @Param songIds: string[] = [];
+  @Param targetConnectionId: string = '';
   @Param keyboardHeight: number = 0;
   @Event onClose: () => void = () => {};
 
@@ -35,6 +37,22 @@ export struct NasUploadSheet {
   aboutToAppear(): void {
     this.controller.open(this.songIds);
     this.refreshDirectories();
+    this.connectTargetIfNeeded();
+  }
+
+  private connectTargetIfNeeded(): void {
+    if (this.targetConnectionId.length === 0) {
+      return;
+    }
+    const connections: WebDavConnection[] = this.controller.connections;
+    for (let i = 0; i < connections.length; i++) {
+      if (connections[i].id === this.targetConnectionId) {
+        this.controller.selectConnection(connections[i]).catch((err: BusinessError) => {
+          noteFailure('WebDavUpload', 'selectConnection', err);
+        });
+        return;
+      }
+    }
   }
 
   @Monitor('controller.entries', 'controller.view', 'controller.phase', 'controller.currentPath')
@@ -56,22 +74,6 @@ export struct NasUploadSheet {
 
   private isConnections(): boolean {
     return this.controller.view === WebDavUploadView.CONNECTIONS;
-  }
-
-  private headerSubtitleText(): string {
-    if (this.isUploading()) {
-      return this.destinationText();
-    }
-    if (this.isConnections()) {
-      return I18n.t('nas_upload_select_connection');
-    }
-    return this.destinationText();
-  }
-
-  private destinationText(): string {
-    const name: string = this.controller.activeConnectionName;
-    const path: string = this.controller.currentPath;
-    return name.length > 0 ? `${name} ${path}` : path;
   }
 
   private headerShowBack(): boolean {
@@ -182,15 +184,12 @@ export struct NasUploadSheet {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
-      Row({ space: 4 }) {
-        Icon({ name: 'plus', iconSize: 16, color: Theme.ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
-        Text(I18n.t('nas_upload_new_folder'))
-          .fontSize(Theme.F_AUX)
-          .fontColor(Theme.ACCENT)
-          .maxLines(1)
+      Row() {
+        Icon({ name: 'folder-badge-plus', iconSize: 16, color: Theme.ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
       }
+      .width(36)
       .height(36)
-      .padding({ left: 12, right: 12 })
+      .justifyContent(FlexAlign.Center)
       .borderRadius(Theme.R_FULL)
       .backgroundColor(Theme.WHITE_06)
       .accessibilityText(I18n.t('nas_upload_new_folder'))
@@ -310,41 +309,6 @@ export struct NasUploadSheet {
   }
 
   @Builder
-  UploadBar() {
-    Column({ space: 8 }) {
-      Text(I18n.t('nas_upload_destination', this.destinationText()))
-        .fontSize(Theme.F_AUX)
-        .fontColor(Theme.TEXT_3)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-      Text(I18n.t('nas_upload_here', this.controller.totalCount))
-        .fontSize(Theme.F_SECONDARY)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.controller.canUpload() ? Theme.ON_ACCENT : Theme.TEXT_3)
-        .width('100%')
-        .height(SHEET_BUTTON_HEIGHT)
-        .textAlign(TextAlign.Center)
-        .borderRadius(Theme.R_FULL)
-        .backgroundColor(this.controller.canUpload() ? Theme.ACCENT : Theme.WHITE_06)
-        .accessibilityText(I18n.t('nas_upload_here', this.controller.totalCount))
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .accessibilityStateDescription(this.controller.canUpload() ? '' : I18n.t('disabled_a11y'))
-        .onClick(() => {
-          if (!this.controller.canUpload()) {
-            return;
-          }
-          this.controller.startUpload().catch((err: BusinessError) => {
-            noteFailure('WebDavUpload', 'startUpload', err);
-          });
-        })
-    }
-    .width('100%')
-    .padding({ top: 4 })
-  }
-
-  @Builder
   BrowseView() {
     Column({ space: 10 }) {
       this.BrowseHeader()
@@ -374,7 +338,7 @@ export struct NasUploadSheet {
         .layoutWeight(1)
         .scrollBar(BarState.Off)
       }
-      this.UploadBar()
+      NasUploadBar({ controller: this.controller })
     }
     .width('100%')
     .layoutWeight(1)
@@ -459,7 +423,6 @@ export struct NasUploadSheet {
   build() {
     SheetScaffold({
       headerTitle: $r('app.string.nas_upload_title'),
-      headerSubtitle: this.headerSubtitleText(),
       showBack: this.headerShowBack(),
       showClose: true,
       headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,

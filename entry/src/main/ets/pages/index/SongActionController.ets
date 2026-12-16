@@ -39,7 +39,7 @@ interface SongActionHost {
   shareSong: (song: Song) => void;
   saveSongAs: (song: Song) => void;
   uploadSongsToCloud: (songIds: string[]) => Promise<CloudAudioActionResult>;
-  openNasUpload: (songIds: string[]) => void;
+  openNasUpload: (songIds: string[], connectionId: string) => void;
   pickLocalLyrics: (songId: string) => void;
   searchLyricsFromSource: (songId: string, source: string) => Promise<boolean>;
   setLyricsOffset: (songId: string, offsetMs: number) => boolean;
@@ -89,7 +89,7 @@ export class SongActionController {
     },
     uploadSongsToCloud: (songIds: string[]): Promise<CloudAudioActionResult> =>
       Promise.resolve(CloudAudioActionResult.FAILED),
-    openNasUpload: (songIds: string[]): void => {
+    openNasUpload: (songIds: string[], connectionId: string): void => {
     },
     pickLocalLyrics: (songId: string): void => {
     },
@@ -209,12 +209,16 @@ export class SongActionController {
   }
 
   uploadNas(): void {
+    this.uploadNasToConnection('');
+  }
+
+  uploadNasToConnection(connectionId: string): void {
     const song: Song | undefined = this.host.getSong();
     if (song === undefined || !isNasUploadableSong(song)) {
       return;
     }
     this.host.setActiveSheet(SheetKind.NONE);
-    this.host.openNasUpload([song.id]);
+    this.host.openNasUpload([song.id], connectionId);
   }
 
   async uploadCloud(): Promise<void> {

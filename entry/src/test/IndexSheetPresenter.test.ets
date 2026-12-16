@@ -124,6 +124,8 @@ export default function indexSheetPresenterTest() {
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
       state.sheet.active = SheetKind.GROUP_SONGS;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.MEDIUM);
+      state.sheet.active = SheetKind.UPLOAD_OPTIONS;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
       expect(presenter.sheetDetents().length).assertEqual(1);
     });
 

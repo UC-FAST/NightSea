@@ -1,5 +1,10 @@
 import { Theme } from '../common/Theme';
 import { Icon } from '../common/Icons';
+import {
+  UploadTargetKind,
+  resolveUploadTargetKind,
+  uploadTargetIconName
+} from '../common/library/UploadTargetRules';
 
 const ICON_BUTTON_SIZE: number = 44;
 const ICON_VISUAL_SIZE: number = 22;
@@ -21,10 +26,44 @@ export struct PlayerMenu {
   };
   @Event onUploadNas: () => void = () => {
   };
+  @Event onUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => void = () => {
+  };
   @Event onDownloadImport: () => void = () => {
   };
   @Event onInfo: () => void = () => {
   };
+
+  private uploadTargetKind(): UploadTargetKind {
+    if (this.onlineOnly) {
+      return UploadTargetKind.NONE;
+    }
+    return resolveUploadTargetKind(this.canUpload, this.canUploadNas);
+  }
+
+  private uploadTargetLabel(kind: UploadTargetKind): Resource {
+    if (kind === UploadTargetKind.CLOUD) {
+      return $r('app.string.cloud_audio_upload_to_cloud');
+    }
+    if (kind === UploadTargetKind.NAS) {
+      return $r('app.string.nas_upload_song');
+    }
+    return $r('app.string.manage_upload_short');
+  }
+
+  private handleUploadTap(): void {
+    const kind: UploadTargetKind = this.uploadTargetKind();
+    if (kind === UploadTargetKind.CLOUD) {
+      this.onUpload();
+      return;
+    }
+    if (kind === UploadTargetKind.NAS) {
+      this.onUploadNas();
+      return;
+    }
+    if (kind === UploadTargetKind.BOTH) {
+      this.onUploadMenu(this.canUpload, this.canUploadNas);
+    }
+  }
 
   @Builder
   MenuIcon(iconName: string, label: Resource, onTap: () => void) {
@@ -63,15 +102,11 @@ export struct PlayerMenu {
         this.MenuIcon('share', $r('app.string.share_song'), () => {
           this.onShare();
         })
-        if (this.canUpload) {
-          this.MenuIcon('cloud-arrow-up', $r('app.string.cloud_audio_upload_song'), () => {
-            this.onUpload();
-          })
-        }
-        if (this.canUploadNas) {
-          this.MenuIcon('externaldrive-3', $r('app.string.nas_upload_song'), () => {
-            this.onUploadNas();
-          })
+        if (this.uploadTargetKind() !== UploadTargetKind.NONE) {
+          this.MenuIcon(uploadTargetIconName(this.uploadTargetKind()),
+            this.uploadTargetLabel(this.uploadTargetKind()), () => {
+              this.handleUploadTap();
+            })
         }
       }
       this.MenuIcon('info', $r('app.string.song_info'), () => {

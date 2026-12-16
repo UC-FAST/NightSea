@@ -1187,56 +1187,7 @@
                         "name":  "info_remote_path",
                         "value":  "远端路径"
                     },
-                    {
-                        "name":  "debug_info_title",
-                       "value":  "调试信息"
-                   },
-                   {
-                       "name":  "debug_info_song_id",
-                       "value":  "歌曲 ID"
-                   },
-                   {
-                       "name":  "debug_info_content_hash",
-                       "value":  "内容指纹"
-                   },
-                   {
-                       "name":  "debug_info_migration",
-                       "value":  "迁移信息"
-                   },
-                   {
-                       "name":  "content_hash_not_computed",
-                       "value":  "未计算"
-                   },
-                   {
-                       "name":  "debug_id_format_line",
-                       "value":  "ID 格式：%s"
-                   },
-                   {
-                       "name":  "debug_id_format_uuid",
-                       "value":  "UUID"
-                   },
-                   {
-                       "name":  "debug_id_format_legacy",
-                       "value":  "非 UUID（旧版）"
-                   },
-                   {
-                       "name":  "debug_id_format_empty",
-                       "value":  "空"
-                   },
-                   
-                   {
-                       "name":  "debug_playlist_scheme_line",
-                       "value":  "歌单迁移：%s"
-                   },
-                   {
-                       "name":  "debug_scheme_done",
-                       "value":  "已完成（v%d）"
-                   },
-                   {
-                       "name":  "debug_scheme_pending",
-                       "value":  "未迁移（v%d）"
-                   },
-                   
+
                    
                    
                    
@@ -2241,7 +2192,7 @@
                     },
                     {
                         "name":  "nas_upload_here",
-                        "value":  "上传 %d 首到此处"
+                        "value":  "上传 %d 首"
                     },
                     {
                         "name":  "nas_upload_no_local",
@@ -2261,7 +2212,7 @@
                     },
                     {
                         "name":  "nas_upload_empty_dir",
-                        "value":  "此目录没有子文件夹，可直接上传到此处"
+                        "value":  "文件夹为空"
                     },
                     {
                         "name":  "nas_upload_new_folder",

@@ -4,7 +4,6 @@ import { CacheService, LyricsSource } from '../service/CacheService';
 import { CacheAccess } from '../service/cache/CacheAccess';
 import { CoverSource } from '../service/cache/CoverMetadataStore';
 import { MusicFolderService } from '../service/MusicFolderService';
-import { SongIdDebugInfo, SongIdDebugService } from '../service/SongIdDebugService';
 import { SongInfoService, SongTechnicalInfo } from '../service/SongInfoService';
 
 export class SongInfoViewData {
@@ -138,14 +137,6 @@ export class SongInfoPresenter {
     return view;
   }
 
-  debugInfoText(songId: string): string {
-    const info: SongIdDebugInfo = SongIdDebugService.collect(songId);
-    const lines: string[] = [];
-    lines.push(I18n.t('debug_id_format_line', this.idFormatText(info)));
-    lines.push(I18n.t('debug_playlist_scheme_line', this.schemeText(info.playlistScheme)));
-    return lines.join('\n');
-  }
-
   private toViewData(info: SongTechnicalInfo): SongInfoViewData {
     const view: SongInfoViewData = new SongInfoViewData();
     view.sampleRateLabel = this.formatSampleRate(info.sampleRate);
@@ -190,19 +181,4 @@ export class SongInfoPresenter {
     return source;
   }
 
-  private schemeText(scheme: number): string {
-    return scheme >= 2
-      ? I18n.t('debug_scheme_done', scheme)
-      : I18n.t('debug_scheme_pending', scheme);
-  }
-
-  private idFormatText(info: SongIdDebugInfo): string {
-    if (info.isUuid) {
-      return I18n.t('debug_id_format_uuid');
-    }
-    if (info.songId.length === 0) {
-      return I18n.t('debug_id_format_empty');
-    }
-    return I18n.t('debug_id_format_legacy');
-  }
 }

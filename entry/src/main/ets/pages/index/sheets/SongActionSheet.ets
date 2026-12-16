@@ -12,6 +12,11 @@ import { clampLrcOffset, formatLrcOffset, hasTimedLyrics, LRC_OFFSET_BUTTON_STEP
   from '../../../model/Lyrics';
 import { ACTION_ROW_SIDE_PADDING } from '../../../common/library/LibraryConstants';
 import {
+  UploadTargetKind,
+  resolveUploadTargetKind,
+  uploadTargetIconName
+} from '../../../common/library/UploadTargetRules';
+import {
   SHEET_ACTION_TILE_ICON, SHEET_ACTION_TILE_SIZE, SHEET_CONTENT_PADDING, SHEET_HEADER_BOTTOM_GAP,
   SHEET_SECTION_GAP
 } from '../../../common/LayoutConstants';
@@ -30,12 +35,14 @@ export struct SongActionSheet {
   @Param cloudOnly: boolean = false;
   /** NAS 在线歌曲：只提供下载导入与歌曲信息。 */
   @Param onlineOnly: boolean = false;
-  /** 已登录且云同步开启时才显示上传入口。 */
+  /** 已登录且云同步开启时才允许上传到云端。 */
   @Param cloudUploadAvailable: boolean = false;
-  /** 当前歌曲是否属于仅本地可上传；仅本地歌曲才显示上传入口。 */
+  /** 当前歌曲是否可上传到云端（仅本地可上传）。 */
   @Param cloudUploadLocalOnly: boolean = false;
-  /** 存在已保存 NAS 连接时显示「上传到 NAS」。 */
+  /** 存在已保存 NAS 连接时才允许上传到 NAS。 */
   @Param nasUploadAvailable: boolean = false;
+  /** 当前歌曲是否可上传到 NAS。 */
+  @Param nasUploadLocalOnly: boolean = false;
   /** 来自歌单二级页且歌曲属于当前歌单时，主操作显示「移除」。 */
   @Param removeFromPlaylist: boolean = false;
   @Param lyricsSourceLoading: string = '';
@@ -52,6 +59,7 @@ export struct SongActionSheet {
   @Event onSaveAs: () => void = () => {};
   @Event onUploadCloud: () => void = () => {};
   @Event onUploadNas: () => void = () => {};
+  @Event onUploadMenu: () => void = () => {};
   @Event onDownloadCloud: () => void = () => {};
   @Event onDownloadImport: () => void = () => {};
   @Event onOpenInfo: () => void = () => {};
@@ -107,6 +115,39 @@ export struct SongActionSheet {
   private isOnlineSong(): boolean {
     const current: Song | undefined = this.vm.currentSong();
     return this.vm.isOnlinePlayback() && current !== undefined && current.id === this.songId;
+  }
+
+  private uploadTargetKind(): UploadTargetKind {
+    if (this.cloudOnly || this.onlineOnly) {
+      return UploadTargetKind.NONE;
+    }
+    return resolveUploadTargetKind(this.cloudUploadAvailable && this.cloudUploadLocalOnly,
+      this.nasUploadAvailable && this.nasUploadLocalOnly);
+  }
+
+  private uploadTargetLabel(kind: UploadTargetKind): ResourceStr {
+    if (kind === UploadTargetKind.CLOUD) {
+      return $r('app.string.cloud_audio_upload_to_cloud');
+    }
+    if (kind === UploadTargetKind.NAS) {
+      return $r('app.string.nas_upload_song');
+    }
+    return $r('app.string.manage_upload_short');
+  }
+
+  private handleUploadTap(): void {
+    const kind: UploadTargetKind = this.uploadTargetKind();
+    if (kind === UploadTargetKind.CLOUD) {
+      this.onUploadCloud();
+      return;
+    }
+    if (kind === UploadTargetKind.NAS) {
+      this.onUploadNas();
+      return;
+    }
+    if (kind === UploadTargetKind.BOTH) {
+      this.onUploadMenu();
+    }
   }
 
   private syncActiveLyricsSource(): void {
@@ -508,15 +549,11 @@ export struct SongActionSheet {
             this.onSaveAs();
           })
         }
-        if (this.nasUploadAvailable && !this.cloudOnly) {
-          this.ActionRow('externaldrive-3', $r('app.string.nas_upload_song'), false, false, () => {
-            this.onUploadNas();
-          })
-        }
-        if (this.cloudUploadAvailable && this.cloudUploadLocalOnly) {
-          this.ActionRow('cloud-arrow-up', $r('app.string.cloud_audio_upload_song'), false, false, () => {
-            this.onUploadCloud();
-          })
+        if (this.uploadTargetKind() !== UploadTargetKind.NONE) {
+          this.ActionRow(uploadTargetIconName(this.uploadTargetKind()),
+            this.uploadTargetLabel(this.uploadTargetKind()), false, false, () => {
+              this.handleUploadTap();
+            })
         }
         this.ActionRow('info', $r('app.string.song_info'), false, true, () => {
           this.onOpenInfo();

@@ -11,11 +11,13 @@ import {
   ManageUploadAction,
   resolveManageUploadAction
 } from '../../common/library/ManageUploadRules';
+import {
+  UploadTargetKind,
+  resolveUploadTargetKind,
+  uploadTargetIconName
+} from '../../common/library/UploadTargetRules';
 
-const UPLOAD_MENU_ICON_BUTTON_SIZE: number = 44;
-const UPLOAD_MENU_ICON_SIZE: number = 22;
-const UPLOAD_MENU_ICON_GAP: number = 4;
-const UPLOAD_MENU_PADDING: number = 6;
+const UPLOAD_MENU_ICON_SIZE: number = 24;
 
 @ComponentV2
 export struct ManageBar {
@@ -26,8 +28,8 @@ export struct ManageBar {
   @Param cloudUploadAvailable: boolean = false;
   /** 选中项中仅本地可上传的数量；为 0 时上传按钮置灰。 */
   @Param cloudUploadableCount: number = 0;
-  /** 存在已保存 NAS 连接时显示「上传NAS」。 */
-  @Param nasUploadAvailable: boolean = false;
+  /** 当前保存的 NAS 连接数量；大于 0 时显示上传入口。 */
+  @Param nasConnectionCount: number = 0;
   /** 选中项中可上传到 NAS 的本地歌曲数量；为 0 时置灰。 */
   @Param nasUploadableCount: number = 0;
   /** 远端目录管理态：只显示下载导入，不显示本地歌曲操作。 */
@@ -38,26 +40,15 @@ export struct ManageBar {
   @Event onDownload: () => void = () => {};
   @Event onFavorite: () => void = () => {};
   @Event onAddToPlaylist: () => void = () => {};
-  @Event onUploadCloud: () => void = () => {};
+  @Event onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => void = () => {};
   @Event onUploadNas: () => void = () => {};
   @Event onRemoveFromPlaylist: () => void = () => {};
   @Event onBlock: () => void = () => {};
   @Event onDelete: () => void = () => {};
-  @Local private uploadMenuVisible: boolean = false;
-
-  aboutToDisappear(): void {
-    this.uploadMenuVisible = false;
-  }
-
-  @Monitor('cloudUploadableCount', 'nasUploadableCount', 'cloudUploadAvailable', 'nasUploadAvailable',
-    'selectedCount')
-  onUploadOptionsChanged(): void {
-    this.uploadMenuVisible = false;
-  }
 
   private uploadAction(): ManageUploadAction {
     return resolveManageUploadAction(this.cloudUploadAvailable, this.cloudUploadableCount,
-      this.nasUploadAvailable, this.nasUploadableCount);
+      this.nasConnectionCount, this.nasUploadableCount);
   }
 
   private uploadEnabled(): boolean {
@@ -69,7 +60,13 @@ export struct ManageBar {
   }
 
   private nasUploadEnabled(): boolean {
-    return this.nasUploadAvailable && this.nasUploadableCount > 0;
+    return this.nasConnectionCount > 0 && this.nasUploadableCount > 0;
+  }
+
+  private uploadIconName(): string {
+    const kind: UploadTargetKind = resolveUploadTargetKind(this.cloudUploadEnabled(),
+      this.nasUploadEnabled());
+    return uploadTargetIconName(kind);
   }
 
   private handleUploadTap(): void {
@@ -77,96 +74,11 @@ export struct ManageBar {
     if (action === ManageUploadAction.NONE) {
       return;
     }
-    if (action === ManageUploadAction.OPEN_MENU) {
-      this.uploadMenuVisible = true;
+    if (action === ManageUploadAction.DIRECT_NAS) {
+      this.onUploadNas();
       return;
     }
-    if (action === ManageUploadAction.DIRECT_CLOUD) {
-      this.onUploadCloud();
-      return;
-    }
-    this.onUploadNas();
-  }
-
-  private closeUploadMenu(action: () => void): void {
-    this.uploadMenuVisible = false;
-    action();
-  }
-
-  @Builder
-  CloudUploadMenuItem() {
-    Button({ type: ButtonType.Normal, stateEffect: true }) {
-      Icon({
-        name: 'cloud-arrow-up',
-        iconSize: UPLOAD_MENU_ICON_SIZE,
-        color: this.cloudUploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
-        strokeWidth: Theme.ICON_STROKE_THIN
-      })
-    }
-    .width(UPLOAD_MENU_ICON_BUTTON_SIZE)
-    .height(UPLOAD_MENU_ICON_BUTTON_SIZE)
-    .padding(0)
-    .borderRadius(Theme.R_FULL)
-    .backgroundColor(Color.Transparent)
-    .opacity(this.cloudUploadEnabled() ? 1 : DISABLED_ACTION_OPACITY)
-    .accessibilityText($r('app.string.cloud_audio_upload_to_cloud'))
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
-    .accessibilityLevel('yes')
-    .accessibilityGroup(true)
-    .accessibilityStateDescription(this.cloudUploadEnabled() ? '' : I18n.t('disabled_a11y'))
-    .onClick(() => {
-      if (!this.cloudUploadEnabled()) {
-        return;
-      }
-      this.closeUploadMenu(() => {
-        this.onUploadCloud();
-      });
-    })
-  }
-
-  @Builder
-  NasUploadMenuItem() {
-    Button({ type: ButtonType.Normal, stateEffect: true }) {
-      Icon({
-        name: 'externaldrive-3',
-        iconSize: UPLOAD_MENU_ICON_SIZE,
-        color: this.nasUploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
-        strokeWidth: Theme.ICON_STROKE_THIN
-      })
-    }
-    .width(UPLOAD_MENU_ICON_BUTTON_SIZE)
-    .height(UPLOAD_MENU_ICON_BUTTON_SIZE)
-    .padding(0)
-    .borderRadius(Theme.R_FULL)
-    .backgroundColor(Color.Transparent)
-    .opacity(this.nasUploadEnabled() ? 1 : DISABLED_ACTION_OPACITY)
-    .accessibilityText($r('app.string.nas_upload_song'))
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
-    .accessibilityLevel('yes')
-    .accessibilityGroup(true)
-    .accessibilityStateDescription(this.nasUploadEnabled() ? '' : I18n.t('disabled_a11y'))
-    .onClick(() => {
-      if (!this.nasUploadEnabled()) {
-        return;
-      }
-      this.closeUploadMenu(() => {
-        this.onUploadNas();
-      });
-    })
-  }
-
-  @Builder
-  UploadMenuBuilder() {
-    Row({ space: UPLOAD_MENU_ICON_GAP }) {
-      if (this.cloudUploadAvailable) {
-        this.CloudUploadMenuItem()
-      }
-      if (this.nasUploadAvailable) {
-        this.NasUploadMenuItem()
-      }
-    }
-    .padding(UPLOAD_MENU_PADDING)
-    .alignItems(VerticalAlign.Center)
+    this.onOpenUploadMenu(this.cloudUploadEnabled(), this.nasUploadEnabled());
   }
 
   @Builder
@@ -280,11 +192,11 @@ export struct ManageBar {
               }
             })
 
-            if (this.cloudUploadAvailable || this.nasUploadAvailable) {
+            if (this.cloudUploadAvailable || this.nasConnectionCount > 0) {
               Column({ space: MANAGE_ACTION_GAP }) {
                 Icon({
-                  name: 'upload',
-                  iconSize: 24,
+                  name: this.uploadIconName(),
+                  iconSize: UPLOAD_MENU_ICON_SIZE,
                   color: this.uploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
                   strokeWidth: Theme.ICON_STROKE_THIN
                 })
@@ -304,22 +216,6 @@ export struct ManageBar {
               .opacity(this.uploadEnabled() ? 1 : DISABLED_ACTION_OPACITY)
               .onClick(() => {
                 this.handleUploadTap();
-              })
-              .bindPopup(this.uploadMenuVisible, {
-                builder: this.UploadMenuBuilder,
-                placement: Placement.Top,
-                enableArrow: false,
-                autoCancel: true,
-                mask: true,
-                popupColor: Theme.CARD_SOLID,
-                backgroundBlurStyle: BlurStyle.NONE,
-                radius: Theme.R_CARD,
-                shadow: ShadowStyle.OUTER_DEFAULT_MD,
-                targetSpace: 8,
-                focusable: true,
-                onStateChange: (event: PopupStateChangeParam) => {
-                  this.uploadMenuVisible = event.isVisible;
-                }
               })
             }
 

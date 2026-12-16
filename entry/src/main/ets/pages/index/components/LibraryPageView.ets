@@ -63,7 +63,7 @@ export interface LibrarySelectionHost {
   canDownloadSelected: () => boolean;
   onAddSelectedToPlaylist: () => void;
   onRemoveSelectedFromPlaylist: () => void;
-  onUploadCloudSelected: () => void;
+  onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => void;
   onUploadNasSelected: () => void;
   onLike: () => void;
   onBlockSelected: () => void;
@@ -119,7 +119,7 @@ export struct LibraryPageView {
   @Param safeTop: number = 44;
   @Param languageVersion: number = 0;
   @Param cloudUploadAvailable: boolean = false;
-  @Param nasUploadAvailable: boolean = false;
+  @Param nasConnectionCount: number = 0;
 
   private cloudUploadableSelectedCount(): number {
     return filterLocalOnlyUploadable(
@@ -334,7 +334,7 @@ export struct LibraryPageView {
           removeFromPlaylist: this.host.isPlaylistDetail(),
           cloudUploadAvailable: this.cloudUploadAvailable,
           cloudUploadableCount: this.cloudUploadableSelectedCount(),
-          nasUploadAvailable: this.nasUploadAvailable,
+          nasConnectionCount: this.nasConnectionCount,
           nasUploadableCount: this.nasUploadableSelectedCount(),
           connectionMode: this.host.manageConnections(),
           downloadMode: this.state.viewMode === LibraryView.NAS && !this.host.manageConnections(),
@@ -345,8 +345,8 @@ export struct LibraryPageView {
           onFavorite: () => {
             this.host.onLike();
           },
-          onUploadCloud: () => {
-            this.host.onUploadCloudSelected();
+          onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => {
+            this.host.onOpenUploadMenu(cloudEnabled, nasEnabled);
           },
           onUploadNas: () => {
             this.host.onUploadNasSelected();

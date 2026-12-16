@@ -4,13 +4,12 @@ import { Icon } from '../common/Icons';
 import { copyPlainText } from '../common/Clipboard';
 import { showAppToast } from '../common/Toast';
 import { formatBytes, formatDuration } from '../model/Song';
-import { COVER_SPIN_FRAME_MS, DEBUG_TAP_RESET_MS } from '../common/Timing';
+import { COVER_SPIN_FRAME_MS } from '../common/Timing';
 import { SHEET_CONTENT_PADDING, SHEET_HEADER_BOTTOM_GAP, SHEET_SECTION_GAP } from '../common/LayoutConstants';
 import {
   SongInfoCoverView, SongInfoLyricsView, SongInfoPresenter, SongInfoViewData
 } from '../viewmodel/SongInfoPresenter';
 import { SheetHeader } from './SheetHeader';
-import { SongDebugDialog } from './SongDebugDialog';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { Song } from '../model/Song';
 import { appliedGain, isCalibratedSource } from '../service/audio/AudioLoudnessMath';
@@ -24,7 +23,6 @@ const COVER_RETRY_VISUAL_SIZE: number = 24;
 const COVER_RETRY_HIT_SIZE: number = 36;
 const COVER_RETRY_ICON_SIZE: number = 14;
 const COVER_RETRY_TEXT_GAP: number = 6;
-const TITLE_TAP_COUNT: number = 5;
 
 
 /** 歌曲信息窗口：文件和音频技术信息在组件内部异步读取，避免外层 Sheet 不随状态刷新。 */
@@ -35,7 +33,6 @@ export struct SongInfoSheet {
   @Param title: string = '';
   @Param artist: string = '';
   @Param album: string = '';
-  @Param contentHash: string = '';
   @Param filePath: string = '';
   @Param sourcePath: string = '';
   @Param coverPath: string = '';
@@ -72,9 +69,6 @@ export struct SongInfoSheet {
   private loadToken: number = 0;
   private lastSongId: string = '';
   private presenter: SongInfoPresenter = new SongInfoPresenter();
-  private titleTapCount: number = 0;
-  private titleTapTimer: number = -1;
-  private debugController: CustomDialogController | undefined = undefined;
 
   aboutToAppear(): void {
     this.lastSongId = this.songId;
@@ -85,8 +79,6 @@ export struct SongInfoSheet {
     this.loadToken++;
     this.coverRefreshToken++;
     this.stopCoverSpin();
-    this.resetTitleTaps();
-    this.closeDebugDialog();
   }
 
   @Monitor('songId')
@@ -95,8 +87,6 @@ export struct SongInfoSheet {
       return;
     }
     this.lastSongId = this.songId;
-    this.resetTitleTaps();
-    this.closeDebugDialog();
     this.resetAndLoad();
   }
 
@@ -185,62 +175,6 @@ export struct SongInfoSheet {
   private copyTitle(): void {
     copyPlainText(this.getUIContext(), I18n.displaySongTitle(this.title),
       I18n.t('song_title_copied'), I18n.t('song_title_copy_failed'));
-  }
-
-  /** 连续点击标题 5 次打开调试信息；间隔超时后重新计数。 */
-  private onTitleTap(): void {
-    if (this.titleTapTimer >= 0) {
-      clearTimeout(this.titleTapTimer);
-      this.titleTapTimer = -1;
-    }
-    this.titleTapCount++;
-    if (this.titleTapCount >= TITLE_TAP_COUNT) {
-      this.titleTapCount = 0;
-      this.openSongDebugDialog();
-      return;
-    }
-    this.titleTapTimer = setTimeout(() => {
-      this.titleTapTimer = -1;
-      this.titleTapCount = 0;
-    }, DEBUG_TAP_RESET_MS);
-  }
-
-  private resetTitleTaps(): void {
-    if (this.titleTapTimer >= 0) {
-      clearTimeout(this.titleTapTimer);
-      this.titleTapTimer = -1;
-    }
-    this.titleTapCount = 0;
-  }
-
-  private openSongDebugDialog(): void {
-    const infoText: string = this.presenter.debugInfoText(this.songId);
-    this.closeDebugDialog();
-    this.debugController = new CustomDialogController({
-      builder: SongDebugDialog({
-        songTitle: I18n.displaySongTitle(this.title),
-        songId: this.songId,
-        contentHash: this.contentHash.length > 0
-          ? this.contentHash : I18n.t('content_hash_not_computed'),
-        migrationInfo: infoText
-      }),
-      autoCancel: true,
-      alignment: DialogAlignment.Center,
-      customStyle: true
-    });
-    this.debugController.open();
-  }
-
-  private closeDebugDialog(): void {
-    const controller: CustomDialogController | undefined = this.debugController;
-    this.debugController = undefined;
-    if (controller === undefined) {
-      return;
-    }
-    try {
-      controller.close();
-    } catch (err) { // silent-ok: 对话框可能已被外部点击关闭，忽略重复关闭
-    }
   }
 
   private loadLyricsSource(): void {
@@ -518,9 +452,6 @@ export struct SongInfoSheet {
               this.copyTitle();
             }
           }])
-          .onClick(() => {
-            this.onTitleTap();
-          })
         Text(`${I18n.displayArtist(this.artist)} · ${I18n.displayAlbum(this.album)}`)
           .width('100%')
           .fontSize(Theme.F_AUX)

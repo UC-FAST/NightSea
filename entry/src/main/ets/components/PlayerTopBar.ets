@@ -41,6 +41,8 @@ export struct PlayerTopBar {
   };
   @Event onMenuUploadNas: () => void = () => {
   };
+  @Event onMenuUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => void = () => {
+  };
   @Event onMenuDownloadImport: () => void = () => {
   };
   @Event onMenuInfo: () => void = () => {
@@ -118,6 +120,11 @@ export struct PlayerTopBar {
       onUploadNas: () => {
         this.closeMenu(() => {
           this.onMenuUploadNas();
+        });
+      },
+      onUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => {
+        this.closeMenu(() => {
+          this.onMenuUploadMenu(cloudEnabled, nasEnabled);
         });
       },
       onDownloadImport: () => {

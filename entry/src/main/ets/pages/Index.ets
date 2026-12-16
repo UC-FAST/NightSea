@@ -757,7 +757,7 @@ struct Index {
         safeTop: this.safeTop,
         languageVersion: this.appState.languageVersion,
         cloudUploadAvailable: this.assembly.cloudUploadAvailable(),
-        nasUploadAvailable: this.assembly.nasUploadAvailable()
+        nasConnectionCount: this.assembly.nasConnectionCount()
       })
 
       if (this.pageIndex > 0) {
@@ -892,6 +892,9 @@ struct Index {
             },
             onMenuUploadNas: () => {
               this.assembly.router.uploadPlayerMenuNasSong();
+            },
+            onMenuUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => {
+              this.assembly.router.uploadPlayerMenuTargets(cloudEnabled, nasEnabled);
             },
             onMenuDownloadImport: () => {
               this.assembly.router.downloadPlayerMenuOnlineSong();
@@ -1123,6 +1126,12 @@ struct Index {
       },
       onToast: (message: string, duration: number) => {
         this.assembly.toast(message, duration);
+      },
+      onUploadCloudSelected: () => {
+        this.assembly.selectionActions.uploadCloud();
+      },
+      onUploadNasConnection: (connectionId: string) => {
+        this.assembly.selectionActions.uploadNasToConnection(connectionId);
       }
     })
     }

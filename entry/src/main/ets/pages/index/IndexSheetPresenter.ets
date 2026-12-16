@@ -82,6 +82,9 @@ export class IndexSheetPresenter {
     if (sheet.active === SheetKind.LYRICS_APPLY) {
       return SheetSize.LARGE;
     }
+    if (sheet.active === SheetKind.UPLOAD_OPTIONS) {
+      return SheetSize.FIT_CONTENT;
+    }
     if (sheet.active === SheetKind.GROUP_SONGS) {
       return SheetSize.MEDIUM;
     }

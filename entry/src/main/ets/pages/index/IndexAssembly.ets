@@ -300,6 +300,10 @@ export class IndexAssembly {
     return this.vm.nasImporter.connections.length > 0;
   }
 
+  nasConnectionCount(): number {
+    return this.vm.nasImporter.connections.length;
+  }
+
   private nasUploadableSongIds(ids: string[]): string[] {
     const result: string[] = [];
     const seen: Set<string> = new Set<string>();
@@ -317,13 +321,14 @@ export class IndexAssembly {
     return result;
   }
 
-  private openNasUpload(songIds: string[]): void {
+  private openNasUpload(songIds: string[], connectionId: string = ''): void {
     const valid: string[] = this.nasUploadableSongIds(songIds);
     if (valid.length === 0) {
       this.toast(I18n.t('nas_upload_no_local'), TOAST_SHORT_MS);
       return;
     }
     this.sheet.uploadSongIds = valid;
+    this.sheet.uploadTargetConnectionId = connectionId;
     this.router.requestShowSheet(SheetKind.NAS_UPLOAD);
   }
 
@@ -924,8 +929,8 @@ export class IndexAssembly {
       uploadSongsToCloud: (ids: string[]): Promise<CloudAudioActionResult> =>
         this.vm.cloudAudio.uploadSongsToCloud(ids),
       nasUploadableSongIds: (ids: string[]): string[] => this.nasUploadableSongIds(ids),
-      uploadSongsToNas: (ids: string[]): void => {
-        this.openNasUpload(ids);
+      uploadSongsToNas: (ids: string[], connectionId: string): void => {
+        this.openNasUpload(ids, connectionId);
       },
       uploadableSongIds: (ids: string[]): string[] =>
         filterLocalOnlyUploadable(ids,
@@ -1018,8 +1023,8 @@ export class IndexAssembly {
       },
       uploadSongsToCloud: (songIds: string[]): Promise<CloudAudioActionResult> =>
         this.vm.cloudAudio.uploadSongsToCloud(songIds),
-      openNasUpload: (songIds: string[]): void => {
-        this.openNasUpload(songIds);
+      openNasUpload: (songIds: string[], connectionId: string): void => {
+        this.openNasUpload(songIds, connectionId);
       },
       pickLocalLyrics: (songId: string): void => {
         this.vm.lyrics.pickLocalLyrics(songId);
@@ -1285,11 +1290,13 @@ export class IndexAssembly {
       onRemoveSelectedFromPlaylist: (): void => {
         this.manage.removeSelectedFromPlaylist();
       },
-      onUploadCloudSelected: (): void => {
-        this.selectionActions.uploadCloud();
+      onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean): void => {
+        this.router.openUploadTargets(cloudEnabled, nasEnabled);
       },
       onUploadNasSelected: (): void => {
-        this.selectionActions.uploadNas();
+        const connectionId: string = this.vm.nasImporter.connections.length === 1
+          ? this.vm.nasImporter.connections[0].id : '';
+        this.selectionActions.uploadNasToConnection(connectionId);
       },
       onLike: (): void => {
         this.selectionActions.like();

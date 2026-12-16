@@ -1183,56 +1183,7 @@
                         "name":  "info_remote_path",
                         "value":  "Remote path"
                     },
-                    {
-                        "name":  "debug_info_title",
-                       "value":  "Debug info"
-                   },
-                   {
-                       "name":  "debug_info_song_id",
-                       "value":  "Song ID"
-                   },
-                   {
-                       "name":  "debug_info_content_hash",
-                       "value":  "Content fingerprint"
-                   },
-                   {
-                       "name":  "debug_info_migration",
-                       "value":  "Migration info"
-                   },
-                   {
-                       "name":  "content_hash_not_computed",
-                       "value":  "Not computed"
-                   },
-                   {
-                       "name":  "debug_id_format_line",
-                       "value":  "ID format: %s"
-                   },
-                   {
-                       "name":  "debug_id_format_uuid",
-                       "value":  "UUID"
-                   },
-                   {
-                       "name":  "debug_id_format_legacy",
-                       "value":  "Non-UUID (legacy)"
-                   },
-                   {
-                       "name":  "debug_id_format_empty",
-                       "value":  "Empty"
-                   },
-                   
-                   {
-                       "name":  "debug_playlist_scheme_line",
-                       "value":  "Playlist migration: %s"
-                   },
-                   {
-                       "name":  "debug_scheme_done",
-                       "value":  "Completed (v%d)"
-                   },
-                   {
-                       "name":  "debug_scheme_pending",
-                       "value":  "Not migrated (v%d)"
-                   },
-                   
+
                    
                    
                    
@@ -2237,7 +2188,7 @@
                     },
                     {
                         "name":  "nas_upload_here",
-                        "value":  "Upload %d here"
+                        "value":  "Upload %d songs"
                     },
                     {
                         "name":  "nas_upload_no_local",
@@ -2257,7 +2208,7 @@
                     },
                     {
                         "name":  "nas_upload_empty_dir",
-                        "value":  "No subfolders here. You can upload to this folder."
+                        "value":  "This folder is empty"
                     },
                     {
                         "name":  "nas_upload_new_folder",

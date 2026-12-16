@@ -131,7 +131,8 @@ export enum SheetKind {
   EDIT_PLAYLIST = 14,
   WEBDAV_IMPORT = 15,
   SYNC_FOLDERS = 16,
-  NAS_UPLOAD = 17
+  NAS_UPLOAD = 17,
+  UPLOAD_OPTIONS = 18
 }
 
 /** 歌词菜单内部子页；歌词源与偏移只在 SONG_ACTIONS 的歌词模式内切换。 */

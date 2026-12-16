@@ -68,8 +68,6 @@ export const CLOUD_AUDIO_REFRESH_THROTTLE_MS: number = 300;
 /** 歌词视口变化后的重居中延迟与封面刷新旋转帧间隔。 */
 export const LYRIC_RECENTER_DELAY_MS: number = 80;
 export const COVER_SPIN_FRAME_MS: number = 30;
-/** 隐藏调试入口的连击重置窗口。 */
-export const DEBUG_TAP_RESET_MS: number = 1500;
 /** 回前台/冷启动自动同步音乐文件夹的启动延迟：让首帧先完成。 */
 export const AUTO_FOLDER_SYNC_START_DELAY_MS: number = 1000;
 /** 自动同步音乐文件夹的最小触发间隔，避免频繁切换前后台反复扫描。 */

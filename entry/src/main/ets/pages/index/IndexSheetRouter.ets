@@ -84,6 +84,16 @@ export class IndexSheetRouter {
     });
   }
 
+  /** 管理栏「上传」：打开半模态目标菜单，行可用状态使用打开瞬间的选中项快照。 */
+  openUploadTargets(cloudEnabled: boolean, nasEnabled: boolean): void {
+    this.sheet.requestOpen(() => {
+      this.sheet.uploadMenuCloudEnabled = cloudEnabled;
+      this.sheet.uploadMenuNasEnabled = nasEnabled;
+      this.sheet.uploadMenuSongId = '';
+      this.sheet.show(SheetKind.UPLOAD_OPTIONS, SheetKind.NONE);
+    });
+  }
+
   /** 返回手势的弹层部分：任一半模态打开时消费返回并返回 true；无弹层时返回 false。 */
   handleBack(): boolean {
     if (this.sheet.active === SheetKind.SETTINGS) {
@@ -143,8 +153,12 @@ export class IndexSheetRouter {
       this.vm.nasImporter.refreshConnections();
       this.host.refreshNasTabsAfterConnectionsChanged();
     }
+    if (result.closedKind === SheetKind.UPLOAD_OPTIONS) {
+      this.sheet.uploadMenuSongId = '';
+    }
     if (result.closedKind === SheetKind.NAS_UPLOAD) {
       this.sheet.uploadSongIds = [];
+      this.sheet.uploadTargetConnectionId = '';
     }
     const reopen: (() => void) | undefined = result.reopenAction;
     if (reopen !== undefined) {
@@ -264,7 +278,22 @@ export class IndexSheetRouter {
       return;
     }
     this.sheet.uploadSongIds = [song.id];
+    this.sheet.uploadTargetConnectionId = '';
     this.requestShowSheet(SheetKind.NAS_UPLOAD);
+  }
+
+  /** 播放页/歌词页更多菜单：云端与 NAS 皆可上传时打开上传目标菜单。 */
+  uploadPlayerMenuTargets(cloudEnabled: boolean, nasEnabled: boolean): void {
+    const song: Song | undefined = this.preparePlayerMenuAction();
+    if (song === undefined) {
+      return;
+    }
+    this.sheet.requestOpen(() => {
+      this.sheet.uploadMenuCloudEnabled = cloudEnabled;
+      this.sheet.uploadMenuNasEnabled = nasEnabled;
+      this.sheet.uploadMenuSongId = song.id;
+      this.sheet.show(SheetKind.UPLOAD_OPTIONS, SheetKind.NONE);
+    });
   }
 
   openPlayerMenuInfo(): void {
