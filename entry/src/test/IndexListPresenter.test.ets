@@ -125,6 +125,47 @@ export default function indexListPresenterTest() {
       expect(presenter.flattenedIndexOf('missing')).assertEqual(-1);
     });
 
+    it('play_all_count_counts_visible_songs_without_building_groups', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('s1', 'Alpha', 'A', 'Album', false),
+        makeSong('s2', 'Beta', 'B', 'Album', false),
+        makeSong('s3', 'Blocked', 'C', 'Album', false)
+      ];
+      state.blockedIds = ['s3'];
+      state.viewMode = LibraryView.SONGS;
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      state.coverCalls = 0;
+      expect(presenter.playAllCountForView()).assertEqual(2);
+      expect(state.coverCalls).assertEqual(0);
+    });
+
+    it('play_all_count_dedupes_playlist_songs', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.viewMode = LibraryView.PLAYLISTS;
+      const p1: Playlist = new Playlist();
+      p1.id = 'p1';
+      const p2: Playlist = new Playlist();
+      p2.id = 'p2';
+      state.playlists = [p1, p2];
+      state.playlistSongs.set('p1', [makeSong('s1', 'A', 'A', 'A', false), makeSong('s2', 'B', 'B', 'B', false)]);
+      state.playlistSongs.set('p2', [makeSong('s2', 'B', 'B', 'B', false), makeSong('s3', 'C', 'C', 'C', false)]);
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      expect(presenter.playAllCountForView()).assertEqual(3);
+    });
+
+    it('play_all_count_sums_nas_groups', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.viewMode = LibraryView.NAS;
+      const g1: SongGroup = new SongGroup();
+      g1.songs = [makeSong('s1', 'A', 'A', 'A', false)];
+      const g2: SongGroup = new SongGroup();
+      g2.songs = [makeSong('s2', 'B', 'B', 'B', false), makeSong('s3', 'C', 'C', 'C', false)];
+      state.nasGroups = [g1, g2];
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      expect(presenter.playAllCountForView()).assertEqual(3);
+    });
+
     it('index_letters_empty_when_searching_detail_or_too_few_groups', 0, () => {
       const state: ListPresenterState = new ListPresenterState();
       state.songs = [makeSong('s1', 'Alpha', 'A', 'Album', false)];

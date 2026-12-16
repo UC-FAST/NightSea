@@ -34,13 +34,18 @@ export class IndexScrollTargets {
   detailSources: ArrayDataSource<Song>[];
   pageScrollers: ListScroller[];
   detailScrollers: ListScroller[];
+  groupSources: ArrayDataSource<SongGroup>[];
+  playlistsSource: ArrayDataSource<Playlist>;
 
   constructor(songsSource: ArrayDataSource<Song>, detailSources: ArrayDataSource<Song>[],
-    pageScrollers: ListScroller[], detailScrollers: ListScroller[]) {
+    pageScrollers: ListScroller[], detailScrollers: ListScroller[],
+    groupSources: ArrayDataSource<SongGroup>[], playlistsSource: ArrayDataSource<Playlist>) {
     this.songsSource = songsSource;
     this.detailSources = detailSources;
     this.pageScrollers = pageScrollers;
     this.detailScrollers = detailScrollers;
+    this.groupSources = groupSources;
+    this.playlistsSource = playlistsSource;
   }
 }
 
@@ -115,8 +120,7 @@ export class IndexScrollController {
 
   /** 二级页首字母：仅在详情页显式按歌名排序时显示，避免同字母歌曲不连续。*/
   detailIndexLetters(mode: number): string[] {
-    return this.detailPresenter.detailIndexLetters(mode,
-      mode === LibraryView.NAS ? this.targets.detailSources[LibraryView.NAS].toArray() : undefined);
+    return this.detailPresenter.detailIndexLetters(mode, this.targets.detailSources[mode].toArray());
   }
 
   /** 二级页索引侧基础预留：索引可见时为索引槽宽度，否则为页面留白。 */
@@ -134,7 +138,7 @@ export class IndexScrollController {
   /** 二级页点击字母：使用首字母下标缓存，避免每次拖动都扫描全列表。*/
   private jumpToDetailLetterNow(mode: number, letter: string): void {
     const target: number = this.detailPresenter.detailLetterFirstIndex(mode, letter,
-      mode === LibraryView.NAS ? this.targets.detailSources[LibraryView.NAS].toArray() : undefined);
+      this.targets.detailSources[mode].toArray());
     if (target < 0) {
       return;
     }
@@ -154,12 +158,13 @@ export class IndexScrollController {
       this.onGridScrollIndex(first);
       return;
     }
-    const groups: SongGroup[] = this.listPresenter.buildGroups(mode);
+    const source: ArrayDataSource<SongGroup> = this.targets.groupSources[mode];
+    const count: number = source.totalCount();
     let visibleFirst: number = first;
     let visibleLast: number = last;
-    if (mode === LibraryView.NAS && groups.length > 0) {
+    if (mode === LibraryView.NAS && count > 0) {
       // NAS 根列表末尾有「添加连接」磁贴，不能保存成连接数组下标。
-      const maxIndex: number = groups.length - 1;
+      const maxIndex: number = count - 1;
       visibleFirst = Math.min(first, maxIndex);
       visibleLast = Math.min(last, maxIndex);
     }
@@ -168,11 +173,15 @@ export class IndexScrollController {
     if (this.indexTouch.isTouching() || this.indexTouch.isScrollGuarded()) {
       return;
     }
-    if (visibleFirst < 0 || visibleFirst >= groups.length) {
+    if (visibleFirst < 0 || visibleFirst >= count) {
+      return;
+    }
+    const group: SongGroup | undefined = source.getData(visibleFirst);
+    if (group === undefined) {
       return;
     }
     const groupedByName: boolean = isInitialGroupedMode(mode);
-    const letter: string = groupedByName ? PinyinHelper.initial(groups[visibleFirst].title) : groups[visibleFirst].key;
+    const letter: string = groupedByName ? PinyinHelper.initial(group.title) : group.key;
     this.indexTouch.scheduleActiveLetter(mode, letter);
   }
 
@@ -180,7 +189,7 @@ export class IndexScrollController {
     if (this.indexTouch.isTouching() || this.indexTouch.isScrollGuarded()) {
       return;
     }
-    if (this.indexLetters(LibraryView.SONGS).length === 0) {
+    if (this.indexLettersCache[LibraryView.SONGS].length === 0) {
       return;
     }
     const index: number = start;
@@ -196,23 +205,27 @@ export class IndexScrollController {
   }
 
   onPlaylistScrollIndex(start: number, last: number): void {
-    const items: Playlist[] = this.detailPresenter.visiblePlaylists();
+    const source: ArrayDataSource<Playlist> = this.targets.playlistsSource;
+    const count: number = source.totalCount();
     // 末尾还有一个「新建歌单」磁贴；恢复位置时不能保存越界索引。
     this.rootVisibleFirst[LibraryView.PLAYLISTS] =
-      items.length > 0 ? Math.min(start, items.length - 1) : 0;
+      count > 0 ? Math.min(start, count - 1) : 0;
     this.rootVisibleLast[LibraryView.PLAYLISTS] =
-      items.length > 0 ? Math.min(last, items.length - 1) : 0;
+      count > 0 ? Math.min(last, count - 1) : 0;
     if (this.indexTouch.isTouching() || this.indexTouch.isScrollGuarded()) {
       return;
     }
-    if (this.indexLetters(LibraryView.PLAYLISTS).length === 0) {
+    if (this.indexLettersCache[LibraryView.PLAYLISTS].length === 0) {
       return;
     }
     const index: number = start;
-    if (index < 0 || index >= items.length) {
+    if (index < 0 || index >= count) {
       return;
     }
-    const playlist: Playlist = items[index];
+    const playlist: Playlist | undefined = source.getData(index);
+    if (playlist === undefined) {
+      return;
+    }
     // 置顶收藏无字母归属，保持当前高亮。
     if (playlist.id === FAVORITE_PLAYLIST_ID) {
       return;
@@ -259,11 +272,35 @@ export class IndexScrollController {
       this.jumpToPlaylistLetterNow(letter);
       return;
     }
-    const groups: SongGroup[] = this.listPresenter.buildGroups(mode);
+    if (mode === LibraryView.SONGS) {
+      const groups: SongGroup[] = this.listPresenter.buildGroups(mode);
+      const groupedByName: boolean = isInitialGroupedMode(mode);
+      let target: number = -1;
+      for (let i = 0; i < groups.length; i++) {
+        const key: string = groupedByName ? PinyinHelper.initial(groups[i].title) : groups[i].key;
+        if (key === letter) {
+          target = i;
+          break;
+        }
+        if (target < 0 && letter !== '#' && key > letter) {
+          target = i;
+        }
+      }
+      if (target >= 0) {
+        this.scrollToGridGroup(groups, target, false);
+      }
+      return;
+    }
+    const source: ArrayDataSource<SongGroup> = this.targets.groupSources[mode];
+    const count: number = source.totalCount();
     const groupedByName: boolean = isInitialGroupedMode(mode);
     let target: number = -1;
-    for (let i = 0; i < groups.length; i++) {
-      const key: string = groupedByName ? PinyinHelper.initial(groups[i].title) : groups[i].key;
+    for (let i = 0; i < count; i++) {
+      const group: SongGroup | undefined = source.getData(i);
+      if (group === undefined) {
+        continue;
+      }
+      const key: string = groupedByName ? PinyinHelper.initial(group.title) : group.key;
       if (key === letter) {
         target = i;
         break;
@@ -273,21 +310,23 @@ export class IndexScrollController {
       }
     }
     if (target >= 0) {
-      if (mode === LibraryView.SONGS) {
-        this.scrollToGridGroup(groups, target, false);
-      } else {
-        this.scrollToGroup(mode, groups, target, false);
-      }
+      this.scrollToFlatIndex(mode, target, false);
     }
   }
 
   /** 歌单页按名称首字母跳转；置顶的「我的收藏」不参与字母定位。*/
   private jumpToPlaylistLetterNow(letter: string): void {
-    const items: Playlist[] = this.detailPresenter.visiblePlaylists();
-    const start: number = items.length > 0 && items[0].id === FAVORITE_PLAYLIST_ID ? 1 : 0;
+    const source: ArrayDataSource<Playlist> = this.targets.playlistsSource;
+    const count: number = source.totalCount();
+    const first: Playlist | undefined = count > 0 ? source.getData(0) : undefined;
+    const start: number = first !== undefined && first.id === FAVORITE_PLAYLIST_ID ? 1 : 0;
     let target: number = -1;
-    for (let i = start; i < items.length; i++) {
-      const key: string = PinyinHelper.initial(I18n.displayPlaylistName(items[i]));
+    for (let i = start; i < count; i++) {
+      const playlist: Playlist | undefined = source.getData(i);
+      if (playlist === undefined) {
+        continue;
+      }
+      const key: string = PinyinHelper.initial(I18n.displayPlaylistName(playlist));
       if (key === letter) {
         target = i;
         break;
@@ -359,13 +398,18 @@ export class IndexScrollController {
       this.reportLocateFailure('current_song_not_in_list');
       return;
     }
-    const groups: SongGroup[] = this.listPresenter.buildGroups(mode);
-    for (let g = 0; g < groups.length; g++) {
-      const songs: Song[] = groups[g].songs;
+    const source: ArrayDataSource<SongGroup> = this.targets.groupSources[mode];
+    const count: number = source.totalCount();
+    for (let g = 0; g < count; g++) {
+      const group: SongGroup | undefined = source.getData(g);
+      if (group === undefined) {
+        continue;
+      }
+      const songs: Song[] = group.songs;
       for (let i = 0; i < songs.length; i++) {
         if (songs[i].id === currentId) {
-          const groupKey: string = groups[g].key;
-          this.host.openGroup(groups[g]);
+          const groupKey: string = group.key;
+          this.host.openGroup(group);
           this.delayedUiTasks.schedule(() => {
             const index: number = this.detailSongIndex(currentId);
             if (index >= 0) {

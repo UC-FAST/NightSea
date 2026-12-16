@@ -1,5 +1,4 @@
 import { Theme } from '../../common/Theme';
-import { LibraryView } from '../../common/library/LibraryTypes';
 import {
   COLLECTION_MAX_COLUMNS, COLLECTION_MIN_COLUMNS, COLLECTION_MIN_ITEM_WIDTH, GRID_CARD_MIN_WIDTH,
   GRID_CARD_MIN_WIDTH_NARROW, GRID_GAP, GRID_MAX_COLUMNS, GRID_MIN_AVAILABLE_WIDTH, INDEX_BAR_RESERVED_WIDTH,
@@ -9,16 +8,21 @@ import {
 interface GridMetricsHost {
   contentWidthVp: () => number;
   isWide: () => boolean;
-  hasIndexLetters: (mode: number) => boolean;
-  detailPaddingRight: () => number;
+}
+
+/** 根列表一次派生得到的布局值，避免 build 内重复计算字母与列数。 */
+export class LibraryGridLayout {
+  letters: string[] = [];
+  paddingRight: number = Theme.PAGE_PADDING;
+  columnsTemplate: string = '1fr';
+  coverSize: number = 160;
+  indexListGap: number = 0;
 }
 
 export class GridMetrics {
   private host: GridMetricsHost = {
     contentWidthVp: (): number => 0,
-    isWide: (): boolean => false,
-    hasIndexLetters: (mode: number): boolean => false,
-    detailPaddingRight: (): number => Theme.PAGE_PADDING
+    isWide: (): boolean => false
   };
 
   bind(host: GridMetricsHost): void {
@@ -33,12 +37,12 @@ export class GridMetrics {
     return parts.join(' ');
   }
 
-  rightPadding(mode: number): number {
-    return this.host.hasIndexLetters(mode) ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
+  rightPadding(hasIndex: boolean): number {
+    return hasIndex ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
   }
 
-  private cardIndexGap(mode: number): number {
-    return this.host.hasIndexLetters(mode) ? SONG_ROW_INDEX_GAP : 0;
+  private cardIndexGap(hasIndex: boolean): number {
+    return hasIndex ? SONG_ROW_INDEX_GAP : 0;
   }
 
   availableWidth(rightPadding: number): number {
@@ -59,28 +63,29 @@ export class GridMetrics {
     return (availableWidth - GRID_GAP * (columns - 1)) / columns;
   }
 
-  gridColumns(): number {
+  gridColumns(hasIndex: boolean): number {
     return this.columns(this.availableWidth(
-      this.rightPadding(LibraryView.SONGS) + this.cardIndexGap(LibraryView.SONGS)));
+      this.rightPadding(hasIndex) + this.cardIndexGap(hasIndex)));
   }
 
-  gridCardWidth(): number {
+  gridCardWidth(hasIndex: boolean): number {
     const available: number = this.availableWidth(
-      this.rightPadding(LibraryView.SONGS) + this.cardIndexGap(LibraryView.SONGS));
+      this.rightPadding(hasIndex) + this.cardIndexGap(hasIndex));
     return this.cardWidth(available, this.columns(available));
   }
 
-  collectionAvailableWidth(mode: number): number {
+  collectionAvailableWidth(mode: number, hasIndex: boolean): number {
     return Math.max(GRID_MIN_AVAILABLE_WIDTH,
-      this.host.contentWidthVp() - Theme.PAGE_PADDING - this.rightPadding(mode) - this.cardIndexGap(mode));
+      this.host.contentWidthVp() - Theme.PAGE_PADDING - this.rightPadding(hasIndex) -
+      this.cardIndexGap(hasIndex));
   }
 
-  collectionColumnsCount(mode: number): number {
-    return this.columns(this.collectionAvailableWidth(mode));
+  collectionColumnsCount(mode: number, hasIndex: boolean): number {
+    return this.columns(this.collectionAvailableWidth(mode, hasIndex));
   }
 
-  collectionCardWidth(mode: number): number {
-    const available: number = this.collectionAvailableWidth(mode);
+  collectionCardWidth(mode: number, hasIndex: boolean): number {
+    const available: number = this.collectionAvailableWidth(mode, hasIndex);
     return this.cardWidth(available, this.columns(available));
   }
 
@@ -93,19 +98,19 @@ export class GridMetrics {
     return Math.max(COLLECTION_MIN_COLUMNS, Math.min(COLLECTION_MAX_COLUMNS, count));
   }
 
-  detailAvailableWidth(): number {
-    const detailPadding: number = Math.max(Theme.PAGE_PADDING, this.host.detailPaddingRight());
+  detailAvailableWidth(paddingRight: number): number {
+    const detailPadding: number = Math.max(Theme.PAGE_PADDING, paddingRight);
     const indexGap: number = detailPadding >= INDEX_BAR_RESERVED_WIDTH ? SONG_ROW_INDEX_GAP : 0;
     const width: number = this.host.contentWidthVp() - Theme.PAGE_PADDING - detailPadding - indexGap;
     return Math.max(GRID_MIN_AVAILABLE_WIDTH, width);
   }
 
-  detailColumns(): number {
-    return this.columns(this.detailAvailableWidth());
+  detailColumns(paddingRight: number): number {
+    return this.columns(this.detailAvailableWidth(paddingRight));
   }
 
-  detailCardWidth(): number {
-    const available: number = this.detailAvailableWidth();
+  detailCardWidth(paddingRight: number): number {
+    const available: number = this.detailAvailableWidth(paddingRight);
     return this.cardWidth(available, this.columns(available));
   }
 }

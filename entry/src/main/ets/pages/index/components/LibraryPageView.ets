@@ -1,6 +1,5 @@
 import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
-import { I18n } from '../../../common/I18n';
 import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
 import { isNasUploadableSong } from '../../../service/webdav/WebDavUploadRules';
 import { LibraryView, SongGroup, songRootActionsDisabled } from '../../../common/library/LibraryTypes';
@@ -19,9 +18,9 @@ import { IndexTouchController } from '../IndexTouchController';
 
 /** 一级根页与二级详情页共用的顶部操作行数据源；由 Index 统一解析。 */
 export interface LibraryActionRowHost {
-  playAllText: () => string;
+  playAllCount: () => number;
+  playAllTitleOnly: () => boolean;
   showPlayAll: () => boolean;
-  playAllDisabled: () => boolean;
   showSource: () => boolean;
   showManage: () => boolean;
   sortIconName: () => string;
@@ -156,10 +155,9 @@ export struct LibraryPageView {
   @Builder
   ActionRow() {
     PlayAllHeader({
-      playAllText: this.actionRowHost.playAllText().length > 0
-        ? this.actionRowHost.playAllText() : I18n.t('play_all_count', 0),
+      playAllCount: this.actionRowHost.playAllCount(),
+      playAllTitleOnly: this.actionRowHost.playAllTitleOnly(),
       showPlayAll: this.actionRowHost.showPlayAll(),
-      playAllDisabled: this.actionRowHost.playAllDisabled(),
       manageMode: this.selection.manageMode,
       allSelected: this.actionRowHost.allSelected(),
       showSource: this.actionRowHost.showSource(),

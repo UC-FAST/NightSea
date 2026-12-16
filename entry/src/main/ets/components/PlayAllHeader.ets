@@ -26,12 +26,12 @@ const PLAY_ALL_TITLE_DIM_OPACITY: number = 0.44;
 /** 歌曲列表和歌单详情共用的「播放全部 + 多选」标题栏。 */
 @ComponentV2
 export struct PlayAllHeader {
-  /** 已本地化的「播放全部 N」文案：由调用方用 I18n.t 解析，Text 才能随计数变化刷新。 */
-  @Param playAllText: string = '';
+  /** 可播放歌曲数量：文案与禁用态都由它与 playAllTitleOnly 派生。 */
+  @Param playAllCount: number = 0;
+  /** 仅显示「播放全部」无计数（NAS 根页）。 */
+  @Param playAllTitleOnly: boolean = false;
   /** 是否显示播放全部区域；不再用于隐藏 NAS 根页。 */
   @Param showPlayAll: boolean = true;
-  /** 无可播放内容：保留区域但置灰并禁止点击。 */
-  @Param playAllDisabled: boolean = false;
   @Param showSort: boolean = false;
   @Param showSource: boolean = true;
   @Param showManage: boolean = true;
@@ -68,7 +68,7 @@ export struct PlayAllHeader {
 
 
   aboutToAppear(): void {
-    this.titleDim = this.playAllDisabled ? PLAY_ALL_TITLE_DIM_OPACITY : 1;
+    this.titleDim = this.playAllCount <= 0 ? PLAY_ALL_TITLE_DIM_OPACITY : 1;
     this.manageButtonOpacity = this.manageMode ? 0 : 1;
     this.manageButtonScale = this.manageMode ? ACTION_ICON_DIM_SCALE : 1;
     this.selectAllButtonOpacity = this.manageMode ? 1 : 0;
@@ -80,7 +80,11 @@ export struct PlayAllHeader {
   }
 
   private isPlayAllInactive(): boolean {
-    return this.manageMode || this.playAllDisabled;
+    return this.manageMode || this.playAllCount <= 0;
+  }
+
+  private playAllText(): string {
+    return this.playAllTitleOnly ? I18n.t('play_all') : I18n.t('play_all_count', this.playAllCount);
   }
 
   private playAllDown(): void {
@@ -175,13 +179,13 @@ export struct PlayAllHeader {
     });
   }
 
-  @Monitor('playAllDisabled')
-  onPlayAllDisabledChanged(): void {
+  @Monitor('playAllCount')
+  onPlayAllCountChanged(): void {
     this.getUIContext().animateTo({
       duration: Theme.D_DISABLED,
       curve: Theme.EASE
     }, () => {
-      this.titleDim = this.playAllDisabled ? PLAY_ALL_TITLE_DIM_OPACITY : 1;
+      this.titleDim = this.playAllCount <= 0 ? PLAY_ALL_TITLE_DIM_OPACITY : 1;
     });
   }
 
@@ -191,8 +195,8 @@ export struct PlayAllHeader {
         Row({ space: HEADER_ACTION_GAP }) {
           PlayCircle({
           diameter: Theme.HIT_SIZE_LARGE,
-          dimmed: this.playAllDisabled,
-          accessibilityLabel: this.playAllText.length > 0 ? this.playAllText : I18n.t('play_all'),
+          dimmed: this.playAllCount <= 0,
+          accessibilityLabel: this.playAllText(),
           onTap: () => {
             if (!this.isPlayAllInactive()) {
               this.onPlayAll();
@@ -204,7 +208,7 @@ export struct PlayAllHeader {
 
         Row() {
           // 不能用带格式参数的 $r：Text 复用同一资源 id 时不会按新参数重解析，导入后数字会停留在旧值。
-          Text(this.title.length > 0 ? this.title : this.playAllText)
+          Text(this.title.length > 0 ? this.title : this.playAllText())
             .fontSize(PLAY_ALL_TITLE_SIZE)
             .fontWeight(FontWeight.Bold)
             .fontColor(Theme.TEXT_1)

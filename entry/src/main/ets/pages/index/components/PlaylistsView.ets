@@ -9,7 +9,7 @@ import { CollectionCard } from '../../../components/CollectionCard';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
 import { LibraryRootGrid } from './LibraryRootGrid';
-import { SONG_ROW_INDEX_GAP } from '../../../common/library/LibraryConstants';
+import { LibraryGridLayout } from '../GridMetrics';
 
 @ComponentV2
 export struct PlaylistsView {
@@ -20,15 +20,12 @@ export struct PlaylistsView {
   @Param restoreIndex: number = 0;
   @Param listRowsLayout: boolean = true;
   @Param topInset: number = 0;
-  @Param paddingRight: number = Theme.PAGE_PADDING;
-  @Param columnsTemplate: string = '1fr';
+  @Param layout: LibraryGridLayout = new LibraryGridLayout();
   @Param contentEndOffset: number = 0;
-  @Param coverSize: number = 160;
   @Param layoutEpoch: number = 0;
   @Param refreshing: boolean = false;
   @Param languageVersion: number = 0;
   @Param searching: boolean = false;
-  @Param letters: string[] = [];
   @Param selectedLetter: string = '';
   /** 封面版本：云端/联网封面落盘后驱动歌单卡片封面重建。 */
   @Event getSummary: (playlist: Playlist) => NightSeaPlaylistSummary =
@@ -58,11 +55,11 @@ export struct PlaylistsView {
       contextKey: 'playlists',
       restoreIndex: this.restoreIndex,
       topInset: this.topInset,
-      paddingRight: this.paddingRight,
-      indexListGap: SONG_ROW_INDEX_GAP,
-      columnsTemplate: this.columnsTemplate,
+      paddingRight: this.layout.paddingRight,
+      indexListGap: this.layout.indexListGap,
+      columnsTemplate: this.layout.columnsTemplate,
       contentEndOffset: this.contentEndOffset,
-      letters: this.letters,
+      letters: this.layout.letters,
       selectedLetter: this.selectedLetter,
       listRowsLayout: this.listRowsLayout,
       refreshing: this.refreshing,
@@ -123,7 +120,7 @@ export struct PlaylistsView {
               countText: I18n.plural('song_count_short', this.getSummary(playlist).count),
               coverPath: this.getSummary(playlist).cover,
               coverVersion: this.vm.coverVersion,
-              coverSize: this.coverSize,
+              coverSize: this.layout.coverSize,
               favorite: playlist.id === FAVORITE_PLAYLIST_ID,
               selectable: this.selection.manageMode,
               selected: this.selection.isSelected(playlist.id),
@@ -161,7 +158,7 @@ export struct PlaylistsView {
         GridItem() {
           AddPlaylistTile({
             grid: !this.listRowsLayout,
-            coverSize: this.coverSize,
+            coverSize: this.layout.coverSize,
             trailingInset: Theme.PAGE_PADDING,
             label: I18n.t('new_playlist'),
             onTap: () => {

@@ -11,7 +11,7 @@ import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
 import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
 import { LibraryRootGrid } from './LibraryRootGrid';
 import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
-import { SONG_ROW_INDEX_GAP } from '../../../common/library/LibraryConstants';
+import { LibraryGridLayout } from '../GridMetrics';
 
 @ComponentV2
 export struct SongListView {
@@ -24,16 +24,13 @@ export struct SongListView {
   @Param restoreIndex: number = 0;
   @Param listRowsLayout: boolean = true;
   @Param topInset: number = 0;
-  @Param paddingRight: number = Theme.PAGE_PADDING;
-  @Param columnsTemplate: string = '1fr';
+  @Param layout: LibraryGridLayout = new LibraryGridLayout();
   @Param contentEndOffset: number = 0;
   @Param layoutVersion: number = 0;
   @Param layoutSwitching: boolean = false;
   @Param layoutEpoch: number = 0;
   @Param refreshing: boolean = false;
-  @Param letters: string[] = [];
   @Param selectedLetter: string = '';
-  @Param coverSize: number = 160;
   @Param languageVersion: number = 0;
   /** 非空时在列表/网格末尾追加新增入口磁贴。 */
   @Param addTileLabel: string = '';
@@ -84,7 +81,7 @@ export struct SongListView {
       album: song.album,
       coverPath: song.coverPath,
       coverVersion: this.coverVersionForUi(),
-      coverSize: this.coverSize,
+      coverSize: this.layout.coverSize,
       grid: !this.listRowsLayout,
       isCurrent: this.isCurrentSong(song),
       playing: this.vm.isPlaying,
@@ -151,7 +148,7 @@ export struct SongListView {
         countText: group.showCount ? I18n.plural('song_count_short', group.songs.length) : group.countText,
         coverPath: group.coverPath,
         coverVersion: this.coverVersionForUi(),
-        coverSize: this.coverSize,
+        coverSize: this.layout.coverSize,
         iconName: group.iconName,
         loading: mode === LibraryView.NAS &&
           this.vm.nasImporter.connectingConnectionId === group.key,
@@ -187,11 +184,11 @@ export struct SongListView {
       restoreIndex: this.restoreIndex,
       layoutVersion: this.mode === LibraryView.SONGS ? this.layoutVersion : 0,
       topInset: this.topInset,
-      paddingRight: this.paddingRight,
-      indexListGap: SONG_ROW_INDEX_GAP,
-      columnsTemplate: this.columnsTemplate,
+      paddingRight: this.layout.paddingRight,
+      indexListGap: this.layout.indexListGap,
+      columnsTemplate: this.layout.columnsTemplate,
       contentEndOffset: this.contentEndOffset,
-      letters: this.letters,
+      letters: this.layout.letters,
       selectedLetter: this.selectedLetter,
       listRowsLayout: this.listRowsLayout,
       contentOpacity: this.layoutSwitching ? 0 : 1,
@@ -232,7 +229,7 @@ export struct SongListView {
         GridItem() {
           AddPlaylistTile({
             grid: !this.listRowsLayout,
-            coverSize: this.coverSize,
+            coverSize: this.layout.coverSize,
             label: this.addTileLabel,
             onTap: () => {
               this.onAddTile();

@@ -168,6 +168,26 @@ export class IndexListPresenter {
   }
 
   playAllCountForView(): number {
-    return this.playAllSongsForView().length;
+    const mode: number = this.host.getViewMode();
+    if (mode === LibraryView.PLAYLISTS) {
+      const seen: Set<string> = new Set<string>();
+      const lists: Playlist[] = this.host.getVisiblePlaylists();
+      for (let i = 0; i < lists.length; i++) {
+        const songs: Song[] = this.host.getPlaylistSongs(lists[i].id);
+        for (let j = 0; j < songs.length; j++) {
+          seen.add(songs[j].id);
+        }
+      }
+      return seen.size;
+    }
+    if (mode === LibraryView.NAS) {
+      const groups: SongGroup[] = this.host.getNasGroups();
+      let total: number = 0;
+      for (let i = 0; i < groups.length; i++) {
+        total += groups[i].songs.length;
+      }
+      return total;
+    }
+    return this.filteredSongs(mode).length;
   }
 }
