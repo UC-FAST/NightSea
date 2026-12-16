@@ -121,7 +121,6 @@ export struct PlayerStageView {
           onOpenSongMeta: () => {
             this.onOpenSongMeta();
           },
-          currentLyricIndex: this.vm.currentLyricIndex,
           songId: this.currentSongId
         })
           .width(SIDE_BY_SIDE_STAGE_SPLIT)
@@ -174,7 +173,6 @@ export struct PlayerStageView {
           onOpenSongMeta: () => {
             this.onOpenSongMeta();
           },
-          currentLyricIndex: this.vm.currentLyricIndex,
           songId: this.currentSongId
         })
       }

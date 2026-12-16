@@ -32,6 +32,11 @@ export struct GroupSongsSheet {
     this.source.setItemsIfChanged(this.songs);
   }
 
+  @Monitor('coverVersion')
+  onCoverVersionChanged(mon?: IMonitor): void {
+    this.source.reload();
+  }
+
   @Builder
   SongsContent() {
     if (this.songs.length === 0) {
@@ -61,7 +66,7 @@ export struct GroupSongsSheet {
             })
           }
         }, (song: Song) =>
-          `${song.id}-${this.coverVersion}-${this.languageVersion}`)
+          `${song.id}-${this.languageVersion}`)
       }
       .layoutWeight(1)
       .width('100%')

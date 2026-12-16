@@ -11,6 +11,8 @@ import { LAYOUT_EPSILON, SURFACE_FADE_LENGTH, HEADER_ACTION_ICON_SIZE } from '..
 import { I18n } from '../common/I18n';
 import { LengthMetrics } from '@kit.ArkUI';
 import { LYRIC_RECENTER_DELAY_MS } from '../common/Timing';
+import { ArrayDataSource } from '../common/ArrayDataSource';
+import { LyricLineView } from './LyricLineView';
 
 const LYRIC_FOCUS_LIFT: number = 96;
 const LYRIC_FOCUS_LIFT_WIDE: number = 48;
@@ -22,8 +24,6 @@ const LYRIC_INITIAL_SCROLL_DELAY_MS: number = 60;
 const LYRIC_RELOAD_SCROLL_DELAY_MS: number = 30;
 /** 兜底：零距离的程序化滚动不会触发 onScrollStop，避免 autoScrolling 永久为 true。 */
 const LYRIC_SCROLL_FLAG_FALLBACK_MS: number = 1200;
-/** 当前行高亮（字号/颜色）过渡时长：短促跟手。 */
-const LYRIC_HIGHLIGHT_MS: number = 200;
 const LYRIC_FOLLOW_RESUME_MS: number = 3000;
 /** 后台切歌后的列表重建延迟：等视图挂载/首帧恢复后再卸载重挂。 */
 const LYRIC_REBUILD_DELAY_MS: number = 300;
@@ -61,7 +61,6 @@ const FAVORITE_POP_SCALE: number = 1.18;
 @ComponentV2
 export struct LyricsPage {
   @Require @Param vm: PlayerViewModel;
-  @Param currentLyricIndex: number = -1;
   @Param songId: string = '';
   @Param safeTop: number = 44;
   /** 宽屏：右侧让出播放控件竖栏。 */
@@ -94,6 +93,7 @@ export struct LyricsPage {
    * 锁屏期间 List 节点可能不响应状态刷新，后台切歌的旧行由 lyricsRebuildSeq 卸载重挂处理。
    */
   @Local private lyricLines: LyricsLine[] = [];
+  private lyricsSource: ArrayDataSource<LyricsLine> = new ArrayDataSource<LyricsLine>();
   /** List 是否挂载：仅后台切歌后卸载重挂；普通回前台保持挂载，避免闪烁。 */
   @Local private listVisible: boolean = true;
   /** 顶部歌曲信息（封面 + 歌名/歌手）的底部，用于延长顶部渐隐。 */
@@ -119,7 +119,7 @@ export struct LyricsPage {
     this.disposed = false;
     this.userScrolling = false;
     this.autoScrolling = false;
-    this.lyricLines = this.vm.lyricsLines.slice();
+    this.refreshLyricLines();
     this.updateMetrics();
     this.initialScrollTimer = setTimeout(() => {
       this.initialScrollTimer = -1;
@@ -361,7 +361,12 @@ export struct LyricsPage {
     return height < COMPACT_SCREEN_HEIGHT_VP ? LYRIC_FOCUS_LIFT / 2 : LYRIC_FOCUS_LIFT;
   }
 
-  @Monitor('currentLyricIndex')
+  private refreshLyricLines(): void {
+    this.lyricLines = this.vm.lyricsLines.slice();
+    this.lyricsSource.setItemsIfChanged(this.lyricLines);
+  }
+
+  @Monitor('vm.currentLyricIndex')
   onLyricIndexChange(mon?: IMonitor): void {
     if (this.userScrolling) {
       return;
@@ -397,7 +402,7 @@ export struct LyricsPage {
   /** 歌词行替换/清空（换歌、切换歌词源）后按当前播放位置重新定位。 */
   @Monitor('vm.lyricsLines')
   onLyricsContentChanged(mon?: IMonitor): void {
-    this.lyricLines = this.vm.lyricsLines.slice();
+    this.refreshLyricLines();
     this.cancelScrollTimers();
     this.userScrolling = false;
     this.cancelFollowTimer();
@@ -420,8 +425,8 @@ export struct LyricsPage {
    */
   @Monitor('vm.lyricsRecenterSeq')
   onPageVisibleRecenter(mon?: IMonitor): void {
-    // 刷新本地镜像；普通回前台内容不变时 ForEach key 不变，不会重建行。
-    this.lyricLines = this.vm.lyricsLines.slice();
+    // 刷新本地镜像；普通回前台内容不变时 LazyForEach 条目不变，不会重建行。
+    this.refreshLyricLines();
     this.userScrolling = false;
     this.autoScrolling = false;
     this.cancelFollowTimer();
@@ -438,7 +443,7 @@ export struct LyricsPage {
    */
   @Monitor('vm.lyricsRebuildSeq')
   onLyricsRebuild(mon?: IMonitor): void {
-    this.lyricLines = this.vm.lyricsLines.slice();
+    this.refreshLyricLines();
     if (this.disposed || this.rebuildTimer >= 0) {
       return;
     }
@@ -548,20 +553,6 @@ export struct LyricsPage {
     }, LYRIC_FOLLOW_RESUME_MS);
   }
 
-  private lineSize(index: number): number {
-    if (index === this.currentLyricIndex) {
-      return Theme.F_LYRIC_CURRENT;
-    }
-    return Theme.F_LYRIC;
-  }
-
-  private lineColor(index: number): string {
-    if (index === this.currentLyricIndex) {
-      return Theme.TEXT_1;
-    }
-    return Theme.TEXT_2;
-  }
-
   private onLineTap(index: number): void {
     const lines: LyricsLine[] = this.lyricLines;
     if (index < 0 || index >= lines.length) {
@@ -585,28 +576,17 @@ export struct LyricsPage {
       // 歌词为空时卸载列表；后台切歌后通过 listVisible 卸载重挂，清掉缓存的旧行。
       if (this.listVisible && this.lyricLines.length > 0) {
         List({ scroller: this.scroller }) {
-          ForEach(this.lyricLines, (line: LyricsLine, index: number) => {
+          LazyForEach(this.lyricsSource, (line: LyricsLine, index: number) => {
             ListItem() {
-              Text(line.text)
-                .width('100%')
-                .fontSize(this.lineSize(index))
-                .fontWeight(index === this.currentLyricIndex ? FontWeight.Bold : FontWeight.Regular)
-                .fontColor(this.lineColor(index))
-                .textAlign(TextAlign.Center)
-                .padding({
-                  left: this.textSidePadding,
-                  right: this.textSidePadding,
-                  top: Theme.LYRIC_LINE_GAP,
-                  bottom: Theme.LYRIC_LINE_GAP
-                })
-                // 高亮行字号/颜色短促缓动，避免换行时瞬间跳变
-                .animation({ duration: LYRIC_HIGHLIGHT_MS, curve: Theme.EASE })
-                .accessibilityRole(AccessibilityRoleType.BUTTON)
-                .accessibilityDescription(I18n.t('seek_to_lyric_a11y'))
-                .accessibilityLevel('yes')
-                .onClick(() => {
-                  this.onLineTap(index);
-                })
+              LyricLineView({
+                vm: this.vm,
+                line: line,
+                index: index,
+                textSidePadding: this.textSidePadding,
+                onTap: (targetIndex: number) => {
+                  this.onLineTap(targetIndex);
+                }
+              })
             }
           }, (line: LyricsLine, index: number) =>
             `${this.songId}_${index}_${line.startTime}_${line.text}`)

@@ -286,7 +286,7 @@ export struct CategoryDetailView {
                 this.SongItem(song)
               }
             }, (song: Song, index: number) =>
-              `${this.mode}-${song.id}-${index}-${this.languageVersion}-${this.layoutEpoch}`)
+              `${this.mode}-${song.id}-${this.languageVersion}-${this.layoutEpoch}`)
           }
 
           if (this.indexBarVisible()) {

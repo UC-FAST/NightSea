@@ -47,6 +47,11 @@ export struct LyricsApplySheet {
     this.clearSearch();
   }
 
+  @Monitor('coverVersion')
+  onCoverVersionChanged(): void {
+    this.source.reload();
+  }
+
   private rebuildSongs(): void {
     const songs: Song[] = filterPickerSongs(
       this.vm.songs, this.appliedQuery, this.vm.blockedIds, this.vm.isCloudSongsHidden());
@@ -122,7 +127,7 @@ export struct LyricsApplySheet {
               }
             })
           }
-        }, (song: Song) => `${song.id}-${this.coverVersion}-${this.languageVersion}`)
+        }, (song: Song) => `${song.id}-${this.languageVersion}`)
       }
       .width('100%')
       .layoutWeight(1)

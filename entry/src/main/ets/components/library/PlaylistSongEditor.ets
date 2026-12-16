@@ -1,6 +1,7 @@
 import { SEARCH_DEBOUNCE_MS } from '../../common/Timing';
 import { Theme } from '../../common/Theme';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
+import { sameArrayItems } from '../../common/ArrayUtils';
 import { Debouncer } from '../../common/Debouncer';
 import { Song, SongSortMode } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
@@ -42,6 +43,7 @@ export struct PlaylistSongEditor {
   private searchDebouncer: Debouncer = new Debouncer(SEARCH_DEBOUNCE_MS);
   @Local private rows: NightSeaPickerRow[] = [];
   private rowSource: ArrayDataSource<NightSeaPickerRow> = new ArrayDataSource<NightSeaPickerRow>();
+  private rowKeys: string[] = [];
   @Local private letters: string[] = [];
   private groupRowIndex: Map<string, number> = new Map<string, number>();
   /** 每一行对应的当前分组字母：歌曲行继承最近的分组标题。 */
@@ -112,6 +114,7 @@ export struct PlaylistSongEditor {
       this.vm.songs, this.appliedQuery, this.vm.blockedIds, cloudHidden);
     const groups = groupSongs(filtered, LibraryView.SONGS, SongSortMode.TITLE, true);
     const rows: NightSeaPickerRow[] = [];
+    const keys: string[] = [];
     const letters: string[] = [];
     const groupRowIndex: Map<string, number> = new Map<string, number>();
     const rowLetters: string[] = [];
@@ -129,6 +132,7 @@ export struct PlaylistSongEditor {
       header.key = letter;
       groupRowIndex.set(letter, rows.length);
       rows.push(header);
+      keys.push(`h-${letter}-${this.languageVersion}`);
       rowLetters.push(letter);
       for (let j = 0; j < group.songs.length; j++) {
         const row: NightSeaPickerRow = new NightSeaPickerRow();
@@ -136,6 +140,7 @@ export struct PlaylistSongEditor {
         row.key = letter;
         row.song = group.songs[j];
         rows.push(row);
+        keys.push(`s-${letter}-${row.song.id}-${this.languageVersion}`);
         rowLetters.push(letter);
       }
     }
@@ -143,7 +148,10 @@ export struct PlaylistSongEditor {
     this.letters = letters;
     this.groupRowIndex = groupRowIndex;
     this.rowLetters = rowLetters;
-    this.rowSource.setItems(rows);
+    if (!sameArrayItems(this.rowKeys, keys)) {
+      this.rowKeys = keys;
+      this.rowSource.setItems(rows);
+    }
     if (this.letters.length === 0) {
       if (this.picker.pickerActiveLetter.length > 0) {
         this.picker.pickerActiveLetter = '';

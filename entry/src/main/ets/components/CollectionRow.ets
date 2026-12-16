@@ -139,7 +139,8 @@ export struct CollectionRow {
           dimension: Theme.ROW_COVER,
           radius: Theme.ROW_COVER / 2,
           version: this.coverVersion,
-          revealAnimation: this.revealAnimation
+          revealAnimation: this.revealAnimation,
+          deferLoad: true
         })
           .hitTestBehavior(HitTestMode.None)
           .accessibilityLevel('no')

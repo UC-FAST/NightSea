@@ -116,7 +116,8 @@ export struct CollectionCard {
         dimension: this.coverSize,
         radius: this.coverRadius(),
         version: this.coverVersion,
-        revealAnimation: this.revealAnimation
+        revealAnimation: this.revealAnimation,
+        deferLoad: true
       })
         .accessibilityLevel('no')
     }

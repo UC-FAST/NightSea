@@ -134,6 +134,9 @@ export struct CoverArt {
     if (this.fadeOnPathChange) {
       return;
     }
+    if (this.isSatisfiedFromCache()) {
+      return;
+    }
     this.scheduleLoad();
   }
 
