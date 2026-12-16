@@ -1,4 +1,5 @@
 import { i18n } from '@kit.LocalizationKit';
+import { BoundedStringCache } from './BoundedStringCache';
 
 /**
  * 中文转拼音，用于首字母索引与拼音搜索。
@@ -11,21 +12,14 @@ const RAW_CACHE_LIMIT: number = 4000;
 export class PinyinHelper {
   private static trans: i18n.Transliterator | undefined = undefined;
   private static inited: boolean = false;
-  private static rawCache: Map<string, string> = new Map<string, string>();
+  private static rawCache: BoundedStringCache = new BoundedStringCache(RAW_CACHE_LIMIT);
   /** 连续小写拼音缓存：搜索与排序会反复复用同一批标题。 */
-  private static latinCache: Map<string, string> = new Map<string, string>();
+  private static latinCache: BoundedStringCache = new BoundedStringCache(RAW_CACHE_LIMIT);
   /** 每音节首字母缓存。 */
-  private static initialsCache: Map<string, string> = new Map<string, string>();
+  private static initialsCache: BoundedStringCache = new BoundedStringCache(RAW_CACHE_LIMIT);
   /** 最近一次搜索词归一化结果，避免逐首歌重复 trim/去空格。 */
   private static lastQueryRaw: string = '';
   private static lastQueryNormalized: string = '';
-
-  private static putCache(cache: Map<string, string>, text: string, value: string): void {
-    if (cache.size > RAW_CACHE_LIMIT) {
-      cache.clear();
-    }
-    cache.set(text, value);
-  }
 
   private static init(): void {
     if (PinyinHelper.inited) {
@@ -84,9 +78,6 @@ export class PinyinHelper {
         result = text.toLowerCase();
       }
     }
-    if (PinyinHelper.rawCache.size > RAW_CACHE_LIMIT) {
-      PinyinHelper.rawCache.clear();
-    }
     PinyinHelper.rawCache.set(text, result);
     return result;
   }
@@ -108,7 +99,7 @@ export class PinyinHelper {
         out += ch;
       }
     }
-    PinyinHelper.putCache(PinyinHelper.latinCache, text, out);
+    PinyinHelper.latinCache.set(text, out);
     return out;
   }
 
@@ -149,26 +140,30 @@ export class PinyinHelper {
         atStart = true;
       }
     }
-    PinyinHelper.putCache(PinyinHelper.initialsCache, text, out);
+    PinyinHelper.initialsCache.set(text, out);
     return out;
+  }
+
+  /** 原文、全拼、首字母任一命中即视为匹配（查询已归一化）。 */
+  static matchesNormalized(text: string, normalizedQuery: string): boolean {
+    if (normalizedQuery.length === 0) {
+      return true;
+    }
+    if (text.toLowerCase().indexOf(normalizedQuery) >= 0) {
+      return true;
+    }
+    if (PinyinHelper.latin(text).indexOf(normalizedQuery) >= 0) {
+      return true;
+    }
+    return PinyinHelper.initials(text).indexOf(normalizedQuery) >= 0;
   }
 
   /** 原文、全拼、首字母任一命中即视为匹配。 */
   static matches(text: string, query: string): boolean {
-    const q: string = PinyinHelper.normalize(query);
-    if (q.length === 0) {
-      return true;
-    }
-    if (text.toLowerCase().indexOf(q) >= 0) {
-      return true;
-    }
-    if (PinyinHelper.latin(text).indexOf(q) >= 0) {
-      return true;
-    }
-    return PinyinHelper.initials(text).indexOf(q) >= 0;
+    return PinyinHelper.matchesNormalized(text, PinyinHelper.normalizeQuery(query));
   }
 
-  private static normalize(text: string): string {
+  static normalizeQuery(text: string): string {
     if (text === PinyinHelper.lastQueryRaw) {
       return PinyinHelper.lastQueryNormalized;
     }

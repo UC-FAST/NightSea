@@ -95,6 +95,8 @@ import arrayUtilsTest from './ArrayUtils.test';
 import audioFormatsTest from './AudioFormats.test';
 import playlistBatchRulesTest from './PlaylistBatchRules.test';
 import blocklistBatchRulesTest from './BlocklistBatchRules.test';
+import boundedStringCacheTest from './BoundedStringCache.test';
+import librarySearchTest from './LibrarySearch.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -194,4 +196,6 @@ export default function testsuite() {
   audioFormatsTest();
   playlistBatchRulesTest();
   blocklistBatchRulesTest();
+  boundedStringCacheTest();
+  librarySearchTest();
 }

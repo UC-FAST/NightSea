@@ -6,16 +6,21 @@ import { hashLastOrder } from './SortKeys';
 import { Song, SongSortMode } from '../../model/Song';
 import { LibraryView, SongGroup } from './LibraryTypes';
 
-export function matchesSongQuery(song: Song, searchText: string): boolean {
-  const query: string = searchText.trim();
-  if (query.length === 0) {
+export function matchesSongQueryPrepared(song: Song, normalizedQuery: string): boolean {
+  if (normalizedQuery.length === 0) {
     return true;
   }
-  return PinyinHelper.matches(song.title, query) || PinyinHelper.matches(song.artist, query) ||
-    PinyinHelper.matches(song.album, query);
+  return PinyinHelper.matchesNormalized(song.title, normalizedQuery) ||
+    PinyinHelper.matchesNormalized(song.artist, normalizedQuery) ||
+    PinyinHelper.matchesNormalized(song.album, normalizedQuery);
+}
+
+export function matchesSongQuery(song: Song, searchText: string): boolean {
+  return matchesSongQueryPrepared(song, PinyinHelper.normalizeQuery(searchText));
 }
 
 export function filterSongs(songs: Song[], searchText: string, blockedIds: string[]): Song[] {
+  const query: string = PinyinHelper.normalizeQuery(searchText);
   const blocked: Set<string> = new Set<string>();
   for (let i = 0; i < blockedIds.length; i++) {
     blocked.add(blockedIds[i]);
@@ -23,7 +28,7 @@ export function filterSongs(songs: Song[], searchText: string, blockedIds: strin
   const result: Song[] = [];
   for (let i = 0; i < songs.length; i++) {
     const song: Song = songs[i];
-    if (!matchesSongQuery(song, searchText)) {
+    if (query.length > 0 && !matchesSongQueryPrepared(song, query)) {
       continue;
     }
     if (blocked.has(song.id)) {

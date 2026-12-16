@@ -1,7 +1,7 @@
 import { Song, SongSortMode, sortModeFromNumber } from '../../model/Song';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
-import { comparePinyinAsc, matchesSongQuery } from '../../common/library/LibraryData';
+import { comparePinyinAsc, matchesSongQueryPrepared } from '../../common/library/LibraryData';
 import { computeDetailIndex } from '../../common/library/LibraryIndexLetters';
 import { INDEX_MIN_GROUPS } from '../../common/library/LibraryConstants';
 import { I18n } from '../../common/I18n';
@@ -61,8 +61,8 @@ export class IndexDetailPresenter {
     }
     // 歌单与歌手/专辑/文件夹二级页使用同一套搜索匹配规则。
     if (this.isSearching()) {
-      const query: string = this.host.getAppliedSearchText();
-      songs = songs.filter((song: Song): boolean => matchesSongQuery(song, query));
+      const query: string = PinyinHelper.normalizeQuery(this.host.getAppliedSearchText());
+      songs = songs.filter((song: Song): boolean => matchesSongQueryPrepared(song, query));
     }
     return songs;
   }
@@ -182,10 +182,10 @@ export class IndexDetailPresenter {
     if (!this.isSearching()) {
       return this.sortPlaylistsForDisplay(all);
     }
-    const query: string = this.host.getAppliedSearchText().trim();
+    const query: string = PinyinHelper.normalizeQuery(this.host.getAppliedSearchText());
     return this.sortPlaylistsForDisplay(all.filter((playlist: Playlist) =>
-      PinyinHelper.matches(I18n.displayPlaylistName(playlist), query) ||
-      PinyinHelper.matches(playlist.name, query)));
+      PinyinHelper.matchesNormalized(I18n.displayPlaylistName(playlist), query) ||
+      PinyinHelper.matchesNormalized(playlist.name, query)));
   }
 
   playlistsEmptyForUi(): boolean {
