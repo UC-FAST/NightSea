@@ -7,6 +7,7 @@ import { DockProgress } from './DockProgress';
 import { PlaybackSpeedButton } from './PlaybackSpeedButton';
 import { TapButton } from './TapButton';
 import { HEADER_ACTION_ICON_SIZE } from '../common/LayoutConstants';
+import { MorphState } from '../pages/index/MorphState';
 
 /** 播放页 / 歌词页共用底部控件层的高度，两个页面据此预留空间。 */
 const PLAYER_DOCK_HEIGHT: number = 160;
@@ -80,9 +81,9 @@ export struct PlayerDock {
   @Param windowWidthVp: number = 0;
   /**
    * 歌词页滑入进度：0 = 播放页（按钮在屏幕右侧外），1 = 歌词页。
-   * 复用 Index 的 coverMorph；点击切页与手势滑动时都与页面位移同步。
+   * 直接读取共享 morph 状态；点击切页与手势滑动时都与页面位移同步。
    */
-  @Param lyricsReveal: number = 0;
+  @Param morph: MorphState = new MorphState();
   @Event onShowList: () => void = () => {
   };
   @Event onOpenSpeed: () => void = () => {
@@ -120,7 +121,7 @@ export struct PlayerDock {
 
   /** 普通竖屏歌词按钮的水平位移：与 Swiper 页面滑入距离一致。 */
   private lyricsSlideOffset(): number {
-    const reveal: number = Math.min(1, Math.max(0, this.lyricsReveal));
+    const reveal: number = Math.min(1, Math.max(0, this.morph.coverMorph));
     return (1 - reveal) * this.viewportWidth();
   }
 

@@ -27,7 +27,8 @@ import { isDetailViewIn } from './index/IndexViewQueries';
 import { LibraryLocateButton } from '../components/library/LibraryLocateButton';
 import { MiniPlayer } from '../components/library/MiniPlayer';
 import { PlayerStageView } from './index/components/PlayerStageView';
-import { RootOverlayView } from './index/components/RootOverlayView';
+import { CoverMorphOverlay } from './index/components/CoverMorphOverlay';
+import { MorphState } from './index/MorphState';
 import { LibraryPageView } from './index/components/LibraryPageView';
 import { SettingsPage } from './SettingsPage';
 import { SettingsPageController } from './settings/SettingsPageController';
@@ -56,10 +57,8 @@ struct Index {
   @Local private vm: PlayerViewModel = PlayerViewModel.getInstance();
   @Local private appState: AppUiState = appUiState;
   @Local private pageIndex: number = 0;
-  /** 播放页/歌词页滑动进度：0 = 播放页，1 = 歌词页。*/
-  @Local private coverMorph: number = 0;
-  /** 滑动过程中由根层共享封面接管，避免两页各画一份。*/
-  @Local private morphActive: boolean = false;
+  /** 播放页/歌词页滑动进度与共享封面接管状态；高频写入只驱动共享封面层与 Dock。 */
+  private readonly morphState: MorphState = new MorphState();
   /** 播放页封面：根层坐标（PlayerView 已按页面/Swiper/嵌入偏移换算）。*/
   @Local private playerCoverFrame: CoverFrame = { x: 0, y: 0, size: 0 };
   /** 从列表进入播放页时共享封面从迷你播放器展开的进度；-1 表示未进行。*/
@@ -224,13 +223,13 @@ struct Index {
         this.returnProgress = value;
       },
       setMorphActive: (value: boolean): void => {
-        this.morphActive = value;
+        this.setMorphActive(value);
       },
       setMiniCoverHidden: (value: boolean): void => {
         this.miniCoverHidden = value;
       },
       setCoverMorph: (value: number): void => {
-        this.coverMorph = value;
+        this.setMorphCover(value);
       },
       setOpenProgress: (value: number): void => {
         this.openProgress = value;
@@ -239,7 +238,7 @@ struct Index {
       miniCoverSize: (): number => this.miniCoverFrame.size,
       isSideBySide: (): boolean => this.sideBySide(),
       isCoverTransitionActive: (): boolean => this.openProgress >= 0 || this.returnProgress >= 0 ||
-        this.morphActive || this.clickMorphTarget >= 0,
+        this.morphState.morphActive || this.clickMorphTarget >= 0,
       startOpenHero: (): void => {
         this.startOpenHero();
       },
@@ -372,8 +371,8 @@ struct Index {
       return;
     }
     this.pageIndex = 1;
-    this.coverMorph = 0;
-    this.morphActive = false;
+    this.setMorphCover(0);
+    this.setMorphActive(false);
     this.clickMorphTarget = -1;
     this.returnFromLyrics = false;
   }
@@ -603,92 +602,21 @@ struct Index {
     }
   }
 
-  /** 外屏短屏歌词页隐藏头部：停稳后不再绘制左上角小封面，避免悬浮残影。*/
-  private coverHiddenOnCompactLyrics(): boolean {
-    return this.isCompactScreen && this.pageIndex === 2 && !this.morphActive &&
-      this.openProgress < 0 && this.returnProgress < 0;
-  }
-
   /** 矮宽屏：限制底部面板高度，避免超出屏幕。*/
   private compactWide(): boolean {
     return this.isWide && this.layoutHeightVp() < COMPACT_HEIGHT_VP;
   }
 
-  private morphX(): number {
-    if (this.openProgress >= 0) {
-      const start: number = this.miniCoverFrame.x - this.rootOriginX;
-      const end: number = this.playerCoverFrame.x;
-      return start + (end - start) * this.openProgress;
+  private setMorphCover(value: number): void {
+    if (Math.abs(this.morphState.coverMorph - value) > 0.001) {
+      this.morphState.coverMorph = value;
     }
-    if (this.returnProgress >= 0) {
-      const start: number = this.returnFromLyrics
-        ? Theme.PAGE_PADDING
-        : this.playerCoverFrame.x;
-      const end: number = this.miniCoverFrame.x - this.rootOriginX;
-      return start + (end - start) * this.returnProgress;
-    }
-    const start: number = this.playerCoverFrame.x;
-    return start + (Theme.PAGE_PADDING - start) * this.coverMorph;
   }
 
-  private morphY(): number {
-    if (this.openProgress >= 0) {
-      const start: number = this.miniCoverFrame.y - this.rootOriginY;
-      const end: number = this.playerCoverFrame.y;
-      return start + (end - start) * this.openProgress;
+  private setMorphActive(value: boolean): void {
+    if (this.morphState.morphActive !== value) {
+      this.morphState.morphActive = value;
     }
-    if (this.returnProgress >= 0) {
-      const start: number = this.returnFromLyrics
-        ? this.safeTop + Theme.LYRIC_HEADER_SPACE
-        : this.playerCoverFrame.y;
-      const end: number = this.miniCoverFrame.y - this.rootOriginY;
-      return start + (end - start) * this.returnProgress;
-    }
-    const start: number = this.playerCoverFrame.y;
-    const end: number = this.safeTop + Theme.LYRIC_HEADER_SPACE;
-    return start + (end - start) * this.coverMorph;
-  }
-
-  private morphSize(): number {
-    if (this.openProgress >= 0) {
-      return Theme.MINI_COVER + (this.playerCoverFrame.size - Theme.MINI_COVER) * this.openProgress;
-    }
-    if (this.returnProgress >= 0) {
-      const start: number = this.returnFromLyrics
-        ? Theme.LYRIC_HEADER_COVER_SIZE : this.playerCoverFrame.size;
-      return start + (Theme.MINI_COVER - start) * this.returnProgress;
-    }
-    return this.playerCoverFrame.size +
-      (Theme.LYRIC_HEADER_COVER_SIZE - this.playerCoverFrame.size) * this.coverMorph;
-  }
-
-  private morphRadius(): number {
-    // 按圆角与尺寸的比例插值，让圆角矩形在收缩/放大过程中逐步变成圆形
-    const playerRatio: number = Theme.R_COVER / Math.max(1, this.playerCoverFrame.size);
-    const lyricRatio: number = Theme.R_THUMB / Theme.LYRIC_HEADER_COVER_SIZE;
-    const miniRatio: number = Theme.MINI_COVER_RADIUS / Theme.MINI_COVER;
-    if (this.openProgress >= 0) {
-      const ratio: number = miniRatio + (playerRatio - miniRatio) * this.openProgress;
-      return ratio * this.morphSize();
-    }
-    if (this.returnProgress >= 0) {
-      const startRatio: number = this.returnFromLyrics ? lyricRatio : playerRatio;
-      const ratio: number = startRatio + (miniRatio - startRatio) * this.returnProgress;
-      return ratio * this.morphSize();
-    }
-    const ratio: number = playerRatio + (lyricRatio - playerRatio) * this.coverMorph;
-    return ratio * this.morphSize();
-  }
-
-  /** 迷你播放器封面图片有 1.08 的内容放大，飞行时同步插值，保证落点与迷你封面一致。*/
-  private morphContentScale(): number {
-    if (this.openProgress >= 0) {
-      return Theme.MINI_COVER_CONTENT_SCALE + (1 - Theme.MINI_COVER_CONTENT_SCALE) * this.openProgress;
-    }
-    if (this.returnProgress >= 0) {
-      return 1 + (Theme.MINI_COVER_CONTENT_SCALE - 1) * this.returnProgress;
-    }
-    return 1;
   }
 
   /** 播放页封面尺寸（vp），与 PlayerView 的计算保持一致。*/
@@ -707,8 +635,8 @@ struct Index {
       curve: Theme.EASE,
       onFinish: () => {
         this.openProgress = -1;
-        this.morphActive = false;
-        this.coverMorph = 0;
+        this.setMorphActive(false);
+        this.setMorphCover(0);
         // 打开动画结束后恢复封面显隐状态；若期间已返回列表，则交给返回动画收尾。
         if (this.pageIndex > 0) {
           this.miniCoverHidden = false;
@@ -726,7 +654,7 @@ struct Index {
 
   /** 播放页下滑关闭：复用返回手势的收起动画；Hero/翻页动画进行中忽略。 */
   private collapsePlayerFromSwipe(): void {
-    if (this.pageIndex !== 1 || this.morphActive || this.clickMorphTarget >= 0 ||
+    if (this.pageIndex !== 1 || this.morphState.morphActive || this.clickMorphTarget >= 0 ||
       this.openProgress >= 0 || this.returnProgress >= 0) {
       return;
     }
@@ -878,13 +806,13 @@ struct Index {
             if (this.clickMorphTarget >= 0) {
               if (index + 1 !== this.clickMorphTarget) {
                 this.clickMorphTarget = -1;
-                this.coverMorph = index === 1 ? 1 : 0;
-                this.morphActive = false;
+                this.setMorphCover(index === 1 ? 1 : 0);
+                this.setMorphActive(false);
               }
               return;
             }
-            this.coverMorph = index === 1 ? 1 : 0;
-            this.morphActive = false;
+            this.setMorphCover(index === 1 ? 1 : 0);
+            this.setMorphActive(false);
           },
           onContentScroll: (selectedIndex: number, index: number, position: number,
             mainAxisLength: number) => {
@@ -893,8 +821,8 @@ struct Index {
                 return;
               }
               const morphProgress: number = Math.min(1, Math.max(0, 1 - position));
-              this.coverMorph = morphProgress;
-              this.morphActive = morphProgress > 0.001 && morphProgress < 0.999;
+              this.setMorphCover(morphProgress);
+              this.setMorphActive(morphProgress > 0.001 && morphProgress < 0.999);
             }
           },
           onShowQueue: () => {
@@ -909,25 +837,24 @@ struct Index {
         })
       }
 
-      RootOverlayView({
+      CoverMorphOverlay({
+        morph: this.morphState,
         pageIndex: this.pageIndex,
-        morphActive: this.morphActive,
         openProgress: this.openProgress,
         returnProgress: this.returnProgress,
+        returnFromLyrics: this.returnFromLyrics,
+        playerCoverFrame: this.playerCoverFrame,
+        miniCoverFrame: this.miniCoverFrame,
+        rootOriginX: this.rootOriginX,
+        rootOriginY: this.rootOriginY,
+        safeTop: this.safeTop,
+        compactScreen: this.isCompactScreen,
         hasCurrent: this.assembly.hasCurrent(),
-        playerCoverSize: this.playerCoverFrame.size,
-        miniCoverSize: this.miniCoverFrame.size,
         coverPath: this.currentCoverForUi(),
-        coverDimension: this.morphSize(),
         coverDecodeDimension: this.playerCoverDimension(),
-        coverRadius: this.morphRadius(),
-        coverScale: this.morphContentScale(),
-        coverX: this.morphX(),
-        coverY: this.morphY(),
-        coverHiddenOnCompactLyrics: this.coverHiddenOnCompactLyrics(),
         coverVersion: this.coverVersionForUi(),
         onCoverClick: () => {
-          if (this.morphActive || this.sideBySide()) {
+          if (this.morphState.morphActive || this.sideBySide()) {
             return;
           }
           if (this.pageIndex === 1) {
@@ -996,7 +923,7 @@ struct Index {
           compact: this.isCompactScreen,
           windowHeightVp: this.layoutHeightVp(),
           windowWidthVp: this.layoutWidthVp(),
-          lyricsReveal: this.coverMorph,
+          morph: this.morphState,
           onShowList: () => {
             this.assembly.router.requestShowSheet(SheetKind.QUEUE);
           },
