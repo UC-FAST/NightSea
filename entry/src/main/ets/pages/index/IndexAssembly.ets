@@ -825,10 +825,7 @@ export class IndexAssembly {
       exitSelection: (): void => {
         this.selection.exit();
       },
-      isFavorite: (songId: string): boolean => this.vm.isFavorite(songId),
-      toggleFavorite: (songId: string): void => {
-        this.vm.toggleFavorite(songId);
-      },
+      likeSongs: (ids: string[]): number => this.vm.likeSongs(ids),
       isDetailView: (): boolean => this.isDetailView(),
       detailSongs: (): Song[] => this.detailPresenter.detailSongs(this.state.viewMode, true),
       filteredSongs: (): Song[] => this.listPresenter.filteredSongs(this.state.viewMode),
@@ -838,7 +835,7 @@ export class IndexAssembly {
       manageConnections: (): boolean => managesConnections(this.state),
       nasConnectionIds: (): string[] => this.manage.nasConnectionIds(),
       visiblePlaylists: (): Playlist[] => this.detailPresenter.visiblePlaylists(),
-      blockSong: (songId: string): boolean => this.vm.blocklist.blockSong(songId),
+      blockSongs: (ids: string[]): number => this.vm.blocklist.blockSongs(ids),
       refreshBlockedSources: (): void => {
         this.refreshBlockedSources();
       },

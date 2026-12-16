@@ -16,8 +16,7 @@ export interface SelectionActionHost {
   containsAll: (ids: string[]) => boolean;
   replaceSelection: (ids: string[]) => void;
   exitSelection: () => void;
-  isFavorite: (songId: string) => boolean;
-  toggleFavorite: (songId: string) => void;
+  likeSongs: (ids: string[]) => number;
   isDetailView: () => boolean;
   detailSongs: () => Song[];
   filteredSongs: () => Song[];
@@ -26,7 +25,7 @@ export interface SelectionActionHost {
   manageConnections: () => boolean;
   nasConnectionIds: () => string[];
   visiblePlaylists: () => Playlist[];
-  blockSong: (songId: string) => boolean;
+  blockSongs: (ids: string[]) => number;
   refreshBlockedSources: () => void;
   ensureGroupDetailValid: () => void;
   uploadSongsToCloud: (ids: string[]) => Promise<CloudAudioActionResult>;
@@ -54,14 +53,8 @@ export class SelectionActionController {
   }
 
   like(): void {
-    const selected: string[] = this.host.getSelectedIds();
-    let count: number = 0;
-    for (let i = 0; i < selected.length; i++) {
-      if (!this.host.isFavorite(selected[i])) {
-        this.host.toggleFavorite(selected[i]);
-        count++;
-      }
-    }
+    const ids: string[] = this.host.getSelectedIds().slice();
+    const count: number = this.host.likeSongs(ids);
     this.host.exitSelection();
     this.host.toast(count > 0 ? I18n.plural('favorited_count', count)
       : I18n.t('all_favorited'), TOAST_DEFAULT_MS);
@@ -222,13 +215,7 @@ export class SelectionActionController {
   }
 
   private blockSelected(): void {
-    const ids: string[] = this.host.getSelectedIds().slice();
-    let count: number = 0;
-    for (let i = 0; i < ids.length; i++) {
-      if (this.host.blockSong(ids[i])) {
-        count++;
-      }
-    }
+    const count: number = this.host.blockSongs(this.host.getSelectedIds().slice());
     this.host.exitSelection();
     this.host.refreshBlockedSources();
     this.host.ensureGroupDetailValid();

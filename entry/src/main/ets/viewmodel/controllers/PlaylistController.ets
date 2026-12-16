@@ -17,6 +17,7 @@ import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
 import { PlaylistStore } from '../../service/cache/PlaylistStore';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { forceUploadTables } from '../../service/cloud/ForceSyncTables';
+import { collectAddableSongIds, partitionSongIds, SongIdPartition } from './PlaylistBatchRules';
 
 const PLAYLIST_MEMBER_SEPARATOR: string = '\u001F';
 
@@ -163,13 +164,17 @@ export class PlaylistController {
 
   async mergePlaylistMemberships(cloudRows: PlaylistMemberRow[]): Promise<void> {
     const cloudById: Map<string, PlaylistMemberRow> = new Map<string, PlaylistMemberRow>();
+    const merged: PlaylistMemberRow[] = [];
     for (const row of cloudRows) {
       cloudById.set(row.id, row);
       const local: PlaylistMemberRow | undefined = this.playlistMembers.get(row.id);
       if (local === undefined || row.updatedAt > local.updatedAt) {
         this.playlistMembers.set(row.id, row);
-        this.playlists.upsertPlaylistMemberships([row]);
+        merged.push(row);
       }
+    }
+    if (merged.length > 0) {
+      this.playlists.upsertPlaylistMemberships(merged);
     }
     const toPush: PlaylistMemberRow[] = [];
     this.playlistMembers.forEach((row: PlaylistMemberRow) => {
@@ -201,15 +206,30 @@ export class PlaylistController {
         idBySongKey.set(songKey, song.id);
       }
     }
+    const rowsByPlaylist: Map<string, PlaylistMemberRow[]> = new Map<string, PlaylistMemberRow[]>();
+    const firstRowByPlaylist: Map<string, Map<string, PlaylistMemberRow>> =
+      new Map<string, Map<string, PlaylistMemberRow>>();
+    this.playlistMembers.forEach((row: PlaylistMemberRow) => {
+      let list: PlaylistMemberRow[] | undefined = rowsByPlaylist.get(row.playlistId);
+      if (list === undefined) {
+        list = [];
+        rowsByPlaylist.set(row.playlistId, list);
+      }
+      list.push(row);
+      let keyMap: Map<string, PlaylistMemberRow> | undefined = firstRowByPlaylist.get(row.playlistId);
+      if (keyMap === undefined) {
+        keyMap = new Map<string, PlaylistMemberRow>();
+        firstRowByPlaylist.set(row.playlistId, keyMap);
+      }
+      if (!keyMap.has(row.songKey)) {
+        keyMap.set(row.songKey, row);
+      }
+    });
     let changed: boolean = false;
     const playlists: Playlist[] = this.host.getPlaylists();
     for (const playlist of playlists) {
-      const memberRows: PlaylistMemberRow[] = [];
-      this.playlistMembers.forEach((row: PlaylistMemberRow) => {
-        if (row.playlistId === playlist.id) {
-          memberRows.push(row);
-        }
-      });
+      const memberRows: PlaylistMemberRow[] = rowsByPlaylist.get(playlist.id) ?? [];
+      const memberByKey: Map<string, PlaylistMemberRow> | undefined = firstRowByPlaylist.get(playlist.id);
       const next: string[] = [];
       const seen: Set<string> = new Set<string>();
       // 保留本机现有顺序，只应用移除墓碑。
@@ -223,13 +243,7 @@ export class PlaylistController {
           continue;
         }
         const songKey: string = SongKey.of(song);
-        let state: PlaylistMemberRow | undefined = undefined;
-        for (const row of memberRows) {
-          if (row.songKey === songKey) {
-            state = row;
-            break;
-          }
-        }
+        const state: PlaylistMemberRow | undefined = memberByKey !== undefined ? memberByKey.get(songKey) : undefined;
         if (state !== undefined && state.member === 0) {
           continue;
         }
@@ -459,32 +473,24 @@ export class PlaylistController {
     if (playlist === undefined) {
       return 0;
     }
-    let added: number = 0;
-    const addedIds: string[] = [];
-    for (let i = 0; i < songIds.length; i++) {
-      if (this.host.indexOfId(songIds[i]) < 0) {
-        continue;
-      }
-      if (playlist.songIds.indexOf(songIds[i]) < 0) {
-        playlist.songIds.push(songIds[i]);
-        addedIds.push(songIds[i]);
-        added++;
-      }
-    }
+    const addedIds: string[] = collectAddableSongIds(playlist.songIds, songIds,
+      (songId: string): boolean => this.host.indexOfId(songId) >= 0);
+    const added: number = addedIds.length;
     if (added > 0) {
+      for (let i = 0; i < addedIds.length; i++) {
+        playlist.songIds.push(addedIds[i]);
+      }
       playlist.updatedAt = Date.now();
       this.host.setPlaylists(this.host.getPlaylists().slice());
       this.host.bumpPlaylistVersion();
       this.playlists.savePlaylists(this.host.getPlaylists());
-      for (const addedId of addedIds) {
-        this.setPlaylistMembership(id, addedId, 1);
-      }
+      this.applyMembershipBatch(id, addedIds, 1);
       this.host.pushPlaylistToCloud(playlist).catch((err: BusinessError) => {
         noteFailure('Playlist', 'pushPlaylistAfterAddSongs', err);
       });
       if (id === FAVORITE_PLAYLIST_ID) {
         const current: Song | undefined = this.host.getCurrentSong();
-        if (current !== undefined && songIds.indexOf(current.id) >= 0) {
+        if (current !== undefined && new Set<string>(songIds).has(current.id)) {
           this.host.setAudioFavoriteState(true);
         }
       }
@@ -498,25 +504,22 @@ export class PlaylistController {
     if (playlist === undefined || songIds.length === 0) {
       return 0;
     }
-    const next: string[] = playlist.songIds.filter((id: string) => songIds.indexOf(id) < 0);
-    const removed: number = playlist.songIds.length - next.length;
+    const partition: SongIdPartition = partitionSongIds(playlist.songIds, songIds);
+    const removed: number = partition.removed.length;
     if (removed > 0) {
-      const removedIds: string[] = playlist.songIds.filter((id: string) => songIds.indexOf(id) >= 0);
-      playlist.songIds = next;
+      playlist.songIds = partition.next;
       playlist.updatedAt = Date.now();
       this.host.setPlaylists(this.host.getPlaylists().slice());
       this.host.bumpPlaylistVersion();
       this.playlists.savePlaylists(this.host.getPlaylists());
-      for (const removedId of removedIds) {
-        this.setPlaylistMembership(playlistId, removedId, 0);
-      }
+      this.applyMembershipBatch(playlistId, partition.removed, 0);
       this.host.pushPlaylistToCloud(playlist).catch((err: BusinessError) => {
         noteFailure('Playlist', 'pushPlaylistAfterRemoveSongs', err);
       });
       const songs: Song[] = this.host.getSongs();
       const currentIndex: number = this.host.getCurrentIndex();
       if (playlistId === FAVORITE_PLAYLIST_ID && currentIndex >= 0 &&
-        currentIndex < songs.length && songIds.indexOf(songs[currentIndex].id) >= 0) {
+        currentIndex < songs.length && new Set<string>(songIds).has(songs[currentIndex].id)) {
         this.host.setAudioFavoriteState(false);
       }
     }
@@ -526,22 +529,29 @@ export class PlaylistController {
   removeIdsFromPlaylists(ids: string[]): void {
     let changed: boolean = false;
     const playlists: Playlist[] = this.host.getPlaylists();
+    const pendingPlaylists: string[] = [];
+    const allRows: PlaylistMemberRow[] = [];
     for (let i = 0; i < playlists.length; i++) {
       const playlist: Playlist = playlists[i];
-      const next: string[] = playlist.songIds.filter((id: string) => ids.indexOf(id) < 0);
-      if (next.length !== playlist.songIds.length) {
-        for (const removedId of playlist.songIds) {
-          if (ids.indexOf(removedId) >= 0) {
-            this.setPlaylistMembership(playlist.id, removedId, 0);
+      const partition: SongIdPartition = partitionSongIds(playlist.songIds, ids);
+      if (partition.removed.length > 0) {
+        const rows: PlaylistMemberRow[] = this.buildMembershipRows(playlist.id, partition.removed, 0);
+        if (rows.length > 0) {
+          pendingPlaylists.push(playlist.id);
+          for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+            allRows.push(rows[rowIndex]);
           }
         }
-        playlist.songIds = next;
+        playlist.songIds = partition.next;
         playlist.updatedAt = Date.now();
         changed = true;
         this.host.pushPlaylistToCloud(playlist).catch((err: BusinessError) => {
           noteFailure('Playlist', 'pushPlaylistAfterRemoveIds', err);
         });
       }
+    }
+    if (allRows.length > 0) {
+      this.commitMembershipRows(pendingPlaylists, allRows);
     }
     if (changed) {
       this.host.setPlaylists(playlists.slice());
@@ -587,33 +597,57 @@ export class PlaylistController {
   }
 
   private setPlaylistMembership(playlistId: string, songId: string, member: number): void {
-    const song: Song | undefined = this.host.songById(songId);
-    if (song === undefined) {
-      return;
-    }
-    const songKey: string = SongKey.of(song);
-    if (songKey.length === 0) {
-      return;
-    }
-    const id: string = this.playlistMemberId(playlistId, songKey);
-    const existing: PlaylistMemberRow | undefined = this.playlistMembers.get(id);
-    const row: PlaylistMemberRow = existing !== undefined ? existing : new PlaylistMemberRow();
-    row.id = id;
-    row.playlistId = playlistId;
-    row.songKey = songKey;
-    row.member = member;
-    row.updatedAt = Date.now();
-    this.playlistMembers.set(id, row);
-    this.playlists.upsertPlaylistMemberships([row]);
-    this.host.markPlaylistMembershipPending(playlistId);
-    this.pushPlaylistMembershipToCloud(row);
+    this.applyMembershipBatch(playlistId, [songId], member);
   }
 
-  private pushPlaylistMembershipToCloud(row: PlaylistMemberRow): void {
+  private applyMembershipBatch(playlistId: string, songIds: string[], member: number): PlaylistMemberRow[] {
+    const rows: PlaylistMemberRow[] = this.buildMembershipRows(playlistId, songIds, member);
+    if (rows.length === 0) {
+      return rows;
+    }
+    this.commitMembershipRows([playlistId], rows);
+    return rows;
+  }
+
+  private buildMembershipRows(playlistId: string, songIds: string[], member: number): PlaylistMemberRow[] {
+    const rows: PlaylistMemberRow[] = [];
+    const rowById: Map<string, PlaylistMemberRow> = new Map<string, PlaylistMemberRow>();
+    const now: number = Date.now();
+    for (let i = 0; i < songIds.length; i++) {
+      const song: Song | undefined = this.host.songById(songIds[i]);
+      if (song === undefined) {
+        continue;
+      }
+      const songKey: string = SongKey.of(song);
+      if (songKey.length === 0) {
+        continue;
+      }
+      const id: string = this.playlistMemberId(playlistId, songKey);
+      const existing: PlaylistMemberRow | undefined = this.playlistMembers.get(id);
+      const row: PlaylistMemberRow = existing !== undefined ? existing : new PlaylistMemberRow();
+      row.id = id;
+      row.playlistId = playlistId;
+      row.songKey = songKey;
+      row.member = member;
+      row.updatedAt = now;
+      this.playlistMembers.set(id, row);
+      if (!rowById.has(id)) {
+        rows.push(row);
+      }
+      rowById.set(id, row);
+    }
+    return rows;
+  }
+
+  private commitMembershipRows(playlistIds: string[], rows: PlaylistMemberRow[]): void {
+    this.playlists.upsertPlaylistMemberships(rows);
+    for (let i = 0; i < playlistIds.length; i++) {
+      this.host.markPlaylistMembershipPending(playlistIds[i]);
+    }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn()) {
       return;
     }
-    cloudSyncService.queuePlaylistMemberUpload(context, [row]);
+    cloudSyncService.queuePlaylistMemberUpload(context, rows);
   }
 }

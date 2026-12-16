@@ -2310,6 +2310,39 @@ export class PlayerViewModel {
   }
 
   /** 切换收藏状态，返回切换后是否已收藏。*/
+  /** 批量收藏选中歌曲，返回实际新增数量；单首 toggleFavorite 保留。 */
+  likeSongs(songIds: string[]): number {
+    const playlist: Playlist | undefined = this.playlistManager.getPlaylist(FAVORITE_PLAYLIST_ID);
+    if (playlist === undefined) {
+      return 0;
+    }
+    const seen: Set<string> = new Set<string>(playlist.songIds);
+    const toAdd: string[] = [];
+    for (let i = 0; i < songIds.length; i++) {
+      const songId: string = songIds[i];
+      if (seen.has(songId)) {
+        continue;
+      }
+      const target: Song | undefined = this.songById(songId);
+      if (target === undefined || target.onlineOnly) {
+        continue;
+      }
+      seen.add(songId);
+      toAdd.push(songId);
+    }
+    if (toAdd.length === 0) {
+      return 0;
+    }
+    const added: number = this.playlistManager.addSongsToPlaylist(FAVORITE_PLAYLIST_ID, toAdd);
+    const addedSet: Set<string> = new Set<string>(toAdd);
+    const current: Song | undefined = this.currentIndex >= 0 && this.currentIndex < this.songs.length
+      ? this.songs[this.currentIndex] : undefined;
+    if (current !== undefined && addedSet.has(current.id)) {
+      this.audio.setFavoriteState(true);
+    }
+    return added;
+  }
+
   toggleFavorite(songId: string): boolean {
     const target: Song | undefined = this.songById(songId);
     if (target !== undefined && target.onlineOnly) {

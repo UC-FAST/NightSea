@@ -12,6 +12,7 @@ import { BlockedSongsStore } from '../../service/cache/BlockedSongsStore';
 import { LibraryStatusAccess } from '../../service/cache/CacheAccess';
 import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
 import { cloudSyncService } from '../../service/CloudSyncService';
+import { collectNewBlockedIds } from './BlocklistBatchRules';
 
 /** 屏蔽名单控制器需要宿主提供的观察状态与播放联动口。 */
 export interface BlocklistHost {
@@ -207,20 +208,38 @@ export class BlocklistController {
 
   /** 屏蔽歌曲：从列表与队列中移除；若正在播放则自动跳到下一首。 */
   blockSong(songId: string): boolean {
-    if (songId.length === 0 || this.isBlocked(songId)) {
-      return false;
+    return this.blockSongs([songId]) > 0;
+  }
+
+  /** 批量屏蔽歌曲，返回实际新增数量；队列与当前曲处理只执行一次。 */
+  blockSongs(songIds: string[]): number {
+    const currentIds: string[] = this.host.getBlockedIds();
+    const newly: string[] = collectNewBlockedIds(currentIds, songIds);
+    if (newly.length === 0) {
+      return 0;
     }
-    const song: Song | undefined = this.host.getSongById(songId);
-    // 先更新集合，避免观察者在 blockedIds 已变而集合未变时缓存到旧过滤结果。
-    this.blockedSet.add(songId);
-    this.host.setBlockedIds(this.host.getBlockedIds().concat([songId]));
+    const newlySet: Set<string> = new Set<string>(newly);
+    for (let i = 0; i < newly.length; i++) {
+      this.blockedSet.add(newly[i]);
+    }
+    this.host.setBlockedIds(currentIds.concat(newly));
     this.rebuildSet();
     this.saveBlockedIds();
-    if (song !== undefined) {
-      this.updateBlockedState(song, true);
+    let statesChanged: boolean = false;
+    for (let i = 0; i < newly.length; i++) {
+      const song: Song | undefined = this.host.getSongById(newly[i]);
+      if (song === undefined) {
+        continue;
+      }
+      this.writeBlockedState(song, true);
+      statesChanged = true;
     }
-    this.handleCurrentBlocked(songId);
-    return true;
+    if (statesChanged) {
+      this.rebuildBlockedStateIndex();
+      this.saveBlockedStates();
+    }
+    this.handleBlockedIds(newlySet);
+    return newly.length;
   }
 
   unblockSong(songId: string): void {
@@ -341,6 +360,12 @@ export class BlocklistController {
   }
 
   private updateBlockedState(song: Song, blocked: boolean): void {
+    this.writeBlockedState(song, blocked);
+    this.rebuildBlockedStateIndex();
+    this.saveBlockedStates();
+  }
+
+  private writeBlockedState(song: Song, blocked: boolean): void {
     const key: string = SongKey.of(song);
     const existing: BlockedState | undefined = this.blockedStates.get(key);
     const state: BlockedState = existing !== undefined ? existing : new BlockedState();
@@ -352,24 +377,37 @@ export class BlocklistController {
     state.blocked = blocked;
     state.updatedAt = Date.now();
     this.blockedStates.set(key, state);
-    this.rebuildBlockedStateIndex();
-    this.saveBlockedStates();
   }
 
   /** 当前歌曲被屏蔽后的处理：从队列移除并切到下一首或停止。 */
   private handleCurrentBlocked(songId: string): void {
-    const queueIndex: number = this.host.getPlayQueueIds().indexOf(songId);
-    if (queueIndex >= 0) {
-      const queueCurrent: Song | undefined = this.host.getCurrentSong();
-      if (queueCurrent !== undefined && queueCurrent.id === songId) {
-        this.host.setQueueRemovedAt(queueIndex);
+    this.handleBlockedIds(new Set<string>([songId]));
+  }
+
+  private handleBlockedIds(blockedIds: Set<string>): void {
+    const queueIds: string[] = this.host.getPlayQueueIds();
+    let queueChanged: boolean = false;
+    let currentQueueIndex: number = -1;
+    for (let i = 0; i < queueIds.length; i++) {
+      if (blockedIds.has(queueIds[i])) {
+        queueChanged = true;
+        break;
       }
-      this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => id !== songId));
+    }
+    if (queueChanged) {
+      const queueCurrent: Song | undefined = this.host.getCurrentSong();
+      if (queueCurrent !== undefined && blockedIds.has(queueCurrent.id)) {
+        currentQueueIndex = queueIds.indexOf(queueCurrent.id);
+      }
+      if (currentQueueIndex >= 0) {
+        this.host.setQueueRemovedAt(currentQueueIndex);
+      }
+      this.host.setPlayQueueIds(queueIds.filter((id: string) => !blockedIds.has(id)));
       this.host.bumpQueueVersion();
     }
     const songs: Song[] = this.host.getSongs();
     const current: Song | undefined = songs[this.host.getCurrentIndex()];
-    if (current !== undefined && current.id === songId) {
+    if (current !== undefined && blockedIds.has(current.id)) {
       if (this.host.isPlaying()) {
         this.host.next();
       } else {
