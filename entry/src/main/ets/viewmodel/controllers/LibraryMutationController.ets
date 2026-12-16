@@ -99,7 +99,8 @@ export class LibraryMutationController {
     if (ids.length === 0) {
       return;
     }
-    this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => ids.indexOf(id) < 0));
+    const removeSet: Set<string> = new Set<string>(ids);
+    this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => !removeSet.has(id)));
     this.host.bumpQueueVersion();
     const oldIndex: number = this.host.getCurrentIndex();
     const songsBefore: Song[] = this.host.getSongs();
@@ -164,7 +165,8 @@ export class LibraryMutationController {
     if (ids.length === 0) {
       return;
     }
-    this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => ids.indexOf(id) < 0));
+    const removeSet: Set<string> = new Set<string>(ids);
+    this.host.setPlayQueueIds(this.host.getPlayQueueIds().filter((id: string) => !removeSet.has(id)));
     this.host.bumpQueueVersion();
     const oldIndex: number = this.host.getCurrentIndex();
     const songs: Song[] = this.host.getSongs();

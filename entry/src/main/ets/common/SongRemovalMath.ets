@@ -6,10 +6,11 @@ export class SongRemovalSplit {
 }
 
 export function splitSongsByIds(songs: Song[], ids: string[]): SongRemovalSplit {
+  const removeSet: Set<string> = new Set<string>(ids);
   const split: SongRemovalSplit = new SongRemovalSplit();
   for (let i = 0; i < songs.length; i++) {
     const song: Song = songs[i];
-    if (ids.indexOf(song.id) >= 0) {
+    if (removeSet.has(song.id)) {
       split.removed.push(song);
     } else {
       split.remaining.push(song);

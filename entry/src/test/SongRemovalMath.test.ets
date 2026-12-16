@@ -37,6 +37,24 @@ export default function songRemovalMathTest() {
       expect(songIds(split.removed)).assertEqual('a,b');
       expect(split.remaining.length).assertEqual(0);
     });
+
+    it('handles_duplicate_and_unordered_ids_without_mutating_inputs', 0, () => {
+      const songs: Song[] = [song('a'), song('b'), song('c'), song('d')];
+      const ids: string[] = ['c', 'b', 'c', 'missing'];
+      const split: SongRemovalSplit = splitSongsByIds(songs, ids);
+      expect(songIds(split.removed)).assertEqual('b,c');
+      expect(songIds(split.remaining)).assertEqual('a,d');
+      expect(songs.length).assertEqual(4);
+      expect(ids.length).assertEqual(4);
+      expect(ids[0]).assertEqual('c');
+      expect(ids[2]).assertEqual('c');
+    });
+
+    it('handles_empty_song_list', 0, () => {
+      const split: SongRemovalSplit = splitSongsByIds([], ['a']);
+      expect(split.removed.length).assertEqual(0);
+      expect(split.remaining.length).assertEqual(0);
+    });
   });
 
   describe('isRemovingCurrent', () => {

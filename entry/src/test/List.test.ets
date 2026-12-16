@@ -93,6 +93,8 @@ import manageUploadRulesTest from './ManageUploadRules.test';
 import hashUtilTest from './HashUtil.test';
 import arrayUtilsTest from './ArrayUtils.test';
 import audioFormatsTest from './AudioFormats.test';
+import playlistBatchRulesTest from './PlaylistBatchRules.test';
+import blocklistBatchRulesTest from './BlocklistBatchRules.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -190,4 +192,6 @@ export default function testsuite() {
   hashUtilTest();
   arrayUtilsTest();
   audioFormatsTest();
+  playlistBatchRulesTest();
+  blocklistBatchRulesTest();
 }
