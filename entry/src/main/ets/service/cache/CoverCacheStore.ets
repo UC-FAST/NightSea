@@ -5,6 +5,7 @@ import { Logger } from '../../common/Logger';
 import { fileIo } from '@kit.CoreFileKit';
 import { isCompletePngFile } from '../../common/CoverPng';
 import { CoverCacheHit } from '../../common/CoverAccess';
+import { coverCacheKey as buildCoverCacheKey, coverCacheKeySize as parseCoverCacheKeySize } from '../../common/CoverSizes';
 import { DefaultCoverService } from '../DefaultCoverService';
 import { decodeCoverTask } from './CoverDecodeTask';
 import {
@@ -295,15 +296,11 @@ export class CoverCacheStore {
   }
 
   private coverCacheKey(path: string, size: number): string {
-    return size > 0 ? `${path}@${size}` : path;
+    return buildCoverCacheKey(path, size);
   }
 
   private coverKeySize(path: string, key: string): number {
-    if (key.length <= path.length + 1) {
-      return 0;
-    }
-    const parsed: number = Number(key.substring(path.length + 1));
-    return Number.isNaN(parsed) ? 0 : parsed;
+    return parseCoverCacheKeySize(path, key);
   }
 
   private getCachedExact(key: string): image.PixelMap | undefined {

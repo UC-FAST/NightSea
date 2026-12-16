@@ -8,11 +8,14 @@ import { Song } from '../model/Song';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
 import { SongInfoService } from './SongInfoService';
-import { extensionWithDot as rawExtensionWithDot } from '../common/FolderPath';
+import {
+  extensionWithDot as rawExtensionWithDot,
+  replaceInvalidFileNameChars
+} from '../common/FolderPath';
+import { extensionWithDotFromMime } from '../common/AudioFormats';
 
 const SHARE_DIR_NAME: string = 'share';
 const SHARE_NAME_MAX_LENGTH: number = 80;
-const INVALID_NAME_CHARS: string = '\\/:*?"<>|';
 
 /** 系统分享面板封装：把沙箱音频以可读文件名分享到其他应用或附近设备。 */
 export class ShareService {
@@ -128,7 +131,7 @@ export class ShareService {
     try {
       const info = await SongInfoService.load(song.filePath);
       const mime: string = info.mimeType.split(';')[0].trim().toLowerCase();
-      const extension: string = ShareService.extensionFromMime(mime);
+      const extension: string = extensionWithDotFromMime(mime);
       if (extension.length > 0) {
         return extension;
       }
@@ -142,43 +145,8 @@ export class ShareService {
     return rawExtensionWithDot(path).toLowerCase();
   }
 
-  private static extensionFromMime(mime: string): string {
-    if (mime === 'audio/mpeg' || mime === 'audio/mp3') {
-      return '.mp3';
-    }
-    if (mime === 'audio/flac' || mime === 'audio/x-flac') {
-      return '.flac';
-    }
-    if (mime === 'audio/mp4' || mime === 'audio/x-m4a' || mime === 'audio/m4a') {
-      return '.m4a';
-    }
-    if (mime === 'audio/aac' || mime === 'audio/aacp' || mime === 'audio/mp4a-latm') {
-      return '.aac';
-    }
-    if (mime === 'audio/ogg' || mime === 'application/ogg') {
-      return '.ogg';
-    }
-    if (mime === 'audio/opus') {
-      return '.opus';
-    }
-    if (mime === 'audio/wav' || mime === 'audio/x-wav' || mime === 'audio/wave') {
-      return '.wav';
-    }
-    if (mime === 'audio/amr') {
-      return '.amr';
-    }
-    if (mime === 'audio/x-ms-wma' || mime === 'audio/wma') {
-      return '.wma';
-    }
-    return '';
-  }
-
   private static safeFileName(name: string): string {
-    let result: string = '';
-    for (let i = 0; i < name.length && result.length < SHARE_NAME_MAX_LENGTH; i++) {
-      const ch: string = name.charAt(i);
-      result += INVALID_NAME_CHARS.indexOf(ch) >= 0 || ch.charCodeAt(0) < 32 ? '_' : ch;
-    }
+    const result: string = replaceInvalidFileNameChars(name).substring(0, SHARE_NAME_MAX_LENGTH);
     const trimmed: string = result.trim();
     return trimmed.length > 0 ? trimmed : `nightsea_${Date.now()}`;
   }

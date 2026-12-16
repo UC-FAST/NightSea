@@ -1,6 +1,21 @@
+import { normalizeRemoteRootPath } from '../common/RemotePath';
+
 /** WebDAV 显式默认端口：HTTP 80，HTTPS 443。 */
 export const DEFAULT_WEBDAV_HTTP_PORT: number = 80;
 export const DEFAULT_WEBDAV_HTTPS_PORT: number = 443;
+
+export function defaultWebDavPort(useTls: boolean): number {
+  return useTls ? DEFAULT_WEBDAV_HTTPS_PORT : DEFAULT_WEBDAV_HTTP_PORT;
+}
+
+export function isValidWebDavPort(port: number): boolean {
+  return Number.isFinite(port) && port > 0 && port <= 65535;
+}
+
+/** 合法端口向下取整，缺失/非法时回退当前协议的默认端口。 */
+export function resolveWebDavPort(port: number, useTls: boolean): number {
+  return isValidWebDavPort(port) ? Math.floor(port) : defaultWebDavPort(useTls);
+}
 /** 当前唯一实现的连接协议；后续 SMB/SFTP 复用该字段。 */
 export const PROTOCOL_WEBDAV: string = 'webdav';
 
@@ -86,23 +101,6 @@ function normalizedHost(raw: string): string {
   return host;
 }
 
-function normalizedRootPath(raw: string): string {
-  let path: string = raw.trim();
-  if (path.length === 0) {
-    return '/';
-  }
-  if (!path.startsWith('/')) {
-    path = `/${path}`;
-  }
-  while (path.indexOf('//') >= 0) {
-    path = path.split('//').join('/');
-  }
-  if (path.length > 1 && path.endsWith('/')) {
-    path = path.substring(0, path.length - 1);
-  }
-  return path;
-}
-
 /** 把持久化/表单数据归一化；用于 JSON 解析后与保存前。 */
 export function normalizeWebDavConnection(input: WebDavConnection): WebDavConnection {
   const result: WebDavConnection = new WebDavConnection();
@@ -113,13 +111,9 @@ export function normalizeWebDavConnection(input: WebDavConnection): WebDavConnec
   result.host = normalizedHost(originalHost);
   result.useTls = input.useTls === true || originalHost.trim().toLowerCase().startsWith('https://');
   const rawPort: number = typeof input.port === 'number' ? input.port : 0;
-  if (Number.isFinite(rawPort) && rawPort > 0 && rawPort <= 65535) {
-    result.port = Math.floor(rawPort);
-  } else {
-    // 旧数据/缺失端口按当前协议落到显式默认端口，不再保留 0 哨兵。
-    result.port = result.useTls ? DEFAULT_WEBDAV_HTTPS_PORT : DEFAULT_WEBDAV_HTTP_PORT;
-  }
-  result.rootPath = normalizedRootPath(typeof input.rootPath === 'string' ? input.rootPath : '/');
+  // 旧数据/缺失端口按当前协议落到显式默认端口，不再保留 0 哨兵。
+  result.port = resolveWebDavPort(rawPort, result.useTls);
+  result.rootPath = normalizeRemoteRootPath(typeof input.rootPath === 'string' ? input.rootPath : '/');
   result.username = typeof input.username === 'string' ? input.username.trim() : '';
   result.allowSelfSigned = input.allowSelfSigned === true;
   result.hasPassword = input.hasPassword === true;
@@ -138,7 +132,7 @@ export function isValidWebDavConnection(connection: WebDavConnection): boolean {
   if (host.length === 0 || host.indexOf(' ') >= 0) {
     return false;
   }
-  if (!Number.isFinite(connection.port) || connection.port <= 0 || connection.port > 65535) {
+  if (!isValidWebDavPort(connection.port)) {
     return false;
   }
   return connection.rootPath.startsWith('/');

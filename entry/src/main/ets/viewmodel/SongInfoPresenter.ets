@@ -1,4 +1,5 @@
 import { I18n } from '../common/I18n';
+import { decodeUriComponentSafe } from '../common/FolderPath';
 import { CacheService, LyricsSource } from '../service/CacheService';
 import { CacheAccess } from '../service/cache/CacheAccess';
 import { CoverSource } from '../service/cache/CoverMetadataStore';
@@ -52,11 +53,7 @@ export class SongInfoPresenter {
   }
 
   sourcePathText(sourcePath: string): string {
-    let path: string = sourcePath;
-    try {
-      path = decodeURIComponent(path);
-    } catch (err) { // silent-ok: 路径编码异常时保留原值
-    }
+    let path: string = decodeUriComponentSafe(sourcePath);
     path = MusicFolderService.displayUserPath(path);
     const slash: number = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
     if (slash < 0) {

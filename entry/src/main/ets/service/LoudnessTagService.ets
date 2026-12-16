@@ -1,6 +1,7 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import { isTagWritableAudioFile } from '../common/AudioFormats';
 import {
   forEachCustomInfo, id3TagSize, isId3Tag, matchesAsciiKey, parseDecimalValue
 } from '../common/AudioTagBytes';
@@ -76,10 +77,7 @@ export class LoudnessTagService {
           return info;
         }
       }
-      const lowerPath: string = filePath.toLowerCase();
-      if (lowerPath.endsWith('.flac') || lowerPath.endsWith('.ogg') ||
-        lowerPath.endsWith('.opus') || lowerPath.endsWith('.wav') ||
-        lowerPath.endsWith('.aac')) {
+      if (isTagWritableAudioFile(filePath)) {
         return undefined;
       }
       if (stat.size > headLength) {

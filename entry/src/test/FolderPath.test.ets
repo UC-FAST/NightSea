@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { ROOT_FOLDER_NAME } from '../main/ets/common/Constants';
 import {
+  decodeUriComponentSafe,
   displayUserPath,
   ensureTrailingSlash,
   extensionWithDot,
@@ -13,6 +14,7 @@ import {
   isAudioPath,
   joinUri,
   normalizeRelative,
+  replaceInvalidFileNameChars,
   stripExtension
 } from '../main/ets/common/FolderPath';
 
@@ -69,6 +71,13 @@ export default function folderPathTest() {
       expect(isAudioPath('a.mp3')).assertTrue();
       expect(isAudioPath('a.flac')).assertTrue();
       expect(isAudioPath('a.txt')).assertFalse();
+    });
+
+    it('decodes_uri_and_sanitizes_file_names', 0, () => {
+      expect(decodeUriComponentSafe('My%20Song')).assertEqual('My Song');
+      expect(decodeUriComponentSafe('%E0%A4%A')).assertEqual('%E0%A4%A');
+      expect(replaceInvalidFileNameChars('a:b/c\\d?e*f"g<h>i|j\u0001k\u007fl'))
+        .assertEqual('a_b_c_d_e_f_g_h_i_j_k_l');
     });
   });
 }

@@ -1,8 +1,12 @@
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
-import { defaultWebDavPort } from '../../../../common/WebDavPath';
-import { WebDavConnection } from '../../../../model/WebDavConnection';
+import {
+  defaultWebDavPort,
+  isValidWebDavPort,
+  resolveWebDavPort,
+  WebDavConnection
+} from '../../../../model/WebDavConnection';
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
 import { WebDavPasswordState } from '../../../../service/webdav/WebDavPasswordState';
 import { webDavErrorText } from './WebDavUi';
@@ -66,10 +70,8 @@ export struct WebDavConnectionFormView {
     this.name = this.connection.name;
     this.host = this.connection.host;
     // 默认端口不在输入框预填；仅自定义端口显示具体数字。
-    const port: number = this.connection.port;
     const defaultPort: number = defaultWebDavPort(this.connection.useTls);
-    const validPort: boolean = Number.isFinite(port) && port > 0 && port <= 65535;
-    const resolvedPort: number = validPort ? Math.floor(port) : defaultPort;
+    const resolvedPort: number = resolveWebDavPort(this.connection.port, this.connection.useTls);
     this.portText = resolvedPort === defaultPort ? '' : `${resolvedPort}`;
     this.rootPath = this.connection.rootPath;
     this.username = this.connection.username;
@@ -90,7 +92,7 @@ export struct WebDavConnectionFormView {
     const text: string = this.portText.trim();
     if (text.length > 0) {
       const parsed: number = Number(text);
-      if (Number.isFinite(parsed) && parsed > 0 && parsed <= 65535) {
+      if (isValidWebDavPort(parsed)) {
         return Math.floor(parsed);
       }
     }
@@ -130,7 +132,7 @@ export struct WebDavConnectionFormView {
     }
     if (this.portText.trim().length > 0) {
       const port: number = Number(this.portText.trim());
-      if (!Number.isFinite(port) || port <= 0 || port > 65535) {
+      if (!isValidWebDavPort(port)) {
         this.validationError = I18n.t('webdav_invalid_port');
         return false;
       }

@@ -1,30 +1,15 @@
 import { ROOT_FOLDER_NAME } from './Constants';
-import { fileExtension } from './FolderPath';
+import { decodeUriComponentSafe } from './FolderPath';
+import { normalizeRemotePath as normalizeRemotePathCore } from './RemotePath';
+import { guessAudioExtension as inferAudioExtension } from './AudioFormats';
 import {
-  DEFAULT_WEBDAV_HTTP_PORT,
-  DEFAULT_WEBDAV_HTTPS_PORT,
+  defaultWebDavPort as defaultPortForConnection,
   WebDavConnection
 } from '../model/WebDavConnection';
 
 /** 折叠重复斜杠、解析 . / ..，并补前导 /；根目录保持 /。 */
 export function normalizeRemotePath(path: string): string {
-  const raw: string = typeof path === 'string' ? path.trim().split('\\').join('/') : '';
-  const parts: string[] = raw.split('/');
-  const stack: string[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    const part: string = parts[i];
-    if (part.length === 0 || part === '.') {
-      continue;
-    }
-    if (part === '..') {
-      if (stack.length > 0) {
-        stack.pop();
-      }
-      continue;
-    }
-    stack.push(part);
-  }
-  return stack.length === 0 ? '/' : `/${stack.join('/')}`;
+  return normalizeRemotePathCore(path);
 }
 
 export function ensureRemoteTrailingSlash(path: string): string {
@@ -78,7 +63,7 @@ export function remoteKey(connectionId: string, remotePath: string): string {
 }
 
 export function defaultWebDavPort(useTls: boolean): number {
-  return useTls ? DEFAULT_WEBDAV_HTTPS_PORT : DEFAULT_WEBDAV_HTTP_PORT;
+  return defaultPortForConnection(useTls);
 }
 
 function hostWithBrackets(host: string): string {
@@ -162,7 +147,7 @@ export function hrefToRemotePath(href: string, baseUrl: string): string {
     return '';
   }
   try {
-    const basePath: string = decodeHref(pathPartOf(baseUrl));
+    const basePath: string = decodeUriComponentSafe(pathPartOf(baseUrl));
     let targetPath: string = pathPartOf(trimmed);
     if (targetPath.length === 0) {
       targetPath = trimmed;
@@ -171,7 +156,7 @@ export function hrefToRemotePath(href: string, baseUrl: string): string {
       const baseDir: string = basePath.endsWith('/') ? basePath : `${basePath}/`;
       targetPath = `${baseDir}${targetPath}`;
     }
-    const decodedTarget: string = decodeHref(targetPath);
+    const decodedTarget: string = decodeUriComponentSafe(targetPath);
     const normalizedBase: string = normalizeRemotePath(basePath);
     const normalizedTarget: string = normalizeRemotePath(decodedTarget);
     if (normalizedBase !== '/' &&
@@ -184,40 +169,9 @@ export function hrefToRemotePath(href: string, baseUrl: string): string {
   }
 }
 
-function decodeHref(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch (err) { // silent-ok: 非法编码时保持原值
-    return value;
-  }
-}
-
 /** 从文件名/MIME 推断音频扩展名，未知时回退 mp3。 */
 export function guessAudioExtension(name: string, mimeType: string): string {
-  const fromName: string = fileExtension(name);
-  if (fromName.length > 0) {
-    return fromName;
-  }
-  const mime: string = mimeType.toLowerCase();
-  if (mime.indexOf('flac') >= 0) {
-    return 'flac';
-  }
-  if (mime.indexOf('wav') >= 0) {
-    return 'wav';
-  }
-  if (mime.indexOf('m4a') >= 0 || mime.indexOf('mp4') >= 0) {
-    return 'm4a';
-  }
-  if (mime.indexOf('aac') >= 0) {
-    return 'aac';
-  }
-  if (mime.indexOf('opus') >= 0) {
-    return 'opus';
-  }
-  if (mime.indexOf('ogg') >= 0) {
-    return 'ogg';
-  }
-  return 'mp3';
+  return inferAudioExtension(name, mimeType);
 }
 
 /** 连接列表副标题：scheme://host[:port]/rootPath（显式端口；仅默认端口省略）。 */

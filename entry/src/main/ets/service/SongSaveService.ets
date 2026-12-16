@@ -4,10 +4,9 @@ import { fileIo, picker } from '@kit.CoreFileKit';
 import { Song } from '../model/Song';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
-import { extensionWithDot } from '../common/FolderPath';
+import { extensionWithDot, replaceInvalidFileNameChars } from '../common/FolderPath';
 
 const SAVE_NAME_MAX_LENGTH: number = 80;
-const INVALID_NAME_CHARS: string = '\\/:*?"<>|';
 const LRC_EXTENSION: string = '.lrc';
 
 /** 另存为结果：取消、音频 + 歌词均保存、仅保存音频。 */
@@ -126,11 +125,7 @@ export class SongSaveService {
   }
 
   private static safeFileName(name: string, songId: string): string {
-    let result: string = '';
-    for (let i = 0; i < name.length && result.length < SAVE_NAME_MAX_LENGTH; i++) {
-      const ch: string = name.charAt(i);
-      result += INVALID_NAME_CHARS.indexOf(ch) >= 0 || ch.charCodeAt(0) < 32 ? '_' : ch;
-    }
+    const result: string = replaceInvalidFileNameChars(name).substring(0, SAVE_NAME_MAX_LENGTH);
     const trimmed: string = result.trim();
     return trimmed.length > 0 ? trimmed : `nightsea_${songId}`;
   }

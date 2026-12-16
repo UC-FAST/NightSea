@@ -9,26 +9,13 @@ import {
 } from '../../common/WebDavPath';
 import { WebDavConnection, WebDavEntry, WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
 import { buildPropfindBody, parseWebDavMultiStatus } from './WebDavXml';
-import { webDavErrorKindForCode } from './WebDavErrorMapping';
+import { webDavErrorKindForCode, webDavErrorKindForHttpStatus } from './WebDavErrorMapping';
 import { HttpDownloader } from './HttpDownloader';
 import { WebDavStreamSource } from './WebDavStreamSource';
 
 const CONNECT_TIMEOUT_MS: number = 15000;
 const READ_TIMEOUT_MS: number = 30000;
 const UPLOAD_READ_TIMEOUT_MS: number = 120000;
-
-function errorKindForStatus(status: number): WebDavErrorKind {
-  if (status === 401 || status === 403) {
-    return WebDavErrorKind.AUTH;
-  }
-  if (status === 404) {
-    return WebDavErrorKind.NOT_FOUND;
-  }
-  if (status === 405 || status === 501) {
-    return WebDavErrorKind.UNSUPPORTED;
-  }
-  return WebDavErrorKind.PROTOCOL;
-}
 
 /** 单连接 WebDAV 客户端；密码只在内存中使用，不写日志。 */
 export class WebDavClient {
@@ -95,17 +82,8 @@ export class WebDavClient {
         throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
       }
       const status: number = response.responseCode;
-      if (status === 401 || status === 403) {
-        throw new WebDavError(WebDavErrorKind.AUTH, `http ${status}`);
-      }
-      if (status === 404) {
-        throw new WebDavError(WebDavErrorKind.NOT_FOUND, `http ${status}`);
-      }
-      if (status === 405 || status === 501) {
-        throw new WebDavError(WebDavErrorKind.UNSUPPORTED, `http ${status}`);
-      }
       if (status !== 207 && status !== 200) {
-        throw new WebDavError(errorKindForStatus(status), `http ${status}`);
+        throw new WebDavError(webDavErrorKindForHttpStatus(status), `http ${status}`);
       }
       if (typeof response.result !== 'string') {
         throw new WebDavError(WebDavErrorKind.PROTOCOL, 'non-text propfind response');
@@ -192,7 +170,7 @@ export class WebDavClient {
       }
       const status: number = response.responseCode;
       if (status !== 200 && status !== 201 && status !== 204) {
-        throw new WebDavError(errorKindForStatus(status), `http ${status}`);
+        throw new WebDavError(webDavErrorKindForHttpStatus(status), `http ${status}`);
       }
       onProgress(data.byteLength, data.byteLength);
     } catch (err) {
@@ -252,7 +230,7 @@ export class WebDavClient {
       if (status === 405) {
         return false;
       }
-      throw new WebDavError(errorKindForStatus(status), `http ${status}`);
+      throw new WebDavError(webDavErrorKindForHttpStatus(status), `http ${status}`);
     } catch (err) {
       if (this.closed) {
         throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');

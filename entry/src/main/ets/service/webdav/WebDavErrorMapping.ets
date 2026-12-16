@@ -1,5 +1,19 @@
 import { WebDavErrorKind } from '../../model/WebDavConnection';
 
+/** 将 HTTP 状态码映射为 WebDAV 错误分类（PROPFIND/下载/上传共用）。 */
+export function webDavErrorKindForHttpStatus(status: number): WebDavErrorKind {
+  if (status === 401 || status === 403) {
+    return WebDavErrorKind.AUTH;
+  }
+  if (status === 404) {
+    return WebDavErrorKind.NOT_FOUND;
+  }
+  if (status === 405 || status === 501) {
+    return WebDavErrorKind.UNSUPPORTED;
+  }
+  return WebDavErrorKind.PROTOCOL;
+}
+
 /** 将 HarmonyOS 网络错误码映射为 WebDAV 可展示的错误分类。 */
 export function webDavErrorKindForCode(code: number): WebDavErrorKind {
   if (code === 2300005 || code === 2300006) {

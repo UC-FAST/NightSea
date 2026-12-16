@@ -15,3 +15,17 @@ export function quantizeCoverDecodeSize(px: number): number {
   }
   return COVER_DECODE_SIZE_TIERS[COVER_DECODE_SIZE_TIERS.length - 1];
 }
+
+/** 封面内存缓存 key：`path@size`（size <= 0 时只用 path）。 */
+export function coverCacheKey(path: string, size: number): string {
+  return size > 0 ? `${path}@${size}` : path;
+}
+
+/** 从 coverCacheKey 解析尺寸；无后缀或非法值返回 0。 */
+export function coverCacheKeySize(path: string, key: string): number {
+  if (key.length <= path.length + 1) {
+    return 0;
+  }
+  const parsed: number = Number(key.substring(path.length + 1));
+  return Number.isNaN(parsed) ? 0 : parsed;
+}

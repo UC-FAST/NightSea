@@ -1,6 +1,9 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { WebDavErrorKind } from '../main/ets/model/WebDavConnection';
-import { webDavErrorKindForCode } from '../main/ets/service/webdav/WebDavErrorMapping';
+import {
+  webDavErrorKindForCode,
+  webDavErrorKindForHttpStatus
+} from '../main/ets/service/webdav/WebDavErrorMapping';
 
 export default function webDavErrorMappingTest() {
   describe('webdav_error_mapping', () => {
@@ -31,6 +34,15 @@ export default function webDavErrorMappingTest() {
 
     it('falls_back_to_network', 0, () => {
       expect(webDavErrorKindForCode(999999)).assertEqual(WebDavErrorKind.NETWORK);
+    });
+
+    it('maps_http_status_to_error_kind', 0, () => {
+      expect(webDavErrorKindForHttpStatus(401)).assertEqual(WebDavErrorKind.AUTH);
+      expect(webDavErrorKindForHttpStatus(403)).assertEqual(WebDavErrorKind.AUTH);
+      expect(webDavErrorKindForHttpStatus(404)).assertEqual(WebDavErrorKind.NOT_FOUND);
+      expect(webDavErrorKindForHttpStatus(405)).assertEqual(WebDavErrorKind.UNSUPPORTED);
+      expect(webDavErrorKindForHttpStatus(501)).assertEqual(WebDavErrorKind.UNSUPPORTED);
+      expect(webDavErrorKindForHttpStatus(500)).assertEqual(WebDavErrorKind.PROTOCOL);
     });
   });
 }

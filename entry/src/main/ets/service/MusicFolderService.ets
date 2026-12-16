@@ -1,6 +1,7 @@
 import { MS_PER_SECOND } from '../common/Constants';
 import { FINGERPRINT_BLOCK, fingerprintKey, sampleOffsets } from '../common/FingerprintSampling';
 import {
+  decodeUriComponentSafe,
   displayUserPath as displayUserPathPure,
   ensureTrailingSlash as ensureTrailingSlashPure,
   folderName as folderNamePure,
@@ -385,11 +386,7 @@ export class MusicFolderService {
 
   /** 设置页副标题：解码后的展示路径；用户目录路径显示为 ~/ 相对路径。 */
   static folderPathLabel(uri: string): string {
-    let key: string = MusicFolderService.dedupKey(uri);
-    try {
-      key = decodeURIComponent(key);
-    } catch (err) { // silent-ok: 编码异常时保留原值
-    }
+    const key: string = decodeUriComponentSafe(MusicFolderService.dedupKey(uri));
     const display: string = MusicFolderService.displayUserPath(key);
     return display.length > 0
       ? MusicFolderService.ensureTrailingSlash(display)

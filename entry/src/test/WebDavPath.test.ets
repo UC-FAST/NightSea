@@ -16,7 +16,9 @@ import {
   DEFAULT_WEBDAV_HTTP_PORT,
   DEFAULT_WEBDAV_HTTPS_PORT,
   isValidWebDavConnection,
+  isValidWebDavPort,
   normalizeWebDavConnection,
+  resolveWebDavPort,
   WebDavConnection
 } from '../main/ets/model/WebDavConnection';
 
@@ -140,6 +142,16 @@ export default function webDavPathTest() {
 
       connection.port = 65536;
       expect(isValidWebDavConnection(connection)).assertFalse();
+    });
+
+    it('resolves_valid_webdav_ports', 0, () => {
+      expect(isValidWebDavPort(80)).assertTrue();
+      expect(isValidWebDavPort(0)).assertFalse();
+      expect(isValidWebDavPort(65536)).assertFalse();
+      expect(isValidWebDavPort(Number.NaN)).assertFalse();
+      expect(resolveWebDavPort(5005.9, false)).assertEqual(5005);
+      expect(resolveWebDavPort(0, false)).assertEqual(DEFAULT_WEBDAV_HTTP_PORT);
+      expect(resolveWebDavPort(70000, true)).assertEqual(DEFAULT_WEBDAV_HTTPS_PORT);
     });
   });
 }

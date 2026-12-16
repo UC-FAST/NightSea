@@ -3,7 +3,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
-import { webDavErrorKindForCode } from './WebDavErrorMapping';
+import { webDavErrorKindForCode, webDavErrorKindForHttpStatus } from './WebDavErrorMapping';
 
 const CONNECT_TIMEOUT_MS: number = 20000;
 const READ_TIMEOUT_MS: number = 120000;
@@ -15,19 +15,6 @@ function deleteQuietly(path: string): void {
     }
   } catch (err) { // silent-ok: 删除半文件失败不覆盖原始错误
   }
-}
-
-function mapHttpStatus(status: number): WebDavErrorKind {
-  if (status === 401 || status === 403) {
-    return WebDavErrorKind.AUTH;
-  }
-  if (status === 404) {
-    return WebDavErrorKind.NOT_FOUND;
-  }
-  if (status === 405 || status === 501) {
-    return WebDavErrorKind.UNSUPPORTED;
-  }
-  return WebDavErrorKind.PROTOCOL;
 }
 
 /** 流式 HTTP 下载；WebDAV 与后续协议共用，调用方负责提供临时文件路径。 */
@@ -98,7 +85,7 @@ export class HttpDownloader {
         throw new WebDavError(WebDavErrorKind.IO, writeErrorMessage);
       }
       if (status !== 200) {
-        throw new WebDavError(mapHttpStatus(status), `http ${status}`);
+        throw new WebDavError(webDavErrorKindForHttpStatus(status), `http ${status}`);
       }
       if (received <= 0) {
         throw new WebDavError(WebDavErrorKind.PROTOCOL, 'empty response');

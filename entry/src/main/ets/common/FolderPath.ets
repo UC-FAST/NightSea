@@ -4,6 +4,28 @@ import { ROOT_FOLDER_NAME } from './Constants';
 const USER_STORAGE_FILE_PREFIX: string = 'file://docs/storage/users/currentuser';
 const USER_STORAGE_PATH_PREFIX: string = '/storage/users/currentuser';
 const AUDIO_SUFFIX: string[] = ['.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg', '.opus'];
+const INVALID_NAME_CHARS: string = '\\/:*?"<>|';
+
+/** 百分号解码；非法编码时保留原值。 */
+export function decodeUriComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch (err) { // silent-ok: URI 编码异常时保留原值
+    return value;
+  }
+}
+
+/** 将文件名非法字符/控制字符替换为 _；不改变长度。 */
+export function replaceInvalidFileNameChars(raw: string): string {
+  let result: string = '';
+  for (let i = 0; i < raw.length; i++) {
+    const ch: string = raw.charAt(i);
+    const code: number = ch.charCodeAt(0);
+    const invalid: boolean = INVALID_NAME_CHARS.indexOf(ch) >= 0 || code < 32 || code === 127;
+    result += invalid ? '_' : ch;
+  }
+  return result;
+}
 
 /** 将用户目录文件 URI/路径转为 ~/ 相对路径；非用户路径原样返回。 */
 export function displayUserPath(path: string): string {
@@ -43,11 +65,7 @@ export function folderName(uri: string): string {
     clean = clean.substring(0, clean.length - 1);
   }
   const slash: number = clean.lastIndexOf('/');
-  let name: string = slash >= 0 ? clean.substring(slash + 1) : clean;
-  try {
-    name = decodeURIComponent(name);
-  } catch (err) { // silent-ok: URI 编码异常时保留原值
-  }
+  const name: string = decodeUriComponentSafe(slash >= 0 ? clean.substring(slash + 1) : clean);
   return name.length > 0 ? name : ROOT_FOLDER_NAME;
 }
 
@@ -99,12 +117,7 @@ export function fileNameOf(path: string): string {
     clean = clean.substring(0, fragment);
   }
   const slash: number = clean.lastIndexOf('/');
-  let name: string = slash >= 0 ? clean.substring(slash + 1) : clean;
-  try {
-    name = decodeURIComponent(name);
-  } catch (err) { // silent-ok: 解码失败时保留原文件名
-  }
-  return name;
+  return decodeUriComponentSafe(slash >= 0 ? clean.substring(slash + 1) : clean);
 }
 
 /** 取文件扩展名原文（保留大小写）；无扩展名或隐藏文件返回空串。 */

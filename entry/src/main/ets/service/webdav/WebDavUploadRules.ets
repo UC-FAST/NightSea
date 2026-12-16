@@ -1,4 +1,5 @@
-import { fileExtension } from '../../common/FolderPath';
+import { decodeUriComponentSafe, replaceInvalidFileNameChars } from '../../common/FolderPath';
+import { mimeFromAudioExtension } from '../../common/AudioFormats';
 import { normalizeRemotePath } from '../../common/WebDavPath';
 import { Song } from '../../model/Song';
 
@@ -41,14 +42,7 @@ export function filterNasUploadableIds(songs: Song[], ids: string[]): string[] {
 }
 
 function sanitizeNamePart(raw: string): string {
-  let result: string = '';
-  for (let i = 0; i < raw.length; i++) {
-    const ch: string = raw.charAt(i);
-    const code: number = ch.charCodeAt(0);
-    const invalid: boolean = INVALID_NAME_CHARS.indexOf(ch) >= 0 || code < 32 || code === 127;
-    result += invalid ? '_' : ch;
-  }
-  return result.trim();
+  return replaceInvalidFileNameChars(raw).trim();
 }
 
 function trimUploadNameToLength(name: string, maxLength: number): string {
@@ -67,12 +61,8 @@ function trimUploadNameToLength(name: string, maxLength: number): string {
 function uploadBaseName(path: string): string {
   const normalized: string = path.split('\\').join('/');
   const slash: number = normalized.lastIndexOf('/');
-  let name: string = slash >= 0 ? normalized.substring(slash + 1) : normalized;
-  try {
-    name = decodeURIComponent(name);
-  } catch (err) { // silent-ok: 文件名编码异常时保留原值
-  }
-  return name;
+  const name: string = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+  return decodeUriComponentSafe(name);
 }
 
 /** 远端上传文件名清洗：取最后一段文件名，替换非法字符，保留扩展名，空值回退。 */
@@ -127,26 +117,7 @@ export function uniqueWebDavUploadName(fileName: string, takenLowerNames: Set<st
 
 /** 按扩展名给出上传 Content-Type；未知类型回退二进制流。 */
 export function webDavUploadContentType(fileName: string): string {
-  switch (fileExtension(fileName)) {
-    case 'mp3':
-      return 'audio/mpeg';
-    case 'flac':
-      return 'audio/flac';
-    case 'wav':
-      return 'audio/wav';
-    case 'm4a':
-    case 'mp4':
-      return 'audio/mp4';
-    case 'aac':
-      return 'audio/aac';
-    case 'ogg':
-    case 'oga':
-      return 'audio/ogg';
-    case 'opus':
-      return 'audio/opus';
-    default:
-      return 'application/octet-stream';
-  }
+  return mimeFromAudioExtension(fileName);
 }
 
 /** 拼接远端目录与文件名；目录返回规范化的绝对远端路径。 */
