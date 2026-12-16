@@ -1,6 +1,7 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MS_PER_SECOND } from '../../common/Constants';
+import { Debouncer } from '../../common/Debouncer';
 import { Logger } from '../../common/Logger';
 import { LyricsSourcePreference } from '../../model/LyricsSourcePreference';
 import { PreferencesStore } from './PreferencesStore';
@@ -39,6 +40,10 @@ export class LyricsCacheStore {
   private updatedAt: Map<string, number> = new Map<string, number>();
   private sourcePrefs: Map<string, LyricsSourcePreference> | undefined = undefined;
   private ids: Set<string> = new Set<string>();
+  private indexMap: Map<string, LyricsCacheEntry> = new Map<string, LyricsCacheEntry>();
+  private indexLoaded: boolean = false;
+  private indexDirty: boolean = false;
+  private indexFlushDebouncer: Debouncer = new Debouncer(400);
 
   constructor(prefs: PreferencesStore, lyricsDir: string) {
     this.prefs = prefs;
@@ -162,13 +167,11 @@ export class LyricsCacheStore {
     if (!this.prefs.available()) {
       return;
     }
-    const index: LyricsCacheEntry[] = this.readIndex();
-    for (let i = 0; i < index.length; i++) {
-      if (index[i].id === id) {
-        index[i].updatedAt = updatedAt;
-        this.prefs.put('lyricsIndex', JSON.stringify(index));
-        return;
-      }
+    this.ensureIndexLoaded();
+    const existing: LyricsCacheEntry | undefined = this.indexMap.get(id);
+    if (existing !== undefined) {
+      existing.updatedAt = updatedAt;
+      this.markIndexDirty();
     }
   }
 
@@ -180,15 +183,15 @@ export class LyricsCacheStore {
   private loadIds(): void {
     this.ids.clear();
     this.updatedAt.clear();
-    const index: LyricsCacheEntry[] = this.readIndex();
-    for (let i = 0; i < index.length; i++) {
-      if (index[i].id.length > 0) {
-        this.ids.add(index[i].id);
-        if (typeof index[i].updatedAt === 'number' && index[i].updatedAt > 0) {
-          this.updatedAt.set(index[i].id, index[i].updatedAt);
+    this.ensureIndexLoaded();
+    this.indexMap.forEach((entry: LyricsCacheEntry) => {
+      if (entry.id.length > 0) {
+        this.ids.add(entry.id);
+        if (entry.updatedAt > 0) {
+          this.updatedAt.set(entry.id, entry.updatedAt);
         }
       }
-    }
+    });
   }
 
   private loadMisses(): void {
@@ -349,11 +352,10 @@ export class LyricsCacheStore {
 
   /** 读取歌词来源。 */
   getSource(id: string): LyricsSourceEntry {
-    const index: LyricsCacheEntry[] = this.readIndex();
-    for (let i = 0; i < index.length; i++) {
-      if (index[i].id === id) {
-        return new LyricsSourceEntry(index[i].sourceType, index[i].sourceDetail);
-      }
+    this.ensureIndexLoaded();
+    const entry: LyricsCacheEntry | undefined = this.indexMap.get(id);
+    if (entry !== undefined) {
+      return new LyricsSourceEntry(entry.sourceType, entry.sourceDetail);
     }
     return new LyricsSourceEntry();
   }
@@ -432,19 +434,73 @@ export class LyricsCacheStore {
     this.prefs.put('lyricsSourcePrefs', JSON.stringify(list));
   }
 
-  private readIndex(): LyricsCacheEntry[] {
+  private ensureIndexLoaded(): void {
+    if (this.indexLoaded) {
+      return;
+    }
+    this.indexLoaded = true;
+    this.indexMap.clear();
     if (!this.prefs.available()) {
-      return [];
+      return;
     }
     const raw: string = this.prefs.get('lyricsIndex', '') as string;
     if (raw.length === 0) {
-      return [];
+      return;
     }
     try {
-      return JSON.parse(raw) as LyricsCacheEntry[];
+      const parsed: Object = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        return;
+      }
+      const entries: LyricsCacheEntry[] = parsed as LyricsCacheEntry[];
+      for (let i = 0; i < entries.length; i++) {
+        const item: LyricsCacheEntry = entries[i];
+        if (item === null || typeof item !== 'object' || typeof item.id !== 'string' ||
+          item.id.length === 0) {
+          continue;
+        }
+        const entry: LyricsCacheEntry = new LyricsCacheEntry();
+        entry.id = item.id;
+        entry.size = typeof item.size === 'number' && !Number.isNaN(item.size) ? item.size : 0;
+        entry.sourceType = typeof item.sourceType === 'string' ? item.sourceType : '';
+        entry.sourceDetail = typeof item.sourceDetail === 'string' ? item.sourceDetail : '';
+        entry.updatedAt = typeof item.updatedAt === 'number' && !Number.isNaN(item.updatedAt)
+          ? item.updatedAt : 0;
+        this.indexMap.set(entry.id, entry);
+      }
     } catch (err) {
-      return [];
+      Logger.warn('Cache', `read lyrics index failed: ${(err as BusinessError).message}`);
     }
+  }
+
+  private readIndex(): LyricsCacheEntry[] {
+    this.ensureIndexLoaded();
+    const index: LyricsCacheEntry[] = [];
+    this.indexMap.forEach((entry: LyricsCacheEntry) => {
+      index.push(entry);
+    });
+    return index;
+  }
+
+  private markIndexDirty(): void {
+    this.indexDirty = true;
+    this.indexFlushDebouncer.schedule(() => {
+      this.flushIndex();
+    });
+  }
+
+  /** 立即把内存索引落盘；退出/清缓存/后台前由 CacheService 调用。 */
+  flushIndex(): void {
+    this.indexFlushDebouncer.cancel();
+    if (!this.indexDirty || !this.prefs.available()) {
+      return;
+    }
+    this.indexDirty = false;
+    const list: LyricsCacheEntry[] = [];
+    this.indexMap.forEach((entry: LyricsCacheEntry) => {
+      list.push(entry);
+    });
+    this.prefs.put('lyricsIndex', JSON.stringify(list));
   }
 
   private updateIndex(id: string, size: number, sourceType: string, sourceDetail: string,
@@ -452,28 +508,16 @@ export class LyricsCacheStore {
     if (!this.prefs.available()) {
       return;
     }
-    const index: LyricsCacheEntry[] = this.readIndex();
-    let found: boolean = false;
-    for (let i = 0; i < index.length; i++) {
-      if (index[i].id === id) {
-        index[i].size = size;
-        index[i].sourceType = sourceType;
-        index[i].sourceDetail = sourceDetail;
-        index[i].updatedAt = updatedAt;
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      const entry = new LyricsCacheEntry();
-      entry.id = id;
-      entry.size = size;
-      entry.sourceType = sourceType;
-      entry.sourceDetail = sourceDetail;
-      entry.updatedAt = updatedAt;
-      index.push(entry);
-    }
-    this.prefs.put('lyricsIndex', JSON.stringify(index));
+    this.ensureIndexLoaded();
+    const existing: LyricsCacheEntry | undefined = this.indexMap.get(id);
+    const entry: LyricsCacheEntry = existing !== undefined ? existing : new LyricsCacheEntry();
+    entry.id = id;
+    entry.size = size;
+    entry.sourceType = sourceType;
+    entry.sourceDetail = sourceDetail;
+    entry.updatedAt = updatedAt;
+    this.indexMap.set(id, entry);
+    this.markIndexDirty();
   }
 
   private removeIndex(id: string): void {
@@ -482,24 +526,18 @@ export class LyricsCacheStore {
     if (!this.prefs.available()) {
       return;
     }
-    const index: LyricsCacheEntry[] = this.readIndex();
-    const next: LyricsCacheEntry[] = [];
-    for (let i = 0; i < index.length; i++) {
-      if (index[i].id !== id) {
-        next.push(index[i]);
-      }
-    }
-    if (next.length !== index.length) {
-      this.prefs.put('lyricsIndex', JSON.stringify(next));
+    this.ensureIndexLoaded();
+    if (this.indexMap.delete(id)) {
+      this.markIndexDirty();
     }
   }
 
   getCacheSize(): number {
-    const index: LyricsCacheEntry[] = this.readIndex();
+    this.ensureIndexLoaded();
     let total: number = 0;
-    for (let i = 0; i < index.length; i++) {
-      total += index[i].size;
-    }
+    this.indexMap.forEach((entry: LyricsCacheEntry) => {
+      total += entry.size;
+    });
     return total;
   }
 
@@ -519,6 +557,10 @@ export class LyricsCacheStore {
     } catch (err) {
       Logger.warn('Cache', `list lyrics failed: ${(err as BusinessError).message}`);
     }
+    this.indexFlushDebouncer.cancel();
+    this.indexDirty = false;
+    this.indexLoaded = true;
+    this.indexMap.clear();
     if (this.prefs.available()) {
       this.prefs.put('lyricsIndex', '');
     }

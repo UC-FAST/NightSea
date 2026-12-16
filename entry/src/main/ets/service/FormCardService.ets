@@ -72,14 +72,20 @@ export class FormCardService {
   private static lastBackdropReady: boolean = false;
   /** 默认封面 PNG 尚未就绪时只挂一次生成回调，避免每次状态同步都重复排队。 */
   private static defaultCoverPending: boolean = false;
+  private static snapshotCache: CardSnapshot | undefined = undefined;
+  private static snapshotStamp: string = '';
+  private static formIdsCache: string[] | undefined = undefined;
+  private static formIdsStamp: string = '';
+  private static formTypesCache: FormTypeEntry[] | undefined = undefined;
+  private static formTypesStamp: string = '';
 
   static addFormId(context: common.Context, formId: string): void {
-    const ids: string[] = FormCardService.readFormIds(context);
+    const ids: string[] = FormCardService.readFormIds(context).slice();
     if (ids.indexOf(formId) >= 0) {
       return;
     }
     ids.push(formId);
-    FormCardService.writeText(context, IDS_FILE, JSON.stringify(ids));
+    FormCardService.writeFormIdsCache(context, ids);
   }
 
   static removeFormId(context: common.Context, formId: string): void {
@@ -90,7 +96,7 @@ export class FormCardService {
         remain.push(ids[i]);
       }
     }
-    FormCardService.writeText(context, IDS_FILE, JSON.stringify(remain));
+    FormCardService.writeFormIdsCache(context, remain);
     FormCardService.removeFormType(context, formId);
   }
 
@@ -98,11 +104,14 @@ export class FormCardService {
     if (formId.length === 0 || formName.length === 0) {
       return;
     }
-    const entries: FormTypeEntry[] = FormCardService.readFormTypes(context);
+    const entries: FormTypeEntry[] = FormCardService.readFormTypes(context).slice();
     for (let i = 0; i < entries.length; i++) {
       if (entries[i].formId === formId) {
-        entries[i].formName = formName;
-        FormCardService.writeText(context, TYPES_FILE, JSON.stringify(entries));
+        const updated: FormTypeEntry = new FormTypeEntry();
+        updated.formId = formId;
+        updated.formName = formName;
+        entries[i] = updated;
+        FormCardService.writeFormTypesCache(context, entries);
         return;
       }
     }
@@ -110,7 +119,7 @@ export class FormCardService {
     entry.formId = formId;
     entry.formName = formName;
     entries.push(entry);
-    FormCardService.writeText(context, TYPES_FILE, JSON.stringify(entries));
+    FormCardService.writeFormTypesCache(context, entries);
   }
 
   static removeFormType(context: common.Context, formId: string): void {
@@ -121,30 +130,36 @@ export class FormCardService {
         remain.push(entries[i]);
       }
     }
-    FormCardService.writeText(context, TYPES_FILE, JSON.stringify(remain));
+    FormCardService.writeFormTypesCache(context, remain);
   }
 
   private static readFormTypes(context: common.Context): FormTypeEntry[] {
+    const stamp: string = FormCardService.fileStamp(context, TYPES_FILE);
+    const cached: FormTypeEntry[] | undefined = FormCardService.formTypesCache;
+    if (cached !== undefined && FormCardService.formTypesStamp === stamp) {
+      return cached;
+    }
     const raw: string = FormCardService.readText(context, TYPES_FILE);
-    if (raw.length === 0) {
-      return [];
-    }
-    try {
-      const parsed: FormTypeEntry[] = JSON.parse(raw) as FormTypeEntry[];
-      const result: FormTypeEntry[] = [];
-      for (let i = 0; i < parsed.length; i++) {
-        if (typeof parsed[i].formId === 'string' && typeof parsed[i].formName === 'string' &&
-          parsed[i].formId.length > 0 && parsed[i].formName.length > 0) {
-          const entry: FormTypeEntry = new FormTypeEntry();
-          entry.formId = parsed[i].formId;
-          entry.formName = parsed[i].formName;
-          result.push(entry);
+    let result: FormTypeEntry[] = [];
+    if (raw.length > 0) {
+      try {
+        const parsed: FormTypeEntry[] = JSON.parse(raw) as FormTypeEntry[];
+        for (let i = 0; i < parsed.length; i++) {
+          if (typeof parsed[i].formId === 'string' && typeof parsed[i].formName === 'string' &&
+            parsed[i].formId.length > 0 && parsed[i].formName.length > 0) {
+            const entry: FormTypeEntry = new FormTypeEntry();
+            entry.formId = parsed[i].formId;
+            entry.formName = parsed[i].formName;
+            result.push(entry);
+          }
         }
+      } catch (err) {
+        result = [];
       }
-      return result;
-    } catch (err) {
-      return [];
     }
+    FormCardService.formTypesCache = result;
+    FormCardService.formTypesStamp = stamp;
+    return result;
   }
 
   /** 只更新歌词文本，不重发封面/背景图片，避免逐句刷新时的图片 IO。 */
@@ -152,10 +167,10 @@ export class FormCardService {
     if (context === undefined) {
       return;
     }
-    const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
+    const snapshot: CardSnapshot = FormCardService.copySnapshot(FormCardService.readSnapshot(context));
     snapshot.lyric = lyric;
     snapshot.nextLyric = nextLyric;
-    FormCardService.writeText(context, SNAPSHOT_FILE, JSON.stringify(snapshot));
+    FormCardService.writeSnapshotCache(context, snapshot);
     const ids: string[] = FormCardService.readFormIds(context);
     if (ids.length === 0) {
       return;
@@ -188,22 +203,28 @@ export class FormCardService {
   }
 
   static readFormIds(context: common.Context): string[] {
+    const stamp: string = FormCardService.fileStamp(context, IDS_FILE);
+    const cached: string[] | undefined = FormCardService.formIdsCache;
+    if (cached !== undefined && FormCardService.formIdsStamp === stamp) {
+      return cached;
+    }
     const raw: string = FormCardService.readText(context, IDS_FILE);
-    if (raw.length === 0) {
-      return [];
-    }
-    try {
-      const parsed: string[] = JSON.parse(raw) as string[];
-      const result: string[] = [];
-      for (let i = 0; i < parsed.length; i++) {
-        if (typeof parsed[i] === 'string' && parsed[i].length > 0) {
-          result.push(parsed[i]);
+    let result: string[] = [];
+    if (raw.length > 0) {
+      try {
+        const parsed: string[] = JSON.parse(raw) as string[];
+        for (let i = 0; i < parsed.length; i++) {
+          if (typeof parsed[i] === 'string' && parsed[i].length > 0) {
+            result.push(parsed[i]);
+          }
         }
+      } catch (err) {
+        result = [];
       }
-      return result;
-    } catch (err) {
-      return [];
     }
+    FormCardService.formIdsCache = result;
+    FormCardService.formIdsStamp = stamp;
+    return result;
   }
 
   /** 播放歌曲、播放状态或收藏状态变化时调用。 */
@@ -216,7 +237,7 @@ export class FormCardService {
     const snapshot: CardSnapshot =
       FormCardService.buildSnapshot(context, song, isPlaying, isFavorite, desktopLyricEnabled, loopMode,
         lyric, nextLyric);
-    FormCardService.writeText(context, SNAPSHOT_FILE, JSON.stringify(snapshot));
+    FormCardService.writeSnapshotCache(context, snapshot);
     if (snapshot.coverPath.length === 0) {
       FormCardService.prepareDefaultCover(context);
     }
@@ -258,7 +279,7 @@ export class FormCardService {
 
   /** 卡片进程创建卡片时调用，直接返回当前快照、封面与毛玻璃背景。 */
   static createBinding(context: common.Context): formBindingData.FormBindingData {
-    const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
+    const snapshot: CardSnapshot = FormCardService.copySnapshot(FormCardService.readSnapshot(context));
     FormCardService.applyDefaultCover(context, snapshot);
     const binding: CardBinding = FormCardService.buildBinding(snapshot);
     if (binding.coverKey.length === 0 && snapshot.coverPath.length > 0) {
@@ -283,7 +304,7 @@ export class FormCardService {
 
   /** 卡片添加时若背景尚未生成，异步补齐并只推送到新卡片。 */
   static repairBackdrop(context: common.Context, formId: string): void {
-    const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
+    const snapshot: CardSnapshot = FormCardService.copySnapshot(FormCardService.readSnapshot(context));
     FormCardService.applyDefaultCover(context, snapshot);
     const key: string = snapshot.backdropKey;
     if (key.length === 0 || snapshot.coverPath.length === 0 ||
@@ -306,7 +327,19 @@ export class FormCardService {
   }
 
   private static readSnapshot(context: common.Context): CardSnapshot {
+    const stamp: string = FormCardService.fileStamp(context, SNAPSHOT_FILE);
+    const cached: CardSnapshot | undefined = FormCardService.snapshotCache;
+    if (cached !== undefined && FormCardService.snapshotStamp === stamp) {
+      return cached;
+    }
     const raw: string = FormCardService.readText(context, SNAPSHOT_FILE);
+    const snapshot: CardSnapshot = FormCardService.parseSnapshot(raw);
+    FormCardService.snapshotCache = snapshot;
+    FormCardService.snapshotStamp = stamp;
+    return snapshot;
+  }
+
+  private static parseSnapshot(raw: string): CardSnapshot {
     if (raw.length === 0) {
       return new CardSnapshot();
     }
@@ -343,6 +376,23 @@ export class FormCardService {
     } catch (err) {
       return new CardSnapshot();
     }
+  }
+
+  private static copySnapshot(source: CardSnapshot): CardSnapshot {
+    const snapshot: CardSnapshot = new CardSnapshot();
+    snapshot.title = source.title;
+    snapshot.artist = source.artist;
+    snapshot.isPlaying = source.isPlaying;
+    snapshot.isFavorite = source.isFavorite;
+    snapshot.desktopLyricEnabled = source.desktopLyricEnabled;
+    snapshot.loopMode = source.loopMode;
+    snapshot.lyric = source.lyric;
+    snapshot.nextLyric = source.nextLyric;
+    snapshot.hasSong = source.hasSong;
+    snapshot.coverPath = source.coverPath;
+    snapshot.coverKey = source.coverKey;
+    snapshot.backdropKey = source.backdropKey;
+    return snapshot;
   }
 
   private static buildSnapshot(context: common.Context, song: Song | undefined, isPlaying: boolean,
@@ -418,7 +468,7 @@ export class FormCardService {
    * 生成完成后重新读取最新快照再推送，避免用旧的播放状态覆盖用户刚做的操作。
    */
   private static async refreshDefaultCover(context: common.Context): Promise<void> {
-    const snapshot: CardSnapshot = FormCardService.readSnapshot(context);
+    const snapshot: CardSnapshot = FormCardService.copySnapshot(FormCardService.readSnapshot(context));
     if (snapshot.coverPath.length > 0 && fileExists(snapshot.coverPath)) {
       return;
     }
@@ -426,7 +476,7 @@ export class FormCardService {
     if (snapshot.coverPath.length === 0) {
       return;
     }
-    FormCardService.writeText(context, SNAPSHOT_FILE, JSON.stringify(snapshot));
+    FormCardService.writeSnapshotCache(context, snapshot);
     const ids: string[] = FormCardService.readFormIds(context);
     if (ids.length === 0) {
       return;
@@ -611,6 +661,36 @@ export class FormCardService {
     }
   }
 
+  private static fileStamp(context: common.Context, name: string): string {
+    try {
+      const stat: fileIo.Stat = fileIo.statSync(`${context.filesDir}/${name}`);
+      return `${stat.size}_${stat.mtime}`;
+    } catch (err) {
+      return '';
+    }
+  }
+
+  private static writeSnapshotCache(context: common.Context, snapshot: CardSnapshot): void {
+    if (FormCardService.writeText(context, SNAPSHOT_FILE, JSON.stringify(snapshot))) {
+      FormCardService.snapshotCache = snapshot;
+      FormCardService.snapshotStamp = FormCardService.fileStamp(context, SNAPSHOT_FILE);
+    }
+  }
+
+  private static writeFormIdsCache(context: common.Context, ids: string[]): void {
+    if (FormCardService.writeText(context, IDS_FILE, JSON.stringify(ids))) {
+      FormCardService.formIdsCache = ids;
+      FormCardService.formIdsStamp = FormCardService.fileStamp(context, IDS_FILE);
+    }
+  }
+
+  private static writeFormTypesCache(context: common.Context, entries: FormTypeEntry[]): void {
+    if (FormCardService.writeText(context, TYPES_FILE, JSON.stringify(entries))) {
+      FormCardService.formTypesCache = entries;
+      FormCardService.formTypesStamp = FormCardService.fileStamp(context, TYPES_FILE);
+    }
+  }
+
   private static readText(context: common.Context, name: string): string {
     try {
       const path: string = `${context.filesDir}/${name}`;
@@ -620,7 +700,7 @@ export class FormCardService {
     }
   }
 
-  private static writeText(context: common.Context, name: string, content: string): void {
+  private static writeText(context: common.Context, name: string, content: string): boolean {
     const path: string = `${context.filesDir}/${name}`;
     const temp: string = `${path}.tmp`;
     try {
@@ -636,12 +716,14 @@ export class FormCardService {
         throw new Error('empty write');
       }
       fileIo.renameSync(temp, path);
+      return true;
     } catch (err) {
       try {
         fileIo.unlinkSync(temp);
       } catch (removeErr) { // silent-ok: 临时文件不存在时无需清理
       }
       Logger.warn('Form', `write ${name} failed: ${(err as BusinessError).message}`);
+      return false;
     }
   }
 }

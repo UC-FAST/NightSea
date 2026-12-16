@@ -101,5 +101,29 @@ export default function songSortingTest() {
       sortSongsWith(songs, SongSortMode.TITLE, true, statLookup);
       expect(songs[0].id).assertEqual('b');
     });
+
+    it('prefetches_each_stat_once_for_stat_sorts', 0, () => {
+      const songs: Song[] = [];
+      for (let i = 0; i < 6; i++) {
+        const song: Song = makeSong(`s${i}`, `Title ${i}`, i + 1);
+        songs.push(song);
+      }
+      let calls: number = 0;
+      const stats: Map<string, PlayStat> = new Map<string, PlayStat>();
+      stats.set('s0', makeStat(2, 500));
+      stats.set('s3', makeStat(9, 100));
+      const lookup = (song: Song): PlayStat | undefined => {
+        calls++;
+        return stats.get(song.id);
+      };
+      const byRecent: Song[] = sortSongsWith(songs, SongSortMode.RECENT, false, lookup);
+      expect(calls).assertEqual(songs.length);
+      expect(byRecent[0].id).assertEqual('s0');
+      expect(byRecent[1].id).assertEqual('s3');
+      calls = 0;
+      const byCount: Song[] = sortSongsWith(songs, SongSortMode.PLAY_COUNT, false, lookup);
+      expect(calls).assertEqual(songs.length);
+      expect(byCount[0].id).assertEqual('s3');
+    });
   });
 }

@@ -161,13 +161,19 @@ export class IndexDetailPresenter {
     }
     const ascending: boolean = this.host.getPlaylistSortAscending();
     const byCreated: boolean = this.host.getPlaylistSortMode() === 1;
+    const displayNames: Map<Playlist, string> = new Map<Playlist, string>();
+    for (let i = 0; i < rest.length; i++) {
+      displayNames.set(rest[i], I18n.displayPlaylistName(rest[i]));
+    }
     rest.sort((a: Playlist, b: Playlist) => {
       let result: number = 0;
       if (byCreated) {
         result = a.createdAt - b.createdAt;
       }
       if (result === 0) {
-        result = comparePinyinAsc(I18n.displayPlaylistName(a), I18n.displayPlaylistName(b));
+        const nameA: string | undefined = displayNames.get(a);
+        const nameB: string | undefined = displayNames.get(b);
+        result = comparePinyinAsc(nameA !== undefined ? nameA : '', nameB !== undefined ? nameB : '');
       }
       return ascending ? result : -result;
     });

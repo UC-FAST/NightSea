@@ -370,6 +370,9 @@ export class CacheService implements SettingsAccess, CacheLifecycleAccess {
       return;
     }
     this.coverMetadataStore.flush();
+    if (this.lyricsStore !== undefined) {
+      this.lyricsStore.flushIndex();
+    }
     try {
       await prefs.flush();
     } catch (err) {
@@ -453,6 +456,9 @@ export class CacheService implements SettingsAccess, CacheLifecycleAccess {
     const prefs: preferences.Preferences | undefined = this.prefs;
     if (prefs === undefined) {
       return;
+    }
+    if (this.lyricsStore !== undefined) {
+      this.lyricsStore.flushIndex();
     }
     try {
       prefs.flushSync();

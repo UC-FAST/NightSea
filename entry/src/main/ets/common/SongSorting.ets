@@ -59,6 +59,15 @@ export function compareSongsWith(a: Song, b: Song, mode: SongSortMode, ascending
 export function sortSongsWith(songs: Song[], mode: SongSortMode, ascending: boolean,
   statForSong: (song: Song) => PlayStat | undefined): Song[] {
   const sorted: Song[] = songs.slice();
+  if (mode === SongSortMode.RECENT || mode === SongSortMode.PLAY_COUNT) {
+    const stats: Map<Song, PlayStat | undefined> = new Map<Song, PlayStat | undefined>();
+    for (let i = 0; i < sorted.length; i++) {
+      stats.set(sorted[i], statForSong(sorted[i]));
+    }
+    const lookup = (song: Song): PlayStat | undefined => stats.get(song);
+    sorted.sort((a: Song, b: Song) => compareSongsWith(a, b, mode, ascending, lookup));
+    return sorted;
+  }
   sorted.sort((a: Song, b: Song) => compareSongsWith(a, b, mode, ascending, statForSong));
   return sorted;
 }
