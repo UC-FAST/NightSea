@@ -392,7 +392,7 @@ export class IndexAssembly {
     const favoriteCount: number = favorite !== undefined ? favorite.songIds.length : 0;
     return `${this.state.viewMode}|${this.vm.currentIndex}|${this.currentSongId()}|${this.backgroundSongId()}|` +
       `${favoriteCount}|${this.vm.coverVersion}|${this.selection.manageMode}|` +
-      `${this.selection.selectedIds.join(',')}`;
+      `${this.selection.selectionRevision}`;
   }
 
   /** 是否存在因云同步关闭而被隐藏的 cloudOnly 歌曲。 */

@@ -21,6 +21,7 @@ import {
 import { WebDavContentView } from '../index/sheets/webdav/WebDavContentView';
 import { SHEET_HEADER_BOTTOM_GAP_LARGE } from '../../common/LayoutConstants';
 import { DISABLED_ACTION_OPACITY } from '../../common/library/LibraryConstants';
+import { countSongsByFolderKey } from '../../common/FolderSongCounts';
 
 const BLOCK_LIST_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 12;
@@ -39,12 +40,13 @@ const FOLDER_HEADER_MIN_HEIGHT: number = 48;
 struct SettingsFolderSongCount {
   @Require @Param vm: PlayerViewModel;
   @Param uri: string = '';
+  @Param count: number = 0;
 
   private liveCount(): number {
     if (this.vm.folderSyncing && this.vm.folderSyncUri === this.uri && this.vm.folderSyncScanned > 0) {
       return this.vm.folderSyncBaseCount + this.vm.folderSyncAddedCount;
     }
-    return this.vm.musicFolders.folderSongCount(this.uri);
+    return this.count;
   }
 
   build() {
@@ -99,8 +101,23 @@ export struct SettingsBlockSheet {
   @Event onClose: () => void = () => {
   };
 
+  @Local private blockedList: Song[] = [];
+
+  aboutToAppear(): void {
+    this.refreshBlockedList();
+  }
+
+  @Monitor('vm.blockedIds', 'vm.libraryVersion')
+  onBlockedChanged(): void {
+    this.refreshBlockedList();
+  }
+
+  private refreshBlockedList(): void {
+    this.blockedList = this.vm.blocklist.blockedSongs();
+  }
+
   private blockedSongs(): Song[] {
-    return this.vm.blocklist.blockedSongs();
+    return this.blockedList;
   }
 
   private confirmUnblockAll(): void {
@@ -221,6 +238,25 @@ export struct SettingsFolderSheet {
   @Param showBack: boolean = false;
   @Event onClose: () => void = () => {
   };
+  @Local private folderCounts: Map<string, number> = new Map<string, number>();
+
+  aboutToAppear(): void {
+    this.refreshFolderCounts();
+  }
+
+  @Monitor('vm.libraryVersion', 'vm.folderUris')
+  onFolderDataChanged(): void {
+    this.refreshFolderCounts();
+  }
+
+  private refreshFolderCounts(): void {
+    this.folderCounts = countSongsByFolderKey(this.vm.songs, this.vm.folderUris);
+  }
+
+  private folderCount(uri: string): number {
+    const count: number | undefined = this.folderCounts.get(MusicFolderService.dedupKey(uri));
+    return count !== undefined ? count : 0;
+  }
 
   private folderUris(): string[] {
     return this.vm.folderUris;
@@ -344,7 +380,7 @@ export struct SettingsFolderSheet {
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
-            SettingsFolderSongCount({ vm: this.vm, uri: uri })
+            SettingsFolderSongCount({ vm: this.vm, uri: uri, count: this.folderCount(uri) })
           }
           .width('100%')
         }

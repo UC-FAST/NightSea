@@ -5,6 +5,8 @@ export class LibrarySelection {
   @Trace selectedIds: string[] = [];
   /** 必须是 @Trace：行组件在 build 中读取它，选中变化才能触发重渲染。 */
   @Trace selectedSet: Set<string> = new Set<string>();
+  /** 选择变更计数：供根页面 key 比较，避免拼接所有选中 id。 */
+  @Trace selectionRevision: number = 0;
   private onChanged: () => void;
 
   constructor(onChanged: () => void) {
@@ -15,6 +17,7 @@ export class LibrarySelection {
     this.selectedIds = ids;
     // 替换整个 Set 引用，保证 @Trace 通知与 Set 内容一致。
     this.selectedSet = new Set<string>(ids);
+    this.selectionRevision++;
     this.onChanged();
   }
 

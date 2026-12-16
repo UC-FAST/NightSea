@@ -47,11 +47,12 @@ export class CoverController {
   private settings: SettingsAccess;
   private audio: AudioService;
   private host: CoverHost;
-  private coverFetching: string[] = [];
-  private embeddedChecked: string[] = [];
+  private coverFetching: Set<string> = new Set<string>();
+  private embeddedChecked: Set<string> = new Set<string>();
   private coverBatchRunning: boolean = false;
   private coverGeneration: number = 0;
-  private pendingCoverSongs: Song[] = [];
+  private pendingCoverSongs: Map<string, Song> = new Map<string, Song>();
+  private pendingReleasePaths: Set<string> = new Set<string>();
   private saveSongsTimer: number = -1;
   private coverWorkPaused: boolean = false;
 
@@ -102,8 +103,8 @@ export class CoverController {
     }
     if (this.coverBatchRunning) {
       for (let i = 0; i < list.length; i++) {
-        if (this.pendingCoverSongs.indexOf(list[i]) < 0) {
-          this.pendingCoverSongs.push(list[i]);
+        if (!this.pendingCoverSongs.has(list[i].id)) {
+          this.pendingCoverSongs.set(list[i].id, list[i]);
         }
       }
       return;
@@ -151,8 +152,12 @@ export class CoverController {
       Logger.info('Cover', `batch done, ${list.length} song(s)`);
     } finally {
       this.coverBatchRunning = false;
-      const pending: Song[] = this.pendingCoverSongs;
-      this.pendingCoverSongs = [];
+      this.flushPendingCoverReleases();
+      const pending: Song[] = [];
+      this.pendingCoverSongs.forEach((song: Song) => {
+        pending.push(song);
+      });
+      this.pendingCoverSongs.clear();
       if (!stoppedByRateLimit && pending.length > 0 && this.host.isInitialized() &&
         generation === this.coverGeneration) {
         await this.fetchMissingCovers(pending);
@@ -177,17 +182,18 @@ export class CoverController {
 
   /** 清缓存/切歌等场景取消全部在途封面任务。 */
   cancelBatch(): void {
+    this.flushPendingCoverReleases();
     this.coverGeneration++;
     this.coverBatchRunning = false;
-    this.pendingCoverSongs = [];
-    this.coverFetching = [];
+    this.pendingCoverSongs.clear();
+    this.coverFetching.clear();
     CoverService.getInstance().clearMemoryCaches();
   }
 
   /** 清缓存专用：取消在途任务并忘记内嵌封面探测记录，确保重新提取。 */
   resetForCacheClear(): void {
     this.cancelBatch();
-    this.embeddedChecked = [];
+    this.embeddedChecked.clear();
   }
 
   setCoverRestorePaused(paused: boolean): void {
@@ -299,19 +305,28 @@ export class CoverController {
       this.audio.refreshMetadata();
     }
     if (previous.length > 0 && previous !== path) {
-      this.releaseCoverPath(previous);
+      this.pendingReleasePaths.add(previous);
     }
   }
 
-  /** 旧封面路径不再被任何歌曲引用时才删除文件。 */
-  private releaseCoverPath(path: string): void {
+  /** 批量结束或单曲完成后一次性检查旧封面是否仍被引用，避免逐次全表扫描。 */
+  private flushPendingCoverReleases(): void {
+    if (this.pendingReleasePaths.size === 0) {
+      return;
+    }
+    const inUse: Set<string> = new Set<string>();
     const songs: Song[] = this.host.getSongs();
     for (let i = 0; i < songs.length; i++) {
-      if (songs[i].coverPath === path) {
-        return;
+      if (songs[i].coverPath.length > 0) {
+        inUse.add(songs[i].coverPath);
       }
     }
-    this.cover.removeCoverFile(path);
+    this.pendingReleasePaths.forEach((path: string) => {
+      if (!inUse.has(path)) {
+        this.cover.removeCoverFile(path);
+      }
+    });
+    this.pendingReleasePaths.clear();
   }
 
   /** 封面补全时合并写盘，避免每首封面都序列化整个歌曲列表。 */
@@ -343,7 +358,7 @@ export class CoverController {
   }
 
   async ensureCover(song: Song, respectMissed: boolean = false): Promise<boolean> {
-    if (this.coverFetching.indexOf(song.id) >= 0) {
+    if (this.coverFetching.has(song.id)) {
       return song.coverPath.length > 0 && this.songs.hasFile(song.coverPath);
     }
     if (song.coverPath.length > 0 && this.songs.hasFile(song.coverPath)) {
@@ -353,7 +368,7 @@ export class CoverController {
     const coverMissed: boolean = this.cover.isCoverMissed(song.id);
     const generation: number = this.coverGeneration;
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    this.coverFetching.push(song.id);
+    this.coverFetching.add(song.id);
     try {
       const coverRow: CoverFileRow | undefined = this.host.getCloudCoverForSong(song);
       // 云来源歌曲优先使用云端封面，避免下载音频后又被内嵌封面替换。
@@ -369,8 +384,8 @@ export class CoverController {
         }
       }
       // 本地音频文件内嵌封面优先；每个会话对同一首歌只尝试提取一次
-      if (!song.cloudOnly && song.filePath.length > 0 && this.embeddedChecked.indexOf(song.id) < 0) {
-        this.embeddedChecked.push(song.id);
+      if (!song.cloudOnly && song.filePath.length > 0 && !this.embeddedChecked.has(song.id)) {
+        this.embeddedChecked.add(song.id);
         if (!this.songs.isOwnedAudioPath(song.filePath)) {
           await SongSourceService.ensureAccess(song);
         }
@@ -422,9 +437,9 @@ export class CoverController {
     } catch (err) {
       Logger.warn('Cover', `fetch failed: ${(err as BusinessError).message}`);
     } finally {
-      const index: number = this.coverFetching.indexOf(song.id);
-      if (index >= 0) {
-        this.coverFetching.splice(index, 1);
+      this.coverFetching.delete(song.id);
+      if (!this.coverBatchRunning) {
+        this.flushPendingCoverReleases();
       }
     }
     return false;

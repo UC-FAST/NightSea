@@ -29,8 +29,20 @@ export struct NasUploadSheet {
   @Param keyboardHeight: number = 0;
   @Event onClose: () => void = () => {};
 
+  @Local private directories: WebDavBrowserItem[] = [];
+
   aboutToAppear(): void {
     this.controller.open(this.songIds);
+    this.refreshDirectories();
+  }
+
+  @Monitor('controller.entries', 'controller.view', 'controller.phase', 'controller.currentPath')
+  onControllerChanged(): void {
+    this.refreshDirectories();
+  }
+
+  private refreshDirectories(): void {
+    this.directories = this.controller.directories();
   }
 
   aboutToDisappear(): void {
@@ -344,7 +356,7 @@ export struct NasUploadSheet {
       }
       if (this.controller.phase === WebDavUploadPhase.LISTING) {
         this.LoadingView()
-      } else if (this.controller.directories().length === 0) {
+      } else if (this.directories.length === 0) {
         Column({ space: 10 }) {
           Icon({ name: 'folder', iconSize: 32, color: Theme.TEXT_3 })
           Text(I18n.t('nas_upload_empty_dir'))
@@ -358,7 +370,7 @@ export struct NasUploadSheet {
         .justifyContent(FlexAlign.Center)
       } else {
         List({ space: 4 }) {
-          ForEach(this.controller.directories(), (item: WebDavBrowserItem) => {
+          ForEach(this.directories, (item: WebDavBrowserItem) => {
             ListItem() {
               this.FolderRow(item)
             }

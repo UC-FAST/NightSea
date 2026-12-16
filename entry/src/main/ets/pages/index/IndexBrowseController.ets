@@ -501,7 +501,7 @@ export class IndexBrowseController {
     if (this.togglePlaybackIfCurrent(song)) {
       return;
     }
-    const index: number = this.vm.songs.indexOf(song);
+    const index: number = this.vm.indexOfId(song.id);
     if (index >= 0) {
       // 从音乐库点歌时退出歌单队列，按音乐库顺序继续
       this.vm.clearPlayQueue();

@@ -38,8 +38,11 @@ export struct CloudAudioSheet {
   @Event onChanged: () => void = () => {};
   @Local private entries: CloudAudioEntry[] = [];
   @Local private selectedIds: string[] = [];
+  @Local private downloadableCountValue: number = 0;
+  @Local private removableCountValue: number = 0;
   @Local private loading: boolean = true;
   @Local private busy: boolean = false;
+  private selectedSet: Set<string> = new Set<string>();
   private entrySource: ArrayDataSource<CloudAudioEntry> = new ArrayDataSource<CloudAudioEntry>();
   private usageRefreshTimer: number = -1;
   private refreshing: boolean = false;
@@ -120,6 +123,7 @@ export struct CloudAudioSheet {
       this.entrySource.setItems(this.entries);
       await this.vm.cloudLibrary.refreshCloudAudioUsage();
       this.pruneSelection();
+      this.syncSelectionDerived();
       Logger.info('CloudAudioSheet', `refreshed entries=${this.entries.length}`);
     } finally {
       this.refreshing = false;
@@ -175,6 +179,29 @@ export struct CloudAudioSheet {
   }
 
   /** 刷新后丢弃已不存在的勾选项，避免后续批量操作引用过期条目。 */
+  private setSelection(ids: string[]): void {
+    this.selectedIds = ids;
+    this.selectedSet = new Set<string>(ids);
+    this.syncSelectionDerived();
+  }
+
+  private syncSelectionDerived(): void {
+    let downloadable: number = 0;
+    let removable: number = 0;
+    for (let i = 0; i < this.entries.length; i++) {
+      const entry: CloudAudioEntry = this.entries[i];
+      if (!this.selectedSet.has(entry.songId) || !entry.uploaded) {
+        continue;
+      }
+      removable++;
+      if (entry.cloudOnly) {
+        downloadable++;
+      }
+    }
+    this.removableCountValue = removable;
+    this.downloadableCountValue = downloadable;
+  }
+
   private pruneSelection(): void {
     if (this.selectedIds.length === 0) {
       return;
@@ -185,12 +212,12 @@ export struct CloudAudioSheet {
     }
     const next: string[] = this.selectedIds.filter((id: string) => existing.has(id));
     if (next.length !== this.selectedIds.length) {
-      this.selectedIds = next;
+      this.setSelection(next);
     }
   }
 
   private isSelected(songId: string): boolean {
-    return this.selectedIds.indexOf(songId) >= 0;
+    return this.selectedSet.has(songId);
   }
 
   private isTransferring(entry: CloudAudioEntry): boolean {
@@ -198,7 +225,7 @@ export struct CloudAudioSheet {
       return false;
     }
     return this.vm.cloudAudioUploadingSongId === entry.songId ||
-      this.vm.cloudAudioDownloadingIds.indexOf(entry.songId) >= 0;
+      this.appState.isCloudAudioDownloading(entry.songId);
   }
 
   @Builder
@@ -237,14 +264,14 @@ export struct CloudAudioSheet {
       return;
     }
     if (this.isSelected(songId)) {
-      this.selectedIds = this.selectedIds.filter((id: string) => id !== songId);
+      this.setSelection(this.selectedIds.filter((id: string) => id !== songId));
     } else {
-      this.selectedIds = this.selectedIds.concat([songId]);
+      this.setSelection(this.selectedIds.concat([songId]));
     }
   }
 
   private allSelected(): boolean {
-    return this.entries.length > 0 && this.selectedIds.length === this.entries.length;
+    return this.entries.length > 0 && this.selectedSet.size === this.entries.length;
   }
 
   private toggleSelectAll(): void {
@@ -252,14 +279,14 @@ export struct CloudAudioSheet {
       return;
     }
     if (this.allSelected()) {
-      this.selectedIds = [];
+      this.setSelection([]);
       return;
     }
     const ids: string[] = [];
     for (const entry of this.entries) {
       ids.push(entry.songId);
     }
-    this.selectedIds = ids;
+    this.setSelection(ids);
   }
 
   private removableIds(): string[] {
@@ -347,7 +374,7 @@ export struct CloudAudioSheet {
       const ok: boolean = await this.vm.cloudAudio.removeCloudAudioForSongs(ids);
       if (ok) {
         showAppToast(this.getUIContext(), I18n.t('cloud_audio_remove_done'), TOAST_DEFAULT_MS);
-        this.selectedIds = [];
+        this.setSelection([]);
         await this.refresh();
         this.onChanged();
       } else {
@@ -439,8 +466,8 @@ export struct CloudAudioSheet {
       .height(40)
       .borderRadius(Theme.R_FULL)
       .backgroundColor(Theme.WHITE_05)
-      .enabled(this.downloadableIds().length > 0 && !this.busy)
-      .opacity(this.downloadableIds().length > 0 && !this.busy ? 1 : 0.45)
+      .enabled(this.downloadableCountValue > 0 && !this.busy)
+      .opacity(this.downloadableCountValue > 0 && !this.busy ? 1 : 0.45)
       .accessibilityText(I18n.t('cloud_audio_download_selected'))
       .onClick(() => {
         this.downloadSelected().catch((err: BusinessError) => {
@@ -455,8 +482,8 @@ export struct CloudAudioSheet {
       .height(40)
       .borderRadius(Theme.R_FULL)
       .backgroundColor(Theme.WHITE_05)
-      .enabled(this.removableIds().length > 0 && !this.busy)
-      .opacity(this.removableIds().length > 0 && !this.busy ? 1 : 0.45)
+      .enabled(this.removableCountValue > 0 && !this.busy)
+      .opacity(this.removableCountValue > 0 && !this.busy ? 1 : 0.45)
       .accessibilityText(I18n.t('cloud_audio_remove_selected'))
       .onClick(() => {
         this.removeSelected();

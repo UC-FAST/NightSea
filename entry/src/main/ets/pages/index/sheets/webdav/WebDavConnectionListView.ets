@@ -177,45 +177,49 @@ export struct WebDavConnectionListView {
           });
         }
       }) {
-        ListItem() {
-          Column({ space: 12 }) {
+        if (this.controller.errorKind !== undefined) {
+          ListItem() {
             this.ErrorBanner()
-            if (this.controller.connections.length === 0) {
-              this.EmptyConnections()
-            } else {
-              Column({ space: 4 }) {
-                ForEach(this.controller.connections, (connection: WebDavConnection) => {
-                  this.ConnectionRow(connection)
-                }, (connection: WebDavConnection) =>
-                  `${connection.id}-${this.languageVersion}`)
-              }
-              .width('100%')
-
-              Row({ space: 8 }) {
-                Icon({
-                  name: 'plus',
-                  iconSize: Theme.ICON_SIZE_SMALL,
-                  color: Theme.ON_ACCENT,
-                  strokeWidth: Theme.ICON_STROKE_BOLD
-                })
-                Text(I18n.t('webdav_add_connection'))
-                  .fontSize(Theme.F_SECONDARY)
-                  .fontColor(Theme.ON_ACCENT)
-                  .fontWeight(FontWeight.Medium)
-              }
-              .width('100%')
-              .height(42)
-              .justifyContent(FlexAlign.Center)
-              .borderRadius(Theme.R_FULL)
-              .backgroundColor(Theme.ACCENT)
-              .accessibilityRole(AccessibilityRoleType.BUTTON)
-              .accessibilityLevel('yes')
-              .onClick(() => {
-                this.controller.startAdd();
-              })
-            }
           }
-          .width('100%')
+          .padding({ bottom: 12 })
+        }
+        if (this.controller.connections.length === 0) {
+          ListItem() {
+            this.EmptyConnections()
+          }
+          .padding({ bottom: 12 })
+        } else {
+          ForEach(this.controller.connections, (connection: WebDavConnection) => {
+            ListItem() {
+              this.ConnectionRow(connection)
+            }
+            .padding({ bottom: 4 })
+          }, (connection: WebDavConnection) =>
+            `${connection.id}-${this.languageVersion}`)
+          ListItem() {
+            Row({ space: 8 }) {
+              Icon({
+                name: 'plus',
+                iconSize: Theme.ICON_SIZE_SMALL,
+                color: Theme.ON_ACCENT,
+                strokeWidth: Theme.ICON_STROKE_BOLD
+              })
+              Text(I18n.t('webdav_add_connection'))
+                .fontSize(Theme.F_SECONDARY)
+                .fontColor(Theme.ON_ACCENT)
+                .fontWeight(FontWeight.Medium)
+            }
+            .width('100%')
+            .height(42)
+            .justifyContent(FlexAlign.Center)
+            .borderRadius(Theme.R_FULL)
+            .backgroundColor(Theme.ACCENT)
+            .accessibilityRole(AccessibilityRoleType.BUTTON)
+            .accessibilityLevel('yes')
+            .onClick(() => {
+              this.controller.startAdd();
+            })
+          }
           .padding({ bottom: 12 })
         }
       }

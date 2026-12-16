@@ -98,6 +98,7 @@ import blocklistBatchRulesTest from './BlocklistBatchRules.test';
 import boundedStringCacheTest from './BoundedStringCache.test';
 import librarySearchTest from './LibrarySearch.test';
 import cloudOwnedKeysRulesTest from './CloudOwnedKeysRules.test';
+import folderSongCountsTest from './FolderSongCounts.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -200,4 +201,5 @@ export default function testsuite() {
   boundedStringCacheTest();
   librarySearchTest();
   cloudOwnedKeysRulesTest();
+  folderSongCountsTest();
 }

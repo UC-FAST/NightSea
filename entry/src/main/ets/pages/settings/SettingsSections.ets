@@ -253,8 +253,19 @@ export struct PlaybackSection {
     { text: $r('app.string.volume_balance_strong') }
   ]);
 
+  @Local private blockedCountValue: number = 0;
+
+  aboutToAppear(): void {
+    this.blockedCountValue = this.vm.blocklist.blockedSongs().length;
+  }
+
+  @Monitor('vm.blockedIds', 'vm.libraryVersion')
+  onBlockedChanged(): void {
+    this.blockedCountValue = this.vm.blocklist.blockedSongs().length;
+  }
+
   private blockedCount(): number {
-    return this.vm.blocklist.blockedSongs().length;
+    return this.blockedCountValue;
   }
 
   private loudnessIndex(): number {

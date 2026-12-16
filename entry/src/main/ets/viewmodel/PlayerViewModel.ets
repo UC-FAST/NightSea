@@ -1425,7 +1425,7 @@ export class PlayerViewModel {
     }
   }
 
-  private indexOfId(id: string): number {
+  indexOfId(id: string): number {
     const index: number | undefined = this.songIndex.get(id);
     if (index !== undefined && index >= 0 && index < this.songs.length && this.songs[index].id === id) {
       return index;

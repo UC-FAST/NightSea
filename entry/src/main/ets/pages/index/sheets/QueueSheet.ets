@@ -25,6 +25,7 @@ export struct QueueSheet {
   @Event onSaveToPlaylist: () => void = () => {};
   @Event onPlay: (songId: string) => void = () => {};
   @Event onRemove: (song: Song) => void = () => {};
+  @Local private queueCountValue: number = 0;
   private source: ArrayDataSource<Song> = new ArrayDataSource<Song>();
   private listScroller: Scroller = new Scroller();
   private didInitialScroll: boolean = false;
@@ -44,14 +45,16 @@ export struct QueueSheet {
   @Monitor('vm.queueIds', 'vm.onlineQueueVersion', 'vm.libraryVersion', 'vm.blockedIds', 'vm.cloudBadge',
     'vm.cloudAudioDownloadingIds', 'vm.cloudSourceFilterAvailable')
   onQueueVersionChanged(mon?: IMonitor): void {
-    this.source.setItemsIfChanged(this.vm.currentQueueSongs());
+    const songs: Song[] = this.vm.currentQueueSongs();
+    this.queueCountValue = songs.length;
+    this.source.setItemsIfChanged(songs);
   }
 
-  /** 空态与计数直读队列，避免 @Monitor 漏触发时镜像 totalCount 过期。 */
+  /** 空态与计数读取镜像值，同时建立队列版本依赖。 */
   private queueCount(): number {
     this.vm.queueIds;
     this.vm.onlineQueueVersion;
-    return this.vm.currentQueueSongs().length;
+    return this.queueCountValue;
   }
 
   private scrollToCurrentOnOpen(): void {
