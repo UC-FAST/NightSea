@@ -175,8 +175,8 @@ export class CloudTableApi {
 
   /** 防抖上传队列落盘入口（CloudUploadQueue.applySongMeta）。 */
   applySongMeta(context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean): Promise<SongMetaDiffResult> {
-    return this.songMetaStore.applySongMeta(context, rows, fullUpload);
+    fullUpload: boolean, partial: boolean = false): Promise<SongMetaDiffResult> {
+    return this.songMetaStore.applySongMeta(context, rows, fullUpload, partial);
   }
 
   deleteSongFiles(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {

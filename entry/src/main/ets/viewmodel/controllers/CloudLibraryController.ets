@@ -74,6 +74,8 @@ export class CloudLibraryController {
   private continuationLoader: CloudContinuationLoader;
   private songMetaPushToken: number = 0;
   private songMetaPushTimer: number = -1;
+  private pendingMetaSongIds: Set<string> = new Set<string>();
+  private songMetaPartialTimer: number = -1;
   private cloudSyncReloadTimer: number = -1;
   /** 同步结束后等待系统自动同步/并发拉取落库，再复查媒体修订号。 */
   private mediaSettleTimer: number = -1;
@@ -561,7 +563,47 @@ export class CloudLibraryController {
       clearTimeout(this.cloudSyncReloadTimer);
       this.cloudSyncReloadTimer = -1;
     }
+    this.cancelPendingPartialMetaPush();
     this.cover.flushCoverSources();
+  }
+
+  /** 取消尚未触发的增量元数据推送并清空待推送集合。 */
+  private cancelPendingPartialMetaPush(): void {
+    this.pendingMetaSongIds.clear();
+    if (this.songMetaPartialTimer >= 0) {
+      clearTimeout(this.songMetaPartialTimer);
+      this.songMetaPartialTimer = -1;
+    }
+  }
+
+  /** 单曲播放统计变化：只把该歌曲的 songmeta 增量合并进云表。 */
+  pushSongMetaForSong(songId: string): void {
+    if (songId.length === 0) {
+      return;
+    }
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined || !this.host.cloudAccountLoggedIn() || this.songs.didSongsLoadFail()) {
+      return;
+    }
+    this.pendingMetaSongIds.add(songId);
+    if (this.songMetaPartialTimer >= 0) {
+      return;
+    }
+    this.songMetaPartialTimer = setTimeout(() => {
+      this.songMetaPartialTimer = -1;
+      const ids: string[] = [];
+      this.pendingMetaSongIds.forEach((id: string) => {
+        ids.push(id);
+      });
+      this.pendingMetaSongIds.clear();
+      if (ids.length === 0) {
+        return;
+      }
+      const token: number = ++this.songMetaPushToken;
+      this.pushSongMetaForSongsAsync(context, token, ids).catch((err: BusinessError) => {
+        noteFailure('CloudLibrary', 'pushSongMeta partial', err);
+      });
+    }, SONG_META_PUSH_DEBOUNCE_MS);
   }
 
   /** 组装本机全部歌曲元数据并交给云同步服务防抖上传。 */
@@ -570,6 +612,8 @@ export class CloudLibraryController {
     if (context === undefined || !this.host.cloudAccountLoggedIn() || this.songs.didSongsLoadFail()) {
       return;
     }
+    // 全量/合并推送覆盖全部本地歌曲，无需再单独发增量批次。
+    this.cancelPendingPartialMetaPush();
     const token: number = ++this.songMetaPushToken;
     if (fullUpload) {
       if (this.songMetaPushTimer >= 0) {
@@ -848,6 +892,7 @@ export class CloudLibraryController {
       clearTimeout(this.songMetaPushTimer);
       this.songMetaPushTimer = -1;
     }
+    this.cancelPendingPartialMetaPush();
     if (this.cloudSyncReloadTimer >= 0) {
       clearTimeout(this.cloudSyncReloadTimer);
       this.cloudSyncReloadTimer = -1;
@@ -884,7 +929,44 @@ export class CloudLibraryController {
     }
     // 过滤后使用 fullUpload，避免删除尚未出现在本地 songfiles 表中的历史行；
     // 历史孤儿由云端管理打开时的 reconcile 单独清理。
-    cloudSyncService.queueSongMetaUpload(context, rows, true);
+    cloudSyncService.queueSongMetaUpload(context, rows, true, false);
+  }
+
+  private async pushSongMetaForSongsAsync(context: common.UIAbilityContext, token: number,
+    songIds: string[]): Promise<void> {
+    const seen: Set<string> = new Set<string>();
+    const songs: Song[] = [];
+    for (let i = 0; i < songIds.length; i++) {
+      const id: string = songIds[i];
+      if (id.length === 0 || seen.has(id)) {
+        continue;
+      }
+      seen.add(id);
+      const song: Song | undefined = this.host.songById(id);
+      if (song !== undefined) {
+        songs.push(song);
+      }
+    }
+    if (songs.length === 0) {
+      return;
+    }
+    const fileRows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+    if (token !== this.songMetaPushToken) {
+      return;
+    }
+    const audioKeys: Set<string> = new Set<string>();
+    for (let i = 0; i < fileRows.length; i++) {
+      if (fileRows[i].songKey.length > 0) {
+        audioKeys.add(fileRows[i].songKey);
+      }
+    }
+    // 云端音频是 songmeta 的存在前提；只同步已发布音频的歌曲。
+    const rows: SongMetaRow[] = this.buildSongMetaRows(songs).filter((row: SongMetaRow): boolean =>
+      audioKeys.has(row.songKey));
+    if (rows.length === 0) {
+      return;
+    }
+    cloudSyncService.queueSongMetaUpload(context, rows, true, true);
   }
 
   async reloadAfterCloudSync(): Promise<void> {

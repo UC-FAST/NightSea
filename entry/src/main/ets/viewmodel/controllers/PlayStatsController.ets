@@ -11,7 +11,7 @@ export class PlayStatsController {
   private stats: PlayStatsStore;
   private settings: SettingsAccess;
   private songById: (id: string) => Song | undefined;
-  private onSongMetaNeeded: () => void;
+  private onSongMetaNeeded: (songId: string) => void;
   private onChanged: (countChanged: boolean) => void;
 
   private playStats: Map<string, PlayStat> = new Map<string, PlayStat>();
@@ -19,7 +19,7 @@ export class PlayStatsController {
 
   constructor(stats: PlayStatsStore, settings: SettingsAccess,
     songById: (id: string) => Song | undefined,
-    onSongMetaNeeded: () => void,
+    onSongMetaNeeded: (songId: string) => void,
     onChanged: (countChanged: boolean) => void) {
     this.stats = stats;
     this.settings = settings;
@@ -126,7 +126,7 @@ export class PlayStatsController {
     stat.count += 1;
     stat.lastPlayedAt = Date.now();
     this.playStats.set(key, stat);
-    this.persist(stat);
+    this.persist(stat, songId);
     this.onChanged(true);
     Logger.info('Stats', `counted ${songId}`);
     return true;
@@ -147,7 +147,7 @@ export class PlayStatsController {
     stat.id = key;
     stat.lastPlayedAt = Date.now();
     this.playStats.set(key, stat);
-    this.persist(stat);
+    this.persist(stat, songId);
     this.onChanged(false);
   }
 
@@ -161,12 +161,12 @@ export class PlayStatsController {
       list.push(stat);
     });
     this.stats.savePlayStats(list);
-    this.onSongMetaNeeded();
+    this.onSongMetaNeeded('');
   }
 
-  private persist(stat: PlayStat): void {
+  private persist(stat: PlayStat, songId: string): void {
     if (this.stats.savePlayStat(stat)) {
-      this.onSongMetaNeeded();
+      this.onSongMetaNeeded(songId);
       return;
     }
     this.save();

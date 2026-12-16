@@ -97,6 +97,7 @@ import playlistBatchRulesTest from './PlaylistBatchRules.test';
 import blocklistBatchRulesTest from './BlocklistBatchRules.test';
 import boundedStringCacheTest from './BoundedStringCache.test';
 import librarySearchTest from './LibrarySearch.test';
+import cloudOwnedKeysRulesTest from './CloudOwnedKeysRules.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -198,4 +199,5 @@ export default function testsuite() {
   blocklistBatchRulesTest();
   boundedStringCacheTest();
   librarySearchTest();
+  cloudOwnedKeysRulesTest();
 }

@@ -14,7 +14,7 @@ const SONG_META_DEBOUNCE_MS: number = 5000;
 interface CloudUploadQueueDeps {
   setContext: (context: common.UIAbilityContext) => void;
   applySongMeta: (context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean) => Promise<boolean>;
+    fullUpload: boolean, partial: boolean) => Promise<boolean>;
   applyCoverFiles: (context: common.UIAbilityContext, rows: CoverFileRow[]) => Promise<boolean>;
   applyPlaylistMembers: (context: common.UIAbilityContext,
     rows: PlaylistMemberRow[]) => Promise<boolean>;
@@ -23,8 +23,9 @@ interface CloudUploadQueueDeps {
 
 export class CloudUploadQueue {
   private deps: CloudUploadQueueDeps;
-  private pendingSongMeta: SongMetaRow[] | undefined = undefined;
+  private pendingSongMeta: Map<string, SongMetaRow> | undefined = undefined;
   private pendingSongMetaFull: boolean = false;
+  private pendingSongMetaPartial: boolean = false;
   private songMetaTimer: number = 0;
   private pendingCoverFiles: CoverFileRow[] | undefined = undefined;
   private coverFileTimer: number = 0;
@@ -36,23 +37,49 @@ export class CloudUploadQueue {
   }
 
   queueSongMetaUpload(context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean = false): void {
+    fullUpload: boolean = false, partial: boolean = false): void {
     this.deps.setContext(context);
-    this.pendingSongMeta = rows;
-    this.pendingSongMetaFull = fullUpload || this.pendingSongMetaFull;
+    if (fullUpload && !partial) {
+      const replaced: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].songKey.length > 0) {
+          replaced.set(rows[i].songKey, rows[i]);
+        }
+      }
+      this.pendingSongMeta = replaced;
+      this.pendingSongMetaFull = true;
+      this.pendingSongMetaPartial = false;
+    } else {
+      const merged: Map<string, SongMetaRow> = this.pendingSongMeta !== undefined
+        ? this.pendingSongMeta : new Map<string, SongMetaRow>();
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].songKey.length > 0) {
+          merged.set(rows[i].songKey, rows[i]);
+        }
+      }
+      this.pendingSongMeta = merged;
+      this.pendingSongMetaFull = this.pendingSongMetaFull || fullUpload;
+      this.pendingSongMetaPartial = this.pendingSongMetaPartial || partial;
+    }
     if (this.songMetaTimer !== 0) {
       clearTimeout(this.songMetaTimer);
     }
     this.songMetaTimer = setTimeout(() => {
       this.songMetaTimer = 0;
-      const pending: SongMetaRow[] | undefined = this.pendingSongMeta;
+      const pendingMap: Map<string, SongMetaRow> | undefined = this.pendingSongMeta;
       const full: boolean = this.pendingSongMetaFull;
+      const partial: boolean = this.pendingSongMetaPartial;
       this.pendingSongMeta = undefined;
       this.pendingSongMetaFull = false;
-      if (pending === undefined) {
+      this.pendingSongMetaPartial = false;
+      if (pendingMap === undefined) {
         return;
       }
-      this.deps.applySongMeta(context, pending, full).then((changed: boolean) => {
+      const pending: SongMetaRow[] = [];
+      pendingMap.forEach((row: SongMetaRow) => {
+        pending.push(row);
+      });
+      this.deps.applySongMeta(context, pending, full, partial).then((changed: boolean) => {
         if (changed) {
           this.deps.requestSync(context, TABLE_SONG_META);
         }
@@ -142,6 +169,7 @@ export class CloudUploadQueue {
     }
     this.pendingSongMeta = undefined;
     this.pendingSongMetaFull = false;
+    this.pendingSongMetaPartial = false;
     this.pendingCoverFiles = undefined;
     this.pendingPlaylistMembers = undefined;
   }

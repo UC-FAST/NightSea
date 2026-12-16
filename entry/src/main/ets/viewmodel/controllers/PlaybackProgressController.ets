@@ -27,6 +27,8 @@ export class PlaybackProgressController {
   private host: PlaybackProgressHost;
   private listenedMs: number = 0;
   private lastTickMs: number = -1;
+  private lastSavedSongId: string = '';
+  private lastSavedPositionMs: number = -1;
 
   constructor(settings: SettingsAccess, host: PlaybackProgressHost) {
     this.settings = settings;
@@ -42,8 +44,16 @@ export class PlaybackProgressController {
     if (song === undefined) {
       return;
     }
-    this.settings.putString('lastSongId', song.id);
-    this.settings.putNumber('lastPosition', this.host.getPositionMs());
+    const positionMs: number = this.host.getPositionMs();
+    const songChanged: boolean = song.id !== this.lastSavedSongId;
+    if (songChanged || this.settings.getString('lastSongId', '') !== song.id) {
+      this.settings.putString('lastSongId', song.id);
+      this.lastSavedSongId = song.id;
+    }
+    if (songChanged || positionMs !== this.lastSavedPositionMs) {
+      this.settings.putNumber('lastPosition', positionMs);
+      this.lastSavedPositionMs = positionMs;
+    }
   }
 
   /** 自然播完：界面停留在末尾，但记住下次从头开始。 */
@@ -55,8 +65,15 @@ export class PlaybackProgressController {
     if (song === undefined) {
       return;
     }
-    this.settings.putString('lastSongId', song.id);
-    this.settings.putNumber('lastPosition', 0);
+    if (song.id !== this.lastSavedSongId ||
+      this.settings.getString('lastSongId', '') !== song.id) {
+      this.settings.putString('lastSongId', song.id);
+      this.lastSavedSongId = song.id;
+    }
+    if (this.lastSavedPositionMs !== 0) {
+      this.settings.putNumber('lastPosition', 0);
+      this.lastSavedPositionMs = 0;
+    }
   }
 
   /** 切歌或重新开始：清零本首累计时间与已计数状态，并记录最近播放时间。 */

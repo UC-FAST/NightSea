@@ -193,8 +193,8 @@ export class CloudSyncService {
       this.context = context;
     },
     applySongMeta: (context: common.UIAbilityContext, rows: SongMetaRow[],
-      fullUpload: boolean): Promise<boolean> =>
-      this.tables.applySongMeta(context, rows, fullUpload)
+      fullUpload: boolean, partial: boolean): Promise<boolean> =>
+      this.tables.applySongMeta(context, rows, fullUpload, partial)
         .then((diff: SongMetaDiffResult): boolean => diff.changed()),
     applyCoverFiles: (context: common.UIAbilityContext, rows: CoverFileRow[]): Promise<boolean> =>
       this.tables.uploadCoverFilesNow(context, rows),
@@ -1439,8 +1439,8 @@ export class CloudSyncService {
   }
 
   queueSongMetaUpload(context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean = false): void {
-    this.uploadQueue.queueSongMetaUpload(context, rows, fullUpload);
+    fullUpload: boolean = false, partial: boolean = false): void {
+    this.uploadQueue.queueSongMetaUpload(context, rows, fullUpload, partial);
   }
 
   /**

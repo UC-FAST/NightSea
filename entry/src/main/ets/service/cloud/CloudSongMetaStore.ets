@@ -7,6 +7,7 @@ import { SONG_DELETED_MARKER } from './CloudSongTombstone';
 import { CloudQueryStore } from './CloudQueryStore';
 import { CloudSyncRows } from './CloudSyncRows';
 import { TABLE_SONG_META } from './CloudTableDefinitions';
+import { mergeOwnedSongKeys } from './CloudOwnedKeysRules';
 
 export class SongMetaDiffResult {
   inserted: number = 0;
@@ -63,7 +64,7 @@ export class CloudSongMetaStore {
   }
 
   async applySongMeta(context: common.UIAbilityContext,
-    rows: SongMetaRow[], fullUpload: boolean = false): Promise<SongMetaDiffResult> {
+    rows: SongMetaRow[], fullUpload: boolean = false, partial: boolean = false): Promise<SongMetaDiffResult> {
     const diff: SongMetaDiffResult = new SongMetaDiffResult();
     const ok: boolean = await this.initFn(context);
     const store: relationalStore.RdbStore | undefined = this.getStore();
@@ -207,10 +208,12 @@ export class CloudSongMetaStore {
       Logger.warn('CloudSync', `apply songmeta failed: ${err.code} ${err.message}`);
       return new SongMetaDiffResult();
     }
-    const ownedKeys: Set<string> = new Set<string>();
+    const desiredKeys: Set<string> = new Set<string>();
     desired.forEach((row: SongMetaRow, key: string) => {
-      ownedKeys.add(key);
+      desiredKeys.add(key);
     });
+    const ownedKeys: Set<string> = partial
+      ? mergeOwnedSongKeys(this.loadOwnedKeys(context), desiredKeys) : desiredKeys;
     this.saveOwnedKeys(context, ownedKeys);
     if (fullUpload) {
       Logger.info('CloudSync', `songmeta full upload rows=${diff.updated}`);

@@ -388,7 +388,13 @@ export class PlayerViewModel {
   private playStatsController: PlayStatsController = new PlayStatsController(
     this.cache.data.stats, this.cache,
     (id: string) => this.songById(id),
-    () => this.cloudLibrary.pushSongMeta(),
+    (songId: string) => {
+      if (songId.length > 0) {
+        this.cloudLibrary.pushSongMetaForSong(songId);
+      } else {
+        this.cloudLibrary.pushSongMeta();
+      }
+    },
     (countChanged: boolean) => {
       this.statsSort.onStatsChanged(countChanged);
     });
@@ -1362,8 +1368,8 @@ export class PlayerViewModel {
 
   /** initialized 置位后的延迟任务：封面补齐/修复、排队命令与缺失文件校验。 */
   private scheduleDeferredWork(songsOk: boolean): void {
-    // 后台补齐从未尝试过的歌曲封面，不阻塞启动。
-    this.covers.refreshMissingCovers(false);
+    // 后台补齐从未尝试过的歌曲封面，不阻塞启动；启动流程已归一化封面路径，不再逐首探测文件。
+    this.covers.refreshMissingCovers(false, true);
     // 一次性清理历史截断 PNG，并自动重新补齐封面。
     setTimeout(() => {
       this.covers.repairCorruptCovers().catch((err: BusinessError) => {
