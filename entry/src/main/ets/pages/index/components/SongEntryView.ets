@@ -45,7 +45,7 @@ export struct SongEntryView {
   @Param disabledRow: boolean = false;
 
   private isDownloading(): boolean {
-    return this.downloading || appUiState.cloudAudioDownloadingIds.indexOf(this.songId) >= 0;
+    return this.downloading || appUiState.isCloudAudioDownloading(this.songId);
   }
 
   private effectiveCloudState(): number {
