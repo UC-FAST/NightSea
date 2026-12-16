@@ -312,7 +312,7 @@
 - `resources/base/element/string.json`、`resources/en_US/element/string.json`：同步删除已无引用的 `webdav_password_local_hint` 文案。
 - `devecocli build`：BUILD SUCCESSFUL（exit 0）。
 - `devecocli check lint --incremental`：0 error（17 warning / 2 suggestion，均既有）。
-- 待人工验收：编辑已保存密码的连接，密码框下方不再出现「本机已保存密码；留空保留」；空密码/密码未同步提示仍正常；保存/测试/取消连接行为不变。
+- 待人工验收：编辑已保存密码的连接，密码框下方不再出现「本机已保存密码；留空保留」；密码未同步提示仍正常；表单密码框下方已移除「空密码（该连接不需要密码）」提示（新连接与编辑空密码连接均不显示）；保存/测试/取消连接行为不变。
 
 ## 质量收口 Slice 0：基线验证（已完成）
 
