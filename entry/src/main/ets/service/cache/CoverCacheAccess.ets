@@ -19,6 +19,7 @@ export interface CoverCacheAccess extends CoverAccess {
   saveCoverFromData(id: string, data: ArrayBuffer, sourceType?: string,
     sourceDetail?: string): Promise<string>;
   resolveCoverPath(song: Song): string;
+  cloudCoverPath(songKey: string): string;
   prepareCloudCoverFile(context: common.UIAbilityContext,
     song: Song): Promise<CloudCoverFile | undefined>;
   restoreCloudCoverFile(context: common.UIAbilityContext, songId: string,

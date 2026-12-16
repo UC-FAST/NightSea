@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { noteFailure } from '../../common/SafeTask';
@@ -21,6 +22,15 @@ import { CoverController } from './CoverController';
 const CLOUD_COVER_PERSIST_DEBOUNCE_MS: number = 300;
 const COVER_VERSION_BUMP_DEBOUNCE_MS: number = 200;
 const COVER_PUBLISH_SYNC_WAIT_MS: number = 10000;
+const PREPARED_COVER_CACHE_LIMIT: number = 4096;
+
+class PreparedCoverEntry {
+  songId: string = '';
+  coverPath: string = '';
+  fileSize: number = -1;
+  mtime: number = -1;
+  result: CloudCoverFile | undefined = undefined;
+}
 
 /** 云端封面控制器需要宿主提供的观察状态口。 */
 export interface CloudCoverHost {
@@ -46,6 +56,7 @@ export class CloudCoverController {
   private pendingSongCoverUpdates: SongCoverPathUpdate[] = [];
   private cloudCoverPersistTimer: number = -1;
   private cloudCoverFileSyncPending: boolean = false;
+  private preparedCoverCache: Map<string, PreparedCoverEntry> = new Map<string, PreparedCoverEntry>();
 
   constructor(songs: SongLibraryStore, cover: CoverCacheAccess, audio: AudioService,
     covers: CoverController, host: CloudCoverHost) {
@@ -146,6 +157,7 @@ export class CloudCoverController {
     }
     this.flush();
     this.pendingSongCoverUpdates = [];
+    this.preparedCoverCache.clear();
   }
 
   bumpCoverVersion(): void {
@@ -196,6 +208,7 @@ export class CloudCoverController {
     if (queue !== undefined) {
       queue.clear();
     }
+    this.preparedCoverCache.clear();
   }
 
   /** 构建待上传的封面行；发布后补封面要求音频已发布，发布前准备不要求。 */
@@ -232,7 +245,11 @@ export class CloudCoverController {
       if (source.type === 'cloud' && existingByKey.has(songKey)) {
         continue;
       }
-      const file: CloudCoverFile | undefined = await this.cover.prepareCloudCoverFile(context, song);
+      const sourcePath: string = this.cover.resolveCoverPath(song);
+      if (sourcePath.length === 0) {
+        continue;
+      }
+      const file: CloudCoverFile | undefined = await this.prepareCoverCached(context, song, sourcePath);
       if (file === undefined) {
         continue;
       }
@@ -253,6 +270,44 @@ export class CloudCoverController {
       rows.push(row);
     });
     return rows;
+  }
+
+  /** 同一封面文件（size+mtime 不变）只准备/解码一次，避免重复推送时反复转码。 */
+  private async prepareCoverCached(context: common.UIAbilityContext, song: Song,
+    sourcePath: string): Promise<CloudCoverFile | undefined> {
+    let fileSize: number = -1;
+    let mtime: number = -1;
+    let statOk: boolean = false;
+    try {
+      const stat: fileIo.Stat = fileIo.statSync(sourcePath);
+      fileSize = stat.size;
+      mtime = stat.mtime;
+      statOk = true;
+    } catch (err) {
+      statOk = false;
+    }
+    if (statOk) {
+      const cached: PreparedCoverEntry | undefined = this.preparedCoverCache.get(song.id);
+      if (cached !== undefined && cached.coverPath === sourcePath && cached.fileSize === fileSize &&
+        cached.mtime === mtime) {
+        return cached.result;
+      }
+      const prepared: CloudCoverFile | undefined = await this.cover.prepareCloudCoverFile(context, song);
+      if (prepared !== undefined) {
+        if (this.preparedCoverCache.size >= PREPARED_COVER_CACHE_LIMIT) {
+          this.preparedCoverCache.clear();
+        }
+        const entry: PreparedCoverEntry = new PreparedCoverEntry();
+        entry.songId = song.id;
+        entry.coverPath = sourcePath;
+        entry.fileSize = fileSize;
+        entry.mtime = mtime;
+        entry.result = prepared;
+        this.preparedCoverCache.set(song.id, entry);
+      }
+      return prepared;
+    }
+    return await this.cover.prepareCloudCoverFile(context, song);
   }
 
   private async pushSongCoversAsync(context: common.UIAbilityContext, force: boolean): Promise<void> {

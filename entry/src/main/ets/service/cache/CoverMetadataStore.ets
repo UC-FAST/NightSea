@@ -24,6 +24,7 @@ export class CoverMetadataStore {
   private static readonly COVER_SOURCE_FLUSH_DELAY_MS: number = 500;
   private prefsStore: PreferencesStore;
   private coverSourceIndex: CoverSourceEntry[] | undefined = undefined;
+  private coverSourceMap: Map<string, CoverSourceEntry> = new Map<string, CoverSourceEntry>();
   private coverSourceDirty: boolean = false;
   private coverSourceFlushTimer: number = -1;
   private coverMisses: Set<string> = new Set<string>();
@@ -66,11 +67,10 @@ export class CoverMetadataStore {
   }
 
   getSource(id: string): CoverSource {
-    const index: CoverSourceEntry[] = this.readIndex();
-    for (let i = 0; i < index.length; i++) {
-      if (index[i].id === id) {
-        return new CoverSource(index[i].sourceType, index[i].sourceDetail);
-      }
+    this.readIndex();
+    const entry: CoverSourceEntry | undefined = this.coverSourceMap.get(id);
+    if (entry !== undefined) {
+      return new CoverSource(entry.sourceType, entry.sourceDetail);
     }
     return new CoverSource();
   }
@@ -80,21 +80,17 @@ export class CoverMetadataStore {
       return;
     }
     const index: CoverSourceEntry[] = this.readIndex();
-    let found: boolean = false;
-    for (let i = 0; i < index.length; i++) {
-      if (index[i].id === id) {
-        index[i].sourceType = sourceType;
-        index[i].sourceDetail = sourceDetail;
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
+    const existing: CoverSourceEntry | undefined = this.coverSourceMap.get(id);
+    if (existing !== undefined) {
+      existing.sourceType = sourceType;
+      existing.sourceDetail = sourceDetail;
+    } else {
       const entry = new CoverSourceEntry();
       entry.id = id;
       entry.sourceType = sourceType;
       entry.sourceDetail = sourceDetail;
       index.push(entry);
+      this.coverSourceMap.set(id, entry);
     }
     this.markDirty();
   }
@@ -104,6 +100,9 @@ export class CoverMetadataStore {
       return;
     }
     const index: CoverSourceEntry[] = this.readIndex();
+    if (!this.coverSourceMap.has(id)) {
+      return;
+    }
     const next: CoverSourceEntry[] = [];
     for (let i = 0; i < index.length; i++) {
       if (index[i].id !== id) {
@@ -112,6 +111,7 @@ export class CoverMetadataStore {
     }
     if (next.length !== index.length) {
       this.coverSourceIndex = next;
+      this.rebuildSourceMap(next);
       this.markDirty();
     }
   }
@@ -170,7 +170,18 @@ export class CoverMetadataStore {
       }
     }
     this.coverSourceIndex = index;
+    this.rebuildSourceMap(index);
     return index;
+  }
+
+  private rebuildSourceMap(index: CoverSourceEntry[]): void {
+    this.coverSourceMap.clear();
+    for (let i = 0; i < index.length; i++) {
+      const entry: CoverSourceEntry = index[i];
+      if (entry.id.length > 0 && !this.coverSourceMap.has(entry.id)) {
+        this.coverSourceMap.set(entry.id, entry);
+      }
+    }
   }
 
   private markDirty(): void {

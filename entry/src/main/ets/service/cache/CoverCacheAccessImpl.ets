@@ -79,6 +79,10 @@ export class CoverCacheAccessImpl implements CoverCacheAccess {
     return this.coverFileStore.resolveCoverPath(song);
   }
 
+  cloudCoverPath(songKey: string): string {
+    return this.coverFileStore.cloudCoverPath(songKey);
+  }
+
   async prepareCloudCoverFile(context: common.UIAbilityContext,
     song: Song): Promise<CloudCoverFile | undefined> {
     return this.coverFileStore.prepareCloudCoverFile(context, song);

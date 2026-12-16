@@ -64,12 +64,12 @@ export class CoverController {
     this.host = host;
   }
 
-  refreshMissingCovers(includeMissed: boolean = true): number {
+  refreshMissingCovers(includeMissed: boolean = true, trustExistingPaths: boolean = false): number {
     const songs: Song[] = this.host.getSongs();
     const missing: Song[] = [];
     for (let i = 0; i < songs.length; i++) {
       const song: Song = songs[i];
-      if (this.cover.resolveCoverPath(song).length > 0) {
+      if (trustExistingPaths ? song.coverPath.length > 0 : this.cover.resolveCoverPath(song).length > 0) {
         continue;
       }
       if (!includeMissed && this.cover.isCoverMissed(song.id)) {

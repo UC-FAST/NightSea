@@ -77,6 +77,11 @@ export class CoverFileStore {
     }
   }
 
+  /** 云端封面在云文件目录内的相对路径；与 prepareCloudCoverFile 保持一致。 */
+  cloudCoverPath(songKey: string): string {
+    return `${CLOUD_COVER_PATH_PREFIX}${fnv1aString(songKey)}.png`;
+  }
+
   /** 把本地封面统一转 PNG 后复制到云文件目录；每首歌独立路径。 */
   async prepareCloudCoverFile(context: common.UIAbilityContext,
     song: Song): Promise<CloudCoverFile | undefined> {
@@ -94,8 +99,8 @@ export class CoverFileStore {
       if (png === undefined || !isCompletePngBuffer(png)) {
         return undefined;
       }
-      const fileName: string = `${fnv1aString(songKey)}.png`;
-      const cloudPath: string = `${CLOUD_COVER_PATH_PREFIX}${fileName}`;
+      const cloudPath: string = this.cloudCoverPath(songKey);
+      const fileName: string = cloudPath.substring(CLOUD_COVER_PATH_PREFIX.length);
       const dir: string = `${context.cloudFileDir}/${CLOUD_COVER_DIR_NAME}`;
       ensureDir(dir);
       const target: string = `${dir}/${fileName}`;
