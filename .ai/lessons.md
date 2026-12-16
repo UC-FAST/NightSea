@@ -205,3 +205,9 @@
 
 - 场景：NAS 在线队列在 SHUFFLE 模式下预览与实际切歌不一致、上一首也是随机、可能连续重复。
 - 正确做法：与本地随机一致使用预生成洗牌袋（`shuffleOrder` + `shuffleDirty`），按当前曲 id（含 detached 曲）无状态定位游标，`peek/next/previous` 共用同一 `shuffleTarget(step)` 计算；`setSongs`/`clear`/`remove` 时失效，`setIndex` 直接跳转无需失效（下一次按当前 id 重新定位）。
+
+## 随机播放起始歌曲选择
+
+- 规则：随机模式下“首次按播放/全部播放/NAS 目录全部播放”不固定第一首，应用统一导出的 `pickShuffleStartIndex(playable, roll)` 从随机位置循环取首个可播歌曲；显式点选单曲仍从用户所选歌曲开始，非随机模式保持原起点。
+- 可播口径：曲库/在线导航统一跳过 blocked 与 cloudOnly（本地首次播放）；`playSongs` 的队列可含云端可下载歌曲，因此只过滤 blocked 以保留既有 `playIndex` 的 cloudOnly 下载播放语义；在线全部播放仅取 `onlineOnly` 歌曲。
+- 单测用固定 `roll` 验证起点/回绕/全不可播，并通过“首曲不可播时结果不为 0”断言避免随机值导致的抖动。

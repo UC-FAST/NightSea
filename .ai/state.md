@@ -597,3 +597,19 @@
 - 全量单测：568/568（Tests run: 568, Failure: 0, Error: 0, Pass: 568, Ignore: 0；原 562 + 6），`hvigorw ... test` exit 0。
 - 新增用例：`PlaybackQueue` 1 条（`setIds`/`invalidateShuffle`/`clear`/`clearByUser` 使随机缓存失效）；`LibraryShuffle` 1 条（无当前曲时 `stepIndex(±1)` 与 `peekIndex(±1)` 一致）；`OnlinePlayback` 4 条（随机预览与 next/previous 一致且 previous 回到原曲；一轮遍历不重复且回起点；首尾边界预览回绕；单曲队列重复自身）；`PlaybackPreferencesController` 补充队列随机失效计数（仅切入 SHUFFLE 时 +1）。
 - 模拟器/真机 UI 未执行（纯导航逻辑修复，以单测覆盖）。
+
+## 随机播放随机起始歌曲（2026-12-16）
+
+### 实现
+
+- `LibraryShuffle.ets` 导出 `pickShuffleStartIndex(playable, roll)`：以随机起点在 `[0, total)` 循环扫描并返回首个可播歌曲下标，空列表或全不可播返回 `-1`。
+- 本地首次播放：`PlaybackNavigator.firstPlayIndex()` 在非随机模式返回 `0`（保持原行为），随机模式下：队列非空时用 `queue.nextShuffleId(1, '', getQueueSignature(), playable)` 取洗牌袋首个可播项下标；队列为空时对曲库构造 `!isBlocked && !cloudOnly` 可播数组并调用 `pickShuffleStartIndex`；`PlayerViewModel.toggle()` / `resume()` 的 `currentIndex < 0` 分支改用该下标，不再固定 `playIndex(0)`。
+- 本地「全部播放」：`PlayerViewModel.playSongs(songs)` 在随机模式下对传入列表按 `indexOfId >= 0 && !blocked` 构造可播数组并随机取起始歌曲，其余模式仍从 `songs[0]` 开始；队列由 `applySongQueue` 设置并失效随机缓存，下一首按当前曲继续洗牌袋顺序。
+- NAS 在线「全部播放」：`OnlinePlaybackController.playNasOnlineAll(songs)` 在随机模式下按 `song.onlineOnly` 可播数组随机选起始曲，其余模式从 `songs[0]` 开始；`PlayerViewModel.playNasOnlineAll` 转发，`IndexBrowseController.playDetailAll()` NAS 分支由 `playNasOnline(songs, songs[0].id)` 改为调用该方法。显式点选单曲（`playSongsFrom`/`playPlaylistSong`/`playSongById`/在线点选）保持不变。
+
+### 自动验证
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 421 files 0 errors；lint incremental Errors 0；build BUILD SUCCESSFUL；encoding 514 files 0 U+FFFD；invalidation 421/0；schema 8 aligned；silent catch 96 marked / 0 unmarked；V1/V2 421/0）。
+- 全量单测：573/573（Tests run: 573, Failure: 0, Error: 0, Pass: 573, Ignore: 0；原 568 + 5），`hvigorw ... test` exit 0。
+- 新增用例：`LibraryShuffle` 1 条（`pickShuffleStartIndex` 固定 `roll` 的起点/回绕/边界/空与全不可播）；`PlaybackNavigator` 4 条（非随机返回 0；随机跳过 cloudOnly 首曲返回随机可播项；全不可播返回 -1；随机且队列非空时返回队列随机首个可播歌曲下标）。
+- 模拟器/真机 UI 未执行（纯起始选择逻辑，由单测覆盖）。
