@@ -20,6 +20,8 @@ import {
 } from './WebDavConnectionRepository';
 import { WebDavDownloadController } from './WebDavDownloadController';
 import { WebDavDiscoveryCandidate } from './WebDavDiscoveryRules';
+import { DlnaDiscoveryCandidate } from '../dlna/DlnaDiscoveryRules';
+import { buildDlnaDraftConnection } from '../dlna/DlnaConnectionRules';
 import {
   WebDavImportCore,
   WebDavImportHost,
@@ -137,7 +139,7 @@ export class WebDavImportController implements WebDavImportUiState {
       this.downloads.cleanupStale(context);
     }
     if (startInForm) {
-      this.startAdd(true);
+      this.startChooseProtocol(true);
     }
   }
 
@@ -265,6 +267,16 @@ export class WebDavImportController implements WebDavImportUiState {
       this.core.clearError();
       return true;
     }
+    if (this.view === WebDavImportView.CHOOSE_PROTOCOL) {
+      if (this.core.formAsRoot) {
+        return false;
+      }
+      this.pendingDiscoveryCandidate = undefined;
+      this.view = WebDavImportView.LIST;
+      this.editingConnection = undefined;
+      this.core.clearError();
+      return true;
+    }
     if (this.view === WebDavImportView.FORM) {
       if (this.core.formAsRoot) {
         return false;
@@ -288,9 +300,32 @@ export class WebDavImportController implements WebDavImportUiState {
     this.resetBrowsing();
   }
 
-  /** NAS 页「添加连接」：下一次打开面板时直接进入新增连接表单。 */
+  /** NAS 页「添加连接」：下一次打开面板时先进入协议选择。 */
   requestAddFormOnOpen(): void {
     this.addFormOnOpen = true;
+  }
+
+  /** 添加连接前先选择协议；asRoot 表示表单保存后直接关闭面板。 */
+  startChooseProtocol(asRoot: boolean = false): void {
+    this.pendingDiscoveryCandidate = undefined;
+    this.core.formAsRoot = asRoot;
+    this.editingConnection = undefined;
+    this.view = WebDavImportView.CHOOSE_PROTOCOL;
+    this.core.clearError();
+  }
+
+  chooseProtocolWebDav(): void {
+    if (this.view !== WebDavImportView.CHOOSE_PROTOCOL) {
+      return;
+    }
+    this.startAdd(this.core.formAsRoot);
+  }
+
+  chooseProtocolDlna(): void {
+    if (this.view !== WebDavImportView.CHOOSE_PROTOCOL) {
+      return;
+    }
+    this.startAddDlna(this.core.formAsRoot);
   }
 
   startAdd(asRoot: boolean = false): void {
@@ -309,6 +344,20 @@ export class WebDavImportController implements WebDavImportUiState {
   startAddFromDiscovery(candidate: WebDavDiscoveryCandidate): void {
     this.startAdd(false);
     this.pendingDiscoveryCandidate = candidate;
+  }
+
+  /** 新建 DLNA 连接表单；descriptionUrl/name 为空表示手动输入地址。 */
+  startAddDlna(asRoot: boolean = false, descriptionUrl: string = '', name: string = ''): void {
+    this.pendingDiscoveryCandidate = undefined;
+    this.core.formAsRoot = asRoot;
+    this.editingConnection = buildDlnaDraftConnection(descriptionUrl, name, '');
+    this.view = WebDavImportView.FORM;
+    this.core.clearError();
+  }
+
+  /** 从 DLNA 发现候选进入表单，回填设备名称与描述地址。 */
+  startAddFromDlnaCandidate(candidate: DlnaDiscoveryCandidate): void {
+    this.startAddDlna(false, candidate.descriptionUrl, candidate.name);
   }
 
   /** 连接表单首次挂载时取出待回填的发现候选（一次消费）。 */

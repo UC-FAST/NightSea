@@ -7,6 +7,7 @@ import {
   isValidWebDavConnection,
   normalizeWebDavConnection,
   WebDavConnection,
+  WebDavError,
   WebDavErrorKind
 } from '../../model/WebDavConnection';
 import { WebDavBrowseController } from './WebDavBrowseController';
@@ -20,6 +21,15 @@ import {
   resolveWebDavPasswordState, WebDavPasswordState, WebDavPasswordStatus
 } from './WebDavPasswordState';
 import { WebDavSecretStore } from './WebDavSecretStore';
+import {
+  buildDlnaConnection,
+  descriptionUrlForDlnaDraft,
+  isDlnaConnection,
+  isValidDlnaConnection,
+  isValidDlnaDescriptionUrl
+} from '../dlna/DlnaConnectionRules';
+import { fetchDlnaDeviceConfig } from '../dlna/DlnaDescriptionFetcher';
+import { clearDlnaCacheForConnection } from '../dlna/DlnaCatalogCache';
 
 /** WebDAV 连接保存/测试/删除、密码状态与认证失败登录框。 */
 export class WebDavConnectionController {
@@ -165,12 +175,38 @@ export class WebDavConnectionController {
     }
   }
 
+  /** 解析 DLNA 表单草稿：拉取设备描述并构造完整连接；失败抛出 WebDavError。 */
+  private async resolveDlnaDraft(draft: WebDavConnection): Promise<WebDavConnection> {
+    const descriptionUrl: string = descriptionUrlForDlnaDraft(draft);
+    if (!isValidDlnaDescriptionUrl(descriptionUrl)) {
+      throw new WebDavError(WebDavErrorKind.PROTOCOL, 'invalid description url');
+    }
+    const config = await fetchDlnaDeviceConfig(descriptionUrl);
+    return buildDlnaConnection(config, draft.id, draft.name);
+  }
+
   async saveConnection(draft: WebDavConnection, password: string): Promise<boolean> {
-    const normalized: WebDavConnection = normalizeWebDavConnection(draft);
-    if (!isValidWebDavConnection(normalized)) {
-      this.core.setError(WebDavErrorKind.PROTOCOL, 'invalid connection');
-      this.ui.phase = WebDavImportPhase.IDLE;
-      return false;
+    let normalized: WebDavConnection;
+    if (isDlnaConnection(draft)) {
+      try {
+        normalized = await this.resolveDlnaDraft(draft);
+      } catch (err) {
+        this.core.handleError(err);
+        this.ui.phase = WebDavImportPhase.IDLE;
+        return false;
+      }
+      if (!isValidDlnaConnection(normalized)) {
+        this.core.setError(WebDavErrorKind.PROTOCOL, 'invalid dlna connection');
+        this.ui.phase = WebDavImportPhase.IDLE;
+        return false;
+      }
+    } else {
+      normalized = normalizeWebDavConnection(draft);
+      if (!isValidWebDavConnection(normalized)) {
+        this.core.setError(WebDavErrorKind.PROTOCOL, 'invalid connection');
+        this.ui.phase = WebDavImportPhase.IDLE;
+        return false;
+      }
     }
     this.core.clearError();
     const closeAfterSave: boolean = this.core.formAsRoot;
@@ -205,19 +241,21 @@ export class WebDavConnectionController {
     if (this.ui.phase !== WebDavImportPhase.IDLE) {
       return false;
     }
-    const normalized: WebDavConnection = normalizeWebDavConnection(draft);
-    if (!isValidWebDavConnection(normalized)) {
-      this.core.setError(WebDavErrorKind.PROTOCOL, 'invalid connection');
-      return false;
-    }
     const session: number = this.core.session;
     this.ui.phase = WebDavImportPhase.CONNECTING;
     this.core.clearError();
     try {
-      const effectivePassword: string = password.length > 0
-        ? password : await this.repository.passwordFor(normalized.id);
+      const normalized: WebDavConnection = isDlnaConnection(draft)
+        ? await this.resolveDlnaDraft(draft) : normalizeWebDavConnection(draft);
+      if (isDlnaConnection(normalized) ? !isValidDlnaConnection(normalized)
+        : !isValidWebDavConnection(normalized)) {
+        throw new WebDavError(WebDavErrorKind.PROTOCOL, 'invalid connection');
+      }
+      const effectivePassword: string = isDlnaConnection(normalized) ? '' : (password.length > 0
+        ? password : await this.repository.passwordFor(normalized.id));
       const client: WebDavClient = new WebDavClient(normalized, effectivePassword);
       await client.connect();
+      client.close();
       if (this.core.isCancelled(session)) {
         return false;
       }
@@ -236,6 +274,7 @@ export class WebDavConnectionController {
 
   async deleteConnection(connection: WebDavConnection): Promise<void> {
     this.core.retiredConnections.set(connection.id, cloneWebDavConnection(connection));
+    clearDlnaCacheForConnection(connection.id);
     this.ui.connections = this.repository.removeConnections(this.host.getContext(), this.ui.connections, connection);
     this.host.removeNasConnectionState(connection.id);
     await this.repository.removeSecret(connection.id);

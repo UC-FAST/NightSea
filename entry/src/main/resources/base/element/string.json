@@ -789,6 +789,74 @@
                        "value":  "允许自签名证书"
                    },
                    {
+                       "name":  "dlna_scan_title",
+                       "value":  "DLNA 设备"
+                   },
+                   {
+                       "name":  "dlna_discover_action",
+                       "value":  "扫描 DLNA 设备"
+                   },
+                   {
+                       "name":  "dlna_discover_scanning",
+                       "value":  "正在搜索局域网 DLNA 设备…"
+                   },
+                   {
+                       "name":  "dlna_discover_empty",
+                       "value":  "未发现 DLNA 设备，请通过「添加连接」手动连接"
+                   },
+                   {
+                       "name":  "dlna_discover_unavailable",
+                       "value":  "无法使用 DLNA 发现，请通过「添加连接」手动输入地址"
+                   },
+                   {
+                       "name":  "dlna_badge",
+                       "value":  "DLNA"
+                   },
+                   {
+                       "name":  "dlna_name",
+                       "value":  "名称"
+                   },
+                   {
+                       "name":  "dlna_name_placeholder",
+                       "value":  "例如：客厅媒体服务器"
+                   },
+                   {
+                       "name":  "dlna_description_url",
+                       "value":  "设备描述地址"
+                   },
+                   {
+                       "name":  "dlna_description_url_placeholder",
+                       "value":  "http://192.168.1.10:8200/desc.xml"
+                   },
+                   {
+                       "name":  "dlna_form_hint",
+                       "value":  "DLNA 媒体服务器仅支持浏览、播放与下载导入，无需账号密码。"
+                   },
+                   {
+                       "name":  "dlna_invalid_description_url",
+                       "value":  "请输入有效的设备描述地址（http:// 或 https://）"
+                   },
+                   {
+                       "name":  "nas_protocol_choose_hint",
+                       "value":  "选择连接协议"
+                   },
+                   {
+                       "name":  "nas_protocol_webdav_title",
+                       "value":  "WebDAV 连接"
+                   },
+                   {
+                       "name":  "nas_protocol_webdav_desc",
+                       "value":  "支持浏览、在线播放、下载导入与上传"
+                   },
+                   {
+                       "name":  "nas_protocol_dlna_title",
+                       "value":  "DLNA 媒体服务器"
+                   },
+                   {
+                       "name":  "nas_protocol_dlna_desc",
+                       "value":  "只读浏览 DLNA 设备音乐，支持播放与下载导入"
+                   },
+                   {
                        "name":  "webdav_discover_action",
                        "value":  "扫描局域网"
                    },

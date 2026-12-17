@@ -1137,3 +1137,34 @@
 - 自动验证：`scripts/gate.ps1` exit 0（check arkts 448 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 556 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 548, Failure: 0, Error: 0, Pass: 548`。
 - 人工验收项（待真实环境确认）：真实公网域名 HTTPS（有效 CA 证书、反向代理/CDN SNI）上传与取消；真实 IP/自签 NAS 上传与取消；传输中进度条与失败 toast 人工确认；路由器/NAS 侧取消后无持续流量；不同设备 RCP capability 验证。
 - 注意：本改进及上一轮 RCP 迁移改动仍未提交（实施前提交哈希仍为 `2a0ae9a`）。
+
+## 新增功能：DLNA/UPnP MediaServer 浏览、播放与下载导入（2026-12-17）
+
+- 范围与入口：按批准计划作为只读协议 `PROTOCOL_DLNA='dlna'` 接入现有 NAS 子系统，不改 schema；复用设置页 NAS 连接管理 + 曲库 NAS 标签的浏览/在线播放/下载导入；上传目标过滤掉 DLNA。
+- 新增纯规则（`entry/src/main/ets/service/dlna/`）：
+  - `DlnaXml.ets`：轻量 XML 解析器（本地名/命名空间前缀、属性、CDATA、注释、实体与数字实体解码、转义）。
+  - `DlnaConnectionRules.ets`：`DlnaConnectionConfig`（存入 `WebDavConnection.protocolConfig`：udn/friendlyName/manufacturer/modelName/descriptionUrl/controlUrl/serviceType/eventUrl）、URL 解析与相对引用归一、设备描述 XML 解析（识别 ContentDirectory 服务）、草稿/连接构造、校验与 DLNA 副标题。
+  - `DlnaPathRules.ets`：ObjectID ↔ 虚拟路径 `/oid/<encodeURIComponent(objectId)>`（根 ObjectID `0` ↔ `/`）、duration 解析、size 解析、URL 文件名提取。
+  - `DlnaSoapRules.ets`：Browse SOAP 信封、SOAPACTION、Browse 响应模型。
+  - `DlnaDidlRules.ets`：DIDL-Lite container/item 解析（仅目录与音频，过滤视频/图片；提取 dc:title/upnp:artist 或 dc:creator/upnp:album/res@size/res@duration/res@protocolInfo/upnp:albumArtURI、绝对化资源与封面 URL）与 SOAP Fault 解析。
+  - `DlnaDiscoveryRules.ets`：SSDP M-SEARCH 构造（ST=MediaServer:1/ContentDirectory:1）、响应解析（仅 HTTP 200 + 合法 LOCATION）、候选建/合并去重（UDN 优先）。
+  - `DlnaCatalogCache.ets`：按 connectionId+path 缓存条目的 resourceUrl/coverUrl 与目录显示名（上限 2000，删除连接时清理）。
+- 服务与集成：
+  - `DlnaDescriptionFetcher.ets`：HTTP GET 设备描述并按错误码映射为 `WebDavError`。
+  - `DlnaDiscoveryService.ets`：`socket.constructMulticastSocketInstance()` 绑定随机 UDP 端口、3 轮发送 SSDP 搜索、5s 自动收尾、解析设备描述后合并候选；socket 不可用回调 unavailable。
+  - `DlnaClient.ets`：SOAP Browse 分页列目录（100/页，最多 100 页）、BrowseMetadata 按 ObjectID 解析播放资源（浏览缓存优先）、`connect/list/download/streamSource/close`；HttpDownloader 复用下载流。
+  - `WebDavClient` 按 protocol 分发到 `DlnaClient`（connect/list/download/streamSource 缓存回退/close），DLNA 上拒绝 putFile/createDirectory（UNSUPPORTED）；`WebDavConnectionRepository.streamSource` 对 DLNA 走异步 `DlnaClient.streamSource`；`WebDavDedup` DLNA 稳定键按 `dlna://<udn>`；`WebDavImportRules.sameWebDavEndpoint` 对 DLNA 比较 protocolConfig+name。
+  - `WebDavConnectionController`：新增 DLNA 草稿解析（拉取描述→构造连接）、保存/测试连接分支；删除连接时清理缓存；`WebDavImportController.startAddDlna/startAddFromDlnaCandidate`。
+  - UI：`WebDavConnectionFormView` 增加 DLNA 模式（名称 + 设备描述地址字段、说明、校验、复用测试/保存/错误展示）；`WebDavConnectionListView` 增加「扫描 DLNA 设备」按钮与弹出菜单 `DlnaDiscoveryMenu`（扫描态/空态/不可用/候选/手动输入地址）；`WebDavPath.webDavConnectionSubtitle` 显示 `DLNA · scheme://host:port`；`NasLibraryAdapter` 用 DIDL 标题/歌手/专辑/时长直接填充在线 Song 并避免再走 ID3 元数据，DLNA 虚拟路径目录显示目录名（如 `Music - 172.3 KB`）；`WebDavUploadRules` 增加 `isWebDavUploadConnection/filterWebDavUploadConnections`，`WebDavUploadController`、`IndexAssembly`、`SheetHostView` 上传入口统一过滤只读 DLNA 连接。
+  - 新增文案：base + en_US 各 13 条 `dlna_*` 字符串资源。
+- 真实 DLNA 服务器验收（rclone v1.76.1 @ http://192.168.3.14:8090/rootDesc.xml，模拟器 Pura X）：
+  - 手动添加/编辑回填/测试连接「连接成功」/NAS 标签展示/根目录列目录（2 文件夹 + 3 音频）/Music 子目录（hello、second-tone）/在线播放（`[Audio] state=playing`，短曲自动切下一首）/「下载并导入」（`RDB saveSongs: 15 rows`，本地曲库 15 首）/上传目标仅显示 WebDAV PuraX-Test 均通过。
+  - SSDP 扫描 UI 流程正常（5s 后空态）；宿主机 M-SEARCH 探针确认该 rclone 不回复 SSDP，故真实自动发现待支持 SSDP 的服务器验证；模拟器日志有非致命 `ssdp add membership skipped: Invalid argument`。
+  - 证据：`.ai/evidence/dlna-20261217/dlna-verification.log` 与截图/日志（rootDesc.xml、browse-root-response.xml、关键界面截图、hilog）；`.ai/evidence/` 未跟踪、`.log` 被 .gitignore 忽略。
+- 单测：新增 `DlnaRules.test.ets`（11 个用例：XML/实体/CDATA、URL 解析与相对引用、设备描述与连接构造、DIDL/非音频过滤/SOAP Fault、路径与时长解析、SOAP 信封/响应、SSDP 解析/候选合并、缓存与 WebDavClient DLNA 分发、上传过滤与按 UDN 去重）并注册 `List.test.ets`。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 459 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 568 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 559, Failure: 0, Error: 0, Pass: 559`。
+- 注意：DLNA 改动尚未 git commit；模拟器保留 DLNA 连接 LENOVO-P3-DLNA 与导入的本地曲目 hello 供查看。
+- 2026-12-17 调整：NAS 连接管理底部「扫描局域网」与「扫描 DLNA 设备」合并为单个「扫描局域网」按钮（`WebDavConnectionListView.ets`），弹出菜单 `WebDavDiscoveryMenu.ets` 同时展示 WebDAV(mDNS) 与 DLNA(SSDP) 两组发现结果与各自扫描/空/不可用状态，底部保留「手动输入 DLNA 地址」入口；删除 `DlnaDiscoveryMenu.ets`；`dlna_manual_add` 文案改为「手动输入 DLNA 地址」/「Enter DLNA address manually」；`scripts/gate.ps1` exit 0（arkts 458 files 0 errors，lint 0 errors，build SUCCESSFUL，encoding 567 files，invalidation/silent catch/V1-V2 全过），单测 559/559 通过；DLNA 新增/修改入口说明：设置→NAS连接管理→扫描局域网→弹窗底部「手动输入 DLNA 地址」或点选扫描到的 DLNA 候选；曲库 NAS 标签与列表的「添加连接」仍为 WebDAV 表单。
+- 2026-12-17 调整（协议选择）：移除扫描弹窗「手动输入 DLNA 地址」行/事件/`dlna_manual_add` 资源，扫描弹窗只展示 WebDAV/DLNA 扫描结果；「添加连接」统一先进入协议选择（`WebDavImportView.CHOOSE_PROTOCOL` + 新增 `NasProtocolChooserView.ets`：WebDAV 连接 / DLNA 媒体服务器），再进入对应表单。`WebDavImportController` 新增 `startChooseProtocol(asRoot)`、`chooseProtocolWebDav()`、`chooseProtocolDlna()`；`open()` 的 startInForm 改为协议选择并保留 root 标志；`handleBack()` 支持 chooser 回列表/root 关闭面板；`WebDavImportSheet`/`SettingsNasSheet` chooser 标题显示「添加连接」；列表「添加连接」与曲库 NAS 标签「添加连接」/空态入口均覆盖；`dlna_discover_empty/unavailable` 文案改为引导通过「添加连接」手动输入地址。验证：`scripts/gate.ps1` exit 0（arkts 459 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 568 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，559/559；模拟器 Pura X 验证扫描弹窗无手动入口、设置列表与曲库 NAS 两处「添加连接」均先选协议，DLNA/WebDAV 表单可进入、返回与 root 关闭行为正常。证据：`.ai/evidence/dlna-20261217/add-connection-protocol.log` 与截图（scan-popup-no-manual-row、add-connection-protocol-chooser、protocol-dlna-form、protocol-webdav-form、library-nas-add-protocol-chooser-root、library-root-dlna-form）。尚未 git commit。
+- 2026-12-17 微调（扫描 loading 位置）：按用户要求，loading 不放列表底部「扫描局域网」按钮，只在二级弹窗 `WebDavDiscoveryMenu` 标题「扫描局域网」文字旁显示单个 `LoadingProgress`（`scanning || dlnaScanning` 时）；WebDAV / DLNA 分组标题不再显示 loading，状态文字保留。`scripts/gate.ps1` exit 0（arkts 459 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 568 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；单测 559/559；模拟器 Pura X 验证弹窗标题右侧单个 loading、分组无 loading、底部按钮无 loading（证据 `.ai/evidence/dlna-20261217/scan-popup-header-loading-only.jpeg`）。尚未 git commit。
+- 2026-12-17 文案调整：`dlna_discover_empty` 中文改为「未发现 DLNA 设备，请通过「添加连接」手动连接」，英文改为「No DLNA devices found — connect manually via Add connection」；`scripts/gate.ps1` exit 0（check arkts 459 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 568 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；单测 559/559。尚未 git commit。

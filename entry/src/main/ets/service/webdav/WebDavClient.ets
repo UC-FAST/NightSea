@@ -14,11 +14,15 @@ import { webDavErrorKindForCode, webDavErrorKindForHttpStatus } from './WebDavEr
 import { HttpDownloader } from './HttpDownloader';
 import { WebDavStreamSource } from './WebDavStreamSource';
 import { WebDavRcpPut } from './WebDavRcpPut';
+import { DlnaClient } from '../dlna/DlnaClient';
+import { isDlnaConnection } from '../dlna/DlnaConnectionRules';
+import { isPlayableDlnaResourceUrl } from '../dlna/DlnaDidlRules';
+import { lookupDlnaEntry } from '../dlna/DlnaCatalogCache';
 
 const CONNECT_TIMEOUT_MS: number = 15000;
 const READ_TIMEOUT_MS: number = 30000;
 
-/** 单连接 WebDAV 客户端；密码只在内存中使用，不写日志。 */
+/** 单连接 NAS 客户端（WebDAV/DLNA）；密码只在内存中使用，不写日志。 */
 export class WebDavClient {
   private connection: WebDavConnection;
   private password: string;
@@ -27,12 +31,16 @@ export class WebDavClient {
   private activeRequest: http.HttpRequest | undefined = undefined;
   /** 当前在途 PUT；close() 时取消请求并关闭会话以停止底层传输。 */
   private activePut: WebDavRcpPut | undefined = undefined;
+  private dlna: DlnaClient | undefined = undefined;
   private closed: boolean = false;
 
   constructor(connection: WebDavConnection, password: string) {
     this.connection = connection;
     this.password = password;
     this.baseAuth = WebDavClient.buildBasicAuth(connection.username, password);
+    if (isDlnaConnection(connection)) {
+      this.dlna = new DlnaClient(connection);
+    }
   }
 
   private static buildBasicAuth(username: string, password: string): string {
@@ -110,8 +118,12 @@ export class WebDavClient {
     }
   }
 
-  /** 连接测试：rootPath 必须返回一个 Multi-Status 文档。 */
+  /** 连接测试：WebDAV 验证 rootPath Multi-Status；DLNA 验证 ContentDirectory Browse。 */
   async connect(): Promise<void> {
+    if (this.dlna !== undefined) {
+      await this.dlna.connect();
+      return;
+    }
     const body: string = await this.propfind('/', 0);
     if (body.indexOf('multistatus') < 0) {
       throw new WebDavError(WebDavErrorKind.UNSUPPORTED, 'not a webdav multistatus');
@@ -119,6 +131,9 @@ export class WebDavClient {
   }
 
   async list(path: string): Promise<WebDavEntry[]> {
+    if (this.dlna !== undefined) {
+      return this.dlna.list(path);
+    }
     const normalized: string = normalizeRemotePath(path);
     const body: string = await this.propfind(normalized, 1);
     return parseWebDavMultiStatus(body, buildWebDavBaseUrl(this.connection), normalized);
@@ -127,6 +142,9 @@ export class WebDavClient {
   async download(entry: WebDavEntry, destPath: string,
     onProgress: (received: number, total: number) => void,
     isCancelled: () => boolean): Promise<number> {
+    if (this.dlna !== undefined) {
+      return this.dlna.download(entry, destPath, onProgress, isCancelled);
+    }
     const url: string = buildWebDavUrl(this.connection, entry.path, false);
     const headers: Record<string, string> = {};
     if (this.baseAuth.length > 0) {
@@ -143,6 +161,9 @@ export class WebDavClient {
   async putFile(remotePath: string, file: fileIo.File, contentLength: number, contentType: string,
     onProgress: (sent: number, total: number) => void,
     isCancelled: () => boolean): Promise<void> {
+    if (this.dlna !== undefined) {
+      throw new WebDavError(WebDavErrorKind.UNSUPPORTED, 'dlna does not support upload');
+    }
     if (this.closed || isCancelled()) {
       throw new WebDavError(WebDavErrorKind.CANCELLED, 'put cancelled');
     }
@@ -159,6 +180,9 @@ export class WebDavClient {
 
   /** MKCOL 新建远端目录；返回 false 表示目录已存在。 */
   async createDirectory(remotePath: string): Promise<boolean> {
+    if (this.dlna !== undefined) {
+      throw new WebDavError(WebDavErrorKind.UNSUPPORTED, 'dlna does not support mkcol');
+    }
     if (this.closed) {
       throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
     }
@@ -211,8 +235,18 @@ export class WebDavClient {
     }
   }
 
-  /** 构造远端音频流地址与 Basic Auth 请求头；不发起网络请求。 */
+  /** 构造远端音频流地址与 Basic Auth 请求头；DLNA 仅返回已缓存资源地址，否则需异步解析。 */
   streamSource(remotePath: string): WebDavStreamSource {
+    if (isDlnaConnection(this.connection)) {
+      const cached: WebDavEntry | undefined = lookupDlnaEntry(this.connection.id, remotePath);
+      if (cached === undefined || !isPlayableDlnaResourceUrl(cached.resourceUrl)) {
+        throw new WebDavError(WebDavErrorKind.PROTOCOL, 'dlna stream requires async resolution');
+      }
+      const dlnaSource: WebDavStreamSource = new WebDavStreamSource();
+      dlnaSource.url = cached.resourceUrl;
+      dlnaSource.allowSelfSigned = this.connection.allowSelfSigned;
+      return dlnaSource;
+    }
     const source: WebDavStreamSource = new WebDavStreamSource();
     source.url = buildWebDavUrl(this.connection, remotePath, false);
     source.allowSelfSigned = this.connection.allowSelfSigned;
@@ -224,6 +258,9 @@ export class WebDavClient {
 
   close(): void {
     this.closed = true;
+    if (this.dlna !== undefined) {
+      this.dlna.close();
+    }
     const request: http.HttpRequest | undefined = this.activeRequest;
     this.activeRequest = undefined;
     if (request !== undefined) {

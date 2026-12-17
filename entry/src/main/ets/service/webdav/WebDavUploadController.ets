@@ -19,6 +19,7 @@ import { WebDavConnectionRepository } from './WebDavConnectionRepository';
 import { webDavErrorKindForCode, webDavErrorToastKey } from './WebDavErrorMapping';
 import { WebDavUploadRequest, WebDavUploadResult, WebDavUploadService } from './WebDavUploadService';
 import {
+  filterWebDavUploadConnections,
   isNasUploadableSong,
   isValidWebDavFolderName,
   joinWebDavRemotePath
@@ -112,7 +113,8 @@ export class WebDavUploadController {
     nasUploadProgressState.clear();
 
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    this.connections = context !== undefined ? this.repository.load(context) : [];
+    this.connections = filterWebDavUploadConnections(
+      context !== undefined ? this.repository.load(context) : []);
     const wanted: Set<string> = new Set<string>();
     for (let i = 0; i < songIds.length; i++) {
       wanted.add(songIds[i]);

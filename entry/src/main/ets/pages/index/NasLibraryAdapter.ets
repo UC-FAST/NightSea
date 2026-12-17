@@ -7,6 +7,7 @@ import { WebDavConnection, WebDavEntry } from '../../model/WebDavConnection';
 import {
   WebDavOnlineMetadataResult, WebDavOnlineMetadataTarget
 } from '../../service/webdav/WebDavOnlineMetadataController';
+import { dlnaFolderDisplayName } from '../../service/dlna/DlnaCatalogCache';
 
 class NasCachedMetadata {
   size: number = 0;
@@ -270,6 +271,10 @@ export class NasLibraryAdapter {
     if (path === '/') {
       return connectionName;
     }
+    const dlnaTitle: string = dlnaFolderDisplayName(this.lastConnectionId, path);
+    if (dlnaTitle.length > 0) {
+      return dlnaTitle;
+    }
     const slash: number = path.lastIndexOf('/');
     const name: string = slash >= 0 ? path.substring(slash + 1) : path;
     return name.length > 0 ? name : connectionName;
@@ -285,15 +290,20 @@ export class NasLibraryAdapter {
       this.metadataCache = new Map<string, NasCachedMetadata>();
       this.metadataPath = metadataKey;
     }
+    const dlnaFolderName: string = dlnaFolderDisplayName(connectionId, currentPath);
+    const folderLabel: string = dlnaFolderName.length > 0 ? dlnaFolderName : currentPath;
     for (let i = 0; i < entries.length; i++) {
       const entry: WebDavEntry = entries[i].entry;
       const song: Song = new Song();
       song.id = `nas:${connectionId}:${entry.path}`;
-      song.title = entry.name;
-      song.artist = currentPath !== '/'
-        ? currentPath
-        : (this.lastConnectionName.length > 0 ? this.lastConnectionName : '/');
-      song.album = entry.isDirectory ? '' : formatBytes(entry.size);
+      song.title = entry.title.length > 0 ? entry.title : entry.name;
+      song.artist = entry.artist.length > 0 ? entry.artist
+        : (currentPath !== '/'
+          ? folderLabel
+          : (this.lastConnectionName.length > 0 ? this.lastConnectionName : '/'));
+      song.album = entry.album.length > 0 ? entry.album
+        : (entry.isDirectory ? '' : formatBytes(entry.size));
+      song.durationMs = entry.durationMs;
       song.size = entry.size;
       song.addedAt = entry.modifiedAt;
       song.sourcePath = entry.path;
@@ -303,6 +313,10 @@ export class NasLibraryAdapter {
       const cached: NasCachedMetadata | undefined = this.metadataCache.get(song.id);
       if (cached !== undefined) {
         this.applyCachedToSong(song, entry, cached);
+      }
+      if (!entry.isDirectory && (entry.artist.length > 0 || entry.album.length > 0 ||
+        entry.durationMs > 0 || entry.title.length > 0)) {
+        this.metadataAttempted.add(song.id);
       }
       songs.push(song);
       songById.set(song.id, song);

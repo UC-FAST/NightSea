@@ -15,7 +15,8 @@ import { WebDavPasswordStatus } from './WebDavPasswordState';
 export enum WebDavImportView {
   LIST = 0,
   FORM = 1,
-  BROWSE = 2
+  BROWSE = 2,
+  CHOOSE_PROTOCOL = 3
 }
 
 export enum WebDavImportPhase {

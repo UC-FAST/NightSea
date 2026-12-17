@@ -16,6 +16,11 @@ import {
 } from '../../../../service/webdav/WebDavDiscoveryService';
 import { WebDavDiscoveryMenu } from './WebDavDiscoveryMenu';
 import { webDavErrorText } from './WebDavUi';
+import { DlnaDiscoveryCandidate } from '../../../../service/dlna/DlnaDiscoveryRules';
+import {
+  DlnaDiscoveryListener,
+  DlnaDiscoveryService
+} from '../../../../service/dlna/DlnaDiscoveryService';
 import { showConfirmDialog } from '../../../../common/Dialog';
 
 const ROW_HEIGHT: number = 72;
@@ -31,8 +36,12 @@ export struct WebDavConnectionListView {
   @Local private discoveryScanning: boolean = false;
   @Local private discoveryUnavailable: boolean = false;
   @Local private discoveryCandidates: WebDavDiscoveryCandidate[] = [];
+  @Local private dlnaDiscoveryScanning: boolean = false;
+  @Local private dlnaDiscoveryUnavailable: boolean = false;
+  @Local private dlnaDiscoveryCandidates: DlnaDiscoveryCandidate[] = [];
   private refreshTimer: number = -1;
   private discoveryService: WebDavDiscoveryService | undefined = undefined;
+  private dlnaDiscoveryService: DlnaDiscoveryService | undefined = undefined;
   private disposed: boolean = false;
 
   aboutToAppear(): void {
@@ -58,6 +67,27 @@ export struct WebDavConnectionListView {
       }
     };
     this.discoveryService = new WebDavDiscoveryService(listener);
+    const dlnaListener: DlnaDiscoveryListener = {
+      onDlnaCandidates: (candidates: DlnaDiscoveryCandidate[]): void => {
+        if (this.disposed) {
+          return;
+        }
+        this.dlnaDiscoveryCandidates = candidates;
+      },
+      onDlnaScanning: (scanning: boolean): void => {
+        if (this.disposed) {
+          return;
+        }
+        this.dlnaDiscoveryScanning = scanning;
+      },
+      onDlnaUnavailable: (): void => {
+        if (this.disposed) {
+          return;
+        }
+        this.dlnaDiscoveryUnavailable = true;
+      }
+    };
+    this.dlnaDiscoveryService = new DlnaDiscoveryService(dlnaListener);
   }
 
   aboutToDisappear(): void {
@@ -68,6 +98,9 @@ export struct WebDavConnectionListView {
     }
     if (this.discoveryService !== undefined) {
       this.discoveryService.stop();
+    }
+    if (this.dlnaDiscoveryService !== undefined) {
+      this.dlnaDiscoveryService.stop();
     }
   }
 
@@ -95,31 +128,46 @@ export struct WebDavConnectionListView {
       this.closeDiscovery();
       return;
     }
-    const service: WebDavDiscoveryService | undefined = this.discoveryService;
-    if (service === undefined) {
-      return;
-    }
-    const context: common.UIAbilityContext | undefined =
-      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
-    if (context === undefined) {
-      this.discoveryCandidates = [];
-      this.discoveryScanning = false;
-      this.discoveryUnavailable = true;
-      this.discoveryVisible = true;
-      return;
-    }
     this.discoveryCandidates = [];
     this.discoveryUnavailable = false;
+    this.dlnaDiscoveryCandidates = [];
+    this.dlnaDiscoveryUnavailable = false;
     this.discoveryVisible = true;
-    service.start(context);
+    const service: WebDavDiscoveryService | undefined = this.discoveryService;
+    if (service === undefined) {
+      this.discoveryScanning = false;
+      this.discoveryUnavailable = true;
+    } else {
+      const context: common.UIAbilityContext | undefined =
+        this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+      if (context === undefined) {
+        this.discoveryScanning = false;
+        this.discoveryUnavailable = true;
+      } else {
+        service.start(context);
+      }
+    }
+    const dlnaService: DlnaDiscoveryService | undefined = this.dlnaDiscoveryService;
+    if (dlnaService === undefined) {
+      this.dlnaDiscoveryScanning = false;
+      this.dlnaDiscoveryUnavailable = true;
+    } else {
+      dlnaService.start();
+    }
   }
 
   private stopDiscovery(): void {
     this.discoveryCandidates = [];
     this.discoveryUnavailable = false;
     this.discoveryScanning = false;
+    this.dlnaDiscoveryCandidates = [];
+    this.dlnaDiscoveryUnavailable = false;
+    this.dlnaDiscoveryScanning = false;
     if (this.discoveryService !== undefined) {
       this.discoveryService.stop();
+    }
+    if (this.dlnaDiscoveryService !== undefined) {
+      this.dlnaDiscoveryService.stop();
     }
   }
 
@@ -131,6 +179,11 @@ export struct WebDavConnectionListView {
   private pickDiscoveredCandidate(candidate: WebDavDiscoveryCandidate): void {
     this.closeDiscovery();
     this.controller.startAddFromDiscovery(candidate);
+  }
+
+  private pickDlnaCandidate(candidate: DlnaDiscoveryCandidate): void {
+    this.closeDiscovery();
+    this.controller.startAddFromDlnaCandidate(candidate);
   }
 
   private connectionSubtitle(connection: WebDavConnection): string {
@@ -246,6 +299,12 @@ export struct WebDavConnectionListView {
       candidates: this.discoveryCandidates,
       onPick: (candidate: WebDavDiscoveryCandidate): void => {
         this.pickDiscoveredCandidate(candidate);
+      },
+      dlnaScanning: this.dlnaDiscoveryScanning,
+      dlnaUnavailable: this.dlnaDiscoveryUnavailable,
+      dlnaCandidates: this.dlnaDiscoveryCandidates,
+      onPickDlna: (candidate: DlnaDiscoveryCandidate): void => {
+        this.pickDlnaCandidate(candidate);
       }
     })
   }
@@ -319,7 +378,7 @@ export struct WebDavConnectionListView {
       .accessibilityLevel('yes')
       .accessibilityText(I18n.t('webdav_add_connection'))
       .onClick(() => {
-        this.controller.startAdd();
+        this.controller.startChooseProtocol();
       })
     }
     .width('100%')

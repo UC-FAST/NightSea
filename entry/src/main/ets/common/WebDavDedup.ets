@@ -1,4 +1,5 @@
-import { WebDavConnection } from '../model/WebDavConnection';
+import { PROTOCOL_DLNA, WebDavConnection } from '../model/WebDavConnection';
+import { parseDlnaConnectionConfig } from '../service/dlna/DlnaConnectionRules';
 import { normalizeRemotePath } from './WebDavPath';
 
 const WEBDAV_SOURCE_PREFIX: string = 'webdav://';
@@ -31,6 +32,10 @@ export function parseWebDavSourceValue(value: string): WebDavSourceRef | undefin
 }
 
 function endpointKey(connection: WebDavConnection): string {
+  if (connection.protocol === PROTOCOL_DLNA) {
+    const config = parseDlnaConnectionConfig(connection.protocolConfig);
+    return `dlna://${config.udn.trim().toLowerCase()}`;
+  }
   const scheme: string = connection.useTls ? 'https' : 'http';
   const host: string = connection.host.trim().toLowerCase();
   const username: string = connection.username.trim();

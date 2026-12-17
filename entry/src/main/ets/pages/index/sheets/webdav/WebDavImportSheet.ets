@@ -28,6 +28,9 @@ export struct WebDavImportSheet {
         ? $r('app.string.webdav_edit_connection')
         : $r('app.string.webdav_add_connection');
     }
+    if (this.controller.view === WebDavImportView.CHOOSE_PROTOCOL) {
+      return $r('app.string.webdav_add_connection');
+    }
     return $r('app.string.webdav_title');
   }
 

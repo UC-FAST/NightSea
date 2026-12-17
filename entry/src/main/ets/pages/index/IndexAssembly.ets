@@ -15,6 +15,7 @@ import {
 } from '../../common/library/LibraryConstants';
 import { hasCloudOnlySongs } from '../../common/library/LibraryData';
 import { Song, SongSortMode } from '../../model/Song';
+import { WebDavConnection } from '../../model/WebDavConnection';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
@@ -22,7 +23,11 @@ import { cloudSyncBadgeHasCloudData } from '../../model/CloudSyncBadgeState';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { WebDavImportPhase } from '../../service/webdav/WebDavImportController';
 import { WebDavUploadController, WebDavUploadHost } from '../../service/webdav/WebDavUploadController';
-import { filterNasUploadableIdsByLookup, isNasUploadableSong } from '../../service/webdav/WebDavUploadRules';
+import {
+  filterNasUploadableIdsByLookup,
+  filterWebDavUploadConnections,
+  isNasUploadableSong
+} from '../../service/webdav/WebDavUploadRules';
 import { AppUiState } from '../../viewmodel/AppUiState';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
@@ -301,9 +306,9 @@ export class IndexAssembly {
     return this.vm.cloudSourceFilterAvailable && this.appState.cloudSyncEnabled;
   }
 
-  /** 上传到 NAS 入口在存在已保存 NAS 连接时可用。 */
+  /** 上传到 NAS 入口在存在可写 NAS（WebDAV）连接时可用；DLNA 只读。 */
   nasUploadAvailable(): boolean {
-    return this.vm.nasImporter.connections.length > 0;
+    return filterWebDavUploadConnections(this.vm.nasImporter.connections).length > 0;
   }
 
   /** 点击处于 NAS 上传中的歌曲时弹出取消确认；返回 true 表示已消费本次点击。 */
@@ -1323,8 +1328,10 @@ export class IndexAssembly {
         this.uploadActions.uploadCloudForSelection();
       },
       onUploadNasSelected: (): void => {
-        const connectionId: string = this.vm.nasImporter.connections.length === 1
-          ? this.vm.nasImporter.connections[0].id : '';
+        const uploadConnections: WebDavConnection[] =
+          filterWebDavUploadConnections(this.vm.nasImporter.connections);
+        const connectionId: string = uploadConnections.length === 1
+          ? uploadConnections[0].id : '';
         this.uploadActions.uploadNasForSelection(connectionId);
       },
       onLike: (): void => {

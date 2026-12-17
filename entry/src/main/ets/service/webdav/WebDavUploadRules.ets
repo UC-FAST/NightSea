@@ -1,6 +1,7 @@
 import { decodeUriComponentSafe, replaceInvalidFileNameChars } from '../../common/FolderPath';
 import { mimeFromAudioExtension } from '../../common/AudioFormats';
 import { normalizeRemotePath } from '../../common/WebDavPath';
+import { PROTOCOL_DLNA, WebDavConnection } from '../../model/WebDavConnection';
 import { Song } from '../../model/Song';
 
 const INVALID_NAME_CHARS: string = '\\/:*?"<>|';
@@ -11,6 +12,21 @@ const MAX_NAME_SUFFIX: number = 10000;
 /** 本地可上传歌曲：排除 NAS 在线条目、仅云端歌曲与无本地文件路径的条目。 */
 export function isNasUploadableSong(song: Song): boolean {
   return !song.onlineOnly && !song.cloudOnly && song.filePath.length > 0;
+}
+
+/** DLNA 媒体服务器只读，不可作为上传目标。 */
+export function isWebDavUploadConnection(connection: WebDavConnection): boolean {
+  return connection.protocol !== PROTOCOL_DLNA;
+}
+
+export function filterWebDavUploadConnections(connections: WebDavConnection[]): WebDavConnection[] {
+  const result: WebDavConnection[] = [];
+  for (let i = 0; i < connections.length; i++) {
+    if (isWebDavUploadConnection(connections[i])) {
+      result.push(connections[i]);
+    }
+  }
+  return result;
 }
 
 /** 解析上传面板默认连接：显式指定优先；未指定且恰好一个连接时自动选中；否则保持空。 */

@@ -10,6 +10,8 @@ import { WebDavConnectionStore } from './WebDavConnectionStore';
 import { WebDavSecretStore } from './WebDavSecretStore';
 import { WebDavStreamSource } from './WebDavStreamSource';
 import { findSavedWebDavConnection } from './WebDavStreamRules';
+import { DlnaClient } from '../dlna/DlnaClient';
+import { isDlnaConnection } from '../dlna/DlnaConnectionRules';
 
 export class WebDavConnectionSaveResult {
   saved: boolean = false;
@@ -169,6 +171,14 @@ export class WebDavConnectionRepository {
   }
 
   async streamSource(connection: WebDavConnection, remotePath: string): Promise<WebDavStreamSource> {
+    if (isDlnaConnection(connection)) {
+      const dlnaClient: DlnaClient = new DlnaClient(connection);
+      try {
+        return await dlnaClient.streamSource(remotePath);
+      } finally {
+        dlnaClient.close();
+      }
+    }
     const password: string = await this.passwordFor(connection.id);
     const client: WebDavClient = new WebDavClient(connection, password);
     return client.streamSource(remotePath);

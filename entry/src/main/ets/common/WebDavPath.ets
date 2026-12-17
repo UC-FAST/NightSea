@@ -4,8 +4,10 @@ import { normalizeRemotePath as normalizeRemotePathCore } from './RemotePath';
 import { guessAudioExtension as inferAudioExtension } from './AudioFormats';
 import {
   defaultWebDavPort as defaultPortForConnection,
+  PROTOCOL_DLNA,
   WebDavConnection
 } from '../model/WebDavConnection';
+import { dlnaConnectionSubtitle } from '../service/dlna/DlnaConnectionRules';
 
 /** 折叠重复斜杠、解析 . / ..，并补前导 /；根目录保持 /。 */
 export function normalizeRemotePath(path: string): string {
@@ -174,8 +176,11 @@ export function guessAudioExtension(name: string, mimeType: string): string {
   return inferAudioExtension(name, mimeType);
 }
 
-/** 连接列表副标题：scheme://host[:port]/rootPath（显式端口；仅默认端口省略）。 */
+/** 连接列表副标题：WebDAV 展示地址；DLNA 展示协议与设备地址。 */
 export function webDavConnectionSubtitle(connection: WebDavConnection): string {
+  if (connection.protocol === PROTOCOL_DLNA) {
+    return dlnaConnectionSubtitle(connection);
+  }
   const scheme: string = connection.useTls ? 'https' : 'http';
   const portPart: string =
     connection.port === defaultWebDavPort(connection.useTls) ? '' : `:${connection.port}`;

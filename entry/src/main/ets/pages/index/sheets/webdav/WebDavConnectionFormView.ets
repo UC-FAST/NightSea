@@ -13,6 +13,13 @@ import {
   WebDavDiscoveryCandidate,
   WebDavDiscoveryPrefill
 } from '../../../../service/webdav/WebDavDiscoveryRules';
+import {
+  buildDlnaDraftConnection,
+  descriptionUrlForDlnaDraft,
+  isDlnaConnection,
+  isValidDlnaDescriptionUrl,
+  parseDlnaConnectionConfig
+} from '../../../../service/dlna/DlnaConnectionRules';
 import { WebDavPasswordState } from '../../../../service/webdav/WebDavPasswordState';
 import { webDavErrorText } from './WebDavUi';
 import { showConfirmDialog } from '../../../../common/Dialog';
@@ -44,6 +51,7 @@ export struct WebDavConnectionFormView {
   @Require @Param connection: WebDavConnection;
   @Event onRootFormSaved: () => void = () => {};
   @Local private name: string = '';
+  @Local private dlnaDescriptionUrl: string = '';
   @Local private host: string = '';
   @Local private portText: string = '';
   @Local private rootPath: string = '/';
@@ -86,8 +94,17 @@ export struct WebDavConnectionFormView {
     this.formScroller.scrollEdge(Edge.Bottom);
   }
 
+  private isDlna(): boolean {
+    return isDlnaConnection(this.connection);
+  }
+
   private resetFromConnection(): void {
     this.name = this.connection.name;
+    this.dlnaDescriptionUrl = this.isDlna()
+      ? (this.connection.protocolConfig.length > 0
+        ? parseDlnaConnectionConfig(this.connection.protocolConfig).descriptionUrl
+        : descriptionUrlForDlnaDraft(this.connection))
+      : '';
     this.host = this.connection.host;
     // 默认端口不在输入框预填；仅自定义端口显示具体数字。
     const defaultPort: number = defaultWebDavPort(this.connection.useTls);
@@ -145,6 +162,14 @@ export struct WebDavConnectionFormView {
   }
 
   private validate(): boolean {
+    if (this.isDlna()) {
+      if (!isValidDlnaDescriptionUrl(this.dlnaDescriptionUrl)) {
+        this.validationError = I18n.t('dlna_invalid_description_url');
+        return false;
+      }
+      this.validationError = '';
+      return true;
+    }
     const host: string = this.host.trim();
     if (host.length === 0 || host.indexOf(' ') >= 0) {
       this.validationError = I18n.t('webdav_invalid_host');
@@ -162,6 +187,9 @@ export struct WebDavConnectionFormView {
   }
 
   private buildDraft(): WebDavConnection {
+    if (this.isDlna()) {
+      return buildDlnaDraftConnection(this.dlnaDescriptionUrl, this.name, this.connection.id);
+    }
     const draft: WebDavConnection = new WebDavConnection();
     draft.id = this.connection.id;
     draft.name = this.name.trim();
@@ -411,6 +439,47 @@ export struct WebDavConnectionFormView {
   }
 
   @Builder
+  DlnaFields() {
+    Column() {
+      this.GroupedField({
+        label: $r('app.string.dlna_name'),
+        value: this.name,
+        placeholder: $r('app.string.dlna_name_placeholder'),
+        onChange: (value: string): void => {
+          this.name = value;
+        },
+        inputType: InputType.Normal,
+        showDivider: true,
+        scrollOnFocus: true
+      })
+      this.GroupedField({
+        label: $r('app.string.dlna_description_url'),
+        value: this.dlnaDescriptionUrl,
+        placeholder: $r('app.string.dlna_description_url_placeholder'),
+        onChange: (value: string): void => {
+          this.dlnaDescriptionUrl = value;
+        },
+        inputType: InputType.Normal,
+        showDivider: false,
+        scrollOnFocus: true
+      })
+    }
+    .width('100%')
+    .backgroundColor(Theme.WHITE_045)
+    .borderRadius(Theme.R_CARD)
+    .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
+    .clip(true)
+  }
+
+  @Builder
+  DlnaHint() {
+    Text($r('app.string.dlna_form_hint'))
+      .fontSize(Theme.F_AUX)
+      .fontColor(Theme.TEXT_3)
+      .width('100%')
+  }
+
+  @Builder
   ButtonRow() {
     Row({ space: SHEET_BUTTON_GAP }) {
       Row() {
@@ -474,6 +543,10 @@ export struct WebDavConnectionFormView {
     Column() {
       Scroll(this.formScroller) {
         Column({ space: FIELD_GAP }) {
+          if (this.isDlna()) {
+            this.DlnaFields()
+            this.DlnaHint()
+          } else {
           Column() {
             this.GroupedField({
               label: $r('app.string.webdav_name'),
@@ -588,6 +661,7 @@ export struct WebDavConnectionFormView {
               .fontSize(Theme.F_AUX)
               .fontColor(Theme.TEXT_3)
               .width('100%')
+          }
           }
 
           this.ErrorText()

@@ -2,7 +2,10 @@ import { I18n } from '../../../common/I18n';
 import { Debouncer } from '../../../common/Debouncer';
 import { Theme } from '../../../common/Theme';
 import { isLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
-import { isNasUploadableSong } from '../../../service/webdav/WebDavUploadRules';
+import {
+  filterWebDavUploadConnections,
+  isNasUploadableSong
+} from '../../../service/webdav/WebDavUploadRules';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
 import { Song, SongSortMode } from '../../../model/Song';
 import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
@@ -515,7 +518,7 @@ export struct SheetHostView {
       UploadTargetSheet({
         showCloud: this.cloudUploadAvailable,
         cloudEnabled: this.session.uploadMenuCloudEnabled,
-        nasConnections: this.vm.nasImporter.connections,
+        nasConnections: filterWebDavUploadConnections(this.vm.nasImporter.connections),
         nasEnabled: this.session.uploadMenuNasEnabled,
         windowHeightVp: this.windowHeightVp,
         onClose: () => {

@@ -16,14 +16,15 @@ export function isValidWebDavPort(port: number): boolean {
 export function resolveWebDavPort(port: number, useTls: boolean): number {
   return isValidWebDavPort(port) ? Math.floor(port) : defaultWebDavPort(useTls);
 }
-/** 当前唯一实现的连接协议；后续 SMB/SFTP 复用该字段。 */
+/** 已实现的连接协议：WebDAV 与 DLNA/UPnP MediaServer（只读浏览/播放/下载）。 */
 export const PROTOCOL_WEBDAV: string = 'webdav';
+export const PROTOCOL_DLNA: string = 'dlna';
 
-/** WebDAV 连接（不含密码，密码由 WebDavSecretStore 单独保存）。 */
+/** NAS 连接（不含密码，密码由 WebDavSecretStore 单独保存）。 */
 export class WebDavConnection {
   id: string = '';
   name: string = '';
-  /** 连接协议，当前固定为 webdav，仅落库/同步预留。 */
+  /** 连接协议：webdav 或 dlna。 */
   protocol: string = PROTOCOL_WEBDAV;
   host: string = '';
   /** 显式端口；HTTP 默认 80，HTTPS 默认 443。 */
@@ -53,6 +54,15 @@ export class WebDavEntry {
   size: number = 0;
   modifiedAt: number = 0;
   mimeType: string = '';
+  /** DLNA 元数据（WebDAV 保持为空）；resourceUrl/coverUrl 仅在内存中使用。 */
+  title: string = '';
+  artist: string = '';
+  album: string = '';
+  durationMs: number = 0;
+  coverUrl: string = '';
+  resourceUrl: string = '';
+  /** DLNA ContentDirectory ObjectID；WebDAV 为空。 */
+  objectId: string = '';
 }
 
 export enum WebDavErrorKind {

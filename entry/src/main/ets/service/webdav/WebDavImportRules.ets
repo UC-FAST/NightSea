@@ -7,6 +7,10 @@ import { WebDavConnection, WebDavEntry } from '../../model/WebDavConnection';
 import { MusicFolderService } from '../MusicFolderService';
 
 export function sameWebDavEndpoint(left: WebDavConnection, right: WebDavConnection): boolean {
+  if (left.protocol === 'dlna' || right.protocol === 'dlna') {
+    return left.protocol === right.protocol && left.protocolConfig === right.protocolConfig &&
+      left.name === right.name;
+  }
   return left.protocol === right.protocol && left.host === right.host && left.port === right.port &&
     left.rootPath === right.rootPath && left.username === right.username &&
     left.useTls === right.useTls && left.allowSelfSigned === right.allowSelfSigned;

@@ -6,6 +6,7 @@ import {
 } from '../../../../service/webdav/WebDavImportController';
 import { WebDavConnectionFormView } from './WebDavConnectionFormView';
 import { WebDavConnectionListView } from './WebDavConnectionListView';
+import { NasProtocolChooserView } from './NasProtocolChooserView';
 
 const WEBDAV_VIEW_SLIDE_MS: number = 300;
 
@@ -24,7 +25,19 @@ export struct WebDavContentView {
 
   @Builder
   Content() {
-    if (this.controller.view === WebDavImportView.FORM) {
+    if (this.controller.view === WebDavImportView.CHOOSE_PROTOCOL) {
+      Column() {
+        NasProtocolChooserView({ controller: this.controller })
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .transition(this.controller.isFormRoot()
+        ? TransitionEffect.IDENTITY
+        : TransitionEffect.move(TransitionEdge.END).animation({
+          duration: WEBDAV_VIEW_SLIDE_MS,
+          curve: Theme.EASE
+        }))
+    } else if (this.controller.view === WebDavImportView.FORM) {
       Column() {
         WebDavConnectionFormView({
           controller: this.controller,

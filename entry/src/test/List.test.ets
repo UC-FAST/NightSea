@@ -105,6 +105,7 @@ import uploadActionControllerTest from './UploadActionController.test';
 import nasUploadProgressStateTest from './NasUploadProgressState.test';
 import gridMetricsTest from './GridMetrics.test';
 import coverMorphGeometryTest from './CoverMorphGeometry.test';
+import dlnaRulesTest from './DlnaRules.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -214,4 +215,5 @@ export default function testsuite() {
   nasUploadProgressStateTest();
   gridMetricsTest();
   coverMorphGeometryTest();
+  dlnaRulesTest();
 }
