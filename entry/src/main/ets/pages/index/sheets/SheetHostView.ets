@@ -2,12 +2,10 @@ import { I18n } from '../../../common/I18n';
 import { Debouncer } from '../../../common/Debouncer';
 import { Theme } from '../../../common/Theme';
 import { isLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
-import {
-  filterWebDavUploadConnections,
-  isNasUploadableSong
-} from '../../../service/webdav/WebDavUploadRules';
+import { isNasUploadableSong } from '../../../service/webdav/WebDavUploadRules';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
 import { Song, SongSortMode } from '../../../model/Song';
+import { PROTOCOL_DLNA } from '../../../model/WebDavConnection';
 import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { SongInfoSheet } from '../../../components/SongInfoSheet';
@@ -172,6 +170,20 @@ export struct SheetHostView {
 
   private infoSongOnlineOnly(): boolean {
     return this.session.infoSong.onlineOnly;
+  }
+
+  private infoSongIsDlna(): boolean {
+    const connectionId: string = this.session.infoSong.remoteConnectionId;
+    if (connectionId.length === 0) {
+      return false;
+    }
+    const connections = this.vm.nasImporter.connections;
+    for (let i = 0; i < connections.length; i++) {
+      if (connections[i].id === connectionId) {
+        return connections[i].protocol === PROTOCOL_DLNA;
+      }
+    }
+    return false;
   }
 
   private infoSongConnectionName(): string {
@@ -372,6 +384,7 @@ export struct SheetHostView {
       playCount: this.vm.playCount(this.session.infoSong.id),
       cloudOnly: this.session.infoSong.cloudOnly,
       onlineOnly: this.infoSongOnlineOnly(),
+      dlnaConnection: this.infoSongIsDlna(),
       onlineConnectionName: this.infoSongConnectionName(),
       loudnessGainDb: this.session.infoSong.id === this.vm.currentLoudnessSongId
         ? this.vm.currentLoudnessGainDb : this.session.infoSong.loudnessGainDb,
@@ -518,7 +531,7 @@ export struct SheetHostView {
       UploadTargetSheet({
         showCloud: this.cloudUploadAvailable,
         cloudEnabled: this.session.uploadMenuCloudEnabled,
-        nasConnections: filterWebDavUploadConnections(this.vm.nasImporter.connections),
+        nasConnections: this.vm.nasImporter.connections,
         nasEnabled: this.session.uploadMenuNasEnabled,
         windowHeightVp: this.windowHeightVp,
         onClose: () => {
@@ -531,8 +544,10 @@ export struct SheetHostView {
         },
         onPickNas: (connectionId: string) => {
           const songId: string = this.session.uploadMenuSongId;
-          this.session.close();
           this.uploadActions.uploadMenuNas(songId, connectionId);
+        },
+        onToast: (message: string) => {
+          this.onToast(message, TOAST_DEFAULT_MS);
         }
       })
     } else if (this.session.active === SheetKind.NAS_UPLOAD) {
@@ -540,7 +555,11 @@ export struct SheetHostView {
         controller: this.nasUpload,
         songIds: this.session.uploadSongIds,
         targetConnectionId: this.session.uploadTargetConnectionId,
+        returnToUploadTargets: this.session.parent === SheetKind.UPLOAD_OPTIONS,
         keyboardHeight: this.keyboardHeight,
+        onBackToUploadTargets: () => {
+          this.session.backToUploadTargets();
+        },
         onClose: () => {
           this.session.close();
         }

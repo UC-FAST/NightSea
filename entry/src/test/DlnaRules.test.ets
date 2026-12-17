@@ -41,6 +41,9 @@ import {
   parseSsdpResponse
 } from '../main/ets/service/dlna/DlnaDiscoveryRules';
 import {
+  dlnaDecodedObjectPath,
+  dlnaDisplayFileName,
+  dlnaDisplayRemotePath,
   dlnaFileNameFromUrl,
   objectIdForPath,
   parseDlnaDurationMs,
@@ -215,6 +218,36 @@ export default function dlnaRulesTest() {
       expect(parseDlnaPositiveInt('-1')).assertEqual(0);
       expect(dlnaFileNameFromUrl('http://host/a/%E6%AD%8C%E6%9B%B2.mp3?x=1'))
         .assertEqual('歌曲.mp3');
+    });
+
+    it('decodes_dlna_song_info_paths_for_display', 0, () => {
+      const objectId: string = '%2Fdir%2F%E9%8A%80%E3%81%AE%E9%BE%8D.flac';
+      const path: string = pathForObjectId(objectId);
+      expect(dlnaDecodedObjectPath(path)).assertEqual('/dir/銀の龍.flac');
+      expect(dlnaDisplayFileName(path)).assertEqual('銀の龍.flac');
+      expect(dlnaDisplayRemotePath(path)).assertEqual('/oid/dir/銀の龍.flac');
+      expect(objectIdForPath(path)).assertEqual(objectId);
+      expect(dlnaDisplayRemotePath('/normal/歌曲.mp3')).assertEqual('/normal/歌曲.mp3');
+      expect(dlnaDisplayFileName('/normal/歌曲.mp3')).assertEqual('');
+      const singleEncoded: string = pathForObjectId('%E6%AD%8C%E6%9B%B2.flac');
+      expect(dlnaDecodedObjectPath(singleEncoded)).assertEqual('歌曲.flac');
+      expect(dlnaDisplayFileName(singleEncoded)).assertEqual('歌曲.flac');
+      expect(dlnaDisplayRemotePath(singleEncoded)).assertEqual('/oid/歌曲.flac');
+      const plusSpaceId: string = '%2Fdir%2Fa+b.flac';
+      const plusSpacePath: string = pathForObjectId(plusSpaceId);
+      expect(dlnaDecodedObjectPath(plusSpacePath)).assertEqual('/dir/a b.flac');
+      expect(dlnaDisplayFileName(plusSpacePath)).assertEqual('a b.flac');
+      expect(dlnaDisplayRemotePath(plusSpacePath)).assertEqual('/oid/dir/a b.flac');
+      expect(objectIdForPath(plusSpacePath)).assertEqual(plusSpaceId);
+      const literalPlusId: string = '%2Fdir%2Fa%2Bb.flac';
+      const literalPlusPath: string = pathForObjectId(literalPlusId);
+      expect(dlnaDecodedObjectPath(literalPlusPath)).assertEqual('/dir/a+b.flac');
+      expect(dlnaDisplayFileName(literalPlusPath)).assertEqual('a+b.flac');
+      expect(dlnaDisplayRemotePath(literalPlusPath)).assertEqual('/oid/dir/a+b.flac');
+      const rawSpacePath: string = pathForObjectId('/dir/歌曲 1.flac');
+      expect(dlnaDecodedObjectPath(rawSpacePath)).assertEqual('/dir/歌曲 1.flac');
+      expect(dlnaDisplayFileName(rawSpacePath)).assertEqual('歌曲 1.flac');
+      expect(dlnaDisplayRemotePath(rawSpacePath)).assertEqual('/oid/dir/歌曲 1.flac');
     });
 
     it('builds_browse_soap_and_parses_response', 0, () => {

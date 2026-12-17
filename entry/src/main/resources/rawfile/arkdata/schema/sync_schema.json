@@ -1,7 +1,7 @@
 {
   "dbSchema": [
     {
-      "version": 20,
+      "version": 21,
       "bundleName": "com.mkdir800.nightsea",
       "dbName": "nightsea",
       "tables": [
@@ -419,7 +419,8 @@
             "password",
             "hasPassword",
             "updatedAt",
-            "protocolConfig"
+            "protocolConfig",
+            "deleted"
           ],
           "cloudType": [
             "Cloud DB"
@@ -512,6 +513,13 @@
             {
               "columnName": "protocolConfig",
               "type": "Text",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "deleted",
+              "type": "Integer",
               "primaryKey": false,
               "notNull": false,
               "autoIncrement": false

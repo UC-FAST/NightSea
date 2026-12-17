@@ -36,6 +36,7 @@ import {
 import { WebDavPasswordState, WebDavPasswordStatus } from './WebDavPasswordState';
 import { isSelfSignedTlsFor } from './WebDavStreamRules';
 import { WebDavStreamSource } from './WebDavStreamSource';
+import { WebDavAuthPromptController } from './WebDavAuthPromptController';
 
 export { WebDavImportHost, WebDavImportPhase, WebDavImportView } from './WebDavImportCore';
 
@@ -44,7 +45,7 @@ export { WebDavImportHost, WebDavImportPhase, WebDavImportView } from './WebDavI
  * 连接/密码/登录框、路径浏览、下载导入队列分别委托给子控制器，子控制器经 WebDavImportUiState 读写本类状态。
  */
 @ObservedV2
-export class WebDavImportController implements WebDavImportUiState {
+export class WebDavImportController implements WebDavImportUiState, WebDavAuthPromptController {
   @Trace view: WebDavImportView = WebDavImportView.LIST;
   @Trace phase: WebDavImportPhase = WebDavImportPhase.IDLE;
   @Trace connections: WebDavConnection[] = [];
@@ -107,6 +108,7 @@ export class WebDavImportController implements WebDavImportUiState {
     this.addFormOnOpen = false;
     this.pendingDiscoveryCandidate = undefined;
     this.core.formAsRoot = false;
+    this.core.returnToProtocolChooser = false;
     this.core.session++;
     this.core.connectSession++;
     this.core.cancelled = false;
@@ -226,6 +228,7 @@ export class WebDavImportController implements WebDavImportUiState {
     this.core.cancelled = true;
     this.cancelAuthPrompt();
     this.core.formAsRoot = false;
+    this.core.returnToProtocolChooser = false;
     this.core.cancelCurrentOnly = false;
     this.downloads.clearDownloadQueue();
     this.core.session++;
@@ -268,6 +271,7 @@ export class WebDavImportController implements WebDavImportUiState {
       return true;
     }
     if (this.view === WebDavImportView.CHOOSE_PROTOCOL) {
+      this.core.returnToProtocolChooser = false;
       if (this.core.formAsRoot) {
         return false;
       }
@@ -278,6 +282,10 @@ export class WebDavImportController implements WebDavImportUiState {
       return true;
     }
     if (this.view === WebDavImportView.FORM) {
+      if (this.core.returnToProtocolChooser) {
+        this.returnToChooserFromForm();
+        return true;
+      }
       if (this.core.formAsRoot) {
         return false;
       }
@@ -288,6 +296,15 @@ export class WebDavImportController implements WebDavImportUiState {
       return true;
     }
     return false;
+  }
+
+  /** 新建连接表单返回：回到协议选择页并保留原有的 formAsRoot 层级。 */
+  private returnToChooserFromForm(): void {
+    this.pendingDiscoveryCandidate = undefined;
+    this.editingConnection = undefined;
+    this.core.clearError();
+    this.core.returnToProtocolChooser = false;
+    this.view = WebDavImportView.CHOOSE_PROTOCOL;
   }
 
   /** 曲库标签页关闭二级浏览：取消当前会话并回到连接列表。 */
@@ -309,6 +326,7 @@ export class WebDavImportController implements WebDavImportUiState {
   startChooseProtocol(asRoot: boolean = false): void {
     this.pendingDiscoveryCandidate = undefined;
     this.core.formAsRoot = asRoot;
+    this.core.returnToProtocolChooser = false;
     this.editingConnection = undefined;
     this.view = WebDavImportView.CHOOSE_PROTOCOL;
     this.core.clearError();
@@ -319,6 +337,7 @@ export class WebDavImportController implements WebDavImportUiState {
       return;
     }
     this.startAdd(this.core.formAsRoot);
+    this.core.returnToProtocolChooser = true;
   }
 
   chooseProtocolDlna(): void {
@@ -326,6 +345,7 @@ export class WebDavImportController implements WebDavImportUiState {
       return;
     }
     this.startAddDlna(this.core.formAsRoot);
+    this.core.returnToProtocolChooser = true;
   }
 
   startAdd(asRoot: boolean = false): void {
@@ -335,6 +355,7 @@ export class WebDavImportController implements WebDavImportUiState {
     draft.useTls = true;
     draft.port = defaultWebDavPort(true);
     this.core.formAsRoot = asRoot;
+    this.core.returnToProtocolChooser = false;
     this.editingConnection = draft;
     this.view = WebDavImportView.FORM;
     this.core.clearError();
@@ -342,7 +363,8 @@ export class WebDavImportController implements WebDavImportUiState {
 
   /** 从局域网发现候选进入新建连接表单；候选由表单首次挂载消费并回填字段。 */
   startAddFromDiscovery(candidate: WebDavDiscoveryCandidate): void {
-    this.startAdd(false);
+    this.startAdd(this.core.formAsRoot);
+    this.core.returnToProtocolChooser = true;
     this.pendingDiscoveryCandidate = candidate;
   }
 
@@ -350,6 +372,7 @@ export class WebDavImportController implements WebDavImportUiState {
   startAddDlna(asRoot: boolean = false, descriptionUrl: string = '', name: string = ''): void {
     this.pendingDiscoveryCandidate = undefined;
     this.core.formAsRoot = asRoot;
+    this.core.returnToProtocolChooser = false;
     this.editingConnection = buildDlnaDraftConnection(descriptionUrl, name, '');
     this.view = WebDavImportView.FORM;
     this.core.clearError();
@@ -357,7 +380,8 @@ export class WebDavImportController implements WebDavImportUiState {
 
   /** 从 DLNA 发现候选进入表单，回填设备名称与描述地址。 */
   startAddFromDlnaCandidate(candidate: DlnaDiscoveryCandidate): void {
-    this.startAddDlna(false, candidate.descriptionUrl, candidate.name);
+    this.startAddDlna(this.core.formAsRoot, candidate.descriptionUrl, candidate.name);
+    this.core.returnToProtocolChooser = true;
   }
 
   /** 连接表单首次挂载时取出待回填的发现候选（一次消费）。 */
@@ -370,6 +394,7 @@ export class WebDavImportController implements WebDavImportUiState {
   startEdit(connection: WebDavConnection): void {
     this.pendingDiscoveryCandidate = undefined;
     this.core.formAsRoot = false;
+    this.core.returnToProtocolChooser = false;
     this.editingConnection = cloneWebDavConnection(connection);
     this.view = WebDavImportView.FORM;
     this.core.clearError();
@@ -460,6 +485,7 @@ export class WebDavImportController implements WebDavImportUiState {
     this.entries = [];
     this.currentPath = '/';
     this.browser.resetPathStack();
+    this.core.returnToProtocolChooser = false;
     this.view = WebDavImportView.LIST;
     this.phase = WebDavImportPhase.IDLE;
     this.core.clearError();

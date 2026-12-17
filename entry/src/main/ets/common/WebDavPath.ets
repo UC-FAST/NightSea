@@ -176,7 +176,7 @@ export function guessAudioExtension(name: string, mimeType: string): string {
   return inferAudioExtension(name, mimeType);
 }
 
-/** 连接列表副标题：WebDAV 展示地址；DLNA 展示协议与设备地址。 */
+/** 连接列表与 NAS 根连接卡片副标题：WebDAV / DLNA 均以协议名开头。 */
 export function webDavConnectionSubtitle(connection: WebDavConnection): string {
   if (connection.protocol === PROTOCOL_DLNA) {
     return dlnaConnectionSubtitle(connection);
@@ -184,5 +184,5 @@ export function webDavConnectionSubtitle(connection: WebDavConnection): string {
   const scheme: string = connection.useTls ? 'https' : 'http';
   const portPart: string =
     connection.port === defaultWebDavPort(connection.useTls) ? '' : `:${connection.port}`;
-  return `${scheme}://${connection.host}${portPart}${normalizeRemotePath(connection.rootPath)}`;
+  return `WebDAV · ${scheme}://${connection.host}${portPart}${normalizeRemotePath(connection.rootPath)}`;
 }

@@ -7,6 +7,7 @@ import { DISABLED_ACTION_OPACITY } from '../../../common/library/LibraryConstant
 import { SHEET_ROW_HEIGHT } from '../../../common/LayoutConstants';
 import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 import { WebDavConnection } from '../../../model/WebDavConnection';
+import { isWebDavUploadConnection } from '../../../service/webdav/WebDavUploadRules';
 
 const ROW_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 8;
@@ -26,6 +27,7 @@ export struct UploadTargetSheet {
   @Param windowHeightVp: number = 0;
   @Event onPickCloud: () => void = () => {};
   @Event onPickNas: (connectionId: string) => void = () => {};
+  @Event onToast: (message: string) => void = () => {};
   @Event onClose: () => void = () => {};
 
   private listHeight(): number {
@@ -42,6 +44,25 @@ export struct UploadTargetSheet {
 
   private connectionKey(connection: WebDavConnection): string {
     return `${connection.id}-${connection.name}-${connection.host}-${connection.port}-${connection.rootPath}`;
+  }
+
+  private isReadOnlyConnection(connection: WebDavConnection): boolean {
+    return !isWebDavUploadConnection(connection);
+  }
+
+  private isRowEnabled(connection: WebDavConnection): boolean {
+    return this.nasEnabled && !this.isReadOnlyConnection(connection);
+  }
+
+  private rowTitle(connection: WebDavConnection): string {
+    return I18n.t('nas_upload_to_target', connection.name);
+  }
+
+  private rowStateDescription(connection: WebDavConnection): string {
+    if (this.isReadOnlyConnection(connection)) {
+      return I18n.t('nas_upload_dlna_unsupported');
+    }
+    return this.nasEnabled ? '' : I18n.t('disabled_a11y');
   }
 
   @Builder
@@ -85,13 +106,13 @@ export struct UploadTargetSheet {
       Icon({
         name: 'externaldrive-3',
         iconSize: ICON_SIZE,
-        color: this.nasEnabled ? Theme.TEXT_2 : Theme.TEXT_3,
+        color: this.isRowEnabled(connection) ? Theme.TEXT_2 : Theme.TEXT_3,
         strokeWidth: Theme.ICON_STROKE_THIN
       })
       Column({ space: 3 }) {
-        Text(connection.name)
+        Text(this.rowTitle(connection))
           .fontSize(Theme.F_LIST_TITLE)
-          .fontColor(this.nasEnabled ? Theme.TEXT_1 : Theme.TEXT_3)
+          .fontColor(this.isRowEnabled(connection) ? Theme.TEXT_1 : Theme.TEXT_3)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(webDavConnectionSubtitle(connection))
@@ -110,14 +131,18 @@ export struct UploadTargetSheet {
     .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
     .borderRadius(Theme.R_ROW)
     .accessibilityGroup(true)
-    .accessibilityText(connection.name)
+    .accessibilityText(this.rowTitle(connection))
     .accessibilityDescription(webDavConnectionSubtitle(connection))
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityLevel('yes')
-    .accessibilityStateDescription(this.nasEnabled ? '' : I18n.t('disabled_a11y'))
-    .opacity(this.nasEnabled ? 1 : DISABLED_ACTION_OPACITY)
+    .accessibilityStateDescription(this.rowStateDescription(connection))
+    .opacity(this.isRowEnabled(connection) ? 1 : DISABLED_ACTION_OPACITY)
     .onClick(() => {
-      if (!this.nasEnabled) {
+      if (this.isReadOnlyConnection(connection)) {
+        this.onToast(I18n.t('nas_upload_dlna_unsupported'));
+        return;
+      }
+      if (!this.isRowEnabled(connection)) {
         return;
       }
       this.onPickNas(connection.id);

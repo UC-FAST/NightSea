@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Song } from '../main/ets/model/Song';
 import {
+  canNasUploadBackToTargets,
   filterNasUploadableIdsByLookup,
   isNasUploadableSong,
   isValidWebDavFolderName,
@@ -50,6 +51,14 @@ export default function webDavUploadRulesTest() {
       expect(resolveNasUploadConnectionId('', ['only'])).assertEqual('only');
       expect(resolveNasUploadConnectionId('', ['a', 'b'])).assertEqual('');
       expect(resolveNasUploadConnectionId('', [])).assertEqual('');
+    });
+
+    it('decides_nas_upload_root_back_to_targets', 0, () => {
+      expect(canNasUploadBackToTargets(true, false, true, '/')).assertTrue();
+      expect(canNasUploadBackToTargets(false, false, true, '/')).assertFalse();
+      expect(canNasUploadBackToTargets(true, true, true, '/')).assertFalse();
+      expect(canNasUploadBackToTargets(true, false, false, '/')).assertFalse();
+      expect(canNasUploadBackToTargets(true, false, true, '/Music')).assertFalse();
     });
 
     it('sanitizes_upload_file_names', 0, () => {

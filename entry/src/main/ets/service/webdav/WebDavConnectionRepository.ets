@@ -42,7 +42,7 @@ export class WebDavConnectionRepository {
     this.passwordCache.clear();
   }
 
-  async save(context: common.UIAbilityContext | undefined, current: WebDavConnection[],
+  async save(context: common.UIAbilityContext | undefined,
     normalized: WebDavConnection, password: string): Promise<WebDavConnectionSaveResult> {
     const result: WebDavConnectionSaveResult = new WebDavConnectionSaveResult();
     if (context === undefined) {
@@ -68,35 +68,24 @@ export class WebDavConnectionRepository {
         result.secretSaveFailed = true;
       }
     }
-    const next: WebDavConnection[] = [];
-    for (let i = 0; i < current.length; i++) {
-      if (current[i].id !== normalized.id) {
-        next.push(current[i]);
-      }
-    }
-    next.push(normalized);
-    next.sort((a: WebDavConnection, b: WebDavConnection): number => a.name.localeCompare(b.name));
-    result.changed = this.store.save(next);
+    result.changed = this.store.upsert(normalized);
     this.requestCloudSync(context);
     result.saved = true;
-    result.connections = next;
+    result.connections = this.store.load();
     return result;
   }
 
   removeConnections(context: common.UIAbilityContext | undefined,
-    current: WebDavConnection[], connection: WebDavConnection): WebDavConnection[] {
-    const next: WebDavConnection[] = [];
-    for (let i = 0; i < current.length; i++) {
-      if (current[i].id !== connection.id) {
-        next.push(current[i]);
-      }
+    connection: WebDavConnection): WebDavConnection[] {
+    if (context !== undefined) {
+      this.store.init(context);
     }
     if (this.store.available()) {
-      this.store.save(next);
+      this.store.markDeleted(connection);
     }
     this.passwordCache.delete(connection.id);
     this.requestCloudSync(context);
-    return next;
+    return this.store.load();
   }
 
   /** 强制重写本机 NAS 连接行；同步由调用方统一加入表列表。 */
@@ -119,10 +108,11 @@ export class WebDavConnectionRepository {
     if (!cloudSyncService.isEnabled()) {
       return WebDavCloudPullResult.DISABLED;
     }
-    if (!cloudSyncService.hasNasConnectionTable()) {
-      return WebDavCloudPullResult.FAILED;
-    }
     try {
+      await cloudSyncService.init(context);
+      if (!cloudSyncService.hasNasConnectionTable()) {
+        return WebDavCloudPullResult.FAILED;
+      }
       const ok: boolean = await cloudSyncService.syncTablesNowAndWait(
         context,
         [TABLE_NAS_CONNECTIONS],
@@ -138,9 +128,11 @@ export class WebDavConnectionRepository {
   }
 
   private requestCloudSync(context: common.UIAbilityContext | undefined): void {
-    if (context === undefined || !cloudSyncService.hasNasConnectionTable()) {
+    if (context === undefined) {
       return;
     }
+    // 不在调用前检查 hasNasConnectionTable：syncNow 会先初始化并注册 NAS 表，
+    // 避免冷启动/首次改动时因尚未注册而静默跳过同步。
     cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST,
       [TABLE_NAS_CONNECTIONS]).catch((err: BusinessError) => {
       Logger.warn('WebDav', `sync connections failed: ${err.code} ${err.message}`);

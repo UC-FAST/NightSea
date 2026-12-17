@@ -133,7 +133,7 @@ export class WebDavConnectionController {
     this.ui.authPromptError = '';
     try {
       const result: WebDavConnectionSaveResult =
-        await this.repository.save(context, this.ui.connections, updated, password);
+        await this.repository.save(context, updated, password);
       if (!result.saved) {
         this.ui.authPromptError = I18n.t('webdav_io_failed');
         return false;
@@ -211,7 +211,7 @@ export class WebDavConnectionController {
     this.core.clearError();
     const closeAfterSave: boolean = this.core.formAsRoot;
     const result: WebDavConnectionSaveResult =
-      await this.repository.save(this.host.getContext(), this.ui.connections, normalized, password);
+      await this.repository.save(this.host.getContext(), normalized, password);
     if (!result.saved) {
       this.core.setError(WebDavErrorKind.IO, 'preferences unavailable');
       this.ui.phase = WebDavImportPhase.IDLE;
@@ -226,6 +226,7 @@ export class WebDavConnectionController {
       this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
     }
     this.core.formAsRoot = false;
+    this.core.returnToProtocolChooser = false;
     this.ui.phase = WebDavImportPhase.IDLE;
     if (closeAfterSave) {
       // NAS 标签页根表单：不切连接管理列表，由调用方关闭面板返回标签页。
@@ -275,7 +276,7 @@ export class WebDavConnectionController {
   async deleteConnection(connection: WebDavConnection): Promise<void> {
     this.core.retiredConnections.set(connection.id, cloneWebDavConnection(connection));
     clearDlnaCacheForConnection(connection.id);
-    this.ui.connections = this.repository.removeConnections(this.host.getContext(), this.ui.connections, connection);
+    this.ui.connections = this.repository.removeConnections(this.host.getContext(), connection);
     this.host.removeNasConnectionState(connection.id);
     await this.repository.removeSecret(connection.id);
     void this.refreshPasswordStatuses();

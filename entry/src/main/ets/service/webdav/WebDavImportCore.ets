@@ -85,6 +85,8 @@ export class WebDavImportCore {
   cancelCurrentOnly: boolean = false;
   importInFlight: boolean = false;
   formAsRoot: boolean = false;
+  /** 新建连接表单是否由协议选择页进入：为 true 时返回回到 CHOOSE_PROTOCOL。 */
+  returnToProtocolChooser: boolean = false;
   /** 本次运行内删除过的连接；仅用于稳定远端键匹配，不持久化。 */
   retiredConnections: Map<string, WebDavConnection> = new Map<string, WebDavConnection>();
 

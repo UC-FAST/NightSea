@@ -6,8 +6,9 @@ import { Theme } from '../../common/Theme';
 import { TapButton } from '../TapButton';
 import { HEADER_ACTION_ICON_SIZE } from '../../common/LayoutConstants';
 import {
-  DOCK_REVEAL_SHIFT_X, LOCATE_BOTTOM_INSET, LOCATE_DRAG_SLOP, LOCATE_LEFT_INSET, LOCATE_POS_KEY_X,
-  LOCATE_POS_KEY_Y, LOCATE_POS_SIDE_KEY, LOCATE_RIGHT_INSET
+  DOCK_REVEAL_SHIFT_X, LOCATE_APPEAR_MS, LOCATE_APPEAR_SCALE, LOCATE_BOTTOM_INSET, LOCATE_DISAPPEAR_MS,
+  LOCATE_DISAPPEAR_SCALE, LOCATE_DRAG_SLOP, LOCATE_LEFT_INSET, LOCATE_POS_KEY_X, LOCATE_POS_KEY_Y,
+  LOCATE_POS_SIDE_KEY, LOCATE_RIGHT_INSET
 } from '../../common/library/LibraryConstants';
 
 const GRIP_MIRROR_ANIM_MS: number = 260;
@@ -25,6 +26,8 @@ enum LocateSide {
 
 @ComponentV2
 export struct LibraryLocateButton {
+  /** 是否满足可定位显示条件；组件始终挂载，通过内部动画淡入淡出。 */
+  @Param visible: boolean = true;
   @Param dockReveal: number = 0;
   @Param rootOriginX: number = 0;
   @Param rootOriginY: number = 0;
@@ -42,6 +45,8 @@ export struct LibraryLocateButton {
   @Local private locateDragging: boolean = false;
   @Local private locateFailed: boolean = false;
   @Local private locateTapScale: number = 1;
+  @Local private appearProgress: number = 1;
+  @Local private appearScale: number = 1;
   private locateTapAnimToken: number = 0;
   @Local private appliedSide: number = LocateSide.UNKNOWN;
   private locatePressing: boolean = false;
@@ -62,6 +67,20 @@ export struct LibraryLocateButton {
   aboutToAppear(): void {
     this.loadPosition();
     this.syncInitialHoldingSide();
+    this.appearProgress = this.visible ? 1 : 0;
+    this.appearScale = this.visible ? 1 : LOCATE_APPEAR_SCALE;
+  }
+
+  @Monitor('visible')
+  onVisibleChanged(): void {
+    const show: boolean = this.visible;
+    this.getUIContext().animateTo({
+      duration: show ? LOCATE_APPEAR_MS : LOCATE_DISAPPEAR_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.appearProgress = show ? 1 : 0;
+      this.appearScale = show ? 1 : LOCATE_DISAPPEAR_SCALE;
+    });
   }
 
   aboutToDisappear(): void {
@@ -371,13 +390,15 @@ export struct LibraryLocateButton {
     })
       .position({ x: this.displayX(), y: this.displayY() })
       .scale({
-        x: (this.locateDragging ? 1.1 : 1) * this.locateTapScale,
-        y: (this.locateDragging ? 1.1 : 1) * this.locateTapScale
+        x: (this.locateDragging ? 1.1 : 1) * this.locateTapScale * this.appearScale,
+        y: (this.locateDragging ? 1.1 : 1) * this.locateTapScale * this.appearScale
       })
       .translate({ x: -this.dockReveal * DOCK_REVEAL_SHIFT_X })
-      .opacity(1 - this.dockReveal)
-      .visibility(this.dockReveal < 0.999 ? Visibility.Visible : Visibility.Hidden)
-      .hitTestBehavior(this.dockReveal < 0.1 ? HitTestMode.Default : HitTestMode.None)
+      .opacity((1 - this.dockReveal) * this.appearProgress)
+      .visibility(this.dockReveal < 0.999 && this.appearProgress > 0.001 ?
+        Visibility.Visible : Visibility.Hidden)
+      .hitTestBehavior(this.dockReveal < 0.1 && this.appearProgress > 0.9 ?
+        HitTestMode.Default : HitTestMode.None)
       .zIndex(3)
       .onTouch((event: TouchEvent) => {
         this.handleTouch(event);

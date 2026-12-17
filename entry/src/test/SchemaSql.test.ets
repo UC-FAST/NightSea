@@ -11,7 +11,7 @@ import {
 const NAS_CONNECTION_DEFINITION: string =
   'id TEXT PRIMARY KEY, name TEXT, protocol TEXT, host TEXT, port INTEGER, rootPath TEXT, username TEXT, ' +
     'useTls INTEGER, allowSelfSigned INTEGER, password TEXT, hasPassword INTEGER, updatedAt INTEGER, ' +
-    'protocolConfig TEXT';
+    'protocolConfig TEXT, deleted INTEGER';
 
 function assertColumns(sql: string, columns: string[]): void {
   for (let i = 0; i < columns.length; i++) {
@@ -31,7 +31,7 @@ export default function schemaSqlTest() {
       expect(SONG_LYRIC_COLUMNS.join(',')).assertEqual(
         'songKey,content,sourceType,sourceDetail,cleared,updatedAt');
       expect(NAS_CONNECTION_COLUMNS.join(',')).assertEqual(
-        'id,name,protocol,host,port,rootPath,username,useTls,allowSelfSigned,password,hasPassword,updatedAt,protocolConfig');
+        'id,name,protocol,host,port,rootPath,username,useTls,allowSelfSigned,password,hasPassword,updatedAt,protocolConfig,deleted');
     });
 
     it('keeps_local_migrate_tables_aligned', 0, () => {
@@ -56,6 +56,7 @@ export default function schemaSqlTest() {
       expect(CREATE_NAS_CONNECTIONS_SQL.indexOf('password') >= 0).assertTrue();
       expect(CREATE_NAS_CONNECTIONS_SQL.indexOf('hasPassword') >= 0).assertTrue();
       expect(CREATE_NAS_CONNECTIONS_SQL.indexOf('protocolConfig') >= 0).assertTrue();
+      expect(CREATE_NAS_CONNECTIONS_SQL.indexOf('deleted') >= 0).assertTrue();
       expect(CREATE_NAS_CONNECTIONS_SQL.indexOf(NAS_CONNECTION_DEFINITION) >= 0).assertTrue();
       expect(CREATE_PLAYLISTS_SQL.indexOf('playlists') >= 0).assertTrue();
       expect(CREATE_PLAYLISTS_MIGRATE_SQL.indexOf('playlists_migrate') >= 0).assertTrue();

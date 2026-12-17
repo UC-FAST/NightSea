@@ -40,18 +40,19 @@ export const CREATE_SONG_LYRICS_SQL: string =
     'sourceType TEXT, sourceDetail TEXT, cleared INTEGER, updatedAt INTEGER)';
 export const NAS_CONNECTION_COLUMNS: string[] = [
   'id', 'name', 'protocol', 'host', 'port', 'rootPath', 'username',
-  'useTls', 'allowSelfSigned', 'password', 'hasPassword', 'updatedAt', 'protocolConfig'
+  'useTls', 'allowSelfSigned', 'password', 'hasPassword', 'updatedAt', 'protocolConfig', 'deleted'
 ];
 // password 仅为云端预留列；当前应用代码不写入密码，密码仍只存本机 AssetStore。
 // protocol 当前固定 webdav；hasPassword 只同步“是否存在密码”的标记。
 // protocolConfig 为协议扩展 JSON；WebDAV 使用 "{}"，不得包含密码/私钥。
+// deleted 为软删除墓碑标记：1 表示已删除，读取时过滤。
 export const CREATE_NAS_CONNECTIONS_SQL: string =
   'CREATE TABLE IF NOT EXISTS nasconnections (id TEXT PRIMARY KEY, name TEXT, protocol TEXT, host TEXT, ' +
     'port INTEGER, rootPath TEXT, username TEXT, useTls INTEGER, allowSelfSigned INTEGER, password TEXT, ' +
-    'hasPassword INTEGER, updatedAt INTEGER, protocolConfig TEXT)';
+    'hasPassword INTEGER, updatedAt INTEGER, protocolConfig TEXT, deleted INTEGER)';
 // 重建用临时表必须与云同步 schema 的列顺序完全一致。
 export const CREATE_NAS_CONNECTIONS_MIGRATE_SQL: string =
   'CREATE TABLE IF NOT EXISTS nasconnections_migrate ' +
     '(id TEXT PRIMARY KEY, name TEXT, protocol TEXT, host TEXT, port INTEGER, rootPath TEXT, ' +
     'username TEXT, useTls INTEGER, allowSelfSigned INTEGER, password TEXT, hasPassword INTEGER, ' +
-    'updatedAt INTEGER, protocolConfig TEXT)';
+    'updatedAt INTEGER, protocolConfig TEXT, deleted INTEGER)';

@@ -287,6 +287,7 @@ export struct Background {
   build() {
     Stack() {
       if (Theme.isDark) {
+        // 模糊与放大固定在公共外层，A/B 只切换透明度，模糊节点持续存在不随切歌重建。
         Stack() {
           // 固定 A/B 双槽位，透明度直接作用在图片上。
           Stack() {
@@ -295,8 +296,6 @@ export struct Background {
                 .width('100%')
                 .height('100%')
                 .objectFit(ImageFit.Cover)
-                .blur(VisualLevel.backgroundBlur(), undefined, BACKGROUND_BLUR_SYS_OPTIONS)
-                .scale({ x: COVER_BLUR_SCALE, y: COVER_BLUR_SCALE })
                 .opacity(this.layerAOpacity)
             }
           }
@@ -309,8 +308,6 @@ export struct Background {
                 .width('100%')
                 .height('100%')
                 .objectFit(ImageFit.Cover)
-                .blur(VisualLevel.backgroundBlur(), undefined, BACKGROUND_BLUR_SYS_OPTIONS)
-                .scale({ x: COVER_BLUR_SCALE, y: COVER_BLUR_SCALE })
                 .opacity(this.layerBOpacity)
             }
           }
@@ -319,6 +316,8 @@ export struct Background {
         }
         .width('100%')
         .height('100%')
+        .blur(VisualLevel.backgroundBlur(), undefined, BACKGROUND_BLUR_SYS_OPTIONS)
+        .scale({ x: COVER_BLUR_SCALE, y: COVER_BLUR_SCALE })
 
         // 封面竖向遮罩：只做轻微压暗，让模糊封面一直延伸到屏幕底部，避免底部出现纯黑色块
         Column()

@@ -13,6 +13,7 @@ import {
 const TAB_PRESS_MS: number = 90;
 const TAB_RETURN_MS: number = 150;
 const TAB_PRESS_SCALE: number = 0.92;
+const TAB_HIGHLIGHT_ANIM_MS: number = 200;
 
 @ComponentV2
 export struct LibraryTabs {
@@ -314,52 +315,76 @@ export struct LibraryTabs {
 
   @Builder
   TabLabel(mode: number) {
-    Text(I18n.t(VIEW_TABS[mode]))
-      .fontSize(Theme.F_TAB)
-      .fontWeight(this.viewMode === mode ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.viewMode === mode ? Theme.ON_ACCENT : Theme.TEXT_1)
-      .textShadow({
-        radius: Theme.TEXT_SHADOW_RADIUS,
-        color: Theme.TEXT_SHADOW,
-        offsetX: 0,
-        offsetY: Theme.TEXT_SHADOW_OFFSET_Y
-      })
-      .padding({
-        left: TAB_ITEM_HORIZONTAL_PADDING,
-        right: TAB_ITEM_HORIZONTAL_PADDING,
-        top: TAB_ITEM_VERTICAL_PADDING,
-        bottom: TAB_ITEM_VERTICAL_PADDING
-      })
-      .borderRadius(Theme.R_FULL)
-      .backgroundColor(this.viewMode === mode ? Theme.ACCENT : Theme.CONTROL_BG)
-      .border({
-        width: this.viewMode === mode || Theme.isDark ? 0 : Theme.HAIRLINE_WIDTH,
-        color: Theme.CONTROL_BORDER,
-        radius: Theme.R_FULL
-      })
-      .accessibilityText(I18n.t(VIEW_TABS[mode]))
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
-      .accessibilityStateDescription(this.viewMode === mode
-        ? I18n.t('selected_a11y')
-        : I18n.t('not_selected_a11y'))
-      .accessibilityLevel('yes')
-      .scale({
-        x: this.animatingMode === mode ? this.tabScale : 1,
-        y: this.animatingMode === mode ? this.tabScale : 1
-      })
-      .onTouch((event: TouchEvent) => {
-        if (event.type === TouchType.Down) {
-          this.tabDown(mode);
-        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-          this.tabUp(mode);
-        }
-      })
-      .onClick(() => {
-        if (!this.suppressClick && !this.reordering && !this.disabled &&
-          !(mode === LibraryView.NAS && !this.nasTargetVisible)) {
-          this.onSelect(mode);
-        }
-      })
+    Stack() {
+      // 与前景文字同尺寸的透明文字层，仅作为绿色高亮底随 opacity 淡入淡出。
+      Text(I18n.t(VIEW_TABS[mode]))
+        .fontSize(Theme.F_TAB)
+        .fontWeight(this.viewMode === mode ? FontWeight.Medium : FontWeight.Normal)
+        .fontColor(Color.Transparent)
+        .padding({
+          left: TAB_ITEM_HORIZONTAL_PADDING,
+          right: TAB_ITEM_HORIZONTAL_PADDING,
+          top: TAB_ITEM_VERTICAL_PADDING,
+          bottom: TAB_ITEM_VERTICAL_PADDING
+        })
+        .borderRadius(Theme.R_FULL)
+        .backgroundColor(Theme.ACCENT)
+        .opacity(this.viewMode === mode ? 1 : 0)
+        .animation({ duration: TAB_HIGHLIGHT_ANIM_MS, curve: Theme.EASE })
+        .hitTestBehavior(HitTestMode.None)
+        .accessibilityLevel('no')
+
+      Text(I18n.t(VIEW_TABS[mode]))
+        .fontSize(Theme.F_TAB)
+        .fontWeight(this.viewMode === mode ? FontWeight.Medium : FontWeight.Normal)
+        .fontColor(this.viewMode === mode ? Theme.ON_ACCENT : Theme.TEXT_1)
+        .animation({ duration: TAB_HIGHLIGHT_ANIM_MS, curve: Theme.EASE })
+        .textShadow({
+          radius: Theme.TEXT_SHADOW_RADIUS,
+          color: Theme.TEXT_SHADOW,
+          offsetX: 0,
+          offsetY: Theme.TEXT_SHADOW_OFFSET_Y
+        })
+        .padding({
+          left: TAB_ITEM_HORIZONTAL_PADDING,
+          right: TAB_ITEM_HORIZONTAL_PADDING,
+          top: TAB_ITEM_VERTICAL_PADDING,
+          bottom: TAB_ITEM_VERTICAL_PADDING
+        })
+        .accessibilityLevel('no')
+    }
+    .borderRadius(Theme.R_FULL)
+    .backgroundColor(Theme.CONTROL_BG)
+    .border({
+      width: this.viewMode === mode || Theme.isDark ? 0 : Theme.HAIRLINE_WIDTH,
+      color: Theme.CONTROL_BORDER,
+      radius: Theme.R_FULL
+    })
+    .animation({ duration: TAB_HIGHLIGHT_ANIM_MS, curve: Theme.EASE })
+    .accessibilityGroup(true)
+    .accessibilityText(I18n.t(VIEW_TABS[mode]))
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityStateDescription(this.viewMode === mode
+      ? I18n.t('selected_a11y')
+      : I18n.t('not_selected_a11y'))
+    .accessibilityLevel('yes')
+    .scale({
+      x: this.animatingMode === mode ? this.tabScale : 1,
+      y: this.animatingMode === mode ? this.tabScale : 1
+    })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) {
+        this.tabDown(mode);
+      } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+        this.tabUp(mode);
+      }
+    })
+    .onClick(() => {
+      if (!this.suppressClick && !this.reordering && !this.disabled &&
+        !(mode === LibraryView.NAS && !this.nasTargetVisible)) {
+        this.onSelect(mode);
+      }
+    })
   }
 
   build() {

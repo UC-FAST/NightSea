@@ -2,6 +2,7 @@ import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { showAppToast } from '../../common/Toast';
+import { noteFailure } from '../../common/SafeTask';
 import { showConfirmDialog } from '../../common/Dialog';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
@@ -22,8 +23,13 @@ import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
 import { cloudSyncBadgeHasCloudData } from '../../model/CloudSyncBadgeState';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { WebDavImportPhase } from '../../service/webdav/WebDavImportController';
-import { WebDavUploadController, WebDavUploadHost } from '../../service/webdav/WebDavUploadController';
 import {
+  WebDavUploadController,
+  WebDavUploadHost,
+  WebDavUploadView
+} from '../../service/webdav/WebDavUploadController';
+import {
+  canNasUploadBackToTargets,
   filterNasUploadableIdsByLookup,
   filterWebDavUploadConnections,
   isNasUploadableSong
@@ -171,6 +177,11 @@ export class IndexAssembly {
   private readonly sheet: SheetSession;
   private readonly settingsController: SettingsPageController;
   private readonly ops: IndexPageOps;
+  private nasUploadOpenSeq: number = 0;
+  private pendingNasUploadParent: SheetKind = SheetKind.NONE;
+  private pendingUploadMenuSongId: string = '';
+  private pendingUploadMenuCloudEnabled: boolean = false;
+  private pendingUploadMenuNasEnabled: boolean = false;
 
   constructor(refs: IndexStateRefs, ops: IndexPageOps) {
     this.vm = refs.vm;
@@ -332,6 +343,25 @@ export class IndexAssembly {
     return this.vm.nasImporter.connections.length;
   }
 
+  private showNasUploadSheet(songIds: string[], connectionId: string,
+    parentOverride: SheetKind = SheetKind.NONE): void {
+    if (this.nasUpload.isUploading()) {
+      this.toast(I18n.t('nas_upload_busy'), TOAST_SHORT_MS);
+      return;
+    }
+    const parent: SheetKind = parentOverride !== SheetKind.NONE ? parentOverride
+      : (this.sheet.active === SheetKind.UPLOAD_OPTIONS &&
+        this.sheet.uploadMenuSongId.length > 0 ? SheetKind.UPLOAD_OPTIONS : SheetKind.NONE);
+    if (parent === SheetKind.UPLOAD_OPTIONS) {
+      this.sheet.uploadMenuSongId = this.pendingUploadMenuSongId;
+      this.sheet.uploadMenuCloudEnabled = this.pendingUploadMenuCloudEnabled;
+      this.sheet.uploadMenuNasEnabled = this.pendingUploadMenuNasEnabled;
+    }
+    this.sheet.uploadSongIds = songIds;
+    this.sheet.uploadTargetConnectionId = connectionId;
+    this.router.requestShowSheet(SheetKind.NAS_UPLOAD, parent);
+  }
+
   private openNasUpload(songIds: string[], connectionId: string = ''): void {
     if (this.nasUpload.isUploading()) {
       this.toast(I18n.t('nas_upload_busy'), TOAST_SHORT_MS);
@@ -343,9 +373,40 @@ export class IndexAssembly {
       this.toast(I18n.t('nas_upload_no_local'), TOAST_SHORT_MS);
       return;
     }
-    this.sheet.uploadSongIds = valid;
-    this.sheet.uploadTargetConnectionId = connectionId;
-    this.router.requestShowSheet(SheetKind.NAS_UPLOAD);
+    const parent: SheetKind = this.sheet.active === SheetKind.UPLOAD_OPTIONS &&
+      this.sheet.uploadMenuSongId.length > 0 ? SheetKind.UPLOAD_OPTIONS : SheetKind.NONE;
+    this.pendingNasUploadParent = parent;
+    if (parent === SheetKind.UPLOAD_OPTIONS) {
+      this.pendingUploadMenuSongId = this.sheet.uploadMenuSongId;
+      this.pendingUploadMenuCloudEnabled = this.sheet.uploadMenuCloudEnabled;
+      this.pendingUploadMenuNasEnabled = this.sheet.uploadMenuNasEnabled;
+    }
+    const seq: number = ++this.nasUploadOpenSeq;
+    if (connectionId.length === 0) {
+      this.showNasUploadSheet(valid, connectionId, parent);
+      return;
+    }
+    const songs: Song[] = [];
+    for (let i = 0; i < valid.length; i++) {
+      const song: Song | undefined = this.vm.songById(valid[i]);
+      if (song !== undefined) {
+        songs.push(song);
+      }
+    }
+    if (songs.length === 0) {
+      this.toast(I18n.t('nas_upload_no_local'), TOAST_SHORT_MS);
+      return;
+    }
+    this.nasUpload.preflightTarget(songs, connectionId).then((ready: boolean): void => {
+      if (seq !== this.nasUploadOpenSeq || this.nasUpload.isUploading()) {
+        return;
+      }
+      if (ready) {
+        this.showNasUploadSheet(valid, connectionId, parent);
+      }
+    }).catch((err: BusinessError) => {
+      noteFailure('IndexAssembly', 'preflightNasUpload', err);
+    });
   }
 
   private buildUploadActionHost(): UploadActionHost {
@@ -357,7 +418,9 @@ export class IndexAssembly {
         this.selection.exit();
       },
       closeActionSheet: (): void => {
-        this.sheet.close();
+        if (this.sheet.active === SheetKind.SONG_ACTIONS) {
+          this.sheet.close();
+        }
       },
       uploadSongsToCloud: (ids: string[]): Promise<CloudAudioActionResult> =>
         this.vm.cloudAudio.uploadSongsToCloud(ids),
@@ -400,6 +463,19 @@ export class IndexAssembly {
         if (succeeded > 0) {
           this.browse.onNasUploadFinished(connectionId, remotePath);
         }
+      },
+      dismissUploadPanel: (): void => {
+        if (this.sheet.active === SheetKind.NAS_UPLOAD ||
+          this.sheet.active === SheetKind.UPLOAD_OPTIONS) {
+          this.sheet.close();
+        }
+      },
+      showUploadPanel: (songIds: Song[], connectionId: string): void => {
+        const ids: string[] = [];
+        for (let i = 0; i < songIds.length; i++) {
+          ids.push(songIds[i].id);
+        }
+        this.showNasUploadSheet(ids, connectionId, this.pendingNasUploadParent);
       }
     };
     return host;
@@ -841,7 +917,15 @@ export class IndexAssembly {
         this.settingsController.reset();
       },
       handleWebDavImportBack: (): boolean => this.vm.webdavImporter.handleBack(),
-      handleNasUploadBack: (): boolean => this.nasUpload.handleBack()
+      handleNasUploadBack: (): boolean => {
+        if (this.sheet.parent === SheetKind.UPLOAD_OPTIONS &&
+          canNasUploadBackToTargets(true, this.nasUpload.isUploading(),
+            this.nasUpload.view === WebDavUploadView.BROWSE, this.nasUpload.currentPath)) {
+          this.sheet.backToUploadTargets();
+          return true;
+        }
+        return this.nasUpload.handleBack();
+      }
     };
     return host;
   }

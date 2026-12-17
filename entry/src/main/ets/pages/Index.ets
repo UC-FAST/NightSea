@@ -390,6 +390,14 @@ struct Index {
 
   /** 返回手势：优先关闭覆盖层，其次退出播放页并保留底层二级页/搜索状态；设置页返回到音乐列表，避免直接退出应用。*/
   onBackPress(): boolean {
+    if (this.assembly.nasUpload.authPromptVisible) {
+      if (this.assembly.nasUpload.authPromptEditing || this.keyboardHeight > 0) {
+        this.getUIContext().getFocusController().clearFocus();
+        return true;
+      }
+      this.assembly.nasUpload.cancelAuthPrompt();
+      return true;
+    }
     if (this.vm.nasImporter.authPromptVisible) {
       // 键盘弹起时第一次返回只收键盘，保留登录框；再次返回才关闭。
       if (this.vm.nasImporter.authPromptEditing || this.keyboardHeight > 0) {
@@ -779,6 +787,16 @@ struct Index {
             duration: NAS_LOGIN_FADE_MS,
             curve: Theme.EASE
           }))
+      } else if (this.assembly.nasUpload.authPromptVisible) {
+        WebDavLoginPrompt({
+          controller: this.assembly.nasUpload,
+          keyboardHeight: this.keyboardHeight
+        })
+          .zIndex(20)
+          .transition(TransitionEffect.OPACITY.animation({
+            duration: NAS_LOGIN_FADE_MS,
+            curve: Theme.EASE
+          }))
       }
 
       // Debug 构建才渲染的右上角斜向标识。
@@ -1033,21 +1051,20 @@ struct Index {
           .zIndex(3)
       }
 
-      if (this.assembly.scroll.canShowLocateButton()) {
-        LibraryLocateButton({
-          dockReveal: this.dockReveal,
-          rootOriginX: this.rootOriginX,
-          rootOriginY: this.rootOriginY,
-          safeTop: this.safeTop,
-          windowWidthVp: this.layoutWidthVp(),
-          windowHeightVp: this.layoutHeightVp(),
-          holdingSide: gripState.holdingSide,
-          locateFailureVersion: this.locateFailureVersion,
-          onLocate: () => {
-            this.assembly.scroll.locateCurrentSong();
-          }
-        })
-      }
+      LibraryLocateButton({
+        visible: this.assembly.scroll.canShowLocateButton(),
+        dockReveal: this.dockReveal,
+        rootOriginX: this.rootOriginX,
+        rootOriginY: this.rootOriginY,
+        safeTop: this.safeTop,
+        windowWidthVp: this.layoutWidthVp(),
+        windowHeightVp: this.layoutHeightVp(),
+        holdingSide: gripState.holdingSide,
+        locateFailureVersion: this.locateFailureVersion,
+        onLocate: () => {
+          this.assembly.scroll.locateCurrentSong();
+        }
+      })
 
       if (this.pageIndex === 0 && this.assembly.hasCurrent() && !this.selection.manageMode) {
         Column() {

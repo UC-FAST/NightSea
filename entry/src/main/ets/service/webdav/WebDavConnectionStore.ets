@@ -11,11 +11,13 @@ import {
 } from '../../model/WebDavConnection';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { TABLE_NAS_CONNECTIONS } from '../cloud/CloudTableDefinitions';
-import { connectionRowValues, sameConnectionContent } from './WebDavConnectionSync';
+import {
+  buildDeletedConnection, connectionRowValues, sameConnectionContent
+} from './WebDavConnectionSync';
 
 // password 是云表预留列，本地不回读，避免把任何密码带入连接对象。
 const SELECT_CONNECTIONS_SQL: string =
-  'SELECT id,name,protocol,host,port,rootPath,username,useTls,allowSelfSigned,hasPassword,protocolConfig ' +
+  'SELECT id,name,protocol,host,port,rootPath,username,useTls,allowSelfSigned,hasPassword,protocolConfig,deleted ' +
     'FROM nasconnections';
 
 /** WebDAV 连接元数据；存于 nightsea.db，密码单独由 WebDavSecretStore 保存。 */
@@ -57,6 +59,7 @@ export class WebDavConnectionStore {
       const selfSignedIndex: number = resultSet.getColumnIndex('allowSelfSigned');
       const hasPasswordIndex: number = resultSet.getColumnIndex('hasPassword');
       const protocolConfigIndex: number = resultSet.getColumnIndex('protocolConfig');
+      const deletedIndex: number = resultSet.getColumnIndex('deleted');
       while (resultSet.goToNextRow()) {
         const raw: WebDavConnection = new WebDavConnection();
         raw.id = resultSet.getString(idIndex);
@@ -70,6 +73,10 @@ export class WebDavConnectionStore {
         raw.allowSelfSigned = resultSet.getLong(selfSignedIndex) !== 0;
         raw.hasPassword = resultSet.getLong(hasPasswordIndex) !== 0;
         raw.protocolConfig = resultSet.getString(protocolConfigIndex);
+        raw.deleted = resultSet.getLong(deletedIndex) !== 0;
+        if (raw.deleted) {
+          continue;
+        }
         const connection: WebDavConnection = normalizeWebDavConnection(raw);
         if (connection.id.length === 0 || !isValidWebDavConnection(connection)) {
           continue;
@@ -87,49 +94,50 @@ export class WebDavConnectionStore {
     return result;
   }
 
-  /** 写入连接行；返回是否实际发生新增/修改/删除，供角标标脏判定。 */
-  save(connections: WebDavConnection[]): boolean {
+  /** 单行写入连接；返回是否实际发生新增/修改，供角标标脏判定。 */
+  upsert(connection: WebDavConnection): boolean {
     const store: relationalStore.RdbStore | undefined = this.store;
-    if (store === undefined) {
+    if (store === undefined || connection.id.length === 0) {
       return false;
     }
-    const existing: Map<string, WebDavConnection> = new Map<string, WebDavConnection>();
     const current: WebDavConnection[] = this.load();
+    let previous: WebDavConnection | undefined = undefined;
     for (let i = 0; i < current.length; i++) {
-      existing.set(current[i].id, current[i]);
-    }
-    const nextIds: Set<string> = new Set<string>();
-    let changed: boolean = false;
-    try {
-      for (let i = 0; i < connections.length; i++) {
-        const connection: WebDavConnection = connections[i];
-        if (connection.id.length === 0) {
-          continue;
-        }
-        nextIds.add(connection.id);
-        const previous: WebDavConnection | undefined = existing.get(connection.id);
-        if (previous !== undefined && sameConnectionContent(previous, connection)) {
-          continue;
-        }
-        store.insertSync(TABLE_NAS_CONNECTIONS, connectionRowValues(connection, Date.now()),
-          relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
-        changed = true;
+      if (current[i].id === connection.id) {
+        previous = current[i];
+        break;
       }
-      existing.forEach((_connection: WebDavConnection, id: string) => {
-        if (nextIds.has(id)) {
-          return;
-        }
-        const predicates: relationalStore.RdbPredicates =
-          new relationalStore.RdbPredicates(TABLE_NAS_CONNECTIONS);
-        predicates.equalTo('id', id);
-        store.deleteSync(predicates);
-        changed = true;
-      });
+    }
+    if (previous !== undefined && sameConnectionContent(previous, connection)) {
+      return false;
+    }
+    try {
+      store.insertSync(TABLE_NAS_CONNECTIONS, connectionRowValues(connection, Date.now()),
+        relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      return true;
     } catch (err) {
       const error: BusinessError = err as BusinessError;
-      Logger.warn('WebDav', `save connections failed: ${error.code} ${error.message}`);
+      Logger.warn('WebDav', `save connection failed: ${error.code} ${error.message}`);
+      return false;
     }
-    return changed;
+  }
+
+  /** 写入 deleted=1 墓碑行；不物理删除，保证删除能作为普通更新同步到其他设备。 */
+  markDeleted(connection: WebDavConnection): boolean {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (store === undefined || connection.id.length === 0) {
+      return false;
+    }
+    const tombstone: WebDavConnection = buildDeletedConnection(connection);
+    try {
+      store.insertSync(TABLE_NAS_CONNECTIONS, connectionRowValues(tombstone, Date.now()),
+        relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      return true;
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('WebDav', `delete connection failed: ${error.code} ${error.message}`);
+      return false;
+    }
   }
 
   /** 强制重写全部本机 NAS 连接行，刷新 updatedAt 以触发云端上传。 */

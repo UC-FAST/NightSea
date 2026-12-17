@@ -314,10 +314,6 @@ export class NasLibraryAdapter {
       if (cached !== undefined) {
         this.applyCachedToSong(song, entry, cached);
       }
-      if (!entry.isDirectory && (entry.artist.length > 0 || entry.album.length > 0 ||
-        entry.durationMs > 0 || entry.title.length > 0)) {
-        this.metadataAttempted.add(song.id);
-      }
       songs.push(song);
       songById.set(song.id, song);
       entryBySongId.set(song.id, entry);

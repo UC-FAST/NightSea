@@ -650,7 +650,7 @@
                    },
                     {
                         "name":  "import_from_webdav",
-                        "value":  "Add NAS Connection (WebDAV)"
+                        "value":  "Connect to NAS"
                     },
                     {
                         "name":  "import_from_webdav_hint",
@@ -658,7 +658,7 @@
                     },
                     {
                         "name":  "webdav_title",
-                        "value":  "Add NAS Connection (WebDAV)"
+                        "value":  "Connect to NAS"
                     },
                     {
                         "name":  "webdav_login_title",
@@ -784,28 +784,12 @@
                        "name":  "webdav_allow_self_signed",
                        "value":  "Allow self-signed certificate"
                    },
-                   {
-                       "name":  "dlna_scan_title",
-                       "value":  "DLNA devices"
-                   },
-                   {
-                       "name":  "dlna_discover_action",
-                       "value":  "Scan DLNA devices"
-                   },
-                   {
-                       "name":  "dlna_discover_scanning",
-                       "value":  "Searching for DLNA devices on the LAN…"
-                   },
-                   {
-                       "name":  "dlna_discover_empty",
-                       "value":  "No DLNA devices found — connect manually via Add connection"
-                   },
-                   {
-                       "name":  "dlna_discover_unavailable",
-                       "value":  "DLNA discovery unavailable — add one manually via Add connection"
-                   },
-                   {
-                       "name":  "dlna_badge",
+                    {
+                        "name":  "dlna_discover_action",
+                        "value":  "Scan DLNA devices"
+                    },
+                    {
+                        "name":  "dlna_badge",
                        "value":  "DLNA"
                    },
                    {
@@ -831,15 +815,11 @@
                    {
                        "name":  "dlna_invalid_description_url",
                        "value":  "Enter a valid device description URL (http:// or https://)"
-                   },
-                   {
-                       "name":  "nas_protocol_choose_hint",
-                       "value":  "Choose a connection protocol"
-                   },
-                   {
-                       "name":  "nas_protocol_webdav_title",
-                       "value":  "WebDAV connection"
-                   },
+                    },
+                    {
+                        "name":  "nas_protocol_webdav_title",
+                        "value":  "WebDAV connection"
+                    },
                    {
                        "name":  "nas_protocol_webdav_desc",
                        "value":  "Browse, stream, import, and upload files"
@@ -849,8 +829,8 @@
                        "value":  "DLNA media server"
                    },
                    {
-                       "name":  "nas_protocol_dlna_desc",
-                       "value":  "Browse DLNA music; playback and download import supported"
+                        "name":  "nas_protocol_dlna_desc",
+                        "value":  "Read-only; supports online playback and download"
                    },
                    {
                        "name":  "webdav_discover_action",
@@ -860,26 +840,42 @@
                        "name":  "webdav_discover_stop",
                        "value":  "Stop searching"
                    },
-                   {
-                       "name":  "webdav_discover_scanning",
-                       "value":  "Searching for WebDAV services on the LAN…"
-                   },
-                   {
-                       "name":  "webdav_discover_empty",
-                       "value":  "No devices found yet — fill in manually"
-                   },
-                   {
-                       "name":  "webdav_discover_unavailable",
-                       "value":  "LAN discovery is unavailable — fill in manually"
-                   },
-                   {
-                       "name":  "webdav_discover_scheme_http",
-                       "value":  "HTTP"
-                   },
-                   {
-                       "name":  "webdav_discover_scheme_https",
-                       "value":  "HTTPS"
-                   },
+                    {
+                        "name":  "webdav_badge",
+                        "value":  "WebDAV"
+                    },
+                    {
+                        "name":  "nas_discover_scanning",
+                        "value":  "Searching for LAN devices…"
+                    },
+                    {
+                        "name":  "nas_discover_empty",
+                        "value":  "No devices found on your local network"
+                    },
+                    {
+                        "name":  "nas_discover_unavailable",
+                        "value":  "LAN discovery is unavailable. Go back and enter the address manually"
+                    },
+                    {
+                        "name":  "nas_discover_section_title",
+                        "value":  "LAN devices"
+                    },
+                    {
+                        "name":  "nas_discover_hint",
+                        "value":  "Searching for WebDAV and DLNA devices on your local network"
+                    },
+                    {
+                        "name":  "nas_discover_empty_hint",
+                        "value":  "Make sure your devices are on the same local network and try again"
+                    },
+                    {
+                        "name":  "nas_discover_rescan",
+                        "value":  "Scan again"
+                    },
+                    {
+                        "name":  "nas_discover_found_count",
+                        "value":  "Found %s device(s)"
+                    },
                    {
                        "name":  "webdav_connect",
                        "value":  "Connect"
@@ -2265,6 +2261,14 @@
                     {
                         "name":  "manage_upload_short",
                         "value":  "Upload"
+                    },
+                    {
+                        "name":  "nas_upload_dlna_unsupported",
+                        "value":  "DLNA connections do not support upload"
+                    },
+                    {
+                        "name":  "nas_upload_to_target",
+                        "value":  "Upload to %s"
                     },
                     {
                         "name":  "nas_upload_here",

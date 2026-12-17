@@ -12,8 +12,6 @@ import {
   estimateOggDurationMs, OggMetadataResult, OggTagInfo, parseOggMetadata
 } from '../audio/OggMetadataParsing';
 import { estimateMp3DurationMs } from '../audio/Mp3DurationParsing';
-import { CoverResult, CoverService } from '../CoverService';
-import { shouldSearchOnlineCover } from './OnlineCoverSearchPolicy';
 import { WebDavStreamSource } from './WebDavStreamSource';
 import { HttpRangeReader } from './HttpRangeReader';
 
@@ -48,20 +46,6 @@ export class WebDavOnlineMetadataResult {
   coverPath: string = '';
 }
 
-/** 一次异步联网封面搜索；复用元数据 generation 丢弃旧目录结果。 */
-class OnlineCoverSearchTask {
-  target: WebDavOnlineMetadataTarget;
-  result: WebDavOnlineMetadataResult;
-  token: number;
-
-  constructor(target: WebDavOnlineMetadataTarget, result: WebDavOnlineMetadataResult,
-    token: number) {
-    this.target = target;
-    this.result = result;
-    this.token = token;
-  }
-}
-
 export interface WebDavOnlineMetadataHost {
   resolveSource: (connectionId: string, remotePath: string) =>
     Promise<WebDavStreamSource | undefined>;
@@ -71,8 +55,8 @@ export interface WebDavOnlineMetadataHost {
 }
 
 /**
- * NAS 远端元数据队列：限制并发、按可见范围懒加载、丢弃旧目录结果。
- * 网络元数据直接走 AVMetadataExtractor.setUrlSource，不下载完整音频。
+ * NAS 远端元数据与内嵌封面队列：限制并发、按可见范围懒加载、丢弃旧目录结果。
+ * 网络元数据直接走 AVMetadataExtractor.setUrlSource，不下载完整音频；不进行联网封面搜索。
  */
 export class WebDavOnlineMetadataController {
   private host: WebDavOnlineMetadataHost;
@@ -81,9 +65,6 @@ export class WebDavOnlineMetadataController {
   private runningIds: Set<string> = new Set<string>();
   private running: number = 0;
   private generation: number = 0;
-  private coverQueue: OnlineCoverSearchTask[] = [];
-  private coverQueued: Set<string> = new Set<string>();
-  private coverSearching: boolean = false;
 
   constructor(host: WebDavOnlineMetadataHost) {
     this.host = host;
@@ -107,8 +88,6 @@ export class WebDavOnlineMetadataController {
     this.queue = [];
     this.queued.clear();
     this.runningIds.clear();
-    this.coverQueue = [];
-    this.coverQueued.clear();
   }
 
   dispose(): void {
@@ -265,7 +244,6 @@ export class WebDavOnlineMetadataController {
         return;
       }
       this.host.onMetadata(target, result);
-      this.enqueueCoverSearch(target, result, token);
     } catch (err) {
       if (token === this.generation) {
         Logger.warn('AudioMeta',
@@ -275,101 +253,6 @@ export class WebDavOnlineMetadataController {
     } finally {
       if (session !== undefined) {
         await session.release();
-      }
-    }
-  }
-
-  /** 文字元数据显示后再异步补封面；只对真实标题/歌手发起请求。 */
-  private enqueueCoverSearch(target: WebDavOnlineMetadataTarget,
-    result: WebDavOnlineMetadataResult, token: number): void {
-    if (token !== this.generation || result.coverPath.length > 0 ||
-      this.coverQueued.has(target.songId)) {
-      return;
-    }
-    if (!shouldSearchOnlineCover(result.title, result.artist, result.coverPath,
-      target.fallbackTitle, target.fallbackArtist)) {
-      return;
-    }
-    this.coverQueued.add(target.songId);
-    this.coverQueue.push(new OnlineCoverSearchTask(target, result, token));
-    this.pumpCoverSearch();
-  }
-
-  private pumpCoverSearch(): void {
-    if (this.coverSearching) {
-      return;
-    }
-    const task: OnlineCoverSearchTask | undefined = this.coverQueue.shift();
-    if (task === undefined) {
-      return;
-    }
-    this.coverQueued.delete(task.target.songId);
-    this.coverSearching = true;
-    this.searchCover(task).finally(() => {
-      this.coverSearching = false;
-      this.pumpCoverSearch();
-    });
-  }
-
-  private async searchCover(task: OnlineCoverSearchTask): Promise<void> {
-    if (task.token !== this.generation) {
-      return;
-    }
-    const collection: string = task.result.album.trim().length > 0 &&
-      task.result.album !== task.target.fallbackAlbum ? task.result.album : '';
-    let fetched: CoverResult | undefined = undefined;
-    try {
-      fetched = await CoverService.getInstance().fetchCover(task.result.title,
-        task.result.artist, task.result.durationMs, collection);
-    } catch (err) {
-      Logger.warn('AudioMeta', `online cover search failed: ${(err as BusinessError).message}`);
-      return;
-    }
-    if (task.token !== this.generation) {
-      return;
-    }
-    if (fetched === undefined) {
-      Logger.info('AudioMeta',
-        `online cover search miss: ${task.result.title} / ${task.result.artist}`);
-      return;
-    }
-
-    let imageSource: image.ImageSource | undefined = undefined;
-    let pixelMap: image.PixelMap | undefined = undefined;
-    try {
-      imageSource = image.createImageSource(fetched.data);
-      pixelMap = await this.awaitPixelMapWithTimeout(imageSource.createPixelMap(),
-        'online search cover');
-      if (pixelMap === undefined) {
-        Logger.info('AudioMeta', 'online cover search decode empty');
-        return;
-      }
-      if (task.token !== this.generation) {
-        return;
-      }
-      const saved: string = await this.host.saveCover(task.target.songId, pixelMap);
-      if (saved.length === 0 || task.token !== this.generation) {
-        return;
-      }
-      const coverResult: WebDavOnlineMetadataResult = new WebDavOnlineMetadataResult();
-      coverResult.coverPath = saved;
-      this.host.onMetadata(task.target, coverResult);
-      Logger.info('AudioMeta',
-        `online cover search hit: ${fetched.source} ${task.result.title}`);
-    } catch (err) {
-      Logger.info('AudioMeta', 'online cover search decode failed');
-    } finally {
-      if (pixelMap !== undefined) {
-        try {
-          await pixelMap.release();
-        } catch (err) { // silent-ok: 释放联网封面 PixelMap 失败不影响文字元数据
-        }
-      }
-      if (imageSource !== undefined) {
-        try {
-          await imageSource.release();
-        } catch (err) { // silent-ok: 释放联网封面 ImageSource 失败不影响文字元数据
-        }
       }
     }
   }

@@ -19,7 +19,10 @@ import {
   WebDavUploadPhase,
   WebDavUploadView
 } from '../../../../service/webdav/WebDavUploadController';
-import { resolveNasUploadConnectionId } from '../../../../service/webdav/WebDavUploadRules';
+import {
+  canNasUploadBackToTargets,
+  resolveNasUploadConnectionId
+} from '../../../../service/webdav/WebDavUploadRules';
 
 const HEADER_ACTION_GAP: number = 12;
 const ROW_SIDE_PADDING: number = 8;
@@ -30,7 +33,9 @@ export struct NasUploadSheet {
   @Require @Param controller: WebDavUploadController;
   @Param songIds: string[] = [];
   @Param targetConnectionId: string = '';
+  @Param returnToUploadTargets: boolean = false;
   @Param keyboardHeight: number = 0;
+  @Event onBackToUploadTargets: () => void = () => {};
   @Event onClose: () => void = () => {};
 
   @Local private directories: WebDavBrowserItem[] = [];
@@ -80,6 +85,11 @@ export struct NasUploadSheet {
 
   private headerShowBack(): boolean {
     return this.controller.view === WebDavUploadView.BROWSE && !this.controller.isUploading();
+  }
+
+  private shouldReturnToUploadTargets(): boolean {
+    return canNasUploadBackToTargets(this.returnToUploadTargets, this.controller.isUploading(),
+      this.controller.view === WebDavUploadView.BROWSE, this.controller.currentPath);
   }
 
   private connectionKey(connection: WebDavConnection): string {
@@ -379,6 +389,10 @@ export struct NasUploadSheet {
       bottomPadding: -1,
       bottomInset: this.controller.folderInputVisible ? this.keyboardHeight : 0,
       onBack: () => {
+        if (this.shouldReturnToUploadTargets()) {
+          this.onBackToUploadTargets();
+          return;
+        }
         if (!this.controller.handleBack()) {
           this.onClose();
         }

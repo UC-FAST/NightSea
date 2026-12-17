@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { common } from '@kit.AbilityKit';
 import { WebDavConnection } from '../main/ets/model/WebDavConnection';
+import { Song } from '../main/ets/model/Song';
 import {
   WebDavUploadController,
   WebDavUploadHost,
@@ -23,6 +24,10 @@ function makeController(): WebDavUploadController {
     getSongs: () => [],
     onUploadFinished: (connectionId: string, remotePath: string, succeeded: number,
       failed: number, cancelled: boolean): void => {
+    },
+    dismissUploadPanel: (): void => {
+    },
+    showUploadPanel: (songIds: Song[], connectionId: string): void => {
     }
   };
   return new WebDavUploadController(host);
@@ -58,6 +63,23 @@ export default function webDavUploadBackTest() {
       controller.releasePanel();
       expect(controller.isUploading()).assertTrue();
       expect(controller.phase).assertEqual(WebDavUploadPhase.UPLOADING);
+      expect(controller.view).assertEqual(WebDavUploadView.BROWSE);
+    });
+
+    it('preflight_returns_true_without_context', 0, async () => {
+      const controller: WebDavUploadController = makeController();
+      const ready: boolean = await controller.preflightTarget([new Song()], 'missing');
+      expect(ready).assertTrue();
+      expect(controller.authPromptVisible).assertFalse();
+    });
+
+    it('preserves_session_when_auth_prompt_visible_on_panel_release', 0, () => {
+      const controller: WebDavUploadController = makeController();
+      prepareBrowse(controller, [makeConnection('only')]);
+      controller.authPromptVisible = true;
+      controller.releasePanel();
+      expect(controller.authPromptVisible).assertTrue();
+      expect(controller.connections.length).assertEqual(1);
       expect(controller.view).assertEqual(WebDavUploadView.BROWSE);
     });
 

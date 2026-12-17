@@ -41,6 +41,12 @@ export function resolveNasUploadConnectionId(requestedConnectionId: string,
   return '';
 }
 
+/** 上传到 NAS 根目录返回：仅当从上传目标页进入、未上传且处于根目录浏览态时回“上传”目标页。 */
+export function canNasUploadBackToTargets(returnToTargets: boolean, uploading: boolean,
+  browsing: boolean, currentPath: string): boolean {
+  return returnToTargets && !uploading && browsing && currentPath === '/';
+}
+
 export function filterNasUploadableSongs(songs: Song[]): Song[] {
   const result: Song[] = [];
   for (let i = 0; i < songs.length; i++) {
@@ -165,6 +171,34 @@ export function uniqueWebDavUploadName(fileName: string, takenLowerNames: Set<st
 /** 按扩展名给出上传 Content-Type；未知类型回退二进制流。 */
 export function webDavUploadContentType(fileName: string): string {
   return mimeFromAudioExtension(fileName);
+}
+
+/** 认证中止后剩余待上传歌曲：从失败歌曲开始；索引非法返回空。 */
+export function remainingUploadSongs(songs: Song[], authFailedIndex: number): Song[] {
+  if (authFailedIndex < 0 || authFailedIndex >= songs.length) {
+    return [];
+  }
+  return songs.slice(authFailedIndex);
+}
+
+/** 恢复上传时的已占用文件名集合：原目录条目 + 已成功上传的远端文件名（统一小写）。 */
+export function uploadExistingNames(entryNames: string[], uploadedPaths: string[]): Set<string> {
+  const taken: Set<string> = new Set<string>();
+  for (let i = 0; i < entryNames.length; i++) {
+    const name: string = entryNames[i].trim().toLowerCase();
+    if (name.length > 0) {
+      taken.add(name);
+    }
+  }
+  for (let i = 0; i < uploadedPaths.length; i++) {
+    const path: string = uploadedPaths[i];
+    const slash: number = path.lastIndexOf('/');
+    const name: string = (slash >= 0 ? path.substring(slash + 1) : path).trim().toLowerCase();
+    if (name.length > 0) {
+      taken.add(name);
+    }
+  }
+  return taken;
 }
 
 /** 拼接远端目录与文件名；目录返回规范化的绝对远端路径。 */

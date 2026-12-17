@@ -13,6 +13,7 @@ import { SheetHeader } from './SheetHeader';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { Song } from '../model/Song';
 import { appliedGain, isCalibratedSource } from '../service/audio/AudioLoudnessMath';
+import { dlnaDisplayFileName, dlnaDisplayRemotePath } from '../service/dlna/DlnaPathRules';
 
 const INFO_LABEL_WIDTH_ZH: number = 76;
 const INFO_LABEL_WIDTH_EN: number = 104;
@@ -42,6 +43,7 @@ export struct SongInfoSheet {
   @Param cloudOnly: boolean = false;
   /** NAS 在线歌曲：只展示远端文件信息，不读取本地技术信息。 */
   @Param onlineOnly: boolean = false;
+  @Param dlnaConnection: boolean = false;
   @Param onlineConnectionName: string = '';
   @Param loudnessGainDb: number = 0;
   @Param loudnessPeak: number = 0;
@@ -147,6 +149,12 @@ export struct SongInfoSheet {
   }
 
   private fileName(): string {
+    if (this.dlnaConnection) {
+      const displayName: string = dlnaDisplayFileName(this.sourcePath);
+      if (displayName.length > 0) {
+        return displayName;
+      }
+    }
     return this.presenter.fileName(this.sourcePath, this.title, this.filePath);
   }
 
@@ -472,7 +480,8 @@ export struct SongInfoSheet {
         if (this.onlineConnectionName.length > 0) {
           this.InfoRow(I18n.t('info_connection'), this.onlineConnectionName)
         }
-        this.InfoPathRow(I18n.t('info_remote_path'), this.sourcePath)
+        this.InfoPathRow(I18n.t('info_remote_path'),
+          this.dlnaConnection ? dlnaDisplayRemotePath(this.sourcePath) : this.sourcePath)
       } else {
         this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
         this.InfoRow(I18n.t('info_file_format'), this.fileFormat())

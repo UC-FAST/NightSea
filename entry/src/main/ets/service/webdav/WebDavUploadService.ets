@@ -34,6 +34,8 @@ export class WebDavUploadResult {
   uploadedPaths: string[] = [];
   cancelledAt: number = -1;
   lastError: Object | undefined = undefined;
+  /** 遇到认证错误时中止批次的歌曲索引；-1 表示未发生认证中止。 */
+  authFailedIndex: number = -1;
 }
 
 /** 单次 WebDAV 批次上传：读取本地音频并逐个 PUT；不触碰 UI 状态。 */
@@ -59,6 +61,7 @@ export class WebDavUploadService {
       const contentType: string = webDavUploadContentType(remoteName);
       let succeeded: boolean = false;
       let cancelledSong: boolean = false;
+      let authFailedSong: boolean = false;
       let lastError: Object | undefined = undefined;
       for (let attempt = 0; ; attempt++) {
         if (request.isCancelled()) {
@@ -87,6 +90,9 @@ export class WebDavUploadService {
         } catch (err) {
           if (err instanceof WebDavError && err.kind === WebDavErrorKind.CANCELLED) {
             cancelledSong = true;
+          } else if (err instanceof WebDavError && err.kind === WebDavErrorKind.AUTH) {
+            lastError = err;
+            authFailedSong = true;
           } else {
             lastError = err;
             if (err instanceof WebDavError &&
@@ -103,7 +109,7 @@ export class WebDavUploadService {
             }
           }
         }
-        if (succeeded || cancelledSong || !retry) {
+        if (succeeded || cancelledSong || authFailedSong || !retry) {
           break;
         }
         const stillActive: boolean = await this.waitForRetry(
@@ -112,6 +118,12 @@ export class WebDavUploadService {
           cancelledSong = true;
           break;
         }
+      }
+      if (authFailedSong) {
+        request.onEntryDone(song, false);
+        result.lastError = lastError !== undefined ? lastError : new WebDavError(WebDavErrorKind.AUTH, 'auth failed');
+        result.authFailedIndex = i;
+        break;
       }
       if (cancelledSong) {
         result.cancelledAt = i;

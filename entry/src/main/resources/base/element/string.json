@@ -654,7 +654,7 @@
                    },
                     {
                         "name":  "import_from_webdav",
-                        "value":  "新增NAS连接（WebDAV）"
+                        "value":  "连接到NAS"
                     },
                     {
                         "name":  "import_from_webdav_hint",
@@ -662,7 +662,7 @@
                     },
                     {
                         "name":  "webdav_title",
-                        "value":  "新增NAS连接（WebDAV）"
+                        "value":  "连接到NAS"
                     },
                     {
                         "name":  "webdav_login_title",
@@ -788,28 +788,12 @@
                        "name":  "webdav_allow_self_signed",
                        "value":  "允许自签名证书"
                    },
-                   {
-                       "name":  "dlna_scan_title",
-                       "value":  "DLNA 设备"
-                   },
-                   {
-                       "name":  "dlna_discover_action",
-                       "value":  "扫描 DLNA 设备"
-                   },
-                   {
-                       "name":  "dlna_discover_scanning",
-                       "value":  "正在搜索局域网 DLNA 设备…"
-                   },
-                   {
-                       "name":  "dlna_discover_empty",
-                       "value":  "未发现 DLNA 设备，请通过「添加连接」手动连接"
-                   },
-                   {
-                       "name":  "dlna_discover_unavailable",
-                       "value":  "无法使用 DLNA 发现，请通过「添加连接」手动输入地址"
-                   },
-                   {
-                       "name":  "dlna_badge",
+                    {
+                        "name":  "dlna_discover_action",
+                        "value":  "扫描 DLNA 设备"
+                    },
+                    {
+                        "name":  "dlna_badge",
                        "value":  "DLNA"
                    },
                    {
@@ -835,15 +819,11 @@
                    {
                        "name":  "dlna_invalid_description_url",
                        "value":  "请输入有效的设备描述地址（http:// 或 https://）"
-                   },
-                   {
-                       "name":  "nas_protocol_choose_hint",
-                       "value":  "选择连接协议"
-                   },
-                   {
-                       "name":  "nas_protocol_webdav_title",
-                       "value":  "WebDAV 连接"
-                   },
+                    },
+                    {
+                        "name":  "nas_protocol_webdav_title",
+                        "value":  "WebDAV 连接"
+                    },
                    {
                        "name":  "nas_protocol_webdav_desc",
                        "value":  "支持浏览、在线播放、下载导入与上传"
@@ -853,8 +833,8 @@
                        "value":  "DLNA 媒体服务器"
                    },
                    {
-                       "name":  "nas_protocol_dlna_desc",
-                       "value":  "只读浏览 DLNA 设备音乐，支持播放与下载导入"
+                        "name":  "nas_protocol_dlna_desc",
+                        "value":  "只读，支持在线播放与下载"
                    },
                    {
                        "name":  "webdav_discover_action",
@@ -864,26 +844,42 @@
                        "name":  "webdav_discover_stop",
                        "value":  "停止搜索"
                    },
-                   {
-                       "name":  "webdav_discover_scanning",
-                       "value":  "正在搜索局域网 WebDAV 服务…"
-                   },
-                   {
-                       "name":  "webdav_discover_empty",
-                       "value":  "暂未发现设备，可手动填写"
-                   },
-                   {
-                       "name":  "webdav_discover_unavailable",
-                       "value":  "无法使用局域网发现，请手动填写"
-                   },
-                   {
-                       "name":  "webdav_discover_scheme_http",
-                       "value":  "HTTP"
-                   },
-                   {
-                       "name":  "webdav_discover_scheme_https",
-                       "value":  "HTTPS"
-                   },
+                    {
+                        "name":  "webdav_badge",
+                        "value":  "WebDAV"
+                    },
+                    {
+                        "name":  "nas_discover_scanning",
+                        "value":  "正在搜索局域网设备…"
+                    },
+                    {
+                        "name":  "nas_discover_empty",
+                        "value":  "未发现局域网设备"
+                    },
+                    {
+                        "name":  "nas_discover_unavailable",
+                        "value":  "无法使用局域网发现，请返回手动输入地址"
+                    },
+                    {
+                        "name":  "nas_discover_section_title",
+                        "value":  "局域网设备"
+                    },
+                    {
+                        "name":  "nas_discover_hint",
+                        "value":  "正在搜索同一局域网内的 WebDAV 与 DLNA 设备"
+                    },
+                    {
+                        "name":  "nas_discover_empty_hint",
+                        "value":  "确认设备与手机连接到同一局域网后重试"
+                    },
+                    {
+                        "name":  "nas_discover_rescan",
+                        "value":  "重新扫描"
+                    },
+                    {
+                        "name":  "nas_discover_found_count",
+                        "value":  "已发现 %s 台设备"
+                    },
                    {
                        "name":  "webdav_connect",
                        "value":  "连接"
@@ -2269,6 +2265,14 @@
                     {
                         "name":  "manage_upload_short",
                         "value":  "上传"
+                    },
+                    {
+                        "name":  "nas_upload_dlna_unsupported",
+                        "value":  "DLNA连接不支持上传"
+                    },
+                    {
+                        "name":  "nas_upload_to_target",
+                        "value":  "上传到 %s"
                     },
                     {
                         "name":  "nas_upload_here",

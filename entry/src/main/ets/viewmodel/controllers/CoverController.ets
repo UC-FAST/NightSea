@@ -365,6 +365,10 @@ export class CoverController {
       this.cover.clearCoverMissed(song.id);
       return true;
     }
+    // NAS 在线歌曲只使用音频流内嵌封面，不进行联网封面搜索。
+    if (song.onlineOnly) {
+      return false;
+    }
     const coverMissed: boolean = this.cover.isCoverMissed(song.id);
     const generation: number = this.coverGeneration;
     const context: common.UIAbilityContext | undefined = this.host.getContext();

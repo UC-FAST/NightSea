@@ -60,6 +60,11 @@ export const DOCK_REVEAL_SHIFT_X: number = 16;
 export const LOCATE_LEFT_INSET: number = 32;
 export const LOCATE_RIGHT_INSET: number = 32;
 export const LOCATE_BOTTOM_INSET: number = 120;
+/** 定位按钮出现/消失动画：淡入淡出 + 轻微缩放。 */
+export const LOCATE_APPEAR_MS: number = 250;
+export const LOCATE_DISAPPEAR_MS: number = 250;
+export const LOCATE_APPEAR_SCALE: number = 0.8;
+export const LOCATE_DISAPPEAR_SCALE: number = 0.86;
 /** 长按后开始拖动前的位移容差（vp）。 */
 export const LOCATE_DRAG_SLOP: number = 8;
 /** 定位按钮位置与最后握姿侧持久化 key。 */

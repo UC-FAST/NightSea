@@ -158,6 +158,7 @@ export class IndexSheetRouter {
     if (result.closedKind === SheetKind.NAS_UPLOAD) {
       this.sheet.uploadSongIds = [];
       this.sheet.uploadTargetConnectionId = '';
+      this.sheet.uploadMenuSongId = '';
     }
     const reopen: (() => void) | undefined = result.reopenAction;
     if (reopen !== undefined) {

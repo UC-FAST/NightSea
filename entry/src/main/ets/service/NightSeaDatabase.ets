@@ -166,6 +166,7 @@ export class NightSeaDatabase {
         defaults.set('password', 'NULL');
         defaults.set('hasPassword', '0');
         defaults.set('protocolConfig', "'{}'");
+        defaults.set('deleted', '0');
         if (!this.rebuildTablePreservingRows(store, 'nasconnections', 'nasconnections_migrate',
           CREATE_NAS_CONNECTIONS_MIGRATE_SQL, NAS_CONNECTION_COLUMNS, 'id', defaults, '')) {
           ok = false;
@@ -198,6 +199,34 @@ export class NightSeaDatabase {
           const err = error as BusinessError;
           Logger.warn('NightSeaDb',
             `initialize nasconnections.protocolConfig failed: ${err.code} ${err.message}`);
+          ok = false;
+        }
+      }
+    }
+    // v8 -> v9：NAS 连接改为显式软删除墓碑，旧行默认未删除。
+    if (from < 9 && ok) {
+      const columns: string[] = this.tableColumns(store, 'nasconnections');
+      if (columns.indexOf('deleted') < 0) {
+        try {
+          store.executeSync('ALTER TABLE nasconnections ADD COLUMN deleted INTEGER');
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('NightSeaDb',
+            `add nasconnections.deleted failed: ${err.code} ${err.message}`);
+          ok = false;
+        }
+      }
+      if (ok && this.tableColumns(store, 'nasconnections').indexOf('deleted') < 0) {
+        Logger.warn('NightSeaDb', 'nasconnections deleted column missing after migration');
+        ok = false;
+      }
+      if (ok) {
+        try {
+          store.executeSync('UPDATE nasconnections SET deleted=0 WHERE deleted IS NULL');
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('NightSeaDb',
+            `initialize nasconnections.deleted failed: ${err.code} ${err.message}`);
           ok = false;
         }
       }

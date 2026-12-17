@@ -1,5 +1,5 @@
 import { relationalStore } from '@kit.ArkData';
-import { WebDavConnection } from '../../model/WebDavConnection';
+import { PROTOCOL_DELETED, WebDavConnection } from '../../model/WebDavConnection';
 
 /**
  * 连接元数据写入云同步表的行值。
@@ -21,8 +21,27 @@ export function connectionRowValues(connection: WebDavConnection,
     'allowSelfSigned': connection.allowSelfSigned ? 1 : 0,
     'hasPassword': connection.hasPassword ? 1 : 0,
     'updatedAt': updatedAt,
-    'protocolConfig': connection.protocolConfig
+    'protocolConfig': connection.protocolConfig,
+    'deleted': connection.deleted ? 1 : 0
   };
+}
+
+/** 构造软删除墓碑行：清空业务字段并清空 host，旧版本也会按无效连接跳过。 */
+export function buildDeletedConnection(connection: WebDavConnection): WebDavConnection {
+  const tombstone: WebDavConnection = new WebDavConnection();
+  tombstone.id = connection.id;
+  tombstone.name = '';
+  tombstone.protocol = PROTOCOL_DELETED;
+  tombstone.host = '';
+  tombstone.port = 0;
+  tombstone.rootPath = '/';
+  tombstone.username = '';
+  tombstone.useTls = false;
+  tombstone.allowSelfSigned = false;
+  tombstone.hasPassword = false;
+  tombstone.protocolConfig = '{}';
+  tombstone.deleted = true;
+  return tombstone;
 }
 
 /** 比较连接内容；id 用于定位行，不参与内容变化判断。 */
@@ -36,5 +55,6 @@ export function sameConnectionContent(left: WebDavConnection, right: WebDavConne
     left.useTls === right.useTls &&
     left.allowSelfSigned === right.allowSelfSigned &&
     left.hasPassword === right.hasPassword &&
-    left.protocolConfig === right.protocolConfig;
+    left.protocolConfig === right.protocolConfig &&
+    left.deleted === right.deleted;
 }

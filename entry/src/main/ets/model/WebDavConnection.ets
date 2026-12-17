@@ -19,6 +19,7 @@ export function resolveWebDavPort(port: number, useTls: boolean): number {
 /** 已实现的连接协议：WebDAV 与 DLNA/UPnP MediaServer（只读浏览/播放/下载）。 */
 export const PROTOCOL_WEBDAV: string = 'webdav';
 export const PROTOCOL_DLNA: string = 'dlna';
+export const PROTOCOL_DELETED: string = 'deleted';
 
 /** NAS 连接（不含密码，密码由 WebDavSecretStore 单独保存）。 */
 export class WebDavConnection {
@@ -39,6 +40,8 @@ export class WebDavConnection {
   hasPassword: boolean = false;
   /** 协议扩展字段的原始 JSON；当前 webdav 为 "{}"，不得包含密码/私钥。 */
   protocolConfig: string = '{}';
+  /** 软删除墓碑标记：true 表示该行已删除，读取时过滤。 */
+  deleted: boolean = false;
 }
 
 /** 自签名 HTTPS：媒体框架无法跳过证书校验，在线播放不可用。 */
@@ -127,6 +130,7 @@ export function normalizeWebDavConnection(input: WebDavConnection): WebDavConnec
   result.username = typeof input.username === 'string' ? input.username.trim() : '';
   result.allowSelfSigned = input.allowSelfSigned === true;
   result.hasPassword = input.hasPassword === true;
+  result.deleted = input.deleted === true;
   const rawConfig: string = typeof input.protocolConfig === 'string' ? input.protocolConfig.trim() : '';
   result.protocolConfig = rawConfig.length > 0 ? rawConfig : '{}';
   const rawName: string = typeof input.name === 'string' ? input.name.trim() : '';

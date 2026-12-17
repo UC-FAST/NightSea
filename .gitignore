@@ -42,3 +42,10 @@
 *.log
 .DS_Store
 Thumbs.db
+
+# Local verification evidence and root-level reference screenshots
+/.ai/evidence/
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp

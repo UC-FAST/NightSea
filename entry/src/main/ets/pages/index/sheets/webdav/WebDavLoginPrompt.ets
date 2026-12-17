@@ -1,6 +1,6 @@
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
-import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
+import { WebDavAuthPromptController } from '../../../../service/webdav/WebDavAuthPromptController';
 
 const CARD_MAX_WIDTH: number = 380;
 const FIELD_GAP: number = 12;
@@ -12,7 +12,7 @@ const KEYBOARD_SHIFT_MS: number = 220;
 /** NAS 连接认证失败时就地登录；只更新保存的连接用户名与本地密码。 */
 @ComponentV2
 export struct WebDavLoginPrompt {
-  @Require @Param controller: WebDavImportController;
+  @Require @Param controller: WebDavAuthPromptController;
   /** 键盘高度：登录卡片按高度上移，避免被键盘遮挡。 */
   @Param keyboardHeight: number = 0;
   @Local private username: string = '';

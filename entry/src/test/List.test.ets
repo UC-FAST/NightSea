@@ -54,7 +54,6 @@ import nasLibraryAdapterTest from './NasLibraryAdapter.test';
 import id3CoverParsingTest from './Id3CoverParsing.test';
 import flacMetadataParsingTest from './FlacMetadataParsing.test';
 import oggMetadataParsingTest from './OggMetadataParsing.test';
-import onlineCoverSearchPolicyTest from './OnlineCoverSearchPolicy.test';
 import rangeReadPolicyTest from './RangeReadPolicy.test';
 import locateScrollPlanTest from './LocateScrollPlan.test';
 import mp3DurationParsingTest from './Mp3DurationParsing.test';
@@ -88,6 +87,7 @@ import cloudPlaylistDeleteQueueTest from './CloudPlaylistDeleteQueue.test';
 import cloudChangeWatcherTest from './CloudChangeWatcher.test';
 import asyncTimeoutTest from './AsyncTimeout.test';
 import webDavUploadRulesTest from './WebDavUploadRules.test';
+import webDavUploadAuthRulesTest from './WebDavUploadAuthRules.test';
 import manageUploadRulesTest from './ManageUploadRules.test';
 import uploadTargetRulesTest from './UploadTargetRules.test';
 import hashUtilTest from './HashUtil.test';
@@ -106,6 +106,7 @@ import nasUploadProgressStateTest from './NasUploadProgressState.test';
 import gridMetricsTest from './GridMetrics.test';
 import coverMorphGeometryTest from './CoverMorphGeometry.test';
 import dlnaRulesTest from './DlnaRules.test';
+import discoveryOrderRulesTest from './DiscoveryOrderRules.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -164,7 +165,6 @@ export default function testsuite() {
   id3CoverParsingTest();
   flacMetadataParsingTest();
   oggMetadataParsingTest();
-  onlineCoverSearchPolicyTest();
   rangeReadPolicyTest();
   locateScrollPlanTest();
   mp3DurationParsingTest();
@@ -198,6 +198,7 @@ export default function testsuite() {
   cloudChangeWatcherTest();
   asyncTimeoutTest();
   webDavUploadRulesTest();
+  webDavUploadAuthRulesTest();
   manageUploadRulesTest();
   uploadTargetRulesTest();
   hashUtilTest();
@@ -216,4 +217,5 @@ export default function testsuite() {
   gridMetricsTest();
   coverMorphGeometryTest();
   dlnaRulesTest();
+  discoveryOrderRulesTest();
 }

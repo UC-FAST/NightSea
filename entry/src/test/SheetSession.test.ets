@@ -104,6 +104,33 @@ export default function sheetSessionTest() {
       expect(session.active).assertEqual(SheetKind.SETTINGS);
     });
 
+    it('returns_from_nas_upload_root_to_upload_targets', 0, () => {
+      const session: SheetSession = new SheetSession();
+      session.uploadMenuSongId = 'song-1';
+      session.uploadMenuCloudEnabled = true;
+      session.uploadMenuNasEnabled = true;
+      session.uploadSongIds = ['song-1'];
+      session.uploadTargetConnectionId = 'nas-1';
+      session.show(SheetKind.UPLOAD_OPTIONS, SheetKind.NONE);
+      session.show(SheetKind.NAS_UPLOAD, SheetKind.UPLOAD_OPTIONS);
+      expect(session.parent).assertEqual(SheetKind.UPLOAD_OPTIONS);
+
+      session.backToUploadTargets();
+      expect(session.active).assertEqual(SheetKind.UPLOAD_OPTIONS);
+      expect(session.parent).assertEqual(SheetKind.NONE);
+      expect(session.uploadSongIds.length).assertEqual(0);
+      expect(session.uploadTargetConnectionId).assertEqual('');
+      expect(session.uploadMenuSongId).assertEqual('song-1');
+      expect(session.uploadMenuCloudEnabled).assertTrue();
+      expect(session.uploadMenuNasEnabled).assertTrue();
+
+      const unrelated: SheetSession = new SheetSession();
+      unrelated.show(SheetKind.NAS_UPLOAD, SheetKind.NONE);
+      unrelated.backToUploadTargets();
+      expect(unrelated.active).assertEqual(SheetKind.NAS_UPLOAD);
+      expect(unrelated.parent).assertEqual(SheetKind.NONE);
+    });
+
     it('clears_transient_state_after_dismiss', 0, () => {
       const session: SheetSession = new SheetSession();
       session.show(SheetKind.SONG_INFO, SheetKind.SONG_ACTIONS);

@@ -3,6 +3,7 @@ import { gripState } from './GripState';
 import { RevisionDomain } from './state/RevisionDomain';
 import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
+import { relationalStore } from '@kit.ArkData';
 import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
@@ -68,6 +69,7 @@ import {
 import { I18n } from '../common/I18n';
 import { AccountService } from '../service/AccountService';
 import { cloudSyncService } from '../service/CloudSyncService';
+import { TABLE_NAS_CONNECTIONS } from '../service/cloud/CloudTableDefinitions';
 import { SongMetaRow } from '../model/SongMetaRow';
 import { WebDavConnection } from '../model/WebDavConnection';
 import { PlaybackQueue } from './PlaybackQueue';
@@ -1282,6 +1284,19 @@ export class PlayerViewModel {
   /** 注册云同步/状态/曲库变更监听，并触发启动时的云端拉取与封面推送。 */
   private attachCloudListeners(): void {
     this.cloudUiBridge.attachListeners();
+    this.syncNasConnectionsOnStartup();
+  }
+
+  /** 启动补同步 NAS 表，把上次未上传的连接修改/删除墓碑补上。 */
+  private syncNasConnectionsOnStartup(): void {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined || !cloudSyncService.isEnabled() || !AccountService.load().isLoggedIn()) {
+      return;
+    }
+    cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST,
+      [TABLE_NAS_CONNECTIONS]).catch((err: BusinessError) => {
+      noteFailure('PlayerVM', 'startup NAS connections sync', err);
+    });
   }
 
   /** 恢复播放统计、排序与播放偏好。 */

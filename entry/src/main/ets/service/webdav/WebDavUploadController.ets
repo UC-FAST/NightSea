@@ -15,14 +15,18 @@ import { Song } from '../../model/Song';
 import { nasUploadProgressState } from '../../viewmodel/NasUploadProgressState';
 import { backgroundTaskCoordinator } from '../BackgroundTaskCoordinator';
 import { WebDavClient } from './WebDavClient';
-import { WebDavConnectionRepository } from './WebDavConnectionRepository';
+import { WebDavConnectionRepository, WebDavConnectionSaveResult } from './WebDavConnectionRepository';
 import { webDavErrorKindForCode, webDavErrorToastKey } from './WebDavErrorMapping';
 import { WebDavUploadRequest, WebDavUploadResult, WebDavUploadService } from './WebDavUploadService';
+import { cloneWebDavConnection } from './WebDavImportRules';
+import { WebDavAuthPromptController } from './WebDavAuthPromptController';
 import {
   filterWebDavUploadConnections,
   isNasUploadableSong,
   isValidWebDavFolderName,
-  joinWebDavRemotePath
+  joinWebDavRemotePath,
+  remainingUploadSongs,
+  uploadExistingNames
 } from './WebDavUploadRules';
 
 const PROGRESS_UI_INTERVAL_MS: number = 200;
@@ -39,12 +43,23 @@ export enum WebDavUploadPhase {
   UPLOADING = 3
 }
 
+enum WebDavUploadAuthRetry {
+  NONE = 0,
+  SELECT_CONNECTION = 1,
+  LOAD_PATH = 2,
+  CREATE_FOLDER = 3,
+  UPLOAD_RESUME = 4,
+  PREFLIGHT_CONNECTION = 5
+}
+
 export interface WebDavUploadHost {
   getContext: () => common.UIAbilityContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
   getSongs: () => Song[];
   onUploadFinished: (connectionId: string, remotePath: string, succeeded: number,
     failed: number, cancelled: boolean) => void;
+  dismissUploadPanel: () => void;
+  showUploadPanel: (songIds: Song[], connectionId: string) => void;
 }
 
 function toBrowserItems(entries: WebDavEntry[]): WebDavBrowserItem[] {
@@ -60,7 +75,7 @@ function toBrowserItems(entries: WebDavEntry[]): WebDavBrowserItem[] {
  * 通过 session/connectToken 丢弃面板关闭或切换后的迟到结果；密码只在内存中使用。
  */
 @ObservedV2
-export class WebDavUploadController {
+export class WebDavUploadController implements WebDavAuthPromptController {
   @Trace view: WebDavUploadView = WebDavUploadView.CONNECTIONS;
   @Trace phase: WebDavUploadPhase = WebDavUploadPhase.IDLE;
   @Trace connections: WebDavConnection[] = [];
@@ -72,6 +87,13 @@ export class WebDavUploadController {
   @Trace folderInputName: string = '';
   @Trace folderInputError: string = '';
   @Trace totalCount: number = 0;
+  @Trace authPromptVisible: boolean = false;
+  @Trace authPromptConnectionName: string = '';
+  @Trace authPromptHost: string = '';
+  @Trace authPromptUsername: string = '';
+  @Trace authPromptError: string = '';
+  @Trace authPromptBusy: boolean = false;
+  @Trace authPromptEditing: boolean = false;
 
   private readonly host: WebDavUploadHost;
   private readonly repository: WebDavConnectionRepository = new WebDavConnectionRepository();
@@ -85,6 +107,18 @@ export class WebDavUploadController {
   private panelAttached: boolean = false;
   private backgroundHeld: boolean = false;
   private lastProgressAt: number = 0;
+  private authPromptConnection: WebDavConnection | undefined = undefined;
+  private authRetryAction: WebDavUploadAuthRetry = WebDavUploadAuthRetry.NONE;
+  private authRetryPath: string = '';
+  private authRetryFolderName: string = '';
+  private resumeSongs: Song[] = [];
+  private resumeSucceeded: number = 0;
+  private resumeFailed: number = 0;
+  private resumeDestinationPath: string = '/';
+  private resumeConnectionId: string = '';
+  private resumeUploadedPaths: string[] = [];
+  private pendingPanelSongIds: Song[] = [];
+  private pendingPanelConnectionId: string = '';
 
   constructor(host: WebDavUploadHost) {
     this.host = host;
@@ -110,6 +144,8 @@ export class WebDavUploadController {
     this.entries = [];
     this.view = WebDavUploadView.CONNECTIONS;
     this.phase = WebDavUploadPhase.IDLE;
+    this.resetAuthPromptState();
+    this.clearResumeState();
     nasUploadProgressState.clear();
 
     const context: common.UIAbilityContext | undefined = this.host.getContext();
@@ -166,18 +202,121 @@ export class WebDavUploadController {
     });
   }
 
-  private showErrorToast(err: Object): void {
-    let kind: WebDavErrorKind = WebDavErrorKind.UNKNOWN;
+  private errorKindOf(err: Object): WebDavErrorKind {
     if (err instanceof WebDavError) {
-      kind = err.kind;
-    } else {
-      const error: BusinessError = err as BusinessError;
-      kind = webDavErrorKindForCode(error.code);
+      return err.kind;
     }
+    const error: BusinessError = err as BusinessError;
+    return webDavErrorKindForCode(error.code);
+  }
+
+  private isAuthError(err: Object): boolean {
+    return this.errorKindOf(err) === WebDavErrorKind.AUTH;
+  }
+
+  private showErrorToast(err: Object): void {
+    const kind: WebDavErrorKind = this.errorKindOf(err);
     if (kind === WebDavErrorKind.CANCELLED) {
       return;
     }
     this.host.showToast(I18n.t(webDavErrorToastKey(kind)), TOAST_DEFAULT_MS);
+  }
+
+  private findConnection(connectionId: string): WebDavConnection | undefined {
+    for (let i = 0; i < this.connections.length; i++) {
+      if (this.connections[i].id === connectionId) {
+        return this.connections[i];
+      }
+    }
+    return undefined;
+  }
+
+  private showAuthPrompt(connection: WebDavConnection, action: WebDavUploadAuthRetry,
+    path: string = '', folderName: string = ''): void {
+    const cloned: WebDavConnection = cloneWebDavConnection(connection);
+    this.authPromptConnection = cloned;
+    this.authRetryAction = action;
+    this.authRetryPath = path;
+    this.authRetryFolderName = folderName;
+    this.authPromptConnectionName = cloned.name;
+    this.authPromptHost = cloned.host;
+    this.authPromptUsername = cloned.username;
+    this.authPromptError = '';
+    this.authPromptBusy = false;
+    this.authPromptEditing = false;
+    this.authPromptVisible = true;
+    this.host.dismissUploadPanel();
+  }
+
+  private resetAuthPromptState(): void {
+    this.authPromptVisible = false;
+    this.authPromptConnection = undefined;
+    this.authRetryAction = WebDavUploadAuthRetry.NONE;
+    this.authRetryPath = '';
+    this.authRetryFolderName = '';
+    this.authPromptConnectionName = '';
+    this.authPromptHost = '';
+    this.authPromptUsername = '';
+    this.authPromptError = '';
+    this.authPromptBusy = false;
+    this.authPromptEditing = false;
+    this.pendingPanelSongIds = [];
+    this.pendingPanelConnectionId = '';
+  }
+
+  /** 打开上传半模态前的目标连接预检：AUTH 只弹登录框，不打开面板。 */
+  async preflightTarget(songIds: Song[], connectionId: string): Promise<boolean> {
+    if (connectionId.length === 0) {
+      return true;
+    }
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      return true;
+    }
+    this.connections = filterWebDavUploadConnections(this.repository.load(context));
+    const connection: WebDavConnection | undefined = this.findConnection(connectionId);
+    if (connection === undefined) {
+      return true;
+    }
+    const password: string = await this.repository.passwordFor(connection.id);
+    const client: WebDavClient = new WebDavClient(connection, password);
+    try {
+      await client.connect();
+      return true;
+    } catch (err) {
+      if (this.isAuthError(err)) {
+        this.pendingPanelSongIds = songIds.slice();
+        this.pendingPanelConnectionId = connectionId;
+        this.showAuthPrompt(connection, WebDavUploadAuthRetry.PREFLIGHT_CONNECTION);
+        return false;
+      }
+      return true;
+    } finally {
+      client.close();
+    }
+  }
+
+  private clearResumeState(): void {
+    this.resumeSongs = [];
+    this.resumeSucceeded = 0;
+    this.resumeFailed = 0;
+    this.resumeDestinationPath = '/';
+    this.resumeConnectionId = '';
+    this.resumeUploadedPaths = [];
+  }
+
+  private clearDetachedSession(): void {
+    if (this.panelAttached) {
+      return;
+    }
+    this.closeClient();
+    this.songs = [];
+    this.entries = [];
+    this.activeConnectionId = '';
+    this.activeConnectionName = '';
+    this.currentPath = '/';
+    this.view = WebDavUploadView.CONNECTIONS;
+    this.totalCount = 0;
   }
 
   async selectConnection(connection: WebDavConnection): Promise<void> {
@@ -224,6 +363,10 @@ export class WebDavUploadController {
       }
       this.closeClient();
       this.phase = WebDavUploadPhase.IDLE;
+      if (this.isAuthError(err)) {
+        this.showAuthPrompt(connection, WebDavUploadAuthRetry.SELECT_CONNECTION);
+        return;
+      }
       this.showErrorToast(err);
     }
   }
@@ -251,6 +394,14 @@ export class WebDavUploadController {
         return false;
       }
       this.phase = WebDavUploadPhase.IDLE;
+      if (this.isAuthError(err)) {
+        const connection: WebDavConnection | undefined = this.findConnection(this.activeConnectionId);
+        if (connection !== undefined) {
+          this.closeClient();
+          this.showAuthPrompt(connection, WebDavUploadAuthRetry.LOAD_PATH, normalized);
+          return false;
+        }
+      }
       this.showErrorToast(err);
       return false;
     }
@@ -338,6 +489,14 @@ export class WebDavUploadController {
         return;
       }
       this.phase = WebDavUploadPhase.IDLE;
+      if (this.isAuthError(err)) {
+        const connection: WebDavConnection | undefined = this.findConnection(this.activeConnectionId);
+        if (connection !== undefined) {
+          this.closeClient();
+          this.showAuthPrompt(connection, WebDavUploadAuthRetry.CREATE_FOLDER, this.currentPath, name);
+          return;
+        }
+      }
       this.showErrorToast(err);
     }
   }
@@ -391,6 +550,27 @@ export class WebDavUploadController {
     if (client === undefined) {
       return;
     }
+    this.resetAuthPromptState();
+    this.clearResumeState();
+    this.resumeConnectionId = this.activeConnectionId;
+    this.resumeDestinationPath = this.currentPath;
+    await this.runUploadBatch(this.songs, 0, 0);
+  }
+
+  private uploadExistingNamesForBatch(): Set<string> {
+    const entryNames: string[] = [];
+    for (let i = 0; i < this.entries.length; i++) {
+      entryNames.push(this.entries[i].entry.name);
+    }
+    return uploadExistingNames(entryNames, this.resumeUploadedPaths);
+  }
+
+  private async runUploadBatch(batchSongs: Song[], carriedSucceeded: number,
+    carriedFailed: number): Promise<void> {
+    const client: WebDavClient | undefined = this.client;
+    if (client === undefined || batchSongs.length === 0) {
+      return;
+    }
     const session: number = this.session;
     const connectionId: string = this.activeConnectionId;
     const destinationPath: string = this.currentPath;
@@ -399,14 +579,11 @@ export class WebDavUploadController {
     this.cancelRequested = false;
     this.lastProgressAt = 0;
     const batchIds: string[] = [];
-    for (let i = 0; i < this.songs.length; i++) {
-      batchIds.push(this.songs[i].id);
+    for (let i = 0; i < batchSongs.length; i++) {
+      batchIds.push(batchSongs[i].id);
     }
     nasUploadProgressState.beginBatch(batchIds);
-    const existingNames: Set<string> = new Set<string>();
-    for (let i = 0; i < this.entries.length; i++) {
-      existingNames.add(this.entries[i].entry.name.toLowerCase());
-    }
+    const existingNames: Set<string> = this.uploadExistingNamesForBatch();
     let backgroundRetained: boolean = false;
     try {
       await backgroundTaskCoordinator.retainOnDemandTransfer();
@@ -425,7 +602,7 @@ export class WebDavUploadController {
     this.backgroundHeld = backgroundRetained;
     const request: WebDavUploadRequest = new WebDavUploadRequest();
     request.client = client;
-    request.songs = this.songs;
+    request.songs = batchSongs;
     request.destinationPath = destinationPath;
     request.existingNames = existingNames;
     request.isCancelled = (): boolean => this.cancelRequested || session !== this.session;
@@ -454,15 +631,18 @@ export class WebDavUploadController {
       nasUploadProgressState.finishSong(song.id, succeeded);
     };
     const result: WebDavUploadResult = new WebDavUploadResult();
+    let uploadedPaths: string[] = [];
     try {
       const uploaded: WebDavUploadResult = await this.uploadService.upload(request);
       result.succeeded = uploaded.succeeded;
       result.failed = uploaded.failed;
       result.cancelledAt = uploaded.cancelledAt;
       result.lastError = uploaded.lastError;
+      result.authFailedIndex = uploaded.authFailedIndex;
+      uploadedPaths = uploaded.uploadedPaths.slice();
     } catch (err) {
       Logger.warn('WebDav', `upload batch failed: ${(err as BusinessError).message}`);
-      result.failed = Math.max(result.failed, this.songs.length - result.succeeded);
+      result.failed = Math.max(result.failed, batchSongs.length - result.succeeded);
       result.lastError = err;
     } finally {
       if (session === this.session) {
@@ -476,18 +656,278 @@ export class WebDavUploadController {
     if (session !== this.session) {
       return;
     }
-    const cancelled: boolean = result.cancelledAt >= 0;
-    this.host.onUploadFinished(connectionId, destinationPath, result.succeeded, result.failed, cancelled);
-    if (!this.panelAttached) {
+    if (result.authFailedIndex >= 0) {
+      this.resumeUploadedPaths = this.resumeUploadedPaths.concat(uploadedPaths);
+      this.resumeSongs = remainingUploadSongs(batchSongs, result.authFailedIndex);
+      this.resumeSucceeded = carriedSucceeded + result.succeeded;
+      this.resumeFailed = carriedFailed + result.failed;
+      this.resumeDestinationPath = destinationPath;
+      this.resumeConnectionId = connectionId;
       this.closeClient();
-      this.songs = [];
-      this.entries = [];
-      this.activeConnectionId = '';
-      this.activeConnectionName = '';
-      this.currentPath = '/';
-      this.view = WebDavUploadView.CONNECTIONS;
-      this.totalCount = 0;
+      this.phase = WebDavUploadPhase.IDLE;
+      const connection: WebDavConnection | undefined = this.findConnection(connectionId);
+      if (connection !== undefined) {
+        this.showAuthPrompt(connection, WebDavUploadAuthRetry.UPLOAD_RESUME);
+        return;
+      }
+      const remainingCount: number = this.resumeSongs.length;
+      const totalFailed: number = this.resumeFailed + remainingCount;
+      const cancelledOnMissing: boolean = remainingCount > 0;
+      const succeededTotal: number = this.resumeSucceeded;
+      this.clearResumeState();
+      this.host.onUploadFinished(connectionId, destinationPath, succeededTotal, totalFailed,
+        cancelledOnMissing);
+      this.clearDetachedSession();
+      return;
     }
+    const cancelled: boolean = result.cancelledAt >= 0;
+    const succeededTotal: number = carriedSucceeded + result.succeeded;
+    const failedTotal: number = carriedFailed + result.failed;
+    this.clearResumeState();
+    this.resetAuthPromptState();
+    this.host.onUploadFinished(connectionId, destinationPath, succeededTotal, failedTotal, cancelled);
+    this.clearDetachedSession();
+  }
+
+  private async finishPromptRetry(session: number, client: WebDavClient): Promise<boolean> {
+    if (session !== this.session) {
+      client.close();
+      return false;
+    }
+    return true;
+  }
+
+  /** 登录框提交：保存新用户名/密码并重试对应上传操作；上传批次从失败歌曲继续。 */
+  async submitAuthPrompt(username: string, password: string): Promise<boolean> {
+    if (this.authPromptBusy) {
+      return false;
+    }
+    const source: WebDavConnection | undefined = this.authPromptConnection;
+    if (source === undefined) {
+      return false;
+    }
+    const trimmedUsername: string = username.trim();
+    if (trimmedUsername.length === 0 || password.length === 0) {
+      this.authPromptError = I18n.t('webdav_login_required');
+      return false;
+    }
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined) {
+      this.authPromptError = I18n.t('webdav_io_failed');
+      return false;
+    }
+    const session: number = this.session;
+    const updated: WebDavConnection = cloneWebDavConnection(source);
+    updated.username = trimmedUsername;
+    updated.hasPassword = true;
+    this.authPromptBusy = true;
+    this.authPromptError = '';
+    const action: WebDavUploadAuthRetry = this.authRetryAction;
+    const retryPath: string = this.authRetryPath;
+    const retryFolderName: string = this.authRetryFolderName;
+    let client: WebDavClient | undefined = undefined;
+    try {
+      const saveResult: WebDavConnectionSaveResult =
+        await this.repository.save(context, updated, password);
+      if (!saveResult.saved) {
+        this.authPromptError = I18n.t('webdav_io_failed');
+        return false;
+      }
+      this.connections = filterWebDavUploadConnections(saveResult.connections);
+      if (saveResult.secretSaveFailed) {
+        this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
+      }
+      let savedConnection: WebDavConnection = updated;
+      for (let i = 0; i < saveResult.connections.length; i++) {
+        if (saveResult.connections[i].id === updated.id) {
+          savedConnection = saveResult.connections[i];
+          break;
+        }
+      }
+      this.closeClient();
+      client = new WebDavClient(savedConnection, password);
+      try {
+        await client.connect();
+      } catch (connectErr) {
+        client.close();
+        client = undefined;
+        this.authPromptError = this.isAuthError(connectErr)
+          ? I18n.t('webdav_auth_failed')
+          : I18n.t('webdav_connect_failed');
+        return false;
+      }
+      if (!(await this.finishPromptRetry(session, client))) {
+        client = undefined;
+        return false;
+      }
+      if (action === WebDavUploadAuthRetry.SELECT_CONNECTION) {
+        try {
+          const list: WebDavEntry[] = await client.list('/');
+          if (session !== this.session) {
+            client.close();
+            return false;
+          }
+          this.client = client;
+          this.activeConnectionId = savedConnection.id;
+          this.activeConnectionName = savedConnection.name;
+          this.currentPath = '/';
+          this.entries = toBrowserItems(list);
+          this.folderInputVisible = false;
+          this.folderInputName = '';
+          this.folderInputError = '';
+          this.view = WebDavUploadView.BROWSE;
+          this.phase = WebDavUploadPhase.IDLE;
+          this.resetAuthPromptState();
+          this.clearDetachedSession();
+          return true;
+        } catch (listErr) {
+          client.close();
+          client = undefined;
+          if (this.isAuthError(listErr)) {
+            this.authPromptError = I18n.t('webdav_auth_failed');
+            return false;
+          }
+          this.phase = WebDavUploadPhase.IDLE;
+          this.showErrorToast(listErr);
+          this.resetAuthPromptState();
+          return false;
+        }
+      }
+      if (action === WebDavUploadAuthRetry.LOAD_PATH) {
+        try {
+          const list: WebDavEntry[] = await client.list(retryPath);
+          if (session !== this.session) {
+            client.close();
+            return false;
+          }
+          this.client = client;
+          this.activeConnectionId = savedConnection.id;
+          this.activeConnectionName = savedConnection.name;
+          this.currentPath = retryPath;
+          this.entries = toBrowserItems(list);
+          this.phase = WebDavUploadPhase.IDLE;
+          this.resetAuthPromptState();
+          this.clearDetachedSession();
+          return true;
+        } catch (listErr) {
+          client.close();
+          client = undefined;
+          if (this.isAuthError(listErr)) {
+            this.authPromptError = I18n.t('webdav_auth_failed');
+            return false;
+          }
+          this.phase = WebDavUploadPhase.IDLE;
+          this.showErrorToast(listErr);
+          this.resetAuthPromptState();
+          return false;
+        }
+      }
+      if (action === WebDavUploadAuthRetry.CREATE_FOLDER) {
+        try {
+          const targetPath: string = joinWebDavRemotePath(retryPath, retryFolderName);
+          const created: boolean = await client.createDirectory(targetPath);
+          if (session !== this.session) {
+            client.close();
+            return false;
+          }
+          this.client = client;
+          this.activeConnectionId = savedConnection.id;
+          this.activeConnectionName = savedConnection.name;
+          this.phase = WebDavUploadPhase.IDLE;
+          if (!created) {
+            this.folderInputError = I18n.t('nas_upload_folder_exists');
+            this.resetAuthPromptState();
+            return false;
+          }
+          this.folderInputVisible = false;
+          this.folderInputName = '';
+          this.folderInputError = '';
+          this.resetAuthPromptState();
+          await this.loadPath(this.currentPath);
+          this.clearDetachedSession();
+          return true;
+        } catch (mkdirErr) {
+          client.close();
+          client = undefined;
+          if (this.isAuthError(mkdirErr)) {
+            this.authPromptError = I18n.t('webdav_auth_failed');
+            return false;
+          }
+          this.phase = WebDavUploadPhase.IDLE;
+          this.showErrorToast(mkdirErr);
+          this.resetAuthPromptState();
+          return false;
+        }
+      }
+      if (action === WebDavUploadAuthRetry.PREFLIGHT_CONNECTION) {
+        const pendingSongs: Song[] = this.pendingPanelSongIds.slice();
+        const pendingConnectionId: string = this.pendingPanelConnectionId;
+        client.close();
+        client = undefined;
+        this.resetAuthPromptState();
+        this.clearDetachedSession();
+        this.host.showUploadPanel(pendingSongs, pendingConnectionId);
+        return true;
+      }
+      this.client = client;
+      this.activeConnectionId = savedConnection.id;
+      this.activeConnectionName = savedConnection.name;
+      if (action === WebDavUploadAuthRetry.UPLOAD_RESUME) {
+        const songs: Song[] = this.resumeSongs.slice();
+        const carriedSucceeded: number = this.resumeSucceeded;
+        const carriedFailed: number = this.resumeFailed;
+        this.resetAuthPromptState();
+        this.uploadInFlight = false;
+        this.phase = WebDavUploadPhase.IDLE;
+        if (songs.length === 0) {
+          const connId: string = this.resumeConnectionId;
+          const destPath: string = this.resumeDestinationPath;
+          this.clearResumeState();
+          this.closeClient();
+          this.host.onUploadFinished(connId, destPath, carriedSucceeded, carriedFailed, true);
+          this.clearDetachedSession();
+          return true;
+        }
+        this.runUploadBatch(songs, carriedSucceeded, carriedFailed).catch((runErr: BusinessError) => {
+          Logger.warn('WebDav', `resume upload failed: ${runErr.message}`);
+        });
+        return true;
+      }
+      this.resetAuthPromptState();
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('WebDav', `save upload auth prompt failed: ${err.code} ${err.message}`);
+      this.authPromptError = I18n.t('webdav_io_failed');
+      if (client !== undefined) {
+        client.close();
+      }
+      return false;
+    } finally {
+      this.authPromptBusy = false;
+    }
+  }
+
+  /** 关闭上传登录框；若在恢复上传阶段则按取消结束本次上传。 */
+  cancelAuthPrompt(): void {
+    const resumeAction: boolean = this.authRetryAction === WebDavUploadAuthRetry.UPLOAD_RESUME;
+    const resumeConnectionId: string = this.resumeConnectionId;
+    const resumeDestinationPath: string = this.resumeDestinationPath;
+    const resumeSucceeded: number = this.resumeSucceeded;
+    const resumeFailed: number = this.resumeFailed;
+    this.resetAuthPromptState();
+    if (!resumeAction) {
+      this.clearDetachedSession();
+      return;
+    }
+    this.clearResumeState();
+    this.closeClient();
+    this.uploadInFlight = false;
+    this.cancelRequested = false;
+    this.phase = WebDavUploadPhase.IDLE;
+    nasUploadProgressState.finishBatch();
+    this.host.onUploadFinished(resumeConnectionId, resumeDestinationPath, resumeSucceeded, resumeFailed, true);
+    this.clearDetachedSession();
   }
 
   /** 取消当前上传批次：立即中止连接并清除当前/排队进度；完成 check 与取消 toast 沿用收尾流程。 */
@@ -500,10 +940,10 @@ export class WebDavUploadController {
     nasUploadProgressState.finishBatch();
   }
 
-  /** 面板关闭：上传中仅解除面板绑定让任务后台继续，否则清理连接与浏览会话。 */
+  /** 面板关闭：上传中仅解除面板绑定让任务后台继续；认证登录框显示期间保留会话供重试/续传。 */
   releasePanel(): void {
     this.panelAttached = false;
-    if (this.isUploading()) {
+    if (this.isUploading() || this.authPromptVisible) {
       return;
     }
     this.resetPanelSession();
@@ -521,6 +961,8 @@ export class WebDavUploadController {
     this.folderInputName = '';
     this.folderInputError = '';
     this.songs = [];
+    this.resetAuthPromptState();
+    this.clearResumeState();
   }
 
   /** 页面销毁：中止连接与上传、释放后台任务、清理进度状态，迟到回调按 session 丢弃。 */

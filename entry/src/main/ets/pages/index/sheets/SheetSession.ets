@@ -177,4 +177,14 @@ export class SheetSession {
     this.actionPlaylistId = '';
     this.show(target, SheetKind.NONE);
   }
+
+  /** 上传到 NAS 根目录返回“上传”目标页：清理 NAS 面板上下文并恢复父面板，保留目标页歌曲/选项。 */
+  backToUploadTargets(): void {
+    if (this.parent !== SheetKind.UPLOAD_OPTIONS) {
+      return;
+    }
+    this.uploadSongIds = [];
+    this.uploadTargetConnectionId = '';
+    this.back();
+  }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { NasLibraryAdapter } from '../main/ets/pages/index/NasLibraryAdapter';
 import { WebDavBrowserItem } from '../main/ets/model/WebDavBrowserItem';
-import { WebDavConnection, WebDavEntry } from '../main/ets/model/WebDavConnection';
+import { PROTOCOL_DLNA, WebDavConnection, WebDavEntry } from '../main/ets/model/WebDavConnection';
 import { Song } from '../main/ets/model/Song';
 import {
   WebDavOnlineMetadataResult, WebDavOnlineMetadataTarget
@@ -49,6 +49,32 @@ export default function nasLibraryAdapterTest() {
 
       const descending = adapter.connectionGroups(connections, '', false);
       expect(descending[0].key).assertEqual('b');
+    });
+
+    it('shows_protocol_prefix_in_connection_group_subtitles', 0, () => {
+      const adapter: NasLibraryAdapter = new NasLibraryAdapter();
+      const webdav: WebDavConnection = makeConnection('w', 'Alpha NAS');
+      const dlna: WebDavConnection = new WebDavConnection();
+      dlna.id = 'd';
+      dlna.name = 'Living Room';
+      dlna.protocol = PROTOCOL_DLNA;
+      dlna.host = '192.168.3.14';
+      dlna.port = 8200;
+      dlna.protocolConfig = '{"controlUrl":"http://192.168.3.14:8200/ctl"}';
+      const connections: WebDavConnection[] = [webdav, dlna];
+      const groups = adapter.connectionGroups(connections, '', true);
+      expect(groups.length).assertEqual(2);
+      expect(groups[0].key).assertEqual('w');
+      expect(groups[0].subtitle).assertEqual('WebDAV · http://192.168.1.10/dav');
+      expect(groups[1].key).assertEqual('d');
+      expect(groups[1].subtitle).assertEqual('DLNA · http://192.168.3.14:8200');
+
+      const byWebDav = adapter.connectionGroups(connections, 'WebDAV', true);
+      expect(byWebDav.length).assertEqual(1);
+      expect(byWebDav[0].key).assertEqual('w');
+      const byDlna = adapter.connectionGroups(connections, 'DLNA', true);
+      expect(byDlna.length).assertEqual(1);
+      expect(byDlna[0].key).assertEqual('d');
     });
 
     it('maps_entries_and_selection_back_to_remote_entries', 0, () => {
@@ -164,6 +190,45 @@ export default function nasLibraryAdapterTest() {
       expect(rebuilt.songs[0].title).assertEqual('Cached Title');
       expect(rebuilt.songs[0].coverPath).assertEqual('/cache/cached.png');
       expect(adapter.metadataTarget(rebuilt.songs[0]) === undefined).assertTrue();
+    });
+
+    it('requests_metadata_for_dlna_entries_with_didl_metadata', 0, () => {
+      const adapter: NasLibraryAdapter = new NasLibraryAdapter();
+      const entry: WebDavEntry = new WebDavEntry();
+      entry.name = 'DLNA Song';
+      entry.path = '/oid/item%201';
+      entry.isDirectory = false;
+      entry.title = 'DLNA Song';
+      entry.artist = 'DLNA Artist';
+      entry.album = 'DLNA Album';
+      entry.durationMs = 180000;
+      entry.size = 0;
+      entry.modifiedAt = 0;
+      const entries: WebDavBrowserItem[] = [new WebDavBrowserItem(entry)];
+      const group = adapter.currentGroup('d', 'LENOVO-P3-DLNA', '/oid/root', entries);
+      const song: Song = group.songs[0];
+      expect(song.title).assertEqual('DLNA Song');
+      expect(song.artist).assertEqual('DLNA Artist');
+      expect(song.album).assertEqual('DLNA Album');
+
+      const target: WebDavOnlineMetadataTarget | undefined = adapter.metadataTarget(song);
+      expect(target !== undefined).assertTrue();
+      if (target === undefined) {
+        return;
+      }
+      expect(target.connectionId).assertEqual('d');
+      expect(target.remotePath).assertEqual('/oid/item%201');
+      expect(target.fallbackTitle).assertEqual('DLNA Song');
+      expect(target.fallbackArtist).assertEqual('DLNA Artist');
+      expect(target.fallbackAlbum).assertEqual('DLNA Album');
+
+      const result: WebDavOnlineMetadataResult = new WebDavOnlineMetadataResult();
+      result.coverPath = '/cache/dlna-cover.png';
+      result.durationMs = 181000;
+      expect(adapter.applyMetadata(target, result)).assertTrue();
+      expect(song.coverPath).assertEqual('/cache/dlna-cover.png');
+      expect(song.durationMs).assertEqual(181000);
+      expect(adapter.metadataTarget(song) === undefined).assertTrue();
     });
 
     it('rejects_metadata_for_changed_remote_entry', 0, () => {
