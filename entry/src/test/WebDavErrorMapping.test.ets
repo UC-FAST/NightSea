@@ -10,13 +10,28 @@ export default function webDavErrorMappingTest() {
     it('maps_error_codes_to_kinds', 0, () => {
       const codes: number[] = [
         2300005, 2300006, 2300028, 2300058, 2300059, 2300060, 2300077, 2300997,
-        2300094, 2300078, 999999
+        2300094, 2300078, 2300001, 2300003, 2300008, 999999,
+        1007900992, 1007900993, 1007900006, 1007900028, 1007900035, 1007900058,
+        1007900059, 1007900060, 1007900077, 1007900090, 1007900097, 1007900094,
+        1007900078, 1007900001, 1007900998, 1007900201, 1007900003, 1007900008,
+        1007900016, 1007900018, 1007900052, 1007900055, 1007900056, 1007900061,
+        1007900092, 1007900991, 1007900999
       ];
       const kinds: WebDavErrorKind[] = [
         WebDavErrorKind.DNS, WebDavErrorKind.DNS, WebDavErrorKind.TIMEOUT,
         WebDavErrorKind.TLS, WebDavErrorKind.TLS, WebDavErrorKind.TLS, WebDavErrorKind.TLS,
         WebDavErrorKind.CLEARTEXT, WebDavErrorKind.AUTH, WebDavErrorKind.NOT_FOUND,
-        WebDavErrorKind.NETWORK
+        WebDavErrorKind.UNSUPPORTED, WebDavErrorKind.PROTOCOL, WebDavErrorKind.PROTOCOL,
+        WebDavErrorKind.NETWORK,
+        WebDavErrorKind.CANCELLED, WebDavErrorKind.CANCELLED, WebDavErrorKind.DNS,
+        WebDavErrorKind.TIMEOUT, WebDavErrorKind.TLS, WebDavErrorKind.TLS,
+        WebDavErrorKind.TLS, WebDavErrorKind.TLS, WebDavErrorKind.TLS,
+        WebDavErrorKind.TLS, WebDavErrorKind.TLS, WebDavErrorKind.AUTH,
+        WebDavErrorKind.NOT_FOUND, WebDavErrorKind.UNSUPPORTED, WebDavErrorKind.UNSUPPORTED,
+        WebDavErrorKind.CLEARTEXT, WebDavErrorKind.PROTOCOL, WebDavErrorKind.PROTOCOL,
+        WebDavErrorKind.PROTOCOL, WebDavErrorKind.PROTOCOL, WebDavErrorKind.PROTOCOL,
+        WebDavErrorKind.NETWORK, WebDavErrorKind.NETWORK, WebDavErrorKind.PROTOCOL,
+        WebDavErrorKind.PROTOCOL, WebDavErrorKind.PROTOCOL, WebDavErrorKind.NETWORK
       ];
       for (let i = 0; i < codes.length; i++) {
         expect(webDavErrorKindForCode(codes[i])).assertEqual(kinds[i]);

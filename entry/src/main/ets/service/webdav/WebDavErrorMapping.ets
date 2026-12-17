@@ -14,8 +14,47 @@ export function webDavErrorKindForHttpStatus(status: number): WebDavErrorKind {
   return WebDavErrorKind.PROTOCOL;
 }
 
-/** 将 HarmonyOS 网络错误码映射为 WebDAV 可展示的错误分类。 */
+function webDavErrorKindForRcpCode(code: number): WebDavErrorKind {
+  if (code === 1007900992 || code === 1007900993) {
+    return WebDavErrorKind.CANCELLED;
+  }
+  if (code === 1007900006) {
+    return WebDavErrorKind.DNS;
+  }
+  if (code === 1007900028) {
+    return WebDavErrorKind.TIMEOUT;
+  }
+  if (code === 1007900035 || code === 1007900058 || code === 1007900059 || code === 1007900060 ||
+    code === 1007900077 || code === 1007900090 || code === 1007900097) {
+    return WebDavErrorKind.TLS;
+  }
+  if (code === 1007900094) {
+    return WebDavErrorKind.AUTH;
+  }
+  if (code === 1007900078) {
+    return WebDavErrorKind.NOT_FOUND;
+  }
+  if (code === 1007900001 || code === 1007900998) {
+    return WebDavErrorKind.UNSUPPORTED;
+  }
+  if (code === 1007900201) {
+    return WebDavErrorKind.CLEARTEXT;
+  }
+  if (code === 1007900003 || code === 1007900008 || code === 1007900016 || code === 1007900018 ||
+    code === 1007900052 || code === 1007900061 || code === 1007900092 || code === 1007900991) {
+    return WebDavErrorKind.PROTOCOL;
+  }
+  if (code === 1007900055 || code === 1007900056) {
+    return WebDavErrorKind.NETWORK;
+  }
+  return WebDavErrorKind.NETWORK;
+}
+
+/** 将 HarmonyOS 网络错误码（http/socket 2300xxx 与 RCP 1007900xxx）映射为 WebDAV 可展示的错误分类。 */
 export function webDavErrorKindForCode(code: number): WebDavErrorKind {
+  if (code >= 1007900000 && code < 1007910000) {
+    return webDavErrorKindForRcpCode(code);
+  }
   if (code === 2300005 || code === 2300006) {
     return WebDavErrorKind.DNS;
   }

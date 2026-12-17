@@ -1103,3 +1103,37 @@
 - 端到端验证（模拟器 Pura X + 限速本地 WebDAV 探针，~360KB/s，Mustang cabriolet FLAC 161,280,586 字节）：上传进行中确认取消后，App 立即断开连接，服务端在 51,314,688/161,280,586 字节收到 `PUT_EOF`/`PUT_INCOMPLETE` 后不再增长（取消后 0 字节继续传输）；对照修复前取消后仍持续收到 16MB 直到强停。完成上传路径也验证可收到 201 并正常结束（Burning 29,782,402 字节 `PUT_END`）。证据：`.ai/evidence/nas-upload-cancel-fix.log`（探针服务端日志）。测试用临时连接 `ProbeNAS`、探针服务、临时文件已清理。
 - 已知限制：TLS 套接字按 IP 连接且框架 `TLSConnectOptions` 不支持显式 SNI/主机名校验参数，域名证书 HTTPS 服务器可能校验失败；常见 Self-signed/IP 直连 NAS 已验证路径可用，建议后续真机验收 HTTPS 场景。
 - 自动验证：`scripts/gate.ps1` exit 0（check arkts 445 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 552 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+
+## 修复：WebDAV PUT 迁移 RCP，消除 HTTPS 域名/SNI 限制（2026-12-17）
+
+- 实施前已按要求提交当前工作区：commit `2a0ae9a fix: cancel NAS upload traffic and polish library/NAS UI`。
+- 实施：新增 `entry/src/main/ets/service/webdav/WebDavRcpPut.ets`，通过 `@kit.RemoteCommunicationKit`（`rcp.createSession`/`rcp.Request`/`session.fetch`）发送 PUT，完整 URL 保留域名用于 SNI/Host/证书主机名校验；`security.remoteValidation` 按 `allowSelfSigned` 在 `'skip'` 与 `'system'` 间切换；`tracing.httpEventsHandler.onUploadProgress` 上报进度；`transfer` 设置 `autoRedirect:false`、`connectMs:15000`、`transferMs:24h`、`inactivityMs:120000`；`cancel()` 调用 `session.cancel(request)` + `session.close()` 立即断流。`WebDavClient.put` 委托 `WebDavRcpPut`，`close()` 调用 `activePut.cancel()`；删除 `WebDavPutSocket.ets`。`WebDavErrorMapping.webDavErrorKindForCode` 增加 RCP `1007900xxx` 错误码映射并在 `WebDavErrorMapping.test.ets` 补充断言（取消/DNS/超时/TLS/AUTH/NOT_FOUND/UNSUPPORTED/CLEARTEXT/PROTOCOL/默认 NETWORK）。
+- 端到端验证（模拟器 Pura X + 宿主机探针，临时连接 `ProbeNAS`/`ProbeTLS` 已删除，探针已停止并清理）：
+  - HTTP 正常上传（非限速）：`OneRepublic - Counting Stars.flac` 94,814,477 字节完整 `PUT_END` 1.54s，服务端返回 201，App 返回曲库并提示上传成功。
+  - HTTP 限速取消（约 360KB/s）：Mustang cabriolet FLAC 161,280,586 字节传输中确认取消，服务端在 `3,997,696/161,280,586` 字节收到 `PUT_EOF`/`PUT_INCOMPLETE`（elapsed 11.42s）后不再增长；hilog 确认 RCP session 1 创建/关闭。
+  - HTTPS 域名 SNI（TLS 探针要求 SNI，自签证书 SAN 含 `10.0.2.2.sslip.io`，`allowSelfSigned=true`）：连接探针日志 `server_hostname=10.0.2.2.sslip.io`；上线 `PUT_START host_header=10.0.2.2.sslip.io:18443`，Mustang cabriolet 161,280,586 字节完整 `PUT_END` 2.38s（201），App 提示“已上传 1 首”。
+  - HTTPS 域名限速取消：同样 SNI/Host 正确，取消后服务端在 `3,801,088/161,280,586` 字节收到 `PUT_EOF`/`PUT_INCOMPLETE`（elapsed 10.94s）后不再增长。
+  - 证书校验：关闭 `allowSelfSigned`（DB `allowSelfSigned=0`）时自签证书连接失败，日志 `2300060 Invalid SSL peer certificate`（`certificate verify failed`），按 TLS 错误处理，不进入上传。
+  - 证据：`.ai/evidence/nas-upload-cancel-rcp.log`（HTTP 取消 + HTTPS 正常/取消服务端日志；`.log` 被 .gitignore 忽略，本地保留）。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 445 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 552 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`（RCP 错误码断言并入既有映射用例）。
+- 人工验收项：真实公网域名 HTTPS（有效证书、反向代理/CDN SNI）上传与取消；真实 IP/自签 NAS 上传与取消；传输中进度条推进与失败提示 Toast；路由器/NAS 侧确认取消后流量停止；`rcp` 在各目标设备 capability 可用。
+- 注意：当前 RCP 迁移改动尚未提交（按要求仅在实施前提交了 `2a0ae9a`）。
+
+## 改进：NAS 上传流式文件、取消清理、重定向与重试（2026-12-17）
+
+- P0 流式上传：`WebDavUploadService` 删除 `readSongBytes()` 整首 `ArrayBuffer` 读取，改为 `SongSourceService.openReadOnly` 得到 `fileIo.File`，`WebDavClient.putFile`/`WebDavRcpPut.putFile` 使用 `new rcp.UploadFromFile(file)` 直接流式上传并在请求头显式设置 `content-length`；文件句柄在 `putFile` settle 后由 service `finally` 关闭。`WebDavClient` 的旧 `put(ArrayBuffer)` 已移除。
+- P1 取消清理：新增 `WebDavUploadCleanupRules.shouldCleanupCancelledPut(started, completed, scheduled)`；`WebDavRcpPut` 记录 `uploadStarted/uploadCompleted/cleanupScheduled/currentUrl`，仅当已开始发送、未收到并接受 2xx、且因取消失败时，异步 best-effort DELETE 远端目标（独立 session、不阻塞取消收尾，最多 3 次，间隔 300ms/1000ms/2500ms；2xx/404 视为结束，409/423/429/5xx/网络错误重试；正常完成绝不发 DELETE）。
+- P1 重定向：新增 `WebDavRedirectRules`（`isFollowablePutRedirect` 仅 307/308、`resolveSameOriginRedirect` 支持绝对/根相对/相对/协议相对/查询 Location 并校验同源、拒绝跨源与非法 scheme、`MAX_WEBDAV_PUT_REDIRECTS=3`）；`WebDavRcpPut` 保持 `autoRedirect:false`，收到 307/308 时同源解析、`fileIo.lseek(fd,0)` 归零后重传，跨源/301/302/303/非法 Location 直接 `PROTOCOL` 错误，Authorization 不跨源。
+- P1 自动重试：新增 `WebDavRetryRules`（`MAX_WEBDAV_UPLOAD_RETRIES=2`，仅 `NETWORK`/`TIMEOUT` 重试，退避 500ms/1500ms）；`WebDavUploadService` 每首歌曲 attempt 循环，每次重新打开文件、重试前回调 `onProgress(0, size)`、退避期间每 100ms 检查取消；`WebDavErrorMapping` 将 RCP `1007900055/1007900056`（发送/接收失败）归类为 `NETWORK` 以支持重试。
+- 单测：新增 `WebDavUploadResilienceRules.test.ets`（清理判定、重试策略、重定向解析/跨源/302/307/308/非法 scheme）并注册到 `List.test.ets`；`WebDavErrorMapping.test.ets` 更新 RCP 发送/接收错误归类断言。
+- 集成验证（模拟器 Pura X + 宿主机 HTTP/HTTPS 探针；临时连接 `ProbeNAS`/`ProbeTLS` 已删除、探针/证书/临时文件已清理）：
+  - P0 HTTP 非限速 `UploadFromFile`：`Content-Length=94811477`、无 chunked，`PUT_END received=94811477`；限速上传期间 UI Progress 比例更新（约 0.0126）、161MB 流式上传回忆 native heap 约 70MB，未出现整首 ArrayBuffer 分配。
+  - P0 限速取消：服务端在 `7,012,352/161,280,586` 字节 `PUT_EOF`/`PUT_INCOMPLETE` 后停止。
+  - P1 取消清理：取消后服务端先返回 423（PUT 文件仍打开），重试 DELETE 在 `PUT_EOF` 后返回 204，目录内半成品被删除；正常成功上传（含重定向/重试成功）未产生 DELETE。
+  - P1 重定向：同源 307 `/r307/<file>` → `/stored/<file>` 完整重传 94,811,477 字节并 `PUT_END`（2.89s）；跨源 307 与 302 均只有一次 `PUT_START`（未发出第二次请求、未转为 GET）。
+  - P1 重试：探针首连中途断开（drained 131,072 字节）后，约 500ms 自动发起 attempt=2 并完整 `PUT_END` 94,811,477 字节（2.95s）。
+  - P2 HTTPS 流式：TLS 探针要求 SNI，TLS 正常上传 `SNI=10.0.2.2.sslip.io`、`Host=10.0.2.2.sslip.io:18443`、`Content-Length=94811477`、`PUT_END received=94811477`（2.85s）；TLS 限速取消在 `1,835,008/161,280,586` 字节 `PUT_EOF` 后停止，清理 DELETE 最终 204 删除半成品。
+  - 证据：`.ai/evidence/nas-upload-improvements.log`（摘要 + TLS 正常/取消清理日志 + HTTP 302 拒绝日志）。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 448 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 556 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 548, Failure: 0, Error: 0, Pass: 548`。
+- 人工验收项（待真实环境确认）：真实公网域名 HTTPS（有效 CA 证书、反向代理/CDN SNI）上传与取消；真实 IP/自签 NAS 上传与取消；传输中进度条与失败 toast 人工确认；路由器/NAS 侧取消后无持续流量；不同设备 RCP capability 验证。
+- 注意：本改进及上一轮 RCP 迁移改动仍未提交（实施前提交哈希仍为 `2a0ae9a`）。

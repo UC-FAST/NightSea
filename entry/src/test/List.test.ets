@@ -100,6 +100,7 @@ import librarySearchTest from './LibrarySearch.test';
 import cloudOwnedKeysRulesTest from './CloudOwnedKeysRules.test';
 import folderSongCountsTest from './FolderSongCounts.test';
 import webDavUploadBackTest from './WebDavUploadBack.test';
+import webDavUploadResilienceRulesTest from './WebDavUploadResilienceRules.test';
 import uploadActionControllerTest from './UploadActionController.test';
 import nasUploadProgressStateTest from './NasUploadProgressState.test';
 import gridMetricsTest from './GridMetrics.test';
@@ -208,6 +209,7 @@ export default function testsuite() {
   cloudOwnedKeysRulesTest();
   folderSongCountsTest();
   webDavUploadBackTest();
+  webDavUploadResilienceRulesTest();
   uploadActionControllerTest();
   nasUploadProgressStateTest();
   gridMetricsTest();

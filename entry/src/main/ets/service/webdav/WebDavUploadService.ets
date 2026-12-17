@@ -1,5 +1,5 @@
 import { fileIo } from '@kit.CoreFileKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { Song } from '../../model/Song';
 import { WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
@@ -11,6 +11,11 @@ import {
   webDavUploadContentType,
   webDavUploadSourceName
 } from './WebDavUploadRules';
+import {
+  MAX_WEBDAV_UPLOAD_RETRIES,
+  shouldRetryWebDavUpload,
+  webDavUploadRetryDelayMs
+} from './WebDavRetryRules';
 
 export class WebDavUploadRequest {
   client: WebDavClient | undefined = undefined;
@@ -47,33 +52,78 @@ export class WebDavUploadService {
       }
       const song: Song = request.songs[i];
       request.onEntryStart(song, i, total);
-      try {
-        const buffer: ArrayBuffer | undefined = await this.readSongBytes(song);
-        if (buffer === undefined) {
-          result.failed++;
-          result.lastError = new Error('read local audio failed');
-          request.onEntryDone(song, false);
-          continue;
+      const safeName: string = webDavUploadSourceName(song);
+      const remoteName: string = uniqueWebDavUploadName(safeName, request.existingNames);
+      request.existingNames.add(remoteName.toLowerCase());
+      const remotePath: string = joinWebDavRemotePath(request.destinationPath, remoteName);
+      const contentType: string = webDavUploadContentType(remoteName);
+      let succeeded: boolean = false;
+      let cancelledSong: boolean = false;
+      let lastError: Object | undefined = undefined;
+      for (let attempt = 0; ; attempt++) {
+        if (request.isCancelled()) {
+          cancelledSong = true;
+          break;
         }
-        const safeName: string = webDavUploadSourceName(song);
-        const remoteName: string = uniqueWebDavUploadName(safeName, request.existingNames);
-        request.existingNames.add(remoteName.toLowerCase());
-        const remotePath: string = joinWebDavRemotePath(request.destinationPath, remoteName);
-        await client.put(remotePath, buffer, webDavUploadContentType(remoteName),
-          (sent: number, totalBytes: number): void => {
-            request.onProgress(sent, totalBytes);
-          },
-          request.isCancelled);
+        let file: fileIo.File | undefined = undefined;
+        let retry: boolean = false;
+        try {
+          await SongSourceService.ensureAccess(song);
+          file = SongSourceService.openReadOnly(song);
+          const stat: fileIo.Stat = fileIo.statSync(file.fd);
+          if (stat.size <= 0) {
+            lastError = new Error('read local audio failed');
+            break;
+          }
+          if (attempt > 0) {
+            request.onProgress(0, stat.size);
+          }
+          await client.putFile(remotePath, file, stat.size, contentType,
+            (sent: number, totalBytes: number): void => {
+              request.onProgress(sent, totalBytes);
+            },
+            request.isCancelled);
+          succeeded = true;
+        } catch (err) {
+          if (err instanceof WebDavError && err.kind === WebDavErrorKind.CANCELLED) {
+            cancelledSong = true;
+          } else {
+            lastError = err;
+            if (err instanceof WebDavError &&
+              shouldRetryWebDavUpload(err.kind, attempt, MAX_WEBDAV_UPLOAD_RETRIES) &&
+              !request.isCancelled()) {
+              retry = true;
+            }
+          }
+        } finally {
+          if (file !== undefined) {
+            try {
+              fileIo.closeSync(file);
+            } catch (err) { // silent-ok: 关闭上传文件句柄失败不影响上传结果
+            }
+          }
+        }
+        if (succeeded || cancelledSong || !retry) {
+          break;
+        }
+        const stillActive: boolean = await this.waitForRetry(
+          webDavUploadRetryDelayMs(attempt), request.isCancelled);
+        if (!stillActive) {
+          cancelledSong = true;
+          break;
+        }
+      }
+      if (cancelledSong) {
+        result.cancelledAt = i;
+        break;
+      }
+      if (succeeded) {
         result.succeeded++;
         result.uploadedPaths.push(remotePath);
         request.onEntryDone(song, true);
-      } catch (err) {
-        if (err instanceof WebDavError && err.kind === WebDavErrorKind.CANCELLED) {
-          result.cancelledAt = i;
-          break;
-        }
+      } else {
         result.failed++;
-        result.lastError = err;
+        result.lastError = lastError !== undefined ? lastError : new Error('upload failed');
         request.onEntryDone(song, false);
         Logger.warn('WebDav', `upload failed at index ${i}`);
       }
@@ -81,32 +131,16 @@ export class WebDavUploadService {
     return result;
   }
 
-  /** 读取整首音频为 ArrayBuffer；关闭文件句柄，读取失败返回 undefined。 */
-  private async readSongBytes(song: Song): Promise<ArrayBuffer | undefined> {
-    let file: fileIo.File | undefined = undefined;
-    try {
-      await SongSourceService.ensureAccess(song);
-      file = SongSourceService.openReadOnly(song);
-      const stat: fileIo.Stat = fileIo.statSync(file.fd);
-      if (stat.size <= 0) {
-        return undefined;
+  /** 重试退避等待，期间按短间隔检查取消，避免取消后仍等待完整退避时间。 */
+  private async waitForRetry(ms: number, isCancelled: () => boolean): Promise<boolean> {
+    const deadline: number = Date.now() + ms;
+    while (Date.now() < deadline) {
+      if (isCancelled()) {
+        return false;
       }
-      const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
-      const readLen: number = fileIo.readSync(file.fd, buffer);
-      if (readLen !== stat.size) {
-        return undefined;
-      }
-      return buffer;
-    } catch (err) {
-      Logger.warn('WebDav', `read upload file failed: ${(err as BusinessError).message}`);
-      return undefined;
-    } finally {
-      if (file !== undefined) {
-        try {
-          fileIo.closeSync(file);
-        } catch (err) { // silent-ok: 关闭上传文件句柄失败不影响已读取结果
-        }
-      }
+      const remaining: number = deadline - Date.now();
+      await delay(Math.min(100, remaining));
     }
+    return !isCancelled();
   }
 }
