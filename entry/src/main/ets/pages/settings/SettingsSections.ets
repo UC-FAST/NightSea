@@ -174,63 +174,63 @@ export struct CloudSyncSection {
               });
             }
           })
+
+          SettingsRow({
+            glyphName: 'refresh',
+            title: this.controller.syncRowTitle(),
+            subtitle: this.controller.syncRowSubtitle(
+              this.appState.cloudSyncProgressTable,
+              this.appState.cloudSyncProgressDone,
+              this.appState.cloudSyncProgressTotal),
+            rowHeight: SettingsRowHeight.ROW_TWO_LINE,
+            trailing: SettingsRowTrailing.ACTION,
+            rowEnabled: this.appState.cloudSyncEnabled,
+            trailingAction: (): void => {
+              this.SyncAction()
+            }
+          })
+
+          SettingsRow({
+            glyphName: 'wifi-transfer',
+            title: $r('app.string.cloud_audio_wifi_only'),
+            trailing: SettingsRowTrailing.TOGGLE,
+            rowEnabled: this.appState.cloudSyncEnabled,
+            toggleValue: this.vm.audioWifiOnlyEnabled,
+            toggleAccessibilityLabel: I18n.t('cloud_audio_wifi_only'),
+            onToggle: (isOn: boolean) => {
+              this.vm.cloudAudio.setAudioWifiOnlyEnabled(isOn);
+            }
+          })
+
+          SettingsRow({
+            glyphName: 'cloud-arrow-up',
+            title: $r('app.string.cloud_audio_auto_upload_imported'),
+            trailing: SettingsRowTrailing.TOGGLE,
+            rowEnabled: this.appState.cloudSyncEnabled,
+            toggleValue: this.vm.autoUploadImportedEnabled,
+            toggleAccessibilityLabel: I18n.t('cloud_audio_auto_upload_imported'),
+            onToggle: (isOn: boolean) => {
+              this.vm.cloudAudio.setAutoUploadImportedEnabled(isOn);
+            }
+          })
+
+          SettingsRow({
+            glyphName: 'cloud',
+            title: $r('app.string.cloud_audio_title'),
+            subtitle: I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
+              formatBytes(this.vm.cloudAudioBytes)),
+            rowHeight: SettingsRowHeight.ROW_TWO_LINE,
+            trailing: SettingsRowTrailing.CHEVRON,
+            rowEnabled: true,
+            accessibilityLabel: `${I18n.t('cloud_audio_title')}` +
+              `${I18n.t('clause_separator')}` +
+              `${I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
+                formatBytes(this.vm.cloudAudioBytes))}`,
+            onTap: () => {
+              this.onOpenCloudAudio();
+            }
+          })
         }
-
-        SettingsRow({
-          glyphName: 'refresh',
-          title: this.controller.syncRowTitle(),
-          subtitle: this.controller.syncRowSubtitle(
-            this.appState.cloudSyncProgressTable,
-            this.appState.cloudSyncProgressDone,
-            this.appState.cloudSyncProgressTotal),
-          rowHeight: SettingsRowHeight.ROW_TWO_LINE,
-          trailing: SettingsRowTrailing.ACTION,
-          rowEnabled: this.appState.cloudSyncEnabled,
-          trailingAction: (): void => {
-            this.SyncAction()
-          }
-        })
-
-        SettingsRow({
-          glyphName: 'wifi-transfer',
-          title: $r('app.string.cloud_audio_wifi_only'),
-          trailing: SettingsRowTrailing.TOGGLE,
-          rowEnabled: this.appState.cloudSyncEnabled,
-          toggleValue: this.vm.audioWifiOnlyEnabled,
-          toggleAccessibilityLabel: I18n.t('cloud_audio_wifi_only'),
-          onToggle: (isOn: boolean) => {
-            this.vm.cloudAudio.setAudioWifiOnlyEnabled(isOn);
-          }
-        })
-
-        SettingsRow({
-          glyphName: 'cloud-arrow-up',
-          title: $r('app.string.cloud_audio_auto_upload_imported'),
-          trailing: SettingsRowTrailing.TOGGLE,
-          rowEnabled: this.appState.cloudSyncEnabled,
-          toggleValue: this.vm.autoUploadImportedEnabled,
-          toggleAccessibilityLabel: I18n.t('cloud_audio_auto_upload_imported'),
-          onToggle: (isOn: boolean) => {
-            this.vm.cloudAudio.setAutoUploadImportedEnabled(isOn);
-          }
-        })
-
-        SettingsRow({
-          glyphName: 'cloud',
-          title: $r('app.string.cloud_audio_title'),
-          subtitle: I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
-            formatBytes(this.vm.cloudAudioBytes)),
-          rowHeight: SettingsRowHeight.ROW_TWO_LINE,
-          trailing: SettingsRowTrailing.CHEVRON,
-          rowEnabled: this.loggedIn,
-          accessibilityLabel: `${I18n.t('cloud_audio_title')}` +
-            `${I18n.t('clause_separator')}` +
-            `${I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
-              formatBytes(this.vm.cloudAudioBytes))}`,
-          onTap: () => {
-            this.onOpenCloudAudio();
-          }
-        })
       }
     }
     .width('100%')

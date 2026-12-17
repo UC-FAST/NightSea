@@ -11,6 +11,7 @@ import {
 } from '../common/MediaA11y';
 import { playRevealScale } from '../common/RevealScale';
 import { CARD_SUBTITLE_GAP, CARD_TITLE_GAP } from '../common/LayoutConstants';
+import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 
 const FAVORITE_ICON_SIZE: number = 40;
 const CLOUD_BADGE_MARGIN: number = 8;
@@ -34,6 +35,8 @@ export struct CollectionCard {
   @Param favorite: boolean = false;
   @Param selectable: boolean = false;
   @Param selected: boolean = false;
+  /** 禁用态：整体置灰且不响应点击/长按（管理态不可选条目）。 */
+  @Param disabled: boolean = false;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** 连接有 NAS 歌曲下载时，用 download 徽标覆盖云同步徽标。 */
   @Param nasDownloading: boolean = false;
@@ -60,6 +63,13 @@ export struct CollectionCard {
 
   private accessibilityLabel(): string {
     return collectionA11yLabel(this.title, this.secondaryText(), this.cloudState);
+  }
+
+  private stateText(): string {
+    if (this.disabled) {
+      return I18n.t('disabled_a11y');
+    }
+    return selectionStateText(this.selectable, this.selected);
   }
 
   @Builder
@@ -164,7 +174,14 @@ export struct CollectionCard {
     }
     .width(this.coverSize)
     .alignItems(HorizontalAlign.Start)
+    .enabled(!this.disabled)
+    .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
+    .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
     .onClick(() => {
+      if (this.disabled) {
+        this.longPressed = false;
+        return;
+      }
       if (this.longPressed) {
         this.longPressed = false;
         return;
@@ -173,6 +190,9 @@ export struct CollectionCard {
     })
     .gesture(LongPressGesture({ repeat: false, duration: Theme.LONG_PRESS_MS })
       .onAction(() => {
+        if (this.disabled) {
+          return;
+        }
         this.longPressed = true;
         this.onLongPress();
       }))
@@ -180,8 +200,8 @@ export struct CollectionCard {
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityLevel('yes')
     .accessibilityGroup(true)
-    .accessibilityStateDescription(selectionStateText(this.selectable, this.selected))
-    .accessibilityCustomActions(longPressCustomActions(this.longPressActionLabel, () => {
+    .accessibilityStateDescription(this.stateText())
+    .accessibilityCustomActions(longPressCustomActions(this.disabled ? '' : this.longPressActionLabel, () => {
       this.onLongPress();
     }))
   }

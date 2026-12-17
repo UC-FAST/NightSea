@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { Song, SongSortMode } from '../main/ets/model/Song';
+import { Song } from '../main/ets/model/Song';
 import { PlayStat } from '../main/ets/model/PlayStat';
 import {
-  derivePlaylistSongs, deriveQueueSongs, deriveSortedSongs, deriveVisibleSongs, nearestVisibleIndex
+  derivePlaylistSongs, deriveQueueSongs, deriveVisibleSongs, nearestVisibleIndex
 } from '../main/ets/viewmodel/PlayerQueries';
 
 function makeSong(id: string, title: string, cloudOnly: boolean): Song {
@@ -78,19 +78,6 @@ export default function playerQueriesTest() {
         (id: string): Song | undefined => songById(songs, id),
         (id: string): boolean => id === 's1', true);
       expect(idsOf(result)).assertDeepEquals(['s2']);
-    });
-
-    it('sorted_songs_returns_copy_and_respects_direction', 0, () => {
-      const songs: Song[] = [
-        makeSong('s1', 'Beta', false),
-        makeSong('s2', 'Alpha', false),
-        makeSong('s3', 'Gamma', false)
-      ];
-      const ascending: Song[] = deriveSortedSongs(songs, SongSortMode.TITLE, true, noStat);
-      expect(idsOf(ascending)).assertDeepEquals(['s2', 's1', 's3']);
-      expect(idsOf(songs)).assertDeepEquals(['s1', 's2', 's3']);
-      const descending: Song[] = deriveSortedSongs(songs, SongSortMode.TITLE, false, noStat);
-      expect(idsOf(descending)).assertDeepEquals(['s3', 's1', 's2']);
     });
 
     it('nearest_visible_index_skips_hidden_and_falls_back', 0, () => {

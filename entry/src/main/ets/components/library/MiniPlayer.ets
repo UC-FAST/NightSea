@@ -10,7 +10,7 @@ import { PlayCircle } from '../PlayCircle';
 import { TapButton } from '../TapButton';
 import { HEADER_ACTION_ICON_SIZE } from '../../common/LayoutConstants';
 import {
-  MINI_PLAYER_HORIZONTAL_GAP, MINI_PLAYER_LIFT, MINI_PLAYER_TRAILING_GAP, MINI_PLAYER_VERTICAL_PADDING,
+  MINI_PLAYER_HORIZONTAL_GAP, MINI_PLAYER_TRAILING_GAP, MINI_PLAYER_VERTICAL_PADDING,
   PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
 } from '../../common/library/LibraryConstants';
 
@@ -313,7 +313,7 @@ export struct MiniPlayer {
         .onAreaChange((oldValue: Area, newValue: Area) => {
           this.onCoverArea(
             Number(newValue.globalPosition.x),
-            Number(newValue.globalPosition.y) - MINI_PLAYER_LIFT,
+            Number(newValue.globalPosition.y),
             Theme.MINI_COVER
           );
         })

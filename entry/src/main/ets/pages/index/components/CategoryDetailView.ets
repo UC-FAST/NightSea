@@ -84,12 +84,8 @@ export struct CategoryDetailView {
     return this.viewData.letters.length > 0;
   }
 
-  private reserveIndexSpace(): boolean {
-    return this.viewData.letters.length > 0;
-  }
-
   private indexSidePadding(): number {
-    return this.viewData.paddingRight + (this.reserveIndexSpace() ? SONG_ROW_INDEX_GAP : 0);
+    return this.viewData.paddingRight + (this.indexBarVisible() ? SONG_ROW_INDEX_GAP : 0);
   }
 
   private isFavoriteForUi(songId: string): boolean {
@@ -240,7 +236,7 @@ export struct CategoryDetailView {
             restoreIndex: this.restoreIndex,
             pullToRefresh: true,
             paddingTop: 0,
-            paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
+            paddingAnimationMs: INDEX_SLIDE_MS,
             paddingLeft: this.indexDisplayOnLeft ? this.indexSidePadding() : Theme.PAGE_PADDING,
             paddingRight: this.indexDisplayOnLeft ? Theme.PAGE_PADDING : this.indexSidePadding(),
             columnsTemplate: this.viewData.columnsTemplate,

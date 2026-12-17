@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
-  Id3CoverData, Id3TagInfo, parseId3Cover, parseId3Tag
+  Id3TagInfo, parseId3Tag
 } from '../main/ets/service/audio/Id3CoverParsing';
 
 function asciiBytes(text: string): number[] {
@@ -81,16 +81,7 @@ export default function id3CoverParsingTest() {
     it('returns_undefined_when_not_id3', 0, () => {
       const bytes: Uint8Array = new Uint8Array([1, 2, 3, 4]);
       expect(parseId3Tag(bytes) === undefined).assertTrue();
-      expect(parseId3Cover(bytes) === undefined).assertTrue();
     });
 
-    it('keeps_cover_wrapper_compatible', 0, () => {
-      const bytes: Uint8Array = makeTag([frameV23('APIC', apicBody())]);
-      const cover: Id3CoverData | undefined = parseId3Cover(bytes);
-      expect(cover !== undefined).assertTrue();
-      if (cover !== undefined) {
-        expect(cover.data.length).assertEqual(4);
-      }
-    });
   });
 }

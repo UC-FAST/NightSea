@@ -6,7 +6,7 @@ import { noteFailure } from '../../../../common/SafeTask';
 import { webDavConnectionSubtitle } from '../../../../common/WebDavPath';
 import { INPUT_FOCUS_DELAY_MS } from '../../../../common/Timing';
 import {
-  SHEET_BUTTON_GAP, SHEET_BUTTON_HEIGHT, SHEET_FIELD_SIDE_PADDING, SHEET_FORM_TOP_GAP,
+  SHEET_BUTTON_GAP, SHEET_BUTTON_HEIGHT, SHEET_FIELD_SIDE_PADDING,
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_INPUT_HEIGHT, SHEET_ROW_HEIGHT
 } from '../../../../common/LayoutConstants';
 import { SheetPadPreset, SheetScaffold } from '../../../../components/SheetScaffold';
@@ -19,6 +19,7 @@ import {
   WebDavUploadPhase,
   WebDavUploadView
 } from '../../../../service/webdav/WebDavUploadController';
+import { resolveNasUploadConnectionId } from '../../../../service/webdav/WebDavUploadRules';
 
 const HEADER_ACTION_GAP: number = 12;
 const ROW_SIDE_PADDING: number = 8;
@@ -41,12 +42,17 @@ export struct NasUploadSheet {
   }
 
   private connectTargetIfNeeded(): void {
-    if (this.targetConnectionId.length === 0) {
+    const connections: WebDavConnection[] = this.controller.connections;
+    const ids: string[] = [];
+    for (let i = 0; i < connections.length; i++) {
+      ids.push(connections[i].id);
+    }
+    const targetId: string = resolveNasUploadConnectionId(this.targetConnectionId, ids);
+    if (targetId.length === 0) {
       return;
     }
-    const connections: WebDavConnection[] = this.controller.connections;
     for (let i = 0; i < connections.length; i++) {
-      if (connections[i].id === this.targetConnectionId) {
+      if (connections[i].id === targetId) {
         this.controller.selectConnection(connections[i]).catch((err: BusinessError) => {
           noteFailure('WebDavUpload', 'selectConnection', err);
         });
@@ -65,11 +71,7 @@ export struct NasUploadSheet {
   }
 
   aboutToDisappear(): void {
-    this.controller.dispose();
-  }
-
-  private isUploading(): boolean {
-    return this.controller.phase === WebDavUploadPhase.UPLOADING;
+    this.controller.releasePanel();
   }
 
   private isConnections(): boolean {
@@ -77,7 +79,7 @@ export struct NasUploadSheet {
   }
 
   private headerShowBack(): boolean {
-    return this.controller.view === WebDavUploadView.BROWSE && !this.isUploading();
+    return this.controller.view === WebDavUploadView.BROWSE && !this.controller.isUploading();
   }
 
   private connectionKey(connection: WebDavConnection): string {
@@ -338,77 +340,23 @@ export struct NasUploadSheet {
         .layoutWeight(1)
         .scrollBar(BarState.Off)
       }
-      NasUploadBar({ controller: this.controller })
+      NasUploadBar({
+        controller: this.controller,
+        onStarted: () => {
+          this.onClose();
+        }
+      })
     }
     .width('100%')
     .layoutWeight(1)
-  }
-
-  @Builder
-  ProgressBar() {
-    Stack({ alignContent: Alignment.Start }) {
-      Row()
-        .width('100%')
-        .height(6)
-        .borderRadius(3)
-        .backgroundColor(Theme.WHITE_08)
-      Row()
-        .width(`${this.controller.progressPercent()}%`)
-        .height(6)
-        .borderRadius(3)
-        .backgroundColor(Theme.ACCENT)
-    }
-    .width('100%')
-    .height(6)
-  }
-
-  @Builder
-  UploadingView() {
-    Column({ space: 14 }) {
-      LoadingProgress()
-        .width(34)
-        .height(34)
-        .color(Theme.ACCENT)
-      Text(I18n.t('nas_upload_uploading', this.controller.currentIndex, this.controller.totalCount))
-        .fontSize(Theme.F_LIST_TITLE)
-        .fontColor(Theme.TEXT_1)
-      Text(this.controller.currentFileName)
-        .fontSize(Theme.F_AUX)
-        .fontColor(Theme.TEXT_3)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .textAlign(TextAlign.Center)
-      this.ProgressBar()
-      Text(`${this.controller.progressPercent()}%`)
-        .fontSize(Theme.F_AUX)
-        .fontColor(Theme.TEXT_3)
-      Text(I18n.t('nas_upload_cancel'))
-        .fontSize(Theme.F_SECONDARY)
-        .fontColor(Theme.DANGER)
-        .width('100%')
-        .height(SHEET_BUTTON_HEIGHT)
-        .textAlign(TextAlign.Center)
-        .borderRadius(Theme.R_FULL)
-        .backgroundColor(Theme.WHITE_06)
-        .accessibilityText(I18n.t('nas_upload_cancel'))
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .margin({ top: 6 })
-        .onClick(() => {
-          this.controller.cancelUpload();
-        })
-    }
-    .width('100%')
-    .layoutWeight(1)
-    .padding({ left: 16, right: 16 })
-    .justifyContent(FlexAlign.Center)
   }
 
   @Builder
   Content() {
-    if (this.isUploading()) {
-      this.UploadingView()
+    if (this.controller.isUploading()) {
+      Column()
+        .width('100%')
+        .layoutWeight(1)
     } else if (this.isConnections()) {
       if (this.controller.phase === WebDavUploadPhase.CONNECTING) {
         this.LoadingView()
@@ -428,7 +376,7 @@ export struct NasUploadSheet {
       headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
       padPreset: SheetPadPreset.STANDARD,
       fillHeight: true,
-      bottomPadding: this.isUploading() ? SHEET_FORM_TOP_GAP : -1,
+      bottomPadding: -1,
       bottomInset: this.controller.folderInputVisible ? this.keyboardHeight : 0,
       onBack: () => {
         if (!this.controller.handleBack()) {

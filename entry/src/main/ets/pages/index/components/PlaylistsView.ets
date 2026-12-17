@@ -40,8 +40,6 @@ export struct PlaylistsView {
   };
   @Event onEnterManage: () => void = () => {
   };
-  @Event onFavoritesBlocked: () => void = () => {
-  };
   @Event onIndexSelect: (letter: string) => void = () => {
   };
   @Event onIndexTouch: (event: TouchEvent) => void = () => {
@@ -88,8 +86,7 @@ export struct PlaylistsView {
             coverSize: this.layout.coverSize,
             isPlaylistDetail: this.isPlaylistDetail,
             onOpenPlaylist: this.onOpenPlaylist,
-            onEnterManage: this.onEnterManage,
-            onFavoritesBlocked: this.onFavoritesBlocked
+            onEnterManage: this.onEnterManage
           })
         }
       }, (playlist: Playlist) =>

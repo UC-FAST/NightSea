@@ -2,12 +2,13 @@ import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { showAppToast } from '../../common/Toast';
+import { showConfirmDialog } from '../../common/Dialog';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { TimerBag } from '../../common/TimerBag';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
 import { TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/Timing';
-import { filterLocalOnlyUploadable, isLocalOnlyUploadable } from '../../common/CloudUploadEligibility';
+import { isLocalOnlyUploadable } from '../../common/CloudUploadEligibility';
 import { LibraryView, SheetKind, SongGroup, SongSourceFilter } from '../../common/library/LibraryTypes';
 import {
   GRID_ROW_GAP, HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, SONG_ROW_INDEX_GAP, TAB_BAR_TOP_MARGIN
@@ -16,15 +17,17 @@ import { hasCloudOnlySongs } from '../../common/library/LibraryData';
 import { Song, SongSortMode } from '../../model/Song';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
+import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
 import { cloudSyncBadgeHasCloudData } from '../../model/CloudSyncBadgeState';
 import { cloudSyncService } from '../../service/CloudSyncService';
 import { WebDavImportPhase } from '../../service/webdav/WebDavImportController';
 import { WebDavUploadController, WebDavUploadHost } from '../../service/webdav/WebDavUploadController';
-import { isNasUploadableSong } from '../../service/webdav/WebDavUploadRules';
+import { filterNasUploadableIdsByLookup, isNasUploadableSong } from '../../service/webdav/WebDavUploadRules';
 import { AppUiState } from '../../viewmodel/AppUiState';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
 import { LibraryViewState } from '../../viewmodel/LibraryViewState';
+import { nasUploadProgressState } from '../../viewmodel/NasUploadProgressState';
 import { PlaylistPickerController, PlaylistPickerHost } from '../../viewmodel/controllers/PlaylistPickerController';
 import { SettingsPageController, SettingsPanel } from '../settings/SettingsPageController';
 import { SheetSession } from './sheets/SheetSession';
@@ -41,6 +44,7 @@ import { IndexSheetPresenter, IndexSheetPresenterHost } from './IndexSheetPresen
 import { GridMetrics, LibraryGridLayout } from './GridMetrics';
 import { IndexTouchController } from './IndexTouchController';
 import { SongActionController } from './SongActionController';
+import { UploadActionController, UploadActionHost } from './UploadActionController';
 import { SelectionActionController, SelectionActionHost } from './SelectionActionController';
 import { NightSeaPlaylistSummary } from './PlaylistSummaryCache';
 import { NasLibraryAdapter } from './NasLibraryAdapter';
@@ -148,6 +152,7 @@ export class IndexAssembly {
   readonly manage: IndexManageController;
   readonly router: IndexSheetRouter;
   readonly selectionActions: SelectionActionController;
+  readonly uploadActions: UploadActionController;
   /** 上传到 NAS 面板状态机：连接/目录浏览、进度与取消。 */
   readonly nasUpload: WebDavUploadController;
   readonly rootHost: LibraryRootViewHost;
@@ -170,6 +175,7 @@ export class IndexAssembly {
     this.sheet = refs.sheet;
     this.settingsController = refs.settingsController;
     this.ops = ops;
+    this.uploadActions = new UploadActionController(this.buildUploadActionHost());
     this.nasUpload = new WebDavUploadController(this.buildNasUploadHost());
     this.listPresenter = new IndexListPresenter(this.buildListHost());
     this.detailPresenter = new IndexDetailPresenter(this.buildDetailHost());
@@ -300,29 +306,34 @@ export class IndexAssembly {
     return this.vm.nasImporter.connections.length > 0;
   }
 
+  /** 点击处于 NAS 上传中的歌曲时弹出取消确认；返回 true 表示已消费本次点击。 */
+  private confirmCancelNasUpload(song: Song): boolean {
+    if (!nasUploadProgressState.isSongUploadActive(song.id)) {
+      return false;
+    }
+    showConfirmDialog(this.ops.getUIContext(), {
+      title: I18n.t('nas_upload_cancel'),
+      message: I18n.t('nas_upload_cancel_message'),
+      confirmLabel: I18n.t('nas_upload_cancel'),
+      cancelLabel: I18n.t('nas_upload_continue'),
+      onConfirm: () => {
+        this.nasUpload.cancelUpload();
+      }
+    });
+    return true;
+  }
+
   nasConnectionCount(): number {
     return this.vm.nasImporter.connections.length;
   }
 
-  private nasUploadableSongIds(ids: string[]): string[] {
-    const result: string[] = [];
-    const seen: Set<string> = new Set<string>();
-    for (let i = 0; i < ids.length; i++) {
-      const id: string = ids[i];
-      if (seen.has(id)) {
-        continue;
-      }
-      const song: Song | undefined = this.vm.songById(id);
-      if (song !== undefined && isNasUploadableSong(song)) {
-        seen.add(id);
-        result.push(id);
-      }
-    }
-    return result;
-  }
-
   private openNasUpload(songIds: string[], connectionId: string = ''): void {
-    const valid: string[] = this.nasUploadableSongIds(songIds);
+    if (this.nasUpload.isUploading()) {
+      this.toast(I18n.t('nas_upload_busy'), TOAST_SHORT_MS);
+      return;
+    }
+    const valid: string[] = filterNasUploadableIdsByLookup(songIds,
+      (id: string): Song | undefined => this.vm.songById(id));
     if (valid.length === 0) {
       this.toast(I18n.t('nas_upload_no_local'), TOAST_SHORT_MS);
       return;
@@ -330,6 +341,28 @@ export class IndexAssembly {
     this.sheet.uploadSongIds = valid;
     this.sheet.uploadTargetConnectionId = connectionId;
     this.router.requestShowSheet(SheetKind.NAS_UPLOAD);
+  }
+
+  private buildUploadActionHost(): UploadActionHost {
+    return {
+      getSong: (id: string): Song | undefined => this.vm.songById(id),
+      getCloudBadge: (): CloudBadgeUiState => this.vm.cloudBadge,
+      getSelectedIds: (): string[] => this.selection.selectedIds,
+      exitSelection: (): void => {
+        this.selection.exit();
+      },
+      closeActionSheet: (): void => {
+        this.sheet.close();
+      },
+      uploadSongsToCloud: (ids: string[]): Promise<CloudAudioActionResult> =>
+        this.vm.cloudAudio.uploadSongsToCloud(ids),
+      openNasUpload: (ids: string[], connectionId: string): void => {
+        this.openNasUpload(ids, connectionId);
+      },
+      toast: (message: string, duration: number): void => {
+        this.toast(message, duration);
+      }
+    };
   }
 
   private hostContext(): common.UIAbilityContext | undefined {
@@ -508,11 +541,12 @@ export class IndexAssembly {
     data.hasSongsNoSource = snapshot.hasSongsNoSource;
     data.hasHiddenCloudSongs = this.detailHasHiddenCloudSongs(mode);
     data.letters = snapshot.letters;
-    const hasIndex: boolean = snapshot.letters.length > 0;
+    const hasIndex: boolean = data.letters.length > 0;
     data.paddingRight = hasIndex ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
-    data.columnsTemplate = this.gridMetrics.templateFor(this.state.listRowsLayout
-      ? this.gridMetrics.collectionColumns() : this.gridMetrics.detailColumns(data.paddingRight));
-    data.coverSize = this.gridMetrics.detailCardWidth(data.paddingRight);
+    const columns: number = this.state.listRowsLayout
+      ? this.gridMetrics.collectionColumns(hasIndex) : this.gridMetrics.detailColumns(hasIndex);
+    data.columnsTemplate = this.gridMetrics.templateFor(columns);
+    data.coverSize = this.gridMetrics.detailCardWidth(hasIndex);
     data.rowsGap = this.state.listRowsLayout ? 0 : GRID_ROW_GAP;
     data.contentEndOffset = this.libraryListEndOffset();
     return data;
@@ -555,21 +589,23 @@ export class IndexAssembly {
     return this.ops.getSafeTop() + titleHeight + tabsHeight;
   }
 
-  /** 根列表一次派生：字母、右留白、列模板与卡片尺寸都在此次调用中算出。 */
+  /** 根列表一次派生：字母、按索引显隐计算的索引侧留白、列模板与卡片尺寸都在此次调用中算出。 */
   rootGridLayout(mode: number): LibraryGridLayout {
     const layout: LibraryGridLayout = new LibraryGridLayout();
     layout.letters = this.scroll.indexLetters(mode);
     const hasIndex: boolean = layout.letters.length > 0;
-    layout.paddingRight = this.gridMetrics.rightPadding(hasIndex);
-    layout.indexListGap = hasIndex ? SONG_ROW_INDEX_GAP : 0;
+    layout.paddingRight = hasIndex ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
+    layout.indexListGap = SONG_ROW_INDEX_GAP;
     if (mode === LibraryView.SONGS) {
-      layout.columnsTemplate = this.gridMetrics.templateFor(this.state.listRowsLayout
-        ? this.gridMetrics.collectionColumns() : this.gridMetrics.gridColumns(hasIndex));
+      const columns: number = this.state.listRowsLayout
+        ? this.gridMetrics.collectionColumns(hasIndex) : this.gridMetrics.gridColumns(hasIndex);
+      layout.columnsTemplate = this.gridMetrics.templateFor(columns);
       layout.coverSize = this.gridMetrics.gridCardWidth(hasIndex);
     } else {
-      layout.columnsTemplate = this.gridMetrics.templateFor(this.state.listRowsLayout
-        ? this.gridMetrics.collectionColumns() : this.gridMetrics.collectionColumnsCount(mode, hasIndex));
-      layout.coverSize = this.gridMetrics.collectionCardWidth(mode, hasIndex);
+      const columns: number = this.state.listRowsLayout
+        ? this.gridMetrics.collectionColumns(hasIndex) : this.gridMetrics.collectionColumnsCount(hasIndex);
+      layout.columnsTemplate = this.gridMetrics.templateFor(columns);
+      layout.coverSize = this.gridMetrics.collectionCardWidth(hasIndex);
     }
     return layout;
   }
@@ -926,16 +962,6 @@ export class IndexAssembly {
       ensureGroupDetailValid: (): void => {
         this.browse.ensureGroupDetailValid();
       },
-      uploadSongsToCloud: (ids: string[]): Promise<CloudAudioActionResult> =>
-        this.vm.cloudAudio.uploadSongsToCloud(ids),
-      nasUploadableSongIds: (ids: string[]): string[] => this.nasUploadableSongIds(ids),
-      uploadSongsToNas: (ids: string[], connectionId: string): void => {
-        this.openNasUpload(ids, connectionId);
-      },
-      uploadableSongIds: (ids: string[]): string[] =>
-        filterLocalOnlyUploadable(ids,
-          (id: string): Song | undefined => this.vm.songById(id),
-          this.vm.cloudBadge),
       removeSongs: (ids: string[]): Promise<void> => this.vm.libraryOps.removeSongs(ids),
       canDeleteCloudRecords: (): boolean => cloudSyncService.isEnabled(),
       cloudSyncedSongCount: (ids: string[]): number => {
@@ -1021,10 +1047,10 @@ export class IndexAssembly {
       saveSongAs: (song: Song): void => {
         this.vm.saveSongAs(song);
       },
-      uploadSongsToCloud: (songIds: string[]): Promise<CloudAudioActionResult> =>
-        this.vm.cloudAudio.uploadSongsToCloud(songIds),
-      openNasUpload: (songIds: string[], connectionId: string): void => {
-        this.openNasUpload(songIds, connectionId);
+      uploadSongCloud: (songId: string): Promise<void> =>
+        this.uploadActions.uploadCloudForSong(songId),
+      uploadSongNas: (songId: string, connectionId: string): void => {
+        this.uploadActions.uploadNasForSong(songId, connectionId);
       },
       pickLocalLyrics: (songId: string): void => {
         this.vm.lyrics.pickLocalLyrics(songId);
@@ -1097,9 +1123,12 @@ export class IndexAssembly {
       onTapSong: (song: Song): void => {
         if (this.selection.manageMode) {
           this.selection.toggle(song.id);
-        } else {
-          this.browse.playFromList(song);
+          return;
         }
+        if (this.confirmCancelNasUpload(song)) {
+          return;
+        }
+        this.browse.playFromList(song);
       },
       onLongPressSong: (song: Song): void => {
         this.manage.enterManageFromSong(song);
@@ -1132,9 +1161,6 @@ export class IndexAssembly {
       },
       onEnterManage: (): void => {
         this.manage.enterManage();
-      },
-      onFavoritesBlocked: (): void => {
-        this.toast(I18n.t('favorites_cannot_delete'), TOAST_SHORT_MS);
       }
     };
     return host;
@@ -1293,10 +1319,13 @@ export class IndexAssembly {
       onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean): void => {
         this.router.openUploadTargets(cloudEnabled, nasEnabled);
       },
+      onUploadCloudSelected: (): void => {
+        this.uploadActions.uploadCloudForSelection();
+      },
       onUploadNasSelected: (): void => {
         const connectionId: string = this.vm.nasImporter.connections.length === 1
           ? this.vm.nasImporter.connections[0].id : '';
-        this.selectionActions.uploadNasToConnection(connectionId);
+        this.uploadActions.uploadNasForSelection(connectionId);
       },
       onLike: (): void => {
         this.selectionActions.like();
@@ -1329,6 +1358,9 @@ export class IndexAssembly {
         this.browse.onDetailVisibleRange(mode, first, last);
       },
       onPlayDetailSong: (song: Song): void => {
+        if (this.confirmCancelNasUpload(song)) {
+          return;
+        }
         this.browse.playDetailSongOrOpenFolder(song);
       }
     };

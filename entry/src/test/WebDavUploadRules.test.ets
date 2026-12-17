@@ -1,14 +1,13 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Song } from '../main/ets/model/Song';
 import {
-  filterNasUploadableIds,
-  filterNasUploadableSongs,
+  filterNasUploadableIdsByLookup,
   isNasUploadableSong,
   isValidWebDavFolderName,
   joinWebDavRemotePath,
+  resolveNasUploadConnectionId,
   uniqueWebDavUploadName,
   webDavSafeUploadName,
-  webDavUploadContentType,
   webDavUploadSourceName
 } from '../main/ets/service/webdav/WebDavUploadRules';
 
@@ -34,15 +33,23 @@ export default function webDavUploadRulesTest() {
       expect(isNasUploadableSong(online)).assertFalse();
       expect(isNasUploadableSong(missing)).assertFalse();
 
-      const songs: Song[] = [local, cloud, online, missing];
-      const filtered: Song[] = filterNasUploadableSongs(songs);
-      expect(filtered.length).assertEqual(1);
-      expect(filtered[0].id).assertEqual('local');
-      const ids: string[] = filterNasUploadableIds(songs, ['local', 'cloud', 'online', 'missing']);
-      expect(ids.length).assertEqual(1);
-      expect(ids[0]).assertEqual('local');
-      const deduped: string[] = filterNasUploadableIds(songs, ['local', 'local', 'cloud']);
-      expect(deduped.length).assertEqual(1);
+      const byId: Map<string, Song> = new Map<string, Song>();
+      byId.set('local', local);
+      byId.set('cloud', cloud);
+      byId.set('online', online);
+      byId.set('missing', missing);
+      const ordered: string[] = filterNasUploadableIdsByLookup(
+        ['local', 'cloud', 'local', 'unknown', 'online', 'missing'], (id: string): Song | undefined => byId.get(id));
+      expect(ordered.length).assertEqual(1);
+      expect(ordered[0]).assertEqual('local');
+    });
+
+    it('resolves_default_nas_upload_connection', 0, () => {
+      expect(resolveNasUploadConnectionId('explicit', ['only'])).assertEqual('explicit');
+      expect(resolveNasUploadConnectionId('explicit', [])).assertEqual('explicit');
+      expect(resolveNasUploadConnectionId('', ['only'])).assertEqual('only');
+      expect(resolveNasUploadConnectionId('', ['a', 'b'])).assertEqual('');
+      expect(resolveNasUploadConnectionId('', [])).assertEqual('');
     });
 
     it('sanitizes_upload_file_names', 0, () => {
@@ -89,20 +96,6 @@ export default function webDavUploadRulesTest() {
       existing.add('album (1).flac');
       existing.add('album.flac');
       expect(uniqueWebDavUploadName('album.flac', existing)).assertEqual('album (2).flac');
-    });
-
-    it('maps_content_types', 0, () => {
-      expect(webDavUploadContentType('a.mp3')).assertEqual('audio/mpeg');
-      expect(webDavUploadContentType('a.FLAC')).assertEqual('audio/flac');
-      expect(webDavUploadContentType('a.wav')).assertEqual('audio/wav');
-      expect(webDavUploadContentType('a.m4a')).assertEqual('audio/mp4');
-      expect(webDavUploadContentType('a.mp4')).assertEqual('audio/mp4');
-      expect(webDavUploadContentType('a.aac')).assertEqual('audio/aac');
-      expect(webDavUploadContentType('a.ogg')).assertEqual('audio/ogg');
-      expect(webDavUploadContentType('a.oga')).assertEqual('audio/ogg');
-      expect(webDavUploadContentType('a.opus')).assertEqual('audio/opus');
-      expect(webDavUploadContentType('a.bin')).assertEqual('application/octet-stream');
-      expect(webDavUploadContentType('noext')).assertEqual('application/octet-stream');
     });
 
     it('joins_remote_paths_and_validates_folder_names', 0, () => {

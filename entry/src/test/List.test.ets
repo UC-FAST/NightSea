@@ -1,4 +1,3 @@
-import localUnitTest from './LocalUnit.test';
 import continuationMatcherTest from './ContinuationMatcher.test';
 import continuationSnapshotTest from './ContinuationSnapshot.test';
 import lyricsParseTest from './LyricsParse.test';
@@ -26,7 +25,6 @@ import forceSyncTablesTest from './ForceSyncTables.test';
 import lrcImportTest from './LrcImport.test';
 import cloudAudioFeedbackTest from './CloudAudioFeedback.test';
 import songSortingTest from './SongSorting.test';
-import songCollectionsTest from './SongCollections.test';
 import folderPathTest from './FolderPath.test';
 import folderSyncResultTest from './FolderSyncResult.test';
 import folderSyncGuardTest from './FolderSyncGuard.test';
@@ -76,6 +74,7 @@ import cloudTransferRulesTest from './CloudTransferRules.test';
 import cloudUploadJournalRulesTest from './CloudUploadJournalRules.test';
 import lyricsRulesTest from './LyricsRules.test';
 import webDavStreamRulesTest from './WebDavStreamRules.test';
+import webDavDiscoveryRulesTest from './WebDavDiscoveryRules.test';
 import idUtilTest from './IdUtil.test';
 import cloudLibraryRulesTest from './CloudLibraryRules.test';
 import folderSyncRulesTest from './FolderSyncRules.test';
@@ -100,9 +99,13 @@ import boundedStringCacheTest from './BoundedStringCache.test';
 import librarySearchTest from './LibrarySearch.test';
 import cloudOwnedKeysRulesTest from './CloudOwnedKeysRules.test';
 import folderSongCountsTest from './FolderSongCounts.test';
+import webDavUploadBackTest from './WebDavUploadBack.test';
+import uploadActionControllerTest from './UploadActionController.test';
+import nasUploadProgressStateTest from './NasUploadProgressState.test';
+import gridMetricsTest from './GridMetrics.test';
+import coverMorphGeometryTest from './CoverMorphGeometry.test';
 
 export default function testsuite() {
-  localUnitTest();
   continuationMatcherTest();
   continuationSnapshotTest();
   lyricsParseTest();
@@ -130,7 +133,6 @@ export default function testsuite() {
   lrcImportTest();
   cloudAudioFeedbackTest();
   songSortingTest();
-  songCollectionsTest();
   folderPathTest();
   folderSyncResultTest();
   folderSyncGuardTest();
@@ -180,6 +182,7 @@ export default function testsuite() {
   cloudUploadJournalRulesTest();
   lyricsRulesTest();
   webDavStreamRulesTest();
+  webDavDiscoveryRulesTest();
   idUtilTest();
   cloudLibraryRulesTest();
   folderSyncRulesTest();
@@ -204,4 +207,9 @@ export default function testsuite() {
   librarySearchTest();
   cloudOwnedKeysRulesTest();
   folderSongCountsTest();
+  webDavUploadBackTest();
+  uploadActionControllerTest();
+  nasUploadProgressStateTest();
+  gridMetricsTest();
+  coverMorphGeometryTest();
 }

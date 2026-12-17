@@ -38,85 +38,89 @@ export default function cloudSyncPresentationTest() {
   });
 
   describe('canOfferForceSync', () => {
-    it('offers_on_playlist_retry', 0, () => {
+    it('offers_on_playlist_retry_and_other_failures', 0, () => {
       expect(canOfferForceSync(buildSnapshot(CloudSyncPhase.FAILED, 1, 3))).assertTrue();
-    });
-
-    it('offers_on_other_failures', 0, () => {
       expect(canOfferForceSync(buildSnapshot(CloudSyncPhase.FAILED, 0, 1))).assertTrue();
     });
 
-    it('rejects_disabled_and_no_tables', 0, () => {
+    it('rejects_disabled_no_tables_non_failed_and_no_failure', 0, () => {
       expect(canOfferForceSync(buildSnapshot(CloudSyncPhase.FAILED, 2, 3))).assertFalse();
       expect(canOfferForceSync(buildSnapshot(CloudSyncPhase.FAILED, 3, 3))).assertFalse();
-    });
-
-    it('rejects_non_failed_phase', 0, () => {
       expect(canOfferForceSync(buildSnapshot(CloudSyncPhase.SUCCESS, 1, 3))).assertFalse();
-    });
-
-    it('rejects_no_failure', 0, () => {
       expect(canOfferForceSync(buildSnapshot(CloudSyncPhase.FAILED, 0, 0))).assertFalse();
     });
   });
 
   describe('syncFailureMessageKey', () => {
-    it('maps_progress_codes', 0, () => {
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_NETWORK_ERROR, ''))
-        .assertEqual('cloud_sync_network_error');
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_LOCKED_BY_OTHERS, ''))
-        .assertEqual('cloud_sync_locked_by_others');
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED, ''))
-        .assertEqual('cloud_sync_record_limit');
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_NO_SPACE_FOR_ASSET, ''))
-        .assertEqual('cloud_sync_no_space');
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_BLOCKED_BY_NETWORK_STRATEGY, ''))
-        .assertEqual('cloud_sync_network_policy');
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_TIMEOUT, ''))
-        .assertEqual('cloud_sync_timeout');
-    });
-
-    it('keeps_playlist_conflict', 0, () => {
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_PLAYLIST_RETRY, 'playlists,songmeta'))
-        .assertEqual('cloud_sync_playlist_conflict');
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_PLAYLIST_RETRY, 'songmeta'))
-        .assertEqual('');
-    });
-
-    it('returns_empty_for_unmapped_codes', 0, () => {
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_SUCCESS, '')).assertEqual('');
-      expect(syncFailureMessageKey(CLOUD_SYNC_CODE_DISABLED, '')).assertEqual('');
-      expect(syncFailureMessageKey(99, '')).assertEqual('');
+    it('maps_progress_playlist_conflict_and_unmapped_codes', 0, () => {
+      const codes: number[] = [
+        CLOUD_SYNC_CODE_NETWORK_ERROR,
+        CLOUD_SYNC_CODE_LOCKED_BY_OTHERS,
+        CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED,
+        CLOUD_SYNC_CODE_NO_SPACE_FOR_ASSET,
+        CLOUD_SYNC_CODE_BLOCKED_BY_NETWORK_STRATEGY,
+        CLOUD_SYNC_CODE_TIMEOUT,
+        CLOUD_SYNC_CODE_PLAYLIST_RETRY,
+        CLOUD_SYNC_CODE_PLAYLIST_RETRY,
+        CLOUD_SYNC_CODE_SUCCESS,
+        CLOUD_SYNC_CODE_DISABLED,
+        99
+      ];
+      const failedTables: string[] = [
+        '', '', '', '', '', '',
+        'playlists,songmeta', 'songmeta',
+        '', '', ''
+      ];
+      const keys: string[] = [
+        'cloud_sync_network_error',
+        'cloud_sync_locked_by_others',
+        'cloud_sync_record_limit',
+        'cloud_sync_no_space',
+        'cloud_sync_network_policy',
+        'cloud_sync_timeout',
+        'cloud_sync_playlist_conflict',
+        '',
+        '', '', ''
+      ];
+      for (let i = 0; i < codes.length; i++) {
+        expect(syncFailureMessageKey(codes[i], failedTables[i])).assertEqual(keys[i]);
+      }
     });
   });
 
   describe('isSyntheticSyncMessage', () => {
-    it('detects_internal_messages', 0, () => {
-      expect(isSyntheticSyncMessage('batch: 4')).assertTrue();
-      expect(isSyntheticSyncMessage('playlists: 4')).assertTrue();
-      expect(isSyntheticSyncMessage('batch: finish timeout')).assertTrue();
-      expect(isSyntheticSyncMessage('failed items: 3')).assertTrue();
-    });
-
-    it('keeps_real_messages', 0, () => {
-      expect(isSyntheticSyncMessage('Network unavailable')).assertFalse();
-      expect(isSyntheticSyncMessage('sync failed: need login')).assertFalse();
-      expect(isSyntheticSyncMessage('')).assertFalse();
+    it('classifies_internal_and_real_messages', 0, () => {
+      const messages: string[] = [
+        'batch: 4',
+        'playlists: 4',
+        'batch: finish timeout',
+        'failed items: 3',
+        'Network unavailable',
+        'sync failed: need login',
+        ''
+      ];
+      const expected: boolean[] = [true, true, true, true, false, false, false];
+      for (let i = 0; i < messages.length; i++) {
+        expect(isSyntheticSyncMessage(messages[i])).assertEqual(expected[i]);
+      }
     });
   });
 
   describe('cloudSyncBadgeHasCloudData', () => {
-    it('treats_cloud_states_as_synced', 0, () => {
-      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.UPLOADED)).assertTrue();
-      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.CLOUD_AND_LOCAL)).assertTrue();
-      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.UPLOADING)).assertTrue();
-      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.DOWNLOADING)).assertTrue();
-      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.LOADING)).assertTrue();
-    });
-
-    it('treats_local_states_as_not_synced', 0, () => {
-      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.NOT_UPLOADED)).assertFalse();
-      expect(cloudSyncBadgeHasCloudData(CloudSyncBadgeState.HIDDEN)).assertFalse();
+    it('classifies_cloud_and_local_badge_states', 0, () => {
+      const states: CloudSyncBadgeState[] = [
+        CloudSyncBadgeState.UPLOADED,
+        CloudSyncBadgeState.CLOUD_AND_LOCAL,
+        CloudSyncBadgeState.UPLOADING,
+        CloudSyncBadgeState.DOWNLOADING,
+        CloudSyncBadgeState.LOADING,
+        CloudSyncBadgeState.NOT_UPLOADED,
+        CloudSyncBadgeState.HIDDEN
+      ];
+      const expected: boolean[] = [true, true, true, true, true, false, false];
+      for (let i = 0; i < states.length; i++) {
+        expect(cloudSyncBadgeHasCloudData(states[i])).assertEqual(expected[i]);
+      }
     });
   });
 }

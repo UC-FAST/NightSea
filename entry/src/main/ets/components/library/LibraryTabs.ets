@@ -436,6 +436,7 @@ export struct LibraryTabs {
     .height(HEADER_CONTROL_SIZE)
     .margin({ top: TAB_BAR_TOP_MARGIN })
     .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
+    .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
     .renderGroup(true)
   }
 }

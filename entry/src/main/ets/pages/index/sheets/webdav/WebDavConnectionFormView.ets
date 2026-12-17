@@ -8,13 +8,17 @@ import {
   WebDavConnection
 } from '../../../../model/WebDavConnection';
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
+import {
+  buildDiscoveryPrefill,
+  WebDavDiscoveryCandidate,
+  WebDavDiscoveryPrefill
+} from '../../../../service/webdav/WebDavDiscoveryRules';
 import { WebDavPasswordState } from '../../../../service/webdav/WebDavPasswordState';
 import { webDavErrorText } from './WebDavUi';
 import { showConfirmDialog } from '../../../../common/Dialog';
 import {
   SHEET_BUTTON_GAP,
   SHEET_BUTTON_HEIGHT,
-  SHEET_FIELD_SIDE_PADDING,
   SHEET_INPUT_HEIGHT
 } from '../../../../common/LayoutConstants';
 
@@ -22,6 +26,17 @@ const FIELD_GAP: number = 12;
 const GROUP_ROW_HEIGHT: number = 52;
 const GROUP_LABEL_WIDTH: number = 88;
 const GROUP_SIDE_PADDING: number = 16;
+
+/** 表单输入行参数：单对象按引用传给 @Builder，状态变化时可刷新输入框显示。 */
+interface WebDavFormFieldParams {
+  label: Resource;
+  value: string;
+  placeholder: Resource;
+  onChange: (value: string) => void;
+  inputType: InputType;
+  showDivider: boolean;
+  scrollOnFocus: boolean;
+}
 
 @ComponentV2
 export struct WebDavConnectionFormView {
@@ -45,6 +60,10 @@ export struct WebDavConnectionFormView {
 
   aboutToAppear(): void {
     this.resetFromConnection();
+    const candidate: WebDavDiscoveryCandidate | undefined = this.controller.takePendingDiscoveryCandidate();
+    if (candidate !== undefined) {
+      this.applyDiscovered(candidate);
+    }
     try {
       this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.NONE);
     } catch (err) { // silent-ok: 由半模态自身处理键盘避让
@@ -158,6 +177,19 @@ export struct WebDavConnectionFormView {
     return draft;
   }
 
+  private applyDiscovered(candidate: WebDavDiscoveryCandidate): void {
+    const prefill: WebDavDiscoveryPrefill = buildDiscoveryPrefill(candidate, this.name, this.rootPath);
+    this.name = prefill.name;
+    this.host = prefill.host;
+    this.useTls = prefill.useTls;
+    this.portText = `${prefill.port}`;
+    this.rootPath = prefill.rootPath;
+    if (!prefill.useTls) {
+      this.cancelSelfSigned();
+    }
+    this.validationError = '';
+  }
+
   private async save(): Promise<void> {
     if (this.busy || this.testing || !this.validate()) {
       return;
@@ -189,17 +221,15 @@ export struct WebDavConnectionFormView {
   }
 
   @Builder
-  GroupedField(label: Resource, value: string, placeholder: Resource,
-    onChange: (value: string) => void, inputType: InputType, showDivider: boolean,
-    scrollOnFocus: boolean) {
+  GroupedField(params: WebDavFormFieldParams) {
     Column() {
       Row({ space: 8 }) {
-        Text(label)
+        Text(params.label)
           .width(GROUP_LABEL_WIDTH)
           .fontSize(Theme.F_SECONDARY)
           .fontColor(Theme.TEXT_1)
 
-        TextInput({ text: value, placeholder: placeholder })
+        TextInput({ text: params.value, placeholder: params.placeholder })
           .layoutWeight(1)
           .height(GROUP_ROW_HEIGHT)
           .padding(0)
@@ -209,17 +239,17 @@ export struct WebDavConnectionFormView {
           .backgroundColor(Theme.TRANSPARENT)
           .borderRadius(0)
           .caretColor(Theme.ACCENT)
-          .type(inputType)
-          .accessibilityText(label)
-          .onChange(onChange)
+          .type(params.inputType)
+          .accessibilityText(params.label)
+          .onChange(params.onChange)
           .onFocus(() => {
-            if (scrollOnFocus) {
+            if (params.scrollOnFocus) {
               this.accountFieldFocused = true;
               this.scrollAccountFields();
             }
           })
           .onBlur(() => {
-            if (scrollOnFocus) {
+            if (params.scrollOnFocus) {
               this.accountFieldFocused = false;
             }
           })
@@ -227,7 +257,7 @@ export struct WebDavConnectionFormView {
       .width('100%')
       .padding({ left: GROUP_SIDE_PADDING, right: GROUP_SIDE_PADDING })
 
-      if (showDivider) {
+      if (params.showDivider) {
         Divider()
           .strokeWidth(Theme.HAIRLINE_WIDTH)
           .color(Theme.STROKE)
@@ -356,30 +386,28 @@ export struct WebDavConnectionFormView {
 
   @Builder
   UrlPreview() {
-    Column({ space: 6 }) {
+    Row({ space: 8 }) {
       Text($r('app.string.webdav_url_preview'))
-        .fontSize(Theme.F_AUX)
-        .fontColor(Theme.TEXT_3)
-        .width('100%')
+        .width(GROUP_LABEL_WIDTH)
+        .fontSize(Theme.F_SECONDARY)
+        .fontColor(Theme.TEXT_1)
+
       Text(this.previewUrl())
-        .fontSize(Theme.F_AUX)
+        .layoutWeight(1)
+        .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_2)
-        .width('100%')
-        .padding({
-          left: SHEET_FIELD_SIDE_PADDING,
-          right: SHEET_FIELD_SIDE_PADDING,
-          top: 12,
-          bottom: 12
-        })
-        .backgroundColor(Theme.WHITE_05)
-        .borderRadius(12)
-        .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE })
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .copyOption(CopyOptions.LocalDevice)
     }
     .width('100%')
-    .padding({ top: 12 })
+    .constraintSize({ minHeight: GROUP_ROW_HEIGHT })
+    .padding({
+      left: GROUP_SIDE_PADDING,
+      right: GROUP_SIDE_PADDING,
+      top: 8,
+      bottom: 8
+    })
   }
 
   @Builder
@@ -447,10 +475,17 @@ export struct WebDavConnectionFormView {
       Scroll(this.formScroller) {
         Column({ space: FIELD_GAP }) {
           Column() {
-            this.GroupedField($r('app.string.webdav_name'), this.name,
-              $r('app.string.webdav_name_placeholder'), (value: string): void => {
+            this.GroupedField({
+              label: $r('app.string.webdav_name'),
+              value: this.name,
+              placeholder: $r('app.string.webdav_name_placeholder'),
+              onChange: (value: string): void => {
                 this.name = value;
-              }, InputType.Normal, false, false)
+              },
+              inputType: InputType.Normal,
+              showDivider: false,
+              scrollOnFocus: false
+            })
           }
           .width('100%')
           .backgroundColor(Theme.WHITE_045)
@@ -459,20 +494,43 @@ export struct WebDavConnectionFormView {
           .clip(true)
 
           Column() {
-            this.GroupedField($r('app.string.webdav_host'), this.host,
-              $r('app.string.webdav_host_placeholder'), (value: string): void => {
+            this.GroupedField({
+              label: $r('app.string.webdav_host'),
+              value: this.host,
+              placeholder: $r('app.string.webdav_host_placeholder'),
+              onChange: (value: string): void => {
                 this.host = value;
-              }, InputType.Normal, true, false)
+              },
+              inputType: InputType.Normal,
+              showDivider: true,
+              scrollOnFocus: false
+            })
 
-            this.GroupedField($r('app.string.webdav_port'), this.portText,
-              $r('app.string.webdav_port_placeholder'), (value: string): void => {
+            this.GroupedField({
+              label: $r('app.string.webdav_port'),
+              value: this.portText,
+              placeholder: $r('app.string.webdav_port_placeholder'),
+              onChange: (value: string): void => {
                 this.portText = value;
-              }, InputType.Number, true, false)
+              },
+              inputType: InputType.Number,
+              showDivider: true,
+              scrollOnFocus: false
+            })
 
-            this.GroupedField($r('app.string.webdav_path'), this.rootPath,
-              $r('app.string.webdav_path_placeholder'), (value: string): void => {
+            this.GroupedField({
+              label: $r('app.string.webdav_path'),
+              value: this.rootPath,
+              placeholder: $r('app.string.webdav_path_placeholder'),
+              onChange: (value: string): void => {
                 this.rootPath = value;
-              }, InputType.Normal, false, false)
+              },
+              inputType: InputType.Normal,
+              showDivider: true,
+              scrollOnFocus: false
+            })
+
+            this.UrlPreview()
           }
           .width('100%')
           .backgroundColor(Theme.WHITE_045)
@@ -481,16 +539,31 @@ export struct WebDavConnectionFormView {
           .clip(true)
 
           Column() {
-            this.GroupedField($r('app.string.webdav_username'), this.username,
-              $r('app.string.webdav_username_placeholder'), (value: string): void => {
+            this.GroupedField({
+              label: $r('app.string.webdav_username'),
+              value: this.username,
+              placeholder: $r('app.string.webdav_username_placeholder'),
+              onChange: (value: string): void => {
                 this.username = value;
-              }, InputType.Normal, true, true)
+              },
+              inputType: InputType.Normal,
+              showDivider: true,
+              scrollOnFocus: true
+            })
 
-            this.GroupedField($r('app.string.webdav_password'), this.password,
-              this.isEditing() ? $r('app.string.webdav_password_keep') : $r('app.string.webdav_password_placeholder'),
-              (value: string): void => {
+            this.GroupedField({
+              label: $r('app.string.webdav_password'),
+              value: this.password,
+              placeholder: this.isEditing()
+                ? $r('app.string.webdav_password_keep')
+                : $r('app.string.webdav_password_placeholder'),
+              onChange: (value: string): void => {
                 this.password = value;
-              }, InputType.Password, false, true)
+              },
+              inputType: InputType.Password,
+              showDivider: false,
+              scrollOnFocus: true
+            })
 
             this.PasswordStateHint()
           }
@@ -532,7 +605,6 @@ export struct WebDavConnectionFormView {
         }
       })
 
-      this.UrlPreview()
       this.ButtonRow()
     }
     .width('100%')

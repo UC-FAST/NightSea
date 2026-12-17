@@ -1,4 +1,5 @@
 import { I18n } from '../../../common/I18n';
+import { Theme } from '../../../common/Theme';
 import { CoverArt } from '../../../components/CoverArt';
 
 @ComponentV2
@@ -33,27 +34,41 @@ export struct RootOverlayView {
       if (this.hasCurrent &&
         (this.playerCoverSize > 0 || (this.openProgress >= 0 && this.miniCoverSize > 0)) &&
         (this.pageIndex > 0 || this.returnProgress >= 0 || this.openProgress >= 0)) {
-        CoverArt({
-          path: this.coverPath,
-          dimension: this.coverDimension,
-          decodeDimension: this.coverDecodeDimension,
-          radius: this.coverRadius,
-          contentScale: this.coverScale,
-          version: this.coverVersion
-        })
-          .position({ x: this.coverX, y: this.coverY })
-          .visibility(!this.coverHiddenOnCompactLyrics &&
-            (this.pageIndex >= 1 || this.morphActive || this.openProgress >= 0 ||
-            this.returnProgress >= 0) ? Visibility.Visible : Visibility.Hidden)
-          .transition(TransitionEffect.IDENTITY)
-          .hitTestBehavior(HitTestMode.Transparent)
-          .accessibilityText(this.coverAccessibilityLabel())
-          .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityLevel('yes')
-          .onClick(() => {
-            this.onCoverClick();
+        Stack() {
+          CoverArt({
+            path: this.coverPath,
+            dimension: this.coverDimension,
+            decodeDimension: this.coverDecodeDimension,
+            radius: 0,
+            showBorder: false,
+            contentScale: this.coverScale,
+            contentScaleAnimMs: Theme.D_TRANSITION,
+            fillParent: true,
+            version: this.coverVersion
           })
-          .zIndex(2)
+        }
+        .width(this.coverDimension)
+        .height(this.coverDimension)
+        .borderRadius(this.coverRadius)
+        .border({
+          width: Theme.HAIRLINE_WIDTH,
+          color: Theme.STROKE,
+          radius: this.coverRadius
+        })
+        .clip(true)
+        .position({ x: this.coverX, y: this.coverY })
+        .visibility(!this.coverHiddenOnCompactLyrics &&
+          (this.pageIndex >= 1 || this.morphActive || this.openProgress >= 0 ||
+          this.returnProgress >= 0) ? Visibility.Visible : Visibility.Hidden)
+        .transition(TransitionEffect.IDENTITY)
+        .hitTestBehavior(HitTestMode.Transparent)
+        .accessibilityText(this.coverAccessibilityLabel())
+        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
+        .onClick(() => {
+          this.onCoverClick();
+        })
+        .zIndex(2)
       }
     }
     .width('100%')

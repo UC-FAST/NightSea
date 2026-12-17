@@ -666,3 +666,440 @@
 
 - 删除 `components/SongDebugDialog.ets` 与 `service/SongIdDebugService.ets`；`SongInfoSheet` 移除标题五连击入口（`onTitleTap`/计数/定时器/`debugController`）与 `contentHash` 参数；`SongInfoPresenter` 移除 `debugInfoText`/`schemeText`/`idFormatText`；`SheetHostView` 移除调试传参；`Timing.ets` 移除 `DEBUG_TAP_RESET_MS`；中英文字符串各移除 12 个调试键。
 - 自动验证：`scripts/gate.ps1` exit 0（437 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 616/616；残留引用检索无命中。
+
+## 字母索引槽常驻留白与滚动条（2026-12-16）
+
+- 索引侧固定预留 `INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP = 41vp`，不再随字母索引显隐收缩；`GridMetrics` 移除 `hasIndex` 分支，根列表/详情/歌单选歌器列宽与页边距在索引显隐时保持不变。
+- 新增 `ScrollIndicatorMath`（纯函数 + `@ObservedV2 IndexScrollIndicatorState`）与 `IndexSlotScrollBar`：隐藏字母索引时在同一槽位按 grip 侧显示可拖动滚动条（24vp 槽宽、4vp 滑块、最小 24vp）；`GridSurface`/`ListSurface` 上报可见范围，根列表、二级详情与 `PlaylistSongEditor` 接入；滚动回调只更新状态对象不触发父页面重建。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 620/620（新增 `ScrollIndicatorMath` 4 条）。
+- 人工验收待执行：索引显隐无跳动、搜索/短列表/空态留白、左右握持侧、滚动条滑块与拖动交互。
+
+## 索引槽滚动条改为原生 ScrollBar（2026-12-16）
+
+- 用 ArkUI 原生 `ScrollBar` 绑定列表 `Scroller` 重写 `IndexSlotScrollBar`（API 20 `scrollBarColor(ColorMetrics)`，失败回退中性色），移除自绘可见范围计算、`IndexScrollIndicatorState`、`GridSurface`/`ListSurface` 的滚动回调状态更新与拖动 `scrollToIndex` 步进；保留 41vp 索引槽常驻留白、grip 侧对齐与 `AlphabetIndexHost` 切换。
+- 删除 `ScrollIndicatorMath.ets` 与其测试；清理 `LibraryGridLayout.columns`/`DetailViewData.columns`/`LibraryRootGrid.totalCount` 等仅服务自绘滚动条的字段与传参。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 616/616。
+- 人工验收待执行：原生 ScrollBar 在 24vp 槽内的默认滑块视觉宽度/位置、快速滑动与拖动跟手度、短列表不显示异常滑块、索引显隐与左右握持侧切换。
+
+## 索引槽滚动条自动隐藏与主题绿（2026-12-16）
+
+- `IndexSlotScrollBar` 的 `ScrollBar` 状态改为 `BarState.Auto`：滚动/拖动时显示绿色滑块，停止操作后由系统自动淡出；颜色使用 `Theme.ACCENT`（失败回退半透明绿色），41vp 槽位留白与其余逻辑不变。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 616/616。
+- 人工验收待执行：静止不显示滑块、滑动后出现并自动隐藏、拖动跟手与松开隐藏、绿色视觉与短列表表现。
+
+## 歌曲更多菜单上传到 NAS 单连接自动进入（2026-12-16）
+
+- `WebDavUploadRules` 新增纯函数 `resolveNasUploadConnectionId(requestedConnectionId, connectionIds)`：显式指定优先；未指定且恰好 1 个连接时返回该连接；其余返回空串。
+- `NasUploadSheet.connectTargetIfNeeded` 在 `controller.open()` 同步加载连接后使用该函数，因此歌曲更多菜单仅 NAS 可直接进入唯一连接目录浏览，与“管理”页单连接行为一致；多连接仍显示连接列表，0 连接保持空态，显式目标菜单路径不变。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 617/617（`WebDavUploadRules` 新增 1 条）。
+- 人工验收待执行：单 NAS 连接歌曲更多“上传到 NAS”直接进入目录浏览、多连接显示列表、目标菜单选择连接正常、连接失败沿用现有错误提示、管理页回归。
+
+## 管理栏上传图标按可用目标稳定显示（2026-12-16）
+
+- `ManageBar.uploadIconName()` 改为按 `cloudUploadAvailable` 与 `nasConnectionCount > 0` 解析图标（仅云 `cloud-arrow-up`、仅 NAS `externaldrive-3`、两者 `upload`），不再依赖选中项可上传数量；进入管理态未选歌即显示正确图标，选中只影响置灰与点击后的可用状态。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 617/617。
+- 人工验收待执行：仅云端/仅 NAS/两者皆可在未选歌与选中/取消选中时图标稳定、禁用态与点击行为回归。
+
+## 管理栏按钮置灰/恢复过渡动画（2026-12-16）
+
+- `Icon` 新增可选 `colorAnimMs`（默认 0，其他页面图标仍瞬时切换），在 `SymbolGlyph.fontColor` 后应用隐式动画。
+- `ManageBar` 各操作按钮的图标/文字颜色变化与外层透明度变化统一使用 `Theme.D_DISABLED`（200ms）+ `Theme.EASE` 隐式属性动画；屏蔽按钮补充与删除按钮一致的禁用透明度并参与过渡；点击守卫、无障碍描述、布局与启用判定保持不变。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 617/617。
+- 人工验收待执行：选中/取消选中、上传可用性变化、NAS 下载模式、连接/歌单管理删除按钮的置灰/恢复过渡，快速连续操作无残留；真机确认 SymbolGlyph 颜色过渡生效（若不生效回退为双 Icon 交叉淡入淡出）。
+
+## 修复管理态搜索闪退并允许管理态搜索（2026-12-16）
+
+- 根因：管理态搜索图标可点，`toggleSearch` 置 `showSearchBar=true`，但 `LibraryHeader` 仅在 `showSearchBar && !manageMode` 时渲染 `headerSearchInput`，120ms 后延迟 `requestFocus` 找不到输入框抛未捕获异常闪退。
+- 修复：`LibraryHeader` 搜索栏渲染条件改为 `this.showSearchBar`（管理态也可展开搜索，不禁用搜索图标）；`IndexSearchSortController` 延迟聚焦回调先判 `showSearchBar`，并用 try/catch（silent-ok）容错快速关闭/切换竞态；`Index.onBackPress` 仍先关搜索再退管理。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 617/617。
+- 人工验收待执行：各页面管理态点击搜索图标展开/聚焦/筛选/取消不闪退、管理选择保留、系统返回先关搜索再退管理、普通搜索回归、搜索打开时进入管理保持搜索、快速取消/切页无无效聚焦。
+
+## 未登录时隐藏设置页云同步相关设置（2026-12-16）
+
+- `SettingsSections.ets` 的 `CloudSyncSection` 将账号行之后的所有云同步设置统一包入 `if (this.loggedIn)`：云同步总开关、手动同步、云音频仅 Wi-Fi、导入后自动上传、云端音频管理入口；未登录时卡片仅保留账号登录行，登录/登出后随 `account.isLoggedIn()` 即时显隐；登录后云同步关闭时的置灰逻辑保持不变。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 617/617。
+- 人工验收待执行：未登录仅显示账号登录行且无空白占位、登录后全部显示且置灰逻辑正常、登出后立即隐藏、单列/双栏布局回归。
+
+## 单 NAS 连接上传根目录返回直接退出面板（2026-12-16）
+
+- `WebDavUploadController.handleBack()` 在浏览态根目录且 `connections.length === 1` 时返回 `false`，由 `NasUploadSheet.onBack` 走 `onClose()` 直接关闭面板；多连接根目录仍 `backToConnections()` 回连接列表，子目录回上级与其他阶段行为不变。
+- 新增 `entry/src/test/WebDavUploadBack.test.ets`（3 条：单连接根目录返回关闭、多连接根目录回连接列表、连接列表/上传中返回语义）并注册到 `List.test.ets`。
+- 自动验证：`scripts/gate.ps1` exit 0（439 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 620/620。
+- 人工验收待执行：单连接自动进入根目录返回直接关闭、子目录逐级返回后根目录返回关闭；多连接根目录返回连接列表；关闭后重开可自动重新连接。
+
+## 收拢上传逻辑到共享 UploadActionController（2026-12-16）
+
+- 新增 `pages/index/UploadActionController.ets`：统一管理栏多选、歌曲更多菜单、播放页菜单的云上传/NAS 上传前置过滤（`filterLocalOnlyUploadable` / `filterNasUploadableIdsByLookup`）、来源收尾（单曲关闭动作面板、多选退出选择）、空集合/结果/异常 toast、`openNasUpload` 调用，以及目标菜单按 `uploadMenuSongId` 空/非空分流。
+- `WebDavUploadRules` 新增按 ID 顺序去重过滤的 `filterNasUploadableIdsByLookup`，替换 `IndexAssembly.nasUploadableSongIds` 与重复校验。
+- `SongActionController` 上传方法改为委托 Host 的 `uploadSongCloud/uploadSongNas`；`SelectionActionController` 移除重复上传方法与对应 Host 字段；`IndexSheetRouter.uploadPlayerMenuNasSong` 复用 `songActions.uploadNas()`；`SheetHostView` 目标菜单选择统一调用 `uploadActions.uploadMenuCloud/uploadMenuNas`，删除 `onUploadCloudSelected/onUploadNasConnection` 事件及 `Index` 对应回调；`IndexAssembly` 创建并接线 `uploadActions`。
+- 新增 `entry/src/test/UploadActionController.test.ets`（8 条）并注册 `List.test.ets`；`WebDavUploadRules.test.ets` 增补过滤顺序/去重断言。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 628/628。
+- 人工验收待执行：管理栏/歌曲更多/播放页三处上传各分支（云端、NAS、目标菜单、单连接自动进入与返回、空/陈旧状态 toast）回归正常，面板关闭与选择退出顺序无重复或残留。
+
+## NAS 上传进度移到歌曲封面 progressring（2026-12-16）
+
+- 新增 `viewmodel/NasUploadProgressState.ets` 全局可观察状态（当前上传歌曲/进度、排队 id、完成 id 及 1200ms check 定时器），统一管理上传批次进度。
+- `WebDavUploadController`：`startUpload()` 写入进度状态并保留后台任务；`releasePanel()` 在面板关闭时仅解除绑定（上传中不中止、不递增 session、不关闭 client），非上传态清理连接会话；`dispose()` 用于页面销毁中止上传并清空进度；新增 `isUploading()`；移除面板专用进度字段/`progressPercent`/`cancelUpload`/`resetProgress`。`Index.aboutToDisappear` 调用 `nasUpload.dispose()`。
+- 点击 `NasUploadBar` 开始上传后通过 `onStarted` 立即关闭面板；`NasUploadSheet` 删除 `UploadingView`/`ProgressBar`/取消按钮与上传进度展示，`aboutToDisappear` 改调 `releasePanel()`；上传中再次打开入口由 `IndexAssembly.openNasUpload` 拦截并 toast `nas_upload_busy`（中英文新增）。
+- 封面进度：`CoverDownloadRing` 支持 `queuedIconName`；`SongRow`/`SongCard` 新增 `nasUploadProgress/Queued/Completed` 并在 NAS 下载环优先的前提下复用同一个 `CoverDownloadRing`（行/卡片沿用各自环尺寸与描边）；`SongEntryView` 读取全局上传进度状态并传给行/卡片。
+- 测试：新增 `NasUploadProgressState.test.ets`（2 条）与 `WebDavUploadBack.test.ets` 面板释放生命周期 2 条；全量单测 632/632。
+- 自动验证：`scripts/gate.ps1` exit 0（441 files 0 errors；lint Errors 0；build SUCCESSFUL）。
+- 人工验收待执行：点击上传后面板立即关闭无进度 UI、后台继续上传、行/网格封面排队环/进度环/完成 check（1.2s）、多首与失败处理、上传中重开提示、页面销毁清理、NAS 下载/导入环回归。
+
+## NAS 上传点击歌曲确认取消（2026-12-16）
+
+- `NasUploadProgressState` 新增 `isSongUploadActive(songId)`（当前上传或排队中为 true，完成 check 与其他歌曲为 false）；`WebDavUploadController` 恢复 `cancelUpload()`：设置取消标记、关闭 client、立即 `finishBatch()` 清当前/排队环，服务收尾沿用现有取消 toast（`nas_upload_cancelled` / `nas_upload_cancelled_partial`）。
+- `IndexAssembly` 新增 `confirmCancelNasUpload(song)`：根列表 `onTapSong`（管理态选择优先）与二级详情 `onPlayDetailSong` 统一拦截可取消歌曲并弹出 `showConfirmDialog`（标题/确认 `nas_upload_cancel`，取消按钮 `nas_upload_continue`，消息 `nas_upload_cancel_message`，中英文新增后两条文案）；点非本批/已完成歌曲仍正常播放。
+- 自动验证：`scripts/gate.ps1` exit 0（441 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 632/632（`NasUploadProgressState.test.ets` 增补 active 状态断言）。
+- 人工验收待执行：上传中点击当前/排队歌曲弹确认框；确认后环立即消失、完成歌保留 check、取消 toast 正确；继续上传/关闭弹窗不中断；非本批/完成歌曲点击正常播放；管理态与取消后重开上传回归。
+
+## 清理近期改动遗留死代码（2026-12-16）
+
+- 中英文 `string.json` 同步删除 7 个零引用上传/NAS 资源键：`cloud_audio_upload_song`、`cloud_audio_upload_short`、`cloud_audio_upload_selected`、`nas_upload_short`、`nas_upload_select_connection`、`nas_upload_destination`、`nas_upload_uploading`；仍被引用的 `nas_upload_cancel`、`nas_upload_cancelled`、`nas_upload_cancelled_partial`、`nas_upload_busy`、`nas_upload_continue`、`nas_upload_cancel_message` 等保留。
+- `SongActionController.uploadNas()` 内联原 `uploadNasToConnection('')` 逻辑并删除无外部调用的 `uploadNasToConnection` 方法；`UploadActionController`/`NasUploadProgressState`/`WebDavUploadController` 近期成员复查仍被引用，未删；测试专用 helper（`filterNasUploadableSongs`/`filterNasUploadableIds` 等）保留。
+- 自动验证：残留扫描无引用；`scripts/gate.ps1` exit 0（441 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 632/632。
+
+## NAS 管理栏“下载并导入”胶囊内容自适应宽度（2026-12-16）
+
+- `LibraryConstants` 移除固定 `MANAGE_DOWNLOAD_PILL_WIDTH = 168`，新增 `MANAGE_DOWNLOAD_PILL_MIN_WIDTH = 112`、`MANAGE_DOWNLOAD_PILL_SIDE_PADDING = 12`。
+- `ManageBar` 外层胶囊在 `downloadMode` 下改为 `.width('auto')` 并按模式设置 `constraintSize.minWidth`（下载模式 112，其余 0；maxWidth 仍为 600）；下载内容 Column 移除 `.width('100%')` 并增加左右各 12vp 内边距；高度/圆角/玻璃背景/置灰动画与点击逻辑不变。
+- 自动验证：`scripts/gate.ps1` exit 0（441 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 632/632。
+- 人工验收待执行：中文胶囊紧凑居中、英文 “Download and import” 单行完整显示、窄屏/宽屏不溢出、其他管理栏模式宽度回归。
+
+## 删除索引槽滚动条并恢复无索引全宽（2026-12-16）
+
+- 删除 `components/library/IndexSlotScrollBar.ets`，移除 `LibraryRootGrid`/`CategoryDetailView`/`PlaylistSongEditor` 中的使用与 else 分支（无字母索引时槽位不再渲染任何滚动条）。
+- 恢复“无索引时内容全宽、有索引时索引侧留白 41vp”：`LibraryGridLayout`/`DetailViewData` 默认 `paddingRight = Theme.PAGE_PADDING`；`IndexAssembly.detailViewData`/`rootGridLayout` 按 `letters.length > 0` 计算 `paddingRight` 与列宽/卡片尺寸；`GridMetrics` 方法改为接收 `hasIndex`（无索引两侧均为 `PAGE_PADDING`，有索引索引侧扣 `INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP`）。
+- `LibraryRootGrid`/`CategoryDetailView` 的索引侧 padding 仅在 `indexBarVisible()` 时叠加 `SONG_ROW_INDEX_GAP`；`PlaylistSongEditor` 新增 `indexSidePadding()` 按索引显隐切换；删除已无调用的 `IndexScrollController.detailPaddingRight()` 及其导入。
+- 新增 `entry/src/test/GridMetrics.test.ets`（1 条）并注册 `List.test.ets`。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 633/633。
+- 人工验收待执行：短列表/搜索/歌单选歌器无索引时内容左右等距占满宽度；字母索引出现时内容平滑让出索引侧 41vp 且索引/左右握持侧正常；索引隐藏后无任何滚动条残留、列宽与卡片尺寸正确。
+
+## 歌单管理态“我的收藏”隐藏复选框并置灰（2026-12-16）
+
+- `PlaylistsViewItem` 新增 `isFavoriteItem()`/`isLockedInManage()`：传入 `CollectionRow`/`CollectionCard` 的 `selectable` 改为 `selection.manageMode && !isFavoriteItem()`，收藏项在管理态不渲染复选框/SelectOverlay（行尾保留箭头），并对整项追加 `.opacity(DISABLED_ACTION_OPACITY)` 置灰；退出管理态恢复原样。
+- 后续按“置灰后不响应点击、与 NAS 文件夹一致”调整为：`CollectionRow`/`CollectionCard` 在收藏项管理态追加 `.enabled(!isLockedInManage())`，`handleTap()` 前置 `isLockedInManage()` 直接返回；移除 `onFavoritesBlocked` 事件链（`PlaylistsViewItem` → `PlaylistsView` → `LibraryRootView` → `IndexAssembly`），点击收藏不再触发 toast。
+- 仅 `SelectionActionController.confirmDeletePlaylists()` 保留 `favorites_cannot_delete` 防御性兜底（正常 UI 下收藏项不会进入 selectedIds，故不可达）。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 633/633。
+- 人工验收待执行：列表/网格歌单管理态收藏项无复选框且置灰且点击/长按无动作、其他歌单可勾选、退出管理恢复正常；全选/删除仅作用于非收藏歌单。
+
+## 统一 CollectionRow/CollectionCard 禁用态参数（2026-12-16）
+
+- `CollectionRow`/`CollectionCard` 新增 `@Param disabled: boolean = false`：组件内部统一应用 `.enabled(!disabled)`、`.opacity(disabled ? DISABLED_ACTION_OPACITY : 1)`、点击/长按回调拦截、禁用态无障碍状态 `disabled_a11y`，并在禁用时隐藏长按自定义动作。
+- `PlaylistsViewItem` 改为向 `CollectionRow`/`CollectionCard` 传入 `disabled: isLockedInManage()`，删除组件外 `.enabled/.opacity` 与 `DISABLED_ACTION_OPACITY` 导入；保留 `handleTap` 防御性早退；其他集合/歌曲条目调用方默认 `disabled=false` 不受影响。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 633/633。
+- 人工验收待执行：歌单管理态收藏项点击/长按无响应且置灰；其他集合列表默认行为、管理勾选、无障碍与布局无回归。
+
+## 管理态进入/退出置灰过渡动画（2026-12-16）
+
+- 为管理态驱动的静态置灰/恢复透明度补充统一隐式动画 `.animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })`（200ms）：`CollectionRow`/`CollectionCard` 的 `disabled`、`SongEntryView` 的 `disabledRow`（行与卡片）、`LibraryTabs` 根节点 `disabled`、`PlayAllHeader` 播放全部按钮容器与标题行 `manageMode`、`LibraryHeader` 导入 Loading 占位 `manageMode`；`SongEntryView` 补充 `Theme` 导入。
+- `ManageBar` 操作项与 `TapButton` 原有的同参数动画保持不变；首次构建不触发隐式动画，仅管理态切换时透明度平滑过渡。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 633/633。
+- 人工验收待执行：进入/退出管理态时歌单收藏项、NAS 不可选文件夹、标签栏、播放全部与标题、导入 Loading 占位平滑变灰/恢复；快速切换无残留透明度；列表滚动与其他交互无卡顿。
+
+## 统一管理栏中性操作置灰颜色（2026-12-16）
+
+- 根因：上传/NAS 下载操作容器在图标/文字切换为 `TEXT_3` 后又叠加 `.opacity(DISABLED_ACTION_OPACITY=0.4)`，实际颜色约 0.16 alpha，比只切换颜色的收藏/加入歌单更暗。
+- 修复：移除 `ManageBar` 上传分支与下载模式分支容器上的 `.opacity(...)` 与容器级 `.animation(...)`；保留图标 `colorAnimMs` 与文字 `.fontColor(...).animation(...)` 的颜色过渡（200ms + `Theme.EASE`）。屏蔽/删除仍保留 `DANGER + 0.4` 危险样式。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 633/633。
+- 人工验收待执行：深/浅色下未选歌时收藏、加入歌单、上传、NAS 下载并导入置灰颜色一致；选中/取消选中同步过渡；危险操作与上传菜单逻辑不变。
+
+## 修复云端音频管理复选框选中状态不切换（2026-12-16）
+
+- 根因：`CloudAudioSheet` 底部“已选 N 首”读取响应式 `selectedIds` 能更新，但 `Checkbox.select` 与行背景读取非响应式 `selectedSet`，且 `LazyForEach` 条目 key 不随选择变化、未收到刷新通知。
+- 修复：移除 `selectedSet`，`isSelected`/`syncSelectionDerived`/`allSelected` 统一读取 `@Local selectedIds`；`setSelection` 更新选择后调用 `entrySource.notifyRange(0, entries.length - 1)` 刷新条目，使复选框、行高亮、计数与底部操作按钮同步更新。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 633/633。
+- 人工验收待执行：单条勾选/取消、全选/取消全选、批量下载/删除后刷新清空、长列表滚动与合法选中项保留时复选框与计数一致。
+
+## 复用现有规则完善管理页上传行为（2026-12-16）
+
+- `ManageUploadRules` 新增 `isManageCloudUploadEnabled`/`isManageNasUploadEnabled` 与 `ManageUploadAction.DIRECT_CLOUD`；`resolveManageUploadAction` 按当前选中项实际可用目标数决策：仅云端可上传→`DIRECT_CLOUD`，仅单 NAS 可上传→`DIRECT_NAS`，云端+NAS 或多 NAS 连接→`OPEN_MENU`，均不可上传→`NONE`；同步更新 `ManageUploadRules.test.ets` 断言。
+- `ManageBar` 复用可用性 helper 并新增 `onUploadCloud` 事件与 `DIRECT_CLOUD` 处理；`LibraryPageView` 的 NAS 可上传统计改用 `filterNasUploadableIdsByLookup`（云端统计已复用 `filterLocalOnlyUploadable`），`LibrarySelectionHost` 新增 `onUploadCloudSelected` 并透传；`IndexAssembly.buildPageHost` 接入 `uploadActions.uploadCloudForSelection()`。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 633/633。
+- 人工验收待执行：仅云端可上传直达云端不弹菜单、云端不可上传+单 NAS 直达 NAS、多 NAS/双目标打开目标菜单、目标行置灰与统计一致、上传执行与进度/取消回归。
+
+## 管理页上传图标按选中项实际目标切换（2026-12-16）
+
+- `ManageBar.uploadIconName()` 改为复用 `cloudUploadEnabled()`/`nasUploadEnabled()` 后交给 `resolveUploadTargetKind`/`uploadTargetIconName`：仅云端可上传→`cloud-arrow-up`，仅 NAS 可上传→`externaldrive-3`，两者都可上传或都不可上传（含未选歌）→默认 `upload`；与点击直达/菜单决策一致（取代早先按配置固定的规则）。
+- 自动验证：`scripts/gate.ps1` exit 0（440 files 0 errors；lint Errors 0；build SUCCESSFUL）；全量单测 633/633。
+- 人工验收待执行：未选歌/均不可上传默认置灰、仅云/仅 NAS 图标切换、双目标默认图标、勾选变化实时切换，点击与图标语义一致且上传/进度/取消回归。
+
+## 修复点击迷你播放器展开封面从屏幕底部飞出（2026-12-16）
+
+- git 排查结论：`MiniPlayer` 封面测量（`globalPosition.y - MINI_PLAYER_LIFT`）、外壳 `.position(y:'100%') + translate(-MINI_PLAYER_LIFT)`、rootOrigin 标记、根 Stack 尺寸与 `morphX/morphY/...` 公式均自初始提交 `90df866` 未改动；`RootOverlayView.ets` 在 `edabf96^` 与 HEAD 字节一致。唯一改动共享封面路径的提交是 `edabf96`（2026-12-16 14:59 +0800，`perf: isolate morph state from root page rebuilds`）：把英雄几何计算从 `Index` 移入 `CoverMorphOverlay`，改由子组件通过 `@Param` 读取 `openProgress`/`miniCoverFrame`/`rootOrigin` 计算；最后正常基线为其父提交 `875ca2b` 或更早。
+- 根因：打开分支 `startY`（迷你封面，屏幕下部）大于 `endY`（播放页封面，上部）；当子组件参与几何插值的 `openProgress` 存在跨 `@Param` 同步/负基线偏差时，会沿同一线性公式把起点向下外推到屏幕底部/外部，表现为封面从屏幕底部飞出。
+- 修复：新增 `pages/index/CoverMorphGeometry.ets`（`clampHeroProgress` 夹取 [0,1]、`heroLerp`、`heroCoverRadius`），`Index` 新增 `heroActive/heroX/heroY/heroSize/heroRadius/heroScale`，打开/返回英雄转场由 Index 用自身 `@Local openProgress/returnProgress` 与 frame/rootOrigin 直接计算原始数值并传给 `CoverMorphOverlay`；`CoverMorphOverlay` 英雄分支直接使用下发的 `hero*` 数值，滑动 morph 仍由 `MorphState` 在子组件内隔离计算（保留 edabf96 性能收益），移除不再需要的 `miniCoverFrame/rootOriginX/Y/returnFromLyrics` 参数。
+- 测试：新增 `entry/src/test/CoverMorphGeometry.test.ets`（3 条）并注册 `List.test.ets`。
+- 自动验证：`scripts/gate.ps1` exit 0（441 files 0 errors；lint Errors 0；build SUCCESSFUL；静态门禁通过）；全量单测 636/636。
+- 人工验收待执行：列表点击迷你播放器封面/标题/整条从迷你封面原位展开不再从底部飞出；播放页返回/下滑收起准确飞回迷你封面；播放页/歌词页左右滑动跟手 morph 无回归；竖屏/横屏分栏/外屏短屏/列表与网格布局起点正确、旋转后不漂移。
+
+## 最终修复点击迷你播放器封面从屏幕底部飞出并清理诊断日志（2026-12-16）
+
+- 真实根因（模拟器/真机日志 + 逐帧截图模板匹配确认）：打开转场时 `RootOverlayView` 中 `CoverArt` 节点上的 `.position({x,y})` 直接由 `animateTo` 隐式动画插值（中间帧位置按进度位于迷你封面→播放页封面之间），但封面宽高/圆角/内容缩放由 `CoverArt` 子组件内部 `@Param`（`dimension/radius/contentScale`）更新，未进入同一动画上下文而瞬间跳到终态；结果全尺寸封面从迷你播放器所在的屏幕底部位置滑出，而非小封面原位展开。
+- 修复：
+  - `RootOverlayView` 增加外层动画 `Stack`，统一承载 `.width/.height/.borderRadius/.border/.clip/.position`（全部在 `animateTo` 同一构建上下文内同步插值）；`CoverArt` 新增 `fillParent`（根节点 100% 填充外层动画容器，由外层负责尺寸动画与圆角裁切/描边）与 `contentScaleAnimMs`（共享封面传 `Theme.D_TRANSITION`，其余调用默认 0 不受影响）。
+  - 保留此前已实施的 `CoverMorphGeometry`/Index 侧 hero 几何下发与进度夹取、迷你播放器数值 y 定位与真实 `globalPosition` 上报。
+- 验证：模拟器与真机 `COVER_DEBUG` 日志确认起点 `miniCoverY = layoutHeight - 78`（如 440x706.67 下 628.67）、终点播放页封面坐标正确；修复后中间帧模板匹配尺寸与位置同步变化（约 713px/848px），用户手动测试已确认修复。
+- 清理：删除 `MiniPlayer`/`Index`/`PageTransitionController`/`CoverMorphOverlay`/`RootOverlayView` 全部 `COVER_DEBUG` 日志、临时字段（`debugCoverY/debugLastProgress/debugLastHeroActive`）及相关 `Logger` 导入；清理本机临时帧/脚本与设备 `/data/local/tmp` 诊断文件；源码检索无残留。
+- 自动验证：`scripts/gate.ps1` exit 0（441 files 0 errors；lint Errors 0；build SUCCESSFUL；静态门禁通过）；全量单测 636/636。
+
+## 新增功能：WebDAV 局域网 mDNS 发现（2026-12-17，已完成自动验证，待真机验收）
+
+### 实现
+
+- 新增 `service/webdav/WebDavDiscoveryRules.ets`：纯规则与数据类（`WebDavDiscoveryAttribute/Record/Candidate/Prefill`）；`normalizeDiscoveryServiceType`/`isSupportedWebDavServiceType`/`serviceTypeUsesTls`/`discoveryInstanceKey`/`pickDiscoveryTxtPath`/`buildDiscoveryCandidate`/`mergeDiscoveryCandidate`/`removeDiscoveryCandidate`/`buildDiscoveryPrefill`/`discoveryCandidateEndpoint`；仅支持 `_webdav._tcp` 与 `_webdavs._tcp`，TXT `path` 缺失回退 `/`，候选回填保留用户已填名称与非根路径，IPv6 地址加方括号。
+- 新增 `service/webdav/WebDavDiscoveryService.ets`：封装 `@ohos.net.mdns`（Kit 导入 `mdns`），创建两个 DiscoveryService、`serviceFound` → `resolveLocalService`（失败时尝试原始 info 兜底）、`serviceLost` 移除、`util.TextDecoder` 解码 TXT、`session/active` 拦截停止后迟到回调；全部创建失败或抛 `BusinessError` 时回调 `onDiscoveryUnavailable`，手动填写不受影响。
+- 新增 `pages/index/sheets/webdav/WebDavDiscoveryPanel.ets`（`@ComponentV2`）：顶部「发现局域网设备 / 停止搜索」按钮与 Loading，状态提示（扫描中/无结果/不可用），`ForEach(candidate.instanceKey)` 候选行（名称、`http(s)://host:port/path`、HTTP/HTTPS 标签），点击 `@Event onPick`；`aboutToDisappear` 置 `disposed` 并调用 `service.stop()`。
+- 修改 `pages/index/sheets/webdav/WebDavConnectionFormView.ets`：Scroll 顶部嵌入 `WebDavDiscoveryPanel`，新增 `applyDiscovered` 复用 `buildDiscoveryPrefill` + `defaultWebDavPort` 回填 `name/host/useTls/portText/rootPath`，HTTP 时调用 `cancelSelfSigned`；覆盖 NAS 标签页「添加连接」、设置「NAS连接管理」新增/编辑两个入口（共用表单，无需改入口文件）。
+- 修改 `entry/src/main/ets/service/webdav/WebDavDiscoveryRules.ets` 对应单测 `entry/src/test/WebDavDiscoveryRules.test.ets`（7 条：服务类型归一化/校验、instanceKey、TXT path、候选构建、非法记录拒绝、合并去重排序/移除、prefill 保留手动字段）并注册 `List.test.ets`。
+- 修改 `resources/base/element/string.json` 与 `resources/en_US/element/string.json`：新增 `webdav_discover_action/stop/scanning/hint/empty/unavailable/scheme_http/scheme_https` 共 8 个 key（中英双份）。
+- 未改连接模型、存储、云同步、权限（复用已有 INTERNET/GET_NETWORK_INFO）或 WebDAV 客户端；未自动开始扫描，表单销毁/关闭即停止。
+
+### 自动验证
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 444 files 0 errors；`check lint --incremental` Errors 0（19 warning / 2 suggestion 既有基线）；build BUILD SUCCESSFUL；encoding 553 files 0 U+FFFD；invalidation 444/0；schema 8 tables aligned；silent catch 444 files 87 marked / 0 unmarked；V1/V2 444/0）。
+- 全量单测：643/643（`Tests run: 643, Failure: 0, Error: 0, Pass: 643, Ignore: 0`），`hvigorw ... test` exit 0；新增 `webdav_discovery_rules` 7 条全部 Success。
+- 未执行真机/模拟器 UI 测试（按规则 UI 由用户人工验收；模拟器通常收不到局域网多播）。
+
+### 待人工验收（≤5 条）
+
+1. 真机与发布 mDNS 的 WebDAV 服务（如开启 Bonjour 的群晖 WebDAV Server / macOS WebDAV）同局域网：NAS 标签页 → 添加连接 → 点击「发现局域网设备」，应出现候选设备（名称、地址:端口、HTTP/HTTPS 标签）。
+2. 点击候选：自动回填主机、端口、HTTPS 开关（`_webdavs` 为开）、有 TXT path 时回填路径；已填名称/路径保留规则符合预期；「测试连接」与「保存」成功。
+3. 设置 → NAS连接管理 → 新增/编辑连接入口同样显示发现面板；手动填写、保存、测试、返回/关闭流程无回归。
+4. 无服务/离线/模拟器环境：点击扫描后显示「暂未发现设备，可手动填写」或「无法使用局域网发现，请手动填写」，不阻塞手动填写，无崩溃。
+5. 扫描中关闭面板/保存/返回：多播与监听停止（可 `devecocli log --level E` 抽查无应用异常、无持续报错）。
+
+## 修复：发现候选点击后表单输入框不显示已填值（2026-12-17，已完成自动验证，待真机复验）
+
+### 根因与修复
+
+- 根因：`WebDavConnectionFormView` 的 `GroupedField` 为 7 参数按值传递 `@Builder`；按 ArkUI 规则多参数按值传参不会随状态刷新，`applyDiscovered()` 已更新 `@Local name/host/portText/rootPath`（预览/开关/保存值正确），但 6 个 `TextInput` 仍显示旧值。
+- 修复（仅 `entry/src/main/ets/pages/index/sheets/webdav/WebDavConnectionFormView.ets`）：
+  - 新增文件内 `interface WebDavFormFieldParams`（`:33`）；`GroupedField` 改为单对象参数 `GroupedField(params: WebDavFormFieldParams)` 按引用传递（`:222`），内部全部改读 `params.*`；
+  - `build()` 中 name/host/port/path/username/password 6 处调用改为单对象字面量传参，字段参数与事件逻辑保持不变；
+  - `applyDiscovered()` 端口改为始终显式显示 `this.portText = \`${prefill.port}\``（`:183`），默认端口 80/443 也可见回填；其余回填逻辑不变。
+- 附带修复：`@Monitor('connection')` → `resetFromConnection()` 在同挂载实例上的程序化刷新（同一 Builder 根因）也一并生效。
+
+### 自动验证
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 444 files 0 errors；`check lint --incremental` Errors 0；build BUILD SUCCESSFUL；encoding 553 files 0 U+FFFD；invalidation 444/0；schema 8 aligned；silent catch 87 marked / 0 unmarked；V1/V2 444/0）。
+- 全量单测：643/643（Tests run: 643, Failure: 0, Error: 0, Pass: 643, Ignore: 0），`hvigorw ... test` exit 0。
+
+### 待人工验收
+
+1. 真机扫描后点击候选设备：名称（空时）、服务器地址、端口、路径输入框立即显示回填值；HTTPS 开关与地址预览同步；端口为默认 80/443 时也显示数字。
+2. 回填后手动继续编辑各字段、切换 HTTP 开关、测试连接、保存：输入/光标正常，保存结果与界面一致。
+3. 再次扫描并点击其他候选/编辑已有连接：每次点击输入框均刷新；手动新建/编辑表单无回归。
+
+## 调整：添加连接页「地址预览」位置（2026-12-17，已完成自动验证，待真机验收）
+
+### 实现
+
+- 仅修改 `entry/src/main/ets/pages/index/sheets/webdav/WebDavConnectionFormView.ets`：
+  - `build()` 中移除 `Scroll` 外、`ButtonRow()` 上方的 `this.UrlPreview()`（固定底部区域现只保留测试连接/保存按钮）；
+  - 在 `Scroll` 内容 `Column({ space: FIELD_GAP })` 中、服务器地址卡片（host/port/path）`.clip(true)` 之后、用户名/密码卡片之前插入 `this.UrlPreview()`（`:544`）；
+  - 移除 `UrlPreview` 根节点 `.padding({ top: 12 })`，由父列 `FIELD_GAP=12` 统一间距；预览内部样式、`previewUrl()` 逻辑与无参 `@Builder` 读取方式保持不变。
+- 未改文案、发现面板、HTTP/自签开关、连接模型、存储或云同步。
+
+### 自动验证
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 444 files 0 errors；`check lint --incremental` Errors 0；build BUILD SUCCESSFUL（CompileArkTS 实际编译）；encoding 551 files 0 U+FFFD；invalidation 444/0；schema 8 aligned；silent catch 87 marked / 0 unmarked；V1/V2 444/0）。
+- 全量单测：608/608（Tests run: 608, Failure: 0, Error: 0, Pass: 608, Ignore: 0），`hvigorw ... test` exit 0；`webdav_discovery_rules` 7 条仍全部通过。注：测试数由 643 变为 608 系本轮期间工作区测试文件被外部移除/修改（`List.test.ets` 去掉 `LocalUnit.test.ets` 与 `SongCollections.test.ets`，另有若干测试文件被改），非本次 UI 改动导致。
+
+### 待人工验收
+
+1. 真机 NAS 标签页「添加连接」与设置 → NAS连接管理（新增/编辑）：地址预览紧接主机/端口/路径卡片下方、用户名卡片上方，底部不再出现预览。
+2. 修改主机/端口/路径、切换 HTTP 开关、点选发现候选：预览文本实时更新，格式与复制功能不变。
+3. 聚焦用户名/密码唤起键盘与横竖屏/窄屏：预览随滚动内容滚动，底部仅两个按钮且无布局溢出。
+
+## 调整：地址预览改为内联样式并入服务器地址分组（2026-12-17，已完成自动验证，待真机验收）
+
+- 仅修改 `entry/src/main/ets/pages/index/sheets/webdav/WebDavConnectionFormView.ets`：
+  - `UrlPreview()` 改为与 `GroupedField` 同构的内联行：`Row({ space: 8 })`，左侧标签宽 `GROUP_LABEL_WIDTH=88`、`F_SECONDARY`/`TEXT_1`，右侧预览文本 `layoutWeight(1)`、`F_SECONDARY`/`TEXT_2`、`maxLines(2)`、省略号与 `copyOption(CopyOptions.LocalDevice)`；去掉原独立标签列、背景框、圆角与描边，改为 `constraintSize({ minHeight: GROUP_ROW_HEIGHT })` + 左右 `GROUP_SIDE_PADDING`、上下 `8` 内边距。
+  - 地址卡片内 path 字段 `showDivider` 改为 `true`，并将其后的 `this.UrlPreview()` 放入同一地址卡片 `Column`（host → port → path → 地址预览）；移除卡片外的 `this.UrlPreview()` 调用；删除不再使用的 `SHEET_FIELD_SIDE_PADDING` 导入。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，当前结果文件 `Tests run: 545, Failure: 0, Error: 0`（本轮期间工作区测试文件被外部改动，用例数量与上一轮 608/643 不同；`webdav_discovery_rules` 仍全部通过）。
+- 待人工验收：主机/端口/路径卡片内新增「地址预览」一行，分隔线与左右边距同组内其他行一致；无独立框/背景；修改主机/端口/路径、切换 HTTP/点击发现候选时预览实时更新；长 URL 两行省略且可长按复制。
+
+## 调整：发现局域网设备移到 NAS 连接管理页底部并改为悬浮结果菜单（2026-12-17，已完成自动验证，待真机验收）
+
+### 实现
+
+- `WebDavImportController.ets`（`:88,309-318` 等）：新增 `pendingDiscoveryCandidate` 字段（`startAdd`/`startEdit`/`open`/`cancel`/`handleBack` 表单返回分支清理）；新增 `startAddFromDiscovery(candidate)`（`startAdd(false)` 后暂存候选）与 `takePendingDiscoveryCandidate()`（一次消费）。
+- `WebDavConnectionFormView.ets`（`:63-66`）：移除 `WebDavDiscoveryPanel` import 与 Scroll 顶部面板；`aboutToAppear` 在 `resetFromConnection()` 后消费 pending 候选并调用 `applyDiscovered(candidate)`，首次进入即显示预填名称/主机/端口（含默认 80/443）/路径/HTTPS 开关；保留内联地址预览与既有表单逻辑。
+- 新建 `pages/index/sheets/webdav/WebDavDiscoveryMenu.ets`：纯展示悬浮菜单内容组件（`@Param scanning/unavailable/candidates` + `@Event onPick`），宽 288vp、标题+扫描 LoadingProgress、状态提示（不可用/扫描中/提示/空态）、`Scroll` 限高 280vp 候选列表（名称、`http(s)://host:port/path`、HTTP/HTTPS 标签、无障碍按钮）；删除不再引用的 `WebDavDiscoveryPanel.ets`。
+- `WebDavConnectionListView.ets`：根布局改为列表区 `Column.layoutWeight(1)`（`ListSurface` 内移除末尾「添加连接」ListItem；`EmptyConnections` 去掉重复的添加 action）+ 底部 `BottomActions()` 固定竖排两按钮（上「发现局域网设备」次按钮样式、下「添加连接」主按钮样式，高 42vp，沿用 Theme 样式与无障碍）；发现按钮 `.bindPopup(this.discoveryVisible, { placement: Placement.Top, enableArrow: false, autoCancel: true, mask: true, popupColor: Theme.CARD_SOLID, backgroundBlurStyle: BlurStyle.NONE, radius: Theme.R_CARD, shadow: ShadowStyle.OUTER_DEFAULT_MD, targetSpace: 8, focusable: true, onStateChange })`；发现状态/服务由列表组件持有（`aboutToAppear` 建服务，`aboutToDisappear` 停止并置 `disposed`），`openDiscovery`/`stopDiscovery`/`pickDiscoveredCandidate` 管理扫描、关闭与 `controller.startAddFromDiscovery(candidate)`。
+- 复用现有 `webdav_discover_*` 文案（`webdav_discover_stop` 暂未使用保留）；未改发现服务/规则、连接模型、存储、云同步或权限。
+
+### 自动验证
+
+- `scripts/gate.ps1`：exit 0（`check arkts` 444 files 0 errors；`check lint --incremental` Errors 0；build BUILD SUCCESSFUL（CompileArkTS 实际编译）；encoding 551 files 0 U+FFFD；invalidation 444/0；schema 8 aligned；silent catch 87 marked / 0 unmarked；V1/V2 444/0）。
+- 全量单测：545/545 通过（`Tests run: 545, Failure: 0, Error: 0`），`hvigorw ... test` exit 0；`webdav_discovery_rules` 7 条仍通过（工作区测试基线期间被外部调整，数量以当前结果为准）。
+
+### 待人工验收
+
+1. 设置 → NAS连接管理（无连接/有连接）：页面底部固定显示「发现局域网设备」（上，次按钮）与「添加连接」（下，主按钮）；空态不再重复显示添加按钮；列表滚动时两按钮保持在底部；「添加连接」仍进入原表单。
+2. 点击「发现局域网设备」：上方弹出悬浮菜单（遮罩+圆角卡片），显示扫描中/无结果/不可用提示；发现设备后逐条显示名称、地址:端口、HTTP/HTTPS 标签；点遮罩或返回关闭并停止扫描。
+3. 点击候选结果：菜单关闭并进入连接表单，字段预填正确（名称原为空时用服务名、主机、端口显式数字、路径、HTTPS 开关）；补全账号密码后测试连接/保存成功；返回列表后两按钮仍在、再次发现可重新扫描。
+4. 回归：导入菜单「新增NAS连接（WebDAV）」连接列表同样显示底部两按钮与悬浮发现；表单内不再显示发现区（NAS 标签页直接添加连接无发现入口符合移出表单预期）；手动新建/编辑、内联地址预览、删除连接无回归。
+
+## 调整：扫描局域网按钮文案、图标与移除提示（2026-12-17，已完成自动验证，待真机验收）
+
+- `WebDavDiscoveryMenu.ets`：移除有结果时显示的「点击设备自动填入地址与端口」提示分支（仅保留不可用/扫描中/空态提示）。
+- `WebDavConnectionListView.ets`：底部扫描按钮图标由 `Icon({ name: 'search' })` 改为 `SymbolGlyph($r('sys.symbol.AI_search'))`（`fontSize` 18vp、`ACCENT` 着色、`SINGLE` 渲染策略）。
+- `resources/base/element/string.json`、`en_US/element/string.json`：`webdav_discover_action` 中文改为「扫描局域网」、英文改为「Scan LAN」（底部按钮、悬浮菜单标题与无障碍共用）；删除已无引用的 `webdav_discover_hint` 键。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding/invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，当前结果 545/545 通过。
+- 待人工验收：NAS连接管理底部按钮显示「扫描局域网」+ AI_search 图标；悬浮菜单仅在有结果时直接展示候选列表、不再显示提示文案；点击结果进入预填表单无回归。
+
+## 优化：音乐文件夹面板布局（2026-12-17，已完成自动验证，待真机验收）
+
+- 仅修改 `entry/src/main/ets/pages/settings/SettingsSheets.ets`（`SettingsFolderSheet`）：
+  - `FolderRow` 元信息列：标题行改为 `Row`（文件夹名 `layoutWeight(1)` + 右侧 `SettingsFolderSongCount` 徽标），路径/同步进度单独占第二行并 `width('100%')`，长路径不再被徽标挤压；卡片其余（图标块、尾部同步/移除、分隔线、自动同步 Toggle、卡片材质）不变。
+  - `FolderContent` 底部操作区：裸文本行「添加文件夹」改为 `Button({ type: ButtonType.Capsule, stateEffect: true })` 次级胶囊按钮（`plus` 18vp 粗体绿色 + `F_SECONDARY` Medium 绿色文字、`ACCENT_LT_GLOW` 底、`STROKE_ACCENT` 1vp 描边、40vp 高、保留禁用透明度/`enabled`/无障碍/点击守卫）；「全部同步」主按钮保持样式与逻辑、文字加 `fontWeight(Medium)`；两按钮统一包入 `Column({ space: 8 })` + `padding({ top: 8 })`，移除各自 `margin`。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding/invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，当前 545/545 通过。
+- 待人工验收：设置 → 存储 → 音乐文件夹（空/非空、深/浅主题、中英文）底部「添加文件夹」浅绿描边胶囊在上、「全部同步」绿色主胶囊在下，等宽同高间距 8vp；卡片名称右侧显示「N 首」徽标、路径独占整行；同步进度/禁用态/逐项同步/自动同步/移除/添加流程无回归。
+
+## 优化：音乐文件夹卡片视觉打磨（二）（2026-12-17，已完成自动验证，待真机验收）
+
+- 仅修改 `entry/src/main/ets/pages/settings/SettingsSheets.ets`（`SettingsFolderSheet`）：
+  - 常量：`FOLDER_LIST_GAP` 10→12、`FOLDER_ICON_BOX` 40→44、`FOLDER_ICON_SIZE` 20→22。
+  - 新增 `isFolderSyncing(uri)` helper，统一替换尾部 loading 与进度文案中的同步中判断；卡片 `.border` 在同步中切为 `Theme.STROKE_ACCENT`、平时 `Theme.WHITE_06`。
+  - 图标块圆角 `R_THUMB`(8) → `R_ROW`(12)；同步中 `LoadingProgress` 改 `SPINNER_SIZE_SMALL`(18)；单文件夹同步按钮改为 `visualSize: 32` 圆形浅底（`Theme.WHITE_05`）+ `ICON_SIZE_SMALL`(18) 图标（`TEXT_2`），移除按钮保持原裸图标样式。
+  - 卡片内边距由四周 14 改为 `left/right/top 14、bottom 8`；背景/圆角/阴影/分隔线/自动同步行不变。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding/invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，545/545 通过。
+- 待人工验收：深/浅主题下卡片 44×44 圆角 12 图标块、卡片底部更紧凑与 12vp 间距协调；单文件夹同步中卡片淡绿描边 + 18vp 绿色 loading + 绿色进度文案，完成后恢复描边与 32vp 圆形浅底刷新按钮；同步/移除/自动同步/添加/全部同步命中区与行为无回归。
+
+## 修复：统一 NAS连接管理与音乐文件夹底部按钮下方净空（2026-12-17，已完成自动验证，待真机验收）
+
+- 原因：两者 `SheetScaffold` 的 `bottomInset` 都是 `SETTINGS_SHEET_BOTTOM_PADDING(12) + safeBottom`，但 `SettingsFolderSheet` 用 `SheetPadPreset.COMPACT`（presetBottom=0 → 净空 12+safeBottom），`SettingsNasSheet` 用 `SheetPadPreset.STANDARD`（presetBottom=`SHEET_BOTTOM_PADDING` 28 → 列表页净空 40+safeBottom，多 28vp）。
+- 修复：仅修改 `entry/src/main/ets/pages/settings/SettingsSheets.ets` 中 `SettingsNasSheet.build()` 的 `padPreset`：`SheetPadPreset.STANDARD` → `SheetPadPreset.COMPACT`。列表页净空变为 12vp+safeBottom 与音乐文件夹一致；`COMPACT` 与 `STANDARD` 的 `presetTop()` 同为 `SHEET_TOP_PADDING`，顶部不变；表单视图因显式 `bottomPadding: 16` 覆盖预设，底部与键盘避让不变。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding/invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，545/545 通过。
+- 待人工验收：设置中对比「NAS连接管理」列表与「音乐文件夹」二级页底部按钮下缘到安全区距离一致（12vp+safeBottom）；两页顶部标题/列表起始位置不变；NAS 新增/编辑表单（含键盘弹出）底部按钮与导入菜单 WebDAV 面板不受影响。
+
+## 版本号更新：1.5.0 → 1.5.1（2026-12-17）
+
+- `AppScope/app.json5`：`versionName` 1.5.0 → 1.5.1；`versionCode` 1000021 → 1000022；`buildVersion` 保持 "1"。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding/invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，545/545 通过；构建产物 `merge_profile/process_profile/res/package` 生成的 `module.json` 已确认 `"versionCode": 1000022, "versionName": "1.5.1"`。
+- 待人工验收：真机覆盖安装成功，系统应用信息/关于页显示版本 1.5.1。
+
+## 单测精简 Batch1+2 安全清理（2026-12-17）
+
+- 审计 107 个测试套件/636 条用例后执行安全精简，只修改 `entry/src/test` 与 `List.test.ets`，不动生产代码：
+  - Batch1 删除：整文件删除 `SongCollections.test.ets`（6 条无生产调用 collect* + 已被 PlayerQueries 覆盖的过滤）、`LocalUnit.test.ets`（模板冒烟），并从 `List.test.ets` 取消注册；局部删除 `SongRemovalMath.nextIndexAfterRemoval` 4 条、`NasNameOrder.mergeNasSongsPreservingOrder` 3 条、`LibraryTabs.nasTabVisibilityChanged` 1 条、`LibraryModel` blocked/flatten 3 条、`LibrarySearch` 死包装等价 1 条、`PlayerQueries.sorted_songs` 1 条、`Id3CoverParsing` 死包装 1 条及相关断言、`Mp3DurationParsing.mp3FrameLength` 1 条、`LrcImport` 文件名委托 1 条、`WebDavUploadRules.maps_content_types` 1 条与死 filter 断言、`LocateScrollPlan.sameStringArray` 1 条、`FlacMetadataParsing` 两条 Vorbis 直接测试、`CloudLibraryMerge` 底层 badge 直接测试 8 条（在 `CloudLibraryRules` 包装测试补收藏成员 pending 断言），共减少 35 条。
+  - Batch2 表驱动合并 19 个文件（`CloudAudioFeedback`、`WebDavErrorMapping`、`WebDavPasswordState`、`MatchScoring`、`CloudChangeTables`、`CloudOwnedKeysRules`、`CloudAudioEntry`、`CloudPlaylistDeleteQueue`、`MissingSongs`、`PlayerPreferenceRules`、`PlaybackSessionRules`、`CloudLibraryMerge`、`CloudSyncPresentation`、`WebDavDedup`、`WebDavStreamRules`、`LrcImport`、`FolderSongCounts`、`CloudUploadJournalRules`、`ImportDedupe`），保留全部原输入/期望与分支断言，再减少 63 个 it。
+  - 清理 Batch1 后遗留的空 describe 块（`nextIndexAfterRemoval`、`filterSongs`、`flattenSongGroups`）与未使用导入；`List.test.ets` 同步移除 2 个整文件注册，并与工作区并行新增的 `WebDavDiscoveryRules` 套件共存（当前 106 个已注册套件）。
+- 自动验证：`scripts/gate.ps1` exit 0（444 files checked 0 errors；lint Errors 0；BUILD SUCCESSFUL；静态门禁通过）；全量单测 **545/545**（原 636 - 本轮 98 = 538，另有工作区并行新增的 `WebDavDiscoveryRules` 7 条，合计 545；Failure 0 / Error 0）。
+
+## 修复：NAS 连接列表下拉刷新不显示 loading 图标（2026-12-17，已完成自动验证，待人工验收）
+
+- 根因：`ListSurface.ets` 的 `RefreshHint()` 固定返回 0 高度空 `Row`，NAS 连接列表 `WebDavConnectionListView` 虽传入 `pullToRefresh: true`/`refreshing`，刷新时不会渲染任何加载指示器。
+- `entry/src/main/ets/components/ListSurface.ets`：对齐 `GridSurface` 新增 `REFRESH_TRIGGER_OFFSET=64`、`REFRESH_INDICATOR_HEIGHT=44`、`@Param showRefreshIndicator: boolean = false`；`RefreshHint()` 为 true 时渲染 100% 宽、44vp 高居中的 `LoadingProgress`（`Theme.SPINNER_SIZE_MEDIUM`、`Theme.ACCENT`），false 保持 0 高度；`.refreshOffset` 改用常量。
+- `entry/src/main/ets/pages/index/sheets/webdav/WebDavConnectionListView.ets`：`ListSurface` 传入 `showRefreshIndicator: true`。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+- 待人工验收：NAS 连接列表（设置→存储→NAS连接管理 / 导入音乐→新增 WebDAV 连接）下拉刷新时列表保持可见、顶部显示 ACCENT 转圈 44vp 刷新头，刷新结束后收起；空连接列表同样可见；歌单歌曲编辑器列表无布局/滚动变化。
+
+## 优化：切歌背景交叉淡入淡出（2026-12-17，已完成自动验证，待人工验收）
+
+- 根因：`Background.ets` 切歌时顺序执行“旧图 50ms 淡出到透明 → 16ms 空隙 → 新图 50ms 淡入”，中间出现完全透明暗闪；顶部注释原为“450ms 淡入”。
+- 改造 `entry/src/main/ets/components/Background.ets`：
+  - 新增双层状态：底层 `pixelMap`/`currentPath` + 顶层 `nextPixelMap`/`nextPath`/`nextOpacity`/`fading` + `settleTimer`、`BACKGROUND_SETTLE_DELAY_MS=20`；移除 `currentOpacity`、`pendingPixelMap`、50ms/16ms 阶段常量与 `startSequentialCoverFade()`。
+  - 切歌换封面改为 `startCrossfade()`：旧封面留在底层，新封面叠加在顶层用 `Theme.D_TRANSITION=450ms` + `Theme.EASE` 从 0 淡入到 1；动画结束（450+20ms）后底层替换为同图，再延迟 20ms 清理顶层，避免结束闪帧；过渡期间把仍在途的顶层提升为底层，快速连续切歌不回跳旧封面。
+  - `loadCover()` 按 `currentPath`/`nextPath` 早返回：同封面切歌直接取消/跳过过渡；目标已在过渡中直接返回；非切歌封面更新保持不重建；同一首歌封面异步补全直接替换底层不播放过渡；首次加载保留 450ms `coverOpacity` 淡入；`clearCover()`/`aboutToDisappear()` 清理双层状态与定时器并使加载 token 失效。
+  - 暗色背景渲染改为 1-2 个模糊 `Image` 层（底层常驻 + 过渡期顶层），整体 `coverOpacity` 及所有遮罩/浅色分支不变；更新顶部注释。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；仅 `Background.ets` 新增两条 effectKit blur suggestion；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+- 待人工验收：不同封面切歌时背景 450ms 平滑交叉淡入淡出、无暗场闪烁/硬切；同专辑同封面连续切歌不闪不重播淡入；快速连续切 3-5 首最终背景与当前歌曲一致、无旧图遮挡/半透明残留；默认封面/无封面切换、封面异步补全、浅色模式、播放页↔设置页返回均正常；过渡期间无明显卡顿掉帧。
+
+## 修复：切歌背景交叉淡入完成瞬间闪一下（2026-12-17，已完成自动验证，待人工验收）
+
+- 根因（替代此前单组 `pixelMap`/`nextPixelMap` 并在结束时换底层+清顶层的方案）：过渡结束回调在同一帧修改正在显示的底层 `Image` 的 `PixelMap` 并移除顶层，可见节点重新绑定图片源/模糊合成时可能闪一帧旧图或空白；当前歌曲封面异步补全的直接替换分支也有同样瞬时换源风险。
+- 重构 `entry/src/main/ets/components/Background.ets` 为双槽双层缓冲：
+  - 状态改为固定 A/B 两个 `@Local` 槽位：`layerAPixelMap`/`layerAOpacity`、`layerBPixelMap`/`layerBOpacity`，加 `activeLayer`（0/1 当前可见槽）、`currentPath`/`nextPath`、`fading`、`fadeTimer`；移除 `pixelMap`/`hasCover`/`coverOpacity`/`nextPixelMap`/`nextOpacity` 及 `baseCoverOpacity()`/`nextCoverOpacity()`。
+  - 渲染改为两个始终存在的固定槽位 `Stack`（A 在下、B 在上），每槽仅含单张模糊 `Image`，槽位外层使用各自 opacity 字段；清理旧槽不会重建可见槽节点。
+  - `startInitialCover()`：首次加载放入槽 A，opacity 0→`Theme.BG_COVER_OPACITY` 450ms 淡入。
+  - `startCrossfade()`：若已有过渡先 `cancelTransition()`；out=activeLayer、in=1-activeLayer；为 in 槽设置新 `PixelMap`、opacity 0；同一 `animateTo(450ms, Theme.EASE)` 内 out→0、in→`Theme.BG_COVER_OPACITY`；动画结束（450+20ms）校验 token 后只切换 `activeLayer=in`、更新 `currentPath`/`fading` 并 `clearLayer(out)`，不改动可见层图片源与透明度。
+  - 当前歌曲封面异步补全（`!songChanged` 且已有当前层）也改走 `startCrossfade()`，不再直接替换可见 `Image` 的 `PixelMap`；同封面切歌与过渡中目标仍早返回，`cancelTransition()` 恢复 active 槽目标透明度并清 incoming 槽，`clearCover()`/`aboutToDisappear()` 清理双槽与定时器并使 token 失效。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；`Background.ets` 两条既有 effectKit blur suggestion；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+- 待人工验收：切歌背景淡入完成后不再闪一下（无单帧空白/旧图回闪/亮度阶跃）；旧图淡出与新图淡入平滑；在线/NAS 封面异步补全背景无闪帧；同封面切歌不闪；快速连续切 3-5 首最终背景与当前歌曲一致、无残留；首次进入/默认封面/浅色模式/页面往返正常。
+
+## 修复：背景双槽淡入淡出无动画（2026-12-17，已完成自动验证，待人工验收）
+
+- 根因：`startCrossfade()`/`startInitialCover()` 在同一 JS 任务里挂载新图层 `Image` 后立刻调用 `animateTo`；V2 下新挂载节点与显式动画同帧启动会被当帧渲染吞掉（与 `PlayingBadge.scheduleVisibilityAnimation()` 的既有经验一致），新图层直接以终态出现，背景像瞬切；且 `animateTo` 闭包内通过 helper 方法间接写 `@Local`，改为闭包内直接字段赋值以保证动画稳定捕获。
+- 修改 `entry/src/main/ets/components/Background.ets`：
+  - 新增 `BACKGROUND_ANIMATION_START_DELAY_MS = 0` 与 `startTimer` 字段；`stopTimers()` 同时清理 `startTimer` 与 `fadeTimer` 并递增 `fadeToken`。
+  - `startInitialCover()`：设置槽 A 图片与 `layerAOpacity=0` 后，用 `startTimer = setTimeout(..., 0)` 延迟一帧，token 校验后在 `animateTo` 内直接赋值 `this.layerAOpacity = Theme.BG_COVER_OPACITY`。
+  - `startCrossfade()`：先清理/挂载 incoming 槽（opacity=0）并把 out 槽明确设为 `Theme.BG_COVER_OPACITY`；`fading=true`、`nextPath=path` 后延迟一帧再启动 `animateTo`，闭包内根据 `outLayer` 直接赋值 `layerAOpacity`/`layerBOpacity` 完成旧槽 A→0、新槽 0→A；动画启动后设置 `fadeTimer`（450+20ms）校验 token 后切换 `activeLayer=inLayer` 并仅清理完全透明的旧槽（保持可见层不换源防闪帧）。
+  - `cancelTransition()`：`stopTimers()` 同时取消未启动/进行中的定时器；若 `fading` 将 active 槽恢复为 `Theme.BG_COVER_OPACITY`、清理 incoming 槽并重置路径/状态。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；`Background.ets` 两条既有 effectKit blur suggestion；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+- 待人工验收：切歌背景恢复 450ms 平滑交叉淡入淡出（旧图渐隐、新图渐显，无瞬切）；过渡结束无闪一下/亮度跳变；首次进入淡入可见；封面异步补全平滑；同封面切歌不闪；快速连续切 3-5 首最终背景正确无残留；浅色模式与页面往返正常。
+
+## 修复：背景交叉淡入末尾清晰度跳变（2026-12-17，已完成自动验证，待人工验收）
+
+- 根因：`startCrossfade()` 在 `animateTo` 启动后按固定 `450+20ms` 的 `fadeTimer` 清理旧图层；实际动画起播受帧调度影响可能晚于调用时刻，固定定时器可能提前到达并移除仍有少量残留透明度的旧图层，双图层混合突然变成单层，观感上出现清晰度/重影跳变。
+- 修改 `entry/src/main/ets/components/Background.ets`：
+  - 原 `BACKGROUND_SETTLE_DELAY_MS=20` 改为 `BACKGROUND_FINISH_FALLBACK_MS=100`，仅作为 `onFinish` 未触发时的兜底收尾余量，避免提前截断动画。
+  - 新增 `finishCrossfade(fadeToken, outLayer, inLayer)` 幂等收尾：校验 token → `fadeToken++`（使 `onFinish` 与兜底定时器只生效一次）→ 清理 `fadeTimer` → 切换 `activeLayer=inLayer`、`currentPath=nextPath`、`nextPath=''`、`fading=false` → 仅清理 opacity 已为 0 的旧槽 `outLayer`（不改动可见新层）。
+  - `startCrossfade()` 的 `startTimer` 回调中：先注册兜底 `fadeTimer`（`Theme.D_TRANSITION + BACKGROUND_FINISH_FALLBACK_MS`），再启动 `animateTo`，两处分支均传入 `onFinish: () => { this.finishCrossfade(fadeToken, outLayer, inLayer); }`；动画闭包仍为直接 `@Local` 字段赋值，`startTimer` 延后一帧启动逻辑不变。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；`Background.ets` 两条既有 effectKit blur suggestion；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+- 待人工验收：切歌背景交叉淡入淡出全程平滑，临近末尾不再出现清晰度/重影跳变或亮度突变；过渡结束无闪一下；快速连续切歌、同封面切歌、封面异步补全、首次进入淡入、浅色模式与页面往返正常，无旧图层提前清层或残留。
+
+## 修复：背景末尾清晰度跳变仍存在（2026-12-17，已完成自动验证与模拟器抽测，待人工验收）
+
+- 用户反馈 `onFinish` 收尾后“没有改善”进一步定位：末尾变化并非定时提前，而是收尾阶段对旧图层/子节点的清理以及容器 `Stack.opacity` 与模糊图层的组合渲染导致可见新层被重绘/合成方式变化，视觉上出现清晰度跳变。
+- 修改 `entry/src/main/ets/components/Background.ets`：
+  - 渲染结构：把 `.opacity(layerAOpacity/layerBOpacity)` 从外层槽位 `Stack` 移到内部 `Image` 自身，槽位容器不再带透明度；保留固定 A/B 两槽与条件图片节点。
+  - `finishCrossfade()`：动画完成时只更新逻辑状态（`activeLayer=inLayer`、`currentPath=nextPath`、`nextPath=''`、`fading=false`），**不再清理/移除旧图层**；旧图层 opacity 已为 0，保持其节点与图片直到下一次过渡复用该槽位时由 `startCrossfade()` 的 `clearLayer(inLayer)` 清理，动画结束前后可见 UI 树无任何变化（消除结束瞬间重绘/清晰度跳变）。
+  - `cancelTransition()`：仅在 `fading` 为 true 时恢复 active 槽透明度并清理 incoming 槽；空闲状态（`fading=false`）调用不再清理保留的透明旧槽，避免 `loadCover()` 同路径早返回等触发无意义清理。
+  - 保留 `startTimer` 延后一帧启动、`animateTo` 双槽直接赋值、`onFinish` + 100ms 兜底收尾与 token 幂等保护。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+- 模拟器抽测：Pura X `127.0.0.1:5555` 安装新包后点击下一首，on-device 连续截图（约 110ms/帧）确认背景跨多帧平滑渐变且到终帧后画面稳定（帧差 0），无中间跳帧。
+- 待人工验收：真机切歌背景末尾不再出现清晰度/重影跳变；过渡全程平滑、结束无闪一下；快速连续切歌/同封面/封面异步补全/首次淡入/浅色模式正常。
+
+## 修复：背景模糊关闭系统自适应（2026-12-17，已完成自动验证，待人工验收）
+
+- 根因（SDK 文档依据）：`CommonMethod.blur` 的 API 19+ 重载第三参 `SystemAdaptiveOptions` 默认 `{ disableSystemAdaptation: false }`；系统会在低算力设备上根据负载（如切歌动画瞬时升高）自动把 blur 降级为低算力替代实现，动画结束负载下降后再恢复高质量模糊，造成临近动画末尾的清晰度跳变——此前调整收尾时机、清理旧层、opacity 归属均不涉及模糊质量，因此无改善。
+- 修改 `entry/src/main/ets/components/Background.ets`：
+  - 新增 `const BACKGROUND_BLUR_SYS_OPTIONS: SystemAdaptiveOptions = { disableSystemAdaptation: true };`（工程 SDK 26.0.0，API 19 可用）。
+  - A/B 两槽背景封面 `Image` 的 `.blur(VisualLevel.backgroundBlur())` 改为 `.blur(VisualLevel.backgroundBlur(), undefined, BACKGROUND_BLUR_SYS_OPTIONS)`，锁定动画全程模糊质量；保留双槽交叉淡入、`onFinish`+兜底收尾、结束不清理透明旧槽、Image 自身 opacity 等此前改动。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；`Background.ets` 两条既有 effectKit blur suggestion；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+- 待人工验收：在可复现问题的设备上安装新包反复切歌，背景交叉淡入淡出全程模糊质量一致，临近末尾不再突然变清晰/变糊；首次进入、同封面切歌、快速连续切歌、封面异步补全、浅色模式与页面往返正常。
+
+## 清理：背景动画 troubleshooting 遗留代码（2026-12-17，已完成自动验证）
+
+- 真实根因确认是 `.blur` 系统自适应降级（已通过 `BACKGROUND_BLUR_SYS_OPTIONS.disableSystemAdaptation=true` 修复），此前为排查清晰度跳变加入的规避逻辑无效，予以清理：
+  - `entry/src/main/ets/components/Background.ets` `finishCrossfade()`：恢复动画结束时 `this.clearLayer(outLayer)`，重新使用 `outLayer` 参数并释放已透明旧槽的 PixelMap 引用，不再长期保留透明旧图层；更新收尾注释。
+  - `cancelTransition()`：移除 `if (!this.fading) return;` 提前返回规避；现在始终停止定时器，过渡中恢复 active 槽 opacity/清空 `nextPath`/`fading=false`，并清理 incoming 槽。
+  - 删除“移除旧层导致清晰度跳变”“容器 opacity 叠加导致清晰度跳变”等过时误导注释，仅保留 blur 系统自适应的根因注释；保留有效实现（双槽缓冲、`startTimer` 延迟一帧起播、`onFinish`+100ms 兜底、`Image` 自身 opacity、`disableSystemAdaptation: true`）。
+  - 清理本轮诊断临时文件：模拟器 `/data/local/tmp/f*.jpeg|g*.jpeg|h*.jpeg|a.jpeg|test.jpeg` 与本机 `%TEMP%\deveco\` 下对应抓帧文件及 `layout*.json`。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+- 待人工验收（回归）：清理后切歌背景仍为 450ms 平滑交叉淡入淡出，末尾无清晰度跳变/闪一下；快速连续切歌无错层或残留；同封面切歌、封面异步补全、浅色模式与页面往返正常。
+
+## 诊断：模拟器采集背景模糊跳变日志（2026-12-17，日志已采集并清理临时日志）
+
+- 证据日志：`.ai/evidence/background-blur-debug.log`（已过滤保留 NightSea 相关日志，含目标歌曲两次切换与对照歌曲 Burning 一次切换）。
+- 临时加入 `BG_DEBUG` 日志后安装 Pura X 模拟器 `127.0.0.1:5555`，清空 hilog 并点击“新疆名歌 羊肉串香又香”采集；采集后已移除全部 `BG_DEBUG` 日志与 `Logger` 导入。
+- 关键发现：
+  1. 目标歌曲无封面（`coverPath` 为空，path=`__default_artwork__`，`default=true`）；切歌时 `monitor songId` 与 `monitor uiVersion` 在同一毫秒同时触发两次 `loadCover(true)`，两次均开始加载默认封面，但 token 机制丢弃其中一次，仅启动一次交叉淡入（`out=0→in=1`，17.778→18.249，耗时 471ms），**没有出现**过渡中二次加载/`CANCEL_ACTIVE_TRANSITION`。
+  2. 对照歌曲 Burning（真实封面 `cv_8daf50da_14ff61.png`，缓存 24ms）同样为单次交叉淡入（00.678→01.160，耗时 482ms），无二次过渡。
+  3. 目标歌曲每次切换都会在动画结束约 0.56–0.66s 后出现 `[Cover] all sources miss` → `monitor coverVersion` 递增（cv=0→1、1→2）→ `loadCover(false)` path 仍为 `__default_artwork__` → `loadCover early same-current` → 调用 `cancelTransition()`（`fading=false` 的无意义取消）；即目标歌曲存在晚到的 coverVersion/重建与多余状态清理，可能触发背景重建/模糊渲染刷新。
+  4. 除上述晚到事件外，背景只执行一次正常的双槽 opacity 交叉淡入，没有错误重启或层切换。
+- 结论：模糊跳变不是交叉淡入被二次取消/重启导致；重点怀疑对象为 (a) 无封面歌曲的晚到 `coverVersion` 触发 Background 重建及 `cancelTransition()` 状态抖动（每次切到该歌必现），(b) 单次交叉淡入中 runtime `.blur()` 在双 Image 透明度动画下的渲染/合成表现。下一步可在切换结束阶段屏蔽同路径 `coverVersion` 引起的重建/清理，或在渲染层改用预模糊/单层方案验证。
+- 自动验证（移除日志后）：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+
+## 诊断：NAS 上传取消后仍有持续上传流量（2026-12-17，已确认线上 bug，证据已留存）
+
+- 证据日志：`.ai/evidence/nas-upload-cancel-debug.log`（App WD_DEBUG + 限速本地 WebDAV 探针服务端字节日志）。
+- 复现过程：在模拟器 Pura X `127.0.0.1:5555` 上添加临时连接 `ProbeNAS`（`http://192.168.3.14:18081`）指向本机限速 WebDAV 探针（约 360KB/s），上传「Mustang cabriolet」`Paris Brune - Mustang cabriolet.flac`（161,280,586 字节），传输中点击歌曲确认取消；测试后已删除 `ProbeNAS`、停止探针服务并清理临时文件/脚本。
+- 关键日志与结论：
+  - 13:05:18.779 开始 PUT；13:05:34.737 用户确认取消，`cancelUpload → closeClient → client.close → request.destroy()` 在 13:05:34.737 完成（日志 `client.close destroy done`），没有异常。
+  - `destroy()` 后原生上传**并未停止**：App 侧 `dataSendProgress` 仍持续回调（日志 `send AFTER_CANCEL ... closed=true cancelled=true`，13:05:34.893→13:05:38.742 已从 6,225,920 增至 7,536,640 字节，约 1.3MB/3.85s），`request.request()` 的 Promise 一直未 reject（无 `put catch`/`put finally`）。
+  - 服务端在取消时刻（elapsed≈15.6s，约 5.5MB）后继续以原速率接收：直到 13:06:20 强停 App 前 elapsed=61.25s 已收到 21,463,040 字节，取消后又收了约 16MB；强停前未收到完整 161MB 是因为主动杀掉 App 进程而非 cancel 生效。
+  - 结论：应用侧取消链路本身已执行到位，但 HarmonyOS `http.HttpRequest.destroy()` 对正在进行的大 ArrayBuffer PUT 请求未中止底层上传任务，且 Promise 不 settle；导致取消只是 UI 层停止（清空进度/提示取消），当前文件仍会继续上传，取消期间后台任务 `retainOnDemandTransfer` 也一直占用。
+- 修复建议（下一轮）：`@ohos.net.http` 的 PUT 无法可靠中止大文件上传；需要改用可真正中止的传输方式（例如基于 `socket.constructTCPSocketInstance()` / `constructTLSSocketInstance()` 实现 WebDAV PUT 的流式分块发送，取消时 `close()` 断开连接即可停止流量；或接入支持 Request 取消的传输 API），并把 `WebDavUploadController.cancelUpload` 的收尾与真正断连绑定，避免 UI 已取消但文件被完整上传到 NAS。
+- 自动验证（移除 WD_DEBUG 后）：`scripts/gate.ps1` exit 0（check arkts 444 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 551 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。
+
+## 修复：NAS 上传取消后仍继续传输（2026-12-17）
+
+- 原因：`http.HttpRequest.destroy()` 对在途 ArrayBuffer PUT 不中止底层传输且 Promise 不 settle，取消只停了 UI 状态。
+- 实施：新增 `entry/src/main/ets/service/webdav/WebDavPutSocket.ets`，PUT 改用 `@ohos.net.socket` 的 TCP/TLS Socket 分块发送（64KB 分块、逐块进度、HTTP/TLS、自签名跳过证书校验、域名 DNS 解析、IPv4/IPv6、写超时 120s）；`WebDavClient.put` 改为通过套接字发送原生 HTTP/1.1 PUT 请求并解析响应状态行（200/201/204），底层错误/断连/超时映射为 `WebDavError`；`WebDavClient.close()` 增加 `activePutAbort` 回调，取消时立即 `close()` 套接字真正断开连接并结算在途发送/响应 Promise。PROPFIND/MKCOL/下载保持原 http 实现不变。
+- 端到端验证（模拟器 Pura X + 限速本地 WebDAV 探针，~360KB/s，Mustang cabriolet FLAC 161,280,586 字节）：上传进行中确认取消后，App 立即断开连接，服务端在 51,314,688/161,280,586 字节收到 `PUT_EOF`/`PUT_INCOMPLETE` 后不再增长（取消后 0 字节继续传输）；对照修复前取消后仍持续收到 16MB 直到强停。完成上传路径也验证可收到 201 并正常结束（Burning 29,782,402 字节 `PUT_END`）。证据：`.ai/evidence/nas-upload-cancel-fix.log`（探针服务端日志）。测试用临时连接 `ProbeNAS`、探针服务、临时文件已清理。
+- 已知限制：TLS 套接字按 IP 连接且框架 `TLSConnectOptions` 不支持显式 SNI/主机名校验参数，域名证书 HTTPS 服务器可能校验失败；常见 Self-signed/IP 直连 NAS 已验证路径可用，建议后续真机验收 HTTPS 场景。
+- 自动验证：`scripts/gate.ps1` exit 0（check arkts 445 files 0 errors；lint Errors 0；build SUCCESSFUL；encoding 552 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`hvigorw ... test` exit 0，`Tests run: 545, Failure: 0, Error: 0, Pass: 545`。

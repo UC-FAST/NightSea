@@ -20,58 +20,42 @@ function makeConnection(id: string, host: string, port: number, username: string
 
 export default function webDavDedupTest() {
   describe('webdav_dedup', () => {
-    it('same_endpoint_ignores_connection_id', 0, () => {
+    it('same_endpoint_ignores_connection_id_and_host_case', 0, () => {
       const left: WebDavConnection = makeConnection('connection-a', 'nas.local', 8080, 'music', false, '/library');
       const right: WebDavConnection = makeConnection('connection-b', 'nas.local', 8080, 'music', false, '/library');
       expect(webDavStableFileKey(left, '/library', '/album/song.flac'))
         .assertEqual(webDavStableFileKey(right, '/library', '/album/song.flac'));
-    });
 
-    it('uses_explicit_port_in_endpoint_key', 0, () => {
-      const secureDefault: WebDavConnection =
-        makeConnection('one', 'nas.local', 443, 'music', true, '/');
-      const secureCustom: WebDavConnection =
-        makeConnection('two', 'nas.local', 8443, 'music', true, '/');
-      expect(webDavStableFileKey(secureDefault, '/', '/song.flac') ===
-        webDavStableFileKey(secureCustom, '/', '/song.flac')).assertFalse();
-
-      const httpDefault: WebDavConnection =
-        makeConnection('three', 'nas.local', 80, 'music', false, '/');
-      const httpCustom: WebDavConnection =
-        makeConnection('four', 'nas.local', 8080, 'music', false, '/');
-      expect(webDavStableFileKey(httpDefault, '/', '/song.flac') ===
-        webDavStableFileKey(httpCustom, '/', '/song.flac')).assertFalse();
-    });
-
-    it('host_is_case_insensitive', 0, () => {
       const upper: WebDavConnection = makeConnection('one', 'NAS.LOCAL', 8080, 'music', false);
       const lower: WebDavConnection = makeConnection('two', 'nas.local', 8080, 'music', false);
       expect(webDavStableFileKey(upper, '/', '/song.flac'))
         .assertEqual(webDavStableFileKey(lower, '/', '/song.flac'));
     });
 
-    it('base_path_participates_in_key', 0, () => {
-      const connection: WebDavConnection =
-        makeConnection('one', 'nas.local', 8080, 'music', false, '/library');
-      const first: string = webDavStableFileKey(connection, '/library', '/song.flac');
-      const second: string = webDavStableFileKey(connection, '/other', '/song.flac');
-      expect(first === second).assertFalse();
-    });
+    it('port_base_path_username_and_remote_path_participate_in_key', 0, () => {
+      const secureDefault: WebDavConnection = makeConnection('one', 'nas.local', 443, 'music', true, '/');
+      const secureCustom: WebDavConnection = makeConnection('two', 'nas.local', 8443, 'music', true, '/');
+      expect(webDavStableFileKey(secureDefault, '/', '/song.flac') ===
+        webDavStableFileKey(secureCustom, '/', '/song.flac')).assertFalse();
 
-    it('username_participates_in_key', 0, () => {
+      const httpDefault: WebDavConnection = makeConnection('three', 'nas.local', 80, 'music', false, '/');
+      const httpCustom: WebDavConnection = makeConnection('four', 'nas.local', 8080, 'music', false, '/');
+      expect(webDavStableFileKey(httpDefault, '/', '/song.flac') ===
+        webDavStableFileKey(httpCustom, '/', '/song.flac')).assertFalse();
+
+      const connection: WebDavConnection = makeConnection('one', 'nas.local', 8080, 'music', false, '/library');
+      expect(webDavStableFileKey(connection, '/library', '/song.flac') ===
+        webDavStableFileKey(connection, '/other', '/song.flac')).assertFalse();
+
       const alice: WebDavConnection = makeConnection('one', 'nas.local', 8080, 'alice', false);
       const bob: WebDavConnection = makeConnection('two', 'nas.local', 8080, 'bob', false);
       expect(webDavStableFileKey(alice, '/', '/song.flac') ===
         webDavStableFileKey(bob, '/', '/song.flac')).assertFalse();
-    });
-
-    it('remote_path_participates_in_key', 0, () => {
-      const connection: WebDavConnection = makeConnection('one', 'nas.local', 8080, 'music', false);
       expect(webDavStableFileKey(connection, '/', '/a.flac') ===
         webDavStableFileKey(connection, '/', '/b.flac')).assertFalse();
     });
 
-    it('parses_webdav_source', 0, () => {
+    it('parses_webdav_source_and_folder_root', 0, () => {
       const ref: WebDavSourceRef | undefined =
         parseWebDavSourceValue('webdav://connection-1/Music//album/song.flac');
       expect(ref !== undefined).assertTrue();
@@ -79,13 +63,10 @@ export default function webDavDedupTest() {
         expect(ref.connectionId).assertEqual('connection-1');
         expect(ref.path).assertEqual('/Music/album/song.flac');
       }
-    });
-
-    it('parses_source_folder_root', 0, () => {
-      const ref: WebDavSourceRef | undefined = parseWebDavSourceValue('webdav://connection-1/');
-      expect(ref !== undefined).assertTrue();
-      if (ref !== undefined) {
-        expect(ref.path).assertEqual('/');
+      const root: WebDavSourceRef | undefined = parseWebDavSourceValue('webdav://connection-1/');
+      expect(root !== undefined).assertTrue();
+      if (root !== undefined) {
+        expect(root.path).assertEqual('/');
       }
     });
 

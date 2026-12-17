@@ -1,9 +1,11 @@
 import { I18n } from '../../../common/I18n';
+import { Theme } from '../../../common/Theme';
 import { DISABLED_ACTION_OPACITY } from '../../../common/library/LibraryConstants';
 import { SongRow } from '../../../components/SongRow';
 import { SongCard } from '../../../components/SongCard';
 import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
 import { appUiState } from '../../../viewmodel/AppUiState';
+import { nasUploadProgressState } from '../../../viewmodel/NasUploadProgressState';
 
 /** 曲库行/卡片统一入口：列表布局复用 SongRow，网格布局复用 SongCard。 */
 @ComponentV2
@@ -46,6 +48,18 @@ export struct SongEntryView {
 
   private isDownloading(): boolean {
     return this.downloading || appUiState.isCloudAudioDownloading(this.songId);
+  }
+
+  private uploadProgress(): number {
+    return nasUploadProgressState.uploadProgressForSong(this.songId);
+  }
+
+  private uploadQueued(): boolean {
+    return nasUploadProgressState.isSongQueued(this.songId);
+  }
+
+  private uploadCompleted(): boolean {
+    return nasUploadProgressState.isSongCompleted(this.songId);
   }
 
   private effectiveCloudState(): number {
@@ -92,6 +106,9 @@ export struct SongEntryView {
         nasDownloadQueued: this.nasDownloadQueued,
         nasDownloadImporting: this.nasDownloadImporting,
         nasDownloadCompleted: this.nasDownloadCompleted,
+        nasUploadProgress: this.uploadProgress(),
+        nasUploadQueued: this.uploadQueued(),
+        nasUploadCompleted: this.uploadCompleted(),
         onTap: () => {
           this.onTap();
         },
@@ -107,6 +124,7 @@ export struct SongEntryView {
       })
         .enabled(!this.disabledRow)
         .opacity(this.disabledRow ? DISABLED_ACTION_OPACITY : 1)
+        .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
     } else {
       SongRow({
         title: this.title,
@@ -131,6 +149,9 @@ export struct SongEntryView {
         nasDownloadQueued: this.nasDownloadQueued,
         nasDownloadImporting: this.nasDownloadImporting,
         nasDownloadCompleted: this.nasDownloadCompleted,
+        nasUploadProgress: this.uploadProgress(),
+        nasUploadQueued: this.uploadQueued(),
+        nasUploadCompleted: this.uploadCompleted(),
         longPressActionLabel: I18n.t('more_actions_a11y'),
         onTap: () => {
           this.onTap();
@@ -147,6 +168,7 @@ export struct SongEntryView {
       })
         .enabled(!this.disabledRow)
         .opacity(this.disabledRow ? DISABLED_ACTION_OPACITY : 1)
+        .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
     }
   }
 }

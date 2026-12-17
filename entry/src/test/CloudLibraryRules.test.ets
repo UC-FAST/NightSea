@@ -89,6 +89,10 @@ export default function cloudLibraryRulesTest() {
       expect(resolvePlaylistCloudBadge('p1', badge)).assertEqual(CloudSyncBadgeState.LOADING);
       badge.playlistMemberStatusReady = true;
       expect(resolvePlaylistCloudBadge(FAVORITE_PLAYLIST_ID, badge)).assertEqual(CloudSyncBadgeState.UPLOADED);
+      badge.pendingPlaylistMemberKeys = setOf([FAVORITE_PLAYLIST_ID]);
+      expect(resolvePlaylistCloudBadge(FAVORITE_PLAYLIST_ID, badge))
+        .assertEqual(CloudSyncBadgeState.UPLOADING);
+      badge.pendingPlaylistMemberKeys = new Set<string>();
       expect(resolvePlaylistCloudBadge('p1', badge)).assertEqual(CloudSyncBadgeState.LOADING);
       badge.playlistStatusReady = true;
       badge.playlistKeys = setOf(['p1']);

@@ -1,7 +1,7 @@
 import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
 import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
-import { isNasUploadableSong } from '../../../service/webdav/WebDavUploadRules';
+import { filterNasUploadableIdsByLookup } from '../../../service/webdav/WebDavUploadRules';
 import { LibraryView, SongGroup, songRootActionsDisabled } from '../../../common/library/LibraryTypes';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
@@ -64,6 +64,7 @@ export interface LibrarySelectionHost {
   onAddSelectedToPlaylist: () => void;
   onRemoveSelectedFromPlaylist: () => void;
   onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => void;
+  onUploadCloudSelected: () => void;
   onUploadNasSelected: () => void;
   onLike: () => void;
   onBlockSelected: () => void;
@@ -129,14 +130,8 @@ export struct LibraryPageView {
   }
 
   private nasUploadableSelectedCount(): number {
-    let count: number = 0;
-    for (let i = 0; i < this.selection.selectedIds.length; i++) {
-      const song: Song | undefined = this.vm.songById(this.selection.selectedIds[i]);
-      if (song !== undefined && isNasUploadableSong(song)) {
-        count++;
-      }
-    }
-    return count;
+    return filterNasUploadableIdsByLookup(this.selection.selectedIds,
+      (id: string): Song | undefined => this.vm.songById(id)).length;
   }
 
   /** 空库时禁用依赖歌曲根页的搜索/布局/排序/管理。 */
@@ -347,6 +342,9 @@ export struct LibraryPageView {
           },
           onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => {
             this.host.onOpenUploadMenu(cloudEnabled, nasEnabled);
+          },
+          onUploadCloud: () => {
+            this.host.onUploadCloudSelected();
           },
           onUploadNas: () => {
             this.host.onUploadNasSelected();

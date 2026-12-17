@@ -12,6 +12,7 @@ import {
   WebDavErrorKind
 } from '../../model/WebDavConnection';
 import { Song } from '../../model/Song';
+import { nasUploadProgressState } from '../../viewmodel/NasUploadProgressState';
 import { backgroundTaskCoordinator } from '../BackgroundTaskCoordinator';
 import { WebDavClient } from './WebDavClient';
 import { WebDavConnectionRepository } from './WebDavConnectionRepository';
@@ -70,13 +71,6 @@ export class WebDavUploadController {
   @Trace folderInputName: string = '';
   @Trace folderInputError: string = '';
   @Trace totalCount: number = 0;
-  @Trace completedCount: number = 0;
-  @Trace succeededCount: number = 0;
-  @Trace failedCount: number = 0;
-  @Trace currentIndex: number = 0;
-  @Trace currentFileName: string = '';
-  @Trace progressBytes: number = 0;
-  @Trace progressBytesTotal: number = 0;
 
   private readonly host: WebDavUploadHost;
   private readonly repository: WebDavConnectionRepository = new WebDavConnectionRepository();
@@ -87,6 +81,7 @@ export class WebDavUploadController {
   private connectToken: number = 0;
   private cancelRequested: boolean = false;
   private uploadInFlight: boolean = false;
+  private panelAttached: boolean = false;
   private backgroundHeld: boolean = false;
   private lastProgressAt: number = 0;
 
@@ -95,6 +90,10 @@ export class WebDavUploadController {
   }
 
   open(songIds: string[]): void {
+    if (this.isUploading()) {
+      return;
+    }
+    this.panelAttached = true;
     this.session++;
     this.connectToken++;
     this.closeClient();
@@ -110,7 +109,7 @@ export class WebDavUploadController {
     this.entries = [];
     this.view = WebDavUploadView.CONNECTIONS;
     this.phase = WebDavUploadPhase.IDLE;
-    this.resetProgress();
+    nasUploadProgressState.clear();
 
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     this.connections = context !== undefined ? this.repository.load(context) : [];
@@ -136,15 +135,8 @@ export class WebDavUploadController {
     }
   }
 
-  private resetProgress(): void {
-    this.completedCount = 0;
-    this.succeededCount = 0;
-    this.failedCount = 0;
-    this.currentIndex = 0;
-    this.currentFileName = '';
-    this.progressBytes = 0;
-    this.progressBytesTotal = 0;
-    this.lastProgressAt = 0;
+  isUploading(): boolean {
+    return this.uploadInFlight || this.phase === WebDavUploadPhase.UPLOADING;
   }
 
   private closeClient(): void {
@@ -362,7 +354,7 @@ export class WebDavUploadController {
     this.phase = WebDavUploadPhase.IDLE;
   }
 
-  /** 返回：目录内回上级，连接根回连接列表；其他阶段交由弹层关闭（dispose 中止传输）。 */
+  /** 返回：目录内回上级；单连接根目录直接交由弹层关闭；多连接根目录回连接列表；其他阶段交由弹层关闭。 */
   handleBack(): boolean {
     if (this.phase !== WebDavUploadPhase.IDLE) {
       return false;
@@ -377,6 +369,9 @@ export class WebDavUploadController {
         return true;
       }
     }
+    if (this.connections.length === 1) {
+      return false;
+    }
     this.backToConnections();
     return true;
   }
@@ -384,14 +379,6 @@ export class WebDavUploadController {
   canUpload(): boolean {
     return this.view === WebDavUploadView.BROWSE && this.phase === WebDavUploadPhase.IDLE &&
       this.totalCount > 0;
-  }
-
-  progressPercent(): number {
-    if (this.progressBytesTotal <= 0) {
-      return 0;
-    }
-    const ratio: number = this.progressBytes / this.progressBytesTotal;
-    return Math.max(0, Math.min(100, Math.round(ratio * 100)));
   }
 
   async startUpload(): Promise<void> {
@@ -408,7 +395,12 @@ export class WebDavUploadController {
     this.uploadInFlight = true;
     this.phase = WebDavUploadPhase.UPLOADING;
     this.cancelRequested = false;
-    this.resetProgress();
+    this.lastProgressAt = 0;
+    const batchIds: string[] = [];
+    for (let i = 0; i < this.songs.length; i++) {
+      batchIds.push(this.songs[i].id);
+    }
+    nasUploadProgressState.beginBatch(batchIds);
     const existingNames: Set<string> = new Set<string>();
     for (let i = 0; i < this.entries.length; i++) {
       existingNames.add(this.entries[i].entry.name.toLowerCase());
@@ -435,14 +427,11 @@ export class WebDavUploadController {
     request.destinationPath = destinationPath;
     request.existingNames = existingNames;
     request.isCancelled = (): boolean => this.cancelRequested || session !== this.session;
-    request.onEntryStart = (song: Song, index: number, total: number): void => {
+    request.onEntryStart = (song: Song, _index: number, _total: number): void => {
       if (session !== this.session) {
         return;
       }
-      this.currentIndex = index + 1;
-      this.currentFileName = song.title.length > 0 ? song.title : song.id;
-      this.progressBytes = 0;
-      this.progressBytesTotal = song.size > 0 ? song.size : 0;
+      nasUploadProgressState.startSong(song.id);
       this.lastProgressAt = 0;
     };
     request.onProgress = (sent: number, totalBytes: number): void => {
@@ -452,20 +441,15 @@ export class WebDavUploadController {
       const now: number = Date.now();
       if (sent >= totalBytes || now - this.lastProgressAt >= PROGRESS_UI_INTERVAL_MS) {
         this.lastProgressAt = now;
-        this.progressBytes = sent;
-        this.progressBytesTotal = totalBytes > 0 ? totalBytes : this.progressBytesTotal;
+        const ratio: number = totalBytes > 0 ? sent / totalBytes : (sent > 0 ? 1 : 0);
+        nasUploadProgressState.updateProgress(ratio);
       }
     };
     request.onEntryDone = (song: Song, succeeded: boolean): void => {
       if (session !== this.session) {
         return;
       }
-      if (succeeded) {
-        this.succeededCount++;
-      } else {
-        this.failedCount++;
-      }
-      this.completedCount++;
+      nasUploadProgressState.finishSong(song.id, succeeded);
     };
     const result: WebDavUploadResult = new WebDavUploadResult();
     try {
@@ -484,28 +468,46 @@ export class WebDavUploadController {
         this.uploadInFlight = false;
         this.cancelRequested = false;
         this.phase = WebDavUploadPhase.IDLE;
+        nasUploadProgressState.finishBatch();
       }
     }
     if (session !== this.session) {
       return;
     }
-    this.succeededCount = result.succeeded;
-    this.failedCount = result.failed;
-    this.completedCount = result.succeeded + result.failed;
     const cancelled: boolean = result.cancelledAt >= 0;
     this.host.onUploadFinished(connectionId, destinationPath, result.succeeded, result.failed, cancelled);
+    if (!this.panelAttached) {
+      this.closeClient();
+      this.songs = [];
+      this.entries = [];
+      this.activeConnectionId = '';
+      this.activeConnectionName = '';
+      this.currentPath = '/';
+      this.view = WebDavUploadView.CONNECTIONS;
+      this.totalCount = 0;
+    }
   }
 
+  /** 取消当前上传批次：立即中止连接并清除当前/排队进度；完成 check 与取消 toast 沿用收尾流程。 */
   cancelUpload(): void {
-    if (this.phase !== WebDavUploadPhase.UPLOADING) {
+    if (!this.isUploading()) {
       return;
     }
     this.cancelRequested = true;
     this.closeClient();
+    nasUploadProgressState.finishBatch();
   }
 
-  /** 面板销毁/关闭：中止连接与上传、释放后台任务，迟到回调按 session 丢弃。 */
-  dispose(): void {
+  /** 面板关闭：上传中仅解除面板绑定让任务后台继续，否则清理连接与浏览会话。 */
+  releasePanel(): void {
+    this.panelAttached = false;
+    if (this.isUploading()) {
+      return;
+    }
+    this.resetPanelSession();
+  }
+
+  private resetPanelSession(): void {
     this.session++;
     this.connectToken++;
     this.cancelRequested = true;
@@ -517,5 +519,12 @@ export class WebDavUploadController {
     this.folderInputName = '';
     this.folderInputError = '';
     this.songs = [];
+  }
+
+  /** 页面销毁：中止连接与上传、释放后台任务、清理进度状态，迟到回调按 session 丢弃。 */
+  dispose(): void {
+    this.panelAttached = false;
+    this.resetPanelSession();
+    nasUploadProgressState.clear();
   }
 }

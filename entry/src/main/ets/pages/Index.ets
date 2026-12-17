@@ -29,6 +29,7 @@ import { MiniPlayer } from '../components/library/MiniPlayer';
 import { PlayerStageView } from './index/components/PlayerStageView';
 import { CoverMorphOverlay } from './index/components/CoverMorphOverlay';
 import { MorphState } from './index/MorphState';
+import { heroCoverRadius, heroLerp } from './index/CoverMorphGeometry';
 import { LibraryPageView } from './index/components/LibraryPageView';
 import { SettingsPage } from './SettingsPage';
 import { SettingsPageController } from './settings/SettingsPageController';
@@ -330,6 +331,7 @@ struct Index {
     this.pageNav.dispose();
     this.assembly.delayedUiTasks.dispose();
     this.assembly.tabs.dispose();
+    this.assembly.nasUpload.dispose();
     if (this.layoutSwitchTimer >= 0) {
       clearTimeout(this.layoutSwitchTimer);
       this.layoutSwitchTimer = -1;
@@ -624,6 +626,86 @@ struct Index {
     return coverDimensionVp(this.layoutWidthVp(), this.layoutHeightVp(), this.sideBySide());
   }
 
+  /** 共享封面是否处于打开/返回英雄转场：仅此时由 Index 逐帧计算几何并下发原始数值。 */
+  private heroActive(): boolean {
+    return this.openProgress >= 0 || this.returnProgress >= 0;
+  }
+
+  private heroProgress(): number {
+    return this.openProgress >= 0 ? this.openProgress : Math.max(0, this.returnProgress);
+  }
+
+  private miniCoverRootX(): number {
+    return this.miniCoverFrame.x - this.rootOriginX;
+  }
+
+  private miniCoverRootY(): number {
+    return this.miniCoverFrame.y - this.rootOriginY;
+  }
+
+  private heroX(): number {
+    if (this.openProgress >= 0) {
+      return heroLerp(this.miniCoverRootX(), this.playerCoverFrame.x, this.heroProgress());
+    }
+    if (this.returnProgress >= 0) {
+      const start: number = this.returnFromLyrics ? Theme.PAGE_PADDING : this.playerCoverFrame.x;
+      return heroLerp(start, this.miniCoverRootX(), this.heroProgress());
+    }
+    return 0;
+  }
+
+  private heroY(): number {
+    if (this.openProgress >= 0) {
+      return heroLerp(this.miniCoverRootY(), this.playerCoverFrame.y, this.heroProgress());
+    }
+    if (this.returnProgress >= 0) {
+      const start: number = this.returnFromLyrics
+        ? this.safeTop + Theme.LYRIC_HEADER_SPACE
+        : this.playerCoverFrame.y;
+      return heroLerp(start, this.miniCoverRootY(), this.heroProgress());
+    }
+    return 0;
+  }
+
+  private heroSize(): number {
+    if (this.openProgress >= 0) {
+      return heroLerp(Theme.MINI_COVER, this.playerCoverFrame.size, this.heroProgress());
+    }
+    if (this.returnProgress >= 0) {
+      const start: number = this.returnFromLyrics
+        ? Theme.LYRIC_HEADER_COVER_SIZE : this.playerCoverFrame.size;
+      return heroLerp(start, Theme.MINI_COVER, this.heroProgress());
+    }
+    return 0;
+  }
+
+  private heroRadius(): number {
+    const miniRatio: number = Theme.MINI_COVER_RADIUS / Theme.MINI_COVER;
+    const playerRatio: number = Theme.R_COVER / Math.max(1, this.playerCoverFrame.size);
+    if (this.openProgress >= 0) {
+      return heroCoverRadius(miniRatio, playerRatio, Theme.MINI_COVER, this.playerCoverFrame.size,
+        this.heroProgress());
+    }
+    if (this.returnProgress >= 0) {
+      const startRatio: number = this.returnFromLyrics
+        ? Theme.R_THUMB / Theme.LYRIC_HEADER_COVER_SIZE : playerRatio;
+      const startSize: number = this.returnFromLyrics
+        ? Theme.LYRIC_HEADER_COVER_SIZE : this.playerCoverFrame.size;
+      return heroCoverRadius(startRatio, miniRatio, startSize, Theme.MINI_COVER, this.heroProgress());
+    }
+    return 0;
+  }
+
+  private heroScale(): number {
+    if (this.openProgress >= 0) {
+      return heroLerp(Theme.MINI_COVER_CONTENT_SCALE, 1, this.heroProgress());
+    }
+    if (this.returnProgress >= 0) {
+      return heroLerp(1, Theme.MINI_COVER_CONTENT_SCALE, this.heroProgress());
+    }
+    return 1;
+  }
+
   /** 启动从迷你播放器展开到播放页的共享封面动画。*/
   private startOpenHero(): void {
     if (this.openProgress !== 0 || this.returnProgress >= 0 || this.pageIndex !== 1 ||
@@ -842,11 +924,13 @@ struct Index {
         pageIndex: this.pageIndex,
         openProgress: this.openProgress,
         returnProgress: this.returnProgress,
-        returnFromLyrics: this.returnFromLyrics,
+        heroActive: this.heroActive(),
+        heroX: this.heroX(),
+        heroY: this.heroY(),
+        heroSize: this.heroSize(),
+        heroRadius: this.heroRadius(),
+        heroScale: this.heroScale(),
         playerCoverFrame: this.playerCoverFrame,
-        miniCoverFrame: this.miniCoverFrame,
-        rootOriginX: this.rootOriginX,
-        rootOriginY: this.rootOriginY,
         safeTop: this.safeTop,
         compactScreen: this.isCompactScreen,
         hasCurrent: this.assembly.hasCurrent(),
@@ -995,8 +1079,7 @@ struct Index {
           .constraintSize({ maxWidth: MINI_PLAYER_MAX_WIDTH })
         }
         .width(this.miniPlayerShellWidth())
-        .position({ x: this.miniPlayerShellX(), y: '100%' })
-        .translate({ y: -MINI_PLAYER_LIFT })
+        .position({ x: this.miniPlayerShellX(), y: Math.max(0, this.layoutHeightVp() - MINI_PLAYER_LIFT) })
         .padding({ bottom: LIST_BOTTOM_PADDING })
         .hitTestBehavior(HitTestMode.Default)
         .zIndex(1)
@@ -1101,6 +1184,7 @@ struct Index {
       cloudUploadAvailable: this.assembly.cloudUploadAvailable(),
       nasUploadAvailable: this.assembly.nasUploadAvailable(),
       nasUpload: this.assembly.nasUpload,
+      uploadActions: this.assembly.uploadActions,
       currentSongId: this.assembly.currentSongId(),
       metaGroupSongs: this.assembly.router.metaGroupSongs(),
       onOpenMetaGroup: (mode: number, key: string): void => {
@@ -1126,12 +1210,6 @@ struct Index {
       },
       onToast: (message: string, duration: number) => {
         this.assembly.toast(message, duration);
-      },
-      onUploadCloudSelected: () => {
-        this.assembly.selectionActions.uploadCloud();
-      },
-      onUploadNasConnection: (connectionId: string) => {
-        this.assembly.selectionActions.uploadNasToConnection(connectionId);
       }
     })
     }

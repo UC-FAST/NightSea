@@ -68,7 +68,6 @@ export interface LibraryRootViewHost {
   onIndexTouch: (event: TouchEvent) => void;
   onOpenPlaylist: (playlistId: string) => void;
   onEnterManage: () => void;
-  onFavoritesBlocked: () => void;
 }
 
 @ComponentV2
@@ -191,9 +190,6 @@ struct LibraryRootContent {
       onOpenPlaylist: this.host.onOpenPlaylist,
       onEnterManage: () => {
         this.host.onEnterManage();
-      },
-      onFavoritesBlocked: () => {
-        this.host.onFavoritesBlocked();
       },
       onIndexSelect: (letter: string) => {
         this.host.onIndexSelect(LibraryView.PLAYLISTS, letter);

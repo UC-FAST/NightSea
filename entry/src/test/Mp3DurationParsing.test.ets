@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { estimateMp3DurationMs, mp3FrameLength } from '../main/ets/service/audio/Mp3DurationParsing';
+import { estimateMp3DurationMs } from '../main/ets/service/audio/Mp3DurationParsing';
 
 function setUint32Be(bytes: Uint8Array, index: number, value: number): void {
   bytes[index] = (value >>> 24) & 0xFF;
@@ -37,10 +37,6 @@ export default function mp3DurationParsingTest() {
       setUint32Be(bytes, xingOffset + 8, 100);
       const duration: number = estimateMp3DurationMs(bytes, 100000, 0);
       expect(duration).assertEqual(2612);
-    });
-
-    it('computes_mpeg1_layer3_frame_length', 0, () => {
-      expect(mp3FrameLength(3, 9, 0, false)).assertEqual(417);
     });
 
     it('returns_zero_for_invalid_bytes', 0, () => {

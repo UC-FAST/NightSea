@@ -9,11 +9,6 @@ import {
   TOAST_SHORT_MS
 } from '../../common/Timing';
 import { SheetKind } from '../../common/library/LibraryTypes';
-import {
-  CloudAudioActionResult,
-  cloudAudioUploadResultKey
-} from '../../model/CloudAudioActionResult';
-import { isNasUploadableSong } from '../../service/webdav/WebDavUploadRules';
 
 interface SongActionHost {
   getSong: () => Song | undefined;
@@ -38,8 +33,8 @@ interface SongActionHost {
   addToQueueEnd: (songId: string) => boolean;
   shareSong: (song: Song) => void;
   saveSongAs: (song: Song) => void;
-  uploadSongsToCloud: (songIds: string[]) => Promise<CloudAudioActionResult>;
-  openNasUpload: (songIds: string[], connectionId: string) => void;
+  uploadSongCloud: (songId: string) => Promise<void>;
+  uploadSongNas: (songId: string, connectionId: string) => void;
   pickLocalLyrics: (songId: string) => void;
   searchLyricsFromSource: (songId: string, source: string) => Promise<boolean>;
   setLyricsOffset: (songId: string, offsetMs: number) => boolean;
@@ -87,9 +82,8 @@ export class SongActionController {
     },
     saveSongAs: (song: Song): void => {
     },
-    uploadSongsToCloud: (songIds: string[]): Promise<CloudAudioActionResult> =>
-      Promise.resolve(CloudAudioActionResult.FAILED),
-    openNasUpload: (songIds: string[], connectionId: string): void => {
+    uploadSongCloud: (songId: string): Promise<void> => Promise.resolve(),
+    uploadSongNas: (songId: string, connectionId: string): void => {
     },
     pickLocalLyrics: (songId: string): void => {
     },
@@ -209,34 +203,19 @@ export class SongActionController {
   }
 
   uploadNas(): void {
-    this.uploadNasToConnection('');
-  }
-
-  uploadNasToConnection(connectionId: string): void {
-    const song: Song | undefined = this.host.getSong();
-    if (song === undefined || !isNasUploadableSong(song)) {
-      return;
-    }
-    this.host.setActiveSheet(SheetKind.NONE);
-    this.host.openNasUpload([song.id], connectionId);
-  }
-
-  async uploadCloud(): Promise<void> {
     const song: Song | undefined = this.host.getSong();
     if (song === undefined) {
       return;
     }
-    this.host.setActiveSheet(SheetKind.NONE);
-    try {
-      const result: CloudAudioActionResult = await this.host.uploadSongsToCloud([song.id]);
-      const messageKey: string = cloudAudioUploadResultKey(result);
-      this.host.toast(I18n.t(messageKey),
-        result === CloudAudioActionResult.SUCCESS ? TOAST_DEFAULT_MS : TOAST_ERROR_MS);
-    } catch (error) {
-      const err = error as BusinessError;
-      noteFailure('SongAction', 'uploadCloud', err);
-      this.host.toast(I18n.t('cloud_audio_upload_failed'), TOAST_ERROR_MS);
+    this.host.uploadSongNas(song.id, '');
+  }
+
+  uploadCloud(): Promise<void> {
+    const song: Song | undefined = this.host.getSong();
+    if (song === undefined) {
+      return Promise.resolve();
     }
+    return this.host.uploadSongCloud(song.id);
   }
 
   async downloadCloud(): Promise<void> {

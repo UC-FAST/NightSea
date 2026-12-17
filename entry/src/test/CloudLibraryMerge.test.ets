@@ -3,8 +3,6 @@ import {
   buildCloudOnlySong, mergeCloudPlaylists, playlistNeedsPush, PlaylistMergeResult
 } from '../main/ets/service/cloud/CloudLibraryMerge';
 import { buildDeletedSongMeta, isDeletedSongMeta } from '../main/ets/service/cloud/CloudSongTombstone';
-import { resolveFavoriteBadgeState, resolvePlaylistBadgeState } from '../main/ets/model/CloudBadgeUiState';
-import { CloudSyncBadgeState } from '../main/ets/model/CloudSyncBadgeState';
 import { Playlist } from '../main/ets/model/Playlist';
 import { Song } from '../main/ets/model/Song';
 import { SongFileRow } from '../main/ets/model/SongFileRow';
@@ -105,85 +103,31 @@ export default function cloudLibraryMergeTest() {
     });
   });
 
-  describe('resolvePlaylistBadgeState', () => {
-    it('loading_when_not_ready', 0, () => {
-      expect(resolvePlaylistBadgeState(false, false, false, true))
-        .assertEqual(CloudSyncBadgeState.LOADING);
-    });
-
-    it('uploading_when_row_pending', 0, () => {
-      expect(resolvePlaylistBadgeState(true, true, false, false))
-        .assertEqual(CloudSyncBadgeState.UPLOADING);
-    });
-
-    it('uploading_when_member_pending', 0, () => {
-      expect(resolvePlaylistBadgeState(true, false, true, true))
-        .assertEqual(CloudSyncBadgeState.UPLOADING);
-    });
-
-    it('uploaded_when_all_complete', 0, () => {
-      expect(resolvePlaylistBadgeState(true, false, false, true))
-        .assertEqual(CloudSyncBadgeState.UPLOADED);
-    });
-
-    it('not_uploaded_when_row_missing', 0, () => {
-      expect(resolvePlaylistBadgeState(true, false, false, false))
-        .assertEqual(CloudSyncBadgeState.NOT_UPLOADED);
-    });
-  });
-
-  describe('resolveFavoriteBadgeState', () => {
-    it('loading_when_not_ready', 0, () => {
-      expect(resolveFavoriteBadgeState(false, false))
-        .assertEqual(CloudSyncBadgeState.LOADING);
-    });
-
-    it('uploading_when_member_pending', 0, () => {
-      expect(resolveFavoriteBadgeState(true, true))
-        .assertEqual(CloudSyncBadgeState.UPLOADING);
-    });
-
-    it('uploaded_without_cloud_playlist_row', 0, () => {
-      expect(resolveFavoriteBadgeState(true, false))
-        .assertEqual(CloudSyncBadgeState.UPLOADED);
-    });
-  });
-
   describe('playlistNeedsPush', () => {
-    it('pushes_new_playlist_even_when_timestamp_old', 0, () => {
-      expect(playlistNeedsPush(100, 200, false, false)).assertTrue();
-    });
-
-    it('pushes_pending_playlist', 0, () => {
-      expect(playlistNeedsPush(100, 200, true, true)).assertTrue();
-    });
-
-    it('pushes_first_sync_playlist', 0, () => {
-      expect(playlistNeedsPush(100, 0, true, false)).assertTrue();
-    });
-
-    it('pushes_updated_playlist', 0, () => {
-      expect(playlistNeedsPush(200, 200, true, false)).assertTrue();
-    });
-
-    it('skips_known_unchanged_playlist', 0, () => {
-      expect(playlistNeedsPush(100, 200, true, false)).assertFalse();
+    it('pushes_or_skips_playlist_by_timestamps_row_and_pending', 0, () => {
+      const localUpdated: number[] = [100, 100, 100, 200, 100];
+      const cloudUpdated: number[] = [200, 200, 0, 200, 200];
+      const hasRow: boolean[] = [false, true, true, true, true];
+      const pending: boolean[] = [false, true, false, false, false];
+      const expected: boolean[] = [true, true, true, true, false];
+      for (let i = 0; i < localUpdated.length; i++) {
+        expect(playlistNeedsPush(localUpdated[i], cloudUpdated[i], hasRow[i], pending[i]))
+          .assertEqual(expected[i]);
+      }
     });
   });
 
   describe('songMetaTombstone', () => {
-    it('marks_and_detects_tombstone', 0, () => {
-      const meta: SongMetaRow = buildDeletedSongMeta('v1:gone', 123);
-      expect(meta.songKey).assertEqual('v1:gone');
-      expect(meta.updatedAt).assertEqual(123);
-      expect(isDeletedSongMeta(meta)).assertTrue();
-    });
+    it('marks_and_detects_tombstones_only_for_deleted_marker', 0, () => {
+      const deleted: SongMetaRow = buildDeletedSongMeta('v1:gone', 123);
+      expect(deleted.songKey).assertEqual('v1:gone');
+      expect(deleted.updatedAt).assertEqual(123);
+      expect(isDeletedSongMeta(deleted)).assertTrue();
 
-    it('treats_live_meta_as_not_deleted', 0, () => {
-      const meta: SongMetaRow = new SongMetaRow();
-      meta.songKey = 'v1:live';
-      meta.contentHash = 'v1:live';
-      expect(isDeletedSongMeta(meta)).assertFalse();
+      const live: SongMetaRow = new SongMetaRow();
+      live.songKey = 'v1:live';
+      live.contentHash = 'v1:live';
+      expect(isDeletedSongMeta(live)).assertFalse();
     });
   });
 }

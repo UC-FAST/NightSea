@@ -20,6 +20,7 @@ export struct CoverDownloadRing {
   @Param ringStrokeWidth: number = 2;
   @Param loadingColor: string = Theme.ACCENT;
   @Param ringTrackColor: string = Theme.TRACK_UNPLAYED;
+  @Param queuedIconName: string = 'download';
 
   @Local private ringScale: number = 0.88;
 
@@ -72,7 +73,7 @@ export struct CoverDownloadRing {
 
       if (this.queued) {
         Icon({
-          name: 'download',
+          name: this.queuedIconName,
           iconSize: this.coverDimension <= 48 ? 14 : 24,
           color: Theme.TEXT_2,
           strokeWidth: Theme.ICON_STROKE_THIN

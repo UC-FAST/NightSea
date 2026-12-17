@@ -43,7 +43,6 @@ export struct CloudAudioSheet {
   @Local private removableCountValue: number = 0;
   @Local private loading: boolean = true;
   @Local private busy: boolean = false;
-  private selectedSet: Set<string> = new Set<string>();
   private entrySource: ArrayDataSource<CloudAudioEntry> = new ArrayDataSource<CloudAudioEntry>();
   private usageRefreshTimer: number = -1;
   private refreshing: boolean = false;
@@ -182,8 +181,10 @@ export struct CloudAudioSheet {
   /** 刷新后丢弃已不存在的勾选项，避免后续批量操作引用过期条目。 */
   private setSelection(ids: string[]): void {
     this.selectedIds = ids;
-    this.selectedSet = new Set<string>(ids);
     this.syncSelectionDerived();
+    if (this.entries.length > 0) {
+      this.entrySource.notifyRange(0, this.entries.length - 1);
+    }
   }
 
   private syncSelectionDerived(): void {
@@ -191,7 +192,7 @@ export struct CloudAudioSheet {
     let removable: number = 0;
     for (let i = 0; i < this.entries.length; i++) {
       const entry: CloudAudioEntry = this.entries[i];
-      if (!this.selectedSet.has(entry.songId) || !entry.uploaded) {
+      if (this.selectedIds.indexOf(entry.songId) < 0 || !entry.uploaded) {
         continue;
       }
       removable++;
@@ -218,7 +219,7 @@ export struct CloudAudioSheet {
   }
 
   private isSelected(songId: string): boolean {
-    return this.selectedSet.has(songId);
+    return this.selectedIds.indexOf(songId) >= 0;
   }
 
   private isTransferring(entry: CloudAudioEntry): boolean {
@@ -272,7 +273,7 @@ export struct CloudAudioSheet {
   }
 
   private allSelected(): boolean {
-    return this.entries.length > 0 && this.selectedSet.size === this.entries.length;
+    return this.entries.length > 0 && this.selectedIds.length === this.entries.length;
   }
 
   private toggleSelectAll(): void {

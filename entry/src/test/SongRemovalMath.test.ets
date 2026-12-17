@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
-  isRemovingCurrent, nextIndexAfterRemoval, splitSongsByIds, SongRemovalSplit
+  isRemovingCurrent, splitSongsByIds, SongRemovalSplit
 } from '../main/ets/common/SongRemovalMath';
 import { Song } from '../main/ets/model/Song';
 
@@ -65,25 +65,6 @@ export default function songRemovalMathTest() {
     it('ignores_empty_or_absent_current', 0, () => {
       expect(isRemovingCurrent('', ['a'])).assertFalse();
       expect(isRemovingCurrent('c', ['a', 'b'])).assertFalse();
-    });
-  });
-
-  describe('nextIndexAfterRemoval', () => {
-    it('keeps_index_when_in_range', 0, () => {
-      expect(nextIndexAfterRemoval(2, 5)).assertEqual(2);
-    });
-
-    it('clamps_to_last_remaining_index', 0, () => {
-      expect(nextIndexAfterRemoval(4, 3)).assertEqual(2);
-      expect(nextIndexAfterRemoval(5, 1)).assertEqual(0);
-    });
-
-    it('uses_zero_for_negative_index', 0, () => {
-      expect(nextIndexAfterRemoval(-1, 3)).assertEqual(0);
-    });
-
-    it('returns_minus_one_when_empty', 0, () => {
-      expect(nextIndexAfterRemoval(0, 0)).assertEqual(-1);
     });
   });
 }

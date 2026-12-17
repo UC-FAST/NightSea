@@ -12,7 +12,7 @@ function makeSong(id: string, sourceFolder: string): Song {
 
 export default function folderSongCountsTest() {
   describe('countSongsByFolderKey', () => {
-    it('counts_each_registered_folder_in_one_pass', 0, () => {
+    it('counts_registered_folders_and_handles_empty_inputs', 0, () => {
       const folderA: string = '/media/Photo/1/music';
       const folderB: string = '/media/Photo/2/music';
       const songs: Song[] = [
@@ -26,9 +26,7 @@ export default function folderSongCountsTest() {
       expect(counts.get(pathKeyOf(folderB))).assertEqual(1);
       expect(counts.get(pathKeyOf('/media/Photo/9/empty'))).assertEqual(0);
       expect(counts.size).assertEqual(3);
-    });
 
-    it('handles_empty_inputs', 0, () => {
       expect(countSongsByFolderKey([], ['/media/x']).get(pathKeyOf('/media/x'))).assertEqual(0);
       expect(countSongsByFolderKey([makeSong('s1', '/media/x')], []).size).assertEqual(0);
     });

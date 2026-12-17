@@ -6,7 +6,6 @@ import {
 } from '../main/ets/common/library/LibraryTypes';
 import {
   mergeHiddenTabOrder,
-  nasTabVisibilityChanged,
   normalizeTabOrder,
   normalizeVisibleTabOrder,
   visibleTabOrder
@@ -67,20 +66,6 @@ export default function libraryTabsTest() {
 
     it('keeps_full_order_when_nas_available', 0, () => {
       expect(visibleTabOrder(DEFAULT_TAB_ORDER, true)).assertDeepEquals(DEFAULT_TAB_ORDER);
-    });
-
-    it('detects_nas_visibility_change_only', 0, () => {
-      const hidden: number[] = visibleTabOrder(DEFAULT_TAB_ORDER, false);
-      const shown: number[] = DEFAULT_TAB_ORDER.slice();
-      expect(nasTabVisibilityChanged(hidden, shown)).assertTrue();
-      expect(nasTabVisibilityChanged(shown, hidden)).assertTrue();
-      expect(nasTabVisibilityChanged(shown, shown.slice())).assertFalse();
-      const reordered: number[] = shown.slice();
-      const nasIndex: number = reordered.indexOf(LibraryView.NAS);
-      const first: number = reordered[0];
-      reordered[0] = LibraryView.NAS;
-      reordered[nasIndex] = first;
-      expect(nasTabVisibilityChanged(shown, reordered)).assertFalse();
     });
 
     it('normalizes_reorder_to_visible_tabs_only', 0, () => {

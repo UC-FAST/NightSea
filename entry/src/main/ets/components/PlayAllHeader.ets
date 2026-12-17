@@ -204,6 +204,7 @@ export struct PlayAllHeader {
           }
         })
           .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
+          .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
           .enabled(!this.isPlayAllInactive())
 
         Row() {
@@ -227,6 +228,7 @@ export struct PlayAllHeader {
         .layoutWeight(1)
         .alignItems(VerticalAlign.Center)
         .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
+        .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
         // 播放动作已由左侧 PlayCircle 暴露，标题行及其文本不再单独获得焦点。
         .accessibilityLevel('no-hide-descendants')
         .onClick(() => {

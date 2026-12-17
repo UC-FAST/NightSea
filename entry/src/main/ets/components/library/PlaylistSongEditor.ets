@@ -62,6 +62,10 @@ export struct PlaylistSongEditor {
     return this.letters.length > 0 && this.picker.pickerSearch.trim().length === 0;
   }
 
+  private indexSidePadding(): number {
+    return this.indexBarVisible() ? INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP : this.sidePadding;
+  }
+
   aboutToAppear(): void {
     this.rebuildRows();
   }
@@ -211,11 +215,9 @@ export struct PlaylistSongEditor {
       Stack({ alignContent: this.indexDisplayOnLeft ? Alignment.TopStart : Alignment.TopEnd }) {
         ListSurface({
           scroller: this.listScroller,
-          paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
-          paddingLeft: this.letters.length > 0 && this.indexDisplayOnLeft
-            ? INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP : this.sidePadding,
-          paddingRight: this.letters.length > 0 && !this.indexDisplayOnLeft
-            ? INDEX_BAR_RESERVED_WIDTH + SONG_ROW_INDEX_GAP : this.sidePadding,
+          paddingAnimationMs: INDEX_SLIDE_MS,
+          paddingLeft: this.indexDisplayOnLeft ? this.indexSidePadding() : this.sidePadding,
+          paddingRight: this.indexDisplayOnLeft ? this.sidePadding : this.indexSidePadding(),
           onScrollIndex: (start: number) => {
             if (this.indexTouching) {
               return;

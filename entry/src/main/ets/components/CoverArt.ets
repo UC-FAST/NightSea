@@ -29,6 +29,10 @@ export struct CoverArt {
   @Param radius: number = Theme.R_COVER;
   @Param showBorder: boolean = true;
   @Param contentScale: number = 1;
+  /** 内容缩放变化时的隐式动画时长（ms）：共享封面转场使用，默认 0 不启用。 */
+  @Param contentScaleAnimMs: number = 0;
+  /** 填满父容器尺寸：共享封面转场由外层动画容器负责尺寸动画与圆角裁切。 */
+  @Param fillParent: boolean = false;
   @Local private pixelMap: image.PixelMap | undefined = undefined;
   @Local private defaultArtwork: image.PixelMap | undefined = undefined;
   @Local private hasCover: boolean = false;
@@ -335,6 +339,7 @@ export struct CoverArt {
           .height('100%')
           .objectFit(ImageFit.Cover)
           .scale({ x: this.contentScale, y: this.contentScale })
+          .animation({ duration: this.contentScaleAnimMs, curve: Theme.EASE })
           .draggable(false)
           .hitTestBehavior(HitTestMode.None)
       } else {
@@ -356,6 +361,7 @@ export struct CoverArt {
           .height('100%')
           .objectFit(ImageFit.Cover)
           .scale({ x: this.contentScale, y: this.contentScale })
+          .animation({ duration: this.contentScaleAnimMs, curve: Theme.EASE })
           .draggable(false)
           .hitTestBehavior(HitTestMode.None)
       } else {
@@ -387,8 +393,8 @@ export struct CoverArt {
           .hitTestBehavior(HitTestMode.None)
       }
     }
-    .width(this.dimension)
-    .height(this.dimension)
+    .width(this.fillParent ? '100%' : this.dimension)
+    .height(this.fillParent ? '100%' : this.dimension)
     .scale({ x: this.coverScale, y: this.coverScale })
     // 封面只负责显示；点击/长按交给父级歌曲行/卡片处理。
     .hitTestBehavior(HitTestMode.None)

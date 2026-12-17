@@ -4,11 +4,14 @@ import { VisualLevel } from '../../common/VisualLevel';
 import { Icon } from '../../common/Icons';
 import {
   DISABLED_ACTION_OPACITY, ENGLISH_ADD_PLAYLIST_WEIGHT, LIST_BOTTOM_PADDING, MANAGE_ACTION_GAP,
-  MANAGE_ACTION_PADDING, MANAGE_DOWNLOAD_PILL_WIDTH, MANAGE_PLAYLIST_PILL_WIDTH, MINI_PLAYER_LIFT,
-  MINI_PLAYER_MAX_WIDTH, PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
+  MANAGE_ACTION_PADDING, MANAGE_DOWNLOAD_PILL_MIN_WIDTH, MANAGE_DOWNLOAD_PILL_SIDE_PADDING,
+  MANAGE_PLAYLIST_PILL_WIDTH, MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, PLAYER_GLASS_BRIGHTNESS,
+  PLAYER_GLASS_SATURATION
 } from '../../common/library/LibraryConstants';
 import {
   ManageUploadAction,
+  isManageCloudUploadEnabled,
+  isManageNasUploadEnabled,
   resolveManageUploadAction
 } from '../../common/library/ManageUploadRules';
 import {
@@ -41,6 +44,7 @@ export struct ManageBar {
   @Event onFavorite: () => void = () => {};
   @Event onAddToPlaylist: () => void = () => {};
   @Event onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => void = () => {};
+  @Event onUploadCloud: () => void = () => {};
   @Event onUploadNas: () => void = () => {};
   @Event onRemoveFromPlaylist: () => void = () => {};
   @Event onBlock: () => void = () => {};
@@ -56,11 +60,11 @@ export struct ManageBar {
   }
 
   private cloudUploadEnabled(): boolean {
-    return this.cloudUploadAvailable && this.cloudUploadableCount > 0;
+    return isManageCloudUploadEnabled(this.cloudUploadAvailable, this.cloudUploadableCount);
   }
 
   private nasUploadEnabled(): boolean {
-    return this.nasConnectionCount > 0 && this.nasUploadableCount > 0;
+    return isManageNasUploadEnabled(this.nasConnectionCount, this.nasUploadableCount);
   }
 
   private uploadIconName(): string {
@@ -72,6 +76,10 @@ export struct ManageBar {
   private handleUploadTap(): void {
     const action: ManageUploadAction = this.uploadAction();
     if (action === ManageUploadAction.NONE) {
+      return;
+    }
+    if (action === ManageUploadAction.DIRECT_CLOUD) {
+      this.onUploadCloud();
       return;
     }
     if (action === ManageUploadAction.DIRECT_NAS) {
@@ -100,6 +108,7 @@ export struct ManageBar {
     .borderRadius(Theme.R_THUMB)
     .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
     .opacity(this.selectedCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
+    .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
     .onClick(() => {
       if (this.selectedCount > 0) {
         this.onDelete();
@@ -121,19 +130,23 @@ export struct ManageBar {
               name: 'download',
               iconSize: 24,
               color: this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_1 : Theme.TEXT_3,
-              strokeWidth: Theme.ICON_STROKE_THIN
+              strokeWidth: Theme.ICON_STROKE_THIN,
+              colorAnimMs: Theme.D_DISABLED
             })
             Text($r('app.string.webdav_download_import'))
               .fontSize(Theme.F_AUX)
               .fontColor(this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_2 : Theme.TEXT_3)
+              .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
           }
-          .width('100%')
           .height(Theme.ACTION_ROW)
+          .padding({
+            left: MANAGE_DOWNLOAD_PILL_SIDE_PADDING,
+            right: MANAGE_DOWNLOAD_PILL_SIDE_PADDING
+          })
           .justifyContent(FlexAlign.Center)
           .borderRadius(Theme.R_THUMB)
           .accessibilityStateDescription(this.selectedCount > 0 && this.downloadEnabled
             ? '' : I18n.t('disabled_a11y'))
-          .opacity(this.selectedCount > 0 && this.downloadEnabled ? 1 : DISABLED_ACTION_OPACITY)
           .onClick(() => {
             if (this.selectedCount > 0 && this.downloadEnabled) {
               this.onDownload();
@@ -147,11 +160,13 @@ export struct ManageBar {
                 name: 'heart',
                 iconSize: 24,
                 color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
-                strokeWidth: Theme.ICON_STROKE_THIN
+                strokeWidth: Theme.ICON_STROKE_THIN,
+                colorAnimMs: Theme.D_DISABLED
               })
               Text($r('app.string.favorite'))
                 .fontSize(Theme.F_AUX)
                 .fontColor(this.selectedCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
             }
             .layoutWeight(1)
             .height(Theme.ACTION_ROW)
@@ -169,13 +184,15 @@ export struct ManageBar {
                 name: this.removeFromPlaylist ? 'remove' : 'add-songlist',
                 iconSize: 24,
                 color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
-                strokeWidth: Theme.ICON_STROKE_THIN
+                strokeWidth: Theme.ICON_STROKE_THIN,
+                colorAnimMs: Theme.D_DISABLED
               })
               Text(this.removeFromPlaylist
                 ? $r('app.string.remove_from_playlist')
                 : $r('app.string.add_to_playlist'))
                 .fontSize(Theme.F_AUX)
                 .fontColor(this.selectedCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
             }
             .layoutWeight(this.removeFromPlaylist ? 1 : (I18n.isEnglish() ? ENGLISH_ADD_PLAYLIST_WEIGHT : 1))
             .height(Theme.ACTION_ROW)
@@ -198,11 +215,13 @@ export struct ManageBar {
                   name: this.uploadIconName(),
                   iconSize: UPLOAD_MENU_ICON_SIZE,
                   color: this.uploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
-                  strokeWidth: Theme.ICON_STROKE_THIN
+                  strokeWidth: Theme.ICON_STROKE_THIN,
+                  colorAnimMs: Theme.D_DISABLED
                 })
                 Text($r('app.string.manage_upload_short'))
                   .fontSize(Theme.F_AUX)
                   .fontColor(this.uploadEnabled() ? Theme.TEXT_2 : Theme.TEXT_3)
+                  .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
                   .maxLines(1)
               }
               .layoutWeight(1)
@@ -213,7 +232,6 @@ export struct ManageBar {
               .accessibilityRole(AccessibilityRoleType.BUTTON)
               .accessibilityLevel('yes')
               .accessibilityStateDescription(this.uploadEnabled() ? '' : I18n.t('disabled_a11y'))
-              .opacity(this.uploadEnabled() ? 1 : DISABLED_ACTION_OPACITY)
               .onClick(() => {
                 this.handleUploadTap();
               })
@@ -236,6 +254,7 @@ export struct ManageBar {
             .borderRadius(Theme.R_THUMB)
             .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
             .opacity(this.selectedCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
+            .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
             .onClick(() => {
               if (this.selectedCount > 0) {
                 this.onBlock();
@@ -249,9 +268,12 @@ export struct ManageBar {
         }
       }
       .width(this.downloadMode
-        ? MANAGE_DOWNLOAD_PILL_WIDTH
+        ? 'auto'
         : (this.managePlaylists || this.connectionMode ? MANAGE_PLAYLIST_PILL_WIDTH : '100%'))
-      .constraintSize({ maxWidth: MINI_PLAYER_MAX_WIDTH })
+      .constraintSize({
+        minWidth: this.downloadMode ? MANAGE_DOWNLOAD_PILL_MIN_WIDTH : 0,
+        maxWidth: MINI_PLAYER_MAX_WIDTH
+      })
       .height(Theme.MINI_PLAYER_HEIGHT)
       .padding(MANAGE_ACTION_PADDING)
       .borderRadius(Theme.MINI_PLAYER_RADIUS)
@@ -265,7 +287,7 @@ export struct ManageBar {
       })
     }
     // 与迷你播放器一致：全宽外层 + 内容最大宽度；歌单/连接管理保持紧凑胶囊，
-    // NAS 单一下载操作也使用紧凑胶囊（MANAGE_DOWNLOAD_PILL_WIDTH）。
+    // NAS 目录管理态“下载并导入”使用内容自适应胶囊（最小宽度 MANAGE_DOWNLOAD_PILL_MIN_WIDTH）。
     .width('100%')
     .alignItems(HorizontalAlign.Center)
     .padding({

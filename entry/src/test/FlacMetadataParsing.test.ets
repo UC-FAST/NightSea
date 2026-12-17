@@ -2,8 +2,6 @@ import { describe, expect, it } from '@ohos/hypium';
 import {
   FlacMetadataResult, parseFlacMetadata
 } from '../main/ets/service/audio/FlacMetadataParsing';
-import { AudioTagInfo } from '../main/ets/service/audio/AudioTagModels';
-import { decodeVorbisText, parseVorbisComments } from '../main/ets/service/audio/VorbisCommentParsing';
 
 function asciiBytes(text: string): number[] {
   const result: number[] = [];
@@ -100,19 +98,6 @@ function base64Encode(bytes: number[]): string {
 
 export default function flacMetadataParsingTest() {
   describe('flac_metadata_parsing', () => {
-    it('decodes_utf8_tag_text', 0, () => {
-      const bytes: Uint8Array = new Uint8Array(asciiBytes('Neon'));
-      expect(decodeVorbisText(bytes, 0, bytes.length)).assertEqual('Neon');
-    });
-
-    it('parses_vorbis_comment_body_directly', 0, () => {
-      const body: Uint8Array = new Uint8Array(commentBody(['TITLE=Neon Nocturne']));
-      const info: AudioTagInfo = new AudioTagInfo();
-      const complete: boolean = parseVorbisComments(body, 0, body.length, info);
-      expect(complete).assertTrue();
-      expect(info.title).assertEqual('Neon Nocturne');
-    });
-
     it('parses_streaminfo_comments_and_picture', 0, () => {
       const comments: string[] = [
         'TITLE=Neon Nocturne', 'ARTIST=webdav', 'ALBUM=Demo Album'

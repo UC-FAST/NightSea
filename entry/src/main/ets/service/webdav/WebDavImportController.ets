@@ -19,6 +19,7 @@ import {
   WebDavConnectionRepository
 } from './WebDavConnectionRepository';
 import { WebDavDownloadController } from './WebDavDownloadController';
+import { WebDavDiscoveryCandidate } from './WebDavDiscoveryRules';
 import {
   WebDavImportCore,
   WebDavImportHost,
@@ -83,6 +84,8 @@ export class WebDavImportController implements WebDavImportUiState {
   private readonly downloads: WebDavDownloadController;
   private initialized: boolean = false;
   private addFormOnOpen: boolean = false;
+  /** 从发现菜单进入新建表单时暂存的候选，由表单首次挂载消费。 */
+  private pendingDiscoveryCandidate: WebDavDiscoveryCandidate | undefined = undefined;
 
   constructor(importer: ImportController, host: WebDavImportHost, tempDirName: string = 'webdav',
     browseOnly: boolean = false) {
@@ -100,6 +103,7 @@ export class WebDavImportController implements WebDavImportUiState {
   open(): void {
     const startInForm: boolean = this.addFormOnOpen;
     this.addFormOnOpen = false;
+    this.pendingDiscoveryCandidate = undefined;
     this.core.formAsRoot = false;
     this.core.session++;
     this.core.connectSession++;
@@ -216,6 +220,7 @@ export class WebDavImportController implements WebDavImportUiState {
 
   cancel(): void {
     const importing: boolean = this.core.importInFlight;
+    this.pendingDiscoveryCandidate = undefined;
     this.core.cancelled = true;
     this.cancelAuthPrompt();
     this.core.formAsRoot = false;
@@ -264,6 +269,7 @@ export class WebDavImportController implements WebDavImportUiState {
       if (this.core.formAsRoot) {
         return false;
       }
+      this.pendingDiscoveryCandidate = undefined;
       this.view = WebDavImportView.LIST;
       this.editingConnection = undefined;
       this.core.clearError();
@@ -288,6 +294,7 @@ export class WebDavImportController implements WebDavImportUiState {
   }
 
   startAdd(asRoot: boolean = false): void {
+    this.pendingDiscoveryCandidate = undefined;
     const draft: WebDavConnection = new WebDavConnection();
     draft.rootPath = '/';
     draft.useTls = true;
@@ -298,7 +305,21 @@ export class WebDavImportController implements WebDavImportUiState {
     this.core.clearError();
   }
 
+  /** 从局域网发现候选进入新建连接表单；候选由表单首次挂载消费并回填字段。 */
+  startAddFromDiscovery(candidate: WebDavDiscoveryCandidate): void {
+    this.startAdd(false);
+    this.pendingDiscoveryCandidate = candidate;
+  }
+
+  /** 连接表单首次挂载时取出待回填的发现候选（一次消费）。 */
+  takePendingDiscoveryCandidate(): WebDavDiscoveryCandidate | undefined {
+    const candidate: WebDavDiscoveryCandidate | undefined = this.pendingDiscoveryCandidate;
+    this.pendingDiscoveryCandidate = undefined;
+    return candidate;
+  }
+
   startEdit(connection: WebDavConnection): void {
+    this.pendingDiscoveryCandidate = undefined;
     this.core.formAsRoot = false;
     this.editingConnection = cloneWebDavConnection(connection);
     this.view = WebDavImportView.FORM;

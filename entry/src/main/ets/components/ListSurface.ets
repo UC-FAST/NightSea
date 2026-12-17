@@ -3,6 +3,11 @@ import { Theme } from '../common/Theme';
 import { SURFACE_FADE_LENGTH } from '../common/LayoutConstants';
 import { PaddingSlideAnimator, PaddingSlideState } from './PaddingSlideState';
 
+/** 保留一个正常的下拉刷新阈值，避免零高度提示导致轻拉即刷新。 */
+const REFRESH_TRIGGER_OFFSET: number = 64;
+/** 下拉刷新头的可见高度。 */
+const REFRESH_INDICATOR_HEIGHT: number = 44;
+
 /**
  * 统一列表容器：List 内边距、边缘渐隐和滚动回调。
  * 索引条由调用方作为 Stack 的兄弟节点叠加。
@@ -15,6 +20,8 @@ export struct ListSurface {
   @Param paddingAnimationMs: number = 0;
   @Param pullToRefresh: boolean = false;
   @Param refreshing: boolean = false;
+  /** 下拉刷新时是否显示可见加载图标；默认 false 保持静默刷新。 */
+  @Param showRefreshIndicator: boolean = false;
   @Param contentEndOffset: number = 0;
   @Param space: number = 0;
   @Event onScrollIndex: (start: number) => void = () => {
@@ -57,9 +64,21 @@ export struct ListSurface {
 
   @Builder
   RefreshHint() {
-    Row()
+    if (this.showRefreshIndicator) {
+      Row() {
+        LoadingProgress()
+          .width(Theme.SPINNER_SIZE_MEDIUM)
+          .height(Theme.SPINNER_SIZE_MEDIUM)
+          .color(Theme.ACCENT)
+      }
       .width('100%')
-      .height(0)
+      .height(REFRESH_INDICATOR_HEIGHT)
+      .justifyContent(FlexAlign.Center)
+    } else {
+      Row()
+        .width('100%')
+        .height(0)
+    }
   }
 
   @Builder
@@ -91,7 +110,7 @@ export struct ListSurface {
       .width('100%')
       .height('100%')
       .pullToRefresh(true)
-      .refreshOffset(64)
+      .refreshOffset(REFRESH_TRIGGER_OFFSET)
       .onRefreshing(() => {
         this.onRefresh();
       })

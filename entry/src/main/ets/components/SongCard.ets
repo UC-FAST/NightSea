@@ -49,6 +49,12 @@ export struct SongCard {
   @Param nasDownloadImporting: boolean = false;
   /** NAS 下载与导入刚完成，短暂显示满环 + check。 */
   @Param nasDownloadCompleted: boolean = false;
+  /** NAS 上传当前歌曲进度 0..1；-1 表示非当前上传项。 */
+  @Param nasUploadProgress: number = -1;
+  /** NAS 上传排队等待状态。 */
+  @Param nasUploadQueued: boolean = false;
+  /** NAS 上传刚完成，短暂显示满环 + check。 */
+  @Param nasUploadCompleted: boolean = false;
 
   @Event onTap: () => void = () => {
   };
@@ -168,6 +174,43 @@ export struct SongCard {
       this.nasDownloadProgress < 0;
   }
 
+  private hasUploadOverlay(): boolean {
+    return this.nasUploadProgress >= 0 || this.nasUploadQueued || this.nasUploadCompleted;
+  }
+
+  private hasCoverProgressOverlay(): boolean {
+    return this.hasNasDownloadOverlay() || this.hasUploadOverlay();
+  }
+
+  private coverOverlayProgress(): number {
+    if (this.hasNasDownloadOverlay()) {
+      return this.nasOverlayProgress();
+    }
+    return this.nasUploadCompleted ? 1 : this.nasUploadProgress;
+  }
+
+  private coverOverlayQueued(): boolean {
+    if (this.hasNasDownloadOverlay()) {
+      return this.nasOverlayQueued();
+    }
+    return this.nasUploadQueued && !this.nasUploadCompleted && this.nasUploadProgress < 0;
+  }
+
+  private coverOverlayImporting(): boolean {
+    return this.hasNasDownloadOverlay() ? this.nasDownloadImporting : false;
+  }
+
+  private coverOverlayCompleted(): boolean {
+    if (this.hasNasDownloadOverlay()) {
+      return this.nasOverlayCompleted();
+    }
+    return this.nasUploadCompleted && !this.nasUploadQueued && this.nasUploadProgress < 0;
+  }
+
+  private coverOverlayQueuedIcon(): string {
+    return this.hasNasDownloadOverlay() ? 'download' : 'upload';
+  }
+
   build() {
     Column() {
       Stack({ alignContent: Alignment.TopEnd }) {
@@ -199,18 +242,19 @@ export struct SongCard {
             .accessibilityLevel('no')
         }
 
-        if (this.hasNasDownloadOverlay()) {
+        if (this.hasCoverProgressOverlay()) {
           CoverDownloadRing({
             coverDimension: this.coverSize,
             coverRadius: Theme.R_CARD,
-            progress: this.nasOverlayProgress(),
-            queued: this.nasOverlayQueued(),
-            importing: this.nasDownloadImporting,
-            completed: this.nasOverlayCompleted(),
+            progress: this.coverOverlayProgress(),
+            queued: this.coverOverlayQueued(),
+            importing: this.coverOverlayImporting(),
+            completed: this.coverOverlayCompleted(),
             ringSize: this.downloadRingSize(),
             ringStrokeWidth: 4,
             loadingColor: Theme.ACCENT,
-            ringTrackColor: Theme.WHITE_08
+            ringTrackColor: Theme.WHITE_08,
+            queuedIconName: this.coverOverlayQueuedIcon()
           })
             .transition(TransitionEffect.asymmetric(
               TransitionEffect.OPACITY.animation({ duration: 200, curve: Theme.EASE }),

@@ -28,10 +28,10 @@ const BLOCK_LIST_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 12;
 const SETTINGS_SHEET_BOTTOM_PADDING: number = 12;
 const AUTO_SYNC_ROW_HEIGHT: number = 36;
-const FOLDER_LIST_GAP: number = 10;
+const FOLDER_LIST_GAP: number = 12;
 const FOLDER_CARD_PADDING: number = 14;
-const FOLDER_ICON_BOX: number = 40;
-const FOLDER_ICON_SIZE: number = 20;
+const FOLDER_ICON_BOX: number = 44;
+const FOLDER_ICON_SIZE: number = 22;
 const FOLDER_ICON_GAP: number = 12;
 const FOLDER_META_GAP: number = 2;
 const FOLDER_HEADER_MIN_HEIGHT: number = 48;
@@ -255,6 +255,10 @@ export struct SettingsFolderSheet {
     return this.vm.folderUris;
   }
 
+  private isFolderSyncing(uri: string): boolean {
+    return this.vm.folderSyncing && this.vm.folderSyncUri === uri;
+  }
+
   private folderActionsEnabled(): boolean {
     return !this.vm.folderSyncing && !this.vm.isImporting;
   }
@@ -338,45 +342,46 @@ export struct SettingsFolderSheet {
         }
         .width(FOLDER_ICON_BOX)
         .height(FOLDER_ICON_BOX)
-        .borderRadius(Theme.R_THUMB)
+        .borderRadius(Theme.R_ROW)
         .backgroundColor(Theme.WHITE_06)
         .margin({ right: FOLDER_ICON_GAP })
 
         Column({ space: FOLDER_META_GAP }) {
-          Text(MusicFolderService.folderName(uri))
-            .fontSize(Theme.F_LIST_TITLE)
-            .fontColor(Theme.TEXT_1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-
           Row() {
-            if (this.vm.folderSyncing && this.vm.folderSyncUri === uri && this.vm.folderSyncScanned > 0) {
-              Text(I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned))
-                .fontSize(Theme.F_AUX)
-                .fontColor(Theme.ACCENT)
-                .layoutWeight(1)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-            } else {
-              Text(MusicFolderService.folderPathLabel(uri))
-                .fontSize(Theme.F_AUX)
-                .fontColor(Theme.TEXT_3)
-                .layoutWeight(1)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-            }
+            Text(MusicFolderService.folderName(uri))
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontColor(Theme.TEXT_1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
             SettingsFolderSongCount({ vm: this.vm, uri: uri, count: this.folderCount(uri) })
           }
           .width('100%')
+
+          if (this.isFolderSyncing(uri) && this.vm.folderSyncScanned > 0) {
+            Text(I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned))
+              .fontSize(Theme.F_AUX)
+              .fontColor(Theme.ACCENT)
+              .width('100%')
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          } else {
+            Text(MusicFolderService.folderPathLabel(uri))
+              .fontSize(Theme.F_AUX)
+              .fontColor(Theme.TEXT_3)
+              .width('100%')
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
 
-        if (this.vm.folderSyncing && this.vm.folderSyncUri === uri) {
+        if (this.isFolderSyncing(uri)) {
           Stack() {
             LoadingProgress()
-              .width(Theme.SPINNER_SIZE_MEDIUM)
-              .height(Theme.SPINNER_SIZE_MEDIUM)
+              .width(Theme.SPINNER_SIZE_SMALL)
+              .height(Theme.SPINNER_SIZE_SMALL)
               .color(Theme.ACCENT)
           }
           .width(Theme.HIT_SIZE)
@@ -388,11 +393,11 @@ export struct SettingsFolderSheet {
           TapButton({
             iconName: 'refresh',
             hitSize: Theme.HIT_SIZE,
-            visualSize: 28,
-            bg: Theme.TRANSPARENT,
+            visualSize: 32,
+            bg: Theme.WHITE_05,
             useMaterial: false,
             blurBackdrop: false,
-            iconSize: Theme.ACTION_ICON,
+            iconSize: Theme.ICON_SIZE_SMALL,
             color: Theme.TEXT_2,
             accessibilityLabel: I18n.t('sync_this_folder'),
             accessibilityStateText: this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'),
@@ -450,11 +455,19 @@ export struct SettingsFolderSheet {
       .height(AUTO_SYNC_ROW_HEIGHT)
     }
     .width('100%')
-    .padding(FOLDER_CARD_PADDING)
+    .padding({
+      left: FOLDER_CARD_PADDING,
+      right: FOLDER_CARD_PADDING,
+      top: FOLDER_CARD_PADDING,
+      bottom: 8
+    })
     // 实心卡：略亮的 #222 与 Sheet 拉开层级，软 hairline 保留边界。
     .backgroundColor(Theme.CARD_SOLID)
     .borderRadius(Theme.R_CARD)
-    .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.WHITE_06 })
+    .border({
+      width: Theme.HAIRLINE_WIDTH,
+      color: this.isFolderSyncing(uri) ? Theme.STROKE_ACCENT : Theme.WHITE_06
+    })
     .shadow({
       radius: Theme.SHADOW_CARD_RADIUS,
       color: Theme.SHADOW_CARD,
@@ -489,69 +502,72 @@ export struct SettingsFolderSheet {
       .edgeEffect(EdgeEffect.Spring)
     }
 
-    Row() {
-      Icon({
-        name: 'plus',
-        iconSize: Theme.ACTION_ICON,
-        color: Theme.ACCENT,
-        strokeWidth: Theme.ICON_STROKE_BOLD
-      })
-        .margin({ right: 12 })
-      Text($r('app.string.add_music_folder'))
-        .fontSize(Theme.F_LIST_TITLE)
-        .fontColor(Theme.ACCENT)
-      Blank()
-    }
-    .width('100%')
-    .height(Theme.ROW_SINGLE)
-    .padding({ left: ROW_SIDE_PADDING, right: ROW_SIDE_PADDING })
-    .borderRadius(Theme.R_THUMB)
-    .margin({ top: 8 })
-    .opacity(this.folderActionsEnabled() ? 1 : DISABLED_ACTION_OPACITY)
-    .accessibilityText($r('app.string.add_music_folder'))
-    .accessibilityStateDescription(this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'))
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
-    .accessibilityLevel('yes')
-    .accessibilityGroup(true)
-    .onClick(() => {
-      if (this.folderActionsEnabled()) {
-        this.vm.musicFolders.addMusicFolder();
-      }
-    })
-
-    Button({ type: ButtonType.Capsule, stateEffect: true }) {
-      Row({ space: 8 }) {
-        if (this.vm.folderSyncing) {
-          LoadingProgress()
-            .width(Theme.SPINNER_SIZE_SMALL)
-            .height(Theme.SPINNER_SIZE_SMALL)
-            .color(Theme.ON_ACCENT)
-        } else {
+    Column({ space: 8 }) {
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
+        Row({ space: 8 }) {
           Icon({
-            name: 'refresh',
+            name: 'plus',
             iconSize: Theme.ICON_SIZE_SMALL,
-            color: Theme.ON_ACCENT,
+            color: Theme.ACCENT,
             strokeWidth: Theme.ICON_STROKE_BOLD
           })
+          Text($r('app.string.add_music_folder'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Theme.ACCENT)
         }
-        Text(this.syncAllLabel())
-          .fontSize(Theme.F_SECONDARY)
-          .fontColor(Theme.ON_ACCENT)
       }
+      .width('100%')
+      .height(Theme.HIT_SIZE)
+      .backgroundColor(Theme.ACCENT_LT_GLOW)
+      .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE_ACCENT })
+      .opacity(this.folderActionsEnabled() ? 1 : DISABLED_ACTION_OPACITY)
+      .enabled(this.folderActionsEnabled())
+      .accessibilityText($r('app.string.add_music_folder'))
+      .accessibilityStateDescription(this.folderActionsEnabled() ? '' : I18n.t('disabled_a11y'))
+      .accessibilityLevel('yes')
+      .onClick(() => {
+        if (this.folderActionsEnabled()) {
+          this.vm.musicFolders.addMusicFolder();
+        }
+      })
+
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
+        Row({ space: 8 }) {
+          if (this.vm.folderSyncing) {
+            LoadingProgress()
+              .width(Theme.SPINNER_SIZE_SMALL)
+              .height(Theme.SPINNER_SIZE_SMALL)
+              .color(Theme.ON_ACCENT)
+          } else {
+            Icon({
+              name: 'refresh',
+              iconSize: Theme.ICON_SIZE_SMALL,
+              color: Theme.ON_ACCENT,
+              strokeWidth: Theme.ICON_STROKE_BOLD
+            })
+          }
+          Text(this.syncAllLabel())
+            .fontSize(Theme.F_SECONDARY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Theme.ON_ACCENT)
+        }
+      }
+      .width('100%')
+      .height(Theme.HIT_SIZE)
+      .backgroundColor(Theme.ACCENT)
+      .opacity(this.folderUris().length > 0 ? 1 : DISABLED_ACTION_OPACITY)
+      .enabled(this.canSyncAll())
+      .accessibilityStateDescription(this.canSyncAll() ? '' : I18n.t('disabled_a11y'))
+      .accessibilityLevel('yes')
+      .onClick(() => {
+        if (this.canSyncAll()) {
+          this.vm.folderSync.syncAllMusicFolders(true);
+        }
+      })
     }
     .width('100%')
-    .height(Theme.HIT_SIZE)
-    .backgroundColor(Theme.ACCENT)
-    .opacity(this.folderUris().length > 0 ? 1 : DISABLED_ACTION_OPACITY)
-    .enabled(this.canSyncAll())
-    .accessibilityStateDescription(this.canSyncAll() ? '' : I18n.t('disabled_a11y'))
-    .accessibilityLevel('yes')
-    .onClick(() => {
-      if (this.canSyncAll()) {
-        this.vm.folderSync.syncAllMusicFolders(true);
-      }
-    })
-    .margin({ top: 8 })
+    .padding({ top: 8 })
   }
 
   build() {
@@ -625,7 +641,7 @@ export struct SettingsNasSheet {
       headerBottomGap: this.controller.view === WebDavImportView.FORM ? 0 : SHEET_HEADER_BOTTOM_GAP_LARGE,
       showBack: true,
       showClose: false,
-      padPreset: SheetPadPreset.STANDARD,
+      padPreset: SheetPadPreset.COMPACT,
       fillHeight: true,
       bottomPadding: this.controller.view === WebDavImportView.FORM ? 16 : -1,
       bottomInset: this.bottomInset(),

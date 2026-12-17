@@ -789,6 +789,34 @@
                        "value":  "允许自签名证书"
                    },
                    {
+                       "name":  "webdav_discover_action",
+                       "value":  "扫描局域网"
+                   },
+                   {
+                       "name":  "webdav_discover_stop",
+                       "value":  "停止搜索"
+                   },
+                   {
+                       "name":  "webdav_discover_scanning",
+                       "value":  "正在搜索局域网 WebDAV 服务…"
+                   },
+                   {
+                       "name":  "webdav_discover_empty",
+                       "value":  "暂未发现设备，可手动填写"
+                   },
+                   {
+                       "name":  "webdav_discover_unavailable",
+                       "value":  "无法使用局域网发现，请手动填写"
+                   },
+                   {
+                       "name":  "webdav_discover_scheme_http",
+                       "value":  "HTTP"
+                   },
+                   {
+                       "name":  "webdav_discover_scheme_https",
+                       "value":  "HTTPS"
+                   },
+                   {
                        "name":  "webdav_connect",
                        "value":  "连接"
                    },
@@ -2039,20 +2067,8 @@
                         "value":  "下载"
                     },
                     {
-                        "name":  "cloud_audio_upload_song",
-                        "value":  "上传"
-                    },
-                    {
-                        "name":  "cloud_audio_upload_short",
-                        "value":  "上传"
-                    },
-                    {
                         "name":  "cloud_audio_upload_to_cloud",
                         "value":  "上传到云端"
-                    },
-                    {
-                        "name":  "cloud_audio_upload_selected",
-                        "value":  "上传选中"
                     },
                     {
                         "name":  "cloud_audio_remove_selected",
@@ -2183,10 +2199,6 @@
                         "value":  "上传到 NAS"
                     },
                     {
-                        "name":  "nas_upload_short",
-                        "value":  "上传NAS"
-                    },
-                    {
                         "name":  "manage_upload_short",
                         "value":  "上传"
                     },
@@ -2201,14 +2213,6 @@
                     {
                         "name":  "nas_upload_no_connections",
                         "value":  "暂无 NAS 连接，请先在 NAS 标签页添加连接"
-                    },
-                    {
-                        "name":  "nas_upload_select_connection",
-                        "value":  "选择 NAS 连接"
-                    },
-                    {
-                        "name":  "nas_upload_destination",
-                        "value":  "目标：%s"
                     },
                     {
                         "name":  "nas_upload_empty_dir",
@@ -2235,10 +2239,6 @@
                         "value":  "同名文件夹已存在"
                     },
                     {
-                        "name":  "nas_upload_uploading",
-                        "value":  "正在上传 %d/%d"
-                    },
-                    {
                         "name":  "nas_upload_cancel",
                         "value":  "取消上传"
                     },
@@ -2261,6 +2261,18 @@
                     {
                         "name":  "nas_upload_cancelled_partial",
                         "value":  "已取消上传，已完成 %d 首"
+                    },
+                    {
+                        "name":  "nas_upload_busy",
+                        "value":  "正在上传歌曲，请稍候"
+                    },
+                    {
+                        "name":  "nas_upload_cancel_message",
+                        "value":  "确定取消当前上传任务吗？已完成上传的歌曲会保留。"
+                    },
+                    {
+                        "name":  "nas_upload_continue",
+                        "value":  "继续上传"
                     }
                 ]
 }

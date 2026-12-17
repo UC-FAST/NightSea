@@ -3,29 +3,12 @@ import { durationScore } from '../main/ets/common/MatchScoring';
 
 export default function matchScoringTest() {
   describe('durationScore', () => {
-    it('scores_exact_window', 0, () => {
-      expect(durationScore(-1)).assertEqual(30);
-      expect(durationScore(0)).assertEqual(30);
-      expect(durationScore(2)).assertEqual(30);
-    });
-
-    it('scores_close_window', 0, () => {
-      expect(durationScore(3)).assertEqual(15);
-      expect(durationScore(5)).assertEqual(15);
-    });
-
-    it('scores_loose_window', 0, () => {
-      expect(durationScore(6)).assertEqual(5);
-      expect(durationScore(10)).assertEqual(5);
-    });
-
-    it('scores_neutral_window', 0, () => {
-      expect(durationScore(11)).assertEqual(0);
-      expect(durationScore(30)).assertEqual(0);
-    });
-
-    it('penalizes_far_window', 0, () => {
-      expect(durationScore(31)).assertEqual(-20);
+    it('scores_every_duration_window', 0, () => {
+      const diffs: number[] = [-1, 0, 2, 3, 5, 6, 10, 11, 30, 31];
+      const scores: number[] = [30, 30, 30, 15, 15, 5, 5, 0, 0, -20];
+      for (let i = 0; i < diffs.length; i++) {
+        expect(durationScore(diffs[i])).assertEqual(scores[i]);
+      }
     });
   });
 }

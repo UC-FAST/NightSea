@@ -1,3 +1,5 @@
+import { Theme } from '../../common/Theme';
+
 /** 二级页一次渲染所需的歌曲派生结果快照（排序/来源过滤/字母）。 */
 export class DetailSongsSnapshot {
   songCount: number = 0;
@@ -11,7 +13,7 @@ export class DetailViewData {
   hasSongsNoSource: boolean = false;
   hasHiddenCloudSongs: boolean = false;
   letters: string[] = [];
-  paddingRight: number = 0;
+  paddingRight: number = Theme.PAGE_PADDING;
   columnsTemplate: string = '1fr';
   coverSize: number = 160;
   rowsGap: number = 0;

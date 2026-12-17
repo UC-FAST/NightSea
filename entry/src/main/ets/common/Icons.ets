@@ -294,6 +294,8 @@ export struct Icon {
   @Param iconSize: number = Theme.ICON_SIZE_DEFAULT;
   @Param color: string = Theme.TEXT_1;
   @Param strokeWidth: number = Theme.ICON_STROKE_DEFAULT;
+  /** 颜色变化过渡时长（毫秒）；0 保持瞬时切换。 */
+  @Param colorAnimMs: number = 0;
 
   private symbol(): Resource {
     return iconSymbol(this.name);
@@ -316,6 +318,7 @@ export struct Icon {
       .fontSize(`${this.iconSize}vp`)
       .fontWeight(this.weight())
       .fontColor([this.color])
+      .animation({ duration: this.colorAnimMs, curve: Theme.EASE })
       .renderingStrategy(SymbolRenderingStrategy.SINGLE)
       .width(this.iconSize)
       .height(this.iconSize)

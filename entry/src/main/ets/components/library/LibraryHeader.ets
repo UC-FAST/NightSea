@@ -61,7 +61,7 @@ export struct LibraryHeader {
   build() {
     Column() {
       Row({ space: this.compact ? 8 : Theme.HEADER_GAP }) {
-        if (this.showSearchBar && !this.manageMode) {
+        if (this.showSearchBar) {
           Row({ space: SEARCH_ROW_GAP }) {
             SearchField({
               value: this.searchText,
@@ -172,6 +172,7 @@ export struct LibraryHeader {
                 .width(HEADER_CONTROL_SIZE)
                 .height(HEADER_CONTROL_SIZE)
                 .opacity(this.manageMode ? DISABLED_ACTION_OPACITY : 1)
+                .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
                 .accessibilityText(I18n.t('import_in_progress'))
                 .accessibilityGroup(true)
                 .accessibilityLevel('yes')

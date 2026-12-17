@@ -1,3 +1,4 @@
+import { common } from '@kit.AbilityKit';
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
 import { REFRESH_INDICATOR_MIN_MS } from '../../../../common/Timing';
@@ -8,23 +9,65 @@ import { EmptyStateView } from '../../../../components/EmptyStateView';
 import { ListSurface } from '../../../../components/ListSurface';
 import { WebDavConnection } from '../../../../model/WebDavConnection';
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
+import { WebDavDiscoveryCandidate } from '../../../../service/webdav/WebDavDiscoveryRules';
+import {
+  WebDavDiscoveryListener,
+  WebDavDiscoveryService
+} from '../../../../service/webdav/WebDavDiscoveryService';
+import { WebDavDiscoveryMenu } from './WebDavDiscoveryMenu';
 import { webDavErrorText } from './WebDavUi';
 import { showConfirmDialog } from '../../../../common/Dialog';
 
 const ROW_HEIGHT: number = 72;
 const ROW_SIDE_PADDING: number = 8;
+const ACTION_BUTTON_HEIGHT: number = 42;
 
 @ComponentV2
 export struct WebDavConnectionListView {
   @Require @Param controller: WebDavImportController;
   @Param languageVersion: number = 0;
   @Local private refreshing: boolean = false;
+  @Local private discoveryVisible: boolean = false;
+  @Local private discoveryScanning: boolean = false;
+  @Local private discoveryUnavailable: boolean = false;
+  @Local private discoveryCandidates: WebDavDiscoveryCandidate[] = [];
   private refreshTimer: number = -1;
+  private discoveryService: WebDavDiscoveryService | undefined = undefined;
+  private disposed: boolean = false;
+
+  aboutToAppear(): void {
+    this.disposed = false;
+    const listener: WebDavDiscoveryListener = {
+      onDiscoveryCandidates: (candidates: WebDavDiscoveryCandidate[]): void => {
+        if (this.disposed) {
+          return;
+        }
+        this.discoveryCandidates = candidates;
+      },
+      onDiscoveryScanning: (scanning: boolean): void => {
+        if (this.disposed) {
+          return;
+        }
+        this.discoveryScanning = scanning;
+      },
+      onDiscoveryUnavailable: (): void => {
+        if (this.disposed) {
+          return;
+        }
+        this.discoveryUnavailable = true;
+      }
+    };
+    this.discoveryService = new WebDavDiscoveryService(listener);
+  }
 
   aboutToDisappear(): void {
+    this.disposed = true;
     if (this.refreshTimer >= 0) {
       clearTimeout(this.refreshTimer);
       this.refreshTimer = -1;
+    }
+    if (this.discoveryService !== undefined) {
+      this.discoveryService.stop();
     }
   }
 
@@ -45,6 +88,49 @@ export struct WebDavConnectionListView {
         this.refreshing = false;
       }, REFRESH_INDICATOR_MIN_MS);
     }
+  }
+
+  private openDiscovery(): void {
+    if (this.discoveryVisible) {
+      this.closeDiscovery();
+      return;
+    }
+    const service: WebDavDiscoveryService | undefined = this.discoveryService;
+    if (service === undefined) {
+      return;
+    }
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      this.discoveryCandidates = [];
+      this.discoveryScanning = false;
+      this.discoveryUnavailable = true;
+      this.discoveryVisible = true;
+      return;
+    }
+    this.discoveryCandidates = [];
+    this.discoveryUnavailable = false;
+    this.discoveryVisible = true;
+    service.start(context);
+  }
+
+  private stopDiscovery(): void {
+    this.discoveryCandidates = [];
+    this.discoveryUnavailable = false;
+    this.discoveryScanning = false;
+    if (this.discoveryService !== undefined) {
+      this.discoveryService.stop();
+    }
+  }
+
+  private closeDiscovery(): void {
+    this.discoveryVisible = false;
+    this.stopDiscovery();
+  }
+
+  private pickDiscoveredCandidate(candidate: WebDavDiscoveryCandidate): void {
+    this.closeDiscovery();
+    this.controller.startAddFromDiscovery(candidate);
   }
 
   private connectionSubtitle(connection: WebDavConnection): string {
@@ -125,12 +211,7 @@ export struct WebDavConnectionListView {
   EmptyConnections() {
     EmptyStateView({
       iconName: 'externaldrive-3',
-      title: I18n.t('webdav_empty_connections'),
-      actionLabel: I18n.t('webdav_add_connection'),
-      actionIcon: 'plus',
-      onAction: () => {
-        this.controller.startAdd();
-      }
+      title: I18n.t('webdav_empty_connections')
     })
   }
 
@@ -157,65 +238,135 @@ export struct WebDavConnectionListView {
     }
   }
 
+  @Builder
+  DiscoveryMenuBuilder() {
+    WebDavDiscoveryMenu({
+      scanning: this.discoveryScanning,
+      unavailable: this.discoveryUnavailable,
+      candidates: this.discoveryCandidates,
+      onPick: (candidate: WebDavDiscoveryCandidate): void => {
+        this.pickDiscoveredCandidate(candidate);
+      }
+    })
+  }
+
+  @Builder
+  BottomActions() {
+    Column({ space: 8 }) {
+      Row({ space: 8 }) {
+        SymbolGlyph($r('sys.symbol.AI_search'))
+          .fontSize(`${Theme.ICON_SIZE_SMALL}vp`)
+          .fontWeight(FontWeight.Regular)
+          .fontColor([Theme.ACCENT])
+          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          .width(Theme.ICON_SIZE_SMALL)
+          .height(Theme.ICON_SIZE_SMALL)
+        Text($r('app.string.webdav_discover_action'))
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.ACCENT)
+          .fontWeight(FontWeight.Medium)
+      }
+      .width('100%')
+      .height(ACTION_BUTTON_HEIGHT)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(Theme.R_FULL)
+      .backgroundColor(Theme.ACCENT_LT_GLOW)
+      .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE_ACCENT })
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
+      .accessibilityText(I18n.t('webdav_discover_action'))
+      .onClick(() => {
+        this.openDiscovery();
+      })
+      .bindPopup(this.discoveryVisible, {
+        builder: this.DiscoveryMenuBuilder,
+        placement: Placement.Top,
+        enableArrow: false,
+        autoCancel: true,
+        mask: true,
+        popupColor: Theme.CARD_SOLID,
+        backgroundBlurStyle: BlurStyle.NONE,
+        radius: Theme.R_CARD,
+        shadow: ShadowStyle.OUTER_DEFAULT_MD,
+        targetSpace: 8,
+        focusable: true,
+        onStateChange: (event: PopupStateChangeParam) => {
+          if (!event.isVisible) {
+            this.discoveryVisible = false;
+            this.stopDiscovery();
+          }
+        }
+      })
+
+      Row({ space: 8 }) {
+        Icon({
+          name: 'plus',
+          iconSize: Theme.ICON_SIZE_SMALL,
+          color: Theme.ON_ACCENT,
+          strokeWidth: Theme.ICON_STROKE_BOLD
+        })
+        Text(I18n.t('webdav_add_connection'))
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.ON_ACCENT)
+          .fontWeight(FontWeight.Medium)
+      }
+      .width('100%')
+      .height(ACTION_BUTTON_HEIGHT)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(Theme.R_FULL)
+      .backgroundColor(Theme.ACCENT)
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
+      .accessibilityText(I18n.t('webdav_add_connection'))
+      .onClick(() => {
+        this.controller.startAdd();
+      })
+    }
+    .width('100%')
+    .padding({ top: 8 })
+  }
+
   build() {
     Column() {
-      ListSurface({
-        pullToRefresh: true,
-        refreshing: this.refreshing,
-        paddingLeft: 0,
-        paddingRight: 0,
-        contentEndOffset: 0,
-        onRefresh: () => {
-          this.refresh().catch(() => { // silent-ok: 连接列表刷新只读本地配置
-          });
-        }
-      }) {
-        if (this.controller.errorKind !== undefined) {
-          ListItem() {
-            this.ErrorBanner()
+      Column() {
+        ListSurface({
+          pullToRefresh: true,
+          refreshing: this.refreshing,
+          showRefreshIndicator: true,
+          paddingLeft: 0,
+          paddingRight: 0,
+          contentEndOffset: 0,
+          onRefresh: () => {
+            this.refresh().catch(() => { // silent-ok: 连接列表刷新只读本地配置
+            });
           }
-          .padding({ bottom: 12 })
-        }
-        if (this.controller.connections.length === 0) {
-          ListItem() {
-            this.EmptyConnections()
-          }
-          .padding({ bottom: 12 })
-        } else {
-          ForEach(this.controller.connections, (connection: WebDavConnection) => {
+        }) {
+          if (this.controller.errorKind !== undefined) {
             ListItem() {
-              this.ConnectionRow(connection)
+              this.ErrorBanner()
             }
-            .padding({ bottom: 4 })
-          }, (connection: WebDavConnection) =>
-            `${connection.id}-${this.languageVersion}`)
-          ListItem() {
-            Row({ space: 8 }) {
-              Icon({
-                name: 'plus',
-                iconSize: Theme.ICON_SIZE_SMALL,
-                color: Theme.ON_ACCENT,
-                strokeWidth: Theme.ICON_STROKE_BOLD
-              })
-              Text(I18n.t('webdav_add_connection'))
-                .fontSize(Theme.F_SECONDARY)
-                .fontColor(Theme.ON_ACCENT)
-                .fontWeight(FontWeight.Medium)
-            }
-            .width('100%')
-            .height(42)
-            .justifyContent(FlexAlign.Center)
-            .borderRadius(Theme.R_FULL)
-            .backgroundColor(Theme.ACCENT)
-            .accessibilityRole(AccessibilityRoleType.BUTTON)
-            .accessibilityLevel('yes')
-            .onClick(() => {
-              this.controller.startAdd();
-            })
+            .padding({ bottom: 12 })
           }
-          .padding({ bottom: 12 })
+          if (this.controller.connections.length === 0) {
+            ListItem() {
+              this.EmptyConnections()
+            }
+            .padding({ bottom: 12 })
+          } else {
+            ForEach(this.controller.connections, (connection: WebDavConnection) => {
+              ListItem() {
+                this.ConnectionRow(connection)
+              }
+              .padding({ bottom: 4 })
+            }, (connection: WebDavConnection) =>
+              `${connection.id}-${this.languageVersion}`)
+          }
         }
       }
+      .width('100%')
+      .layoutWeight(1)
+
+      this.BottomActions()
     }
     .width('100%')
     .layoutWeight(1)

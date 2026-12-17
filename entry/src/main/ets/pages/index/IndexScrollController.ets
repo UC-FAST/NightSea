@@ -5,9 +5,7 @@ import { PinyinHelper } from '../../common/PinyinHelper';
 import { TimerBag } from '../../common/TimerBag';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
 import { DETAIL_SCROLL_DELAY_MS, LOCATE_FAIL_FEEDBACK_MS, LOCATE_SMOOTH_AFTER_JUMP_MS } from '../../common/Timing';
-import { Theme } from '../../common/Theme';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
-import { INDEX_BAR_RESERVED_WIDTH } from '../../common/library/LibraryConstants';
 import { isInitialGroupedMode } from '../../common/library/LibraryData';
 import { LocateScrollPlan, planLocateScroll } from '../../common/library/LocateScrollPlan';
 import { sameStringArray } from '../../common/library/LibraryIndexLetters';
@@ -121,12 +119,6 @@ export class IndexScrollController {
   /** 二级页首字母：仅在详情页显式按歌名排序时显示，避免同字母歌曲不连续。*/
   detailIndexLetters(mode: number): string[] {
     return this.detailPresenter.detailIndexLetters(mode, this.targets.detailSources[mode].toArray());
-  }
-
-  /** 二级页索引侧基础预留：索引可见时为索引槽宽度，否则为页面留白。 */
-  detailPaddingRight(mode: number): number {
-    return this.detailIndexLetters(mode).length > 0
-      ? INDEX_BAR_RESERVED_WIDTH : Theme.PAGE_PADDING;
   }
 
   setActiveLetter(mode: number, letter: string): void {

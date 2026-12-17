@@ -7,20 +7,14 @@ import {
 
 export default function playbackSessionRulesTest() {
   describe('playback_session_rules', () => {
-    it('desktop_lyric_hidden_without_song', 0, () => {
-      expect(isDesktopLyricShowable(false, 'playing', true)).assertFalse();
-    });
-
-    it('desktop_lyric_shown_when_playing_or_paused', 0, () => {
-      expect(isDesktopLyricShowable(true, 'playing', false)).assertTrue();
-      expect(isDesktopLyricShowable(true, 'paused', false)).assertTrue();
-    });
-
-    it('desktop_lyric_idle_only_for_display_song', 0, () => {
-      expect(isDesktopLyricShowable(true, 'idle', true)).assertTrue();
-      expect(isDesktopLyricShowable(true, 'idle', false)).assertFalse();
-      expect(isDesktopLyricShowable(true, 'prepared', true)).assertFalse();
-      expect(isDesktopLyricShowable(true, 'completed', true)).assertFalse();
+    it('desktop_lyric_visibility_matrix', 0, () => {
+      const hasSong: boolean[] = [false, true, true, true, true, true, true];
+      const statuses: string[] = ['playing', 'playing', 'paused', 'idle', 'idle', 'prepared', 'completed'];
+      const displaySong: boolean[] = [true, false, false, true, false, true, true];
+      const expected: boolean[] = [false, true, true, true, false, false, false];
+      for (let i = 0; i < hasSong.length; i++) {
+        expect(isDesktopLyricShowable(hasSong[i], statuses[i], displaySong[i])).assertEqual(expected[i]);
+      }
     });
 
     it('card_playing_follows_state_and_queued_autoplay', 0, () => {

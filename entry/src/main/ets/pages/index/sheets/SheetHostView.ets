@@ -28,6 +28,7 @@ import { SettingsFolderSheet } from '../../settings/SettingsSheets';
 import { LibraryView, LyricsSubmenu, SheetKind } from '../../../common/library/LibraryTypes';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { SongActionController } from '../SongActionController';
+import { UploadActionController } from '../UploadActionController';
 import { QUEUE_LIST_MIN_HEIGHT, QUEUE_SHEET_BOTTOM_RESERVE } from '../../../common/library/LibraryConstants';
 import { SheetSession } from './SheetSession';
 
@@ -53,6 +54,7 @@ export struct SheetHostView {
   /** 上传到 NAS：已保存连接存在时显示入口，并共享上传面板控制器。 */
   @Param nasUploadAvailable: boolean = false;
   @Require @Param nasUpload: WebDavUploadController;
+  @Require @Param uploadActions: UploadActionController;
   @Param currentSongId: string = '';
   @Param metaGroupSongs: Song[] = [];
   @Param sortMode: number = 0;
@@ -73,10 +75,6 @@ export struct SheetHostView {
   @Event onToast: (message: string, duration: number) => void = () => {
   };
   @Event onOpenMetaGroup: (mode: number, key: string) => void = () => {
-  };
-  @Event onUploadCloudSelected: () => void = () => {
-  };
-  @Event onUploadNasConnection: (connectionId: string) => void = () => {
   };
   /** 仅从导入菜单进入 WebDAV/同步文件夹时启用一次横向滑入；避免影响普通开关面板动画。 */
   @Local private importSubEntrySlide: boolean = false;
@@ -524,22 +522,14 @@ export struct SheetHostView {
           this.session.close();
         },
         onPickCloud: () => {
-          const fromSong: boolean = this.session.uploadMenuSongId.length > 0;
+          const songId: string = this.session.uploadMenuSongId;
           this.session.close();
-          if (fromSong) {
-            this.songActions.uploadCloud();
-          } else {
-            this.onUploadCloudSelected();
-          }
+          this.uploadActions.uploadMenuCloud(songId);
         },
         onPickNas: (connectionId: string) => {
-          const fromSong: boolean = this.session.uploadMenuSongId.length > 0;
+          const songId: string = this.session.uploadMenuSongId;
           this.session.close();
-          if (fromSong) {
-            this.songActions.uploadNasToConnection(connectionId);
-          } else {
-            this.onUploadNasConnection(connectionId);
-          }
+          this.uploadActions.uploadMenuNas(songId, connectionId);
         }
       })
     } else if (this.session.active === SheetKind.NAS_UPLOAD) {

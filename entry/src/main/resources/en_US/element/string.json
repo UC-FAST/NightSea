@@ -785,6 +785,34 @@
                        "value":  "Allow self-signed certificate"
                    },
                    {
+                       "name":  "webdav_discover_action",
+                       "value":  "Scan LAN"
+                   },
+                   {
+                       "name":  "webdav_discover_stop",
+                       "value":  "Stop searching"
+                   },
+                   {
+                       "name":  "webdav_discover_scanning",
+                       "value":  "Searching for WebDAV services on the LAN…"
+                   },
+                   {
+                       "name":  "webdav_discover_empty",
+                       "value":  "No devices found yet — fill in manually"
+                   },
+                   {
+                       "name":  "webdav_discover_unavailable",
+                       "value":  "LAN discovery is unavailable — fill in manually"
+                   },
+                   {
+                       "name":  "webdav_discover_scheme_http",
+                       "value":  "HTTP"
+                   },
+                   {
+                       "name":  "webdav_discover_scheme_https",
+                       "value":  "HTTPS"
+                   },
+                   {
                        "name":  "webdav_connect",
                        "value":  "Connect"
                    },
@@ -2035,20 +2063,8 @@
                         "value":  "Download"
                     },
                     {
-                        "name":  "cloud_audio_upload_song",
-                        "value":  "Upload"
-                    },
-                    {
-                        "name":  "cloud_audio_upload_short",
-                        "value":  "Upload"
-                    },
-                    {
                         "name":  "cloud_audio_upload_to_cloud",
                         "value":  "Upload to cloud"
-                    },
-                    {
-                        "name":  "cloud_audio_upload_selected",
-                        "value":  "Upload selected"
                     },
                     {
                         "name":  "cloud_audio_remove_selected",
@@ -2179,10 +2195,6 @@
                         "value":  "Upload to NAS"
                     },
                     {
-                        "name":  "nas_upload_short",
-                        "value":  "To NAS"
-                    },
-                    {
                         "name":  "manage_upload_short",
                         "value":  "Upload"
                     },
@@ -2197,14 +2209,6 @@
                     {
                         "name":  "nas_upload_no_connections",
                         "value":  "No NAS connections. Add one in the NAS tab first."
-                    },
-                    {
-                        "name":  "nas_upload_select_connection",
-                        "value":  "Choose NAS connection"
-                    },
-                    {
-                        "name":  "nas_upload_destination",
-                        "value":  "Destination: %s"
                     },
                     {
                         "name":  "nas_upload_empty_dir",
@@ -2231,10 +2235,6 @@
                         "value":  "A folder with this name already exists"
                     },
                     {
-                        "name":  "nas_upload_uploading",
-                        "value":  "Uploading %d/%d"
-                    },
-                    {
                         "name":  "nas_upload_cancel",
                         "value":  "Cancel upload"
                     },
@@ -2257,6 +2257,18 @@
                     {
                         "name":  "nas_upload_cancelled_partial",
                         "value":  "Upload cancelled, %d completed"
+                    },
+                    {
+                        "name":  "nas_upload_busy",
+                        "value":  "Uploading songs, please wait"
+                    },
+                    {
+                        "name":  "nas_upload_cancel_message",
+                        "value":  "Cancel the current upload? Songs already uploaded will be kept."
+                    },
+                    {
+                        "name":  "nas_upload_continue",
+                        "value":  "Keep uploading"
                     }
                 ]
 }

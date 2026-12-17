@@ -21,16 +21,21 @@ export struct PlaylistsViewItem {
   };
   @Event onEnterManage: () => void = () => {
   };
-  @Event onFavoritesBlocked: () => void = () => {
-  };
+
+  private isFavoriteItem(): boolean {
+    return this.playlist.id === FAVORITE_PLAYLIST_ID;
+  }
+
+  private isLockedInManage(): boolean {
+    return this.selection.manageMode && this.isFavoriteItem();
+  }
 
   private handleTap(): void {
+    if (this.isLockedInManage()) {
+      return;
+    }
     if (this.selection.manageMode) {
-      if (this.playlist.id === FAVORITE_PLAYLIST_ID) {
-        this.onFavoritesBlocked();
-      } else {
-        this.selection.toggle(this.playlist.id);
-      }
+      this.selection.toggle(this.playlist.id);
     } else {
       this.onOpenPlaylist(this.playlist.id);
     }
@@ -53,9 +58,10 @@ export struct PlaylistsViewItem {
         countText: I18n.plural('song_count_short', this.summary.count),
         coverPath: this.summary.cover,
         coverVersion: this.coverVersion,
-        favorite: this.playlist.id === FAVORITE_PLAYLIST_ID,
-        selectable: this.selection.manageMode,
+        favorite: this.isFavoriteItem(),
+        selectable: this.selection.manageMode && !this.isFavoriteItem(),
         selected: this.selection.isSelected(this.playlist.id),
+        disabled: this.isLockedInManage(),
         cloudState: this.vm.cloudLibrary.playlistCloudState(this.playlist, this.vm.cloudBadge),
         revealAnimation: false,
         longPressActionLabel: this.selection.manageMode || this.isPlaylistDetail
@@ -75,9 +81,10 @@ export struct PlaylistsViewItem {
         coverPath: this.summary.cover,
         coverVersion: this.coverVersion,
         coverSize: this.coverSize,
-        favorite: this.playlist.id === FAVORITE_PLAYLIST_ID,
-        selectable: this.selection.manageMode,
+        favorite: this.isFavoriteItem(),
+        selectable: this.selection.manageMode && !this.isFavoriteItem(),
         selected: this.selection.isSelected(this.playlist.id),
+        disabled: this.isLockedInManage(),
         cloudState: this.vm.cloudLibrary.playlistCloudState(this.playlist, this.vm.cloudBadge),
         revealAnimation: false,
         longPressActionLabel: this.selection.manageMode || this.isPlaylistDetail

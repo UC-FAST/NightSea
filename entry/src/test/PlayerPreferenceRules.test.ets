@@ -8,28 +8,22 @@ import {
 
 export default function playerPreferenceRulesTest() {
   describe('player_preference_rules', () => {
-    it('stats_sort_play_count_only_when_count_changed', 0, () => {
-      expect(statsSortApplies(SongSortMode.PLAY_COUNT, true)).assertTrue();
-      expect(statsSortApplies(SongSortMode.PLAY_COUNT, false)).assertFalse();
+    it('stats_sort_applies_by_mode_and_change', 0, () => {
+      const modes: SongSortMode[] = [
+        SongSortMode.PLAY_COUNT, SongSortMode.PLAY_COUNT, SongSortMode.RECENT, SongSortMode.RECENT,
+        SongSortMode.TITLE, SongSortMode.ADDED_AT, SongSortMode.TRACK_NO
+      ];
+      const changed: boolean[] = [true, false, true, false, true, true, false];
+      const expected: boolean[] = [true, false, true, true, false, false, false];
+      for (let i = 0; i < modes.length; i++) {
+        expect(statsSortApplies(modes[i], changed[i])).assertEqual(expected[i]);
+      }
     });
 
-    it('stats_sort_recent_always', 0, () => {
-      expect(statsSortApplies(SongSortMode.RECENT, true)).assertTrue();
-      expect(statsSortApplies(SongSortMode.RECENT, false)).assertTrue();
-    });
-
-    it('stats_sort_ignored_for_other_modes', 0, () => {
-      expect(statsSortApplies(SongSortMode.TITLE, true)).assertFalse();
-      expect(statsSortApplies(SongSortMode.ADDED_AT, true)).assertFalse();
-      expect(statsSortApplies(SongSortMode.TRACK_NO, false)).assertFalse();
-    });
-
-    it('toggle_folder_key_unchanged_returns_undefined', 0, () => {
+    it('toggle_folder_key_handles_noop_add_remove_without_mutating', 0, () => {
       expect(toggleFolderKey(['a'], 'a', true) === undefined).assertTrue();
       expect(toggleFolderKey(['a'], 'b', false) === undefined).assertTrue();
-    });
 
-    it('toggle_folder_key_adds_and_removes_without_mutating', 0, () => {
       const keys: string[] = ['a', 'b'];
       const added: string[] | undefined = toggleFolderKey(keys, 'c', true);
       expect(added !== undefined && added.join(',') === 'a,b,c').assertTrue();

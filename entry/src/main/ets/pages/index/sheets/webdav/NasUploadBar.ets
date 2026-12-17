@@ -9,6 +9,8 @@ import { WebDavUploadController } from '../../../../service/webdav/WebDavUploadC
 @ComponentV2
 export struct NasUploadBar {
   @Require @Param controller: WebDavUploadController;
+  @Event onStarted: () => void = () => {
+  };
 
   build() {
     Column() {
@@ -32,6 +34,7 @@ export struct NasUploadBar {
           this.controller.startUpload().catch((err: BusinessError) => {
             noteFailure('WebDavUpload', 'startUpload', err);
           });
+          this.onStarted();
         })
     }
     .width('100%')

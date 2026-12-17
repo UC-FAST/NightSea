@@ -37,9 +37,6 @@ export default function cloudUploadJournalRulesTest() {
       const lines: string[] = mergePendingUploadLines('a\tp/a',
         [fileRow('a', 'p/a'), fileRow('', 'p/x'), fileRow('b', 'p/b')]);
       expect(lines.join('|')).assertEqual('a\tp/a|b\tp/b');
-    });
-
-    it('merge_from_empty_without_rows_is_empty', 0, () => {
       expect(mergePendingUploadLines('', [fileRow('', 'p')]).length).assertEqual(0);
     });
 

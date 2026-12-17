@@ -9,6 +9,7 @@ import { collectionSecondaryText } from '../common/MediaText';
 import { collectionA11yLabel, longPressCustomActions, selectionStateText } from '../common/MediaA11y';
 import { playRevealScale } from '../common/RevealScale';
 import { ROW_COVER_TRAILING_GAP } from '../common/LayoutConstants';
+import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 
 const FAVORITE_ICON_SIZE: number = 22;
 const ARROW_ICON_SIZE: number = 16;
@@ -33,6 +34,8 @@ export struct CollectionRow {
   @Param favorite: boolean = false;
   @Param selectable: boolean = false;
   @Param selected: boolean = false;
+  /** 禁用态：整体置灰且不响应点击/长按（管理态不可选条目）。 */
+  @Param disabled: boolean = false;
   @Param expanded: boolean = false;
   @Param trailingInset: number = 0;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
@@ -53,6 +56,13 @@ export struct CollectionRow {
   private accessibilityLabel(): string {
     return collectionA11yLabel(this.title,
       collectionSecondaryText(this.subtitle, this.countText), this.cloudState);
+  }
+
+  private stateText(): string {
+    if (this.disabled) {
+      return I18n.t('disabled_a11y');
+    }
+    return selectionStateText(this.selectable, this.selected);
   }
 
   @Builder
@@ -199,15 +209,19 @@ export struct CollectionRow {
       maxTitleLines: 1,
       accessibilityLabelOverride: this.accessibilityLabel(),
       accessibilityGroupContent: true,
-      accessibilityStateText: selectionStateText(this.selectable, this.selected),
-      customActions: longPressCustomActions(this.longPressActionLabel, () => {
+      accessibilityStateText: this.stateText(),
+      customActions: longPressCustomActions(this.disabled ? '' : this.longPressActionLabel, () => {
         this.onLongPress();
       }),
       onTap: () => {
-        this.onTap();
+        if (!this.disabled) {
+          this.onTap();
+        }
       },
       onLongPress: () => {
-        this.onLongPress();
+        if (!this.disabled) {
+          this.onLongPress();
+        }
       },
       leading: (): void => {
         this.Leading()
@@ -216,5 +230,8 @@ export struct CollectionRow {
         this.Trailing()
       }
     })
+      .enabled(!this.disabled)
+      .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
+      .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
   }
 }

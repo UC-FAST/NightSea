@@ -1,6 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
-  mergeNasSongsPreservingOrder,
   orderNasNameResults,
   orderNasRemoteResults
 } from '../main/ets/common/library/NasNameOrder';
@@ -61,42 +60,6 @@ export default function nasNameOrderTest() {
       const ordered: Song[] = orderNasNameResults(songs, false, isFolderSong);
       const ids: string[] = ordered.map((song: Song): string => song.id);
       expect(ids).assertDeepEquals(['folder-b', 'folder-a']);
-    });
-
-    it('keeps_current_order_when_merging_metadata', 0, () => {
-      const current: Song[] = [
-        testSong('c', 'C'), testSong('a', 'A'), testSong('b', 'B')
-      ];
-      const liveC: Song = testSong('c', 'C Live');
-      const liveA: Song = testSong('a', 'A Live');
-      const liveB: Song = testSong('b', 'B Live');
-      const merged: Song[] = mergeNasSongsPreservingOrder(current, [liveA, liveB, liveC]);
-      const ids: string[] = merged.map((song: Song): string => song.id);
-      expect(ids).assertDeepEquals(['c', 'a', 'b']);
-      expect(merged[0].title).assertEqual('C Live');
-      expect(merged[1].title).assertEqual('A Live');
-      expect(merged[2].title).assertEqual('B Live');
-    });
-
-    it('appends_new_matches_and_drops_missing_ones', 0, () => {
-      const current: Song[] = [
-        testSong('a', 'A'), testSong('b', 'B'), testSong('c', 'C')
-      ];
-      const live: Song[] = [
-        testSong('c', 'C Live'), testSong('a', 'A Live'), testSong('d', 'D')
-      ];
-      const merged: Song[] = mergeNasSongsPreservingOrder(current, live);
-      const ids: string[] = merged.map((song: Song): string => song.id);
-      expect(ids).assertDeepEquals(['a', 'c', 'd']);
-    });
-
-    it('uses_live_order_when_current_is_empty', 0, () => {
-      const live: Song[] = [
-        testSong('b', 'B'), testSong('a', 'A')
-      ];
-      const merged: Song[] = mergeNasSongsPreservingOrder([], live);
-      const ids: string[] = merged.map((song: Song): string => song.id);
-      expect(ids).assertDeepEquals(['b', 'a']);
     });
 
     it('keeps_remote_order_when_ascending', 0, () => {

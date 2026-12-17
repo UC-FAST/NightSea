@@ -7,42 +7,31 @@ import {
 
 export default function webDavErrorMappingTest() {
   describe('webdav_error_mapping', () => {
-    it('maps_dns_errors', 0, () => {
-      expect(webDavErrorKindForCode(2300005)).assertEqual(WebDavErrorKind.DNS);
-      expect(webDavErrorKindForCode(2300006)).assertEqual(WebDavErrorKind.DNS);
-    });
-
-    it('maps_timeout', 0, () => {
-      expect(webDavErrorKindForCode(2300028)).assertEqual(WebDavErrorKind.TIMEOUT);
-    });
-
-    it('maps_tls_errors_without_auth_side_effect', 0, () => {
-      expect(webDavErrorKindForCode(2300058)).assertEqual(WebDavErrorKind.TLS);
-      expect(webDavErrorKindForCode(2300059)).assertEqual(WebDavErrorKind.TLS);
-      expect(webDavErrorKindForCode(2300060)).assertEqual(WebDavErrorKind.TLS);
-      expect(webDavErrorKindForCode(2300077)).assertEqual(WebDavErrorKind.TLS);
-    });
-
-    it('maps_cleartext_block', 0, () => {
-      expect(webDavErrorKindForCode(2300997)).assertEqual(WebDavErrorKind.CLEARTEXT);
-    });
-
-    it('maps_auth_and_not_found', 0, () => {
-      expect(webDavErrorKindForCode(2300094)).assertEqual(WebDavErrorKind.AUTH);
-      expect(webDavErrorKindForCode(2300078)).assertEqual(WebDavErrorKind.NOT_FOUND);
-    });
-
-    it('falls_back_to_network', 0, () => {
-      expect(webDavErrorKindForCode(999999)).assertEqual(WebDavErrorKind.NETWORK);
+    it('maps_error_codes_to_kinds', 0, () => {
+      const codes: number[] = [
+        2300005, 2300006, 2300028, 2300058, 2300059, 2300060, 2300077, 2300997,
+        2300094, 2300078, 999999
+      ];
+      const kinds: WebDavErrorKind[] = [
+        WebDavErrorKind.DNS, WebDavErrorKind.DNS, WebDavErrorKind.TIMEOUT,
+        WebDavErrorKind.TLS, WebDavErrorKind.TLS, WebDavErrorKind.TLS, WebDavErrorKind.TLS,
+        WebDavErrorKind.CLEARTEXT, WebDavErrorKind.AUTH, WebDavErrorKind.NOT_FOUND,
+        WebDavErrorKind.NETWORK
+      ];
+      for (let i = 0; i < codes.length; i++) {
+        expect(webDavErrorKindForCode(codes[i])).assertEqual(kinds[i]);
+      }
     });
 
     it('maps_http_status_to_error_kind', 0, () => {
-      expect(webDavErrorKindForHttpStatus(401)).assertEqual(WebDavErrorKind.AUTH);
-      expect(webDavErrorKindForHttpStatus(403)).assertEqual(WebDavErrorKind.AUTH);
-      expect(webDavErrorKindForHttpStatus(404)).assertEqual(WebDavErrorKind.NOT_FOUND);
-      expect(webDavErrorKindForHttpStatus(405)).assertEqual(WebDavErrorKind.UNSUPPORTED);
-      expect(webDavErrorKindForHttpStatus(501)).assertEqual(WebDavErrorKind.UNSUPPORTED);
-      expect(webDavErrorKindForHttpStatus(500)).assertEqual(WebDavErrorKind.PROTOCOL);
+      const statuses: number[] = [401, 403, 404, 405, 501, 500];
+      const kinds: WebDavErrorKind[] = [
+        WebDavErrorKind.AUTH, WebDavErrorKind.AUTH, WebDavErrorKind.NOT_FOUND,
+        WebDavErrorKind.UNSUPPORTED, WebDavErrorKind.UNSUPPORTED, WebDavErrorKind.PROTOCOL
+      ];
+      for (let i = 0; i < statuses.length; i++) {
+        expect(webDavErrorKindForHttpStatus(statuses[i])).assertEqual(kinds[i]);
+      }
     });
   });
 }

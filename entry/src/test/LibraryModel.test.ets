@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { formatBytes, formatDuration, Song, SongSortMode, sortModeFromNumber } from '../main/ets/model/Song';
 import { modeFromNumber, nextPlayMode, PlayModeType } from '../main/ets/model/PlayMode';
-import { filterSongs, flattenSongGroups, groupKeyOfSong } from '../main/ets/common/library/LibraryData';
-import { LibraryView, SongGroup, songRootActionsDisabled } from '../main/ets/common/library/LibraryTypes';
+import { groupKeyOfSong } from '../main/ets/common/library/LibraryData';
+import { LibraryView, songRootActionsDisabled } from '../main/ets/common/library/LibraryTypes';
 import { localPathOrEmpty, normalizePathKey } from '../main/ets/common/PathKey';
 import { UNKNOWN_ALBUM, UNKNOWN_ARTIST } from '../main/ets/common/Constants';
 
@@ -63,20 +63,6 @@ export default function libraryModelTest() {
     });
   });
 
-  describe('filterSongs', () => {
-    it('removes_blocked_ids', 0, () => {
-      const songs: Song[] = [buildSong('a', 'Alpha'), buildSong('b', 'Beta')];
-      const visible: Song[] = filterSongs(songs, '', ['b']);
-      expect(visible.length).assertEqual(1);
-      expect(visible[0].id).assertEqual('a');
-    });
-
-    it('keeps_everything_without_blocklist', 0, () => {
-      const songs: Song[] = [buildSong('a', 'Alpha'), buildSong('b', 'Beta')];
-      expect(filterSongs(songs, '', []).length).assertEqual(2);
-    });
-  });
-
   describe('groupKeyOfSong', () => {
     it('uses_unknown_fallbacks', 0, () => {
       const song: Song = buildSong('a', 'Alpha');
@@ -94,19 +80,6 @@ export default function libraryModelTest() {
       expect(groupKeyOfSong(song, LibraryView.ARTISTS)).assertEqual('Night Artist');
       expect(groupKeyOfSong(song, LibraryView.ALBUMS)).assertEqual('Night Album');
       expect(groupKeyOfSong(song, LibraryView.FOLDERS)).assertEqual('Night Folder');
-    });
-  });
-
-  describe('flattenSongGroups', () => {
-    it('concatenates_group_songs_in_order', 0, () => {
-      const first = new SongGroup();
-      first.songs = [buildSong('a', 'A'), buildSong('b', 'B')];
-      const second = new SongGroup();
-      second.songs = [buildSong('c', 'C')];
-      const flat: Song[] = flattenSongGroups([first, second]);
-      expect(flat.length).assertEqual(3);
-      expect(flat[0].id).assertEqual('a');
-      expect(flat[2].id).assertEqual('c');
     });
   });
 

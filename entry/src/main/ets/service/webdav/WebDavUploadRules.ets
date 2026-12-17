@@ -13,6 +13,18 @@ export function isNasUploadableSong(song: Song): boolean {
   return !song.onlineOnly && !song.cloudOnly && song.filePath.length > 0;
 }
 
+/** 解析上传面板默认连接：显式指定优先；未指定且恰好一个连接时自动选中；否则保持空。 */
+export function resolveNasUploadConnectionId(requestedConnectionId: string,
+  connectionIds: string[]): string {
+  if (requestedConnectionId.length > 0) {
+    return requestedConnectionId;
+  }
+  if (connectionIds.length === 1) {
+    return connectionIds[0];
+  }
+  return '';
+}
+
 export function filterNasUploadableSongs(songs: Song[]): Song[] {
   const result: Song[] = [];
   for (let i = 0; i < songs.length; i++) {
@@ -37,6 +49,25 @@ export function filterNasUploadableIds(songs: Song[], ids: string[]): string[] {
     }
     seen.add(song.id);
     result.push(song.id);
+  }
+  return result;
+}
+
+/** 按传入 id 顺序去重过滤 NAS 可上传本地歌曲（保持调用方顺序）。 */
+export function filterNasUploadableIdsByLookup(ids: string[],
+  songById: (id: string) => Song | undefined): string[] {
+  const result: string[] = [];
+  const seen: Set<string> = new Set<string>();
+  for (let i = 0; i < ids.length; i++) {
+    const id: string = ids[i];
+    if (seen.has(id)) {
+      continue;
+    }
+    const song: Song | undefined = songById(id);
+    if (song !== undefined && isNasUploadableSong(song)) {
+      seen.add(id);
+      result.push(id);
+    }
   }
   return result;
 }

@@ -106,7 +106,13 @@ export class IndexSearchSortController {
       this.state.showSearchBar = true;
     });
     this.delayedUiTasks.schedule(() => {
-      this.host.getUIContext().getFocusController().requestFocus('headerSearchInput');
+      if (!this.state.showSearchBar) {
+        return;
+      }
+      try {
+        this.host.getUIContext().getFocusController().requestFocus('headerSearchInput');
+      } catch (err) { // silent-ok: 搜索框在延迟聚焦前已关闭或页面已切换
+      }
     }, SEARCH_FOCUS_DELAY_MS);
   }
 

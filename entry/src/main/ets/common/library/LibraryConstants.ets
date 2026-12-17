@@ -6,8 +6,10 @@ export const MINI_PLAYER_LIFT: number = 88;
 export const MINI_PLAYER_MAX_WIDTH: number = 600;
 /** 歌单管理模式的紧凑胶囊宽度（vp）。 */
 export const MANAGE_PLAYLIST_PILL_WIDTH: number = 112;
-/** NAS 单一下载操作使用紧凑胶囊；宽度需覆盖英文 Download and import。 */
-export const MANAGE_DOWNLOAD_PILL_WIDTH: number = 168;
+/** NAS 目录管理态“下载并导入”内容自适应胶囊的最小宽度（vp）。 */
+export const MANAGE_DOWNLOAD_PILL_MIN_WIDTH: number = 112;
+/** 内容自适应胶囊左右内边距（vp），外层胶囊内边距之外额外保留呼吸空间。 */
+export const MANAGE_DOWNLOAD_PILL_SIDE_PADDING: number = 12;
 /** 迷你播放器/管理栏共用玻璃材质的饱和度与亮度。 */
 export const PLAYER_GLASS_SATURATION: number = 1.2;
 export const PLAYER_GLASS_BRIGHTNESS: number = 1.0;

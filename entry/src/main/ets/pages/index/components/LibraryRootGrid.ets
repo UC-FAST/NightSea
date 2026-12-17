@@ -3,7 +3,9 @@ import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { GripState, gripState } from '../../../viewmodel/GripState';
 import { GridSurface } from '../../../components/GridSurface';
 import { AlphabetIndexHost } from '../../../components/library/AlphabetIndexHost';
-import { GRID_GAP, GRID_ROW_GAP, INDEX_SLIDE_MS } from '../../../common/library/LibraryConstants';
+import {
+  GRID_GAP, GRID_ROW_GAP, INDEX_SLIDE_MS, SONG_ROW_INDEX_GAP
+} from '../../../common/library/LibraryConstants';
 
 @ComponentV2
 export struct LibraryRootGrid {
@@ -13,7 +15,7 @@ export struct LibraryRootGrid {
   @Param layoutVersion: number = 0;
   @Param topInset: number = 0;
   @Param paddingRight: number = Theme.PAGE_PADDING;
-  @Param indexListGap: number = 0;
+  @Param indexListGap: number = SONG_ROW_INDEX_GAP;
   @Param columnsTemplate: string = '1fr';
   @Param contentEndOffset: number = 0;
   @Param letters: string[] = [];
@@ -51,12 +53,8 @@ export struct LibraryRootGrid {
     return this.letters.length > 0;
   }
 
-  private reserveIndexSpace(): boolean {
-    return this.letters.length > 0;
-  }
-
   private indexSidePadding(): number {
-    return this.paddingRight + (this.reserveIndexSpace() ? this.indexListGap : 0);
+    return this.paddingRight + (this.indexBarVisible() ? this.indexListGap : 0);
   }
 
   build() {
@@ -68,7 +66,7 @@ export struct LibraryRootGrid {
           layoutVersion: this.layoutVersion,
           pullToRefresh: true,
           paddingTop: 0,
-          paddingAnimationMs: this.indexBarVisible() ? INDEX_SLIDE_MS : 0,
+          paddingAnimationMs: INDEX_SLIDE_MS,
           contentStartOffset: this.topInset,
           paddingLeft: this.indexDisplayOnLeft ? this.indexSidePadding() : Theme.PAGE_PADDING,
           paddingRight: this.indexDisplayOnLeft ? Theme.PAGE_PADDING : this.indexSidePadding(),
