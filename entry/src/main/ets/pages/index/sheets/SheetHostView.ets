@@ -563,6 +563,7 @@ export struct SheetHostView {
         targetConnectionId: this.session.uploadTargetConnectionId,
         returnToUploadTargets: this.session.parent === SheetKind.UPLOAD_OPTIONS,
         keyboardHeight: this.keyboardHeight,
+        windowHeightVp: this.windowHeightVp,
         onBackToUploadTargets: () => {
           this.session.backToUploadTargets();
         },

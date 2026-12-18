@@ -7,6 +7,7 @@ import { noteFailure } from '../common/SafeTask';
 import { formatBytes } from '../model/Song';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { gripState } from '../viewmodel/GripState';
+import { notificationSettingsState } from '../viewmodel/NotificationSettingsState';
 import { showAppToast } from '../common/Toast';
 import { showConfirmDialog } from '../common/Dialog';
 import { TOAST_DEFAULT_MS } from '../common/Timing';
@@ -86,6 +87,7 @@ export struct SettingsPage {
 
   aboutToAppear(): void {
     gripState.ensureSupport();
+    notificationSettingsState.refresh();
     this.vm.ensureDesktopLyricSupport();
     this.cacheSize = this.vm.getCacheSize();
     this.cloudController.bind(this.vm, this.buildCloudHost());
@@ -500,11 +502,13 @@ export struct SettingsPage {
           this.controller.open(SettingsPanel.BLOCKED);
         }
       })
-      NotificationSection({
-        onOpen: () => {
-          this.vm.openNotificationSettings();
-        }
-      })
+      if (notificationSettingsState.showManagement()) {
+        NotificationSection({
+          onOpen: () => {
+            this.vm.openNotificationSettings();
+          }
+        })
+      }
       GripSection()
       StorageSection({
         vm: this.vm,
@@ -544,11 +548,13 @@ export struct SettingsPage {
             this.controller.open(SettingsPanel.BLOCKED);
           }
         })
-        NotificationSection({
-          onOpen: () => {
-            this.vm.openNotificationSettings();
-          }
-        })
+        if (notificationSettingsState.showManagement()) {
+          NotificationSection({
+            onOpen: () => {
+              this.vm.openNotificationSettings();
+            }
+          })
+        }
         GripSection()
         StorageSection({
           vm: this.vm,

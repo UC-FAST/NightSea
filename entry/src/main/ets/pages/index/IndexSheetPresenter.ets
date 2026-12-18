@@ -58,7 +58,8 @@ export class IndexSheetPresenter {
   }
 
   sheetKeyboardAvoidMode(): SheetKeyboardAvoidMode {
-    if (this.host.getSheet().active === SheetKind.WEBDAV_IMPORT) {
+    const active: SheetKind = this.host.getSheet().active;
+    if (active === SheetKind.WEBDAV_IMPORT || active === SheetKind.NAS_UPLOAD) {
       return SheetKeyboardAvoidMode.NONE;
     }
     return SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL;
@@ -66,8 +67,7 @@ export class IndexSheetPresenter {
 
   sheetHeight(): SheetSize | Length {
     const sheet: SheetSession = this.host.getSheet();
-    if (sheet.active === SheetKind.WEBDAV_IMPORT || sheet.active === SheetKind.SYNC_FOLDERS ||
-      sheet.active === SheetKind.NAS_UPLOAD) {
+    if (sheet.active === SheetKind.WEBDAV_IMPORT || sheet.active === SheetKind.SYNC_FOLDERS) {
       return SheetSize.LARGE;
     }
     if (sheet.active === SheetKind.EDIT_PLAYLIST) {
@@ -79,7 +79,7 @@ export class IndexSheetPresenter {
     if (sheet.active === SheetKind.LYRICS_APPLY) {
       return SheetSize.LARGE;
     }
-    if (sheet.active === SheetKind.UPLOAD_OPTIONS) {
+    if (sheet.active === SheetKind.UPLOAD_OPTIONS || sheet.active === SheetKind.NAS_UPLOAD) {
       return SheetSize.FIT_CONTENT;
     }
     if (sheet.active === SheetKind.GROUP_SONGS) {

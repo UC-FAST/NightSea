@@ -343,9 +343,17 @@ export class IndexAssembly {
     return this.vm.nasImporter.connections.length;
   }
 
+  /** 单曲「更多」菜单发起的 NAS 上传无法打开面板时，保持旧行为先关闭更多菜单。 */
+  private closeUploadActionSheetIfActive(): void {
+    if (this.sheet.active === SheetKind.SONG_ACTIONS) {
+      this.sheet.close();
+    }
+  }
+
   private showNasUploadSheet(songIds: string[], connectionId: string,
     parentOverride: SheetKind = SheetKind.NONE): void {
     if (this.nasUpload.isUploading()) {
+      this.closeUploadActionSheetIfActive();
       this.toast(I18n.t('nas_upload_busy'), TOAST_SHORT_MS);
       return;
     }
@@ -364,12 +372,14 @@ export class IndexAssembly {
 
   private openNasUpload(songIds: string[], connectionId: string = ''): void {
     if (this.nasUpload.isUploading()) {
+      this.closeUploadActionSheetIfActive();
       this.toast(I18n.t('nas_upload_busy'), TOAST_SHORT_MS);
       return;
     }
     const valid: string[] = filterNasUploadableIdsByLookup(songIds,
       (id: string): Song | undefined => this.vm.songById(id));
     if (valid.length === 0) {
+      this.closeUploadActionSheetIfActive();
       this.toast(I18n.t('nas_upload_no_local'), TOAST_SHORT_MS);
       return;
     }
@@ -394,6 +404,7 @@ export class IndexAssembly {
       }
     }
     if (songs.length === 0) {
+      this.closeUploadActionSheetIfActive();
       this.toast(I18n.t('nas_upload_no_local'), TOAST_SHORT_MS);
       return;
     }

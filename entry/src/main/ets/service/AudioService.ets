@@ -747,6 +747,11 @@ export class AudioService {
     return this.player !== undefined || this.castSession.isActive();
   }
 
+  /** 立即作废旧播放器的进度/状态回调；在线切歌异步解析新地址前调用，避免旧曲 timeUpdate 回写新曲进度。 */
+  invalidatePlayerCallbacks(): void {
+    this.token++;
+  }
+
   setVolumeBalance(enabled: boolean, song: Song | undefined, targetLufs: number): void {
     this.loudness.setVolumeBalance(enabled, song, targetLufs);
   }

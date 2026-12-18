@@ -1,6 +1,5 @@
 import { I18n } from '../common/I18n';
 import { decodeUriComponentSafe } from '../common/FolderPath';
-import { hasLyricsRomaji, hasLyricsTranslation } from '../model/Lyrics';
 import { CacheService, LyricsSource } from '../service/CacheService';
 import { CacheAccess } from '../service/cache/CacheAccess';
 import { CoverSource } from '../service/cache/CoverMetadataStore';
@@ -96,21 +95,7 @@ export class SongInfoPresenter {
     }
     if (source.type === 'api') {
       const name: string = this.apiName(source.detail);
-      if (name.length === 0) {
-        view.label = I18n.t('source_online_lyrics');
-      } else if (source.detail === 'netease' || source.detail === 'qq') {
-        const content: string = cache.lyrics.loadLyrics(songId);
-        let label: string = name;
-        if (hasLyricsTranslation(content)) {
-          label += I18n.t('lyrics_translation_badge');
-        }
-        if (hasLyricsRomaji(content)) {
-          label += I18n.t('lyrics_romaji_badge');
-        }
-        view.label = label;
-      } else {
-        view.label = name;
-      }
+      view.label = name.length > 0 ? name : I18n.t('source_online_lyrics');
       view.path = '';
       return view;
     }

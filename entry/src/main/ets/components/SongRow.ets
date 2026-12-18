@@ -14,6 +14,7 @@ import {
   favoriteActionA11yLabel, longPressCustomActions, selectionStateText, songA11yLabel
 } from '../common/MediaA11y';
 import { ROW_COVER_TRAILING_GAP } from '../common/LayoutConstants';
+import { COVER_PROGRESS_RING_STROKE } from '../common/library/LibraryConstants';
 
 const ACTION_ICON_SIZE: number = 22;
 const ACTION_ICON_WEIGHT: FontWeight = iconFontWeight(Theme.ICON_STROKE_THIN);
@@ -156,6 +157,21 @@ export struct SongRow {
     return this.hasNasDownloadOverlay() ? 'download' : 'upload';
   }
 
+  private isUploadRing(): boolean {
+    return !this.hasNasDownloadOverlay() && this.hasUploadOverlay();
+  }
+
+  /** 上传环使用外圈 3vp（同迷你播放器）；下载/导入保持原内缩参数。 */
+  private coverRingSize(): number {
+    return this.isUploadRing()
+      ? Theme.ROW_COVER + COVER_PROGRESS_RING_STROKE * 2
+      : Theme.ROW_COVER;
+  }
+
+  private coverRingStrokeWidth(): number {
+    return this.isUploadRing() ? COVER_PROGRESS_RING_STROKE : 2;
+  }
+
   @Builder
   Leading() {
     if (this.leadingIcon.length > 0) {
@@ -196,7 +212,8 @@ export struct SongRow {
             queued: this.coverOverlayQueued(),
             importing: this.coverOverlayImporting(),
             completed: this.coverOverlayCompleted(),
-            ringSize: Theme.ROW_COVER,
+            ringSize: this.coverRingSize(),
+            ringStrokeWidth: this.coverRingStrokeWidth(),
             queuedIconName: this.coverOverlayQueuedIcon()
           })
             .transition(TransitionEffect.asymmetric(

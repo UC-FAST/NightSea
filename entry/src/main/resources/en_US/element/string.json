@@ -533,10 +533,6 @@
                         "value":  "Show romaji"
                     },
                     {
-                        "name":  "lyrics_experimental",
-                        "value":  "(Experimental)"
-                    },
-                    {
                         "name":  "lyrics_translation_badge",
                         "value":  " (Trans.)"
                     },

@@ -98,6 +98,9 @@ export default function indexSheetPresenterTest() {
         Math.max(COMPACT_SHEET_MIN_HEIGHT, state.height - state.safeTop - COMPACT_SHEET_TOP_RESERVE));
       state.sheet.active = SheetKind.PLAYLIST_PICKER;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.LARGE);
+      state.sheet.active = SheetKind.NAS_UPLOAD;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
+      expect(presenter.sheetKeyboardAvoidMode()).assertEqual(SheetKeyboardAvoidMode.NONE);
 
       state.compactWide = false;
       state.compactScreen = true;
@@ -122,6 +125,8 @@ export default function indexSheetPresenterTest() {
       state.sheet.active = SheetKind.GROUP_SONGS;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.MEDIUM);
       state.sheet.active = SheetKind.UPLOAD_OPTIONS;
+      expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
+      state.sheet.active = SheetKind.NAS_UPLOAD;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
       expect(presenter.sheetDetents().length).assertEqual(1);
     });

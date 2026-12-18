@@ -122,7 +122,7 @@ export struct CategoryDetailView {
       leadingIcon: this.leadingIconForSong(song),
       grid: !this.listRowsLayout,
       isCurrent: this.isCurrentSong(song),
-      playing: this.isCurrentSong(song) && this.vm.isPlaying,
+      playing: this.vm.isPlaying,
       highlighted: this.isHighlightedSong(song),
       selectable: this.selection.manageMode && this.isSongSelectable(song),
       isFavorite: this.isFavoriteForUi(song.id),

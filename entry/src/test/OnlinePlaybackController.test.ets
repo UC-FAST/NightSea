@@ -29,6 +29,7 @@ class OnlineAudioState {
   loadedAutoPlay: boolean[] = [];
   loadedStartPositions: number[] = [];
   stopCalls: number = 0;
+  invalidateCalls: number = 0;
 }
 
 class DeferredSource {
@@ -128,6 +129,9 @@ function makeAudio(state: OnlineAudioState): OnlinePlaybackAudio {
     stop: (): Promise<void> => {
       state.stopCalls += 1;
       return Promise.resolve();
+    },
+    invalidatePlayerCallbacks: (): void => {
+      state.invalidateCalls += 1;
     }
   };
   return audio;
@@ -154,6 +158,34 @@ export default function onlinePlaybackControllerTest() {
       await task;
       expect(audioState.favorites.length).assertEqual(0);
       expect(audioState.loadedSongs.length).assertEqual(0);
+    });
+
+    it('invalidates_old_player_callbacks_before_source_resolution', 0, () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      const deferred: DeferredSource = new DeferredSource();
+      state.resolveSource = (): Promise<WebDavStreamSource | undefined> => deferred.promise;
+      const queue: OnlinePlaybackQueue = new OnlinePlaybackQueue();
+      const first: Song = makeSong('a');
+      const second: Song = makeSong('b');
+      queue.setSongs([first, second], first.id);
+      state.onlineSong = first;
+      state.playing = true;
+      state.positionMs = 4500;
+      state.durationMs = 18000;
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), queue, makeHost(state));
+
+      const moved: boolean = controller.nextOnline();
+
+      expect(moved).assertTrue();
+      expect(audioState.invalidateCalls).assertEqual(1);
+      expect(audioState.loadedSongs.length).assertEqual(0);
+      const current: Song | undefined = state.onlineSong;
+      expect(current === second).assertTrue();
+      expect(state.positionMs).assertEqual(0);
+      expect(state.durationMs).assertEqual(0);
+      deferred.resolve(makeSource());
     });
 
     it('loads_online_source_for_current_session', 0, async () => {

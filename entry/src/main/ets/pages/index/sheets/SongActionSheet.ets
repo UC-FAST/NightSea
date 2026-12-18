@@ -575,7 +575,7 @@ export struct SongActionSheet {
             }
           })
 
-          this.ActionRow('lyrics', $r('app.string.lyrics_change'), false, true, () => {
+          this.ActionRow('word-viewfinder', $r('app.string.lyrics_change'), false, true, () => {
             this.onLyricsSubmenuChange(LyricsSubmenu.SOURCES);
           })
           this.ActionRow('lyrics-offset', $r('app.string.lyrics_offset'), false, true, () => {
@@ -588,14 +588,9 @@ export struct SongActionSheet {
               color: this.lyricsTranslationAvailable ? Theme.TEXT_2 : Theme.TEXT_3,
               strokeWidth: Theme.ICON_STROKE_THIN
             })
-            Row({ space: 4 }) {
-              Text($r('app.string.lyrics_translation'))
-                .fontSize(Theme.F_LIST_TITLE)
-                .fontColor(this.lyricsTranslationAvailable ? Theme.TEXT_1 : Theme.TEXT_3)
-              Text($r('app.string.lyrics_experimental'))
-                .fontSize(Theme.F_AUX)
-                .fontColor(Theme.TEXT_3)
-            }
+            Text($r('app.string.lyrics_translation'))
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontColor(this.lyricsTranslationAvailable ? Theme.TEXT_1 : Theme.TEXT_3)
             Blank()
             Toggle({ type: ToggleType.Switch, isOn: this.lyricsTranslationOn })
               .selectedColor(Theme.ACCENT)
@@ -616,19 +611,14 @@ export struct SongActionSheet {
           .accessibilityStateDescription(this.lyricsTranslationAvailable ? '' : I18n.t('disabled_a11y'))
           Row({ space: 12 }) {
             Icon({
-              name: 'lyrics',
+              name: 'character-square',
               iconSize: Theme.ACTION_ICON,
               color: this.lyricsRomajiAvailable ? Theme.TEXT_2 : Theme.TEXT_3,
               strokeWidth: Theme.ICON_STROKE_THIN
             })
-            Row({ space: 4 }) {
-              Text($r('app.string.lyrics_romaji'))
-                .fontSize(Theme.F_LIST_TITLE)
-                .fontColor(this.lyricsRomajiAvailable ? Theme.TEXT_1 : Theme.TEXT_3)
-              Text($r('app.string.lyrics_experimental'))
-                .fontSize(Theme.F_AUX)
-                .fontColor(Theme.TEXT_3)
-            }
+            Text($r('app.string.lyrics_romaji'))
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontColor(this.lyricsRomajiAvailable ? Theme.TEXT_1 : Theme.TEXT_3)
             Blank()
             Toggle({ type: ToggleType.Switch, isOn: this.lyricsRomajiOn })
               .selectedColor(Theme.ACCENT)

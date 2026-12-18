@@ -15,7 +15,7 @@ export struct CoverDownloadRing {
   @Param importing: boolean = false;
   /** 导入结束后的短暂完成反馈：满环 + check。 */
   @Param completed: boolean = false;
-  /** 自定义环直径；0 表示等于 coverDimension。环不得超过封面，否则整层覆盖层会偏移。 */
+  /** 自定义环直径；0 表示等于 coverDimension。可传入大于封面的外圈环（根 Stack 仍固定封面尺寸并居中溢出）。 */
   @Param ringSize: number = 0;
   @Param ringStrokeWidth: number = 2;
   @Param ringTrackColor: string = Theme.TRACK_UNPLAYED;
@@ -31,10 +31,9 @@ export struct CoverDownloadRing {
     return this.coverDimension <= 48 ? 16 : 26;
   }
 
-  /** 环与遮罩共用封面框：超出封面尺寸会把覆盖层撑出居中框，导致三者整体偏移。 */
+  /** 环默认等于封面尺寸；外圈环可大于封面，由居中的 Progress 溢出根 Stack，不影响遮罩/图标定位。 */
   private ringDiameter(): number {
-    const requested: number = this.ringSize > 0 ? this.ringSize : this.coverDimension;
-    return Math.min(requested, this.coverDimension);
+    return this.ringSize > 0 ? this.ringSize : this.coverDimension;
   }
 
   build() {
@@ -62,7 +61,6 @@ export struct CoverDownloadRing {
 
       RingProgress({
         value: this.queued ? 0 : (this.importing || this.completed ? 1 : this.progress),
-        total: 1,
         ringSize: this.ringDiameter(),
         strokeWidth: this.ringStrokeWidth,
         trackColor: this.ringTrackColor

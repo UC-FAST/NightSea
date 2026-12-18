@@ -120,7 +120,7 @@ export struct LyricsApplySheet {
               coverPath: song.coverPath,
               coverVersion: this.coverVersion,
               isCurrent: song.id === this.currentSongId,
-              playing: song.id === this.currentSongId && this.vm.isPlaying,
+              playing: this.vm.isPlaying,
               showActions: false,
               onTap: () => {
                 this.applyToSong(song);

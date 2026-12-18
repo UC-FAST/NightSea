@@ -153,15 +153,25 @@ export default function uploadActionControllerTest() {
       expect(host.toasts[0]).assertEqual('nas_upload_no_local');
     });
 
-    it('uploads_single_song_to_nas_and_closes_action_sheet', 0, () => {
+    it('uploads_single_song_to_nas_without_closing_action_sheet_first', 0, () => {
       const host: RecordingUploadHost = setupHost();
       const controller: UploadActionController = new UploadActionController(host);
       controller.uploadNasForSong('local-b', 'nas-2');
-      expect(host.closeSheetCount).assertEqual(1);
+      expect(host.closeSheetCount).assertEqual(0);
       expect(host.exitSelectionCount).assertEqual(0);
       expect(host.nasUploads.length).assertEqual(1);
       expect(host.nasUploads[0][0]).assertEqual('local-b');
       expect(host.nasConnections[0]).assertEqual('nas-2');
+    });
+
+    it('closes_action_sheet_when_single_song_nas_upload_has_no_local_song', 0, () => {
+      const host: RecordingUploadHost = setupHost();
+      const controller: UploadActionController = new UploadActionController(host);
+      controller.uploadNasForSong('online', '');
+      expect(host.closeSheetCount).assertEqual(1);
+      expect(host.exitSelectionCount).assertEqual(0);
+      expect(host.nasUploads.length).assertEqual(0);
+      expect(host.toasts[0]).assertEqual('nas_upload_no_local');
     });
 
     it('routes_target_menu_actions_by_song_id_source', 0, async () => {
@@ -184,7 +194,7 @@ export default function uploadActionControllerTest() {
       expect(host.nasConnections[0]).assertEqual('nas-selection');
 
       controller.uploadMenuNas('local-a', 'nas-song');
-      expect(host.closeSheetCount).assertEqual(2);
+      expect(host.closeSheetCount).assertEqual(1);
       expect(host.nasUploads[1][0]).assertEqual('local-a');
       expect(host.nasConnections[1]).assertEqual('nas-song');
     });

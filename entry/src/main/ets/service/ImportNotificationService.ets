@@ -55,6 +55,35 @@ class ImportNotificationService {
     }
   }
 
+  /** 同步读取系统通知开关；异常按未开启处理，保留设置入口。 */
+  readEnabledSync(): boolean {
+    try {
+      return notificationManager.isNotificationEnabledSync();
+    } catch (err) {
+      Logger.warn('Notification', `notification enabled sync check failed: ${(err as BusinessError).message}`);
+      return false;
+    }
+  }
+
+  /** 打开本应用的系统通知管理页：窗口关闭后返回是否成功，不支持带结果接口时回退旧打开方式。 */
+  async openSettingsAndWait(): Promise<boolean> {
+    const context: common.UIAbilityContext | undefined = this.context;
+    if (context === undefined) {
+      return false;
+    }
+    try {
+      const setting: notificationManager.NotificationSetting =
+        await notificationManager.openNotificationSettingsWithResult(context);
+      const result: boolean | undefined = setting.notificationEnabled;
+      this.enabled = result !== undefined ? result : this.readEnabledSync();
+      return true;
+    } catch (err) {
+      Logger.warn('Notification',
+        `open notification settings with result failed: ${(err as BusinessError).message}`);
+      return this.openSettings();
+    }
+  }
+
   /** 系统权限请求，作为设置页不可用时的兜底。 */
   async requestEnable(): Promise<boolean> {
     const context: common.UIAbilityContext | undefined = this.context;

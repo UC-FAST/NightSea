@@ -62,8 +62,9 @@ export struct PlayingBadge {
 
   @Monitor('playing')
   private onPlayingChanged(mon?: IMonitor): void {
+    // 隐藏或退场中保持原图标：切歌时老徽标不再先翻成播放图标再消失；
+    // 重新出现前由 scheduleVisibilityAnimation(true) 与 aboutToAppear 同步 showPause。
     if (!this.visible) {
-      this.showPause = this.playing;
       return;
     }
     if (this.showPause === this.playing) {

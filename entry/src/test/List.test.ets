@@ -111,6 +111,8 @@ import discoveryOrderRulesTest from './DiscoveryOrderRules.test';
 import nasTransferRulesTest from './NasTransferRules.test';
 import audioInterruptRulesTest from './AudioInterruptRules.test';
 import songInfoCopyTest from './SongInfoCopy.test';
+import notificationSettingsRulesTest from './NotificationSettingsRules.test';
+import progressRatioTest from './ProgressRatio.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -226,4 +228,6 @@ export default function testsuite() {
   nasTransferRulesTest();
   audioInterruptRulesTest();
   songInfoCopyTest();
+  notificationSettingsRulesTest();
+  progressRatioTest();
 }

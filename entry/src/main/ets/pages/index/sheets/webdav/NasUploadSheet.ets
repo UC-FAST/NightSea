@@ -5,6 +5,7 @@ import { Icon } from '../../../../common/Icons';
 import { noteFailure } from '../../../../common/SafeTask';
 import { webDavConnectionSubtitle } from '../../../../common/WebDavPath';
 import { INPUT_FOCUS_DELAY_MS } from '../../../../common/Timing';
+import { resolveWindowHeightVp } from '../../../../common/WindowMetrics';
 import {
   SHEET_BUTTON_GAP, SHEET_BUTTON_HEIGHT, SHEET_FIELD_SIDE_PADDING,
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_INPUT_HEIGHT, SHEET_ROW_HEIGHT
@@ -27,6 +28,11 @@ import {
 const HEADER_ACTION_GAP: number = 12;
 const ROW_SIDE_PADDING: number = 8;
 const CHEVRON_SIZE: number = 18;
+const LIST_ROW_GAP: number = 4;
+const LIST_MAX_HEIGHT: number = 420;
+/** 顶部/底部内边距、标题栏、浏览头部、底部上传按钮与间距预留，避免自适应高度超出窗口。 */
+const SHEET_CHROME_RESERVE: number = 320;
+const BODY_PLACEHOLDER_HEIGHT: number = 160;
 
 @ComponentV2
 export struct NasUploadSheet {
@@ -35,6 +41,7 @@ export struct NasUploadSheet {
   @Param targetConnectionId: string = '';
   @Param returnToUploadTargets: boolean = false;
   @Param keyboardHeight: number = 0;
+  @Param windowHeightVp: number = 0;
   @Event onBackToUploadTargets: () => void = () => {};
   @Event onClose: () => void = () => {};
 
@@ -75,6 +82,18 @@ export struct NasUploadSheet {
     this.directories = this.controller.directories();
   }
 
+  private listHeight(rowCount: number): number {
+    if (rowCount <= 0) {
+      return 0;
+    }
+    const contentHeight: number = rowCount * SHEET_ROW_HEIGHT + Math.max(0, rowCount - 1) * LIST_ROW_GAP;
+    const windowHeight: number = resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
+    const keyboardReserve: number = this.controller.folderInputVisible ? this.keyboardHeight : 0;
+    const available: number = windowHeight - SHEET_CHROME_RESERVE - keyboardReserve;
+    const maxHeight: number = Math.max(0, Math.min(LIST_MAX_HEIGHT, available));
+    return Math.min(contentHeight, maxHeight);
+  }
+
   aboutToDisappear(): void {
     this.controller.releasePanel();
   }
@@ -109,7 +128,7 @@ export struct NasUploadSheet {
         .color(Theme.ACCENT)
     }
     .width('100%')
-    .layoutWeight(1)
+    .height(BODY_PLACEHOLDER_HEIGHT)
     .justifyContent(FlexAlign.Center)
   }
 
@@ -156,15 +175,20 @@ export struct NasUploadSheet {
   @Builder
   ConnectionsView() {
     if (this.controller.connections.length === 0) {
-      EmptyStateView({
-        iconName: 'externaldrive-3',
-        title: I18n.t('nas_upload_no_connections'),
-        compact: true,
-        fill: true,
-        titleColor: Theme.TEXT_3
-      })
+      Column() {
+        EmptyStateView({
+          iconName: 'externaldrive-3',
+          title: I18n.t('nas_upload_no_connections'),
+          compact: true,
+          fill: false,
+          titleColor: Theme.TEXT_3
+        })
+      }
+      .width('100%')
+      .height(BODY_PLACEHOLDER_HEIGHT)
+      .justifyContent(FlexAlign.Center)
     } else {
-      List({ space: 4 }) {
+      List({ space: LIST_ROW_GAP }) {
         ForEach(this.controller.connections, (connection: WebDavConnection) => {
           ListItem() {
             this.ConnectionRow(connection)
@@ -172,7 +196,7 @@ export struct NasUploadSheet {
         }, (connection: WebDavConnection) => this.connectionKey(connection))
       }
       .width('100%')
-      .layoutWeight(1)
+      .height(this.listHeight(this.controller.connections.length))
       .scrollBar(BarState.Off)
     }
   }
@@ -330,16 +354,21 @@ export struct NasUploadSheet {
       if (this.controller.phase === WebDavUploadPhase.LISTING) {
         this.LoadingView()
       } else if (this.directories.length === 0) {
-        EmptyStateView({
-          iconName: 'folder',
-          title: I18n.t('nas_upload_empty_dir'),
-          compact: true,
-          fill: true,
-          gap: 10,
-          titleColor: Theme.TEXT_3
-        })
+        Column() {
+          EmptyStateView({
+            iconName: 'folder',
+            title: I18n.t('nas_upload_empty_dir'),
+            compact: true,
+            fill: false,
+            gap: 10,
+            titleColor: Theme.TEXT_3
+          })
+        }
+        .width('100%')
+        .height(BODY_PLACEHOLDER_HEIGHT)
+        .justifyContent(FlexAlign.Center)
       } else {
-        List({ space: 4 }) {
+        List({ space: LIST_ROW_GAP }) {
           ForEach(this.directories, (item: WebDavBrowserItem) => {
             ListItem() {
               this.FolderRow(item)
@@ -347,7 +376,7 @@ export struct NasUploadSheet {
           }, (item: WebDavBrowserItem) => this.folderKey(item))
         }
         .width('100%')
-        .layoutWeight(1)
+        .height(this.listHeight(this.directories.length))
         .scrollBar(BarState.Off)
       }
       NasUploadBar({
@@ -358,16 +387,11 @@ export struct NasUploadSheet {
       })
     }
     .width('100%')
-    .layoutWeight(1)
   }
 
   @Builder
   Content() {
-    if (this.controller.isUploading()) {
-      Column()
-        .width('100%')
-        .layoutWeight(1)
-    } else if (this.isConnections()) {
+    if (this.isConnections()) {
       if (this.controller.phase === WebDavUploadPhase.CONNECTING) {
         this.LoadingView()
       } else {
@@ -385,7 +409,6 @@ export struct NasUploadSheet {
       showClose: true,
       headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
       padPreset: SheetPadPreset.STANDARD,
-      fillHeight: true,
       bottomPadding: -1,
       bottomInset: this.controller.folderInputVisible ? this.keyboardHeight : 0,
       onBack: () => {

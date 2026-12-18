@@ -10,11 +10,9 @@ import { PlayCircle } from '../PlayCircle';
 import { TapButton } from '../TapButton';
 import { HEADER_ACTION_ICON_SIZE } from '../../common/LayoutConstants';
 import {
-  MINI_PLAYER_HORIZONTAL_GAP, MINI_PLAYER_TRAILING_GAP, MINI_PLAYER_VERTICAL_PADDING,
-  PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
+  COVER_PROGRESS_RING_STROKE, MINI_PLAYER_HORIZONTAL_GAP, MINI_PLAYER_TRAILING_GAP,
+  MINI_PLAYER_VERTICAL_PADDING, PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
 } from '../../common/library/LibraryConstants';
-
-const MINI_RING_OUTSET: number = 2;
 const SWIPE_COMMIT_RATIO: number = 0.39;
 const SWIPE_MIN_THRESHOLD: number = 24;
 const SWIPE_ANIM_MS: number = 180;
@@ -241,7 +239,7 @@ export struct MiniPlayer {
   }
 
   private ringSize(): number {
-    return Theme.MINI_COVER + MINI_RING_OUTSET * 2;
+    return Theme.MINI_COVER + COVER_PROGRESS_RING_STROKE * 2;
   }
 
   @Builder
@@ -302,7 +300,11 @@ export struct MiniPlayer {
             fadeOnPathChange: true
           })
 
-          MiniProgressRing({ vm: this.vm, ringSize: this.ringSize() })
+          MiniProgressRing({
+            vm: this.vm,
+            ringSize: this.ringSize(),
+            strokeWidth: COVER_PROGRESS_RING_STROKE
+          })
         }
         .width(Theme.MINI_COVER)
         .height(Theme.MINI_COVER)

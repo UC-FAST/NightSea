@@ -13,6 +13,7 @@ export interface OnlinePlaybackAudio {
   loadOnline: (song: Song, source: WebDavStreamSource, autoPlay: boolean,
     startPosition: number) => Promise<void>;
   stop: () => Promise<void>;
+  invalidatePlayerCallbacks: () => void;
 }
 
 /** 在线播放所需的临时封面缓存端口。 */
@@ -114,11 +115,7 @@ export class OnlinePlaybackController {
     this.host.setQueueRemovedAt(-1);
     this.host.resetPlayFailures();
     this.host.setCurrentIndex(-1);
-    this.setOnlineSong(current);
-    this.host.setPlaying(true);
-    this.host.setPositionMs(0);
-    this.host.setDurationMs(0);
-    this.host.setSeeking(false);
+    this.prepareOnlineSong(current);
     this.host.resetLyrics();
     this.audio.setFavoriteState(false);
     void this.startOnlineTarget(current, 0);
@@ -145,7 +142,26 @@ export class OnlinePlaybackController {
     this.host.bumpBackgroundSongVersion();
   }
 
+  /** 切换在线曲目前同步重置可观察播放状态，保证切歌瞬间进度归零且不沿用旧曲时长。 */
+  private prepareOnlineSong(song: Song): void {
+    this.setOnlineSong(song);
+    this.host.setPlaying(true);
+    this.host.setPositionMs(0);
+    this.host.setDurationMs(0);
+    this.host.setSeeking(false);
+  }
+
+  /** 切到指定在线曲目：重置状态、重载歌词并异步解析、加载新流。 */
+  private activateOnlineSong(song: Song): void {
+    this.prepareOnlineSong(song);
+    void this.host.loadLyrics(song, false);
+    this.audio.setFavoriteState(false);
+    void this.startOnlineTarget(song, 0);
+  }
+
   async startOnlineTarget(song: Song, startPosition: number): Promise<void> {
+    // 先同步作废旧播放器回调，避免异步解析期间旧曲 timeUpdate 写入新曲进度（新曲时长就绪后会错位）。
+    this.audio.invalidatePlayerCallbacks();
     const token: number = ++this.onlineSessionToken;
     const source: WebDavStreamSource | undefined =
       await this.host.resolveNasStreamSource(song.remoteConnectionId, song.sourcePath);
@@ -173,14 +189,7 @@ export class OnlinePlaybackController {
     if (song === undefined) {
       return;
     }
-    this.setOnlineSong(song);
-    this.host.setPlaying(true);
-    this.host.setPositionMs(0);
-    this.host.setDurationMs(0);
-    this.host.setSeeking(false);
-    void this.host.loadLyrics(song, false);
-    this.audio.setFavoriteState(false);
-    void this.startOnlineTarget(song, 0);
+    this.activateOnlineSong(song);
   }
 
   nextOnline(): boolean {
@@ -188,14 +197,7 @@ export class OnlinePlaybackController {
     if (next === undefined) {
       return false;
     }
-    this.setOnlineSong(next);
-    this.host.setPlaying(true);
-    this.host.setPositionMs(0);
-    this.host.setDurationMs(0);
-    this.host.setSeeking(false);
-    void this.host.loadLyrics(next, false);
-    this.audio.setFavoriteState(false);
-    void this.startOnlineTarget(next, 0);
+    this.activateOnlineSong(next);
     return true;
   }
 
@@ -204,14 +206,7 @@ export class OnlinePlaybackController {
     if (previous === undefined) {
       return false;
     }
-    this.setOnlineSong(previous);
-    this.host.setPlaying(true);
-    this.host.setPositionMs(0);
-    this.host.setDurationMs(0);
-    this.host.setSeeking(false);
-    void this.host.loadLyrics(previous, false);
-    this.audio.setFavoriteState(false);
-    void this.startOnlineTarget(previous, 0);
+    this.activateOnlineSong(previous);
     return true;
   }
 

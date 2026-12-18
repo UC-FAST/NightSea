@@ -96,7 +96,17 @@ export class UploadActionController {
   private uploadNas(ids: string[], connectionId: string, origin: UploadOrigin): void {
     const valid: string[] = filterNasUploadableIdsByLookup(ids,
       (id: string): Song | undefined => this.host.getSong(id));
-    this.finishSource(origin);
+    if (origin === UploadOrigin.SONG) {
+      if (valid.length === 0) {
+        this.host.closeActionSheet();
+        this.host.toast(I18n.t('nas_upload_no_local'), TOAST_ERROR_MS);
+        return;
+      }
+      // 成功时由 openNasUpload 在原半模态内直接切到 NAS 上传面板；失败时由宿主关闭更多菜单。
+      this.host.openNasUpload(valid, connectionId);
+      return;
+    }
+    this.host.exitSelection();
     if (valid.length === 0) {
       this.host.toast(I18n.t('nas_upload_no_local'), TOAST_ERROR_MS);
       return;

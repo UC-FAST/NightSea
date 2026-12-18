@@ -537,10 +537,6 @@
                         "value":  "显示罗马音"
                     },
                     {
-                        "name":  "lyrics_experimental",
-                        "value":  "（实验功能）"
-                    },
-                    {
                         "name":  "lyrics_translation_badge",
                         "value":  "（译）"
                     },

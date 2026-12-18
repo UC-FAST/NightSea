@@ -223,6 +223,12 @@ export function iconSymbol(name: string): Resource {
   if (name === 'lyrics') {
     return $r('sys.symbol.lyrics_square');
   }
+  if (name === 'character-square') {
+    return $r('sys.symbol.character_square');
+  }
+  if (name === 'word-viewfinder') {
+    return $r('sys.symbol.word_viewfinder');
+  }
   if (name === 'translate') {
     return $r('sys.symbol.translate_square');
   }

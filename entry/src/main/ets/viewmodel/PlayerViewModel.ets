@@ -1,5 +1,6 @@
 import { appUiState } from './AppUiState';
 import { gripState } from './GripState';
+import { notificationSettingsState } from './NotificationSettingsState';
 import { RevisionDomain } from './state/RevisionDomain';
 import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
@@ -274,12 +275,14 @@ export class PlayerViewModel {
     return await importNotificationService.requestEnable();
   }
 
-  /** 打开本应用的系统通知管理页；失败时提示。 */
+  /** 打开本应用的系统通知管理页；关闭系统窗口后刷新通知入口状态，失败时提示。 */
   openNotificationSettings(): void {
-    importNotificationService.openSettings().then((opened: boolean) => {
+    importNotificationService.openSettingsAndWait().then((opened: boolean) => {
       if (!opened) {
         this.showToast(I18n.t('notification_management_failed'));
+        return;
       }
+      notificationSettingsState.refresh();
     }).catch((err: BusinessError) => {
       noteFailure('PlayerVM', 'openNotificationSettings', err);
     });
@@ -535,7 +538,10 @@ export class PlayerViewModel {
       loadOnline: (song: Song, source: WebDavStreamSource, autoPlay: boolean,
         startPosition: number): Promise<void> =>
         this.audio.loadOnline(song, source, autoPlay, startPosition),
-      stop: (): Promise<void> => this.audio.stop()
+      stop: (): Promise<void> => this.audio.stop(),
+      invalidatePlayerCallbacks: (): void => {
+        this.audio.invalidatePlayerCallbacks();
+      }
     };
     return audio;
   }
@@ -2694,6 +2700,7 @@ export class PlayerViewModel {
     cloudSyncService.recoverIfStalled();
     this.audio.setAppForeground(true);
     this.playbackPrefs.notifyDesktopLyricUi();
+    notificationSettingsState.refresh();
     // 锁屏/后台自动切歌时，视图暂停期间收到的 lyricsLines 通知不会被消费，
     // 歌词页 List 会停留在旧歌曲的渲染行。普通回前台只重新居中；
     // 只有后台歌词脏标记为真时才请求歌词页卸载/重挂列表，避免每次回前台都闪烁。
@@ -2720,6 +2727,7 @@ export class PlayerViewModel {
   /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关，并请求歌词页刷新/居中。 */
   onPageShown(): void {
     this.playbackPrefs.notifyDesktopLyricUi();
+    notificationSettingsState.refresh();
     this.requestLyricsRecenter();
   }
 

@@ -104,6 +104,22 @@ export default function sheetSessionTest() {
       expect(session.active).assertEqual(SheetKind.SETTINGS);
     });
 
+    it('replaces_song_actions_with_nas_upload_in_place', 0, () => {
+      const session: SheetSession = new SheetSession();
+      session.show(SheetKind.SONG_ACTIONS, SheetKind.NONE);
+      let opened: number = 0;
+      session.requestOpen(() => {
+        opened++;
+        session.show(SheetKind.NAS_UPLOAD, SheetKind.NONE);
+      });
+      expect(opened).assertEqual(1);
+      expect(session.active).assertEqual(SheetKind.NAS_UPLOAD);
+      expect(session.isDismissing()).assertFalse();
+      session.close();
+      const result: SheetDismissResult = session.finishDismiss();
+      expect(result.closedKind).assertEqual(SheetKind.NAS_UPLOAD);
+    });
+
     it('returns_from_nas_upload_root_to_upload_targets', 0, () => {
       const session: SheetSession = new SheetSession();
       session.uploadMenuSongId = 'song-1';
