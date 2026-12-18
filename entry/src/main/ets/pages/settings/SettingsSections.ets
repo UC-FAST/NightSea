@@ -1,5 +1,5 @@
 import { BusinessError } from '@kit.BasicServicesKit';
-import { SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
+import { LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { noteFailure } from '../../common/SafeTask';
@@ -12,13 +12,17 @@ import { AppUiState } from '../../viewmodel/AppUiState';
 import { SettingsCloudController } from '../SettingsCloudController';
 import { gripIndexFromMode, gripModeFromIndex } from '../../common/GripMode';
 import { gripState } from '../../viewmodel/GripState';
-import { SettingGlyph } from './SettingGlyph';
 import { SettingsRow, SettingsRowHeight, SettingsRowTrailing } from './SettingsRow';
 
 const SECTION_GAP: number = 24;
 const SECTION_BOTTOM_GAP: number = 8;
 const ACCOUNT_AVATAR_SIZE: number = 40;
 const ACCOUNT_TEXT_GAP: number = 12;
+
+/** 英文分段标签更长，降 1fp 避免 4 等分项内被挤压。 */
+function segmentFontSize(): LengthMetrics {
+  return LengthMetrics.fp(I18n.isEnglish() ? 13 : 14);
+}
 
 /** 设置页分组标题。 */
 @ComponentV2
@@ -322,23 +326,17 @@ export struct PlaybackSection {
         })
 
         Column() {
-          Row() {
-            SettingGlyph({ name: 'average_pace' })
-            Text($r('app.string.volume_balance'))
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(Theme.TEXT_1)
-              .layoutWeight(1)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .width('100%')
-          .height(Theme.ROW_SINGLE)
-          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+          SettingsRow({
+            glyphName: 'average_pace',
+            title: $r('app.string.volume_balance')
+          })
 
           Row() {
             TabSegmentButtonV2({
               items: this.loudnessItems,
               selectedIndex: this.loudnessIndex(),
+              itemFontSize: segmentFontSize(),
+              itemSelectedFontSize: segmentFontSize(),
               enableStateAnimation: true,
               $selectedIndex: (index: number) => {
                 this.vm.setVolumeBalanceMode(index);
@@ -429,23 +427,17 @@ export struct GripSection {
 
       GlassCard() {
         Column() {
-          Row() {
-            SettingGlyph({ symbol: $r('sys.symbol.phone_and_hand') })
-            Text(this.titleText())
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(Theme.TEXT_1)
-              .layoutWeight(1)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .width('100%')
-          .height(Theme.ROW_SINGLE)
-          .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+          SettingsRow({
+            glyphSymbol: $r('sys.symbol.phone_and_hand'),
+            title: this.titleText()
+          })
 
           Row() {
             TabSegmentButtonV2({
               items: this.currentItems(),
               selectedIndex: this.selectedIndex(),
+              itemFontSize: segmentFontSize(),
+              itemSelectedFontSize: segmentFontSize(),
               enableStateAnimation: true,
               $selectedIndex: (index: number) => {
                 gripState.setMode(gripModeFromIndex(index, gripState.supported));

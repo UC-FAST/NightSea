@@ -2,7 +2,6 @@ import { UIContext } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { noteFailure } from '../../common/SafeTask';
 import { I18n } from '../../common/I18n';
-import { Theme } from '../../common/Theme';
 import { TimerBag } from '../../common/TimerBag';
 import { TOAST_DEFAULT_MS, TOAST_NORMAL_MS } from '../../common/Timing';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';

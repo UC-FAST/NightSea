@@ -367,6 +367,17 @@ export struct LyricsPage {
     this.scrollToCurrent();
   }
 
+  /** 翻译/罗马音显示切换会改变行高：布局稳定后重新居中当前行。 */
+  @Monitor('vm.lyricsTranslationEnabled')
+  onLyricsTranslationChanged(mon?: IMonitor): void {
+    this.scheduleRecenter();
+  }
+
+  @Monitor('vm.lyricsRomajiEnabled')
+  onLyricsRomajiChanged(mon?: IMonitor): void {
+    this.scheduleRecenter();
+  }
+
   @Monitor('songId')
   onSongChanged(mon?: IMonitor): void {
     this.userScrolling = false;
@@ -572,7 +583,7 @@ export struct LyricsPage {
               })
             }
           }, (line: LyricsLine, index: number) =>
-            `${this.songId}_${index}_${line.startTime}_${line.text}`)
+            `${this.songId}_${index}_${line.startTime}_${line.text}_${line.translation}_${line.romaji}`)
         }
         .width('100%')
         .height(this.viewportHeight() - this.lyricsTopInset())

@@ -2,6 +2,7 @@ import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { copyPlainText } from '../common/Clipboard';
+import { songInfoCopyText } from '../common/SongInfoCopy';
 import { showAppToast } from '../common/Toast';
 import { formatBytes, formatDuration } from '../model/Song';
 import { COVER_SPIN_FRAME_MS } from '../common/Timing';
@@ -24,6 +25,12 @@ const COVER_RETRY_VISUAL_SIZE: number = 24;
 const COVER_RETRY_HIT_SIZE: number = 36;
 const COVER_RETRY_ICON_SIZE: number = 14;
 const COVER_RETRY_TEXT_GAP: number = 6;
+const COPY_BUTTON_GAP: number = 8;
+const COPY_BUTTON_VISUAL_SIZE: number = 36;
+const COPY_BUTTON_HIT_SIZE: number = 44;
+const COPY_ICON_SIZE: number = 18;
+const COPY_ICON_SWITCH_MS: number = 180;
+const COPY_ICON_SWITCH_SCALE: number = 0.72;
 
 
 /** 歌曲信息窗口：文件和音频技术信息在组件内部异步读取，避免外层 Sheet 不随状态刷新。 */
@@ -66,8 +73,10 @@ export struct SongInfoSheet {
   @Local private coverMissing: boolean = false;
   @Local private coverRefreshing: boolean = false;
   @Local private coverSpin: number = 0;
+  @Local private copied: boolean = false;
   private coverSpinTimer: number = -1;
   private coverRefreshToken: number = 0;
+  private copyRequestToken: number = 0;
   private loadToken: number = 0;
   private lastSongId: string = '';
   private presenter: SongInfoPresenter = new SongInfoPresenter();
@@ -80,6 +89,7 @@ export struct SongInfoSheet {
   aboutToDisappear(): void {
     this.loadToken++;
     this.coverRefreshToken++;
+    this.copyRequestToken++;
     this.stopCoverSpin();
   }
 
@@ -89,7 +99,13 @@ export struct SongInfoSheet {
       return;
     }
     this.lastSongId = this.songId;
+    this.resetCopyState();
     this.resetAndLoad();
+  }
+
+  @Monitor('title', 'artist')
+  onCopySourceChanged(mon?: IMonitor): void {
+    this.resetCopyState();
   }
 
   @Monitor('vm.lyricsSourceSignature')
@@ -179,10 +195,27 @@ export struct SongInfoSheet {
     return I18n.t('format_bitrate', kbps);
   }
 
-  /** 长按标题：把歌名写入系统剪贴板。 */
-  private copyTitle(): void {
-    copyPlainText(this.getUIContext(), I18n.displaySongTitle(this.title),
-      I18n.t('song_title_copied'), I18n.t('song_title_copy_failed'));
+  /** 复制「歌名 - 歌手名」；成功后切换为对勾图标并保持到关闭或切歌。 */
+  private copySongInfo(): void {
+    const text: string = songInfoCopyText(I18n.displaySongTitle(this.title), this.artist);
+    const token: number = ++this.copyRequestToken;
+    copyPlainText(this.getUIContext(), text, I18n.t('song_info_copied'), I18n.t('song_info_copy_failed'),
+      (copied: boolean): void => {
+        if (!copied || token !== this.copyRequestToken) {
+          return;
+        }
+        this.getUIContext().animateTo({
+          duration: COPY_ICON_SWITCH_MS,
+          curve: Theme.EASE
+        }, () => {
+          this.copied = true;
+        });
+      });
+  }
+
+  private resetCopyState(): void {
+    this.copyRequestToken++;
+    this.copied = false;
   }
 
   private loadLyricsSource(): void {
@@ -404,6 +437,56 @@ export struct SongInfoSheet {
     }
   }
 
+  /** 复制按钮：默认剪贴板图标，复制成功后带切换动画变为对勾并保持到关闭/切歌。 */
+  @Builder
+  CopyInfoButton() {
+    Stack({ alignContent: Alignment.Center }) {
+      SymbolGlyph($r('sys.symbol.text_clipboard'))
+        .fontSize(`${COPY_ICON_SIZE}vp`)
+        .fontWeight(FontWeight.Regular)
+        .fontColor([Theme.TEXT_2])
+        .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+        .width(COPY_ICON_SIZE)
+        .height(COPY_ICON_SIZE)
+        .opacity(this.copied ? 0 : 1)
+        .scale({
+          x: this.copied ? COPY_ICON_SWITCH_SCALE : 1,
+          y: this.copied ? COPY_ICON_SWITCH_SCALE : 1
+        })
+        .accessibilityLevel('no')
+      SymbolGlyph($r('sys.symbol.checkmark_clipboard'))
+        .fontSize(`${COPY_ICON_SIZE}vp`)
+        .fontWeight(FontWeight.Medium)
+        .fontColor([Theme.TEXT_2])
+        .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+        .width(COPY_ICON_SIZE)
+        .height(COPY_ICON_SIZE)
+        .opacity(this.copied ? 1 : 0)
+        .scale({
+          x: this.copied ? 1 : COPY_ICON_SWITCH_SCALE,
+          y: this.copied ? 1 : COPY_ICON_SWITCH_SCALE
+        })
+        .accessibilityLevel('no')
+    }
+    .width(COPY_BUTTON_VISUAL_SIZE)
+    .height(COPY_BUTTON_VISUAL_SIZE)
+    .borderRadius(Theme.R_FULL)
+    .backgroundColor(Theme.WHITE_08)
+    .responseRegion({
+      x: -(COPY_BUTTON_HIT_SIZE - COPY_BUTTON_VISUAL_SIZE) / 2,
+      y: -(COPY_BUTTON_HIT_SIZE - COPY_BUTTON_VISUAL_SIZE) / 2,
+      width: COPY_BUTTON_HIT_SIZE,
+      height: COPY_BUTTON_HIT_SIZE
+    })
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText(I18n.t('copy_song_info_a11y'))
+    .accessibilityDescription(this.copied ? I18n.t('song_info_copied') : '')
+    .accessibilityLevel('yes')
+    .onClick(() => {
+      this.copySongInfo();
+    })
+  }
+
   @Builder
   CoverSourceRow(label: string, value: string) {
     Row() {
@@ -441,34 +524,30 @@ export struct SongInfoSheet {
         }
       })
 
-      Column({ space: INFO_SUBTITLE_GAP }) {
-        Text(I18n.displaySongTitle(this.title))
-          .width('100%')
-          .fontSize(Theme.F_LIST_TITLE)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Theme.TEXT_1)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.MARQUEE })
-          .marqueeOptions({ start: true, fadeout: true })
-          .gesture(LongPressGesture({ repeat: false, duration: Theme.LONG_PRESS_MS })
-            .onAction(() => {
-              this.copyTitle();
-            }))
-          .accessibilityCustomActions([{
-            name: I18n.t('copy_song_title_a11y'),
-            onAction: () => {
-              this.copyTitle();
-            }
-          }])
-        Text(`${I18n.displayArtist(this.artist)} · ${I18n.displayAlbum(this.album)}`)
-          .width('100%')
-          .fontSize(Theme.F_AUX)
-          .fontColor(Theme.TEXT_3)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      Row({ space: COPY_BUTTON_GAP }) {
+        Column({ space: INFO_SUBTITLE_GAP }) {
+          Text(I18n.displaySongTitle(this.title))
+            .width('100%')
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Theme.TEXT_1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.MARQUEE })
+            .marqueeOptions({ start: true, fadeout: true })
+          Text(`${I18n.displayArtist(this.artist)} · ${I18n.displayAlbum(this.album)}`)
+            .width('100%')
+            .fontSize(Theme.F_AUX)
+            .fontColor(Theme.TEXT_3)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+
+        this.CopyInfoButton()
       }
       .width('100%')
-      .alignItems(HorizontalAlign.Start)
+      .alignItems(VerticalAlign.Center)
       .margin({ bottom: SHEET_SECTION_GAP })
 
       if (this.onlineOnly) {

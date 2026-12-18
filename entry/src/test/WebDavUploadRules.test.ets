@@ -9,7 +9,8 @@ import {
   resolveNasUploadConnectionId,
   uniqueWebDavUploadName,
   webDavSafeUploadName,
-  webDavUploadSourceName
+  webDavUploadSourceName,
+  webDavUploadTempName
 } from '../main/ets/service/webdav/WebDavUploadRules';
 
 function makeSong(id: string, filePath: string): Song {
@@ -121,6 +122,20 @@ export default function webDavUploadRulesTest() {
       expect(isValidWebDavFolderName('a\\b')).assertFalse();
       expect(isValidWebDavFolderName('a:b')).assertFalse();
       expect(isValidWebDavFolderName('a'.repeat(101))).assertFalse();
+    });
+
+    it('builds_sanitized_hidden_temp_upload_names', 0, () => {
+      expect(webDavUploadTempName('AbC-123')).assertEqual('.nightsea-upload-abc-123.part');
+      expect(webDavUploadTempName('a b/c..d')).assertEqual('.nightsea-upload-abcd.part');
+      expect(webDavUploadTempName('')).assertEqual('.nightsea-upload-x.part');
+      expect(webDavUploadTempName('***')).assertEqual('.nightsea-upload-x.part');
+      const longSeed: string = 'abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz';
+      expect(webDavUploadTempName(longSeed))
+        .assertEqual('.nightsea-upload-abcdefghijklmnopqrstuvwxyz0123456789abcd.part');
+      expect(joinWebDavRemotePath('/Music', webDavUploadTempName('seed')))
+        .assertEqual('/Music/.nightsea-upload-seed.part');
+      expect(joinWebDavRemotePath('/', webDavUploadTempName('seed')))
+        .assertEqual('/.nightsea-upload-seed.part');
     });
   });
 }

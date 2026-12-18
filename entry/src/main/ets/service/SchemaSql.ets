@@ -43,7 +43,7 @@ export const NAS_CONNECTION_COLUMNS: string[] = [
   'useTls', 'allowSelfSigned', 'password', 'hasPassword', 'updatedAt', 'protocolConfig', 'deleted'
 ];
 // password 仅为云端预留列；当前应用代码不写入密码，密码仍只存本机 AssetStore。
-// protocol 当前固定 webdav；hasPassword 只同步“是否存在密码”的标记。
+// protocol 为连接协议（webdav/dlna）；hasPassword 只同步“是否存在密码”的标记。
 // protocolConfig 为协议扩展 JSON；WebDAV 使用 "{}"，不得包含密码/私钥。
 // deleted 为软删除墓碑标记：1 表示已删除，读取时过滤。
 export const CREATE_NAS_CONNECTIONS_SQL: string =

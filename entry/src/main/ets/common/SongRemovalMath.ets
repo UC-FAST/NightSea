@@ -25,10 +25,3 @@ export function isRemovingCurrent(currentId: string, ids: string[]): boolean {
   }
   return ids.indexOf(currentId) >= 0;
 }
-
-export function nextIndexAfterRemoval(oldIndex: number, remainingCount: number): number {
-  if (remainingCount <= 0) {
-    return -1;
-  }
-  return Math.max(0, Math.min(oldIndex, remainingCount - 1));
-}

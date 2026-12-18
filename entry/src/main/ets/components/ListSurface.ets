@@ -22,8 +22,6 @@ export struct ListSurface {
   @Param refreshing: boolean = false;
   /** 下拉刷新时是否显示可见加载图标；默认 false 保持静默刷新。 */
   @Param showRefreshIndicator: boolean = false;
-  @Param contentEndOffset: number = 0;
-  @Param space: number = 0;
   @Event onScrollIndex: (start: number) => void = () => {
   };
   @Event onRefresh: () => void = () => {
@@ -83,7 +81,7 @@ export struct ListSurface {
 
   @Builder
   ListBody() {
-    List({ space: this.space, scroller: this.scroller }) {
+    List({ scroller: this.scroller }) {
       this.content()
     }
     .width('100%')
@@ -93,7 +91,6 @@ export struct ListSurface {
       right: this.paddingSlide.rightValue
     })
     .translate({ x: this.paddingSlide.offsetX })
-    .contentEndOffset(this.contentEndOffset)
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
     .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })

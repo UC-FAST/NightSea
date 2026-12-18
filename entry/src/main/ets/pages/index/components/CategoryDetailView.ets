@@ -44,12 +44,8 @@ export struct CategoryDetailView {
   @Param loading: boolean = false;
   /** 覆盖最终空态标题；空串时沿用「暂无歌曲」。 */
   @Param emptyTitle: string = '';
-  /** 是否显示行尾操作（收藏/更多）；远端文件夹行由 isSongSelectable 关闭。 */
-  @Param showRowActions: boolean = true;
   /** 是否显示收藏按钮；在线音频只显示更多。 */
   @Param showFavoriteActions: boolean = true;
-  /** 收藏歌单版本：收藏切换后驱动详情歌曲行心形重建。 */
-  /** 封面版本：云端/联网封面落盘后驱动详情歌曲行重建。 */
   @Event isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
   @Event isHighlightedSong: (song: Song) => boolean = (song: Song): boolean => false;
   @Event onClearSearch: () => void = () => {
@@ -130,7 +126,7 @@ export struct CategoryDetailView {
       highlighted: this.isHighlightedSong(song),
       selectable: this.selection.manageMode && this.isSongSelectable(song),
       isFavorite: this.isFavoriteForUi(song.id),
-      showActions: this.showRowActions && this.isSongSelectable(song),
+      showActions: this.isSongSelectable(song),
       showFavorite: this.showFavoriteActions,
       moreAlignRight: this.listRowsLayout,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
@@ -235,7 +231,6 @@ export struct CategoryDetailView {
             scroller: this.detailScroller,
             restoreIndex: this.restoreIndex,
             pullToRefresh: true,
-            paddingTop: 0,
             paddingAnimationMs: INDEX_SLIDE_MS,
             paddingLeft: this.indexDisplayOnLeft ? this.indexSidePadding() : Theme.PAGE_PADDING,
             paddingRight: this.indexDisplayOnLeft ? Theme.PAGE_PADDING : this.indexSidePadding(),

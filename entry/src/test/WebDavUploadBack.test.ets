@@ -19,6 +19,7 @@ function makeConnection(id: string): WebDavConnection {
 function makeController(): WebDavUploadController {
   const host: WebDavUploadHost = {
     getContext: (): common.UIAbilityContext | undefined => undefined,
+    ensureNotificationPermission: (): Promise<boolean> => Promise.resolve(false),
     showToast: (message: string, durationMs?: number): void => {
     },
     getSongs: () => [],

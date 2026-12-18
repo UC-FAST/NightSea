@@ -13,7 +13,6 @@ export interface PlaylistPickerHost {
   getActiveSheet: () => SheetKind;
   requestSheetAction: (action: () => void) => void;
   setActiveSheet: (kind: SheetKind) => void;
-  getSheetParent: () => SheetKind;
   setSheetParent: (kind: SheetKind) => void;
   getSelectedPlaylistId: () => string;
   currentPlaylist: () => Playlist | undefined;
@@ -23,10 +22,6 @@ export interface PlaylistPickerHost {
   setShowSearchBar: (value: boolean) => void;
   exitManage: () => void;
   setKeyboardAvoidMode: (mode: KeyboardAvoidMode) => void;
-  getLanguageVersion: () => number;
-  getLibraryVersion: () => number;
-  getSortMode: () => number;
-  getSortAscending: () => boolean;
 }
 
 /** 新建/重命名歌单与选歌面板状态机。 */
@@ -46,7 +41,6 @@ export class PlaylistPickerController {
   @Trace renamingPlaylistId: string = '';
   @Trace pendingAddSongs: boolean = false;
   @Trace createParent: SheetKind = SheetKind.NONE;
-  @Trace pickerIndexTouching: boolean = false;
   @Trace pickerPendingLetter: string = '';
 
   private host: PlaylistPickerHost;
@@ -229,7 +223,6 @@ export class PlaylistPickerController {
     this.pickerSelectedIds = [];
     this.pickerRemovedIds = [];
     this.pickerSearch = '';
-    this.pickerIndexTouching = false;
     this.pickerPendingLetter = '';
     this.pickerActiveLetter = '';
     this.host.clearSearch();
@@ -251,7 +244,6 @@ export class PlaylistPickerController {
     this.pickerRemovedIds = [];
     this.pickerSearch = '';
     this.pickerActiveLetter = '';
-    this.pickerIndexTouching = false;
     this.pickerPendingLetter = '';
     this.syncPickerSets();
   }
@@ -277,14 +269,12 @@ export class PlaylistPickerController {
 
   onPickerIndexTouch(event: TouchEvent): void {
     if (event.type === TouchType.Down) {
-      this.pickerIndexTouching = true;
       this.pickerPendingLetter = '';
       return;
     }
     if (event.type !== TouchType.Up && event.type !== TouchType.Cancel) {
       return;
     }
-    this.pickerIndexTouching = false;
     const letter: string = this.pickerPendingLetter;
     this.pickerPendingLetter = '';
     if (letter.length > 0 && letter !== this.pickerActiveLetter) {

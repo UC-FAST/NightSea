@@ -361,6 +361,12 @@ export struct SheetHostView {
       onSetDesktopLyricEnabled: (enabled: boolean): void => {
         this.vm.setDesktopLyricEnabled(enabled);
       },
+      onSetLyricsTranslationEnabled: (enabled: boolean): void => {
+        this.vm.setLyricsTranslationEnabled(enabled);
+      },
+      onSetLyricsRomajiEnabled: (enabled: boolean): void => {
+        this.vm.setLyricsRomajiEnabled(enabled);
+      },
       onSetLyricsOffset: (offsetMs: number): boolean => this.songActions.setLyricsOffset(offsetMs),
       onToast: (message: string) => {
         this.onToast(message, TOAST_DEFAULT_MS);

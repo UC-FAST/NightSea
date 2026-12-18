@@ -124,7 +124,6 @@ export default function webDavImportRulesTest() {
       expect(source.logicalSourcePath).assertEqual('webdav://connection-1/album/Song.flac');
       expect(source.title).assertEqual('Song');
       expect(source.useFolderImport).assertTrue();
-      expect(source.copyToSandbox).assertTrue();
     });
   });
 }

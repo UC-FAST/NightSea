@@ -60,10 +60,6 @@ export class AudioLoudnessController {
     return this.currentGainDb;
   }
 
-  getMeasuredSongId(): string {
-    return this.loudnessMeasuredSongId;
-  }
-
   isMeasuring(): boolean {
     return this.loudnessMeasuring;
   }

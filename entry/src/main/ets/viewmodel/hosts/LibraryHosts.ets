@@ -47,7 +47,6 @@ export interface LibraryHostContext {
   publishImportedSong: (song: Song) => void;
   applySort: (persist: boolean) => void;
   bumpLibraryVersion: () => void;
-  getLibraryVersion: () => number;
   getCurrentIndex: () => number;
   setCurrentIndex: (index: number) => void;
   getPlaylistVersion: () => number;
@@ -95,15 +94,12 @@ export interface LibraryHostContext {
   setFolderSyncing: (syncing: boolean) => void;
   getFolderUris: () => string[];
   setFolderUris: (uris: string[]) => void;
-  getFolderSyncUri: () => string;
   setFolderSyncUri: (uri: string) => void;
   getFolderSyncIndex: () => number;
   setFolderSyncIndex: (index: number) => void;
   getFolderSyncTotal: () => number;
   setFolderSyncTotal: (total: number) => void;
-  getFolderSyncProcessed: () => number;
   setFolderSyncProcessed: (processed: number) => void;
-  getFolderSyncScanned: () => number;
   setFolderSyncScanned: (scanned: number) => void;
   getFolderSyncBaseCount: () => number;
   setFolderSyncBaseCount: (count: number) => void;
@@ -192,7 +188,6 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     selectHighlightedSongIfNeeded: (): void => ctx.selectHighlightedSongIfNeeded(),
     bumpCoverVersion: (): void => ctx.bumpCoverVersion(),
     indexOfId: (id: string): number => ctx.indexOfId(id),
-    firstVisibleSongIndex: (): number => ctx.firstVisibleSongIndex(),
     loadLyricsFromCache: (song: Song): void => ctx.loadLyricsFromCache(song),
     saveProgress: (): void => ctx.saveProgress(),
     audioStop: (): Promise<void> => ctx.audioStop(),
@@ -204,15 +199,12 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     bumpLyricsSourceVersion: (): void => ctx.bumpLyricsSourceVersion(),
     removeSongsForFolderSync: (ids: string[]): Promise<void> => ctx.removeSongsForFolderSync(ids),
     publishImportedSong: (song: Song): void => ctx.publishImportedSong(song),
-    getFolderSyncUri: (): string => ctx.getFolderSyncUri(),
     setFolderSyncUri: (uri: string): void => ctx.setFolderSyncUri(uri),
     getFolderSyncIndex: (): number => ctx.getFolderSyncIndex(),
     setFolderSyncIndex: (index: number): void => ctx.setFolderSyncIndex(index),
     getFolderSyncTotal: (): number => ctx.getFolderSyncTotal(),
     setFolderSyncTotal: (total: number): void => ctx.setFolderSyncTotal(total),
-    getFolderSyncProcessed: (): number => ctx.getFolderSyncProcessed(),
     setFolderSyncProcessed: (processed: number): void => ctx.setFolderSyncProcessed(processed),
-    getFolderSyncScanned: (): number => ctx.getFolderSyncScanned(),
     setFolderSyncScanned: (scanned: number): void => ctx.setFolderSyncScanned(scanned),
     getFolderSyncBaseCount: (): number => ctx.getFolderSyncBaseCount(),
     setFolderSyncBaseCount: (count: number): void => ctx.setFolderSyncBaseCount(count),
@@ -234,7 +226,6 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     getFolderUris: (): string[] => ctx.getFolderUris(),
     setFolderUris: (uris: string[]): void => ctx.setFolderUris(uris),
     getSongs: (): Song[] => ctx.getSongs(),
-    getLibraryVersion: (): number => ctx.getLibraryVersion(),
     removeSongs: (ids: string[]): Promise<void> => ctx.removeSongs(ids),
     syncMusicFolder: (uri: string, showToast: boolean): Promise<void> => ctx.syncMusicFolder(uri, showToast)
   };
@@ -295,7 +286,6 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     setDurationMs: (durationMs: number): void => ctx.setDurationMs(durationMs),
     getBlockedIds: (): string[] => ctx.getBlockedIds(),
     setBlockedIds: (ids: string[]): void => ctx.setBlockedIds(ids),
-    getLibraryVersion: (): number => ctx.getLibraryVersion(),
     loadLyricsFromCache: (song: Song): void => ctx.loadLyricsFromCache(song),
     saveProgress: (): void => ctx.saveProgress(),
     next: (): void => ctx.next(),
@@ -340,6 +330,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
 
   const webdavImport: WebDavImportHost = {
     getContext: () => ctx.getContext(),
+    ensureNotificationPermission: (): Promise<boolean> => ctx.ensureNotificationPermission(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     isImporting: (): boolean => ctx.isImporting(),
     isFolderSyncing: (): boolean => ctx.isFolderSyncing(),

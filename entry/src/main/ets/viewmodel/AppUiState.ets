@@ -20,6 +20,8 @@ export class AppUiState {
   }
 
   @Trace languageVersion: number = 0;
+  /** 系统字号缩放版本：变化时组件重新测量依赖字体宽度的固定宽度元素。 */
+  @Trace fontScaleVersion: number = 0;
   @Trace cloudSyncActive: boolean = false;
   @Trace cloudSyncEnabled: boolean = false;
   @Trace cloudSyncStateLoaded: boolean = false;
@@ -53,6 +55,11 @@ export class AppUiState {
   /** 唯一语言版本写入口：系统语言变化时通知所有列表重建。 */
   bumpLanguage(): void {
     this.languageVersion = Date.now();
+  }
+
+  /** 系统字号缩放变化时通知依赖文字宽度的组件重新测量。 */
+  bumpFontScale(): void {
+    this.fontScaleVersion = Date.now();
   }
 }
 

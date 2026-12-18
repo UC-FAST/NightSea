@@ -197,7 +197,6 @@ export struct WebDavConnectionListView {
           showRefreshIndicator: true,
           paddingLeft: 0,
           paddingRight: 0,
-          contentEndOffset: 0,
           onRefresh: () => {
             this.refresh().catch(() => { // silent-ok: 连接列表刷新只读本地配置
             });

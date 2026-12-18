@@ -22,7 +22,6 @@ export struct SheetScaffold {
   /** 透传给 SheetHeader 的返回/关闭图标颜色。 */
   @Param headerActionColor: string = Theme.TEXT_2;
   @Param titleMarquee: boolean = false;
-  @Param titleLongPressA11y: string = '';
   @Param headerBottomGap: number = 8;
   @Param padPreset: SheetPadPreset = SheetPadPreset.STANDARD;
   /** 负值使用 preset 的顶部/底部间距。 */
@@ -32,15 +31,12 @@ export struct SheetScaffold {
   @Param bottomInset: number = 0;
   @Param bodySpacing: number = 0;
   @Param fillHeight: boolean = false;
-  @Param surfaceColor: string = Theme.TRANSPARENT;
   /** 内容区左右贴到弹层边缘；标题栏仍保留 SHEET_SIDE_PADDING。 */
   @Param flushContentSides: boolean = false;
 
   @Event onBack: () => void = () => {
   };
   @Event onClose: () => void = () => {
-  };
-  @Event onTitleLongPress: () => void = () => {
   };
   @BuilderParam trailing: () => void = this.Empty;
   @BuilderParam content: () => void = this.EmptyBody;
@@ -98,16 +94,12 @@ export struct SheetScaffold {
       showClose: this.showClose,
       actionColor: this.headerActionColor,
       titleMarquee: this.titleMarquee,
-      titleLongPressA11y: this.titleLongPressA11y,
       bottomGap: this.headerBottomGap,
       onBack: () => {
         this.onBack();
       },
       onClose: () => {
         this.onClose();
-      },
-      onTitleLongPress: () => {
-        this.onTitleLongPress();
       },
       trailing: (): void => {
         this.trailing()
@@ -142,7 +134,6 @@ export struct SheetScaffold {
         top: this.resolvedTop(),
         bottom: this.resolvedBottom()
       })
-      .backgroundColor(this.surfaceColor)
     } else {
       Column({ space: this.bodySpacing }) {
         this.HeaderSection()
@@ -155,7 +146,6 @@ export struct SheetScaffold {
         top: this.resolvedTop(),
         bottom: this.resolvedBottom()
       })
-      .backgroundColor(this.surfaceColor)
     }
   }
 }

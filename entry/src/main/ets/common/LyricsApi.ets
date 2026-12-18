@@ -58,6 +58,8 @@ class LrcBody {
 
 class LyricRoot {
   lrc?: LrcBody;
+  tlyric?: LrcBody;
+  romalrc?: LrcBody;
   nolyric?: boolean;
   uncollected?: boolean;
 }
@@ -89,7 +91,7 @@ export function buildSearchUrl(title: string, artist: string): string {
 }
 
 export function buildLyricUrl(id: string): string {
-  return `${LyricsApi.BASE}${LyricsApi.LYRIC_PATH}?os=pc&id=${encodeURIComponent(id)}&lv=-1&kv=-1&tv=-1`;
+  return `${LyricsApi.BASE}${LyricsApi.LYRIC_PATH}?os=pc&id=${encodeURIComponent(id)}&lv=-1&kv=-1&tv=-1&rv=-1`;
 }
 
 /** 从搜索结果中挑最匹配的一首，返回歌曲 id；找不到返回空串。 */
@@ -211,6 +213,46 @@ export function parseLyricText(json: string, onParseError?: (detail: string) => 
       return '';
     }
     const text: string = root.lrc.lyric;
+    return text.trim().length > 0 ? text : '';
+  } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
+    return '';
+  }
+}
+
+/** 解析歌词接口返回，取出译文 LRC（tlyric.lyric）；无译文返回空串。 */
+export function parseLyricTranslation(json: string, onParseError?: (detail: string) => void): string {
+  try {
+    const root: LyricRoot = JSON.parse(json) as LyricRoot;
+    if (root.nolyric === true || root.uncollected === true) {
+      return '';
+    }
+    if (root.tlyric === undefined || root.tlyric.lyric === undefined) {
+      return '';
+    }
+    const text: string = root.tlyric.lyric;
+    return text.trim().length > 0 ? text : '';
+  } catch (err) {
+    if (onParseError !== undefined) {
+      onParseError((err as Error).message);
+    }
+    return '';
+  }
+}
+
+/** 解析歌词接口返回，取出罗马音 LRC（romalrc.lyric）；无罗马音返回空串。 */
+export function parseLyricRomaji(json: string, onParseError?: (detail: string) => void): string {
+  try {
+    const root: LyricRoot = JSON.parse(json) as LyricRoot;
+    if (root.nolyric === true || root.uncollected === true) {
+      return '';
+    }
+    if (root.romalrc === undefined || root.romalrc.lyric === undefined) {
+      return '';
+    }
+    const text: string = root.romalrc.lyric;
     return text.trim().length > 0 ? text : '';
   } catch (err) {
     if (onParseError !== undefined) {

@@ -27,7 +27,6 @@ class SheetPresenterState {
 function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
   const host: IndexSheetPresenterHost = {
     getSheet: (): SheetSession => state.sheet,
-    getPickerRenamingId: (): string => state.renamingId,
     setPickerRenamingId: (id: string): void => {
       state.renamingId = id;
     },
@@ -35,11 +34,9 @@ function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
     setPickerCreateParent: (kind: SheetKind): void => {
       state.createParent = kind;
     },
-    getPickerPendingAddSongs: (): boolean => state.pendingAddSongs,
     setPickerPendingAddSongs: (value: boolean): void => {
       state.pendingAddSongs = value;
     },
-    getPickerCreateName: (): string => state.createName,
     setPickerCreateName: (name: string): void => {
       state.createName = name;
     },

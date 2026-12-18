@@ -1,12 +1,15 @@
 import { Song } from '../../model/Song';
 import { estimateTimeline, findLineIndex, LyricsLine, parseLrc } from '../../model/Lyrics';
 import { LyricsHost } from './LyricsHost';
-import { buildStandardLrc, lyricTextAt, nextDistinctLyricText, resolveTimelineDuration } from './LyricsRules';
+import { buildStandardLrc, cardSecondaryLyricText, desktopLyricText, lyricTextAt, resolveTimelineDuration,
+  romajiAt, translationAt } from './LyricsRules';
 
 /** 歌词时间轴向播控中心/桌面歌词下发的端口。 */
 export interface LyricsPlaybackOutput {
-  setLyrics: (lyric: string, singleLine: string, nextLine?: string) => void;
-  updateLyricLine: (singleLine: string, nextLine?: string) => void;
+  setLyrics: (lyric: string, singleLine: string, nextLine?: string, translation?: string,
+    romaji?: string, desktopText?: string) => void;
+  updateLyricLine: (singleLine: string, nextLine?: string, translation?: string, romaji?: string,
+    desktopText?: string) => void;
 }
 
 /**
@@ -43,7 +46,8 @@ export class LyricsTimelinePresenter {
     const index: number = findLineIndex(lines, positionMs, this.host.getCurrentLyricIndex());
     if (index !== this.host.getCurrentLyricIndex()) {
       this.host.setCurrentLyricIndex(index);
-      this.audio.updateLyricLine(this.currentLyricText(), this.nextLyricText());
+      this.audio.updateLyricLine(this.currentLyricText(), this.nextLyricText(), this.currentTranslation(),
+        this.currentRomaji(), this.currentDesktopText());
     }
   }
 
@@ -57,7 +61,8 @@ export class LyricsTimelinePresenter {
       return;
     }
     this.host.setCurrentLyricIndex(index);
-    this.audio.updateLyricLine(this.currentLyricText(), this.nextLyricText());
+    this.audio.updateLyricLine(this.currentLyricText(), this.nextLyricText(), this.currentTranslation(),
+      this.currentRomaji(), this.currentDesktopText());
   }
 
   /** 时长就绪后为无时间轴歌词补估算时间，并同步播控中心/桌面歌词。 */
@@ -69,17 +74,57 @@ export class LyricsTimelinePresenter {
     const estimated: LyricsLine[] = estimateTimeline(lines, durationMs);
     this.host.setLyricsLines(estimated.slice());
     this.host.setCurrentLyricIndex(findLineIndex(estimated, this.host.getPositionMs()));
-    this.lyricsRaw = buildStandardLrc(estimated);
-    this.audio.setLyrics(this.lyricsRaw, this.currentLyricText(), this.nextLyricText());
+    this.lyricsRaw = buildStandardLrc(estimated, this.translationVisible(), this.romajiVisible());
+    this.audio.setLyrics(this.lyricsRaw, this.currentLyricText(), this.nextLyricText(),
+      this.currentTranslation(), this.currentRomaji(), this.currentDesktopText());
+  }
+
+  /** 翻译/罗马音显示开关变化后：按最新开关重建标准 LRC 并刷新播控中心/桌面歌词/卡片。 */
+  refreshDisplay(): void {
+    const lines: LyricsLine[] = this.currentLines();
+    if (lines.length === 0) {
+      return;
+    }
+    this.lyricsRaw = buildStandardLrc(lines, this.translationVisible(), this.romajiVisible());
+    this.audio.setLyrics(this.lyricsRaw, this.currentLyricText(), this.nextLyricText(),
+      this.currentTranslation(), this.currentRomaji(), this.currentDesktopText());
   }
 
   currentLyricText(): string {
     return lyricTextAt(this.currentLines(), this.host.getCurrentLyricIndex());
   }
 
-  /** 当前行之后第一条非空且不重复的歌词，用于卡片第二行预览。 */
+  /** 当前行译文；翻译显示关闭或无译文时为空串。 */
+  private currentTranslation(): string {
+    return translationAt(this.currentLines(), this.host.getCurrentLyricIndex(), this.translationVisible());
+  }
+
+  /** 当前行罗马音；罗马音显示关闭或无罗马音时为空串。 */
+  private currentRomaji(): string {
+    return romajiAt(this.currentLines(), this.host.getCurrentLyricIndex(), this.romajiVisible());
+  }
+
+  /**
+   * 卡片第二行文本：优先当前行译文（开启且有），其次罗马音（开启且有），
+   * 否则仍是当前行之后第一条非空且不重复的歌词。
+   */
   private nextLyricText(): string {
-    return nextDistinctLyricText(this.currentLines(), this.host.getCurrentLyricIndex());
+    return cardSecondaryLyricText(this.currentLines(), this.host.getCurrentLyricIndex(),
+      this.translationVisible(), this.romajiVisible());
+  }
+
+  /** 桌面歌词文本：按翻译/罗马音开关组合合成（含下一句预览）。 */
+  private currentDesktopText(): string {
+    return desktopLyricText(this.currentLines(), this.host.getCurrentLyricIndex(),
+      this.translationVisible(), this.romajiVisible());
+  }
+
+  private translationVisible(): boolean {
+    return this.host.isLyricsTranslationVisible();
+  }
+
+  private romajiVisible(): boolean {
+    return this.host.isLyricsRomajiVisible();
   }
 
   private currentLines(): LyricsLine[] {
@@ -105,7 +150,8 @@ export class LyricsTimelinePresenter {
     this.host.setLyricsCleared(false);
     this.host.setLyricsFailed(false);
     this.host.setCurrentLyricIndex(findLineIndex(lines, this.host.getPositionMs()));
-    this.lyricsRaw = buildStandardLrc(lines);
-    this.audio.setLyrics(this.lyricsRaw, this.currentLyricText(), this.nextLyricText());
+    this.lyricsRaw = buildStandardLrc(lines, this.translationVisible(), this.romajiVisible());
+    this.audio.setLyrics(this.lyricsRaw, this.currentLyricText(), this.nextLyricText(),
+      this.currentTranslation(), this.currentRomaji(), this.currentDesktopText());
   }
 }

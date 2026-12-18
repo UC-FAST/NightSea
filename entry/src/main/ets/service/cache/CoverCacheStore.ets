@@ -147,12 +147,6 @@ export class CoverCacheStore {
     }
   }
 
-  /** 同步读取封面内存缓存，供布局切换时首帧直接显示。 */
-  getCachedCover(path: string, preferredSize: number = 0): image.PixelMap | undefined {
-    const hit: CoverCacheHit | undefined = this.getCachedCoverHit(path, preferredSize);
-    return hit !== undefined ? hit.pixelMap : undefined;
-  }
-
   /**
    * 读取缓存命中结果：优先精确尺寸；否则返回同路径最大尺寸版本及其 size。
    * CoverArt 用 size 判断是否需要继续做精确尺寸升级。

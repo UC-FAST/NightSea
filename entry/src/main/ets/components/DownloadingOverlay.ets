@@ -6,7 +6,6 @@ export struct DownloadingOverlay {
   @Param coverDimension: number = Theme.ROW_COVER;
   @Param coverRadius: number = Theme.ROW_COVER / 2;
   @Param spinnerSize: number = 28;
-  @Param spinnerColor: string = Theme.ACCENT;
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
@@ -21,7 +20,7 @@ export struct DownloadingOverlay {
       LoadingProgress()
         .width(this.spinnerSize)
         .height(this.spinnerSize)
-        .color(this.spinnerColor)
+        .color(Theme.ACCENT)
     }
     .width(this.coverDimension)
     .height(this.coverDimension)

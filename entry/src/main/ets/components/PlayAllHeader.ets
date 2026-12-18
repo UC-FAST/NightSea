@@ -30,20 +30,15 @@ export struct PlayAllHeader {
   @Param playAllCount: number = 0;
   /** 仅显示「播放全部」无计数（NAS 根页）。 */
   @Param playAllTitleOnly: boolean = false;
-  /** 是否显示播放全部区域；不再用于隐藏 NAS 根页。 */
-  @Param showPlayAll: boolean = true;
-  @Param showSort: boolean = false;
   @Param showSource: boolean = true;
   @Param showManage: boolean = true;
   /** 空库根页：禁用排序与进入管理。 */
   @Param rootActionsDisabled: boolean = false;
   @Param manageMode: boolean = false;
   @Param allSelected: boolean = false;
-  @Param title: string = '';
   @Param sortIconName: string = 'sort';
   @Param sortAscending: boolean = false;
   @Param sourceFilter: number = 0;
-  @Param textShadow: boolean = false;
   @Event onPlayAll: () => void = () => {
   };
   @Event onSource: () => void = () => {
@@ -191,9 +186,8 @@ export struct PlayAllHeader {
 
   build() {
     Row({ space: HEADER_ACTION_GAP }) {
-      if (this.showPlayAll) {
-        Row({ space: HEADER_ACTION_GAP }) {
-          PlayCircle({
+      Row({ space: HEADER_ACTION_GAP }) {
+        PlayCircle({
           diameter: Theme.HIT_SIZE_LARGE,
           dimmed: this.playAllCount <= 0,
           accessibilityLabel: this.playAllText(),
@@ -209,17 +203,11 @@ export struct PlayAllHeader {
 
         Row() {
           // 不能用带格式参数的 $r：Text 复用同一资源 id 时不会按新参数重解析，导入后数字会停留在旧值。
-          Text(this.title.length > 0 ? this.title : this.playAllText())
+          Text(this.playAllText())
             .fontSize(PLAY_ALL_TITLE_SIZE)
             .fontWeight(FontWeight.Bold)
             .fontColor(Theme.TEXT_1)
             .opacity(this.titleDim)
-            .textShadow({
-              radius: this.textShadow ? Theme.TEXT_SHADOW_RADIUS : 0,
-              color: this.textShadow ? Theme.TEXT_SHADOW : Theme.TRANSPARENT,
-              offsetX: 0,
-              offsetY: this.textShadow ? Theme.TEXT_SHADOW_OFFSET_Y : 0
-            })
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
@@ -240,25 +228,22 @@ export struct PlayAllHeader {
       .height(Theme.HIT_SIZE_LARGE)
       .layoutWeight(1)
       .alignItems(VerticalAlign.Center)
-        .scale({
-          x: this.playAllScale,
-          y: this.playAllScale,
-          centerX: '0%',
-          centerY: '50%'
-        })
-        .onTouch((event: TouchEvent) => {
-          if (this.isPlayAllInactive()) {
-            return;
-          }
-          if (event.type === TouchType.Down) {
-            this.playAllDown();
-          } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-            this.playAllUp();
-          }
-        })
-      } else {
-        Blank().layoutWeight(1)
-      }
+      .scale({
+        x: this.playAllScale,
+        y: this.playAllScale,
+        centerX: '0%',
+        centerY: '50%'
+      })
+      .onTouch((event: TouchEvent) => {
+        if (this.isPlayAllInactive()) {
+          return;
+        }
+        if (event.type === TouchType.Down) {
+          this.playAllDown();
+        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+          this.playAllUp();
+        }
+      })
 
       if (this.showSource && !this.manageMode) {
         TapButton({
@@ -278,36 +263,34 @@ export struct PlayAllHeader {
           .scale({ x: this.sourceIconScale, y: this.sourceIconScale })
       }
 
-      if (this.showSort) {
-        // 翻转由父层 Row 的隐式动画承担，按下缩放仍由 TapButton 独立控制；
-        // 一级/二级切换导致 sortAscending 变化时同样会平滑翻转。
-        Row() {
-          TapButton({
-            iconName: this.sortIconName,
-            hitSize: Theme.HIT_SIZE,
-            visualSize: Theme.CONTROL_VISUAL_SIZE,
-            bg: Theme.TRANSPARENT,
-            blurBackdrop: false,
-            iconSize: HEADER_ACTION_ICON_SIZE,
-            color: Theme.TEXT_1,
-            dimColor: Theme.TEXT_3,
-            disabled: this.rootActionsDisabled,
-            accessibilityLabel: I18n.t('sort'),
-            onPressDown: () => {
-              this.sortDown();
-            },
-            onPressUp: () => {
-              this.sortUp();
-            },
-            onTap: () => {
-              this.onSort();
-            }
-          })
-            .scale({ x: this.sortPressScale, y: this.sortPressScale })
-        }
-        .scale({ x: 1, y: this.sortAscending ? -1 : 1 })
-        .animation({ duration: SORT_FLIP_ANIM_MS, curve: Theme.EASE })
+      // 翻转由父层 Row 的隐式动画承担，按下缩放仍由 TapButton 独立控制；
+      // 一级/二级切换导致 sortAscending 变化时同样会平滑翻转。
+      Row() {
+        TapButton({
+          iconName: this.sortIconName,
+          hitSize: Theme.HIT_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
+          bg: Theme.TRANSPARENT,
+          blurBackdrop: false,
+          iconSize: HEADER_ACTION_ICON_SIZE,
+          color: Theme.TEXT_1,
+          dimColor: Theme.TEXT_3,
+          disabled: this.rootActionsDisabled,
+          accessibilityLabel: I18n.t('sort'),
+          onPressDown: () => {
+            this.sortDown();
+          },
+          onPressUp: () => {
+            this.sortUp();
+          },
+          onTap: () => {
+            this.onSort();
+          }
+        })
+          .scale({ x: this.sortPressScale, y: this.sortPressScale })
       }
+      .scale({ x: 1, y: this.sortAscending ? -1 : 1 })
+      .animation({ duration: SORT_FLIP_ANIM_MS, curve: Theme.EASE })
 
       if (this.showManage || this.manageMode) {
         // 两个按钮常驻同一命中区，用透明度与缩放交叉过渡，切换时不推动其他按钮。

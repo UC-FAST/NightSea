@@ -33,7 +33,7 @@ export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileStore,
   for (let i = 0; i < removed.length; i++) {
     keys.push(SongKey.of(removed[i]));
   }
-  const deleteCloudRows: boolean = options.deleteSongMetaRows || options.tombstoneSongMetaRows ||
+  const deleteCloudRows: boolean = options.tombstoneSongMetaRows ||
     options.deleteCoverRows || options.deleteSongLyricRows || options.deleteSongFileRows;
   if (deleteCloudRows) {
     // 先让进行中的同步收尾，避免 cloud-first 拉取把刚删除的行重新写回本地。
@@ -47,8 +47,6 @@ export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileStore,
   }
   if (options.tombstoneSongMetaRows) {
     await cloudSyncService.tables.tombstoneSongMetaRows(context, keys);
-  } else if (options.deleteSongMetaRows) {
-    await cloudSyncService.tables.deleteSongMetaRows(context, keys);
   }
   if (options.deleteCoverRows) {
     await cloudSyncService.tables.deleteCoverFiles(context, keys);
@@ -61,7 +59,7 @@ export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileStore,
   }
   if (deleteCloudRows) {
     const tables: string[] = [];
-    if (options.deleteSongMetaRows || options.tombstoneSongMetaRows) {
+    if (options.tombstoneSongMetaRows) {
       tables.push(TABLE_SONG_META);
     }
     if (options.deleteCoverRows) {

@@ -12,7 +12,6 @@ import { MorphState } from '../pages/index/MorphState';
 /** 播放页 / 歌词页共用底部控件层的高度，两个页面据此预留空间。 */
 const PLAYER_DOCK_HEIGHT: number = 160;
 /** 宽屏/固定布局下控件层相对屏幕底部的抬升量。 */
-const PLAYER_DOCK_LIFT: number = 48;
 /** 底部 padding 的基准偏移；实际竖屏留白由 playerDockBottomGapVp 计算。 */
 const DOCK_BOTTOM_PADDING: number = 22;
 /** 竖屏底部留白占屏幕高度的比例，并限制上下限。 */
@@ -69,8 +68,6 @@ export function playerDockContentReserveVp(screenHeightVp: number, compact: bool
 @ComponentV2
 export struct PlayerDock {
   @Require @Param vm: PlayerViewModel;
-  /** 宽屏：改为右侧竖栏布局。 */
-  @Param wide: boolean = false;
   /** 横屏单页：嵌入播放页左栏底部，去掉浮层抬升。 */
   @Param embedded: boolean = false;
   /** 外屏/短屏：压缩进度与按钮尺寸，避免控件层占满屏幕。 */
@@ -162,14 +159,6 @@ export struct PlayerDock {
       .height('100%')
       .justifyContent(FlexAlign.End)
       .padding({ top: DOCK_TOP_PADDING, bottom: DOCK_BOTTOM_PADDING })
-    } else if (this.wide) {
-      Column() {
-        this.DockBody()
-      }
-      .width('100%')
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-      .padding({ bottom: PLAYER_DOCK_LIFT })
     } else {
       Column() {
         if (!this.compact) {

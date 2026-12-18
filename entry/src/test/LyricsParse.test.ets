@@ -4,14 +4,23 @@ import {
   estimateTimeline,
   findLineIndex,
   formatLrcOffset,
+  hasLyricsRomaji,
+  hasLyricsTranslation,
   hasTimedLyrics,
   isInstrumentalLyrics,
   LRC_OFFSET_MAX_MS,
   LRC_OFFSET_MIN_MS,
   Lyrics,
   LyricsLine,
+  lyricLineWithAux,
+  lyricLineWithTranslation,
+  mergeLyricsRomaji,
+  mergeLyricsTranslation,
   parseLrc,
   readLrcOffset,
+  stripLyricsAuxSections,
+  stripLyricsRomaji,
+  stripLyricsTranslation,
   writeLrcOffset
 } from '../main/ets/model/Lyrics';
 
@@ -237,6 +246,174 @@ export default function lyricsParseTest() {
       const lines: LyricsLine[] = buildLines([0, 0]);
       const estimated: LyricsLine[] = estimateTimeline(lines, 0);
       expect(estimated[0].startTime).assertEqual(0);
+    });
+  });
+
+  describe('lyricsTranslation', () => {
+    const SOURCE_LRC: string = '[00:01.00]first line\n[00:03.50]second line\n[00:05.00]third line\n';
+    const TRANS_LRC: string = '[00:01.00]第一行\n[00:03.50]第二行\n[00:05.00]第三行\n';
+
+    it('merges_translation_and_attaches_by_timestamp', 0, () => {
+      const merged: string = mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC);
+      expect(merged.indexOf('[translation]') > 0).assertTrue();
+      const lyrics: Lyrics = parseLrc(merged);
+      expect(lyrics.lines.length).assertEqual(3);
+      expect(lyrics.hasTranslation).assertTrue();
+      expect(lyrics.lines[0].text).assertEqual('first line');
+      expect(lyrics.lines[0].translation).assertEqual('第一行');
+      expect(lyrics.lines[1].translation).assertEqual('第二行');
+      expect(lyrics.lines[2].translation).assertEqual('第三行');
+      expect(hasLyricsTranslation(merged)).assertTrue();
+      expect(hasLyricsTranslation(SOURCE_LRC)).assertFalse();
+    });
+
+    it('merge_ignores_empty_or_untimed_translation_and_is_idempotent', 0, () => {
+      expect(mergeLyricsTranslation(SOURCE_LRC, '')).assertEqual(SOURCE_LRC);
+      expect(mergeLyricsTranslation(SOURCE_LRC, '   \n ')).assertEqual(SOURCE_LRC);
+      expect(mergeLyricsTranslation(SOURCE_LRC, 'plain translation')).assertEqual(SOURCE_LRC);
+      const once: string = mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC);
+      expect(mergeLyricsTranslation(once, TRANS_LRC)).assertEqual(once);
+      expect(mergeLyricsTranslation('', TRANS_LRC)).assertEqual('');
+    });
+
+    it('strips_translation_section_back_to_original', 0, () => {
+      const merged: string = mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC);
+      const stripped: string = stripLyricsTranslation(merged);
+      expect(stripped.trim()).assertEqual(SOURCE_LRC.trim());
+      expect(stripped.indexOf('[translation]')).assertEqual(-1);
+      expect(hasLyricsTranslation(stripped)).assertFalse();
+      expect(stripLyricsTranslation(SOURCE_LRC)).assertEqual(SOURCE_LRC);
+    });
+
+    it('keeps_translation_pairing_after_offset', 0, () => {
+      const merged: string = mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC);
+      const shifted: string = writeLrcOffset(merged, 500);
+      const lyrics: Lyrics = parseLrc(shifted);
+      expect(lyrics.lines[0].startTime).assertEqual(1500);
+      expect(lyrics.lines[0].translation).assertEqual('第一行');
+      expect(lyrics.hasTranslation).assertTrue();
+    });
+
+    it('falls_back_to_index_pairing_when_timestamps_drift', 0, () => {
+      const drifted: string = '[translation]\n[00:01.10]第一行\n[00:03.60]第二行\n[00:05.10]第三行\n';
+      const lyrics: Lyrics = parseLrc(mergeLyricsTranslation(SOURCE_LRC, drifted));
+      expect(lyrics.lines.length).assertEqual(3);
+      expect(lyrics.lines[0].translation).assertEqual('第一行');
+      expect(lyrics.lines[1].translation).assertEqual('第二行');
+      expect(lyrics.lines[2].translation).assertEqual('第三行');
+    });
+
+    it('ignores_unmatched_translation_when_counts_differ', 0, () => {
+      const partial: string = '[00:01.00]第一行\n[00:09.00]孤行\n';
+      const lyrics: Lyrics = parseLrc(mergeLyricsTranslation(SOURCE_LRC, partial));
+      expect(lyrics.lines.length).assertEqual(3);
+      expect(lyrics.lines[0].translation).assertEqual('第一行');
+      expect(lyrics.lines[1].translation).assertEqual('');
+      expect(lyrics.hasTranslation).assertTrue();
+    });
+
+    it('joins_original_and_translation_for_single_line_output', 0, () => {
+      expect(lyricLineWithTranslation('hello', ' 你好 ')).assertEqual('hello\n你好');
+      expect(lyricLineWithTranslation('hello', '   ')).assertEqual('hello');
+    });
+  });
+
+  describe('lyricsRomaji', () => {
+    const SOURCE_LRC: string = '[00:01.00]こんにちは\n[00:03.50]さようなら\n';
+    const ROMAJI_LRC: string = '[00:01.00]konnichiwa\n[00:03.50]sayounara\n';
+    const TRANS_LRC: string = '[00:01.00]你好\n[00:03.50]再见\n';
+
+    it('merges_romaji_and_attaches_by_timestamp', 0, () => {
+      const merged: string = mergeLyricsRomaji(SOURCE_LRC, ROMAJI_LRC);
+      const lyrics: Lyrics = parseLrc(merged);
+      expect(lyrics.lines.length).assertEqual(2);
+      expect(lyrics.hasRomaji).assertTrue();
+      expect(lyrics.hasTranslation).assertFalse();
+      expect(lyrics.lines[0].text).assertEqual('こんにちは');
+      expect(lyrics.lines[0].romaji).assertEqual('konnichiwa');
+      expect(lyrics.lines[1].romaji).assertEqual('sayounara');
+      expect(lyrics.lines[0].translation).assertEqual('');
+      expect(hasLyricsRomaji(merged)).assertTrue();
+      expect(hasLyricsRomaji(SOURCE_LRC)).assertFalse();
+    });
+
+    it('merge_ignores_empty_or_untimed_romaji_and_is_idempotent', 0, () => {
+      expect(mergeLyricsRomaji(SOURCE_LRC, '')).assertEqual(SOURCE_LRC);
+      expect(mergeLyricsRomaji(SOURCE_LRC, '  \n ')).assertEqual(SOURCE_LRC);
+      expect(mergeLyricsRomaji(SOURCE_LRC, 'plain romaji')).assertEqual(SOURCE_LRC);
+      const once: string = mergeLyricsRomaji(SOURCE_LRC, ROMAJI_LRC);
+      expect(mergeLyricsRomaji(once, ROMAJI_LRC)).assertEqual(once);
+    });
+
+    it('keeps_translation_and_romaji_sections_independent', 0, () => {
+      const translated: string = mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC);
+      const both: string = mergeLyricsRomaji(translated, ROMAJI_LRC);
+      const lyrics: Lyrics = parseLrc(both);
+      expect(lyrics.lines.length).assertEqual(2);
+      expect(lyrics.hasTranslation).assertTrue();
+      expect(lyrics.hasRomaji).assertTrue();
+      expect(lyrics.lines[0].translation).assertEqual('你好');
+      expect(lyrics.lines[0].romaji).assertEqual('konnichiwa');
+      expect(lyrics.lines[1].translation).assertEqual('再见');
+      expect(lyrics.lines[1].romaji).assertEqual('sayounara');
+
+      // 反向合并顺序同样可解析
+      const romajiFirst: string = mergeLyricsTranslation(mergeLyricsRomaji(SOURCE_LRC, ROMAJI_LRC), TRANS_LRC);
+      const reverseLyrics: Lyrics = parseLrc(romajiFirst);
+      expect(reverseLyrics.lines.length).assertEqual(2);
+      expect(reverseLyrics.lines[0].translation).assertEqual('你好');
+      expect(reverseLyrics.lines[0].romaji).assertEqual('konnichiwa');
+
+      // 重复合并某一分节不影响另一分节
+      const updatedTranslation: string = mergeLyricsTranslation(both, '[00:01.00]您好\n[00:03.50]再会\n');
+      const updatedLyrics: Lyrics = parseLrc(updatedTranslation);
+      expect(updatedLyrics.lines[0].translation).assertEqual('您好');
+      expect(updatedLyrics.lines[0].romaji).assertEqual('konnichiwa');
+    });
+
+    it('strips_sections_independently_and_all_aux_sections', 0, () => {
+      const both: string = mergeLyricsRomaji(mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC), ROMAJI_LRC);
+      const withoutRomaji: string = stripLyricsRomaji(both);
+      const noRomajiLyrics: Lyrics = parseLrc(withoutRomaji);
+      expect(noRomajiLyrics.hasRomaji).assertFalse();
+      expect(noRomajiLyrics.hasTranslation).assertTrue();
+      expect(noRomajiLyrics.lines[0].translation).assertEqual('你好');
+
+      const withoutTranslation: string = stripLyricsTranslation(both);
+      const noTranslationLyrics: Lyrics = parseLrc(withoutTranslation);
+      expect(noTranslationLyrics.hasTranslation).assertFalse();
+      expect(noTranslationLyrics.hasRomaji).assertTrue();
+      expect(noTranslationLyrics.lines[0].romaji).assertEqual('konnichiwa');
+
+      const originalOnly: string = stripLyricsAuxSections(both);
+      expect(originalOnly.trim()).assertEqual(SOURCE_LRC.trim());
+      expect(hasLyricsTranslation(originalOnly)).assertFalse();
+      expect(hasLyricsRomaji(originalOnly)).assertFalse();
+      expect(stripLyricsAuxSections(SOURCE_LRC)).assertEqual(SOURCE_LRC);
+    });
+
+    it('keeps_both_sections_paired_after_offset', 0, () => {
+      const both: string = mergeLyricsRomaji(mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC), ROMAJI_LRC);
+      const shifted: string = writeLrcOffset(both, 500);
+      const lyrics: Lyrics = parseLrc(shifted);
+      expect(lyrics.lines[0].startTime).assertEqual(1500);
+      expect(lyrics.lines[0].translation).assertEqual('你好');
+      expect(lyrics.lines[0].romaji).assertEqual('konnichiwa');
+      expect(lyrics.hasRomaji).assertTrue();
+    });
+
+    it('falls_back_to_index_pairing_for_romaji_when_timestamps_drift', 0, () => {
+      const drifted: string = '[00:01.10]konnichiwa\n[00:03.60]sayounara\n';
+      const lyrics: Lyrics = parseLrc(mergeLyricsRomaji(SOURCE_LRC, drifted));
+      expect(lyrics.lines[0].romaji).assertEqual('konnichiwa');
+      expect(lyrics.lines[1].romaji).assertEqual('sayounara');
+    });
+
+    it('joins_original_romaji_translation_for_single_line_output', 0, () => {
+      expect(lyricLineWithAux('こんにちは', ' konnichiwa ', ' 你好 ')).assertEqual('こんにちは\nkonnichiwa\n你好');
+      expect(lyricLineWithAux('こんにちは', 'konnichiwa', '   ')).assertEqual('こんにちは\nkonnichiwa');
+      expect(lyricLineWithAux('こんにちは', '  ', '你好')).assertEqual('こんにちは\n你好');
+      expect(lyricLineWithAux('こんにちは', '', '')).assertEqual('こんにちは');
     });
   });
 }

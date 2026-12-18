@@ -7,7 +7,6 @@ export default function songRemovalOptionsTest() {
   describe('songRemovalOptions', () => {
     it('configures_user_delete', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.USER);
-      expect(options.deleteSongMetaRows).assertFalse();
       expect(options.tombstoneSongMetaRows).assertTrue();
       expect(options.deleteCoverRows).assertTrue();
       expect(options.deleteSongFileRows).assertTrue();
@@ -21,7 +20,6 @@ export default function songRemovalOptionsTest() {
 
     it('keeps_cloud_rows_when_sync_disabled', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.USER, false);
-      expect(options.deleteSongMetaRows).assertFalse();
       expect(options.tombstoneSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertFalse();
       expect(options.deleteSongFileRows).assertFalse();
@@ -43,7 +41,6 @@ export default function songRemovalOptionsTest() {
 
     it('configures_cloud_only_removal', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.CLOUD_ONLY);
-      expect(options.deleteSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertFalse();
       expect(options.deleteSongFileRows).assertFalse();
       expect(options.deleteSongLyricRows).assertFalse();
@@ -56,7 +53,6 @@ export default function songRemovalOptionsTest() {
 
     it('configures_missing_file_prune', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.MISSING_FILE);
-      expect(options.deleteSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertTrue();
       expect(options.deleteSongFileRows).assertTrue();
       expect(options.deleteSongLyricRows).assertFalse();
@@ -68,7 +64,6 @@ export default function songRemovalOptionsTest() {
 
     it('configures_folder_sync_removal', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.FOLDER_SYNC);
-      expect(options.deleteSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertFalse();
       expect(options.deleteSongFileRows).assertFalse();
       expect(options.deleteSongLyricRows).assertFalse();
@@ -80,7 +75,6 @@ export default function songRemovalOptionsTest() {
 
     it('configures_remote_delete', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.REMOTE_DELETE);
-      expect(options.deleteSongMetaRows).assertFalse();
       expect(options.tombstoneSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertFalse();
       expect(options.deleteSongFileRows).assertFalse();
@@ -94,7 +88,6 @@ export default function songRemovalOptionsTest() {
 
     it('configures_discard_additions', 0, () => {
       const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.DISCARD_ADDITIONS);
-      expect(options.deleteSongMetaRows).assertFalse();
       expect(options.deleteCoverRows).assertFalse();
       expect(options.deleteSongFileRows).assertFalse();
       expect(options.deleteSongLyricRows).assertFalse();

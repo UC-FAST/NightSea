@@ -2,6 +2,7 @@ import { http } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import {
   buildWebDavBaseUrl,
@@ -14,6 +15,12 @@ import { webDavErrorKindForCode, webDavErrorKindForHttpStatus } from './WebDavEr
 import { HttpDownloader } from './HttpDownloader';
 import { WebDavStreamSource } from './WebDavStreamSource';
 import { WebDavRcpPut } from './WebDavRcpPut';
+import { scheduleWebDavDeleteUrl } from './WebDavRemoteCleanup';
+import {
+  isRetryableWebDavMoveStatus,
+  MAX_WEBDAV_MOVE_RETRIES,
+  webDavMoveRetryDelayMs
+} from './WebDavRetryRules';
 import { DlnaClient } from '../dlna/DlnaClient';
 import { isDlnaConnection } from '../dlna/DlnaConnectionRules';
 import { isPlayableDlnaResourceUrl } from '../dlna/DlnaDidlRules';
@@ -21,11 +28,11 @@ import { lookupDlnaEntry } from '../dlna/DlnaCatalogCache';
 
 const CONNECT_TIMEOUT_MS: number = 15000;
 const READ_TIMEOUT_MS: number = 30000;
+const MOVE_TIMEOUT_MS: number = 60000;
 
 /** 单连接 NAS 客户端（WebDAV/DLNA）；密码只在内存中使用，不写日志。 */
 export class WebDavClient {
   private connection: WebDavConnection;
-  private password: string;
   private baseAuth: string = '';
   /** 当前在途的 PROPFIND/MKCOL 请求；close() 时用于中止网络等待。 */
   private activeRequest: http.HttpRequest | undefined = undefined;
@@ -36,7 +43,6 @@ export class WebDavClient {
 
   constructor(connection: WebDavConnection, password: string) {
     this.connection = connection;
-    this.password = password;
     this.baseAuth = WebDavClient.buildBasicAuth(connection.username, password);
     if (isDlnaConnection(connection)) {
       this.dlna = new DlnaClient(connection);
@@ -176,6 +182,75 @@ export class WebDavClient {
         this.activePut = undefined;
       }
     }
+  }
+
+  /** WebDAV MOVE：把已完整上传的临时文件改名到最终路径（Overwrite: F，不覆盖已有文件）；占用类状态短重试。 */
+  async moveFile(sourcePath: string, destPath: string): Promise<void> {
+    if (this.dlna !== undefined) {
+      throw new WebDavError(WebDavErrorKind.UNSUPPORTED, 'dlna does not support move');
+    }
+    const sourceUrl: string = buildWebDavUrl(this.connection, sourcePath, false);
+    const headers: Record<string, string> = {
+      'Destination': buildWebDavUrl(this.connection, destPath, false),
+      'Overwrite': 'F'
+    };
+    if (this.baseAuth.length > 0) {
+      headers['Authorization'] = this.baseAuth;
+    }
+    for (let attempt = 0; ; attempt++) {
+      if (this.closed) {
+        throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+      }
+      const request: http.HttpRequest = http.createHttp();
+      this.activeRequest = request;
+      try {
+        const options: http.HttpRequestOptions = {
+          method: http.RequestMethod.POST,
+          customMethod: 'MOVE',
+          header: headers,
+          connectTimeout: CONNECT_TIMEOUT_MS,
+          readTimeout: MOVE_TIMEOUT_MS,
+          expectDataType: http.HttpDataType.STRING
+        };
+        if (this.connection.allowSelfSigned) {
+          options.remoteValidation = 'skip';
+        }
+        const response: http.HttpResponse = await request.request(sourceUrl, options);
+        if (this.closed) {
+          throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+        }
+        const status: number = response.responseCode;
+        if (status === 200 || status === 201 || status === 204) {
+          return;
+        }
+        if (!isRetryableWebDavMoveStatus(status) || attempt >= MAX_WEBDAV_MOVE_RETRIES) {
+          Logger.warn('WebDav', `move failed: http ${status}`);
+          throw new WebDavError(webDavErrorKindForHttpStatus(status), `move http ${status}`);
+        }
+      } catch (err) {
+        if (this.closed) {
+          throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+        }
+        if (err instanceof WebDavError) {
+          throw err;
+        }
+        const error: BusinessError = err as BusinessError;
+        Logger.warn('WebDav', `move failed: ${error.code} ${error.message}`);
+        throw new WebDavError(webDavErrorKindForCode(error.code), error.message);
+      } finally {
+        if (this.activeRequest === request) {
+          this.activeRequest = undefined;
+          request.destroy();
+        }
+      }
+      await delay(webDavMoveRetryDelayMs(attempt));
+    }
+  }
+
+  /** 异步 best-effort 删除远端文件：上传服务在 MOVE 失败或取消后清理临时文件。 */
+  scheduleDeleteRemoteFile(remotePath: string): void {
+    scheduleWebDavDeleteUrl(this.connection, this.baseAuth,
+      buildWebDavUrl(this.connection, remotePath, false), 'upload');
   }
 
   /** MKCOL 新建远端目录；返回 false 表示目录已存在。 */

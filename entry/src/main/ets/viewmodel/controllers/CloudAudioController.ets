@@ -11,7 +11,7 @@ import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { CoverFileRow } from '../../model/CoverFileRow';
-import { CloudAudioEntry, CloudAudioUsage } from '../../model/CloudAudioEntry';
+import { CloudAudioEntry } from '../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
 import { SettingsAccess } from '../../common/SettingsAccess';
 import { CloudAudioFileStore } from '../../service/cache/CloudAudioFileStore';
@@ -47,12 +47,10 @@ enum CloudDownloadOutcome {
 export interface CloudAudioHost {
   getContext: () => common.UIAbilityContext | undefined;
   getSongs: () => Song[];
-  setSongs: (songs: Song[]) => void;
   indexOfId: (id: string) => number;
   songById: (id: string) => Song | undefined;
   getCloudAudioBusy: () => boolean;
   setCloudAudioBusy: (busy: boolean) => void;
-  getCloudAudioUploadingSongId: () => string;
   setCloudAudioUploadingSongId: (id: string) => void;
   getCloudAudioDownloadingIds: () => string[];
   setCloudAudioDownloadingIds: (ids: string[]) => void;
@@ -64,7 +62,6 @@ export interface CloudAudioHost {
   refreshCloudFileStatusFromDb: () => Promise<void>;
   markCloudUploading: (rows: SongFileRow[]) => void;
   clearCloudUploadingForSongs: (songs: Song[]) => void;
-  buildSongMetaRows: () => SongMetaRow[];
   buildSongMetaRowsForSongs: (songs: Song[]) => SongMetaRow[];
   prepareCoversForPublish: (songs: Song[]) => Promise<CoverFileRow[]>;
   commitCoversForPublish: (rows: CoverFileRow[]) => Promise<boolean>;
@@ -79,7 +76,6 @@ export interface CloudAudioHost {
 export class CloudAudioController {
   private songs: SongLibraryStore;
   private cloudFiles: CloudAudioFileStore;
-  private settings: SettingsAccess;
   private host: CloudAudioHost;
   private cloudDownloadTasks: Map<string, Promise<CloudDownloadOutcome>> =
     new Map<string, Promise<CloudDownloadOutcome>>();
@@ -87,7 +83,6 @@ export class CloudAudioController {
   private transferActive: boolean = false;
   private transferStarting: boolean = false;
   private transferTotal: number = 0;
-  private transferCompleted: number = 0;
   private gate: CloudTransferGate;
   private journal: CloudUploadJournal<common.UIAbilityContext>;
 
@@ -95,7 +90,6 @@ export class CloudAudioController {
     settings: SettingsAccess, host: CloudAudioHost) {
     this.songs = songs;
     this.cloudFiles = cloudFiles;
-    this.settings = settings;
     this.host = host;
     const gateHost: CloudTransferGateHost = {
       getAudioWifiOnlyEnabled: (): boolean => host.getAudioWifiOnlyEnabled(),
@@ -121,7 +115,6 @@ export class CloudAudioController {
   private beginTransfer(kind: CloudTransferKind, total: number): void {
     this.transferActive = true;
     this.transferTotal = Math.max(1, total);
-    this.transferCompleted = 0;
     backgroundTaskCoordinator.setCloudTransferActive(true).catch((err: BusinessError) => {
       Logger.warn('CloudAudio', `background transfer task setup failed: ${err.message}`);
     });
@@ -134,7 +127,6 @@ export class CloudAudioController {
     if (!this.transferActive) {
       return;
     }
-    this.transferCompleted = completed;
     cloudTransferNotificationService.update(completed, this.transferTotal).catch((err: BusinessError) => {
       Logger.warn('CloudAudio', `cloud transfer notification update failed: ${err.message}`);
     });
@@ -442,37 +434,6 @@ export class CloudAudioController {
       }
     }
     return await this.removeCloudAudioByKeys(keys);
-  }
-
-  async getCloudAudioUsage(): Promise<CloudAudioUsage> {
-    const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
-    const covers: CoverFileRow[] = await cloudSyncService.tables.queryCoverFiles();
-    const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
-    const deletedKeys: Set<string> = new Set<string>();
-    for (const meta of metas) {
-      if (isDeletedSongMeta(meta) && meta.songKey.length > 0) {
-        deletedKeys.add(meta.songKey);
-      }
-    }
-    const coverSizes: Map<string, number> = new Map<string, number>();
-    for (const cover of covers) {
-      if (cover.songKey.length > 0) {
-        coverSizes.set(cover.songKey, Math.max(0, cover.sizeBytes));
-      }
-    }
-    const usage: CloudAudioUsage = new CloudAudioUsage();
-    for (const row of rows) {
-      if (deletedKeys.has(row.songKey)) {
-        continue;
-      }
-      usage.count++;
-      usage.bytes += Math.max(0, row.sizeBytes);
-      const coverSize: number | undefined = coverSizes.get(row.songKey);
-      if (coverSize !== undefined) {
-        usage.bytes += coverSize;
-      }
-    }
-    return usage;
   }
 
   async getCloudAudioEntries(): Promise<CloudAudioEntry[]> {

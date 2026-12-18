@@ -5,13 +5,10 @@ import { SheetSession } from './sheets/SheetSession';
 
 export interface IndexSheetPresenterHost {
   getSheet: () => SheetSession;
-  getPickerRenamingId: () => string;
   setPickerRenamingId: (id: string) => void;
   getPickerCreateParent: () => SheetKind;
   setPickerCreateParent: (kind: SheetKind) => void;
-  getPickerPendingAddSongs: () => boolean;
   setPickerPendingAddSongs: (value: boolean) => void;
-  getPickerCreateName: () => string;
   setPickerCreateName: (name: string) => void;
   cancelCreateSheet: () => void;
   isLandscape: () => boolean;

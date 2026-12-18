@@ -27,8 +27,6 @@ export struct MediaRow {
   };
 
   @BuilderParam leading: () => void = this.Empty;
-  @BuilderParam titleLeading: () => void = this.Empty;
-  @BuilderParam subtitleLeading: () => void = this.Empty;
   @BuilderParam trailing: () => void = this.Empty;
 
   @Local private pressed: boolean = false;
@@ -56,7 +54,6 @@ export struct MediaRow {
 
       Column({ space: TEXT_STACK_GAP }) {
         Row({ space: TITLE_ROW_GAP }) {
-          this.titleLeading()
           Text(this.title)
             .fontSize(Theme.F_LIST_TITLE)
             .fontWeight(this.highlight ? FontWeight.Medium : FontWeight.Regular)
@@ -70,7 +67,6 @@ export struct MediaRow {
 
         if (this.subtitle.length > 0) {
           Row({ space: TITLE_ROW_GAP }) {
-            this.subtitleLeading()
             Text(this.subtitle)
               .layoutWeight(1)
               .fontSize(Theme.F_SECONDARY)

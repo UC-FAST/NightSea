@@ -57,11 +57,11 @@
                        "value":  [
                                      {
                                          "quantity":  "one",
-                                         "value":  "%d connection"
+                                         "value":  "%d"
                                      },
                                      {
                                          "quantity":  "other",
-                                         "value":  "%d connections"
+                                         "value":  "%d"
                                      }
                                  ]
                    },

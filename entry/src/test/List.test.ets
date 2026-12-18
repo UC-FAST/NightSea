@@ -11,6 +11,7 @@ import coverDecodeQueueTest from './CoverDecodeQueue.test';
 import coverSizesTest from './CoverSizes.test';
 import cloudLibraryMergeTest from './CloudLibraryMerge.test';
 import cloudLyricMergeTest from './CloudLyricMerge.test';
+import cloudLyricsSourceRulesTest from './CloudLyricsSourceRules.test';
 import importDedupeTest from './ImportDedupe.test';
 import schemaSqlTest from './SchemaSql.test';
 import songRemovalOptionsTest from './SongRemovalOptions.test';
@@ -107,6 +108,9 @@ import gridMetricsTest from './GridMetrics.test';
 import coverMorphGeometryTest from './CoverMorphGeometry.test';
 import dlnaRulesTest from './DlnaRules.test';
 import discoveryOrderRulesTest from './DiscoveryOrderRules.test';
+import nasTransferRulesTest from './NasTransferRules.test';
+import audioInterruptRulesTest from './AudioInterruptRules.test';
+import songInfoCopyTest from './SongInfoCopy.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -122,6 +126,7 @@ export default function testsuite() {
   coverSizesTest();
   cloudLibraryMergeTest();
   cloudLyricMergeTest();
+  cloudLyricsSourceRulesTest();
   importDedupeTest();
   schemaSqlTest();
   songRemovalOptionsTest();
@@ -218,4 +223,7 @@ export default function testsuite() {
   coverMorphGeometryTest();
   dlnaRulesTest();
   discoveryOrderRulesTest();
+  nasTransferRulesTest();
+  audioInterruptRulesTest();
+  songInfoCopyTest();
 }

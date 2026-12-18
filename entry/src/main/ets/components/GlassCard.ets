@@ -19,7 +19,6 @@ const GLASS_SHADOW_OFFSET_Y: number = 10;
 @ComponentV2
 export struct GlassCard {
   @BuilderParam content: () => void;
-  @Param radius: number = Theme.R_CARD;
 
   private hasMaterial(): boolean {
     return Immersive.isAvailable();
@@ -34,7 +33,7 @@ export struct GlassCard {
       this.content()
     }
     .width('100%')
-    .borderRadius(this.radius)
+    .borderRadius(Theme.R_CARD)
     .clip(true)
     .systemMaterial(Immersive.card())
     .backgroundColor(this.hasMaterial() || this.lightMode() ? Theme.CARD_BG : Color.Transparent)
@@ -44,7 +43,7 @@ export struct GlassCard {
     .border({
       width: this.hasMaterial() ? GLASS_BORDER_WIDTH_MATERIAL : GLASS_BORDER_WIDTH,
       color: Theme.STROKE,
-      radius: this.radius
+      radius: Theme.R_CARD
     })
     .shadow({
       radius: this.hasMaterial() ? 0 : (this.lightMode() ? 14 : GLASS_SHADOW_RADIUS),

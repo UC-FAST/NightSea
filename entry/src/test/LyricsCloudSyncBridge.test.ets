@@ -132,6 +132,8 @@ class LyricsBridgeHostState {
   bridgeContext: TestBridgeContext | undefined = new TestBridgeContext();
   lyricsLines: LyricsLine[] = [];
   currentLyricIndex: number = -1;
+  translationVisible: boolean = false;
+  romajiVisible: boolean = false;
   loading: boolean = false;
   failed: boolean = false;
   noTimeline: boolean = false;
@@ -152,6 +154,8 @@ function makeLyricsHost(state: LyricsBridgeHostState): LyricsHost {
     getContext: (): common.UIAbilityContext | undefined => undefined,
     getLyricsLines: (): LyricsLine[] => state.lyricsLines,
     getCurrentLyricIndex: (): number => state.currentLyricIndex,
+    isLyricsTranslationVisible: (): boolean => state.translationVisible,
+    isLyricsRomajiVisible: (): boolean => state.romajiVisible,
     indexOfId: (songId: string): number => {
       for (let i = 0; i < state.songs.length; i++) {
         if (state.songs[i].id === songId) {
@@ -290,13 +294,34 @@ class FakeLyricsGateway implements LyricsCloudGateway<TestBridgeContext> {
 class FakePlaybackOutput implements LyricsPlaybackOutput {
   setLyricsCalls: number = 0;
   updateCalls: number = 0;
-  setLyrics: (lyric: string, singleLine: string, nextLine?: string) => void =
-    (lyric: string, singleLine: string, nextLine?: string): void => {
+  lastLyric: string = '';
+  lastSingleLine: string = '';
+  lastNextLine: string = '';
+  lastTranslation: string = '';
+  lastRomaji: string = '';
+  lastDesktopText: string = '';
+  setLyrics: (lyric: string, singleLine: string, nextLine?: string, translation?: string,
+    romaji?: string, desktopText?: string) => void =
+    (lyric: string, singleLine: string, nextLine: string = '', translation: string = '',
+      romaji: string = '', desktopText: string = ''): void => {
       this.setLyricsCalls++;
+      this.lastLyric = lyric;
+      this.lastSingleLine = singleLine;
+      this.lastNextLine = nextLine;
+      this.lastTranslation = translation;
+      this.lastRomaji = romaji;
+      this.lastDesktopText = desktopText;
     };
-  updateLyricLine: (singleLine: string, nextLine?: string) => void =
-    (singleLine: string, nextLine?: string): void => {
+  updateLyricLine: (singleLine: string, nextLine?: string, translation?: string, romaji?: string,
+    desktopText?: string) => void =
+    (singleLine: string, nextLine: string = '', translation: string = '', romaji: string = '',
+      desktopText: string = ''): void => {
       this.updateCalls++;
+      this.lastSingleLine = singleLine;
+      this.lastNextLine = nextLine;
+      this.lastTranslation = translation;
+      this.lastRomaji = romaji;
+      this.lastDesktopText = desktopText;
     };
 }
 
@@ -416,6 +441,98 @@ export default function lyricsCloudSyncBridgeTest() {
       expect(handled).assertFalse();
       expect(hostState.toasts.length).assertEqual(0);
       expect(hostState.setLyricsLinesCalls).assertEqual(0);
+    });
+
+    it('presenter_outputs_translation_when_visible', 0, () => {
+      const cache: FakeLyricsCache = new FakeLyricsCache();
+      const hostState: LyricsBridgeHostState = new LyricsBridgeHostState();
+      hostState.positionMs = 1500;
+      hostState.translationVisible = true;
+      const host: LyricsHost = makeLyricsHost(hostState);
+      const output: FakePlaybackOutput = new FakePlaybackOutput();
+      const presenter: LyricsTimelinePresenter = new LyricsTimelinePresenter(output, host);
+      const content: string = '[00:01.00]hello\n[translation]\n[00:01.00]你好\n';
+      presenter.applyLyrics(content, makeSong('a'));
+      expect(hostState.lyricsLines.length).assertEqual(1);
+      expect(hostState.lyricsLines[0].translation).assertEqual('你好');
+      expect(hostState.currentLyricIndex).assertEqual(0);
+      expect(output.lastSingleLine).assertEqual('hello');
+      expect(output.lastNextLine).assertEqual('你好');
+      expect(output.lastTranslation).assertEqual('你好');
+      expect(output.lastDesktopText).assertEqual('hello\n你好');
+      expect(output.lastLyric).assertEqual('[00:01.00]hello\r\n[60:01.00]你好\r\n');
+      hostState.translationVisible = false;
+      presenter.refreshDisplay();
+      expect(output.lastSingleLine).assertEqual('hello');
+      expect(output.lastNextLine).assertEqual('');
+      expect(output.lastTranslation).assertEqual('');
+      expect(output.lastRomaji).assertEqual('');
+      expect(output.lastDesktopText).assertEqual('hello');
+      expect(output.lastLyric).assertEqual('[00:01.00]hello\r\n');
+    });
+
+    it('presenter_desktop_text_two_line_rule', 0, () => {
+      const hostState: LyricsBridgeHostState = new LyricsBridgeHostState();
+      hostState.positionMs = 1500;
+      hostState.translationVisible = true;
+      hostState.romajiVisible = false;
+      const host: LyricsHost = makeLyricsHost(hostState);
+      const output: FakePlaybackOutput = new FakePlaybackOutput();
+      const presenter: LyricsTimelinePresenter = new LyricsTimelinePresenter(output, host);
+      const content: string = '[00:01.00]hello\n[00:02.00]bye\n[translation]\n[00:01.00]你好\n';
+      presenter.applyLyrics(content, makeSong('a'));
+      expect(output.lastSingleLine).assertEqual('hello');
+      expect(output.lastNextLine).assertEqual('你好');
+      expect(output.lastDesktopText).assertEqual('hello\n你好');
+      expect(output.lastLyric).assertEqual('[00:01.00]hello\r\n[00:02.00]你好\r\n[00:02.00]bye\r\n');
+      hostState.translationVisible = false;
+      presenter.refreshDisplay();
+      expect(output.lastNextLine).assertEqual('bye');
+      expect(output.lastDesktopText).assertEqual('hello\nbye');
+      expect(output.lastLyric).assertEqual('[00:01.00]hello\r\n[00:02.00]bye\r\n[00:02.00]bye\r\n');
+      hostState.positionMs = 2500;
+      hostState.currentLyricIndex = 0;
+      presenter.syncLineIndex(hostState.positionMs);
+      expect(output.lastSingleLine).assertEqual('bye');
+      expect(output.lastNextLine).assertEqual('');
+      expect(output.lastDesktopText).assertEqual('bye');
+    });
+
+    it('presenter_outputs_romaji_and_translation_by_toggles', 0, () => {
+      const hostState: LyricsBridgeHostState = new LyricsBridgeHostState();
+      hostState.positionMs = 1500;
+      hostState.translationVisible = true;
+      hostState.romajiVisible = true;
+      const host: LyricsHost = makeLyricsHost(hostState);
+      const output: FakePlaybackOutput = new FakePlaybackOutput();
+      const presenter: LyricsTimelinePresenter = new LyricsTimelinePresenter(output, host);
+      const content: string = '[00:01.00]hello\n[00:02.00]bye\n[translation]\n[00:01.00]你好\n' +
+        '[romaji]\n[00:01.00]konnichiwa\n';
+      presenter.applyLyrics(content, makeSong('a'));
+      expect(hostState.lyricsLines.length).assertEqual(2);
+      expect(hostState.lyricsLines[0].translation).assertEqual('你好');
+      expect(hostState.lyricsLines[0].romaji).assertEqual('konnichiwa');
+      expect(hostState.currentLyricIndex).assertEqual(0);
+      expect(output.lastSingleLine).assertEqual('hello');
+      expect(output.lastNextLine).assertEqual('你好');
+      expect(output.lastTranslation).assertEqual('你好');
+      expect(output.lastRomaji).assertEqual('konnichiwa');
+      expect(output.lastDesktopText).assertEqual('hello\n你好');
+      expect(output.lastLyric).assertEqual('[00:01.00]hello\r\n[00:02.00]你好\r\n[00:02.00]bye\r\n');
+      hostState.translationVisible = false;
+      presenter.refreshDisplay();
+      expect(output.lastNextLine).assertEqual('konnichiwa');
+      expect(output.lastTranslation).assertEqual('');
+      expect(output.lastRomaji).assertEqual('konnichiwa');
+      expect(output.lastDesktopText).assertEqual('hello\nkonnichiwa');
+      expect(output.lastLyric).assertEqual('[00:01.00]hello\r\n[00:02.00]konnichiwa\r\n[00:02.00]bye\r\n');
+      hostState.romajiVisible = false;
+      presenter.refreshDisplay();
+      expect(output.lastNextLine).assertEqual('bye');
+      expect(output.lastTranslation).assertEqual('');
+      expect(output.lastRomaji).assertEqual('');
+      expect(output.lastDesktopText).assertEqual('hello\nbye');
+      expect(output.lastLyric).assertEqual('[00:01.00]hello\r\n[00:02.00]bye\r\n[00:02.00]bye\r\n');
     });
 
     it('delegates_availability_to_gateway', 0, () => {

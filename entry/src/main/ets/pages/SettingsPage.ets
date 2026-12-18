@@ -2,6 +2,7 @@ import { AppUiState } from '../viewmodel/AppUiState';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Theme } from '../common/Theme';
+import { VisualLevel } from '../common/VisualLevel';
 import { noteFailure } from '../common/SafeTask';
 import { formatBytes } from '../model/Song';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
@@ -35,6 +36,13 @@ const SETTINGS_LIST_TRAILING_GAP: number = 40;
 const SETTINGS_PANEL_SLIDE_MS: number = 300;
 /** 等 Swiper 离场动画结束后再卸载二级页面，避免退出中途变空白。 */
 const SETTINGS_PANEL_CLEAR_DELAY_MS: number = 400;
+/** 页头渐变模糊带占视口高度的兜底占比（页头/视口高度未测得时使用）。 */
+const SETTINGS_HEADER_BLUR_FALLBACK_FRACTION: number = 0.12;
+const SETTINGS_HEADER_BLUR_MIN_FRACTION: number = 0.02;
+const SETTINGS_HEADER_BLUR_MAX_FRACTION: number = 0.9;
+/** 模糊强度中段停点位置（相对模糊带）与归一化模糊度，用于让衰减更柔和。 */
+const SETTINGS_HEADER_BLUR_MID_RATIO: number = 0.55;
+const SETTINGS_HEADER_BLUR_MID_DEGREE: number = 0.55;
 
 /**
  * 设置页：屏蔽名单、音乐文件夹与存储（清除缓存）。
@@ -73,6 +81,8 @@ export struct SettingsPage {
   private initialPanelPending: boolean = false;
   private swiperController: SwiperController = new SwiperController();
   private panelClearTimer: number = -1;
+  @Local private headerHeightVp: number = 0;
+  @Local private listViewportHeight: number = 0;
 
   aboutToAppear(): void {
     gripState.ensureSupport();
@@ -119,6 +129,31 @@ export struct SettingsPage {
       clearTimeout(this.panelClearTimer);
       this.panelClearTimer = -1;
     }
+  }
+
+  private headerOverlayHeight(): number {
+    return this.headerHeightVp > 0 ? this.headerHeightVp : SHEET_TOP_PADDING + Theme.HIT_SIZE;
+  }
+
+  private headerBlurFraction(): number {
+    const viewport: number = this.listViewportHeight;
+    if (viewport <= 0) {
+      return SETTINGS_HEADER_BLUR_FALLBACK_FRACTION;
+    }
+    const raw: number = this.headerOverlayHeight() / viewport;
+    return Math.min(SETTINGS_HEADER_BLUR_MAX_FRACTION, Math.max(SETTINGS_HEADER_BLUR_MIN_FRACTION, raw));
+  }
+
+  private headerBlurOptions(): LinearGradientBlurOptions {
+    const end: number = this.headerBlurFraction();
+    const top: FractionStop = [1, 0];
+    const mid: FractionStop = [SETTINGS_HEADER_BLUR_MID_DEGREE, end * SETTINGS_HEADER_BLUR_MID_RATIO];
+    const stop: FractionStop = [0, end];
+    const tail: FractionStop = [0, 1];
+    return {
+      fractionStops: [top, mid, stop, tail],
+      direction: GradientDirection.Bottom
+    };
   }
 
   private layoutWidthVp(): number {
@@ -289,13 +324,47 @@ export struct SettingsPage {
 
   @Builder
   SettingsMainPage() {
-    Column() {
+    Stack({ alignContent: Alignment.Top }) {
       this.SettingsHeader()
+      this.SettingsHeaderFade()
+      this.SettingsListLayer()
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  @Builder
+  SettingsHeaderFade() {
+    Column()
+      .width('100%')
+      .height(this.headerOverlayHeight())
+      .linearGradient({
+        angle: 180,
+        colors: [
+          [Theme.BG_TOP_STRONG, 0.0],
+          [Theme.BG_TOP_SOFT, 0.55],
+          [Theme.TRANSPARENT, 1.0]
+        ]
+      })
+      .hitTestBehavior(HitTestMode.None)
+      .zIndex(1)
+  }
+
+  @Builder
+  SettingsListLayer() {
+    Column() {
       this.SettingsList()
     }
     .width('100%')
     .height('100%')
-    .padding({ top: SHEET_TOP_PADDING })
+    .linearGradientBlur(VisualLevel.glassBlur(), this.headerBlurOptions())
+    .onAreaChange((oldValue: Area, newValue: Area) => {
+      const measured: number = Number(newValue.height);
+      if (measured > 0 && Math.abs(measured - this.listViewportHeight) > 0.5) {
+        this.listViewportHeight = measured;
+      }
+    })
+    .zIndex(0)
   }
 
   @Builder
@@ -364,7 +433,14 @@ export struct SettingsPage {
       })
     }
     .width('100%')
-    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING, top: SHEET_TOP_PADDING })
+    .onAreaChange((oldValue: Area, newValue: Area) => {
+      const measured: number = Number(newValue.height);
+      if (measured > 0 && Math.abs(measured - this.headerHeightVp) > 0.5) {
+        this.headerHeightVp = measured;
+      }
+    })
+    .zIndex(2)
   }
 
   @Builder
@@ -447,7 +523,7 @@ export struct SettingsPage {
     }
     .width('100%')
     .constraintSize({ maxWidth: SETTINGS_MAX_WIDTH })
-    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING, top: this.headerOverlayHeight() })
   }
 
   @Builder
@@ -495,6 +571,6 @@ export struct SettingsPage {
     .width('100%')
     .constraintSize({ maxWidth: SETTINGS_TWO_COLUMN_MAX_WIDTH })
     .alignItems(VerticalAlign.Top)
-    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING, top: this.headerOverlayHeight() })
   }
 }

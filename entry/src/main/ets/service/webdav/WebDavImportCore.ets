@@ -29,6 +29,7 @@ export enum WebDavImportPhase {
 
 export interface WebDavImportHost {
   getContext: () => common.UIAbilityContext | undefined;
+  ensureNotificationPermission: () => Promise<boolean>;
   showToast: (message: string, durationMs?: number) => void;
   isImporting: () => boolean;
   isFolderSyncing: () => boolean;

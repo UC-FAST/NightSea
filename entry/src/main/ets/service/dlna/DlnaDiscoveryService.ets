@@ -15,7 +15,6 @@ import {
   DLNA_SSDP_MX_SECONDS,
   DLNA_SSDP_PORT,
   DLNA_SSDP_SEARCH_TYPES,
-  dlnaCandidateEndpoint,
   mergeDlnaDiscoveryCandidate,
   parseSsdpResponse
 } from './DlnaDiscoveryRules';
@@ -231,8 +230,4 @@ export class DlnaDiscoveryService {
     this.listener.onDlnaScanning(false);
     this.listener.onDlnaUnavailable();
   }
-}
-
-export function dlnaCandidateSubtitle(candidate: DlnaDiscoveryCandidate): string {
-  return dlnaCandidateEndpoint(candidate);
 }

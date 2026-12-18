@@ -7,6 +7,7 @@ import { relationalStore } from '@kit.ArkData';
 import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import { CloudLyricsRecordSource } from '../common/CloudLyricsSourceRules';
 import { noteFailure } from '../common/SafeTask';
 import { showAppToast } from '../common/Toast';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
@@ -19,7 +20,7 @@ import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
 import { sortSongsWith } from '../common/SongSorting';
 import { modeFromNumber, PlayModeType } from '../model/PlayMode';
 import { DEFAULT_PLAYBACK_SPEED, isPlaybackSpeedSupported } from '../model/PlaybackSpeed';
-import { LyricsLine } from '../model/Lyrics';
+import { hasLyricsRomaji, hasLyricsTranslation, LyricsLine } from '../model/Lyrics';
 import { AudioCallbacks, AudioService } from '../service/AudioService';
 import { CacheService, LyricsSource } from '../service/CacheService';
 import { CardCommandController } from './controllers/CardCommandController';
@@ -44,8 +45,9 @@ import { CloudCoverController } from './controllers/CloudCoverController';
 import { CloudLibraryController } from './controllers/CloudLibraryController';
 import { TrackNumberController } from './controllers/TrackNumberController';
 import {
-  DESKTOP_LYRIC_ENABLED_KEY, PLAY_WITH_OTHER_APPS_KEY, PLAYBACK_SPEED_KEY, PlaybackPreferencesAudio,
-  PlaybackPreferencesController, VOLUME_BALANCE_TARGET_KEY
+  DESKTOP_LYRIC_ENABLED_KEY, LYRICS_ROMAJI_ENABLED_KEY, LYRICS_TRANSLATION_ENABLED_KEY,
+  PLAY_WITH_OTHER_APPS_KEY, PLAYBACK_SPEED_KEY, PlaybackPreferencesAudio, PlaybackPreferencesController,
+  VOLUME_BALANCE_TARGET_KEY
 } from './controllers/PlaybackPreferencesController';
 import { StatsSortScheduler } from './controllers/StatsSortScheduler';
 import { FolderAutoSyncScheduler } from './controllers/FolderAutoSyncScheduler';
@@ -58,6 +60,7 @@ import { SongShareController } from './controllers/SongShareController';
 import { backgroundTaskCoordinator } from '../service/BackgroundTaskCoordinator';
 import { importNotificationService } from '../service/ImportNotificationService';
 import { cloudTransferNotificationService } from '../service/CloudTransferNotificationService';
+import { nasTransferNotificationService } from '../service/NasTransferNotificationService';
 import { LyricsService } from '../service/LyricsService';
 import { ShareService } from '../service/ShareService';
 import { SongInfoService } from '../service/SongInfoService';
@@ -100,8 +103,6 @@ const PLAY_FAILURE_RETRY_DELAY_MS: number = 800;
 const SEEK_IDLE_TIMEOUT_MS: number = 2000;
 const SEEK_RESUME_DEBOUNCE_MS: number = 400;
 const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
-/** 文件夹同步无进度心跳的最长时间（扫描大目录可能较慢）。*/
-/** 文件选择器用户取消时返回的错误码，不提示失败。*/
 
 /**
  * 渲染路径运行时状态（非派生数据）。
@@ -238,8 +239,25 @@ export class PlayerViewModel {
     }
   }
 
-  /** 确保通知权限；未开启时弹应用内对话框并跳转系统通知设置。*/
-  private async ensureNotificationPermission(): Promise<boolean> {
+  /** 确保通知权限；未开启时弹应用内对话框并跳转系统通知设置。并发调用复用同一次处理。*/
+  async ensureNotificationPermission(): Promise<boolean> {
+    const pending: Promise<boolean> | undefined = this.notificationPermissionPending;
+    if (pending !== undefined) {
+      return pending;
+    }
+    const request: Promise<boolean> = this.ensureNotificationPermissionOnce();
+    this.notificationPermissionPending = request;
+    try {
+      return await request;
+    }
+    finally {
+      if (this.notificationPermissionPending === request) {
+        this.notificationPermissionPending = undefined;
+      }
+    }
+  }
+
+  private async ensureNotificationPermissionOnce(): Promise<boolean> {
     if (await importNotificationService.prepare()) {
       return true;
     }
@@ -355,6 +373,10 @@ export class PlayerViewModel {
   // ---- 歌词 ----
   @Trace lyricsLines: LyricsLine[] = [];
   @Trace currentLyricIndex: number = -1;
+  /** 翻译显示开关：歌词页双行、桌面歌词/播控中心/卡片是否显示译文。 */
+  @Trace lyricsTranslationEnabled: boolean = true;
+  /** 罗马音显示开关：歌词页、桌面歌词/播控中心/卡片是否显示罗马音。 */
+  @Trace lyricsRomajiEnabled: boolean = true;
   /**
    * 页面重新可见/回到前台序号。
    * 锁屏或后台自动切歌时，歌词页的 List 可能停留在旧歌曲的渲染行；触发该序号会让
@@ -406,6 +428,7 @@ export class PlayerViewModel {
     new PlaybackProgressController(this.cache, this.buildPlaybackProgressHost());
   private consecutivePlayFailures: number = 0;
   private initializing: boolean = false;
+  private notificationPermissionPending: Promise<boolean> | undefined = undefined;
   private releasePromise: Promise<void> | undefined = undefined;
   private cardCommands: CardCommandController = new CardCommandController(
     () => this.initialized,
@@ -544,11 +567,13 @@ export class PlayerViewModel {
 
   private buildLyricsPlaybackOutput(): LyricsPlaybackOutput {
     const output: LyricsPlaybackOutput = {
-      setLyrics: (lyric: string, singleLine: string, nextLine: string = ''): void => {
-        this.audio.setLyrics(lyric, singleLine, nextLine);
+      setLyrics: (lyric: string, singleLine: string, nextLine: string = '',
+        translation: string = '', romaji: string = '', desktopText: string = ''): void => {
+        this.audio.setLyrics(lyric, singleLine, nextLine, translation, romaji, desktopText);
       },
-      updateLyricLine: (singleLine: string, nextLine: string = ''): void => {
-        this.audio.updateLyricLine(singleLine, nextLine);
+      updateLyricLine: (singleLine: string, nextLine: string = '',
+        translation: string = '', romaji: string = '', desktopText: string = ''): void => {
+        this.audio.updateLyricLine(singleLine, nextLine, translation, romaji, desktopText);
       }
     };
     return output;
@@ -737,7 +762,6 @@ export class PlayerViewModel {
       bumpLibraryVersion: (): void => {
         this.bumpLibraryVersion();
       },
-      getLibraryVersion: (): number => this.libraryVersion,
       getCurrentIndex: (): number => this.currentIndex,
       setCurrentIndex: (index: number): void => {
         this.applyCurrentIndex(index);
@@ -806,7 +830,11 @@ export class PlayerViewModel {
         const source: LyricsSource = song.onlineOnly
           ? new LyricsSource('api', this.lyrics.onlineLyricsSource(song.id))
           : this.cache.data.lyrics.getLyricsSource(song.id);
-        this.lyricsSourceSignature = `${song.id}:${source.type}:${source.detail}`;
+        const content: string = this.lyrics.lyricsContent(song.id);
+        const translated: boolean = hasLyricsTranslation(content);
+        const romanized: boolean = hasLyricsRomaji(content);
+        this.lyricsSourceSignature = `${song.id}:${source.type}:${source.detail}:${translated ? '1' : '0'}:` +
+          `${romanized ? '1' : '0'}`;
       },
       bumpCoverVersion: (): void => {
         this.cloudCovers.bumpCoverVersion();
@@ -853,7 +881,6 @@ export class PlayerViewModel {
       setFolderUris: (uris: string[]): void => {
         this.folderUris = uris;
       },
-      getFolderSyncUri: (): string => this.folderSyncUri,
       setFolderSyncUri: (uri: string): void => {
         this.folderSyncUri = uri;
       },
@@ -865,11 +892,9 @@ export class PlayerViewModel {
       setFolderSyncTotal: (total: number): void => {
         this.folderSyncTotal = total;
       },
-      getFolderSyncProcessed: (): number => this.folderSyncProcessed,
       setFolderSyncProcessed: (processed: number): void => {
         this.folderSyncProcessed = processed;
       },
-      getFolderSyncScanned: (): number => this.folderSyncScanned,
       setFolderSyncScanned: (scanned: number): void => {
         this.folderSyncScanned = scanned;
       },
@@ -979,30 +1004,6 @@ export class PlayerViewModel {
       },
       getNasConnectionIds: (): string[] => this.nasImporter.connections.map(
         (connection: WebDavConnection): string => connection.id),
-      getCurrentIndex: (): number => this.currentIndex,
-      setCurrentIndex: (index: number): void => {
-        this.applyCurrentIndex(index);
-      },
-      setPlaying: (playing: boolean): void => {
-        this.isPlaying = playing;
-      },
-      setSeeking: (seeking: boolean): void => {
-        this.isSeeking = seeking;
-      },
-      setPositionMs: (positionMs: number): void => {
-        this.positionMs = positionMs;
-      },
-      setDurationMs: (durationMs: number): void => {
-        this.durationMs = durationMs;
-      },
-      getPlayQueueIds: (): string[] => this.queue.ids,
-      setPlayQueueIds: (ids: string[]): void => {
-        this.queue.ids = ids;
-        this.queueIds = ids.slice();
-      },
-      bumpQueueVersion: (): void => {
-        this.queueIds = this.queue.ids.slice();
-      },
       getCloudSourceFilterAvailable: (): boolean => this.cloudSourceFilterAvailable,
       setCloudSourceFilterAvailable: (available: boolean): void => {
         this.cloudSourceFilterAvailable = available;
@@ -1012,12 +1013,10 @@ export class PlayerViewModel {
       setCloudBadge: (state: CloudBadgeUiState): void => {
         this.cloudBadge = state;
       },
-      getCloudAudioCount: (): number => this.cloudAudioCount,
       setCloudAudioCount: (count: number): void => {
         this.cloudAudioCount = count;
         appUiState.cloudAudioCount = count;
       },
-      getCloudAudioBytes: (): number => this.cloudAudioBytes,
       setCloudAudioBytes: (bytes: number): void => {
         this.cloudAudioBytes = bytes;
         appUiState.cloudAudioBytes = bytes;
@@ -1032,14 +1031,9 @@ export class PlayerViewModel {
       songById: (id: string): Song | undefined => this.songById(id),
       currentSong: (): Song | undefined => this.currentSong(),
       indexOfId: (id: string): number => this.indexOfId(id),
-      isFavorite: (id: string): boolean => this.isFavorite(id),
-      saveProgress: (): void => {
-        this.saveProgress();
-      },
       rebuildSongIndex: (): void => {
         this.rebuildSongIndex();
       },
-      playIndex: (index: number): void => this.playIndex(index),
       mergeCloudPlayCounts: (metas: SongMetaRow[]): boolean => this.mergeCloudPlayCounts(metas),
       removeCloudOnlyEntries: (ids: string[]): Promise<void> => this.libraryOps.removeCloudOnlyEntries(ids),
       invalidateAccountCache: (): void => {
@@ -1052,7 +1046,6 @@ export class PlayerViewModel {
       setCloudAudioBusy: (busy: boolean): void => {
         this.cloudAudioBusy = busy;
       },
-      getCloudAudioUploadingSongId: (): string => this.cloudAudioUploadingSongId,
       setCloudAudioUploadingSongId: (id: string): void => {
         this.cloudAudioUploadingSongId = id;
       },
@@ -1076,7 +1069,6 @@ export class PlayerViewModel {
       clearCloudUploadingForSongs: (songs: Song[]): void => {
         this.cloudLibrary.clearCloudUploadingForSongs(songs);
       },
-      buildSongMetaRows: (): SongMetaRow[] => this.cloudLibrary.buildSongMetaRows(),
       buildSongMetaRowsForSongs: (songs: Song[]): SongMetaRow[] =>
         this.cloudLibrary.buildSongMetaRows(songs),
       prepareCoversForPublish: (songs: Song[]): Promise<CoverFileRow[]> =>
@@ -1103,6 +1095,8 @@ export class PlayerViewModel {
       },
       getLyricsLines: (): LyricsLine[] => this.lyricsLines,
       getCurrentLyricIndex: (): number => this.currentLyricIndex,
+      isLyricsTranslationVisible: (): boolean => this.lyricsTranslationEnabled,
+      isLyricsRomajiVisible: (): boolean => this.lyricsRomajiEnabled,
       indexOfId: (songId: string): number => this.indexOfId(songId),
       setLyricsLines: (lines: LyricsLine[]): void => {
         this.lyricsLines = lines;
@@ -1139,7 +1133,11 @@ export class PlayerViewModel {
         const source: LyricsSource = song.onlineOnly
           ? new LyricsSource('api', this.lyrics.onlineLyricsSource(song.id))
           : this.cache.data.lyrics.getLyricsSource(song.id);
-        this.lyricsSourceSignature = `${song.id}:${source.type}:${source.detail}`;
+        const content: string = this.lyrics.lyricsContent(song.id);
+        const translated: boolean = hasLyricsTranslation(content);
+        const romanized: boolean = hasLyricsRomaji(content);
+        this.lyricsSourceSignature = `${song.id}:${source.type}:${source.detail}:${translated ? '1' : '0'}:` +
+          `${romanized ? '1' : '0'}`;
       },
       markCloudLyricsApplied: (songId: string): void => {
         this.cloudLyricsAppliedSongId = songId;
@@ -1244,6 +1242,7 @@ export class PlayerViewModel {
   private initPlatformServices(context: common.UIAbilityContext): void {
     importNotificationService.init(context);
     cloudTransferNotificationService.init(context);
+    nasTransferNotificationService.init(context);
     backgroundTaskCoordinator.init(context);
     AccountService.init(context);
     // 云同步开关只依赖 preferences：先于曲库初始化加载，避免任一曲库步骤抛异常导致状态被跳过。
@@ -1308,6 +1307,8 @@ export class PlayerViewModel {
     this.volumeBalanceTarget = clampLoudnessTarget(
       this.cache.getNumber(VOLUME_BALANCE_TARGET_KEY, LOUDNESS_TARGET_STANDARD));
     this.desktopLyricEnabled = this.cache.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
+    this.lyricsTranslationEnabled = this.cache.getBoolean(LYRICS_TRANSLATION_ENABLED_KEY, true);
+    this.lyricsRomajiEnabled = this.cache.getBoolean(LYRICS_ROMAJI_ENABLED_KEY, true);
     this.playWithOtherApps = this.cache.getBoolean(PLAY_WITH_OTHER_APPS_KEY, false);
     if (!this.cache.getBoolean('sortNewestFirstMigrated', false)) {
       this.sortAscending = false;
@@ -1371,7 +1372,7 @@ export class PlayerViewModel {
     this.ensureDesktopLyricSupport();
     if (this.currentIndex >= 0) {
       const restoredSong: Song = this.songs[this.currentIndex];
-      this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id), true);
+      this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id), true, this.positionMs);
       this.lyrics.loadLyricsFromCache(restoredSong);
     }
     this.audio.setVolumeBalance(this.volumeBalance, this.currentSong(), this.volumeBalanceTarget);
@@ -2415,6 +2416,15 @@ export class PlayerViewModel {
     return undefined;
   }
 
+  /** 查询指定歌曲云端歌词记录的来源分类；只读，供歌词来源菜单标注。 */
+  queryCloudLyricsRecordSource(songId: string): Promise<CloudLyricsRecordSource> {
+    const song: Song | undefined = this.songById(songId);
+    if (song === undefined || song.onlineOnly) {
+      return Promise.resolve(CloudLyricsRecordSource.NONE);
+    }
+    return this.lyrics.queryCloudLyricsRecordSource(song);
+  }
+
   /** 当前播放歌曲；在线模式返回远端 Song，否则返回本地曲库当前项。 */
   currentSong(): Song | undefined {
     if (this.onlineSong !== undefined) {
@@ -2586,6 +2596,26 @@ export class PlayerViewModel {
     this.playbackPrefs.setDesktopLyricEnabled(enabled);
   }
 
+  /** 翻译显示开关：持久化并立即刷新桌面歌词/播控中心/卡片输出（歌词页随 @Trace 刷新）。 */
+  setLyricsTranslationEnabled(enabled: boolean): void {
+    if (this.lyricsTranslationEnabled === enabled) {
+      return;
+    }
+    this.lyricsTranslationEnabled = enabled;
+    this.cache.putBoolean(LYRICS_TRANSLATION_ENABLED_KEY, enabled);
+    this.lyrics.refreshLyricsDisplay();
+  }
+
+  /** 罗马音显示开关：持久化并立即刷新桌面歌词/播控中心/卡片输出（歌词页随 @Trace 刷新）。 */
+  setLyricsRomajiEnabled(enabled: boolean): void {
+    if (this.lyricsRomajiEnabled === enabled) {
+      return;
+    }
+    this.lyricsRomajiEnabled = enabled;
+    this.cache.putBoolean(LYRICS_ROMAJI_ENABLED_KEY, enabled);
+    this.lyrics.refreshLyricsDisplay();
+  }
+
   /** 允许和其他应用同时播放：持久化并立即更新应用音频会话并发模式。 */
   setPlayWithOtherApps(enabled: boolean): void {
     this.playbackPrefs.setPlayWithOtherApps(enabled);
@@ -2687,11 +2717,6 @@ export class PlayerViewModel {
     this.lyricsSignals.requestRecenter();
   }
 
-  /** 后台期间歌词发生变化时请求重建列表；普通回前台与页面切换不会触发。 */
-  requestLyricsRebuild(): void {
-    this.lyricsSignals.requestRebuild();
-  }
-
   /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关，并请求歌词页刷新/居中。 */
   onPageShown(): void {
     this.playbackPrefs.notifyDesktopLyricUi();
@@ -2707,6 +2732,7 @@ export class PlayerViewModel {
     this.folderAutoSync.reset();
     importNotificationService.cancel();
     void cloudTransferNotificationService.cancel();
+    nasTransferNotificationService.cancelAll();
     await backgroundTaskCoordinator.setImportActive(false);
     await backgroundTaskCoordinator.setSyncActive(false);
     await backgroundTaskCoordinator.setCloudTransferActive(false);

@@ -16,16 +16,11 @@ export struct GridSurface {
   @Param pullToRefresh: boolean = false;
   @Param paddingLeft: number = Theme.PAGE_PADDING;
   @Param paddingRight: number = Theme.PAGE_PADDING;
-  @Param paddingTop: number = 0;
   @Param paddingAnimationMs: number = 0;
   @Param columnsTemplate: string = '1fr';
   @Param columnsGap: number = 12;
   @Param rowsGap: number = 0;
-  @Param cachedCount: number = 4;
   @Param contentEndOffset: number = 0;
-  /** 顶部滚动内边距：内容初始位于页头下方，滚动时可穿过页头。 */
-  @Param contentStartOffset: number = 0;
-  @Param edgeEffectMode: EdgeEffect = EdgeEffect.Spring;
   /** 首次挂载时要恢复的首个可见项索引；0 表示从顶部开始。 */
   @Param restoreIndex: number = 0;
   /** 布局模式版本；变化时按切换前保存的首个可见项重新定位。 */
@@ -44,8 +39,6 @@ export struct GridSurface {
   @BuilderParam content: () => void = this.EmptyContent;
   private paddingSlide: PaddingSlideState = new PaddingSlideState();
   private restored: boolean = false;
-  /** 冷启动首次布局：把 contentStartOffset 的顶部间距真正滚出来。 */
-  private initialStartApplied: boolean = false;
   /** 布局切换后待应用的目标索引；由下一次 onScrollIndex 或兜底定时器消费。 */
   private pendingLayoutRestore: number = -1;
   private layoutRestoreTimer: number = -1;
@@ -121,19 +114,6 @@ export struct GridSurface {
     }
   }
 
-  private applyInitialContentStart(): void {
-    if (this.initialStartApplied || this.contentStartOffset <= 0 || this.restoreIndex > 0) {
-      return;
-    }
-    this.initialStartApplied = true;
-    setTimeout(() => {
-      try {
-        this.scroller.scrollEdge(Edge.Top);
-      } catch (err) { // silent-ok: 首帧滚到顶部失败时保持默认位置
-      }
-    }, 0);
-  }
-
   @Builder
   RefreshHint() {
     if (this.showRefreshIndicator) {
@@ -161,19 +141,17 @@ export struct GridSurface {
       .columnsTemplate(this.columnsTemplate)
       .columnsGap(this.columnsGap)
       .rowsGap(this.rowsGap)
-      .cachedCount(this.cachedCount)
+      .cachedCount(4)
       .width('100%')
       .height('100%')
       .padding({
         left: this.paddingSlide.leftValue,
-        right: this.paddingSlide.rightValue,
-        top: this.paddingTop
+        right: this.paddingSlide.rightValue
       })
       .translate({ x: this.paddingSlide.offsetX })
-      .contentStartOffset(this.contentStartOffset)
       .contentEndOffset(this.contentEndOffset)
       .scrollBar(BarState.Off)
-      .edgeEffect(this.edgeEffectMode)
+      .edgeEffect(EdgeEffect.Spring)
       .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
       .onScrollIndex((first: number, last: number) => {
         if (this.pendingLayoutRestore >= 0) {
@@ -192,7 +170,6 @@ export struct GridSurface {
             }, 0);
             return;
           }
-          this.applyInitialContentStart();
         }
         this.onScrollIndex(first, last);
       })

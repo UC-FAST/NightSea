@@ -25,6 +25,7 @@ export class WebDavDownloadRequest {
   onEntryReset: () => void = (): void => {};
   onEntryStart: (entry: WebDavEntry) => void = (): void => {};
   onProgress: (entry: WebDavEntry, received: number, total: number) => void = (): void => {};
+  onEntryDone: (entry: WebDavEntry, succeeded: boolean) => void = (): void => {};
   onTempFile: (path: string) => void = (): void => {};
 }
 
@@ -56,6 +57,7 @@ export class WebDavDownloadService {
       const entryKey: string = webDavStableFileKey(request.connection, request.connection.rootPath, entry.path);
       if (request.existingKeys.has(entryKey)) {
         result.skipped++;
+        request.onEntryDone(entry, true);
         continue;
       }
       const extension: string = guessAudioExtension(entry.name, entry.mimeType);
@@ -72,6 +74,7 @@ export class WebDavDownloadService {
         result.downloadedPaths.push(entry.path);
         result.tempFiles.push(tempPath);
         request.onTempFile(tempPath);
+        request.onEntryDone(entry, true);
       } catch (err) {
         if (err instanceof WebDavError && err.kind === WebDavErrorKind.CANCELLED) {
           result.cancelledAt = i;
@@ -79,6 +82,7 @@ export class WebDavDownloadService {
         }
         result.failed++;
         result.lastError = err;
+        request.onEntryDone(entry, false);
         Logger.warn('WebDav', `download skipped: ${entry.path}`);
       }
     }

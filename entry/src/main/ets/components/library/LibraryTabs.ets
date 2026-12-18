@@ -20,6 +20,7 @@ export struct LibraryTabs {
   @Param tabOrder: number[] = [];
   @Param viewMode: number = 0;
   @Param languageVersion: number = 0;
+  @Param fontScaleVersion: number = 0;
   @Param scroller: ListScroller = new ListScroller();
   @Param disabled: boolean = false;
   @Event onSelect: (mode: number) => void = () => {};
@@ -28,6 +29,8 @@ export struct LibraryTabs {
   @Local private reordering: boolean = false;
   @Local private animatingMode: number = -1;
   @Local private tabScale: number = 1;
+  /** 标签栏高度（vp）：随实际字号行高自适应，默认不低于 HEADER_CONTROL_SIZE。 */
+  @Local private tabBarHeight: number = HEADER_CONTROL_SIZE;
   /** NAS 标签当前动画宽度（vp）；0 表示完全收起。 */
   @Local private nasTabWidth: number = 0;
   /** NAS 标签当前左右外边距（vp），随宽度同步收起/展开。 */
@@ -52,6 +55,7 @@ export struct LibraryTabs {
 
   aboutToAppear(): void {
     this.displayOrder = this.tabOrder.slice();
+    this.updateTabBarHeight();
     this.nasTargetVisible = this.displayOrder.indexOf(LibraryView.NAS) >= 0;
     if (this.nasTargetVisible) {
       this.nasTabFullWidth = this.measureNasTabWidth();
@@ -100,6 +104,36 @@ export struct LibraryTabs {
     const fallback: number = Theme.F_TAB * 2;
     return Math.ceil(textWidthVp > 0 ? textWidthVp : fallback) +
       TAB_ITEM_HORIZONTAL_PADDING * 2;
+  }
+
+  /** 按当前字号实际行高计算标签栏高度，避免最大字号下标签文字被固定高度压偏或裁剪。 */
+  private updateTabBarHeight(): void {
+    const ui = this.getUIContext();
+    const measured: SizeOptions = ui.getMeasureUtils().measureTextSize({
+      textContent: I18n.t(VIEW_TABS[LibraryView.NAS]),
+      fontSize: Theme.F_TAB,
+      fontWeight: FontWeight.Medium
+    });
+    const rawHeight: Length | undefined = measured.height;
+    let textHeightVp: number = 0;
+    if (typeof rawHeight === 'number') {
+      textHeightVp = ui.px2vp(rawHeight);
+    }
+    const contentHeight: number = textHeightVp > 0
+      ? Math.ceil(textHeightVp) + TAB_ITEM_VERTICAL_PADDING * 2
+      : HEADER_CONTROL_SIZE;
+    this.tabBarHeight = Math.max(HEADER_CONTROL_SIZE, contentHeight);
+  }
+
+  /** 语言或系统字号缩放变化后重测 NAS 标签宽度，避免仍沿用旧字号下的宽度。 */
+  private refreshNasTabWidth(): void {
+    if (this.nasHiding || !this.nasTargetVisible ||
+      this.displayOrder.indexOf(LibraryView.NAS) < 0) {
+      return;
+    }
+    this.nasTabFullWidth = this.measureNasTabWidth();
+    this.nasTabWidth = this.nasTabFullWidth;
+    this.nasItemMargin = TAB_ITEM_HORIZONTAL_MARGIN;
   }
 
   private startNasAppear(next: number[]): void {
@@ -236,6 +270,12 @@ export struct LibraryTabs {
     });
   }
 
+  @Monitor('languageVersion', 'fontScaleVersion')
+  onTabMetricsChanged(mon?: IMonitor): void {
+    this.updateTabBarHeight();
+    this.refreshNasTabWidth();
+  }
+
   @Monitor('tabOrder')
   onTabOrderChanged(mon?: IMonitor): void {
     if (this.reordering) {
@@ -315,11 +355,12 @@ export struct LibraryTabs {
 
   @Builder
   TabLabel(mode: number) {
-    Stack() {
+    Stack({ alignContent: Alignment.Center }) {
       // 与前景文字同尺寸的透明文字层，仅作为绿色高亮底随 opacity 淡入淡出。
       Text(I18n.t(VIEW_TABS[mode]))
         .fontSize(Theme.F_TAB)
         .fontWeight(this.viewMode === mode ? FontWeight.Medium : FontWeight.Normal)
+        .maxLines(1)
         .fontColor(Color.Transparent)
         .padding({
           left: TAB_ITEM_HORIZONTAL_PADDING,
@@ -337,6 +378,7 @@ export struct LibraryTabs {
       Text(I18n.t(VIEW_TABS[mode]))
         .fontSize(Theme.F_TAB)
         .fontWeight(this.viewMode === mode ? FontWeight.Medium : FontWeight.Normal)
+        .maxLines(1)
         .fontColor(this.viewMode === mode ? Theme.ON_ACCENT : Theme.TEXT_1)
         .animation({ duration: TAB_HIGHLIGHT_ANIM_MS, curve: Theme.EASE })
         .textShadow({
@@ -403,6 +445,7 @@ export struct LibraryTabs {
               .clip(true)
               .constraintSize({ minWidth: 0 })
               .justifyContent(FlexAlign.Center)
+              .alignItems(VerticalAlign.Center)
             } else {
               this.TabLabel(mode)
             }
@@ -458,7 +501,7 @@ export struct LibraryTabs {
       .hitTestBehavior(HitTestMode.None)
     }
     .width('100%')
-    .height(HEADER_CONTROL_SIZE)
+    .height(this.tabBarHeight)
     .margin({ top: TAB_BAR_TOP_MARGIN })
     .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
     .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })

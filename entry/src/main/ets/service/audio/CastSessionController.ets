@@ -160,7 +160,7 @@ export class CastSessionController {
           return;
         }
         if (this.castActive) {
-          await this.endCast(deviceName, true);
+          await this.endCast(deviceName);
           return;
         }
         this.host.onOutputDeviceChanged(deviceName, false);
@@ -240,7 +240,7 @@ export class CastSessionController {
     }
   }
 
-  private async endCast(deviceName: string, restoreLocal: boolean = true): Promise<void> {
+  private async endCast(deviceName: string): Promise<void> {
     if (!this.castActive) {
       this.host.onOutputDeviceChanged(deviceName, false);
       return;
@@ -260,7 +260,7 @@ export class CastSessionController {
     if (token !== this.host.getToken()) {
       return;
     }
-    if (restoreLocal && song !== undefined) {
+    if (song !== undefined) {
       await this.host.loadLocal(song, wasPlaying, position);
       if (!wasPlaying) {
         await this.host.stopBackgroundTask();
@@ -309,7 +309,7 @@ export class CastSessionController {
     Logger.warn('Cast', `command failed: ${error.code} ${error.message}`);
     this.host.onCastError(I18n.t('cast_failed'));
     if (error.code === 6600109) {
-      void this.endCast('', true);
+      void this.endCast('');
     }
   }
 

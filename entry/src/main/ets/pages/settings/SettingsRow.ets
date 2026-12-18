@@ -5,9 +5,14 @@ import { SettingGlyph } from './SettingGlyph';
 
 const CHEVRON_ICON_SIZE: number = 20;
 const TRAILING_TEXT_GAP: number = 6;
+const TRAILING_TEXT_LEFT_GAP: number = 8;
+const TRAILING_TEXT_MAX_WIDTH: number = 132;
 const TRAILING_LOADING_SIZE: number = 16;
 const TOGGLE_TOUCH_GUARD_MS: number = 1500;
 const TITLE_STACK_GAP: number = 2;
+const ROW_VERTICAL_PADDING: number = 8;
+const ROW_TITLE_MAX_LINES: number = 3;
+const ROW_SUBTITLE_MAX_LINES: number = 2;
 
 export enum SettingsRowHeight {
   ROW_SINGLE = 0,
@@ -41,7 +46,6 @@ export struct SettingsRow {
   /** 仅接受真实触摸后的 onChange，忽略状态回写/重建产生的程序化变更。 */
   @Param guardToggleChanges: boolean = false;
   @Param trailingText: string = '';
-  @Param trailingTextColor: string = Theme.TEXT_2;
   @Param trailingLoading: boolean = false;
   @BuilderParam trailingAction: () => void = this.Empty;
 
@@ -122,8 +126,12 @@ export struct SettingsRow {
     }
     Text(this.trailingText)
       .fontSize(Theme.F_SECONDARY)
-      .fontColor(this.trailingTextColor)
-      .margin({ right: TRAILING_TEXT_GAP })
+      .fontColor(Theme.TEXT_2)
+      .maxLines(1)
+      .textOverflow({ overflow: TextOverflow.Ellipsis })
+      .textAlign(TextAlign.End)
+      .constraintSize({ maxWidth: TRAILING_TEXT_MAX_WIDTH })
+      .margin({ left: TRAILING_TEXT_LEFT_GAP, right: TRAILING_TEXT_GAP })
     Icon({
       name: 'chevron-right',
       iconSize: CHEVRON_ICON_SIZE,
@@ -153,14 +161,14 @@ export struct SettingsRow {
           .fontSize(Theme.F_LIST_TITLE)
           .fontColor(Theme.TEXT_1)
           .width('100%')
-          .maxLines(1)
+          .maxLines(ROW_TITLE_MAX_LINES)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.subtitle.length > 0) {
           Text(this.subtitle)
             .fontSize(Theme.F_AUX)
             .fontColor(Theme.TEXT_3)
             .width('100%')
-            .maxLines(1)
+            .maxLines(ROW_SUBTITLE_MAX_LINES)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
       }
@@ -178,8 +186,14 @@ export struct SettingsRow {
       }
     }
     .width('100%')
-    .height(this.rowHeightValue())
-    .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+    .constraintSize({ minHeight: this.rowHeightValue() })
+    .padding({
+      left: Theme.PAGE_PADDING,
+      right: Theme.PAGE_PADDING,
+      top: ROW_VERTICAL_PADDING,
+      bottom: ROW_VERTICAL_PADDING
+    })
+    .alignItems(VerticalAlign.Center)
     .enabled(this.rowEnabled)
     .opacity(this.rowOpacity)
     .accessibilityText(this.rowAccessibilityText())

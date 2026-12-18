@@ -1,7 +1,6 @@
 import { WebDavEntry } from '../../model/WebDavConnection';
 import {
   isValidDlnaDescriptionUrl,
-  parseDlnaConnectionConfig,
   resolveDlnaUrl
 } from './DlnaConnectionRules';
 import {
@@ -185,11 +184,6 @@ export function extractSoapErrorDetail(xml: string): string {
 
 export function dlnaControlUrlValid(url: string): boolean {
   return isValidDlnaDescriptionUrl(url);
-}
-
-/** 调试/兜底：检查配置中的控制地址是否仍可解析。 */
-export function dlnaConfigHasControlUrl(protocolConfig: string): boolean {
-  return dlnaControlUrlValid(parseDlnaConnectionConfig(protocolConfig).controlUrl);
 }
 
 /** 资源 URL 是否在允许的 HTTP(S) 范围，避免把 file:// 等地址交给播放器。 */

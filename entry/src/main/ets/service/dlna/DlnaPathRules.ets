@@ -30,10 +30,6 @@ export function objectIdForPath(path: string): string {
   return decodeUriComponentSafe(encoded).trim();
 }
 
-export function isDlnaVirtualPath(path: string): boolean {
-  return normalizeRemotePath(path).startsWith(`/${OID_SEGMENT}/`);
-}
-
 const DLNA_DECODE_PASSES: number = 5;
 
 /** 虚拟路径中的 objectId 完全解码为可读文本（处理多层 URL 编码，最多 5 轮）。 */

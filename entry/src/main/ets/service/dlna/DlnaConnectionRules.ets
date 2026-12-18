@@ -28,14 +28,6 @@ export function isDlnaConnection(connection: WebDavConnection): boolean {
   return connection.protocol === PROTOCOL_DLNA;
 }
 
-export function protocolIsDlna(protocol: string): boolean {
-  return protocol.trim().toLowerCase() === PROTOCOL_DLNA;
-}
-
-export function emptyDlnaConfig(): DlnaConnectionConfig {
-  return new DlnaConnectionConfig();
-}
-
 /** 从 protocolConfig 解析 DLNA 配置；缺失或损坏字段回退空串，不抛出异常。 */
 export function parseDlnaConnectionConfig(raw: string): DlnaConnectionConfig {
   const config: DlnaConnectionConfig = new DlnaConnectionConfig();

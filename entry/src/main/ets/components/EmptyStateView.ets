@@ -21,7 +21,6 @@ export struct EmptyStateView {
   @Param compact: boolean = false;
   @Param fill: boolean = true;
   @Param topPadding: number = 0;
-  @Param iconColor: string = Theme.TEXT_3;
   @Param titleColor: string = Theme.TEXT_1;
   /** 负值使用 compact/regular 的默认间距。 */
   @Param gap: number = -1;
@@ -36,7 +35,7 @@ export struct EmptyStateView {
         Icon({
           name: this.iconName,
           iconSize: this.compact ? COMPACT_ICON_SIZE : REGULAR_ICON_SIZE,
-          color: this.iconColor,
+          color: Theme.TEXT_3,
           strokeWidth: Theme.ICON_STROKE_THIN
         })
           .accessibilityLevel('no')

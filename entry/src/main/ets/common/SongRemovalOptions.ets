@@ -8,7 +8,6 @@ export enum SongRemovalReason {
 }
 
 export class SongRemovalOptions {
-  deleteSongMetaRows: boolean = false;
   tombstoneSongMetaRows: boolean = false;
   deleteCoverRows: boolean = false;
   deleteSongFileRows: boolean = false;
@@ -62,7 +61,6 @@ export function songRemovalOptions(reason: SongRemovalReason,
   if (!cloudSyncEnabled && reason !== SongRemovalReason.REMOTE_DELETE) {
     // 云同步关闭：本地触发的删除不修改云端 meta/封面/歌词/songfiles/blob；
     // 本地音频副本与 playlist 引用仍按 reason 清理。
-    options.deleteSongMetaRows = false;
     options.tombstoneSongMetaRows = false;
     options.deleteCoverRows = false;
     options.deleteSongFileRows = false;

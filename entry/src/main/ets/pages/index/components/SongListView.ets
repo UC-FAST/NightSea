@@ -1,5 +1,4 @@
 import { I18n } from '../../../common/I18n';
-import { Theme } from '../../../common/Theme';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
@@ -23,7 +22,6 @@ export struct SongListView {
   @Param scroller: ListScroller = new ListScroller();
   @Param restoreIndex: number = 0;
   @Param listRowsLayout: boolean = true;
-  @Param topInset: number = 0;
   @Param layout: LibraryGridLayout = new LibraryGridLayout();
   @Param contentEndOffset: number = 0;
   @Param layoutVersion: number = 0;
@@ -34,8 +32,6 @@ export struct SongListView {
   @Param languageVersion: number = 0;
   /** 非空时在列表/网格末尾追加新增入口磁贴。 */
   @Param addTileLabel: string = '';
-  /** 收藏歌单版本：收藏切换后驱动行/网格卡片的心形重建。 */
-  /** 封面版本：云端/联网封面落盘后驱动行/网格卡片重建。 */
   @Event isCurrentSong: (song: Song) => boolean = (song: Song): boolean => false;
   @Event isHighlightedSong: (song: Song) => boolean = (song: Song): boolean => false;
   @Event getGroupKey: (group: SongGroup) => string = (group: SongGroup): string => group.key;
@@ -183,7 +179,6 @@ export struct SongListView {
       contextKey: 'song-' + this.mode,
       restoreIndex: this.restoreIndex,
       layoutVersion: this.mode === LibraryView.SONGS ? this.layoutVersion : 0,
-      topInset: this.topInset,
       paddingRight: this.layout.paddingRight,
       indexListGap: this.layout.indexListGap,
       columnsTemplate: this.layout.columnsTemplate,

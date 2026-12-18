@@ -3,7 +3,7 @@
 > 统计范围：仅包含通过 `showAppToast` / `showToast` / `toast` 包装器触发的 `PromptAction.showToast` 提示。
 > 不包含通知栏、`AlertDialog`、`PromptAction.showDialog`、页面空状态和无障碍文案。
 > 数据来源：`entry/src/main/resources/base/element/string.json`、`entry/src/main/resources/base/element/plural.json`。
-> 共 **112 个唯一 Toast 文案 key**，按功能分为 11 组。
+> 共 **114 个唯一 Toast 文案 key**，按功能分为 11 组。
 > 生成日期：2026-11-27。
 
 ## 1. Toast 时长约定
@@ -100,14 +100,16 @@
 | `lyrics_applied` | 已应用本地歌词 | 本地歌词应用成功 | 2.0s (DEFAULT) | `LyricsController.ets › pickLocalLyrics()` |
 | `lyrics_select_failed` | 选择歌词失败，请重试 | 本地歌词选择流程异常 | 2.0s (DEFAULT) | `LyricsController.ets › pickLocalLyrics()` |
 
-## 8. 封面与复制（4）
+## 8. 封面与复制（6）
 
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
 | `cover_refresh_success` | 封面已更新 | 歌曲信息页刷新封面成功 | 2.0s (DEFAULT) | `SongInfoSheet.ets › retryCover()` |
 | `cover_refresh_failed` | 未找到封面 | 刷新封面未找到 | 2.0s (DEFAULT) | `SongInfoSheet.ets › retryCover()` |
-| `song_title_copied` | 已复制歌名 | 长按歌名复制成功（歌曲信息页/歌曲操作面板） | 2.0s (DEFAULT) | `SongInfoSheet.copyTitle()` / `SongActionSheet.copyTitle()` → `Clipboard.copyPlainText()` |
-| `song_title_copy_failed` | 复制歌名失败，请重试 | 复制歌名失败 | 2.0s (DEFAULT) | `SongInfoSheet.copyTitle()` / `SongActionSheet.copyTitle()` → `Clipboard.copyPlainText()` |
+| `song_title_copied` | 已复制歌名 | 长按歌名复制成功（歌曲操作面板） | 2.0s (DEFAULT) | `SongActionSheet.copyTitle()` → `Clipboard.copyPlainText()` |
+| `song_title_copy_failed` | 复制歌名失败，请重试 | 复制歌名失败（歌曲操作面板） | 2.0s (DEFAULT) | `SongActionSheet.copyTitle()` → `Clipboard.copyPlainText()` |
+| `song_info_copied` | 已复制歌名和歌手名 | 歌曲信息页复制按钮成功 | 2.0s (DEFAULT) | `SongInfoSheet.ets › copySongInfo()` → `Clipboard.copyPlainText()` |
+| `song_info_copy_failed` | 复制歌名和歌手名失败，请重试 | 歌曲信息页复制按钮失败 | 2.0s (DEFAULT) | `SongInfoSheet.ets › copySongInfo()` → `Clipboard.copyPlainText()` |
 
 ## 9. 分享、另存为与投播（7）
 
@@ -255,7 +257,7 @@
 
 以下文案不属于 Toast，未列入本清单：
 
-- 通知栏文案：导入通知、文件夹同步通知、云文件传输通知。
+- 通知栏文案：导入通知、文件夹同步通知、云文件传输通知、NAS 传输通知。
 - 弹窗文案：`AlertDialog`、`PromptAction.showDialog`、屏蔽确认、删除确认、强制同步确认、清除缓存确认等。
 - 页面内文案：空状态、标签、按钮、无障碍描述、导入/同步进度标签。
 - 仅用于通知标题或通知原因的 key：`sync_no_new_existing`、`sync_no_new_blocked`、`sync_no_new_failed`、`sync_no_new_updated`、`sync_no_new_removed`、`import_no_new_empty` 等。

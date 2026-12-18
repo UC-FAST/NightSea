@@ -69,7 +69,6 @@ export interface FolderSyncHost extends FolderSidecarLyricsHost {
   bumpLibraryVersion: () => void;
   bumpCoverVersion: () => void;
   indexOfId: (id: string) => number;
-  firstVisibleSongIndex: () => number;
   selectHighlightedSongIfNeeded: () => void;
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
@@ -81,15 +80,12 @@ export interface FolderSyncHost extends FolderSidecarLyricsHost {
   bumpLyricsSourceVersion: () => void;
   removeSongsForFolderSync: (ids: string[]) => Promise<void>;
   publishImportedSong: (song: Song) => void;
-  getFolderSyncUri: () => string;
   setFolderSyncUri: (uri: string) => void;
   getFolderSyncIndex: () => number;
   setFolderSyncIndex: (index: number) => void;
   getFolderSyncTotal: () => number;
   setFolderSyncTotal: (total: number) => void;
-  getFolderSyncProcessed: () => number;
   setFolderSyncProcessed: (processed: number) => void;
-  getFolderSyncScanned: () => number;
   setFolderSyncScanned: (scanned: number) => void;
   getFolderSyncBaseCount: () => number;
   setFolderSyncBaseCount: (count: number) => void;

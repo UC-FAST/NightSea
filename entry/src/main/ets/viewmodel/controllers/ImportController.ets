@@ -463,7 +463,7 @@ export class ImportController {
               source.title), `import file ${i}`);
           song = attempt.song;
         } else {
-          let copyToSandbox: boolean = source.copyToSandbox;
+          let copyToSandbox: boolean = true;
           if (DIRECT_SOURCE_IMPORT_ENABLED && uri.startsWith('file://')) {
             try {
               const persisted: boolean = await withTimeout(MusicFolderService.persistPermission(uri),

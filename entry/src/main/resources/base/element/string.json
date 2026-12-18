@@ -325,7 +325,7 @@
                    },
                    {
                        "name":  "notification_permission_message",
-                       "value":  "开启通知后，后台导入时可在通知栏查看进度。"
+                       "value":  "开启通知后，后台导入、同步或传输时可在通知栏查看进度。"
                    },
                    {
                        "name":  "notification_permission_later",
@@ -348,8 +348,8 @@
                         "value":  "无法打开通知设置"
                    },
                    {
-                        "name":  "notification_management_hint",
-                        "value":  "关闭后可能会影响数据导入与同步"
+                       "name":  "notification_management_hint",
+                       "value":  "关闭后可能会影响数据导入、同步与传输"
                    },
                    {
                        "name":  "sync_notification_title",
@@ -527,6 +527,26 @@
                     {
                         "name":  "lyrics_change",
                         "value":  "歌词来源"
+                    },
+                    {
+                        "name":  "lyrics_translation",
+                        "value":  "显示翻译"
+                    },
+                    {
+                        "name":  "lyrics_romaji",
+                        "value":  "显示罗马音"
+                    },
+                    {
+                        "name":  "lyrics_experimental",
+                        "value":  "（实验功能）"
+                    },
+                    {
+                        "name":  "lyrics_translation_badge",
+                        "value":  "（译）"
+                    },
+                    {
+                        "name":  "lyrics_romaji_badge",
+                        "value":  "（音）"
                     },
                    {
                        "name":  "lyrics_offset",
@@ -1351,6 +1371,30 @@
                        "value":  "云同步"
                    },
                    {
+                       "name":  "lyrics_cloud_source_none",
+                       "value":  "（无记录）"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_netease",
+                       "value":  "（网易云）"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_qq",
+                       "value":  "（QQ音乐）"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_lrclib",
+                       "value":  "（LRCLIB）"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_imported",
+                       "value":  "（用户导入）"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_unknown",
+                       "value":  "（未知）"
+                   },
+                   {
                        "name":  "source_filter",
                         "value":  "来源"
                     },
@@ -1665,10 +1709,18 @@
                        "name":  "song_title_copied",
                        "value":  "已复制歌名"
                    },
-                   {
-                       "name":  "song_title_copy_failed",
-                       "value":  "复制歌名失败，请重试"
-                   },
+                    {
+                        "name":  "song_title_copy_failed",
+                        "value":  "复制歌名失败，请重试"
+                    },
+                    {
+                        "name":  "song_info_copied",
+                        "value":  "已复制歌名和歌手名"
+                    },
+                    {
+                        "name":  "song_info_copy_failed",
+                        "value":  "复制歌名和歌手名失败，请重试"
+                    },
                    {
                        "name":  "playback_failed_skip",
                        "value":  "播放失败，已自动跳过"
@@ -1703,7 +1755,7 @@
                       },
                      {
                          "name":  "volume_balance",
-                         "value":  "音量自动增益控制（实验功能）"
+                         "value":  "音量自动增益（实验功能）"
                      },
                      {
                          "name":  "volume_balance_off",
@@ -1869,6 +1921,10 @@
                     {
                         "name":  "copy_song_title_a11y",
                         "value":  "复制歌名"
+                    },
+                    {
+                        "name":  "copy_song_info_a11y",
+                        "value":  "复制歌名和歌手名"
                     },
                     {
                         "name":  "lyrics_loading_a11y",
@@ -2112,7 +2168,7 @@
                     
                     {
                         "name":  "cloud_audio_title",
-                        "value":  "云端管理"
+                        "value":  "云端音频"
                     },
                     {
                         "name":  "cloud_audio_usage",
@@ -2237,6 +2293,38 @@
                     {
                         "name":  "cloud_transfer_failed",
                         "value":  "云文件传输失败"
+                    },
+                    {
+                        "name":  "nas_transfer_title",
+                        "value":  "NAS 传输"
+                    },
+                    {
+                        "name":  "nas_transfer_uploading",
+                        "value":  "正在后台上传 %d 首歌曲"
+                    },
+                    {
+                        "name":  "nas_transfer_downloading",
+                        "value":  "正在后台下载 %d 首歌曲"
+                    },
+                    {
+                        "name":  "nas_transfer_progress",
+                        "value":  "已完成 %d/%d"
+                    },
+                    {
+                        "name":  "nas_transfer_done",
+                        "value":  "NAS 传输完成"
+                    },
+                    {
+                        "name":  "nas_transfer_partial",
+                        "value":  "NAS 传输部分完成"
+                    },
+                    {
+                        "name":  "nas_transfer_failed",
+                        "value":  "NAS 传输失败"
+                    },
+                    {
+                        "name":  "nas_transfer_cancelled",
+                        "value":  "NAS 传输已取消"
                     },
                     {
                         "name":  "cloud_audio_cloud_full",

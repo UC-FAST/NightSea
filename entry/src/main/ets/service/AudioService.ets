@@ -11,6 +11,14 @@ import { Song } from '../model/Song';
 import { PlayModeType } from '../model/PlayMode';
 import { DEFAULT_PLAYBACK_SPEED, isPlaybackSpeedSupported } from '../model/PlaybackSpeed';
 import { backgroundTaskCoordinator } from './BackgroundTaskCoordinator';
+import {
+  decideOnInterruptHint,
+  decideOnPlayerPaused,
+  InterruptAction,
+  InterruptDecision,
+  InterruptHintKind,
+  InterruptWaitPhase
+} from './audio/AudioInterruptRules';
 import { toAvLoopMode, toAvPlaybackSpeed } from './audio/AudioMappings';
 import { AudioLoudnessController } from './audio/AudioLoudnessController';
 import { CastSessionController, CastSessionHost } from './audio/CastSessionController';
@@ -76,6 +84,7 @@ export class AudioService {
   private binder: PlaybackSessionBinder = new PlaybackSessionBinder(this.createSessionHost());
   private desktopLyric: DesktopLyricController = new DesktopLyricController(this.createDesktopLyricHost());
   private playWithOtherApps: boolean = false;
+  private appForeground: boolean = true;
   private audioSessionManager: audio.AudioSessionManager | undefined = undefined;
   private audioSessionActive: boolean = false;
   private audioSessionMixActive: boolean = false;
@@ -87,7 +96,7 @@ export class AudioService {
       this.audioSessionMixActive = false;
       Logger.info('Audio', `audio session deactivated reason=${event.reason}`);
     };
-  private interruptedBySystem: boolean = false;
+  private interruptPhase: InterruptWaitPhase = InterruptWaitPhase.NONE;
   private currentLoopMode: avSession.LoopMode = avSession.LoopMode.LOOP_MODE_LIST;
   private currentPlayMode: PlayModeType = PlayModeType.LIST;
   private currentSpeed: number = DEFAULT_PLAYBACK_SPEED;
@@ -301,7 +310,9 @@ export class AudioService {
 
   /** 应用前后台变化；桌面歌词在后台保持显示，回前台先校正开关再补可见性同步。 */
   setAppForeground(visible: boolean): void {
+    this.appForeground = visible;
     this.desktopLyric.setAppForeground(visible);
+    this.cancelInterruptWaitForBackground();
   }
 
   /** 设置桌面歌词开关；会话未就绪时先记录，initSession 完成后应用。 */
@@ -324,6 +335,8 @@ export class AudioService {
 
   async load(song: Song, autoPlay: boolean, startPosition: number): Promise<void> {
     const token: number = ++this.token;
+    const wasWaitingInterrupt: boolean = this.interruptPhase !== InterruptWaitPhase.NONE;
+    this.interruptPhase = InterruptWaitPhase.NONE;
     this.desktopLyric.setDisplaySongAllowed(false);
     this.currentSong = song;
     this.binder.resetCardLyric();
@@ -337,6 +350,9 @@ export class AudioService {
     await this.destroyPlayer();
     if (token !== this.token) {
       return;
+    }
+    if (wasWaitingInterrupt && !autoPlay && !this.castSession.isActive()) {
+      await this.stopBackgroundTask();
     }
 
     if (this.castSession.isActive()) {
@@ -387,6 +403,8 @@ export class AudioService {
   async loadOnline(song: Song, source: WebDavStreamSource, autoPlay: boolean,
     startPosition: number): Promise<void> {
     const token: number = ++this.token;
+    const wasWaitingInterrupt: boolean = this.interruptPhase !== InterruptWaitPhase.NONE;
+    this.interruptPhase = InterruptWaitPhase.NONE;
     this.desktopLyric.setDisplaySongAllowed(false);
     this.currentSong = song;
     this.binder.resetCardLyric();
@@ -400,6 +418,9 @@ export class AudioService {
     await this.destroyPlayer();
     if (token !== this.token) {
       return;
+    }
+    if (wasWaitingInterrupt && !autoPlay && !this.castSession.isActive()) {
+      await this.stopBackgroundTask();
     }
     if (this.castSession.isActive()) {
       await this.castSession.leaveForOnlinePlayback();
@@ -492,6 +513,7 @@ export class AudioService {
           this.startPlayer(player, token).catch((err: BusinessError) => this.handleError(err));
         }
       } else if (state === 'playing') {
+        this.interruptPhase = InterruptWaitPhase.NONE;
         if (this.callbacks !== undefined) {
           this.callbacks.onPlayingChange(true);
         }
@@ -511,15 +533,23 @@ export class AudioService {
           }
         }
       } else if (state === 'paused') {
+        const pausedDecision: InterruptDecision = decideOnPlayerPaused(this.interruptPhase);
+        this.interruptPhase = pausedDecision.phase;
         if (this.callbacks !== undefined) {
           this.callbacks.onPlayingChange(false);
         }
         this.binder.updateSessionState();
-        if (!this.castSession.isActive()) {
+        if (!this.castSession.isActive() && !pausedDecision.keepBackgroundTask) {
           this.stopBackgroundTask();
         }
         this.requestIdleAudioSessionRelease();
+        if (pausedDecision.action === InterruptAction.RESUME && player !== undefined) {
+          this.startPlayer(player, token).catch((err: BusinessError) => {
+            Logger.warn('Audio', `interrupt resume failed: ${err.message}`);
+          });
+        }
       } else if (state === 'completed') {
+        this.interruptPhase = InterruptWaitPhase.NONE;
         this.loudness.stop();
         if (this.callbacks !== undefined) {
           this.callbacks.onPlayingChange(false);
@@ -531,6 +561,7 @@ export class AudioService {
         }
         this.requestIdleAudioSessionRelease();
       } else if (state === 'error') {
+        this.interruptPhase = InterruptWaitPhase.NONE;
         if (this.callbacks !== undefined) {
           this.callbacks.onError(I18n.t('playback_failed'));
         }
@@ -610,6 +641,7 @@ export class AudioService {
       await this.castSession.play();
       return;
     }
+    this.interruptPhase = InterruptWaitPhase.NONE;
     const player: media.AVPlayer | undefined = this.player;
     if (player === undefined) {
       return;
@@ -645,12 +677,16 @@ export class AudioService {
       await this.castSession.pause();
       return;
     }
+    // 用户/播控中心主动暂停后，焦点恢复时不再自动续播
+    const wasWaitingInterrupt: boolean = this.interruptPhase !== InterruptWaitPhase.NONE;
+    this.interruptPhase = InterruptWaitPhase.NONE;
     const player: media.AVPlayer | undefined = this.player;
     if (player === undefined || this.state !== 'playing') {
+      if (wasWaitingInterrupt && !this.castSession.isActive()) {
+        void this.stopBackgroundTask();
+      }
       return;
     }
-    // 用户/播控中心主动暂停后，焦点恢复时不再自动续播
-    this.interruptedBySystem = false;
     try {
       await player.pause();
     } catch (err) {
@@ -661,6 +697,7 @@ export class AudioService {
   /** 删除当前歌曲时彻底释放播放器，避免文件句柄占用。 */
   async stop(): Promise<void> {
     const token: number = ++this.token;
+    this.interruptPhase = InterruptWaitPhase.NONE;
     this.desktopLyric.setDisplaySongAllowed(false);
     this.desktopLyric.requestVisibility(false);
     if (this.castSession.isActive()) {
@@ -729,19 +766,25 @@ export class AudioService {
   }
 
   /** 展示歌曲的空闲态元数据：删除当前歌曲后的替身展示，或冷启动未播放时的当前歌曲。 */
-  setDisplaySong(song: Song, favorite: boolean, allowDesktopLyric: boolean = false): void {
+  setDisplaySong(song: Song, favorite: boolean, allowDesktopLyric: boolean = false,
+    displayPositionMs: number = 0): void {
+    const wasWaitingInterrupt: boolean = this.interruptPhase !== InterruptWaitPhase.NONE;
+    this.interruptPhase = InterruptWaitPhase.NONE;
     if (this.castSession.isActive()) {
       this.currentSong = song;
       this.binder.setFavorite(favorite);
       this.binder.metadataWriter.updateMetadata();
       return;
     }
+    if (wasWaitingInterrupt) {
+      void this.stopBackgroundTask();
+    }
     this.desktopLyric.setDisplaySongAllowed(allowDesktopLyric);
     this.currentSong = song;
     this.binder.setFavorite(favorite);
     this.autoPlay = false;
     this.state = 'idle';
-    this.lastPosition = 0;
+    this.lastPosition = Math.max(0, displayPositionMs);
     this.lastDuration = song.durationMs;
     this.binder.metadataWriter.clearForDisplaySong();
     this.binder.metadataWriter.updateMetadata();
@@ -794,13 +837,15 @@ export class AudioService {
   }
 
   /** 同步完整 LRC 与当前行到播控中心（任务栏下拉菜单）。 */
-  setLyrics(lyric: string, singleLine: string, nextLine: string = ''): void {
-    this.binder.setLyrics(lyric, singleLine, nextLine);
+  setLyrics(lyric: string, singleLine: string, nextLine: string = '', translation: string = '',
+    romaji: string = '', desktopText: string = ''): void {
+    this.binder.setLyrics(lyric, singleLine, nextLine, translation, romaji, desktopText);
   }
 
   /** 歌词行变化时只更新当前行，避免重复加载封面。 */
-  updateLyricLine(singleLine: string, nextLine: string = ''): void {
-    this.binder.updateLyricLine(singleLine, nextLine);
+  updateLyricLine(singleLine: string, nextLine: string = '', translation: string = '',
+    romaji: string = '', desktopText: string = ''): void {
+    this.binder.updateLyricLine(singleLine, nextLine, translation, romaji, desktopText);
   }
 
   /** 切后台再回前台时重新对齐播控中心状态。 */
@@ -866,38 +911,92 @@ export class AudioService {
     }
   }
 
-  /** 系统音频焦点：来电/其他应用播放时暂停，焦点恢复后按需续播。 */
+  private toInterruptHintKind(hintType: audio.InterruptHint): InterruptHintKind {
+    if (hintType === audio.InterruptHint.INTERRUPT_HINT_PAUSE) {
+      return InterruptHintKind.PAUSE;
+    }
+    if (hintType === audio.InterruptHint.INTERRUPT_HINT_STOP) {
+      return InterruptHintKind.STOP;
+    }
+    if (hintType === audio.InterruptHint.INTERRUPT_HINT_RESUME) {
+      return InterruptHintKind.RESUME;
+    }
+    return InterruptHintKind.OTHER;
+  }
+
+  /** 后台且未开启“同时播放”时取消等待续播并释放长时任务，避免悬挂持有音频任务。 */
+  private cancelInterruptWaitForBackground(): void {
+    if (this.playWithOtherApps || this.appForeground ||
+      this.interruptPhase === InterruptWaitPhase.NONE) {
+      return;
+    }
+    this.interruptPhase = InterruptWaitPhase.NONE;
+    if (this.state !== 'playing' && !this.castSession.isActive()) {
+      void this.stopBackgroundTask();
+    }
+  }
+
+  /**
+   * 系统音频焦点：来电/其他应用播放时暂停；仅前台或开启“同时播放”时在焦点恢复后自动续播。
+   * 后台且关闭“同时播放”时按普通暂停处理，不保留长时任务，后续 RESUME hint 一律忽略。
+   */
   private handleAudioInterrupt(event: audio.InterruptEvent): void {
     if (this.castSession.isActive()) {
       return;
     }
     const player: media.AVPlayer | undefined = this.player;
-    if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_PAUSE) {
-      if (this.state === 'playing' && player !== undefined) {
-        this.interruptedBySystem = true;
+    const hint: InterruptHintKind = this.toInterruptHintKind(event.hintType);
+    const allowAutoResume: boolean = this.appForeground || this.playWithOtherApps;
+    const decision: InterruptDecision = decideOnInterruptHint(this.interruptPhase, hint, this.state,
+      allowAutoResume);
+    this.interruptPhase = decision.phase;
+    Logger.info('Audio',
+      `interrupt hint=${event.hintType} force=${event.forceType} state=${this.state} ` +
+        `fg=${this.appForeground} mix=${this.playWithOtherApps} ` +
+        `action=${decision.action} phase=${decision.phase}`);
+    if (decision.action === InterruptAction.PAUSE) {
+      if (player !== undefined) {
         player.pause().catch((err: BusinessError) => {
           Logger.warn('Audio', `interrupt pause failed: ${err.message}`);
+          this.handleInterruptPauseFailed(player);
         });
       }
       return;
     }
-    if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_STOP) {
-      this.interruptedBySystem = false;
-      if (this.state === 'playing' && player !== undefined) {
-        player.pause().catch((err: BusinessError) => {
-          Logger.warn('Audio', `interrupt stop failed: ${err.message}`);
-        });
-      }
-      return;
-    }
-    if (event.hintType === audio.InterruptHint.INTERRUPT_HINT_RESUME) {
-      const shouldResume: boolean = this.interruptedBySystem;
-      this.interruptedBySystem = false;
-      if (shouldResume && this.state === 'paused' && player !== undefined) {
+    if (decision.action === InterruptAction.RESUME) {
+      if (player !== undefined) {
         this.startPlayer(player, this.token).catch((err: BusinessError) => {
           Logger.warn('Audio', `interrupt resume failed: ${err.message}`);
         });
+      } else {
+        void this.stopBackgroundTask();
       }
+      return;
+    }
+    if (!decision.keepBackgroundTask && this.state !== 'playing') {
+      void this.stopBackgroundTask();
+    }
+  }
+
+  /** 打断暂停失败时清理等待状态，避免等待续播悬挂。 */
+  private handleInterruptPauseFailed(player: media.AVPlayer): void {
+    if (this.player !== player) {
+      return;
+    }
+    if (this.state === 'playing') {
+      this.interruptPhase = InterruptWaitPhase.NONE;
+      return;
+    }
+    if (this.state === 'paused' && this.interruptPhase === InterruptWaitPhase.RESUME_PENDING) {
+      this.interruptPhase = InterruptWaitPhase.NONE;
+      this.startPlayer(player, this.token).catch((err: BusinessError) => {
+        Logger.warn('Audio', `interrupt resume failed: ${err.message}`);
+      });
+      return;
+    }
+    this.interruptPhase = InterruptWaitPhase.NONE;
+    if (this.state !== 'playing' && !this.castSession.isActive()) {
+      void this.stopBackgroundTask();
     }
   }
 
@@ -907,6 +1006,7 @@ export class AudioService {
       return;
     }
     this.playWithOtherApps = enabled;
+    this.cancelInterruptWaitForBackground();
     if (this.castSession.isActive()) {
       return;
     }
@@ -1076,9 +1176,14 @@ export class AudioService {
     }
   }
 
-  /** 播放前确保混音会话仍有效；系统停用后由下一次播放自动恢复。 */
+  /** 播放前确保混音会话与音频长时任务有效；系统停用后由下一次播放自动恢复。 */
   private async startPlayer(player: media.AVPlayer, token: number): Promise<void> {
     await this.requestAudioSessionUpdate();
+    if (token !== this.token || this.player !== player) {
+      return;
+    }
+    // 后台续播（打断 RESUME、播控/耳机 play 命令）前先持有音频长时任务。
+    await this.startBackgroundTask();
     if (token !== this.token || this.player !== player) {
       return;
     }
@@ -1088,6 +1193,9 @@ export class AudioService {
       const err = error as BusinessError;
       Logger.warn('Audio', `player play failed: ${err.code} ${err.message}`);
       this.handleError(err);
+      if (this.state !== 'playing' && !this.castSession.isActive()) {
+        void this.stopBackgroundTask();
+      }
     }
   }
 
@@ -1147,7 +1255,7 @@ export class AudioService {
     this.desktopLyric.resetAfterRelease();
     this.binder.metadataWriter.destroy();
     this.binder.markNotReady();
-    this.interruptedBySystem = false;
+    this.interruptPhase = InterruptWaitPhase.NONE;
     const cardSong: Song | undefined = this.currentSong;
     if (cardSong !== undefined) {
       this.state = 'idle';

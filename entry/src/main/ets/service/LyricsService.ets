@@ -3,11 +3,16 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { delay } from '../common/Delay';
 import { NETWORK_RETRY_DELAY_MS } from '../common/Timing';
-import { buildLyricUrl, buildSearchUrl, isApiRejected, LyricsApi, parseLyricText, parseSongId } from '../common/LyricsApi';
+import { buildLyricUrl, buildSearchUrl, isApiRejected, LyricsApi, parseLyricRomaji, parseLyricText,
+  parseLyricTranslation, parseSongId } from '../common/LyricsApi';
 import { buildLrclibSearchUrl, LrclibApi, parseLrclibLyrics } from '../common/LrclibApi';
-import { buildQqLyricUrl, buildQqSearchUrl, parseQqLyricText, parseQqSongMid, QQ_JSON_HEADERS } from '../common/QqLyricsApi';
+import { buildQqLyricUrl, buildQqMusicuBody, buildQqMusicuUrl, buildQqSearchUrl, parseQqMusicuLyrics,
+  parseQqLyricBundle, parseQqSongMid, QQ_JSON_HEADERS, QQ_MUSICU_HEADERS, QqLyricBundle }
+  from '../common/QqLyricsApi';
+import { isQqQrcHex } from '../common/QqQrcCodec';
+import { decodeQqEncryptedRoma } from '../common/QqQrcDecrypt';
 import { artistVariants, titleVariants } from '../common/LyricsQuery';
-import { hasTimedLyrics, isInstrumentalLyrics } from '../model/Lyrics';
+import { hasTimedLyrics, isInstrumentalLyrics, mergeLyricsRomaji, mergeLyricsTranslation } from '../model/Lyrics';
 import { MS_PER_SECOND } from '../common/Constants';
 
 const MIN_TIMEOUT_MS: number = 1000;
@@ -330,8 +335,20 @@ export class LyricsService {
     const text: string = parseLyricText(lyric.text, (detail: string) => {
       Logger.warn('Lyrics', `netease lyric parse failed: ${detail}`);
     });
-    Logger.info('Lyrics', `netease ${text.length > 0 ? 'hit' : 'miss'}`);
-    return new SourceResult(text, false, text.length === 0);
+    if (text.length === 0) {
+      Logger.info('Lyrics', 'netease miss');
+      return new SourceResult('', false, true);
+    }
+    const translation: string = parseLyricTranslation(lyric.text, (detail: string) => {
+      Logger.warn('Lyrics', `netease translation parse failed: ${detail}`);
+    });
+    const romaji: string = parseLyricRomaji(lyric.text, (detail: string) => {
+      Logger.warn('Lyrics', `netease romaji parse failed: ${detail}`);
+    });
+    let content: string = mergeLyricsTranslation(text, translation);
+    content = mergeLyricsRomaji(content, romaji);
+    Logger.info('Lyrics', `netease hit translated=${translation.length > 0} romaji=${romaji.length > 0}`);
+    return new SourceResult(content, false, true);
   }
 
   private async searchLrclib(queries: LyricsQuery[], durationMs: number,
@@ -409,25 +426,70 @@ export class LyricsService {
         continue;
       }
 
-      const lyricTimeout: number = this.remaining(deadline, 6000);
-      if (lyricTimeout < MIN_TIMEOUT_MS) {
+      let bundle: QqLyricBundle = new QqLyricBundle();
+      let source: string = '';
+      const musicuTimeout: number = this.remaining(deadline, 4000);
+      if (musicuTimeout >= MIN_TIMEOUT_MS) {
+        const musicu: FetchResult = await this.postJson(buildQqMusicuUrl(), buildQqMusicuBody(songMid),
+          generation, musicuTimeout, QQ_MUSICU_HEADERS);
+        if (generation !== this.generation) {
+          return new SourceResult('', false, false);
+        }
+        if (musicu.failed) {
+          failed = true;
+        } else {
+          bundle = parseQqMusicuLyrics(musicu.text, (detail: string) => {
+            Logger.warn('Lyrics', `qq musicu parse failed: ${detail}`);
+          });
+          await this.resolveQqRoma(bundle);
+          if (generation !== this.generation) {
+            return new SourceResult('', false, false);
+          }
+          Logger.info('Lyrics',
+            `qq musicu lyric=${bundle.lyric.length} trans=${bundle.trans.length} roma=${bundle.roma.length}`);
+          if (bundle.lyric.length > 0) {
+            source = 'musicu';
+          }
+        }
+      } else {
         failed = true;
-        continue;
       }
-      const lyric: FetchResult = await this.get(buildQqLyricUrl(songMid), generation, lyricTimeout, 0, QQ_JSON_HEADERS, false);
-      if (generation !== this.generation) {
-        return new SourceResult('', false, false);
+
+      if (bundle.lyric.length === 0) {
+        const fallbackTimeout: number = this.remaining(deadline, 4000);
+        if (fallbackTimeout < MIN_TIMEOUT_MS) {
+          failed = true;
+          continue;
+        }
+        const lyric: FetchResult = await this.get(buildQqLyricUrl(songMid), generation, fallbackTimeout, 0,
+          QQ_JSON_HEADERS, false);
+        if (generation !== this.generation) {
+          return new SourceResult('', false, false);
+        }
+        if (lyric.failed) {
+          failed = true;
+          continue;
+        }
+        bundle = parseQqLyricBundle(lyric.text, (detail: string) => {
+          Logger.warn('Lyrics', `qq lyric parse failed: ${detail}`);
+        });
+        await this.resolveQqRoma(bundle);
+        if (generation !== this.generation) {
+          return new SourceResult('', false, false);
+        }
+        Logger.info('Lyrics',
+          `qq fcg lyric=${bundle.lyric.length} trans=${bundle.trans.length} roma=${bundle.roma.length}`);
+        if (bundle.lyric.length > 0) {
+          source = 'fcg';
+        }
       }
-      if (lyric.failed) {
-        failed = true;
-        continue;
-      }
-      const text: string = parseQqLyricText(lyric.text, (detail: string) => {
-        Logger.warn('Lyrics', `qq lyric parse failed: ${detail}`);
-      });
-      if (text.length > 0) {
-        Logger.info('Lyrics', 'qq hit');
-        return new SourceResult(text, false, true);
+
+      if (bundle.lyric.length > 0) {
+        let content: string = mergeLyricsTranslation(bundle.lyric, bundle.trans);
+        content = mergeLyricsRomaji(content, bundle.roma);
+        Logger.info('Lyrics',
+          `qq hit source=${source} translated=${bundle.trans.length > 0} romaji=${bundle.roma.length > 0}`);
+        return new SourceResult(content, false, true);
       }
       definitive = true;
       Logger.info('Lyrics', 'qq miss');
@@ -499,6 +561,68 @@ export class LyricsService {
       }
     }
     return new FetchResult('', failed);
+  }
+
+  /** QQ 罗马音若为加密 QRC 十六进制串，则解密并转成标准 LRC；失败时清空。 */
+  private async resolveQqRoma(bundle: QqLyricBundle): Promise<void> {
+    if (bundle.lyric.length === 0 || !isQqQrcHex(bundle.roma)) {
+      return;
+    }
+    const rawLength: number = bundle.roma.length;
+    const decoded: string = await decodeQqEncryptedRoma(bundle.roma);
+    if (decoded.length > 0) {
+      bundle.roma = decoded;
+    } else {
+      Logger.warn('Lyrics', `qq roma decode failed raw=${rawLength}`);
+      bundle.roma = '';
+    }
+  }
+
+  /** POST JSON 请求（musicu.fcg 歌词接口）；与 get 共用请求跟踪/取消/超时语义。 */
+  private async postJson(url: string, body: string, generation: number, timeoutMs: number,
+    headers: Record<string, string>): Promise<FetchResult> {
+    if (timeoutMs <= 0) {
+      return new FetchResult('', true);
+    }
+    if (generation !== this.generation) {
+      return new FetchResult('', false);
+    }
+    const request: http.HttpRequest = http.createHttp();
+    this.requests.push(request);
+    try {
+      const options: http.HttpRequestOptions = {
+        method: http.RequestMethod.POST,
+        header: headers,
+        extraData: body,
+        connectTimeout: timeoutMs,
+        readTimeout: timeoutMs,
+        expectDataType: http.HttpDataType.STRING
+      };
+      const response: http.HttpResponse = await request.request(url, options);
+      if (response.responseCode === 200 && typeof response.result === 'string') {
+        return new FetchResult(response.result as string, false);
+      }
+      Logger.warn('Lyrics', `http ${response.responseCode}`);
+      return new FetchResult('', true);
+    } catch (err) {
+      // cancel() 会主动销毁低优先级请求，此时报错属于预期取消，不写 warning。
+      if (generation === this.generation) {
+        Logger.warn('Lyrics', `request failed: ${(err as BusinessError).message}`);
+      }
+      return new FetchResult('', true);
+    } finally {
+      try {
+        request.destroy();
+      } catch (destroyErr) {
+        if (generation === this.generation) {
+          Logger.warn('Lyrics', `destroy failed: ${(destroyErr as BusinessError).message}`);
+        }
+      }
+      const index: number = this.requests.indexOf(request);
+      if (index >= 0) {
+        this.requests.splice(index, 1);
+      }
+    }
   }
 
   /** 销毁当前所有在途请求，不改变 generation。 */

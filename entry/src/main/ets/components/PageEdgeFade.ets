@@ -14,7 +14,6 @@ export const EDGE_FADE_INFO_TAIL: number = 24;
 export struct PageEdgeFade {
   @Param topHeight: number = EDGE_FADE_TOP_BASE;
   @Param bottomHeight: number = EDGE_FADE_TOP_BASE;
-  @Param color: string = Theme.BG_BASE;
 
   build() {
     Column() {
@@ -23,7 +22,7 @@ export struct PageEdgeFade {
         .height(this.topHeight)
         .linearGradient({
           angle: 180,
-          colors: [[this.color, 0.0], [Theme.TRANSPARENT, 1.0]]
+          colors: [[Theme.BG_BASE, 0.0], [Theme.TRANSPARENT, 1.0]]
         })
 
       Column()
@@ -31,7 +30,7 @@ export struct PageEdgeFade {
         .height(this.bottomHeight)
         .linearGradient({
           angle: 180,
-          colors: [[Theme.TRANSPARENT, 0.0], [this.color, 1.0]]
+          colors: [[Theme.TRANSPARENT, 0.0], [Theme.BG_BASE, 1.0]]
         })
     }
     .width('100%')

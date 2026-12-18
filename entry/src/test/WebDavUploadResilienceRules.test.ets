@@ -1,9 +1,19 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { WebDavErrorKind } from '../main/ets/model/WebDavConnection';
-import { shouldCleanupCancelledPut } from '../main/ets/service/webdav/WebDavUploadCleanupRules';
 import {
+  CLEANUP_CONFIRM_DELAY_MS,
+  cleanupDeleteDelayMs,
+  cleanupDeleteOutcome,
+  MAX_CLEANUP_DELETE_ATTEMPTS,
+  shouldCleanupPut,
+  WebDavCleanupOutcome
+} from '../main/ets/service/webdav/WebDavUploadCleanupRules';
+import {
+  isRetryableWebDavMoveStatus,
   isRetryableWebDavUploadKind,
+  MAX_WEBDAV_MOVE_RETRIES,
   shouldRetryWebDavUpload,
+  webDavMoveRetryDelayMs,
   webDavUploadRetryDelayMs
 } from '../main/ets/service/webdav/WebDavRetryRules';
 import {
@@ -14,11 +24,54 @@ import {
 
 export default function webDavUploadResilienceRulesTest() {
   describe('webdav_upload_resilience_rules', () => {
-    it('decides_cleanup_only_for_started_incomplete_cancelled_put', 0, () => {
-      expect(shouldCleanupCancelledPut(true, false, false)).assertTrue();
-      expect(shouldCleanupCancelledPut(false, false, false)).assertFalse();
-      expect(shouldCleanupCancelledPut(true, true, false)).assertFalse();
-      expect(shouldCleanupCancelledPut(true, false, true)).assertFalse();
+    it('decides_cleanup_for_started_incomplete_or_cancelled_put', 0, () => {
+      expect(shouldCleanupPut(true, false, false, false)).assertTrue();
+      expect(shouldCleanupPut(true, false, true, false)).assertTrue();
+      expect(shouldCleanupPut(true, true, true, false)).assertTrue();
+      expect(shouldCleanupPut(true, true, false, false)).assertFalse();
+      expect(shouldCleanupPut(false, false, false, false)).assertFalse();
+      expect(shouldCleanupPut(false, false, true, false)).assertFalse();
+      expect(shouldCleanupPut(true, false, false, true)).assertFalse();
+      expect(shouldCleanupPut(true, true, true, true)).assertFalse();
+    });
+
+    it('classifies_cleanup_delete_outcomes_and_delays', 0, () => {
+      expect(MAX_CLEANUP_DELETE_ATTEMPTS).assertEqual(6);
+      expect(CLEANUP_CONFIRM_DELAY_MS).assertEqual(800);
+      expect(cleanupDeleteDelayMs(0)).assertEqual(300);
+      expect(cleanupDeleteDelayMs(1)).assertEqual(1000);
+      expect(cleanupDeleteDelayMs(2)).assertEqual(2500);
+      expect(cleanupDeleteDelayMs(3)).assertEqual(5000);
+      expect(cleanupDeleteDelayMs(9)).assertEqual(5000);
+
+      expect(cleanupDeleteOutcome(200) === WebDavCleanupOutcome.DONE).assertTrue();
+      expect(cleanupDeleteOutcome(204) === WebDavCleanupOutcome.DONE).assertTrue();
+      expect(cleanupDeleteOutcome(404) === WebDavCleanupOutcome.DONE).assertTrue();
+      expect(cleanupDeleteOutcome(409) === WebDavCleanupOutcome.RETRY).assertTrue();
+      expect(cleanupDeleteOutcome(423) === WebDavCleanupOutcome.RETRY).assertTrue();
+      expect(cleanupDeleteOutcome(429) === WebDavCleanupOutcome.RETRY).assertTrue();
+      expect(cleanupDeleteOutcome(500) === WebDavCleanupOutcome.RETRY).assertTrue();
+      expect(cleanupDeleteOutcome(503) === WebDavCleanupOutcome.RETRY).assertTrue();
+      expect(cleanupDeleteOutcome(403) === WebDavCleanupOutcome.RETRY).assertTrue();
+      expect(cleanupDeleteOutcome(401) === WebDavCleanupOutcome.STOP).assertTrue();
+      expect(cleanupDeleteOutcome(405) === WebDavCleanupOutcome.STOP).assertTrue();
+      expect(cleanupDeleteOutcome(412) === WebDavCleanupOutcome.STOP).assertTrue();
+    });
+
+    it('retries_transient_move_occupied_statuses', 0, () => {
+      expect(MAX_WEBDAV_MOVE_RETRIES).assertEqual(2);
+      expect(isRetryableWebDavMoveStatus(403)).assertTrue();
+      expect(isRetryableWebDavMoveStatus(409)).assertTrue();
+      expect(isRetryableWebDavMoveStatus(423)).assertTrue();
+      expect(isRetryableWebDavMoveStatus(429)).assertTrue();
+      expect(isRetryableWebDavMoveStatus(500)).assertTrue();
+      expect(isRetryableWebDavMoveStatus(401)).assertFalse();
+      expect(isRetryableWebDavMoveStatus(404)).assertFalse();
+      expect(isRetryableWebDavMoveStatus(405)).assertFalse();
+      expect(isRetryableWebDavMoveStatus(412)).assertFalse();
+      expect(isRetryableWebDavMoveStatus(201)).assertFalse();
+      expect(webDavMoveRetryDelayMs(0)).assertEqual(300);
+      expect(webDavMoveRetryDelayMs(1)).assertEqual(1000);
     });
 
     it('retries_only_transient_errors_with_limited_attempts', 0, () => {

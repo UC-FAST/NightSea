@@ -37,11 +37,9 @@ interface FooterActionParams {
 @ComponentV2
 export struct WebDavDiscoveryMenu {
   @Param scanning: boolean = false;
-  @Param unavailable: boolean = false;
   @Param candidates: WebDavDiscoveryCandidate[] = [];
   @Event onPick: (candidate: WebDavDiscoveryCandidate) => void = () => {};
   @Param dlnaScanning: boolean = false;
-  @Param dlnaUnavailable: boolean = false;
   @Param dlnaCandidates: DlnaDiscoveryCandidate[] = [];
   @Event onPickDlna: (candidate: DlnaDiscoveryCandidate) => void = () => {};
   @Param discoveryOrder: string[] = [];

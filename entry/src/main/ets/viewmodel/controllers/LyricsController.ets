@@ -2,8 +2,10 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
+import { CloudLyricsRecordSource } from '../../common/CloudLyricsSourceRules';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
+import { stripLyricsAuxSections } from '../../model/Lyrics';
 import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
 import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
 import { LyricsResult, LyricsService } from '../../service/LyricsService';
@@ -186,16 +188,6 @@ export class LyricsController {
     this.host.showToast(I18n.t('lyrics_cleared'), TOAST_DEFAULT_MS);
   }
 
-  /** 读取指定歌曲缓存歌词的文件级偏移；无歌词返回 0。 */
-  readLyricsOffset(songId: string): number {
-    return this.localFiles.readLyricsOffset(songId);
-  }
-
-  /** 偏移只对带时间码的歌词有意义。 */
-  isLyricsOffsetAvailable(songId: string): boolean {
-    return this.localFiles.isLyricsOffsetAvailable(songId);
-  }
-
   /** 把新的偏移写入缓存歌词文件并立即重载当前曲。 */
   setLyricsOffset(songId: string, offsetMs: number): boolean {
     return this.localFiles.setLyricsOffset(songId, offsetMs);
@@ -305,7 +297,7 @@ export class LyricsController {
   async ensureLyricsForSave(song: Song): Promise<string> {
     const cached: string = this.cache.loadLyrics(song.id);
     if (cached.length > 0) {
-      return cached;
+      return stripLyricsAuxSections(cached);
     }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context !== undefined) {
@@ -314,7 +306,7 @@ export class LyricsController {
         const cloudContent: string = this.cache.loadLyrics(song.id);
         if (cloudContent.length > 0) {
           this.host.markCloudLyricsApplied(song.id);
-          return cloudContent;
+          return stripLyricsAuxSections(cloudContent);
         }
         if (this.cache.isLyricsUserCleared(song.id)) {
           this.host.clearCloudLyricsApplied(song.id);
@@ -342,7 +334,7 @@ export class LyricsController {
       if (currentIndex >= 0 && currentIndex < songs.length && songs[currentIndex].id === song.id) {
         this.presenter.applyLyrics(result.content, song);
       }
-      return result.content;
+      return stripLyricsAuxSections(result.content);
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('Save', `fetch lyrics before save failed: ${err.code} ${err.message}`);
@@ -367,6 +359,22 @@ export class LyricsController {
   /** 拉取云端歌词并回填本地；重复调用复用同一个合并 Promise。 */
   pullCloudLyricsFromCloud(force: boolean = false): Promise<void> {
     return this.cloud.pullCloudLyricsFromCloud(force);
+  }
+
+  /** 查询指定歌曲云端歌词记录的来源分类；只读，用于来源菜单标注。 */
+  async queryCloudLyricsRecordSource(song: Song): Promise<CloudLyricsRecordSource> {
+    const context: common.UIAbilityContext | undefined = this.host.getContext();
+    if (context === undefined || song.onlineOnly) {
+      return CloudLyricsRecordSource.NONE;
+    }
+    try {
+      return await lyricsCloudSyncService.queryRecordSource(context, song);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('LyricsCloud',
+        `query cloud lyric source failed: ${err.code} ${err.message}`);
+      return CloudLyricsRecordSource.NONE;
+    }
   }
 
   /** 进入播放页/歌词页时确保当前歌曲歌词：本地 → 云端 → 在线源。 */
@@ -420,6 +428,11 @@ export class LyricsController {
     this.presenter.retimeForDuration(durationMs);
   }
 
+  /** 翻译/罗马音显示开关变化后：按最新开关刷新播控中心/桌面歌词/卡片输出。 */
+  refreshLyricsDisplay(): void {
+    this.presenter.refreshDisplay();
+  }
+
   /** 清空当前歌词与请求代际；clearAudio 为 true 时同时清空播控中心歌词。 */
   resetState(clearAudio: boolean): void {
     this.session.token++;
@@ -448,10 +461,6 @@ export class LyricsController {
     this.host.setLyricsFailed(false);
     this.host.setLyricsNoTimeline(false);
     this.presenter.clearAudio();
-    this.host.bumpLyricsSourceVersion();
-  }
-
-  bumpSourceVersion(): void {
     this.host.bumpLyricsSourceVersion();
   }
 

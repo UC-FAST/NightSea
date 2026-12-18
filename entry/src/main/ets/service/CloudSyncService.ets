@@ -27,10 +27,7 @@ import {
 import { Playlist } from '../model/Playlist';
 import { PlaylistMemberRow } from '../model/PlaylistMemberRow';
 import { SongMetaRow } from '../model/SongMetaRow';
-import { SongFileRow } from '../model/SongFileRow';
-import { SongLyricRow } from '../model/SongLyricRow';
 import { CoverFileRow } from '../model/CoverFileRow';
-import { BlockedState } from '../model/BlockedState';
 import { cloudFileSyncService } from './CloudFileSyncService';
 import { AccountService } from './AccountService';
 import { CloudSyncCachedConfig, CloudSyncConfigStore } from './cloud/CloudSyncConfigStore';
@@ -175,12 +172,10 @@ export class CloudSyncService {
     hasPlaylistMemberTable: (): boolean => this.hasPlaylistMemberTable(),
     hasCoverTable: (): boolean => this.hasCoverTable(),
     hasBlockedStateTable: (): boolean => this.hasBlockedStateTable(),
-    ensurePlaylistMemberTable: (context: common.UIAbilityContext): Promise<boolean> =>
-      this.ensurePlaylistMemberTable(context),
-    ensureCoverTable: (context: common.UIAbilityContext): Promise<boolean> => this.ensureCoverTable(context),
-    ensureBlockedStateTable: (context: common.UIAbilityContext): Promise<boolean> =>
-      this.ensureBlockedStateTable(context),
-    ensureLyricTable: (context: common.UIAbilityContext): Promise<boolean> => this.ensureLyricTable(context),
+    ensurePlaylistMemberTable: (): Promise<boolean> => this.ensurePlaylistMemberTable(),
+    ensureCoverTable: (): Promise<boolean> => this.ensureCoverTable(),
+    ensureBlockedStateTable: (): Promise<boolean> => this.ensureBlockedStateTable(),
+    ensureLyricTable: (): Promise<boolean> => this.ensureLyricTable(),
     loadOwnedSongKeys: (context: common.UIAbilityContext): Set<string> => this.loadOwnedSongKeys(context),
     saveOwnedSongKeys: (context: common.UIAbilityContext, keys: Set<string>): void =>
       this.saveOwnedSongKeys(context, keys),
@@ -193,8 +188,8 @@ export class CloudSyncService {
       this.context = context;
     },
     applySongMeta: (context: common.UIAbilityContext, rows: SongMetaRow[],
-      fullUpload: boolean, partial: boolean): Promise<boolean> =>
-      this.tables.applySongMeta(context, rows, fullUpload, partial)
+      partial: boolean): Promise<boolean> =>
+      this.tables.applySongMeta(context, rows, partial)
         .then((diff: SongMetaDiffResult): boolean => diff.changed()),
     applyCoverFiles: (context: common.UIAbilityContext, rows: CoverFileRow[]): Promise<boolean> =>
       this.tables.uploadCoverFilesNow(context, rows),
@@ -215,7 +210,6 @@ export class CloudSyncService {
   private pendingSyncFull: boolean = false;
   private syncTimer: number = 0;
   private scheduledTables: Set<string> = new Set<string>();
-  private scheduledFullSync: boolean = false;
 
   /** 仅 Wi-Fi 上传/下载音频文件；关闭时允许移动网络传输。 */
   audioWifiOnlyEnabled: boolean = true;
@@ -441,7 +435,6 @@ export class CloudSyncService {
     this.uploadQueue.dispose();
     this.cloudChangeWatcher.dispose();
     this.scheduledTables.clear();
-    this.scheduledFullSync = false;
     this.resetPendingSync();
     this.stopSyncWatchdog();
   }
@@ -512,11 +505,11 @@ export class CloudSyncService {
   }
 
   /** 前台恢复/手动同步前调用：无进展的旧同步直接放弃，返回是否中止过。 */
-  recoverIfStalled(staleMs: number = SYNC_RESUME_STALE_MS): boolean {
+  recoverIfStalled(): boolean {
     if (!this.syncing) {
       return false;
     }
-    if (Date.now() - this.lastSyncActivityAt < staleMs) {
+    if (Date.now() - this.lastSyncActivityAt < SYNC_RESUME_STALE_MS) {
       return false;
     }
     this.abortStaleSync('resume');
@@ -622,8 +615,8 @@ export class CloudSyncService {
   }
 
   /** 注册歌单成员表；失败只影响成员同步。 */
-  private async ensurePlaylistMemberTable(context: common.UIAbilityContext): Promise<boolean> {
-    return this.tableSetup.ensurePlaylistMemberTable(context);
+  private async ensurePlaylistMemberTable(): Promise<boolean> {
+    return this.tableSetup.ensurePlaylistMemberTable();
   }
 
   hasPlaylistMemberTable(): boolean {
@@ -631,8 +624,8 @@ export class CloudSyncService {
   }
 
   /** 注册封面表；失败只影响封面同步，不回滚其他表。 */
-  private async ensureCoverTable(context: common.UIAbilityContext): Promise<boolean> {
-    return this.tableSetup.ensureCoverTable(context);
+  private async ensureCoverTable(): Promise<boolean> {
+    return this.tableSetup.ensureCoverTable();
   }
 
   hasCoverTable(): boolean {
@@ -640,8 +633,8 @@ export class CloudSyncService {
   }
 
   /** 注册屏蔽名单表；失败只影响屏蔽同步，不回滚其他表。 */
-  private async ensureBlockedStateTable(context: common.UIAbilityContext): Promise<boolean> {
-    return this.tableSetup.ensureBlockedStateTable(context);
+  private async ensureBlockedStateTable(): Promise<boolean> {
+    return this.tableSetup.ensureBlockedStateTable();
   }
 
   hasBlockedStateTable(): boolean {
@@ -649,13 +642,13 @@ export class CloudSyncService {
   }
 
   /** 注册音频表；autoSync=false，只有本应用显式调用时才同步。 */
-  private async ensureSongFileTable(context: common.UIAbilityContext): Promise<boolean> {
-    return this.tableSetup.ensureSongFileTable(context);
+  private async ensureSongFileTable(): Promise<boolean> {
+    return this.tableSetup.ensureSongFileTable();
   }
 
   /** 注册歌词表；autoSync 跟随云同步总开关。 */
-  private async ensureLyricTable(context: common.UIAbilityContext): Promise<boolean> {
-    return this.tableSetup.ensureLyricTable(context);
+  private async ensureLyricTable(): Promise<boolean> {
+    return this.tableSetup.ensureLyricTable();
   }
 
   hasLyricTable(): boolean {
@@ -683,10 +676,8 @@ export class CloudSyncService {
     this.configStore.setAutoUploadImported(context, enabled);
   }
 
-  /** 应用级云同步开关：关闭后停止自动/手动同步并关闭 RDB 自动同步。 */
-  /** 立即记录用户开关意图并落盘；实际初始化/停止由 setCloudSyncEnabled 完成。 */
-  markCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean,
-    source: string = 'unknown'): void {
+  /** 立即记录用户开关意图并落盘；实际初始化/停止由 applyCloudSyncEnabled 完成。 */
+  markCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean, source: string): void {
     this.context = context;
     const changed: boolean = this.cloudSyncEnabled !== enabled;
     this.cloudSyncEnabled = enabled;
@@ -717,13 +708,6 @@ export class CloudSyncService {
           `intent retry enabled=${enabled} persisted=${repaired} source=${source}`);
       }, 1000);
     }
-  }
-
-  async setCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean,
-    source: string = 'unknown'): Promise<boolean> {
-    this.context = context;
-    this.markCloudSyncEnabled(context, enabled, source);
-    return await this.applyCloudSyncEnabled(context, enabled);
   }
 
   /** 用户意图已记录后执行实际启停；设置页先 mark 再 prepare，避免重复写盘。 */
@@ -791,7 +775,8 @@ export class CloudSyncService {
     if (!saved) {
       Logger.warn('CloudSync', 'resumeSyncOnLogin was not persisted before logout');
     }
-    await this.setCloudSyncEnabled(context, false, 'logout');
+    this.markCloudSyncEnabled(context, false, 'logout');
+    await this.applyCloudSyncEnabled(context, false);
   }
 
   async restoreAfterLogin(context: common.UIAbilityContext,
@@ -863,7 +848,8 @@ export class CloudSyncService {
       return false;
     }
     if (this.cloudSyncEnabled) {
-      await this.setCloudSyncEnabled(context, false, 'account-switch');
+      this.markCloudSyncEnabled(context, false, 'account-switch');
+      await this.applyCloudSyncEnabled(context, false);
     }
     this.configStore.clearAccountScopedSyncState(context);
     this.lastSyncAt = 0;
@@ -1022,15 +1008,14 @@ export class CloudSyncService {
    * 等待当前同步与排队同步结束；用于删除、发布等需要先取得独占窗口的本地变更。
    * @returns 是否在超时前等到空闲
    */
-  async waitForIdleForMutation(context: common.UIAbilityContext,
-    timeoutMs: number = PLAYLIST_SYNC_WAIT_MS): Promise<boolean> {
+  async waitForIdleForMutation(context: common.UIAbilityContext): Promise<boolean> {
     this.context = context;
     this.recoverIfStalled();
     await this.awaitPendingAbortStop();
     if (!this.syncing && !this.pendingSync) {
       return true;
     }
-    return this.waitForSyncIdle(timeoutMs);
+    return this.waitForSyncIdle(PLAYLIST_SYNC_WAIT_MS);
   }
 
   /**
@@ -1063,15 +1048,15 @@ export class CloudSyncService {
   }
 
   /** 只同步 songfiles，避免其他表失败阻断音频行拉取。 */
-  async syncSongFilesNow(context: common.UIAbilityContext,
-    mode: relationalStore.SyncMode = relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST): Promise<boolean> {
+  async syncSongFilesNow(context: common.UIAbilityContext): Promise<boolean> {
+    const mode: relationalStore.SyncMode = relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST;
     const ok: boolean = await this.init(context);
     const store: relationalStore.RdbStore | undefined = this.store;
     if (!ok || store === undefined) {
       this.publishSyncActive();
       return false;
     }
-    const registered: boolean = await this.ensureSongFileTable(context);
+    const registered: boolean = await this.ensureSongFileTable();
     if (!registered) {
       this.publishSyncActive();
       return false;
@@ -1438,15 +1423,14 @@ export class CloudSyncService {
     this.uploadQueue.queuePlaylistMemberUpload(context, rows);
   }
 
-  queueSongMetaUpload(context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean = false, partial: boolean = false): void {
-    this.uploadQueue.queueSongMetaUpload(context, rows, fullUpload, partial);
-  }
-
   /**
-   * 写入 songmeta：增量模式只提交变化行并删除本设备不再拥有的行。
-   * 全量模式（账号登录时）覆盖写入全部本地行，不删除其他设备的数据。
+   * 写入 songmeta：按已发布音频过滤后的本地行做差量插入/更新，不删除其他设备或历史行。
+   * partial=true 时合并本次行到 owned keys，不覆盖此前记录。
    */
+  queueSongMetaUpload(context: common.UIAbilityContext, rows: SongMetaRow[],
+    partial: boolean = false): void {
+    this.uploadQueue.queueSongMetaUpload(context, rows, partial);
+  }
 
   queueCoverFileUpload(context: common.UIAbilityContext, rows: CoverFileRow[]): void {
     this.uploadQueue.queueCoverFileUpload(context, rows);
@@ -1486,33 +1470,24 @@ export class CloudSyncService {
     return this.tables.queryPlaylists();
   }
 
-  /** 合并短时间内的多次改动，避免并发 cloudSync。 */
-  private scheduleSync(context: common.UIAbilityContext, table?: string): void {
-    if (!this.cloudSyncEnabled) {
+  /** 合并短时间内的多次单表改动，避免并发 cloudSync。 */
+  private scheduleSync(context: common.UIAbilityContext, table: string): void {
+    if (!this.cloudSyncEnabled || table.length === 0) {
       return;
     }
     this.context = context;
-    if (table !== undefined && table.length > 0) {
-      this.scheduledTables.add(table);
-    } else {
-      this.scheduledFullSync = true;
-    }
+    this.scheduledTables.add(table);
     if (this.syncTimer !== 0) {
       return;
     }
     this.syncTimer = setTimeout(() => {
       this.syncTimer = 0;
-      const full: boolean = this.scheduledFullSync;
       const tables: string[] = [];
       this.scheduledTables.forEach((name: string) => {
         tables.push(name);
       });
       this.scheduledTables.clear();
-      this.scheduledFullSync = false;
-      if (full || tables.length === 0) {
-        this.syncNow(context).catch((err: BusinessError) => {
-          noteFailure('CloudSync', 'scheduled full sync', err);
-        });
+      if (tables.length === 0) {
         return;
       }
       this.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST, tables)

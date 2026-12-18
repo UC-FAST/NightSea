@@ -161,9 +161,7 @@ export struct QueueSheet {
               coverVersion: this.vm.coverVersion,
               isCurrent: song.id === this.currentSongId,
               playing: this.vm.isPlaying,
-              actionIcon: 'close',
               actionAccessibility: I18n.t('remove_from_queue'),
-              showAction: true,
               onTap: () => {
                 if (song.id === this.currentSongId) {
                   this.vm.toggle();

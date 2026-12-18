@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { CloudLyricAction, cloudLyricAction, shouldAdoptCloudContent } from '../common/CloudLyricMerge';
+import { CloudLyricsRecordSource, cloudLyricsRecordSource } from '../common/CloudLyricsSourceRules';
 import { Logger } from '../common/Logger';
 import { SongKey } from '../common/SongKey';
 import { Song } from '../model/Song';
@@ -60,6 +61,24 @@ export class LyricsCloudSyncService {
     row.cleared = true;
     row.updatedAt = Date.now();
     await cloudSyncService.tables.upsertSongLyric(context, row);
+  }
+
+  /** 只读查询云端歌词记录的来源分类，供歌词来源菜单标注；不写本地歌词。 */
+  async queryRecordSource(context: common.UIAbilityContext,
+    song: Song): Promise<CloudLyricsRecordSource> {
+    if (!AccountService.load().isLoggedIn() || !cloudSyncService.isEnabled()) {
+      return CloudLyricsRecordSource.NONE;
+    }
+    const songKey: string = SongKey.of(song);
+    if (songKey.length === 0) {
+      return CloudLyricsRecordSource.NONE;
+    }
+    const ready: boolean = await cloudSyncService.init(context);
+    if (!ready) {
+      return CloudLyricsRecordSource.NONE;
+    }
+    const row: SongLyricRow | undefined = await cloudSyncService.tables.querySongLyric(songKey);
+    return cloudLyricsRecordSource(row);
   }
 
   /**

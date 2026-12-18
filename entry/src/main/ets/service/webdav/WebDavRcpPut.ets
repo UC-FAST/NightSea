@@ -1,7 +1,6 @@
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { buildWebDavUrl } from '../../common/WebDavPath';
 import { WebDavConnection, WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
@@ -11,14 +10,12 @@ import {
   MAX_WEBDAV_PUT_REDIRECTS,
   resolveSameOriginRedirect
 } from './WebDavRedirectRules';
-import { shouldCleanupCancelledPut } from './WebDavUploadCleanupRules';
+import { shouldCleanupPut } from './WebDavUploadCleanupRules';
+import { scheduleWebDavDeleteUrl } from './WebDavRemoteCleanup';
 
 const CONNECT_TIMEOUT_MS: number = 15000;
 const UPLOAD_TRANSFER_TIMEOUT_MS: number = 24 * 60 * 60 * 1000;
 const UPLOAD_INACTIVITY_TIMEOUT_MS: number = 120000;
-const CLEANUP_CONNECT_TIMEOUT_MS: number = 5000;
-const CLEANUP_TRANSFER_TIMEOUT_MS: number = 10000;
-const CLEANUP_INACTIVITY_TIMEOUT_MS: number = 10000;
 
 /** RCP PUT 上传封装：完整 URL 保留域名用于 SNI/Host/证书校验，取消时关闭请求与会话。 */
 export class WebDavRcpPut {
@@ -83,8 +80,9 @@ export class WebDavRcpPut {
         throw new WebDavError(webDavErrorKindForHttpStatus(status), `http ${status}`);
       }
     } catch (err) {
-      if (this.closed || isCancelled()) {
-        this.scheduleCleanupIfNeeded();
+      const cancelled: boolean = this.closed || isCancelled();
+      this.scheduleCleanupIfNeeded(cancelled);
+      if (cancelled) {
         throw new WebDavError(WebDavErrorKind.CANCELLED, 'put cancelled');
       }
       if (err instanceof WebDavError) {
@@ -191,6 +189,7 @@ export class WebDavRcpPut {
         Logger.warn('WebDav', `rcp cancel failed: ${(err as BusinessError).message}`);
       }
     }
+    this.scheduleCleanupIfNeeded(true);
     this.closeSession();
   }
 
@@ -207,69 +206,14 @@ export class WebDavRcpPut {
     }
   }
 
-  private scheduleCleanupIfNeeded(): void {
-    if (!shouldCleanupCancelledPut(this.uploadStarted, this.uploadCompleted, this.cleanupScheduled)) {
+  private scheduleCleanupIfNeeded(cancelled: boolean): void {
+    if (!shouldCleanupPut(this.uploadStarted, this.uploadCompleted, cancelled, this.cleanupScheduled)) {
       return;
     }
     this.cleanupScheduled = true;
-    const targetUrl: string = this.currentUrl;
-    if (targetUrl.length === 0) {
+    if (this.currentUrl.length === 0) {
       return;
     }
-    this.cleanupRemote(targetUrl).catch((err: BusinessError): void => {
-      Logger.warn('WebDav', `rcp cleanup failed: ${err.message}`);
-    });
-  }
-
-  private async cleanupRemote(url: string): Promise<void> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await delay(attempt === 0 ? 300 : (attempt === 1 ? 1000 : 2500));
-      if (await this.cleanupAttempt(url)) {
-        return;
-      }
-    }
-    Logger.warn('WebDav', 'rcp cleanup exhausted');
-  }
-
-  /** 返回 true 表示清理已结束（成功或无需重试），false 表示服务端仍占用/暂态失败可重试。 */
-  private async cleanupAttempt(url: string): Promise<boolean> {
-    let session: rcp.Session | undefined = undefined;
-    try {
-      session = rcp.createSession();
-      const headers: rcp.RequestHeaders = this.baseAuth.length > 0
-        ? { 'authorization': this.baseAuth }
-        : {};
-      const request: rcp.Request = new rcp.Request(url, 'DELETE', headers);
-      const transfer: rcp.TransferConfiguration = {
-        autoRedirect: false,
-        timeout: {
-          connectMs: CLEANUP_CONNECT_TIMEOUT_MS,
-          transferMs: CLEANUP_TRANSFER_TIMEOUT_MS,
-          inactivityMs: CLEANUP_INACTIVITY_TIMEOUT_MS
-        }
-      };
-      const security: rcp.SecurityConfiguration = {
-        remoteValidation: this.connection.allowSelfSigned ? 'skip' : 'system'
-      };
-      const configuration: rcp.Configuration = {
-        transfer,
-        security
-      };
-      request.configuration = configuration;
-      const response: rcp.Response = await session.fetch(request);
-      const status: number = response.statusCode;
-      const retryable: boolean = status === 409 || status === 423 || status === 429 || status >= 500;
-      return !retryable;
-    } catch (err) {
-      return false;
-    } finally {
-      if (session !== undefined) {
-        try {
-          session.close();
-        } catch (err) {
-          Logger.warn('WebDav', `rcp cleanup close failed: ${(err as BusinessError).message}`);
-        }
-      }
-    }
+    scheduleWebDavDeleteUrl(this.connection, this.baseAuth, this.currentUrl, 'put');
   }
 }

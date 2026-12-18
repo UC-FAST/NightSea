@@ -14,6 +14,12 @@ import {
 import { Song } from '../../model/Song';
 import { nasUploadProgressState } from '../../viewmodel/NasUploadProgressState';
 import { backgroundTaskCoordinator } from '../BackgroundTaskCoordinator';
+import { nasTransferNotificationService } from '../NasTransferNotificationService';
+import {
+  NasTransferKind,
+  nasUploadCompletedCount,
+  resolveNasUploadResult
+} from '../NasTransferRules';
 import { WebDavClient } from './WebDavClient';
 import { WebDavConnectionRepository, WebDavConnectionSaveResult } from './WebDavConnectionRepository';
 import { webDavErrorKindForCode, webDavErrorToastKey } from './WebDavErrorMapping';
@@ -54,6 +60,7 @@ enum WebDavUploadAuthRetry {
 
 export interface WebDavUploadHost {
   getContext: () => common.UIAbilityContext | undefined;
+  ensureNotificationPermission: () => Promise<boolean>;
   showToast: (message: string, durationMs?: number) => void;
   getSongs: () => Song[];
   onUploadFinished: (connectionId: string, remotePath: string, succeeded: number,
@@ -128,6 +135,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
     if (this.isUploading()) {
       return;
     }
+    nasTransferNotificationService.cancel(NasTransferKind.UPLOAD);
     this.panelAttached = true;
     this.session++;
     this.connectToken++;
@@ -554,6 +562,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
     this.clearResumeState();
     this.resumeConnectionId = this.activeConnectionId;
     this.resumeDestinationPath = this.currentPath;
+    void this.host.ensureNotificationPermission();
     await this.runUploadBatch(this.songs, 0, 0);
   }
 
@@ -600,6 +609,10 @@ export class WebDavUploadController implements WebDavAuthPromptController {
       return;
     }
     this.backgroundHeld = backgroundRetained;
+    const notificationTotal: number = Math.max(1, this.totalCount);
+    const notificationSession: number =
+      nasTransferNotificationService.start(NasTransferKind.UPLOAD, notificationTotal);
+    let batchDone: number = 0;
     const request: WebDavUploadRequest = new WebDavUploadRequest();
     request.client = client;
     request.songs = batchSongs;
@@ -629,6 +642,10 @@ export class WebDavUploadController implements WebDavAuthPromptController {
         return;
       }
       nasUploadProgressState.finishSong(song.id, succeeded);
+      batchDone++;
+      nasTransferNotificationService.update(NasTransferKind.UPLOAD, notificationSession,
+        nasUploadCompletedCount(carriedSucceeded, carriedFailed, batchDone, notificationTotal),
+        notificationTotal);
     };
     const result: WebDavUploadResult = new WebDavUploadResult();
     let uploadedPaths: string[] = [];
@@ -675,6 +692,8 @@ export class WebDavUploadController implements WebDavAuthPromptController {
       const cancelledOnMissing: boolean = remainingCount > 0;
       const succeededTotal: number = this.resumeSucceeded;
       this.clearResumeState();
+      nasTransferNotificationService.finish(NasTransferKind.UPLOAD, notificationSession,
+        resolveNasUploadResult(succeededTotal, totalFailed, cancelledOnMissing));
       this.host.onUploadFinished(connectionId, destinationPath, succeededTotal, totalFailed,
         cancelledOnMissing);
       this.clearDetachedSession();
@@ -685,6 +704,8 @@ export class WebDavUploadController implements WebDavAuthPromptController {
     const failedTotal: number = carriedFailed + result.failed;
     this.clearResumeState();
     this.resetAuthPromptState();
+    nasTransferNotificationService.finish(NasTransferKind.UPLOAD, notificationSession,
+      resolveNasUploadResult(succeededTotal, failedTotal, cancelled));
     this.host.onUploadFinished(connectionId, destinationPath, succeededTotal, failedTotal, cancelled);
     this.clearDetachedSession();
   }
@@ -884,6 +905,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
           const destPath: string = this.resumeDestinationPath;
           this.clearResumeState();
           this.closeClient();
+          nasTransferNotificationService.cancel(NasTransferKind.UPLOAD);
           this.host.onUploadFinished(connId, destPath, carriedSucceeded, carriedFailed, true);
           this.clearDetachedSession();
           return true;
@@ -925,6 +947,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
     this.uploadInFlight = false;
     this.cancelRequested = false;
     this.phase = WebDavUploadPhase.IDLE;
+    nasTransferNotificationService.cancel(NasTransferKind.UPLOAD);
     nasUploadProgressState.finishBatch();
     this.host.onUploadFinished(resumeConnectionId, resumeDestinationPath, resumeSucceeded, resumeFailed, true);
     this.clearDetachedSession();
@@ -936,6 +959,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
       return;
     }
     this.cancelRequested = true;
+    nasTransferNotificationService.cancel(NasTransferKind.UPLOAD);
     this.closeClient();
     nasUploadProgressState.finishBatch();
   }
@@ -968,6 +992,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
   /** 页面销毁：中止连接与上传、释放后台任务、清理进度状态，迟到回调按 session 丢弃。 */
   dispose(): void {
     this.panelAttached = false;
+    nasTransferNotificationService.cancel(NasTransferKind.UPLOAD);
     this.resetPanelSession();
     nasUploadProgressState.clear();
   }

@@ -16,5 +16,4 @@ export class ImportSource {
   title: string = '';
   /** true 时调用 importAudioFromFolder，保留目录分类与远端来源。 */
   useFolderImport: boolean = false;
-  copyToSandbox: boolean = true;
 }

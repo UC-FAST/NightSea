@@ -42,11 +42,6 @@ export function visibleTabOrder(order: number[], showNas: boolean): number[] {
   return visible;
 }
 
-/** 仅当 NAS 标签从无到有或从有到无时返回 true；普通重排/换序返回 false。 */
-export function nasTabVisibilityChanged(previous: number[], next: number[]): boolean {
-  return (previous.indexOf(LibraryView.NAS) >= 0) !== (next.indexOf(LibraryView.NAS) >= 0);
-}
-
 /** 把拖拽结果归一化到当前可见标签集合，忽略隐藏、重复和越界模式。 */
 export function normalizeVisibleTabOrder(values: number[], visible: number[]): number[] {
   const order: number[] = [];

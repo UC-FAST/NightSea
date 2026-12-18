@@ -1,6 +1,6 @@
 /**
  * 华为云空间端云同步的对外状态。
- * 当前仅服务层使用，后续设置页可直接绑定展示。
+ * 供同步服务与设置页等 UI 共享展示。
  */
 export enum CloudSyncPhase {
   NOT_INITIALIZED = 0,

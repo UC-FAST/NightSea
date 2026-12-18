@@ -12,7 +12,7 @@ import { TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/Timing';
 import { isLocalOnlyUploadable } from '../../common/CloudUploadEligibility';
 import { LibraryView, SheetKind, SongGroup, SongSourceFilter } from '../../common/library/LibraryTypes';
 import {
-  GRID_ROW_GAP, HEADER_CONTROL_SIZE, INDEX_BAR_RESERVED_WIDTH, SONG_ROW_INDEX_GAP, TAB_BAR_TOP_MARGIN
+  GRID_ROW_GAP, INDEX_BAR_RESERVED_WIDTH, SONG_ROW_INDEX_GAP
 } from '../../common/library/LibraryConstants';
 import { hasCloudOnlySongs } from '../../common/library/LibraryData';
 import { Song, SongSortMode } from '../../model/Song';
@@ -42,7 +42,7 @@ import { nasUploadProgressState } from '../../viewmodel/NasUploadProgressState';
 import { PlaylistPickerController, PlaylistPickerHost } from '../../viewmodel/controllers/PlaylistPickerController';
 import { SettingsPageController, SettingsPanel } from '../settings/SettingsPageController';
 import { SheetSession } from './sheets/SheetSession';
-import { LibraryFloatingHeaderHost } from './components/LibraryFloatingHeaderView';
+import { LibraryHeaderHost } from './components/LibraryHeaderView';
 import { LibraryActionRowHost, LibraryPageViewHost } from './components/LibraryPageView';
 import {
   LibraryRootViewHost, RootRenderState, RootRenderStateKind
@@ -167,7 +167,7 @@ export class IndexAssembly {
   /** 上传到 NAS 面板状态机：连接/目录浏览、进度与取消。 */
   readonly nasUpload: WebDavUploadController;
   readonly rootHost: LibraryRootViewHost;
-  readonly headerHost: LibraryFloatingHeaderHost;
+  readonly headerHost: LibraryHeaderHost;
   readonly actionRowHost: LibraryActionRowHost;
   readonly pageHost: LibraryPageViewHost;
   private readonly vm: PlayerViewModel;
@@ -440,6 +440,7 @@ export class IndexAssembly {
   private buildNasUploadHost(): WebDavUploadHost {
     const host: WebDavUploadHost = {
       getContext: (): common.UIAbilityContext | undefined => this.hostContext(),
+      ensureNotificationPermission: (): Promise<boolean> => this.vm.ensureNotificationPermission(),
       showToast: (message: string, durationMs?: number): void => {
         this.toast(message, durationMs !== undefined ? durationMs : TOAST_NORMAL_MS);
       },
@@ -664,12 +665,6 @@ export class IndexAssembly {
       !this.isDetailView() && !this.state.showSearchBar;
   }
 
-  private floatingHeaderHeight(): number {
-    const titleHeight: number = this.hideCompactLibraryHeader() ? 0 : HEADER_CONTROL_SIZE;
-    const tabsHeight: number = TAB_BAR_TOP_MARGIN + HEADER_CONTROL_SIZE;
-    return this.ops.getSafeTop() + titleHeight + tabsHeight;
-  }
-
   /** 根列表一次派生：字母、按索引显隐计算的索引侧留白、列模板与卡片尺寸都在此次调用中算出。 */
   rootGridLayout(mode: number): LibraryGridLayout {
     const layout: LibraryGridLayout = new LibraryGridLayout();
@@ -875,7 +870,6 @@ export class IndexAssembly {
   private buildSheetPresenterHost(): IndexSheetPresenterHost {
     const host: IndexSheetPresenterHost = {
       getSheet: (): SheetSession => this.sheet,
-      getPickerRenamingId: (): string => this.picker.renamingPlaylistId,
       setPickerRenamingId: (id: string): void => {
         this.picker.renamingPlaylistId = id;
       },
@@ -883,11 +877,9 @@ export class IndexAssembly {
       setPickerCreateParent: (kind: SheetKind): void => {
         this.picker.createParent = kind;
       },
-      getPickerPendingAddSongs: (): boolean => this.picker.pendingAddSongs,
       setPickerPendingAddSongs: (value: boolean): void => {
         this.picker.pendingAddSongs = value;
       },
-      getPickerCreateName: (): string => this.picker.createName,
       setPickerCreateName: (name: string): void => {
         this.picker.createName = name;
       },
@@ -994,7 +986,6 @@ export class IndexAssembly {
       requestSheetAction: (action: () => void): void => {
         this.sheet.requestOpen(action);
       },
-      getSheetParent: (): SheetKind => this.sheet.parent,
       setSheetParent: (kind: SheetKind): void => {
         this.sheet.parent = kind;
       },
@@ -1015,11 +1006,7 @@ export class IndexAssembly {
       },
       setKeyboardAvoidMode: (mode: KeyboardAvoidMode): void => {
         this.ops.getUIContext().setKeyboardAvoidMode(mode);
-      },
-      getLanguageVersion: (): number => this.appState.languageVersion,
-      getLibraryVersion: (): number => this.vm.libraryVersion,
-      getSortMode: (): number => this.vm.sortMode,
-      getSortAscending: (): boolean => this.vm.sortAscending
+      }
     };
     return host;
   }
@@ -1255,8 +1242,8 @@ export class IndexAssembly {
     return host;
   }
 
-  private buildHeaderHost(): LibraryFloatingHeaderHost {
-    const host: LibraryFloatingHeaderHost = {
+  private buildHeaderHost(): LibraryHeaderHost {
+    const host: LibraryHeaderHost = {
       pageTitle: (): string => this.pageTitle(),
       hideHeader: (): boolean => this.hideCompactLibraryHeader(),
       detailView: (): boolean => this.isDetailView(),
@@ -1265,7 +1252,6 @@ export class IndexAssembly {
       playlistDetail: (): boolean => this.isPlaylistDetail(),
       groupDetail: (): boolean => this.isGroupDetail(),
       canRenamePlaylist: (): boolean => this.picker.canRenamePlaylist(),
-      headerHeight: (): number => this.floatingHeaderHeight(),
       onToggleSearch: (): void => {
         this.search.toggleSearch();
       },
@@ -1295,9 +1281,6 @@ export class IndexAssembly {
       },
       onReorderTabs: (order: number[]): void => {
         this.tabs.reorderLibraryTabs(order);
-      },
-      onToggleSelectAll: (): void => {
-        this.selectionActions.toggleSelectAll();
       }
     };
     return host;
@@ -1308,7 +1291,6 @@ export class IndexAssembly {
     const host: LibraryActionRowHost = {
       playAllCount: (): number => this.actionRowPlayAllCount(),
       playAllTitleOnly: (): boolean => this.state.viewMode === LibraryView.NAS && !this.isDetailView(),
-      showPlayAll: (): boolean => true,
       showSource: (): boolean => this.state.viewMode === LibraryView.NAS
         ? false
         : (this.isDetailView()
@@ -1379,7 +1361,6 @@ export class IndexAssembly {
           this.vm.nasImporter.phase === WebDavImportPhase.LISTING),
       detailEmptyTitle: (mode: number): string => this.state.viewMode === LibraryView.NAS
         ? I18n.t('webdav_empty_folder') : '',
-      detailRowActions: (mode: number): boolean => true,
       detailLeadingIcon: (song: Song): string => this.state.viewMode === LibraryView.NAS
         ? this.nasAdapter.iconForSong(song) : '',
       detailSongSelectable: (song: Song): boolean => this.state.viewMode !== LibraryView.NAS ||

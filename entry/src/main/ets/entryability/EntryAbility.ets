@@ -45,6 +45,7 @@ class CardReply implements rpc.Parcelable {
 
 export default class EntryAbility extends UIAbility {
   private lastLanguage: string = '';
+  private lastFontScale: number = 1;
   private mainWindow: window.Window | undefined = undefined;
   /** 页面已加载标记：onWindowStageCreate/onWindowStageRestore 二选一触发，避免重复 loadContent。 */
   private contentLoaded: boolean = false;
@@ -55,6 +56,8 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onCreate');
     I18n.init(this.context);
     this.lastLanguage = i18n.System.getSystemLanguage();
+    this.lastFontScale = this.context.config.fontSizeScale !== undefined
+      ? this.context.config.fontSizeScale : 1;
     this.applyForcedDarkMode();
     this.registerCardCommands();
     this.handleImportWant(want);
@@ -267,6 +270,12 @@ export default class EntryAbility extends UIAbility {
       I18n.clearCache();
       appUiState.bumpLanguage();
       PlayerViewModel.getInstance().onLocaleChanged();
+    }
+    const fontScale: number = config.fontSizeScale !== undefined
+      ? config.fontSizeScale : this.lastFontScale;
+    if (fontScale !== this.lastFontScale) {
+      this.lastFontScale = fontScale;
+      appUiState.bumpFontScale();
     }
   }
 

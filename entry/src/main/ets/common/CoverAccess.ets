@@ -8,7 +8,6 @@ export class CoverCacheHit {
 
 export interface CoverAccess {
   loadCover(path: string, size?: number): Promise<image.PixelMap | undefined>;
-  getCachedCover(path: string, preferredSize?: number): image.PixelMap | undefined;
   getCachedCoverHit(path: string, preferredSize?: number): CoverCacheHit | undefined;
   acquireCover(path: string, size: number, owner: number, priority?: number): Promise<image.PixelMap | undefined>;
   releaseCover(owner: number): void;

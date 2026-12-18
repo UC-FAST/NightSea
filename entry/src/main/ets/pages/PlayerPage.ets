@@ -127,7 +127,6 @@ struct PlayerView {
   /** 根 Stack 在窗口中的原点，用于把播放页封面换算成根层坐标。 */
   @Param rootOriginX: number = 0;
   @Param rootOriginY: number = 0;
-  /** 收藏歌单版本：播放页收藏切换后心形立即重建。 */
   @Event onOpenLyrics: () => void = () => {
   };
   @Event onOpenSongMeta: () => void = () => {

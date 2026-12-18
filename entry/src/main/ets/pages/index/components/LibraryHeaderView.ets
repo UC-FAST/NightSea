@@ -4,6 +4,28 @@ import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 
+/** 页头的派生值与回调；由 Index 实现，组件只负责布局。 */
+export interface LibraryHeaderHost {
+  pageTitle: () => string;
+  hideHeader: () => boolean;
+  detailView: () => boolean;
+  showDetailBack: () => boolean;
+  showSettingsInDetail: () => boolean;
+  playlistDetail: () => boolean;
+  groupDetail: () => boolean;
+  canRenamePlaylist: () => boolean;
+  onToggleSearch: () => void;
+  onCloseSearch: () => void;
+  onOpenImport: () => void;
+  onToggleListLayout: () => void;
+  onOpenSettings: () => void;
+  onCloseDetailView: () => void;
+  onExitManage: () => void;
+  onSearchChange: (value: string) => void;
+  onSelectTab: (mode: number) => void;
+  onReorderTabs: (order: number[]) => void;
+}
+
 @ComponentV2
 export struct LibraryHeaderView {
   @Require @Param vm: PlayerViewModel;
@@ -11,6 +33,7 @@ export struct LibraryHeaderView {
   @Require @Param picker: PlaylistPickerController;
   @Param searchText: string = '';
   @Param languageVersion: number = 0;
+  @Param fontScaleVersion: number = 0;
   @Param title: string = '';
   @Param compact: boolean = false;
   @Param hideHeader: boolean = false;
@@ -46,8 +69,6 @@ export struct LibraryHeaderView {
   };
   @Event onReorderTabs: (order: number[]) => void = () => {
   };
-  @Event onToggleSelectAll: () => void = () => {
-  };
 
   build() {
     Column() {
@@ -69,9 +90,6 @@ export struct LibraryHeaderView {
         rootActionsDisabled: this.rootActionsDisabled,
         onExitManage: () => {
           this.onExitManage();
-        },
-        onToggleSelectAll: () => {
-          this.onToggleSelectAll();
         },
         onOpenSongPicker: () => {
           this.picker.openSongPicker();
@@ -107,6 +125,7 @@ export struct LibraryHeaderView {
       tabOrder: this.tabOrder,
       viewMode: this.viewMode,
       languageVersion: this.languageVersion,
+      fontScaleVersion: this.fontScaleVersion,
       scroller: this.tabScroller,
       disabled: this.selection.manageMode,
       onSelect: (mode: number) => {

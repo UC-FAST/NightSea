@@ -15,6 +15,8 @@ export interface LyricsHostContext {
   showToast: (message: string, durationMs?: number) => void;
   getLyricsLines: () => LyricsLine[];
   getCurrentLyricIndex: () => number;
+  isLyricsTranslationVisible: () => boolean;
+  isLyricsRomajiVisible: () => boolean;
   indexOfId: (songId: string) => number;
   setLyricsLines: (lines: LyricsLine[]) => void;
   setCurrentLyricIndex: (index: number) => void;
@@ -53,6 +55,8 @@ export function buildLyricsHosts(ctx: LyricsHostContext): LyricsHosts {
     getContext: () => ctx.getContext(),
     getLyricsLines: (): LyricsLine[] => ctx.getLyricsLines(),
     getCurrentLyricIndex: (): number => ctx.getCurrentLyricIndex(),
+    isLyricsTranslationVisible: (): boolean => ctx.isLyricsTranslationVisible(),
+    isLyricsRomajiVisible: (): boolean => ctx.isLyricsRomajiVisible(),
     indexOfId: (songId: string): number => ctx.indexOfId(songId),
     setLyricsLines: (lines: LyricsLine[]): void => ctx.setLyricsLines(lines),
     setCurrentLyricIndex: (index: number): void => ctx.setCurrentLyricIndex(index),

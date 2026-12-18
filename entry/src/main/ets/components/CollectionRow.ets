@@ -36,7 +36,6 @@ export struct CollectionRow {
   @Param selected: boolean = false;
   /** 禁用态：整体置灰且不响应点击/长按（管理态不可选条目）。 */
   @Param disabled: boolean = false;
-  @Param expanded: boolean = false;
   @Param trailingInset: number = 0;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** 连接有 NAS 歌曲下载时，用 download 徽标覆盖云同步徽标。 */
@@ -190,7 +189,7 @@ export struct CollectionRow {
           .margin({ left: TRAILING_ACTION_GAP })
       } else {
         Icon({
-          name: this.expanded ? 'chevron-down' : 'chevron-right',
+          name: 'chevron-right',
           iconSize: ARROW_ICON_SIZE,
           color: Theme.TEXT_3,
           strokeWidth: 1.8

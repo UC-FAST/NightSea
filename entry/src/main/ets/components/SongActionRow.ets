@@ -15,10 +15,7 @@ export struct SongActionRow {
   @Param coverVersion: number = 0;
   @Param isCurrent: boolean = false;
   @Param playing: boolean = false;
-  @Param actionIcon: string = 'close';
   @Param actionAccessibility: string = '';
-  /** 在线只读队列隐藏行尾操作按钮。 */
-  @Param showAction: boolean = true;
 
   @Event onTap: () => void = () => {
   };
@@ -42,22 +39,20 @@ export struct SongActionRow {
       })
         .layoutWeight(1)
 
-      if (this.showAction) {
-        Stack() {
-          Icon({ name: this.actionIcon, iconSize: ACTION_ICON_SIZE, color: Theme.TEXT_3, strokeWidth: 1.8 })
-        }
-        .width(Theme.HIT_SIZE)
-        .height(Theme.HIT_SIZE)
-        .borderRadius(Theme.HIT_SIZE / 2)
-        .accessibilityText(this.actionAccessibility.length > 0
-          ? this.actionAccessibility
-          : I18n.t('action_a11y'))
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .onClick(() => {
-          this.onAction();
-        })
+      Stack() {
+        Icon({ name: 'close', iconSize: ACTION_ICON_SIZE, color: Theme.TEXT_3, strokeWidth: 1.8 })
       }
+      .width(Theme.HIT_SIZE)
+      .height(Theme.HIT_SIZE)
+      .borderRadius(Theme.HIT_SIZE / 2)
+      .accessibilityText(this.actionAccessibility.length > 0
+        ? this.actionAccessibility
+        : I18n.t('action_a11y'))
+      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
+      .onClick(() => {
+        this.onAction();
+      })
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)

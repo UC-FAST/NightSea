@@ -207,8 +207,7 @@ export struct SongRow {
           DownloadingOverlay({
             coverDimension: Theme.ROW_COVER,
             coverRadius: Theme.ROW_COVER / 2,
-            spinnerSize: 28,
-            spinnerColor: Theme.ACCENT
+            spinnerSize: 28
           })
         }
 

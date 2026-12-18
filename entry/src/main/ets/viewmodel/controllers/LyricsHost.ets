@@ -25,6 +25,10 @@ export interface LyricsHost extends LyricsCloudBridgeHost<common.UIAbilityContex
   getDurationMs: () => number;
   getLyricsLines: () => LyricsLine[];
   getCurrentLyricIndex: () => number;
+  /** 翻译显示开关：桌面歌词/播控中心/卡片是否输出译文。 */
+  isLyricsTranslationVisible: () => boolean;
+  /** 罗马音显示开关：桌面歌词/播控中心/卡片是否输出罗马音。 */
+  isLyricsRomajiVisible: () => boolean;
   setLyricsLines: (lines: LyricsLine[]) => void;
   setCurrentLyricIndex: (index: number) => void;
   setLyricsNoTimeline: (noTimeline: boolean) => void;

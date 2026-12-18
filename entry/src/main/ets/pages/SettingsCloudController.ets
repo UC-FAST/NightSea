@@ -166,7 +166,8 @@ export class SettingsCloudController {
     if (!this.disposed) {
       this.clearSyncFailure();
     }
-    await cloudSyncService.setCloudSyncEnabled(context, false, 'cloud-disabled');
+    cloudSyncService.markCloudSyncEnabled(context, false, 'cloud-disabled');
+    await cloudSyncService.applyCloudSyncEnabled(context, false);
     const vm: PlayerViewModel | undefined = this.vm;
     if (vm !== undefined) {
       vm.cloudLibrary.onCloudSyncDisabled();

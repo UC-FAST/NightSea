@@ -31,10 +31,8 @@ interface ProtocolOptionParams {
 export struct NasProtocolChooserView {
   @Require @Param controller: WebDavImportController;
   @Local private discoveryScanning: boolean = false;
-  @Local private discoveryUnavailable: boolean = false;
   @Local private discoveryCandidates: WebDavDiscoveryCandidate[] = [];
   @Local private dlnaDiscoveryScanning: boolean = false;
-  @Local private dlnaDiscoveryUnavailable: boolean = false;
   @Local private dlnaDiscoveryCandidates: DlnaDiscoveryCandidate[] = [];
   @Local private discoveryOrder: string[] = [];
   private discoveryService: WebDavDiscoveryService | undefined = undefined;
@@ -56,11 +54,8 @@ export struct NasProtocolChooserView {
         }
         this.discoveryScanning = scanning;
       },
+      // 扫描不可用状态当前没有 UI 承接；保留监听签名，避免改变服务层接口。
       onDiscoveryUnavailable: (): void => {
-        if (this.disposed) {
-          return;
-        }
-        this.discoveryUnavailable = true;
       }
     };
     this.discoveryService = new WebDavDiscoveryService(listener);
@@ -78,10 +73,6 @@ export struct NasProtocolChooserView {
         this.dlnaDiscoveryScanning = scanning;
       },
       onDlnaUnavailable: (): void => {
-        if (this.disposed) {
-          return;
-        }
-        this.dlnaDiscoveryUnavailable = true;
       }
     };
     this.dlnaDiscoveryService = new DlnaDiscoveryService(dlnaListener);
@@ -114,10 +105,8 @@ export struct NasProtocolChooserView {
 
   private resetDiscoveryResults(): void {
     this.discoveryCandidates = [];
-    this.discoveryUnavailable = false;
     this.discoveryScanning = false;
     this.dlnaDiscoveryCandidates = [];
-    this.dlnaDiscoveryUnavailable = false;
     this.dlnaDiscoveryScanning = false;
     this.discoveryOrder = [];
   }
@@ -126,13 +115,11 @@ export struct NasProtocolChooserView {
     const service: WebDavDiscoveryService | undefined = this.discoveryService;
     if (service === undefined) {
       this.discoveryScanning = false;
-      this.discoveryUnavailable = true;
     } else {
       const context: common.UIAbilityContext | undefined =
         this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
       if (context === undefined) {
         this.discoveryScanning = false;
-        this.discoveryUnavailable = true;
       } else {
         service.start(context);
       }
@@ -140,7 +127,6 @@ export struct NasProtocolChooserView {
     const dlnaService: DlnaDiscoveryService | undefined = this.dlnaDiscoveryService;
     if (dlnaService === undefined) {
       this.dlnaDiscoveryScanning = false;
-      this.dlnaDiscoveryUnavailable = true;
     } else {
       dlnaService.start();
     }
@@ -225,13 +211,11 @@ export struct NasProtocolChooserView {
   DiscoveryMenuBuilder() {
     WebDavDiscoveryMenu({
       scanning: this.discoveryScanning,
-      unavailable: this.discoveryUnavailable,
       candidates: this.discoveryCandidates,
       onPick: (candidate: WebDavDiscoveryCandidate): void => {
         this.pickDiscoveredCandidate(candidate);
       },
       dlnaScanning: this.dlnaDiscoveryScanning,
-      dlnaUnavailable: this.dlnaDiscoveryUnavailable,
       dlnaCandidates: this.dlnaDiscoveryCandidates,
       onPickDlna: (candidate: DlnaDiscoveryCandidate): void => {
         this.pickDlnaCandidate(candidate);

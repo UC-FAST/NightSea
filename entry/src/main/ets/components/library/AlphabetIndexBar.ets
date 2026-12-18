@@ -8,8 +8,6 @@ import {
 export struct AlphabetIndexBar {
   @Param letters: string[] = [];
   @Param selectedLetter: string = '';
-  /** 悬浮页头高度：索引条整体下移，避免被页头遮挡。 */
-  @Param topOffset: number = 0;
   @Param indexOnLeft: boolean = false;
   @Param indexInteractive: boolean = true;
   @Event onSelect: (letter: string) => void = () => {};
@@ -78,7 +76,7 @@ export struct AlphabetIndexBar {
       .width(ALPHABET_BAR_WIDTH)
       .borderRadius(ALPHABET_BAR_RADIUS)
       .margin({
-        top: ALPHABET_BAR_TOP + this.topOffset,
+        top: ALPHABET_BAR_TOP,
         left: this.indexOnLeft ? ALPHABET_BAR_LEFT : 0,
         right: this.indexOnLeft ? 0 : ALPHABET_BAR_RIGHT
       })

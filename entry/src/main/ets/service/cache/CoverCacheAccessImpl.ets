@@ -23,10 +23,6 @@ export class CoverCacheAccessImpl implements CoverCacheAccess {
 
   // ---------------- CoverAccess（内存 PixelMap 缓存） ----------------
 
-  getCachedCover(path: string, preferredSize: number = 0): image.PixelMap | undefined {
-    return this.coverCacheStore.getCachedCover(path, preferredSize);
-  }
-
   getCachedCoverHit(path: string, preferredSize: number = 0): CoverCacheHit | undefined {
     return this.coverCacheStore.getCachedCoverHit(path, preferredSize);
   }

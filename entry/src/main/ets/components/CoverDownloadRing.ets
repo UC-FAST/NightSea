@@ -18,7 +18,6 @@ export struct CoverDownloadRing {
   /** 自定义环直径；0 表示等于 coverDimension。环不得超过封面，否则整层覆盖层会偏移。 */
   @Param ringSize: number = 0;
   @Param ringStrokeWidth: number = 2;
-  @Param loadingColor: string = Theme.ACCENT;
   @Param ringTrackColor: string = Theme.TRACK_UNPLAYED;
   @Param queuedIconName: string = 'download';
 
@@ -54,7 +53,7 @@ export struct CoverDownloadRing {
           LoadingProgress()
             .width(this.loadingSize())
             .height(this.loadingSize())
-            .color(this.loadingColor)
+            .color(Theme.ACCENT)
             .hitTestBehavior(HitTestMode.None)
             .accessibilityLevel('no')
             .transition(TransitionEffect.OPACITY.animation({ duration: 120, curve: Theme.EASE }))
@@ -66,7 +65,6 @@ export struct CoverDownloadRing {
         total: 1,
         ringSize: this.ringDiameter(),
         strokeWidth: this.ringStrokeWidth,
-        color: Theme.ACCENT,
         trackColor: this.ringTrackColor
       })
         .scale({ x: this.ringScale, y: this.ringScale })

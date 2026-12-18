@@ -1,6 +1,6 @@
 import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
-import { FAVORITE_PLAYLIST_ID, Playlist } from '../../../model/Playlist';
+import { Playlist } from '../../../model/Playlist';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
@@ -18,7 +18,6 @@ export struct PlaylistsView {
   @Param pageScroller: ListScroller = new ListScroller();
   @Param restoreIndex: number = 0;
   @Param listRowsLayout: boolean = true;
-  @Param topInset: number = 0;
   @Param layout: LibraryGridLayout = new LibraryGridLayout();
   @Param contentEndOffset: number = 0;
   @Param layoutEpoch: number = 0;
@@ -26,7 +25,7 @@ export struct PlaylistsView {
   @Param languageVersion: number = 0;
   @Param searching: boolean = false;
   @Param selectedLetter: string = '';
-  /** 封面版本：云端/联网封面落盘后驱动歌单卡片封面重建。 */
+  /** 歌单摘要派生回调：由宿主即时计算歌曲数与首曲封面。 */
   @Event getSummary: (playlist: Playlist) => NightSeaPlaylistSummary =
     (playlist: Playlist): NightSeaPlaylistSummary => new NightSeaPlaylistSummary();
   @Event onNewPlaylist: () => void = () => {
@@ -51,7 +50,6 @@ export struct PlaylistsView {
       scroller: this.pageScroller,
       contextKey: 'playlists',
       restoreIndex: this.restoreIndex,
-      topInset: this.topInset,
       paddingRight: this.layout.paddingRight,
       indexListGap: this.layout.indexListGap,
       columnsTemplate: this.layout.columnsTemplate,

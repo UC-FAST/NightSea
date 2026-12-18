@@ -23,7 +23,6 @@ export struct AlphabetIndexHost {
   @Param contextKey: string = 'root';
   @Param letters: string[] = [];
   @Param selectedLetter: string = '';
-  @Param topOffset: number = 0;
   @Event onSelect: (letter: string) => void = () => {};
   @Event onIndexTouch: (event: TouchEvent) => void = () => {};
   @Event onDisplaySideChange: (onLeft: boolean) => void = () => {};
@@ -112,7 +111,6 @@ export struct AlphabetIndexHost {
             AlphabetIndexBar({
               letters: this.letters,
               selectedLetter: this.selectedLetter,
-              topOffset: this.topOffset,
               indexOnLeft: true,
               indexInteractive: !this.switching,
               onSelect: (letter: string) => {
@@ -138,7 +136,6 @@ export struct AlphabetIndexHost {
             AlphabetIndexBar({
               letters: this.letters,
               selectedLetter: this.selectedLetter,
-              topOffset: this.topOffset,
               indexOnLeft: false,
               indexInteractive: !this.switching,
               onSelect: (letter: string) => {

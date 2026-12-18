@@ -13,7 +13,6 @@ export struct LibraryRootGrid {
   @Param scroller: ListScroller = new ListScroller();
   @Param restoreIndex: number = 0;
   @Param layoutVersion: number = 0;
-  @Param topInset: number = 0;
   @Param paddingRight: number = Theme.PAGE_PADDING;
   @Param indexListGap: number = SONG_ROW_INDEX_GAP;
   @Param columnsTemplate: string = '1fr';
@@ -65,9 +64,7 @@ export struct LibraryRootGrid {
           restoreIndex: this.restoreIndex,
           layoutVersion: this.layoutVersion,
           pullToRefresh: true,
-          paddingTop: 0,
           paddingAnimationMs: INDEX_SLIDE_MS,
-          contentStartOffset: this.topInset,
           paddingLeft: this.indexDisplayOnLeft ? this.indexSidePadding() : Theme.PAGE_PADDING,
           paddingRight: this.indexDisplayOnLeft ? Theme.PAGE_PADDING : this.indexSidePadding(),
           columnsTemplate: this.columnsTemplate,
@@ -102,7 +99,6 @@ export struct LibraryRootGrid {
           contextKey: this.contextKey,
           letters: this.letters,
           selectedLetter: this.selectedLetter,
-          topOffset: this.topInset,
           onSelect: (letter: string) => {
             this.onIndexSelect(letter);
           },

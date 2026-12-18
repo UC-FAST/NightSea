@@ -129,19 +129,6 @@ export class AccountService {
     return result;
   }
 
-  /** 合并并持久化 OpenID / UnionID，保留已有昵称与头像。 */
-  static applyCredential(openID: string, unionID: string): AccountProfile {
-    const profile: AccountProfile = AccountService.load();
-    if (openID.length > 0) {
-      profile.openID = openID;
-    }
-    if (unionID.length > 0) {
-      profile.unionID = unionID;
-    }
-    AccountService.save(profile);
-    return profile;
-  }
-
   /**
    * 退出登录：先撤销本应用的华为账号授权（下次登录会重新弹出授权页），再清除本地登录态。
    * 撤销失败（未登录华为账号、离线、频控等）不阻塞本地退出。

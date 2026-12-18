@@ -8,6 +8,9 @@ const INVALID_NAME_CHARS: string = '\\/:*?"<>|';
 const MAX_UPLOAD_NAME_LENGTH: number = 120;
 const MAX_FOLDER_NAME_LENGTH: number = 100;
 const MAX_NAME_SUFFIX: number = 10000;
+const TEMP_UPLOAD_NAME_PREFIX: string = '.nightsea-upload-';
+const TEMP_UPLOAD_NAME_SUFFIX: string = '.part';
+const MAX_TEMP_SEED_LENGTH: number = 40;
 
 /** 本地可上传歌曲：排除 NAS 在线条目、仅云端歌曲与无本地文件路径的条目。 */
 export function isNasUploadableSong(song: Song): boolean {
@@ -45,34 +48,6 @@ export function resolveNasUploadConnectionId(requestedConnectionId: string,
 export function canNasUploadBackToTargets(returnToTargets: boolean, uploading: boolean,
   browsing: boolean, currentPath: string): boolean {
   return returnToTargets && !uploading && browsing && currentPath === '/';
-}
-
-export function filterNasUploadableSongs(songs: Song[]): Song[] {
-  const result: Song[] = [];
-  for (let i = 0; i < songs.length; i++) {
-    if (isNasUploadableSong(songs[i])) {
-      result.push(songs[i]);
-    }
-  }
-  return result;
-}
-
-export function filterNasUploadableIds(songs: Song[], ids: string[]): string[] {
-  const selected: Set<string> = new Set<string>();
-  for (let i = 0; i < ids.length; i++) {
-    selected.add(ids[i]);
-  }
-  const result: string[] = [];
-  const seen: Set<string> = new Set<string>();
-  for (let i = 0; i < songs.length; i++) {
-    const song: Song = songs[i];
-    if (!selected.has(song.id) || seen.has(song.id) || !isNasUploadableSong(song)) {
-      continue;
-    }
-    seen.add(song.id);
-    result.push(song.id);
-  }
-  return result;
 }
 
 /** 按传入 id 顺序去重过滤 NAS 可上传本地歌曲（保持调用方顺序）。 */
@@ -166,6 +141,26 @@ export function uniqueWebDavUploadName(fileName: string, takenLowerNames: Set<st
     }
   }
   return `${stem} (${takenLowerNames.size + 1})${extension}`;
+}
+
+function sanitizeTempSeed(seed: string): string {
+  const lower: string = seed.toLowerCase();
+  let clean: string = '';
+  for (let i = 0; i < lower.length && clean.length < MAX_TEMP_SEED_LENGTH; i++) {
+    const ch: string = lower.charAt(i);
+    const code: number = ch.charCodeAt(0);
+    const isDigit: boolean = code >= 48 && code <= 57;
+    const isLetter: boolean = code >= 97 && code <= 122;
+    if (isDigit || isLetter || ch === '-') {
+      clean += ch;
+    }
+  }
+  return clean.length > 0 ? clean : 'x';
+}
+
+/** 上传中临时文件名：同目录隐藏 .part 文件；PUT 完整成功后再 MOVE 到最终文件名。 */
+export function webDavUploadTempName(seed: string): string {
+  return `${TEMP_UPLOAD_NAME_PREFIX}${sanitizeTempSeed(seed)}${TEMP_UPLOAD_NAME_SUFFIX}`;
 }
 
 /** 按扩展名给出上传 Content-Type；未知类型回退二进制流。 */

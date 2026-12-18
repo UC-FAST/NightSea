@@ -28,7 +28,6 @@ export interface BlocklistHost {
   setDurationMs: (durationMs: number) => void;
   getBlockedIds: () => string[];
   setBlockedIds: (ids: string[]) => void;
-  getLibraryVersion: () => number;
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
   next: () => void;

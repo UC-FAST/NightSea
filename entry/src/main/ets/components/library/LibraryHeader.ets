@@ -30,7 +30,6 @@ export struct LibraryHeader {
   @Param groupDetail: boolean = false;
   @Param canRenamePlaylist: boolean = false;
   @Event onExitManage: () => void = () => {};
-  @Event onToggleSelectAll: () => void = () => {};
   @Event onOpenSongPicker: () => void = () => {};
   @Event onOpenRenameSheet: () => void = () => {};
   @Event onToggleSearch: () => void = () => {};

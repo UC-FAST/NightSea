@@ -18,7 +18,6 @@ export interface FolderRegistryHost {
   getFolderUris: () => string[];
   setFolderUris: (uris: string[]) => void;
   getSongs: () => Song[];
-  getLibraryVersion: () => number;
   removeSongs: (ids: string[]) => Promise<void>;
   syncMusicFolder: (uri: string, showToast: boolean) => Promise<void>;
 }

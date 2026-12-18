@@ -4,6 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { Song } from '../../model/Song';
+import { lyricLineWithAux } from '../../model/Lyrics';
 import { FormCardService } from '../FormCardService';
 import { AudioMetadataWriter } from './AudioMetadataWriter';
 import { cardLyricDelay, isCardPlaying } from './PlaybackSessionRules';
@@ -57,6 +58,9 @@ export class PlaybackSessionBinder {
   private lastCardNextLyric: string = '';
   private currentLyricLine: string = '';
   private currentNextLyric: string = '';
+  private currentTranslation: string = '';
+  private currentRomaji: string = '';
+  private currentDesktopLyric: string = '';
   private cardLyricTimer: number = -1;
   private lastCardLyricPushAt: number = 0;
   private currentFavorite: boolean = false;
@@ -77,10 +81,6 @@ export class PlaybackSessionBinder {
 
   isReady(): boolean {
     return this.sessionReady;
-  }
-
-  getFavorite(): boolean {
-    return this.currentFavorite;
   }
 
   /** 仅记录收藏状态，不推送；由调用方随后统一刷新。 */
@@ -262,22 +262,38 @@ export class PlaybackSessionBinder {
     this.metadataWriter.updateMetadata();
   }
 
+  private resolveDesktopLyric(desktopText: string, singleLine: string, romaji: string,
+    translation: string): string {
+    return desktopText.length > 0 ? desktopText : lyricLineWithAux(singleLine, romaji, translation);
+  }
+
   /** 同步完整 LRC 与当前行到播控中心（任务栏下拉菜单）。 */
-  setLyrics(lyric: string, singleLine: string, nextLine: string): void {
+  setLyrics(lyric: string, singleLine: string, nextLine: string, translation: string,
+    romaji: string, desktopText: string): void {
     this.currentLyricLine = singleLine;
     this.currentNextLyric = nextLine;
-    this.metadataWriter.setLyrics(lyric, singleLine);
+    this.currentTranslation = translation;
+    this.currentRomaji = romaji;
+    this.currentDesktopLyric = this.resolveDesktopLyric(desktopText, singleLine, romaji, translation);
+    this.metadataWriter.setLyrics(lyric, this.currentDesktopLyric);
     this.scheduleCardLyricSync(true);
   }
 
   /** 歌词行变化时只更新当前行，避免重复加载封面。 */
-  updateLyricLine(singleLine: string, nextLine: string): void {
-    if (singleLine === this.currentLyricLine && nextLine === this.currentNextLyric) {
+  updateLyricLine(singleLine: string, nextLine: string, translation: string,
+    romaji: string, desktopText: string): void {
+    const desktopLyric: string = this.resolveDesktopLyric(desktopText, singleLine, romaji, translation);
+    if (singleLine === this.currentLyricLine && nextLine === this.currentNextLyric &&
+      translation === this.currentTranslation && romaji === this.currentRomaji &&
+      desktopLyric === this.currentDesktopLyric) {
       return;
     }
     this.currentLyricLine = singleLine;
     this.currentNextLyric = nextLine;
-    this.metadataWriter.updateLyricLine(singleLine);
+    this.currentTranslation = translation;
+    this.currentRomaji = romaji;
+    this.currentDesktopLyric = desktopLyric;
+    this.metadataWriter.updateLyricLine(this.currentDesktopLyric);
     this.scheduleCardLyricSync(false);
   }
 
@@ -303,6 +319,9 @@ export class PlaybackSessionBinder {
     }
     this.currentLyricLine = '';
     this.currentNextLyric = '';
+    this.currentTranslation = '';
+    this.currentRomaji = '';
+    this.currentDesktopLyric = '';
     this.lastCardLyricPushAt = 0;
     FormCardService.updateLyric(this.host.getContext(), '', '');
   }

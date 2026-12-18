@@ -33,10 +33,10 @@ export interface CloudTableApiHost {
   hasPlaylistMemberTable: () => boolean;
   hasCoverTable: () => boolean;
   hasBlockedStateTable: () => boolean;
-  ensurePlaylistMemberTable: (context: common.UIAbilityContext) => Promise<boolean>;
-  ensureCoverTable: (context: common.UIAbilityContext) => Promise<boolean>;
-  ensureBlockedStateTable: (context: common.UIAbilityContext) => Promise<boolean>;
-  ensureLyricTable: (context: common.UIAbilityContext) => Promise<boolean>;
+  ensurePlaylistMemberTable: () => Promise<boolean>;
+  ensureCoverTable: () => Promise<boolean>;
+  ensureBlockedStateTable: () => Promise<boolean>;
+  ensureLyricTable: () => Promise<boolean>;
   loadOwnedSongKeys: (context: common.UIAbilityContext) => Set<string>;
   saveOwnedSongKeys: (context: common.UIAbilityContext, keys: Set<string>) => void;
   savePendingPlaylistDeletes: (context: common.UIAbilityContext, ids: string[]) => void;
@@ -94,13 +94,13 @@ export class CloudTableApi {
       (context: common.UIAbilityContext) => host.init(context),
       () => host.getStore(),
       () => host.hasPlaylistMemberTable(),
-      (context: common.UIAbilityContext) => host.ensurePlaylistMemberTable(context),
+      () => host.ensurePlaylistMemberTable(),
       () => host.hasCoverTable(),
-      (context: common.UIAbilityContext) => host.ensureCoverTable(context));
+      () => host.ensureCoverTable());
     this.lyricStore = new CloudLyricStore({
       init: (context: common.UIAbilityContext): Promise<boolean> => host.init(context),
       getStore: () => host.getStore(),
-      ensureTable: (context: common.UIAbilityContext): Promise<boolean> => host.ensureLyricTable(context),
+      ensureTable: (): Promise<boolean> => host.ensureLyricTable(),
       schedule: (context: common.UIAbilityContext, table: string): void => host.scheduleSync(context, table),
       syncNow: (context: common.UIAbilityContext, table: string): void => {
         host.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
@@ -168,15 +168,10 @@ export class CloudTableApi {
     return this.uploadStore.forceUploadSongMeta(context, rows);
   }
 
-  uploadSongMetaNow(context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean = false): Promise<boolean> {
-    return this.songMetaStore.uploadSongMetaNow(context, rows, fullUpload);
-  }
-
   /** 防抖上传队列落盘入口（CloudUploadQueue.applySongMeta）。 */
   applySongMeta(context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean, partial: boolean = false): Promise<SongMetaDiffResult> {
-    return this.songMetaStore.applySongMeta(context, rows, fullUpload, partial);
+    partial: boolean = false): Promise<SongMetaDiffResult> {
+    return this.songMetaStore.applySongMeta(context, rows, partial);
   }
 
   deleteSongFiles(context: common.UIAbilityContext, songKeys: string[]): Promise<void> {
@@ -191,9 +186,8 @@ export class CloudTableApi {
     return this.deleteStore.tombstoneSongMetaRows(context, songKeys);
   }
 
-  uploadSongFilesNow(context: common.UIAbilityContext, rows: SongFileRow[],
-    force: boolean = false): Promise<boolean> {
-    return this.songFileStore.uploadSongFilesNow(context, rows, force);
+  uploadSongFilesNow(context: common.UIAbilityContext, rows: SongFileRow[]): Promise<boolean> {
+    return this.songFileStore.uploadSongFilesNow(context, rows);
   }
 
   // ---- 封面 ----
@@ -232,7 +226,7 @@ export class CloudTableApi {
     if (!ok || store === undefined) {
       return;
     }
-    if (!this.host.hasBlockedStateTable() && !(await this.host.ensureBlockedStateTable(context))) {
+    if (!this.host.hasBlockedStateTable() && !(await this.host.ensureBlockedStateTable())) {
       return;
     }
     try {

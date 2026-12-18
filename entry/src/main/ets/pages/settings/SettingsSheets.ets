@@ -169,7 +169,6 @@ export struct SettingsBlockSheet {
         compact: true,
         fill: true,
         gap: 10,
-        iconColor: Theme.TEXT_3,
         titleColor: Theme.TEXT_2
       })
     } else {
@@ -182,7 +181,6 @@ export struct SettingsBlockSheet {
               album: song.album,
               coverPath: song.coverPath,
               coverVersion: this.vm.coverVersion,
-              actionIcon: 'close',
               actionAccessibility: I18n.t('restore_playback'),
               onAction: () => {
                 this.vm.blocklist.unblockSong(song.id);
@@ -201,6 +199,7 @@ export struct SettingsBlockSheet {
   build() {
     SheetScaffold({
       headerTitle: $r('app.string.blocked_songs'),
+      titleMarquee: true,
       headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
       showBack: this.showBack,
       showClose: !this.showBack,
@@ -485,7 +484,6 @@ export struct SettingsFolderSheet {
         compact: true,
         fill: true,
         gap: 10,
-        iconColor: Theme.TEXT_3,
         titleColor: Theme.TEXT_2
       })
     } else {
@@ -641,6 +639,7 @@ export struct SettingsNasSheet {
   build() {
     SheetScaffold({
       headerTitle: this.title(),
+      titleMarquee: true,
       headerBottomGap: this.controller.view === WebDavImportView.FORM ? 0 : SHEET_HEADER_BOTTOM_GAP_LARGE,
       showBack: true,
       showClose: false,

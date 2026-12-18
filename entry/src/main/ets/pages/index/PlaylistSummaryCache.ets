@@ -3,6 +3,3 @@ export class NightSeaPlaylistSummary {
   count: number = 0;
   cover: string = '';
 }
-
-/** 空摘要常量：避免逐行 new。 */
-export const EMPTY_PLAYLIST_SUMMARY: NightSeaPlaylistSummary = new NightSeaPlaylistSummary();

@@ -596,10 +596,6 @@ export class PlaylistController {
     return `${playlistId}${PLAYLIST_MEMBER_SEPARATOR}${songKey}`;
   }
 
-  private setPlaylistMembership(playlistId: string, songId: string, member: number): void {
-    this.applyMembershipBatch(playlistId, [songId], member);
-  }
-
   private applyMembershipBatch(playlistId: string, songIds: string[], member: number): PlaylistMemberRow[] {
     const rows: PlaylistMemberRow[] = this.buildMembershipRows(playlistId, songIds, member);
     if (rows.length === 0) {

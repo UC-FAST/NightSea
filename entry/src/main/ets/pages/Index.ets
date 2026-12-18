@@ -186,7 +186,6 @@ struct Index {
         this.state.layoutEpoch++;
       },
       getFoldExpanded: (): boolean => this.appState.foldExpanded,
-      getSafeTop: (): number => this.safeTop,
       setSafeTop: (top: number): void => {
         this.safeTop = top;
       },
@@ -856,6 +855,7 @@ struct Index {
         compactScreen: this.isCompactScreen,
         safeTop: this.safeTop,
         languageVersion: this.appState.languageVersion,
+        fontScaleVersion: this.appState.fontScaleVersion,
         cloudUploadAvailable: this.assembly.cloudUploadAvailable(),
         nasConnectionCount: this.assembly.nasConnectionCount()
       })

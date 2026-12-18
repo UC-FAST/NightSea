@@ -4,7 +4,6 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { SONG_DELETED_MARKER } from './CloudSongTombstone';
-import { CloudQueryStore } from './CloudQueryStore';
 import { CloudSyncRows } from './CloudSyncRows';
 import { TABLE_SONG_META } from './CloudTableDefinitions';
 import { mergeOwnedSongKeys } from './CloudOwnedKeysRules';
@@ -12,10 +11,9 @@ import { mergeOwnedSongKeys } from './CloudOwnedKeysRules';
 export class SongMetaDiffResult {
   inserted: number = 0;
   updated: number = 0;
-  deleted: number = 0;
 
   changed(): boolean {
-    return this.inserted > 0 || this.updated > 0 || this.deleted > 0;
+    return this.inserted > 0 || this.updated > 0;
   }
 }
 
@@ -36,35 +34,8 @@ export class CloudSongMetaStore {
     this.saveOwnedKeys = saveOwnedKeys;
   }
 
-  async uploadSongMetaNow(context: common.UIAbilityContext, rows: SongMetaRow[],
-    fullUpload: boolean = false): Promise<boolean> {
-    if (rows.length === 0) {
-      return true;
-    }
-    await this.applySongMeta(context, rows, fullUpload);
-    const keys: string[] = [];
-    for (const row of rows) {
-      if (row.songKey.length > 0) {
-        keys.push(row.songKey);
-      }
-    }
-    const metas: SongMetaRow[] = await CloudQueryStore.querySongMeta(this.getStore());
-    const found: Set<string> = new Set<string>();
-    for (const meta of metas) {
-      if (meta.songKey.length > 0) {
-        found.add(meta.songKey);
-      }
-    }
-    for (const key of keys) {
-      if (!found.has(key)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   async applySongMeta(context: common.UIAbilityContext,
-    rows: SongMetaRow[], fullUpload: boolean = false, partial: boolean = false): Promise<SongMetaDiffResult> {
+    rows: SongMetaRow[], partial: boolean = false): Promise<SongMetaDiffResult> {
     const diff: SongMetaDiffResult = new SongMetaDiffResult();
     const ok: boolean = await this.initFn(context);
     const store: relationalStore.RdbStore | undefined = this.getStore();
@@ -137,52 +108,24 @@ export class CloudSongMetaStore {
     });
     const toInsert: SongMetaRow[] = [];
     const toUpdate: SongMetaRow[] = [];
-    const toDelete: string[] = [];
-    if (fullUpload) {
-      desired.forEach((row: SongMetaRow, key: string) => {
-        // 墓碑优先：自动元数据推送不能复活已删除歌曲，手动上传走 forceUploadSongMeta。
-        if (tombstoneKeys.has(key)) {
-          return;
-        }
-        const old: string | undefined = existing.get(key);
-        if (old === undefined) {
-          toInsert.push(row);
-        } else if (old !== CloudSyncRows.songMetaSignatureOf(row)) {
-          // 即使是全量推送，也只写有变化的行，避免每次重写全部歌曲元数据。
-          toUpdate.push(row);
-        }
-      });
-    } else {
-      desired.forEach((row: SongMetaRow, key: string) => {
-        // 播放统计/扫描等自动推送不覆盖墓碑；手动上传会先删除墓碑再插入新行。
-        if (tombstoneKeys.has(key)) {
-          return;
-        }
-        const old: string | undefined = existing.get(key);
-        if (old === undefined) {
-          toInsert.push(row);
-        } else if (old !== CloudSyncRows.songMetaSignatureOf(row)) {
-          toUpdate.push(row);
-        }
-      });
-      const owned: Set<string> = this.loadOwnedKeys(context);
-      existing.forEach((signature: string, key: string) => {
-        if (!desired.has(key) && owned.has(key) && !tombstoneKeys.has(key)) {
-          toDelete.push(key);
-        }
-      });
-    }
-    if (toInsert.length === 0 && toUpdate.length === 0 && toDelete.length === 0) {
+    desired.forEach((row: SongMetaRow, key: string) => {
+      // 墓碑优先：自动元数据推送不能复活已删除歌曲，手动上传走 forceUploadSongMeta。
+      if (tombstoneKeys.has(key)) {
+        return;
+      }
+      const old: string | undefined = existing.get(key);
+      if (old === undefined) {
+        toInsert.push(row);
+      } else if (old !== CloudSyncRows.songMetaSignatureOf(row)) {
+        toUpdate.push(row);
+      }
+    });
+    if (toInsert.length === 0 && toUpdate.length === 0) {
       Logger.info('CloudSync', 'songmeta diff: no changes');
       return diff;
     }
     try {
       store.beginTransaction();
-      if (toDelete.length > 0) {
-        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_META);
-        predicates.in('songKey', toDelete);
-        store.deleteSync(predicates);
-      }
       if (toInsert.length > 0) {
         const valuesList: relationalStore.ValuesBucket[] = [];
         for (const row of toInsert) {
@@ -197,7 +140,6 @@ export class CloudSongMetaStore {
       store.commit();
       diff.inserted = toInsert.length;
       diff.updated = toUpdate.length;
-      diff.deleted = toDelete.length;
     } catch (error) {
       try {
         store.rollBack();
@@ -215,12 +157,7 @@ export class CloudSongMetaStore {
     const ownedKeys: Set<string> = partial
       ? mergeOwnedSongKeys(this.loadOwnedKeys(context), desiredKeys) : desiredKeys;
     this.saveOwnedKeys(context, ownedKeys);
-    if (fullUpload) {
-      Logger.info('CloudSync', `songmeta full upload rows=${diff.updated}`);
-    } else {
-      Logger.info('CloudSync',
-        `songmeta diff inserted=${diff.inserted} updated=${diff.updated} deleted=${diff.deleted}`);
-    }
+    Logger.info('CloudSync', `songmeta diff inserted=${diff.inserted} updated=${diff.updated}`);
     return diff;
   }
 }

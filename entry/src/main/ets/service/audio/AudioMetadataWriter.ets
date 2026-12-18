@@ -60,10 +60,6 @@ export class AudioMetadataWriter {
     return this.lastLyric;
   }
 
-  getCurrentArtwork(): image.PixelMap | undefined {
-    return this.lastArtwork !== undefined ? this.lastArtwork : this.emptyArtwork;
-  }
-
   /** 按当前歌曲解析封面，避免投播 item 复用上一首的 lastArtwork。 */
   async getArtworkForSong(song: Song): Promise<image.PixelMap | undefined> {
     if (song.coverPath.length === 0 || !CacheService.getInstance().data.songs.hasFile(song.coverPath)) {

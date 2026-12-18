@@ -1,15 +1,18 @@
 import { fileIo } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { Song } from '../../model/Song';
 import { WebDavError, WebDavErrorKind } from '../../model/WebDavConnection';
 import { SongSourceService } from '../SongSourceService';
 import { WebDavClient } from './WebDavClient';
+import { webDavErrorKindForCode } from './WebDavErrorMapping';
 import {
   joinWebDavRemotePath,
   uniqueWebDavUploadName,
   webDavUploadContentType,
-  webDavUploadSourceName
+  webDavUploadSourceName,
+  webDavUploadTempName
 } from './WebDavUploadRules';
 import {
   MAX_WEBDAV_UPLOAD_RETRIES,
@@ -40,6 +43,16 @@ export class WebDavUploadResult {
 
 /** 单次 WebDAV 批次上传：读取本地音频并逐个 PUT；不触碰 UI 状态。 */
 export class WebDavUploadService {
+  private tempSequence: number = 0;
+
+  /** 每次尝试使用独立临时路径：取消失败清理不会误删重试中的文件。 */
+  private nextTempPath(destinationPath: string, attempt: number): string {
+    this.tempSequence++;
+    const randomPart: number = Math.floor(Math.random() * 46656);
+    const seed: string = `${Date.now().toString(36)}-${attempt}-${this.tempSequence.toString(36)}-${randomPart.toString(36)}`;
+    return joinWebDavRemotePath(destinationPath, webDavUploadTempName(seed));
+  }
+
   async upload(request: WebDavUploadRequest): Promise<WebDavUploadResult> {
     const result: WebDavUploadResult = new WebDavUploadResult();
     const client: WebDavClient | undefined = request.client;
@@ -81,12 +94,28 @@ export class WebDavUploadService {
           if (attempt > 0) {
             request.onProgress(0, stat.size);
           }
-          await client.putFile(remotePath, file, stat.size, contentType,
+          const tempPath: string = this.nextTempPath(request.destinationPath, attempt);
+          await client.putFile(tempPath, file, stat.size, contentType,
             (sent: number, totalBytes: number): void => {
               request.onProgress(sent, totalBytes);
             },
             request.isCancelled);
-          succeeded = true;
+          if (request.isCancelled()) {
+            client.scheduleDeleteRemoteFile(tempPath);
+            cancelledSong = true;
+          } else {
+            try {
+              await client.moveFile(tempPath, remotePath);
+              succeeded = true;
+            } catch (moveErr) {
+              client.scheduleDeleteRemoteFile(tempPath);
+              if (moveErr instanceof WebDavError) {
+                throw moveErr;
+              }
+              const error: BusinessError = moveErr as BusinessError;
+              throw new WebDavError(webDavErrorKindForCode(error.code), error.message);
+            }
+          }
         } catch (err) {
           if (err instanceof WebDavError && err.kind === WebDavErrorKind.CANCELLED) {
             cancelledSong = true;

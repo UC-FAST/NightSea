@@ -7,7 +7,6 @@ export struct RingProgress {
   @Param total: number = 1;
   @Param ringSize: number = 0;
   @Param strokeWidth: number = 2;
-  @Param color: string = Theme.ACCENT;
   @Param trackColor: string = Theme.TRACK_UNPLAYED;
 
   build() {
@@ -18,7 +17,7 @@ export struct RingProgress {
     })
       .width(this.ringSize)
       .height(this.ringSize)
-      .color(this.color)
+      .color(Theme.ACCENT)
       .backgroundColor(this.trackColor)
       .style({ strokeWidth: this.strokeWidth, enableSmoothEffect: true })
       .hitTestBehavior(HitTestMode.None)

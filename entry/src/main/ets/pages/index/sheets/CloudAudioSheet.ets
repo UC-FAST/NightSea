@@ -16,6 +16,7 @@ import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { CoverArt } from '../../../components/CoverArt';
 import { Icon } from '../../../common/Icons';
 import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
+import { TapButton } from '../../../components/TapButton';
 import { EmptyStateView } from '../../../components/EmptyStateView';
 import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SURFACE_FADE_LENGTH
@@ -429,17 +430,18 @@ export struct CloudAudioSheet {
   @Builder
   HeaderTrailing() {
     if (this.entries.length > 0) {
-      Button({ type: ButtonType.Capsule, stateEffect: true }) {
-        Text(I18n.t(this.allSelected() ? 'cloud_audio_unselect_all' : 'cloud_audio_select_all'))
-          .fontSize(Theme.F_SECONDARY)
-          .fontColor(Theme.TEXT_2)
-      }
-      .height(32)
-      .padding({ left: 12, right: 12 })
-      .backgroundColor(Theme.WHITE_05)
-      .enabled(!this.busy)
-      .onClick(() => {
-        this.toggleSelectAll();
+      TapButton({
+        iconName: 'select-all',
+        hitSize: Theme.HIT_SIZE,
+        bg: Theme.WHITE_08,
+        iconSize: Theme.ICON_SIZE_SMALL,
+        color: Theme.TEXT_2,
+        disabled: this.busy,
+        accessibilityLabel: I18n.t(this.allSelected()
+          ? 'cloud_audio_unselect_all' : 'cloud_audio_select_all'),
+        onTap: () => {
+          this.toggleSelectAll();
+        }
       })
     }
   }
@@ -534,6 +536,7 @@ export struct CloudAudioSheet {
       headerTitle: $r('app.string.cloud_audio_title'),
       headerSubtitle: I18n.t('cloud_audio_usage', this.vm.cloudAudioCount,
         formatBytes(this.vm.cloudAudioBytes)),
+      titleMarquee: true,
       headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
       showBack: this.showBack,
       showClose: !this.showBack,

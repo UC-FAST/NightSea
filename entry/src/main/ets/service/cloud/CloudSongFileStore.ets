@@ -17,8 +17,7 @@ export class CloudSongFileStore {
     this.getStore = getStore;
   }
 
-  async uploadSongFilesNow(context: common.UIAbilityContext, rows: SongFileRow[],
-    force: boolean = false): Promise<boolean> {
+  async uploadSongFilesNow(context: common.UIAbilityContext, rows: SongFileRow[]): Promise<boolean> {
     const ok: boolean = await this.initFn(context);
     const store: relationalStore.RdbStore | undefined = this.getStore();
     if (!ok || store === undefined) {
@@ -64,20 +63,14 @@ export class CloudSongFileStore {
     }
     const toInsert: SongFileRow[] = [];
     const toUpdate: SongFileRow[] = [];
-    if (force) {
-      desired.forEach((row: SongFileRow, key: string) => {
+    desired.forEach((row: SongFileRow, key: string) => {
+      const old: string | undefined = existing.get(key);
+      if (old === undefined) {
+        toInsert.push(row);
+      } else if (old !== CloudSyncRows.songFileSignature(row.fileName, row.sizeBytes, row.cloudPath)) {
         toUpdate.push(row);
-      });
-    } else {
-      desired.forEach((row: SongFileRow, key: string) => {
-        const old: string | undefined = existing.get(key);
-        if (old === undefined) {
-          toInsert.push(row);
-        } else if (old !== CloudSyncRows.songFileSignature(row.fileName, row.sizeBytes, row.cloudPath)) {
-          toUpdate.push(row);
-        }
-      });
-    }
+      }
+    });
     if (toInsert.length === 0 && toUpdate.length === 0) {
       // 行已存在且内容一致：对调用方而言“发布已完成”，不能当作失败回滚。
       Logger.info('CloudSync', 'songfiles already up to date');

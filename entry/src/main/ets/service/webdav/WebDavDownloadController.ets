@@ -5,6 +5,12 @@ import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { WebDavConnection, WebDavEntry } from '../../model/WebDavConnection';
 import { ImportController } from '../../viewmodel/controllers/ImportController';
 import { backgroundTaskCoordinator } from '../BackgroundTaskCoordinator';
+import { nasTransferNotificationService } from '../NasTransferNotificationService';
+import {
+  NasTransferKind,
+  NasTransferResult,
+  resolveNasDownloadResult
+} from '../NasTransferRules';
 import { WebDavClient } from './WebDavClient';
 import { WebDavDownloadQueue } from './WebDavDownloadQueue';
 import {
@@ -77,6 +83,12 @@ export class WebDavDownloadController {
     this.lastUiProgressAt = 0;
     this.ui.currentEntryPath = '';
     this.ui.importingPaths = [];
+    void this.host.ensureNotificationPermission();
+    const notificationTotal: number = Math.max(1, selected.length);
+    const notificationSession: number =
+      nasTransferNotificationService.start(NasTransferKind.DOWNLOAD, notificationTotal);
+    let notificationCompleted: number = 0;
+    let notificationClosed: boolean = false;
     try {
       await backgroundTaskCoordinator.retainOnDemandTransfer();
       this.backgroundHeld = true;
@@ -119,6 +131,11 @@ export class WebDavDownloadController {
     request.onTempFile = (path: string): void => {
       this.tempFiles.push(path);
     };
+    request.onEntryDone = (_entry: WebDavEntry, _succeeded: boolean): void => {
+      notificationCompleted++;
+      nasTransferNotificationService.update(NasTransferKind.DOWNLOAD, notificationSession,
+        Math.min(notificationCompleted, notificationTotal), notificationTotal);
+    };
 
     try {
       const result: WebDavDownloadResult = await this.downloader.download(request);
@@ -126,11 +143,15 @@ export class WebDavDownloadController {
         this.core.handleError(result.lastError);
       }
       if (this.core.isCancelled(session)) {
+        let handoffImport: boolean = false;
         if (this.core.cancelCurrentOnly) {
           if (result.cancelledAt >= 0 && result.cancelledAt + 1 < selected.length) {
             this.prependQueuedEntries(selected.slice(result.cancelledAt + 1));
           }
           if (result.sources.length > 0) {
+            handoffImport = true;
+            nasTransferNotificationService.cancel(NasTransferKind.DOWNLOAD, notificationSession);
+            notificationClosed = true;
             this.ui.phase = WebDavImportPhase.IMPORTING;
             this.ui.importingPaths = result.downloadedPaths;
             this.core.importInFlight = true;
@@ -140,6 +161,11 @@ export class WebDavDownloadController {
             }
           }
         }
+        if (!handoffImport) {
+          nasTransferNotificationService.finish(NasTransferKind.DOWNLOAD, notificationSession,
+            NasTransferResult.CANCELLED);
+          notificationClosed = true;
+        }
         return;
       }
       if (result.sources.length === 0) {
@@ -148,11 +174,16 @@ export class WebDavDownloadController {
         } else if (result.failed > 0) {
           this.host.showToast(I18n.t('webdav_import_failed'), TOAST_DEFAULT_MS);
         }
+        nasTransferNotificationService.finish(NasTransferKind.DOWNLOAD, notificationSession,
+          resolveNasDownloadResult(0, result.failed, false));
+        notificationClosed = true;
         return;
       }
       this.ui.phase = WebDavImportPhase.IMPORTING;
       this.ui.importingPaths = result.downloadedPaths;
       this.core.importInFlight = true;
+      nasTransferNotificationService.cancel(NasTransferKind.DOWNLOAD, notificationSession);
+      notificationClosed = true;
       const started: boolean = await this.importer.importSources(result.sources, false);
       if (started) {
         this.markCompleted(result.downloadedPaths);
@@ -166,6 +197,9 @@ export class WebDavDownloadController {
         this.host.showToast(I18n.t('webdav_import_skipped', result.skipped), TOAST_DEFAULT_MS);
       }
     } finally {
+      if (!notificationClosed) {
+        nasTransferNotificationService.cancel(NasTransferKind.DOWNLOAD, notificationSession);
+      }
       await this.releaseBackground();
       if (this.core.importInFlight) {
         this.deleteTempFiles();

@@ -25,7 +25,6 @@ export interface IndexWindowHost {
   setIsCompactScreen: (compact: boolean) => void;
   bumpLayoutEpoch: () => void;
   getFoldExpanded: () => boolean;
-  getSafeTop: () => number;
   setSafeTop: (top: number) => void;
   getSafeBottom: () => number;
   setSafeBottom: (bottom: number) => void;

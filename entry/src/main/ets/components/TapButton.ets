@@ -27,8 +27,6 @@ export struct TapButton {
   @Param dimColor: string = '';
   @Param strokeWidth: number = Theme.ICON_STROKE_THIN;
   @Param useMaterial: boolean = true;
-  /** 材质生效时仍绘制 bg 底色；用于悬浮在内容之上的按钮。 */
-  @Param keepBg: boolean = false;
   /** 自绘底色下是否叠加背景模糊；不透明底色应关闭，避免圆角外出现模糊光晕。 */
   @Param blurBackdrop: boolean = true;
   /** 无障碍朗读文本，例如「打开设置」。 */
@@ -113,7 +111,7 @@ export struct TapButton {
       .height(this.diameter())
       .padding(0)
       .borderRadius(this.diameter() / 2)
-      .backgroundColor(this.useSystemMaterial() && !this.keepBg ? Color.Transparent : this.bg)
+      .backgroundColor(this.useSystemMaterial() ? Color.Transparent : this.bg)
       .border({
         width: this.edgeColor === Theme.TRANSPARENT ? 0 : Theme.HAIRLINE_WIDTH,
         color: this.edgeColor,

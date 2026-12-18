@@ -287,9 +287,3 @@ export function parseId3Tag(bytes: Uint8Array): Id3TagInfo | undefined {
   }
   return info;
 }
-
-/** 兼容封面单测/旧调用：只返回封面。 */
-export function parseId3Cover(bytes: Uint8Array): Id3CoverData | undefined {
-  const info: Id3TagInfo | undefined = parseId3Tag(bytes);
-  return info !== undefined ? info.cover : undefined;
-}

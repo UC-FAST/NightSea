@@ -321,7 +321,7 @@
                    },
                    {
                        "name":  "notification_permission_message",
-                       "value":  "Enable notifications to see import progress in the notification panel."
+                       "value":  "Enable notifications to see import, sync, and transfer progress in the notification panel."
                    },
                    {
                        "name":  "notification_permission_later",
@@ -344,8 +344,8 @@
                         "value":  "Couldn't open notification settings"
                    },
                    {
-                        "name":  "notification_management_hint",
-                        "value":  "Turning it off may affect data import and sync"
+                       "name":  "notification_management_hint",
+                       "value":  "Turning it off may affect data import, sync, and transfer"
                    },
                    {
                        "name":  "sync_notification_title",
@@ -524,6 +524,26 @@
                         "name":  "lyrics_change",
                         "value":  "Lyrics source"
                     },
+                    {
+                        "name":  "lyrics_translation",
+                        "value":  "Show translation"
+                    },
+                    {
+                        "name":  "lyrics_romaji",
+                        "value":  "Show romaji"
+                    },
+                    {
+                        "name":  "lyrics_experimental",
+                        "value":  "(Experimental)"
+                    },
+                    {
+                        "name":  "lyrics_translation_badge",
+                        "value":  " (Trans.)"
+                    },
+                    {
+                        "name":  "lyrics_romaji_badge",
+                        "value":  " (Rom.)"
+                    },
                    {
                        "name":  "lyrics_offset",
                        "value":  "Lyrics offset"
@@ -678,11 +698,11 @@
                     },
                     {
                         "name":  "nas_management",
-                        "value":  "NAS connection management"
+                        "value":  "NAS connections"
                     },
                     {
                         "name":  "nas_no_connection",
-                        "value":  "No connections"
+                        "value":  "None"
                     },
                     {
                         "name":  "nas_downloading",
@@ -1347,6 +1367,30 @@
                        "value":  "Cloud sync"
                    },
                    {
+                       "name":  "lyrics_cloud_source_none",
+                       "value":  " (No record)"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_netease",
+                       "value":  " (NetEase)"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_qq",
+                       "value":  " (QQ Music)"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_lrclib",
+                       "value":  " (LRCLIB)"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_imported",
+                       "value":  " (User import)"
+                   },
+                   {
+                       "name":  "lyrics_cloud_source_unknown",
+                       "value":  " (Unknown)"
+                   },
+                   {
                        "name":  "source_filter",
                         "value":  "Source"
                     },
@@ -1661,10 +1705,18 @@
                        "name":  "song_title_copied",
                        "value":  "Song title copied"
                    },
-                   {
-                       "name":  "song_title_copy_failed",
-                       "value":  "Failed to copy song title. Try again."
-                   },
+                    {
+                        "name":  "song_title_copy_failed",
+                        "value":  "Failed to copy song title. Try again."
+                    },
+                    {
+                        "name":  "song_info_copied",
+                        "value":  "Song and artist copied"
+                    },
+                    {
+                        "name":  "song_info_copy_failed",
+                        "value":  "Failed to copy song and artist. Try again."
+                    },
                    {
                        "name":  "playback_failed_skip",
                        "value":  "Playback failed; skipped"
@@ -1699,7 +1751,7 @@
                       },
                      {
                          "name":  "volume_balance",
-                         "value":  "Automatic gain control (Experimental)"
+                         "value":  "Auto gain (Experimental)"
                      },
                      {
                          "name":  "volume_balance_off",
@@ -1711,7 +1763,7 @@
                      },
                      {
                          "name":  "volume_balance_standard",
-                         "value":  "Standard"
+                         "value":  "Medium"
                      },
                      {
                          "name":  "volume_balance_strong",
@@ -1719,7 +1771,7 @@
                      },
                     {
                         "name":  "play_with_other_apps",
-                        "value":  "Allow playback with other apps"
+                        "value":  "Play with other apps"
                     },
                     {
                         "name":  "desktop_lyrics",
@@ -1747,11 +1799,11 @@
                     },
                     {
                         "name":  "grip_mode_left",
-                        "value":  "Left hand"
+                        "value":  "Left"
                     },
                     {
                         "name":  "grip_mode_right",
-                        "value":  "Right hand"
+                        "value":  "Right"
                     },
                    {
                        "name":  "blocked_songs",
@@ -1865,6 +1917,10 @@
                     {
                         "name":  "copy_song_title_a11y",
                         "value":  "Copy song title"
+                    },
+                    {
+                        "name":  "copy_song_info_a11y",
+                        "value":  "Copy song and artist"
                     },
                     {
                         "name":  "lyrics_loading_a11y",
@@ -2098,7 +2154,7 @@
                     },
                     {
                         "name":  "cloud_sync_failed_force_hint",
-                        "value":  "Sync failed; tap the button to force upload"
+                        "value":  "Sync failed; tap to force upload"
                     },
                     
                    {
@@ -2108,7 +2164,7 @@
                     
                     {
                         "name":  "cloud_audio_title",
-                        "value":  "Cloud management"
+                        "value":  "Cloud audio"
                     },
                     {
                         "name":  "cloud_audio_usage",
@@ -2140,11 +2196,11 @@
                     },
                     {
                         "name":  "cloud_audio_wifi_only",
-                        "value":  "Wi-Fi only for upload/download"
+                        "value":  "Wi-Fi transfers only"
                     },
                     {
                         "name":  "cloud_audio_auto_upload_imported",
-                        "value":  "Auto-upload after import"
+                        "value":  "Auto-upload on import"
                     },
                     {
                         "name":  "cloud_audio_wifi_required",
@@ -2233,6 +2289,38 @@
                     {
                         "name":  "cloud_transfer_failed",
                         "value":  "Cloud file transfer failed"
+                    },
+                    {
+                        "name":  "nas_transfer_title",
+                        "value":  "NAS transfer"
+                    },
+                    {
+                        "name":  "nas_transfer_uploading",
+                        "value":  "Uploading %d song(s) in background"
+                    },
+                    {
+                        "name":  "nas_transfer_downloading",
+                        "value":  "Downloading %d song(s) in background"
+                    },
+                    {
+                        "name":  "nas_transfer_progress",
+                        "value":  "%d/%d complete"
+                    },
+                    {
+                        "name":  "nas_transfer_done",
+                        "value":  "NAS transfer complete"
+                    },
+                    {
+                        "name":  "nas_transfer_partial",
+                        "value":  "NAS transfer partially completed"
+                    },
+                    {
+                        "name":  "nas_transfer_failed",
+                        "value":  "NAS transfer failed"
+                    },
+                    {
+                        "name":  "nas_transfer_cancelled",
+                        "value":  "NAS transfer cancelled"
                     },
                     {
                         "name":  "cloud_audio_cloud_full",

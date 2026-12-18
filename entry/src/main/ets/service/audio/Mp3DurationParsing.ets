@@ -103,18 +103,3 @@ export function estimateMp3DurationMs(bytes: Uint8Array, fileSize: number,
   }
   return 0;
 }
-
-/** 估算帧长度，供测试或后续校验使用。 */
-export function mp3FrameLength(version: number, bitrateIndex: number, sampleIndex: number,
-  padding: boolean): number {
-  if (version !== 2 && version !== 3) {
-    return 0;
-  }
-  const bitrate: number = bitrateKbps(version, bitrateIndex);
-  const rate: number = sampleRate(version, sampleIndex);
-  if (bitrate <= 0 || rate <= 0) {
-    return 0;
-  }
-  const base: number = version === 3 ? 144 : 72;
-  return Math.floor(base * bitrate * 1000 / rate) + (padding ? 1 : 0);
-}

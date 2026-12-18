@@ -11,6 +11,8 @@ import { Song } from '../../model/Song';
 import { SettingsAccess } from '../../common/SettingsAccess';
 
 export const DESKTOP_LYRIC_ENABLED_KEY: string = 'desktopLyricEnabled';
+export const LYRICS_TRANSLATION_ENABLED_KEY: string = 'lyricsTranslationEnabled';
+export const LYRICS_ROMAJI_ENABLED_KEY: string = 'lyricsRomajiEnabled';
 export const PLAY_WITH_OTHER_APPS_KEY: string = 'playWithOtherApps';
 export const PLAYBACK_SPEED_KEY: string = 'playbackSpeed';
 export const VOLUME_BALANCE_TARGET_KEY: string = 'volumeBalanceTarget';

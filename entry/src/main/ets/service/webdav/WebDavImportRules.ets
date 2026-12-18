@@ -77,6 +77,5 @@ export function buildWebDavImportSource(connection: WebDavConnection, entry: Web
   const title: string = fileStem(entry.name);
   source.title = title.length > 0 ? title : entry.name;
   source.useFolderImport = true;
-  source.copyToSandbox = true;
   return source;
 }

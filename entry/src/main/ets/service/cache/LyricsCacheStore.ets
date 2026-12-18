@@ -124,7 +124,6 @@ export class LyricsCacheStore {
     }
     this.removeIndex(id);
     this.clearMissed(id);
-    // 用户主动清除时调用方会在 deleteForSong 之后重新 markUserCleared。
     this.clearUserCleared(id);
   }
 
@@ -309,11 +308,6 @@ export class LyricsCacheStore {
     this.prefs.putAndFlush('lyricsClearedAt', JSON.stringify(list));
   }
 
-  /** 用户主动清除歌词：持久化标记与时间，自动加载不再回填。 */
-  markUserCleared(id: string): void {
-    this.markUserClearedAt(id, Date.now());
-  }
-
   /** 云端墓碑恢复时按云端 updatedAt 记录，便于后续比较新旧。 */
   markUserClearedAt(id: string, at: number): void {
     if (id.length === 0) {
@@ -471,15 +465,6 @@ export class LyricsCacheStore {
     } catch (err) {
       Logger.warn('Cache', `read lyrics index failed: ${(err as BusinessError).message}`);
     }
-  }
-
-  private readIndex(): LyricsCacheEntry[] {
-    this.ensureIndexLoaded();
-    const index: LyricsCacheEntry[] = [];
-    this.indexMap.forEach((entry: LyricsCacheEntry) => {
-      index.push(entry);
-    });
-    return index;
   }
 
   private markIndexDirty(): void {

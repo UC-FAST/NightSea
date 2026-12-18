@@ -1,4 +1,8 @@
+import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../../../common/I18n';
+import { Logger } from '../../../common/Logger';
+import { CloudLyricsRecordSource, cloudLyricsSourceAnnotationKey } from
+  '../../../common/CloudLyricsSourceRules';
 import { Theme } from '../../../common/Theme';
 import { Icon } from '../../../common/Icons';
 import { copyPlainText } from '../../../common/Clipboard';
@@ -7,10 +11,10 @@ import { CacheService, LyricsSource } from '../../../service/CacheService';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LyricsSubmenu } from '../../../common/library/LibraryTypes';
-import { clampLrcOffset, formatLrcOffset, hasTimedLyrics, LRC_OFFSET_BUTTON_STEP_MS,
-  LRC_OFFSET_MAX_MS, LRC_OFFSET_MIN_MS, LRC_OFFSET_SLIDER_STEP_MS, readLrcOffset }
+import { clampLrcOffset, formatLrcOffset, hasLyricsRomaji, hasLyricsTranslation, hasTimedLyrics,
+  LRC_OFFSET_BUTTON_STEP_MS, LRC_OFFSET_MAX_MS, LRC_OFFSET_MIN_MS, LRC_OFFSET_SLIDER_STEP_MS, readLrcOffset }
   from '../../../model/Lyrics';
-import { ACTION_ROW_SIDE_PADDING } from '../../../common/library/LibraryConstants';
+import { ACTION_ROW_SIDE_PADDING, DISABLED_ACTION_OPACITY } from '../../../common/library/LibraryConstants';
 import {
   UploadTargetKind,
   resolveUploadTargetKind,
@@ -70,18 +74,34 @@ export struct SongActionSheet {
   @Event onClearLyrics: () => void = () => {};
   @Event onLyricsSubmenuChange: (submenu: LyricsSubmenu) => void = () => {};
   @Event onSetDesktopLyricEnabled: (enabled: boolean) => void = (enabled: boolean): void => {};
+  @Event onSetLyricsTranslationEnabled: (enabled: boolean) => void = (enabled: boolean): void => {};
+  @Event onSetLyricsRomajiEnabled: (enabled: boolean) => void = (enabled: boolean): void => {};
   @Event onSetLyricsOffset: (offsetMs: number) => boolean = (offsetMs: number): boolean => false;
   @Event onToast: (message: string) => void = () => {};
   /** 当前歌曲已命中的在线歌词源；必须是可观测状态，任一行的高亮才会随来源切换刷新。 */
   @Local private activeLyricsSource: string = '';
   @Local private lyricsOffsetMs: number = 0;
   @Local private lyricsOffsetAvailable: boolean = false;
+  /** 当前歌词是否带译文；不可用时翻译开关置灰。 */
+  @Local private lyricsTranslationAvailable: boolean = false;
+  /** 翻译开关镜像：仅在可用时反映全局偏好。 */
+  @Local private lyricsTranslationOn: boolean = false;
+  /** 当前歌词是否带罗马音；不可用时罗马音开关置灰。 */
+  @Local private lyricsRomajiAvailable: boolean = false;
+  /** 罗马音开关镜像：仅在可用时反映全局偏好。 */
+  @Local private lyricsRomajiOn: boolean = false;
   /** 菜单内开关镜像；回前台或系统状态变化时与 VM 同步。 */
   @Local private desktopLyricOn: boolean = false;
+  /** 当前歌曲云端歌词记录的来源分类；查询完成前不追加后缀。 */
+  @Local private cloudLyricsRecordSource: CloudLyricsRecordSource = CloudLyricsRecordSource.NONE;
+  @Local private cloudLyricsRecordLoaded: boolean = false;
+  private cloudLyricsSourceRequest: number = 0;
 
   aboutToAppear(): void {
     this.syncActiveLyricsSource();
     this.syncLyricsOffsetState();
+    this.syncLyricsAnnotationState();
+    this.refreshCloudLyricsRecordSource();
     this.desktopLyricOn = this.vm.desktopLyricEnabled;
     this.vm.setDesktopLyricUiListener((): void => {
       this.desktopLyricOn = this.vm.desktopLyricEnabled;
@@ -89,6 +109,7 @@ export struct SongActionSheet {
   }
 
   aboutToDisappear(): void {
+    this.cloudLyricsSourceRequest++;
     this.vm.setDesktopLyricUiListener(undefined);
   }
 
@@ -96,12 +117,21 @@ export struct SongActionSheet {
   onSongIdChanged(mon?: IMonitor): void {
     this.syncActiveLyricsSource();
     this.syncLyricsOffsetState();
+    this.syncLyricsAnnotationState();
+    this.refreshCloudLyricsRecordSource();
   }
 
   @Monitor('lyricsSourceSignature')
   onLyricsSourceSignatureChanged(mon?: IMonitor): void {
     this.syncActiveLyricsSource();
     this.syncLyricsOffsetState();
+    this.syncLyricsAnnotationState();
+    this.refreshCloudLyricsRecordSource();
+  }
+
+  @Monitor('vm.cloudSourceFilterAvailable')
+  onCloudSourceFilterAvailableChanged(mon?: IMonitor): void {
+    this.refreshCloudLyricsRecordSource();
   }
 
   /** 进入偏移页时始终按缓存文件重算，确保无 offset 时滑杆回到 0。 */
@@ -110,6 +140,10 @@ export struct SongActionSheet {
     if (this.lyricsSubmenu === LyricsSubmenu.OFFSET) {
       this.syncLyricsOffsetState();
     }
+    if (this.lyricsSubmenu === LyricsSubmenu.SOURCES) {
+      this.refreshCloudLyricsRecordSource();
+    }
+    this.syncLyricsAnnotationState();
   }
 
   private isOnlineSong(): boolean {
@@ -163,6 +197,35 @@ export struct SongActionSheet {
     this.activeLyricsSource = origin.type === 'api' ? origin.detail : '';
   }
 
+  /** 异步查询云端歌词记录来源；加载期间不显示后缀，过期结果按 token/songId 丢弃。 */
+  private refreshCloudLyricsRecordSource(): void {
+    const token: number = ++this.cloudLyricsSourceRequest;
+    const songId: string = this.songId;
+    this.cloudLyricsRecordLoaded = false;
+    this.cloudLyricsRecordSource = CloudLyricsRecordSource.NONE;
+    if (songId.length === 0 || this.isOnlineSong() || !this.vm.cloudSourceFilterAvailable) {
+      this.cloudLyricsRecordLoaded = true;
+      return;
+    }
+    this.vm.queryCloudLyricsRecordSource(songId)
+      .then((source: CloudLyricsRecordSource): void => {
+        if (token !== this.cloudLyricsSourceRequest || this.songId !== songId) {
+          return;
+        }
+        this.cloudLyricsRecordSource = source;
+        this.cloudLyricsRecordLoaded = true;
+      })
+      .catch((err: BusinessError): void => {
+        if (token !== this.cloudLyricsSourceRequest || this.songId !== songId) {
+          return;
+        }
+        Logger.warn('LyricsCloud',
+          `query cloud lyric source for menu failed: ${err.code} ${err.message}`);
+        this.cloudLyricsRecordSource = CloudLyricsRecordSource.NONE;
+        this.cloudLyricsRecordLoaded = true;
+      });
+  }
+
   /** 从当前歌曲歌词内容读取偏移，并判断是否具备时间轴；在线歌词来自会话内存。 */
   private syncLyricsOffsetState(): void {
     if (this.songId.length === 0) {
@@ -173,6 +236,42 @@ export struct SongActionSheet {
     const content: string = this.vm.lyrics.lyricsContent(this.songId);
     this.lyricsOffsetMs = content.length > 0 ? clampLrcOffset(readLrcOffset(content)) : 0;
     this.lyricsOffsetAvailable = content.length > 0 && hasTimedLyrics(content);
+  }
+
+  /** 当前歌词是否带译文/罗马音决定对应开关可用性；不可用时置灰并显示为关闭。 */
+  private syncLyricsAnnotationState(): void {
+    if (this.songId.length === 0) {
+      this.lyricsTranslationAvailable = false;
+      this.lyricsTranslationOn = false;
+      this.lyricsRomajiAvailable = false;
+      this.lyricsRomajiOn = false;
+      return;
+    }
+    const content: string = this.vm.lyrics.lyricsContent(this.songId);
+    this.lyricsTranslationAvailable = content.length > 0 && hasLyricsTranslation(content);
+    this.lyricsTranslationOn = this.lyricsTranslationAvailable && this.vm.lyricsTranslationEnabled;
+    this.lyricsRomajiAvailable = content.length > 0 && hasLyricsRomaji(content);
+    this.lyricsRomajiOn = this.lyricsRomajiAvailable && this.vm.lyricsRomajiEnabled;
+  }
+
+  /** 歌词来源标签：云同步追加云端记录来源标注；网易云/QQ 按可用性追加“（译）”“（音）”。 */
+  private sourceLabel(key: string, source: string): string {
+    let label: string = I18n.t(key);
+    if (source === 'cloud') {
+      if (this.cloudLyricsRecordLoaded) {
+        label += I18n.t(cloudLyricsSourceAnnotationKey(this.cloudLyricsRecordSource));
+      }
+      return label;
+    }
+    if ((source === 'netease' || source === 'qq') && this.activeLyricsSource === source) {
+      if (this.lyricsTranslationAvailable) {
+        label += I18n.t('lyrics_translation_badge');
+      }
+      if (this.lyricsRomajiAvailable) {
+        label += I18n.t('lyrics_romaji_badge');
+      }
+    }
+    return label;
   }
 
   private openLyricsOffset(): void {
@@ -312,7 +411,7 @@ export struct SongActionSheet {
   }
 
   @Builder
-  LyricsSourceItem(iconName: string, label: ResourceStr, source: string, danger: boolean) {
+  LyricsSourceItem(iconName: string, labelKey: string, source: string, danger: boolean) {
     Row({ space: 12 }) {
       Icon({
         name: iconName,
@@ -320,7 +419,7 @@ export struct SongActionSheet {
         color: danger ? Theme.DANGER : Theme.TEXT_2,
         strokeWidth: Theme.ICON_STROKE_THIN
       })
-      Text(label)
+      Text(this.sourceLabel(labelKey, source))
         .fontSize(Theme.F_LIST_TITLE)
         .fontColor(danger ? Theme.DANGER : (this.isSourceActive(source) ? Theme.ACCENT : Theme.TEXT_1))
       Blank()
@@ -440,15 +539,15 @@ export struct SongActionSheet {
           })
 
           if (!this.isOnlineSong()) {
-            this.LyricsSourceItem('folder', $r('app.string.choose_local_lyrics'), '', false)
+            this.LyricsSourceItem('folder', 'choose_local_lyrics', '', false)
           }
           if (!this.isOnlineSong() && this.vm.cloudSourceFilterAvailable) {
-            this.LyricsSourceItem('cloud-sync', $r('app.string.source_cloud_sync'), 'cloud', false)
+            this.LyricsSourceItem('cloud-sync', 'source_cloud_sync', 'cloud', false)
           }
-          this.LyricsSourceItem('lyrics', $r('app.string.source_netease'), 'netease', false)
-          this.LyricsSourceItem('lyrics', $r('app.string.source_qq'), 'qq', false)
-          this.LyricsSourceItem('lyrics', $r('app.string.source_lrclib'), 'lrclib', false)
-          this.LyricsSourceItem('trash', $r('app.string.clear'), 'clear', true)
+          this.LyricsSourceItem('lyrics', 'source_netease', 'netease', false)
+          this.LyricsSourceItem('lyrics', 'source_qq', 'qq', false)
+          this.LyricsSourceItem('lyrics', 'source_lrclib', 'lrclib', false)
+          this.LyricsSourceItem('trash', 'clear', 'clear', true)
         } else if (this.lyricsSubmenu === LyricsSubmenu.OFFSET) {
           SheetHeader({
             title: $r('app.string.lyrics_offset'),
@@ -482,6 +581,72 @@ export struct SongActionSheet {
           this.ActionRow('lyrics-offset', $r('app.string.lyrics_offset'), false, true, () => {
             this.openLyricsOffset();
           })
+          Row({ space: 12 }) {
+            Icon({
+              name: 'translate',
+              iconSize: Theme.ACTION_ICON,
+              color: this.lyricsTranslationAvailable ? Theme.TEXT_2 : Theme.TEXT_3,
+              strokeWidth: Theme.ICON_STROKE_THIN
+            })
+            Row({ space: 4 }) {
+              Text($r('app.string.lyrics_translation'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(this.lyricsTranslationAvailable ? Theme.TEXT_1 : Theme.TEXT_3)
+              Text($r('app.string.lyrics_experimental'))
+                .fontSize(Theme.F_AUX)
+                .fontColor(Theme.TEXT_3)
+            }
+            Blank()
+            Toggle({ type: ToggleType.Switch, isOn: this.lyricsTranslationOn })
+              .selectedColor(Theme.ACCENT)
+              .enabled(this.lyricsTranslationAvailable)
+              .onChange((enabled: boolean): void => {
+                if (!this.lyricsTranslationAvailable || enabled === this.lyricsTranslationOn) {
+                  return;
+                }
+                this.lyricsTranslationOn = enabled;
+                this.onSetLyricsTranslationEnabled(enabled);
+              })
+          }
+          .width('100%')
+          .height(Theme.ACTION_ROW)
+          .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
+          .opacity(this.lyricsTranslationAvailable ? 1 : DISABLED_ACTION_OPACITY)
+          .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
+          .accessibilityStateDescription(this.lyricsTranslationAvailable ? '' : I18n.t('disabled_a11y'))
+          Row({ space: 12 }) {
+            Icon({
+              name: 'lyrics',
+              iconSize: Theme.ACTION_ICON,
+              color: this.lyricsRomajiAvailable ? Theme.TEXT_2 : Theme.TEXT_3,
+              strokeWidth: Theme.ICON_STROKE_THIN
+            })
+            Row({ space: 4 }) {
+              Text($r('app.string.lyrics_romaji'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(this.lyricsRomajiAvailable ? Theme.TEXT_1 : Theme.TEXT_3)
+              Text($r('app.string.lyrics_experimental'))
+                .fontSize(Theme.F_AUX)
+                .fontColor(Theme.TEXT_3)
+            }
+            Blank()
+            Toggle({ type: ToggleType.Switch, isOn: this.lyricsRomajiOn })
+              .selectedColor(Theme.ACCENT)
+              .enabled(this.lyricsRomajiAvailable)
+              .onChange((enabled: boolean): void => {
+                if (!this.lyricsRomajiAvailable || enabled === this.lyricsRomajiOn) {
+                  return;
+                }
+                this.lyricsRomajiOn = enabled;
+                this.onSetLyricsRomajiEnabled(enabled);
+              })
+          }
+          .width('100%')
+          .height(Theme.ACTION_ROW)
+          .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
+          .opacity(this.lyricsRomajiAvailable ? 1 : DISABLED_ACTION_OPACITY)
+          .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
+          .accessibilityStateDescription(this.lyricsRomajiAvailable ? '' : I18n.t('disabled_a11y'))
           if (this.desktopLyricSupported || this.vm.desktopLyricEnabled) {
             Row({ space: 12 }) {
               Icon({

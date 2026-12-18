@@ -252,7 +252,6 @@ export struct SongCard {
             completed: this.coverOverlayCompleted(),
             ringSize: this.downloadRingSize(),
             ringStrokeWidth: 4,
-            loadingColor: Theme.ACCENT,
             ringTrackColor: Theme.WHITE_08,
             queuedIconName: this.coverOverlayQueuedIcon()
           })
@@ -264,8 +263,7 @@ export struct SongCard {
           DownloadingOverlay({
             coverDimension: this.coverSize,
             coverRadius: Theme.R_CARD,
-            spinnerSize: Theme.SPINNER_SIZE_LARGE,
-            spinnerColor: Theme.ACCENT
+            spinnerSize: Theme.SPINNER_SIZE_LARGE
           })
         }
 

@@ -13,16 +13,16 @@ export class CloudMemberCoverStore {
   private initFn: (context: common.UIAbilityContext) => Promise<boolean>;
   private getStore: () => relationalStore.RdbStore | undefined;
   private hasMemberTableFn: () => boolean;
-  private ensureMemberTableFn: (context: common.UIAbilityContext) => Promise<boolean>;
+  private ensureMemberTableFn: () => Promise<boolean>;
   private hasCoverTableFn: () => boolean;
-  private ensureCoverTableFn: (context: common.UIAbilityContext) => Promise<boolean>;
+  private ensureCoverTableFn: () => Promise<boolean>;
 
   constructor(initFn: (context: common.UIAbilityContext) => Promise<boolean>,
     getStore: () => relationalStore.RdbStore | undefined,
     hasMemberTableFn: () => boolean,
-    ensureMemberTableFn: (context: common.UIAbilityContext) => Promise<boolean>,
+    ensureMemberTableFn: () => Promise<boolean>,
     hasCoverTableFn: () => boolean,
-    ensureCoverTableFn: (context: common.UIAbilityContext) => Promise<boolean>) {
+    ensureCoverTableFn: () => Promise<boolean>) {
     this.initFn = initFn;
     this.getStore = getStore;
     this.hasMemberTableFn = hasMemberTableFn;
@@ -43,7 +43,7 @@ export class CloudMemberCoverStore {
     if (!ok || store === undefined) {
       return false;
     }
-    if (!this.hasMemberTableFn() && !(await this.ensureMemberTableFn(context))) {
+    if (!this.hasMemberTableFn() && !(await this.ensureMemberTableFn())) {
       return false;
     }
     const existing: Map<string, string> = new Map<string, string>();
@@ -119,7 +119,7 @@ export class CloudMemberCoverStore {
     if (!ok || store === undefined) {
       return false;
     }
-    if (!this.hasCoverTableFn() && !(await this.ensureCoverTableFn(context))) {
+    if (!this.hasCoverTableFn() && !(await this.ensureCoverTableFn())) {
       return false;
     }
     const existing: Map<string, string> = new Map<string, string>();

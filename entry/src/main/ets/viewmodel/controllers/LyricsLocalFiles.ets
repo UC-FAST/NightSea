@@ -12,7 +12,7 @@ import { LyricsSource } from '../../service/cache/LyricsSource';
 import { MusicFolderService } from '../../service/MusicFolderService';
 import { LyricsCloudSyncBridge } from './LyricsCloudSyncBridge';
 import { LyricsHost } from './LyricsHost';
-import { canAdjustLyricsOffset, lyricsOffsetOf } from './LyricsRules';
+import { canAdjustLyricsOffset } from './LyricsRules';
 import { OnlineLyricsMemory } from './OnlineLyricsMemory';
 
 /** 本地 .lrc/偏移操作回调到 LyricsController 的读写口。 */
@@ -39,18 +39,6 @@ export class LyricsLocalFiles {
     this.onlineLyrics = onlineLyrics;
     this.cloud = cloud;
     this.ops = ops;
-  }
-
-  /** 读取指定歌曲缓存歌词的文件级偏移；无歌词返回 0。 */
-  readLyricsOffset(songId: string): number {
-    const content: string = this.ops.lyricsContent(songId);
-    return lyricsOffsetOf(content);
-  }
-
-  /** 偏移只对带时间码的歌词有意义。 */
-  isLyricsOffsetAvailable(songId: string): boolean {
-    const content: string = this.ops.lyricsContent(songId);
-    return canAdjustLyricsOffset(content);
   }
 
   /**

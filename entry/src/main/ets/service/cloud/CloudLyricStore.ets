@@ -8,7 +8,7 @@ import { TABLE_SONG_LYRICS } from './CloudTableDefinitions';
 interface CloudLyricStoreDeps {
   init: (context: common.UIAbilityContext) => Promise<boolean>;
   getStore: () => relationalStore.RdbStore | undefined;
-  ensureTable: (context: common.UIAbilityContext) => Promise<boolean>;
+  ensureTable: () => Promise<boolean>;
   schedule: (context: common.UIAbilityContext, table: string) => void;
   syncNow: (context: common.UIAbilityContext, table: string) => void;
 }
@@ -31,7 +31,7 @@ export class CloudLyricStore {
       return false;
     }
     // 注册失败不影响本地行写入；后续注册成功时由同步补传。
-    if (!(await this.deps.ensureTable(context))) {
+    if (!(await this.deps.ensureTable())) {
       Logger.warn('CloudSync', 'songlyrics ensure table failed, keep local row for retry');
     }
     try {
@@ -55,7 +55,7 @@ export class CloudLyricStore {
     if (!ok || store === undefined) {
       return 0;
     }
-    if (!(await this.deps.ensureTable(context))) {
+    if (!(await this.deps.ensureTable())) {
       Logger.warn('CloudSync', 'songlyrics ensure table failed, keep local rows for retry');
     }
     let written: number = 0;
@@ -95,7 +95,7 @@ export class CloudLyricStore {
     if (!ok || store === undefined) {
       return;
     }
-    if (!(await this.deps.ensureTable(context))) {
+    if (!(await this.deps.ensureTable())) {
       Logger.warn('CloudSync', 'songlyrics ensure table failed before delete');
     }
     try {

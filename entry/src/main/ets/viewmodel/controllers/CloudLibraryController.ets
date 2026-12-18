@@ -52,7 +52,6 @@ export { CloudLibraryHost } from './CloudLibraryHost';
 /** 云同步编排：账号事件、同步通知、云曲库重载、歌单拉取合并、删除对齐。 */
 export class CloudLibraryController {
   private songs: SongLibraryStore;
-  private playlistStore: PlaylistStore;
   private cover: CoverCacheAccess;
   private settings: SettingsAccess;
   private host: CloudLibraryHost;
@@ -63,7 +62,6 @@ export class CloudLibraryController {
   private blocklist: BlocklistController;
   private covers: CoverController;
   private lyrics: LyricsController;
-  private libraryOps: LibraryMutationController;
   /** 云角标快照读写（写入宿主同一个 CloudBadgeUiState）。 */
   private badges: CloudBadgeSnapshot;
   /** 云端删除/音频对齐。 */
@@ -97,7 +95,6 @@ export class CloudLibraryController {
     blocklist: BlocklistController, covers: CoverController, lyrics: LyricsController,
     libraryOps: LibraryMutationController) {
     this.songs = songs;
-    this.playlistStore = playlistStore;
     this.cover = cover;
     this.settings = settings;
     this.host = host;
@@ -108,7 +105,6 @@ export class CloudLibraryController {
     this.blocklist = blocklist;
     this.covers = covers;
     this.lyrics = lyrics;
-    this.libraryOps = libraryOps;
     this.badges = new CloudBadgeSnapshot(host, cloudAudio);
     this.reconciler = new CloudLibraryReconciler(songs, host, cloudAudio, libraryOps);
     this.playlistMerger = new CloudPlaylistMerger(playlistStore, host, this.badges, this.pendingPlaylistIds);
@@ -294,8 +290,7 @@ export class CloudLibraryController {
     }
     this.pullingCloudAudio = true;
     try {
-      const ok: boolean = await cloudSyncService.syncSongFilesNow(context,
-        relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST);
+      const ok: boolean = await cloudSyncService.syncSongFilesNow(context);
       if (!ok) {
         return;
       }
@@ -606,8 +601,8 @@ export class CloudLibraryController {
     }, SONG_META_PUSH_DEBOUNCE_MS);
   }
 
-  /** 组装本机全部歌曲元数据并交给云同步服务防抖上传。 */
-  pushSongMeta(fullUpload: boolean = false): void {
+  /** 组装本机全部歌曲元数据并交给云同步服务：immediate 立即推送，否则防抖合并。 */
+  pushSongMeta(immediate: boolean = false): void {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn() || this.songs.didSongsLoadFail()) {
       return;
@@ -615,12 +610,12 @@ export class CloudLibraryController {
     // 全量/合并推送覆盖全部本地歌曲，无需再单独发增量批次。
     this.cancelPendingPartialMetaPush();
     const token: number = ++this.songMetaPushToken;
-    if (fullUpload) {
+    if (immediate) {
       if (this.songMetaPushTimer >= 0) {
         clearTimeout(this.songMetaPushTimer);
         this.songMetaPushTimer = -1;
       }
-      this.pushSongMetaAsync(context, token, true).catch((err: BusinessError) => {
+      this.pushSongMetaAsync(context, token).catch((err: BusinessError) => {
         noteFailure('CloudLibrary', 'pushSongMeta full', err);
       });
       return;
@@ -631,7 +626,7 @@ export class CloudLibraryController {
     this.songMetaPushTimer = setTimeout(() => {
       this.songMetaPushTimer = -1;
       const flushToken: number = ++this.songMetaPushToken;
-      this.pushSongMetaAsync(context, flushToken, false).catch((err: BusinessError) => {
+      this.pushSongMetaAsync(context, flushToken).catch((err: BusinessError) => {
         noteFailure('CloudLibrary', 'pushSongMeta debounced', err);
       });
     }, SONG_META_PUSH_DEBOUNCE_MS);
@@ -905,8 +900,7 @@ export class CloudLibraryController {
     this.badges.updateSyncBadge();
   }
 
-  private async pushSongMetaAsync(context: common.UIAbilityContext, token: number,
-    fullUpload: boolean): Promise<void> {
+  private async pushSongMetaAsync(context: common.UIAbilityContext, token: number): Promise<void> {
     const cloudMetas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
     if (token !== this.songMetaPushToken) {
       return;
@@ -927,9 +921,8 @@ export class CloudLibraryController {
     if (token !== this.songMetaPushToken) {
       return;
     }
-    // 过滤后使用 fullUpload，避免删除尚未出现在本地 songfiles 表中的历史行；
-    // 历史孤儿由云端管理打开时的 reconcile 单独清理。
-    cloudSyncService.queueSongMetaUpload(context, rows, true, false);
+    // 只同步已发布音频的歌曲；不删除本地 songfiles 缺失的历史行（历史孤儿由云端管理打开时的 reconcile 单独清理）。
+    cloudSyncService.queueSongMetaUpload(context, rows, false);
   }
 
   private async pushSongMetaForSongsAsync(context: common.UIAbilityContext, token: number,
@@ -966,7 +959,7 @@ export class CloudLibraryController {
     if (rows.length === 0) {
       return;
     }
-    cloudSyncService.queueSongMetaUpload(context, rows, true, true);
+    cloudSyncService.queueSongMetaUpload(context, rows, true);
   }
 
   async reloadAfterCloudSync(): Promise<void> {

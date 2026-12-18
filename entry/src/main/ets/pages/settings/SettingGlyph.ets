@@ -12,8 +12,10 @@ export struct SettingGlyph {
   build() {
     if (this.symbol !== undefined) {
       SymbolGlyph(this.symbol)
-        .fontSize(24)
+        .fontSize(`${Theme.ICON_SIZE_DEFAULT}vp`)
         .fontColor([Theme.TEXT_2])
+        .width(Theme.ICON_SIZE_DEFAULT)
+        .height(Theme.ICON_SIZE_DEFAULT)
         .margin({ right: GLYPH_TRAILING_GAP })
         .accessibilityLevel('no')
     } else {

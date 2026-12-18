@@ -15,10 +15,6 @@ export function matchesSongQueryPrepared(song: Song, normalizedQuery: string): b
     PinyinHelper.matchesNormalized(song.album, normalizedQuery);
 }
 
-export function matchesSongQuery(song: Song, searchText: string): boolean {
-  return matchesSongQueryPrepared(song, PinyinHelper.normalizeQuery(searchText));
-}
-
 export function filterSongs(songs: Song[], searchText: string, blockedIds: string[]): Song[] {
   const query: string = PinyinHelper.normalizeQuery(searchText);
   const blocked: Set<string> = new Set<string>();
@@ -251,15 +247,4 @@ function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void
 export function isInitialGroupedMode(mode: number): boolean {
   return mode === LibraryView.FOLDERS || mode === LibraryView.ARTISTS ||
     mode === LibraryView.ALBUMS || mode === LibraryView.NAS;
-}
-
-export function flattenSongGroups(groups: SongGroup[]): Song[] {
-  const songs: Song[] = [];
-  for (let i = 0; i < groups.length; i++) {
-    const groupSongs: Song[] = groups[i].songs;
-    for (let j = 0; j < groupSongs.length; j++) {
-      songs.push(groupSongs[j]);
-    }
-  }
-  return songs;
 }
