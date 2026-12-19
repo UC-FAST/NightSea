@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { image } from '@kit.ImageKit';
 import { PlayModeType } from '../main/ets/model/PlayMode';
+import { I18n } from '../main/ets/common/I18n';
 import { Song } from '../main/ets/model/Song';
 import { WebDavStreamSource } from '../main/ets/service/webdav/WebDavStreamSource';
 import { OnlinePlaybackQueue } from '../main/ets/viewmodel/OnlinePlaybackQueue';
@@ -18,6 +19,8 @@ class OnlineState {
   currentIndex: number = 0;
   toasts: string[] = [];
   selfSignedTls: boolean = false;
+  nonWifi: boolean = false;
+  nonWifiDeferred: DeferredBoolean | undefined = undefined;
   resolveSource: (connectionId: string, remotePath: string) =>
     Promise<WebDavStreamSource | undefined> =
     (): Promise<WebDavStreamSource | undefined> => Promise.resolve(undefined);
@@ -47,6 +50,22 @@ class DeferredSource {
 
   resolve(source: WebDavStreamSource | undefined): void {
     this.resolveFn(source);
+  }
+}
+
+class DeferredBoolean {
+  promise: Promise<boolean>;
+  private resolveFn: (value: boolean) => void = (value: boolean): void => {
+  };
+
+  constructor() {
+    this.promise = new Promise<boolean>((resolve: (value: boolean) => void): void => {
+      this.resolveFn = resolve;
+    });
+  }
+
+  resolve(value: boolean): void {
+    this.resolveFn(value);
   }
 }
 
@@ -109,7 +128,9 @@ function makeHost(state: OnlineState): OnlinePlaybackHost {
     },
     isNasSelfSignedTls: (connectionId: string): boolean => state.selfSignedTls,
     resolveNasStreamSource: (connectionId: string, remotePath: string):
-      Promise<WebDavStreamSource | undefined> => state.resolveSource(connectionId, remotePath)
+      Promise<WebDavStreamSource | undefined> => state.resolveSource(connectionId, remotePath),
+    isNonWifiConnected: (): Promise<boolean> => state.nonWifiDeferred !== undefined
+      ? state.nonWifiDeferred.promise : Promise.resolve(state.nonWifi)
   };
   return host;
 }
@@ -260,6 +281,56 @@ export default function onlinePlaybackControllerTest() {
       expect(state.seeking).assertFalse();
       expect(state.currentIndex).assertEqual(-1);
       expect(audioState.stopCalls).assertEqual(1);
+      expect(state.toasts.length).assertEqual(0);
+    });
+
+    it('toasts_mobile_data_warning_on_non_wifi_online_playback', 0, async () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      state.nonWifi = true;
+      state.resolveSource = (): Promise<WebDavStreamSource | undefined> =>
+        Promise.resolve(makeSource());
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), new OnlinePlaybackQueue(), makeHost(state));
+      const song: Song = makeSong('a');
+      state.onlineSong = song;
+      await controller.startOnlineTarget(song, 0);
+      await Promise.resolve();
+      expect(state.toasts.length).assertEqual(1);
+      expect(state.toasts[0]).assertEqual(I18n.t('online_playback_mobile_data_warning'));
+    });
+
+    it('skips_mobile_data_warning_on_wifi', 0, async () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      state.nonWifi = false;
+      state.resolveSource = (): Promise<WebDavStreamSource | undefined> =>
+        Promise.resolve(makeSource());
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), new OnlinePlaybackQueue(), makeHost(state));
+      const song: Song = makeSong('a');
+      state.onlineSong = song;
+      await controller.startOnlineTarget(song, 0);
+      await Promise.resolve();
+      expect(state.toasts.length).assertEqual(0);
+    });
+
+    it('ignores_stale_mobile_data_warning_after_session_change', 0, async () => {
+      const state: OnlineState = new OnlineState();
+      const audioState: OnlineAudioState = new OnlineAudioState();
+      const deferredNetwork: DeferredBoolean = new DeferredBoolean();
+      state.nonWifiDeferred = deferredNetwork;
+      state.resolveSource = (): Promise<WebDavStreamSource | undefined> =>
+        Promise.resolve(makeSource());
+      const controller: OnlinePlaybackController = new OnlinePlaybackController(emptyCoverCache,
+        makeAudio(audioState), new OnlinePlaybackQueue(), makeHost(state));
+      const song: Song = makeSong('a');
+      state.onlineSong = song;
+      await controller.startOnlineTarget(song, 0);
+      controller.leaveOnlineMode();
+      deferredNetwork.resolve(true);
+      await Promise.resolve();
+      await Promise.resolve();
       expect(state.toasts.length).assertEqual(0);
     });
 

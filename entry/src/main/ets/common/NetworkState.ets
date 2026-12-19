@@ -19,4 +19,24 @@ export class NetworkState {
       return false;
     }
   }
+
+  /** 已连接且默认网络不是 Wi-Fi（蜂窝/以太网等）；无网络或查询失败返回 false。 */
+  static async isNonWifiConnected(): Promise<boolean> {
+    try {
+      const handle: connection.NetHandle = await connection.getDefaultNet();
+      if (handle === undefined || handle.netId === 0) {
+        return false;
+      }
+      const capabilities: connection.NetCapabilities = await connection.getNetCapabilities(handle);
+      const bearers: connection.NetBearType[] = capabilities.bearerTypes;
+      if (bearers === undefined || bearers.length === 0) {
+        return false;
+      }
+      return bearers.indexOf(connection.NetBearType.BEARER_WIFI) < 0;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Network', `check non-wifi failed: ${err.code} ${err.message}`);
+      return false;
+    }
+  }
 }

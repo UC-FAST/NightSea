@@ -1029,6 +1029,10 @@
                        "value":  "Unable to resolve the online playback address for this NAS file"
                    },
                    {
+                       "name":  "online_playback_mobile_data_warning",
+                       "value":  "Online playback may consume mobile data."
+                   },
+                   {
                        "name":  "webdav_stream_self_signed_unsupported",
                        "value":  "This connection uses a self-signed certificate and cannot be played online; download it instead or use a trusted certificate"
                    },
@@ -1197,11 +1201,19 @@
                    
                     {
                         "name":  "delete_song_message_one_local",
-                        "value":  "Removes this song from your library. Music files on your device won't be deleted."
+                        "value":  "Removes this song from your library. Original audio files won't be deleted."
+                    },
+                    {
+                        "name":  "delete_song_message_one_local_owned",
+                        "value":  "Removes this song from your library and deletes the app's audio copies. Original audio files won't be deleted."
                     },
                     {
                         "name":  "delete_song_message_one_cloud",
-                        "value":  "Removes this song from your library and deletes its cloud record. Music files on your device won't be deleted."
+                        "value":  "Removes this song from your library and deletes its cloud record and cloud audio. Original audio files won't be deleted."
+                    },
+                    {
+                        "name":  "delete_song_message_one_cloud_owned",
+                        "value":  "Removes this song from your library, deletes the app's audio copies, and deletes its cloud record and cloud audio. Original audio files won't be deleted."
                     },
                    {
                        "name":  "delete_playlists_title",

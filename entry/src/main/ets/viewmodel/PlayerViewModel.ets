@@ -11,6 +11,7 @@ import { Logger } from '../common/Logger';
 import { CloudLyricsRecordSource } from '../common/CloudLyricsSourceRules';
 import { noteFailure } from '../common/SafeTask';
 import { showAppToast } from '../common/Toast';
+import { NetworkState } from '../common/NetworkState';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
 import {
   clampLoudnessTarget, LOUDNESS_TARGET_STANDARD
@@ -709,7 +710,8 @@ export class PlayerViewModel {
       },
       isNasSelfSignedTls: (connectionId: string): boolean => this.nasImporter.isSelfSignedTls(connectionId),
       resolveNasStreamSource: (connectionId: string, remotePath: string): Promise<WebDavStreamSource | undefined> =>
-        this.nasImporter.resolveStreamSource(connectionId, remotePath)
+        this.nasImporter.resolveStreamSource(connectionId, remotePath),
+      isNonWifiConnected: (): Promise<boolean> => NetworkState.isNonWifiConnected()
     };
     return ctx;
   }
@@ -2423,6 +2425,19 @@ export class PlayerViewModel {
       }
     }
     return undefined;
+  }
+
+  /** 选中歌曲中带应用内自有音频副本（NAS 下载/云端拉取/沙箱导入副本）的数量。 */
+  ownedAudioCopyCount(ids: string[]): number {
+    const idSet: Set<string> = new Set<string>(ids);
+    let count: number = 0;
+    for (let i = 0; i < this.songs.length; i++) {
+      const song: Song = this.songs[i];
+      if (idSet.has(song.id) && !song.cloudOnly && this.cache.data.songs.isOwnedAudioPath(song.filePath)) {
+        count++;
+      }
+    }
+    return count;
   }
 
   /** 查询指定歌曲云端歌词记录的来源分类；只读，供歌词来源菜单标注。 */

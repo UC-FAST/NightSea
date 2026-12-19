@@ -187,11 +187,24 @@
                         "value":  [
                                       {
                                           "quantity":  "one",
-                                          "value":  "Removes this song from your library. Music files on your device won't be deleted."
+                                          "value":  "Removes this song from your library. Original audio files won't be deleted."
                                       },
                                       {
                                           "quantity":  "other",
-                                          "value":  "Removes the %d selected songs from your library. Music files on your device won't be deleted."
+                                          "value":  "Removes the %d selected songs from your library. Original audio files won't be deleted."
+                                      }
+                                  ]
+                    },
+                    {
+                        "name":  "delete_song_message_many_local_owned",
+                        "value":  [
+                                      {
+                                          "quantity":  "one",
+                                          "value":  "Removes this song from your library and deletes the app's audio copies. Original audio files won't be deleted."
+                                      },
+                                      {
+                                          "quantity":  "other",
+                                          "value":  "Removes the %d selected songs from your library and deletes the app's audio copies. Original audio files won't be deleted."
                                       }
                                   ]
                     },
@@ -200,11 +213,24 @@
                         "value":  [
                                       {
                                           "quantity":  "one",
-                                          "value":  "Removes this song from your library and deletes its cloud record. Music files on your device won't be deleted."
+                                          "value":  "Removes this song from your library and deletes its cloud record and cloud audio. Original audio files won't be deleted."
                                       },
                                       {
                                           "quantity":  "other",
-                                          "value":  "Removes the %d selected songs from your library. Music files on your device won't be deleted; cloud records for synced songs will also be deleted."
+                                          "value":  "Removes the %d selected songs from your library and deletes their cloud records and cloud audio. Original audio files won't be deleted."
+                                      }
+                                  ]
+                    },
+                    {
+                        "name":  "delete_song_message_many_cloud_owned",
+                        "value":  [
+                                      {
+                                          "quantity":  "one",
+                                          "value":  "Removes this song from your library, deletes the app's audio copies, and deletes its cloud record and cloud audio. Original audio files won't be deleted."
+                                      },
+                                      {
+                                          "quantity":  "other",
+                                          "value":  "Removes the %d selected songs from your library, deletes the app's audio copies, and deletes their cloud records and cloud audio. Original audio files won't be deleted."
                                       }
                                   ]
                     },

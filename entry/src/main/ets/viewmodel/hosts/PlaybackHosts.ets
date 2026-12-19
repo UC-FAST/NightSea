@@ -63,6 +63,7 @@ export interface PlaybackHostContext {
   bumpCoverVersionNow: () => void;
   isNasSelfSignedTls: (connectionId: string) => boolean;
   resolveNasStreamSource: (connectionId: string, remotePath: string) => Promise<WebDavStreamSource | undefined>;
+  isNonWifiConnected: () => Promise<boolean>;
 }
 
 export interface PlaybackHosts {
@@ -155,7 +156,8 @@ export function buildPlaybackHosts(ctx: PlaybackHostContext): PlaybackHosts {
     bumpCoverVersionNow: (): void => ctx.bumpCoverVersionNow(),
     isNasSelfSignedTls: (connectionId: string): boolean => ctx.isNasSelfSignedTls(connectionId),
     resolveNasStreamSource: (connectionId: string, remotePath: string): Promise<WebDavStreamSource | undefined> =>
-      ctx.resolveNasStreamSource(connectionId, remotePath)
+      ctx.resolveNasStreamSource(connectionId, remotePath),
+    isNonWifiConnected: (): Promise<boolean> => ctx.isNonWifiConnected()
   };
 
   const hosts: PlaybackHosts = {

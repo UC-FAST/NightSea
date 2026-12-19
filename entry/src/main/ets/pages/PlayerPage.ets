@@ -275,14 +275,6 @@ struct PlayerView {
     return this.wide ? 0 : COVER_LIFT;
   }
 
-  /** 横屏分栏时歌曲信息相对封面左边缘的留白。 */
-  private coverInset(): number {
-    if (!this.embedded || this.contentWidth <= 0) {
-      return 0;
-    }
-    return Math.max(0, (this.contentWidth - this.coverDimension()) / 2);
-  }
-
   private isFavorite(): boolean {
     const song: Song | undefined = this.vm.currentSong();
     return song !== undefined && this.vm.isFavoriteForUi(song.id);
@@ -431,8 +423,7 @@ struct PlayerView {
         })
         }
       }
-      .width(this.embedded ? '100%' : this.coverDimension())
-      .padding({ left: this.embedded ? this.coverInset() : 0, right: this.embedded ? Theme.PAGE_PADDING : 0 })
+      .width(this.coverDimension())
       .margin({
         top: this.compactOuter()
           ? COMPACT_INFO_MARGIN_TOP

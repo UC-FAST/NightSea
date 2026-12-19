@@ -311,6 +311,31 @@ export struct SongInfoSheet {
   }
 
   @Builder
+  InfoMarqueeRow(label: string, value: string) {
+    Row() {
+      Text(label)
+        .width(this.infoLabelWidth())
+        .fontSize(Theme.F_SECONDARY)
+        .fontColor(Theme.TEXT_3)
+      Text(this.infoValue(value))
+        .layoutWeight(1)
+        .fontSize(Theme.F_SECONDARY)
+        .fontColor(Theme.TEXT_1)
+        .textAlign(TextAlign.End)
+        .copyOption(CopyOptions.LocalDevice)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.MARQUEE })
+        .marqueeOptions({ start: true, fadeout: true })
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Top)
+    .padding({ top: INFO_ROW_PADDING, bottom: INFO_ROW_PADDING })
+    .accessibilityText(this.infoRowLabel(label, value))
+    .accessibilityGroup(true)
+    .accessibilityLevel('yes')
+  }
+
+  @Builder
   InfoRowWrap(label: string, value: string) {
     Row() {
       Text(label)
@@ -579,7 +604,7 @@ export struct SongInfoSheet {
           }
         }
         this.CoverSourceRow(I18n.t('info_cover_source'), this.coverSourceLabel)
-        this.InfoRow(I18n.t('info_file_path'), this.sourcePathText())
+        this.InfoMarqueeRow(I18n.t('info_file_path'), this.sourcePathText())
       }
     }
     .width('100%')

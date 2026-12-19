@@ -5,6 +5,7 @@ import { FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { showConfirmDialog } from '../../common/Dialog';
+import { deleteSongMessageKey } from '../../common/DeleteSongDialogText';
 import { noteFailure } from '../../common/SafeTask';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/Timing';
 
@@ -28,6 +29,8 @@ export interface SelectionActionHost {
   removeSongs: (ids: string[]) => Promise<void>;
   /** 选中歌曲中已同步/正在同步云端的数量，用于删除确认文案。 */
   cloudSyncedSongCount: (ids: string[]) => number;
+  /** 选中歌曲中带应用内自有音频副本的数量，用于删除确认文案。 */
+  ownedAudioCopyCount: (ids: string[]) => number;
   /** 云同步开启时才允许删除云端记录，也才提示云端删除。 */
   canDeleteCloudRecords: () => boolean;
   deleteConnections: (ids: string[]) => Promise<void>;
@@ -89,10 +92,10 @@ export class SelectionActionController {
     const count: number = ids.length;
     const cloudWarning: boolean = this.host.canDeleteCloudRecords() &&
       this.host.cloudSyncedSongCount(ids) > 0;
+    const hasOwnedCopy: boolean = this.host.ownedAudioCopyCount(ids) > 0;
     const message: string = count === 1
-      ? I18n.t(cloudWarning ? 'delete_song_message_one_cloud' : 'delete_song_message_one_local')
-      : I18n.plural(cloudWarning ? 'delete_song_message_many_cloud'
-        : 'delete_song_message_many_local', count);
+      ? I18n.t(deleteSongMessageKey(true, hasOwnedCopy, cloudWarning))
+      : I18n.plural(deleteSongMessageKey(false, hasOwnedCopy, cloudWarning), count);
     try {
       const result = await this.host.getUIContext().getPromptAction().showDialog({
         title: I18n.t('delete_song_title'),

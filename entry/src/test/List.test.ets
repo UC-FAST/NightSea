@@ -113,6 +113,7 @@ import audioInterruptRulesTest from './AudioInterruptRules.test';
 import songInfoCopyTest from './SongInfoCopy.test';
 import notificationSettingsRulesTest from './NotificationSettingsRules.test';
 import progressRatioTest from './ProgressRatio.test';
+import deleteSongDialogTextTest from './DeleteSongDialogText.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -230,4 +231,5 @@ export default function testsuite() {
   songInfoCopyTest();
   notificationSettingsRulesTest();
   progressRatioTest();
+  deleteSongDialogTextTest();
 }

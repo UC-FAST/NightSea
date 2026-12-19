@@ -1061,6 +1061,7 @@ export class IndexAssembly {
         }
         return count;
       },
+      ownedAudioCopyCount: (ids: string[]): number => this.vm.ownedAudioCopyCount(ids),
       deleteConnections: (ids: string[]): Promise<void> => this.manage.deleteNasConnections(ids),
       deletePlaylist: (playlistId: string): void => {
         this.vm.playlistManager.deletePlaylist(playlistId);

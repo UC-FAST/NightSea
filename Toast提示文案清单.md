@@ -3,7 +3,7 @@
 > 统计范围：仅包含通过 `showAppToast` / `showToast` / `toast` 包装器触发的 `PromptAction.showToast` 提示。
 > 不包含通知栏、`AlertDialog`、`PromptAction.showDialog`、页面空状态和无障碍文案。
 > 数据来源：`entry/src/main/resources/base/element/string.json`、`entry/src/main/resources/base/element/plural.json`。
-> 共 **114 个唯一 Toast 文案 key**，按功能分为 11 组。
+> 共 **115 个唯一 Toast 文案 key**，按功能分为 11 组。
 > 生成日期：2026-11-27。
 
 ## 1. Toast 时长约定
@@ -18,11 +18,12 @@
 
 统一入口为 `common/Toast.ets` 的 `showAppToast(ui, message, duration)`；没有 `UIContext` 时静默忽略。
 
-## 2. 播放与队列（15）
+## 2. 播放与队列（16）
 
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
 | `no_songs_imported` | 请先导入本地音乐 | 空曲库时点击播放/暂停 | 2.0s (DEFAULT) | `PlayerViewModel.ets › toggle()` |
+| `online_playback_mobile_data_warning` | 在线播放，注意流量消耗 | NAS 在线播放开始且当前处于非 Wi-Fi 联网环境 | 2.0s (DEFAULT) | `OnlinePlaybackController.ets › startOnlineTarget()` → `warnMobileDataIfNeeded()` |
 | `playback_failed_skip` | 播放失败，已自动跳过 | 播放失败、曲库多于 1 首且未连续失败到上限，自动跳下一首 | 2.0s (DEFAULT) | `PlayerViewModel.ets › handlePlayError()` |
 | `open_audio_failed` | 无法打开音频文件 | 播放失败且无法跳过（音频文件打开失败） | 2.0s (DEFAULT) | `AudioService.ets › onError` → `PlayerViewModel.handlePlayError()` |
 | `playback_failed` | 播放失败 | 播放失败且无法跳过（播放器播放失败） | 2.0s (DEFAULT) | `AudioService.ets › onError` → `PlayerViewModel.handlePlayError()` |

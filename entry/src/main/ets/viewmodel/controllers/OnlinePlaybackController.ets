@@ -41,6 +41,7 @@ export interface OnlinePlaybackHost {
   bumpCoverVersionNow: () => void;
   isNasSelfSignedTls: (connectionId: string) => boolean;
   resolveNasStreamSource: (connectionId: string, remotePath: string) => Promise<WebDavStreamSource | undefined>;
+  isNonWifiConnected: () => Promise<boolean>;
 }
 
 /**
@@ -180,8 +181,24 @@ export class OnlinePlaybackController {
       this.host.showToast(I18n.t('webdav_stream_self_signed_unsupported'), TOAST_DEFAULT_MS);
       return;
     }
+    this.warnMobileDataIfNeeded(song.id);
     this.audio.setFavoriteState(false);
     await this.audio.loadOnline(song, source, true, startPosition);
+  }
+
+  private warnMobileDataIfNeeded(songId: string): void {
+    const session: number = this.onlineSessionToken;
+    this.host.isNonWifiConnected().then((nonWifi: boolean): void => {
+      if (!nonWifi || session !== this.onlineSessionToken) {
+        return;
+      }
+      const online: Song | undefined = this.host.getOnlineSong();
+      if (online === undefined || online.id !== songId) {
+        return;
+      }
+      this.host.showToast(I18n.t('online_playback_mobile_data_warning'), TOAST_DEFAULT_MS);
+    }).catch((): void => { // silent-ok: 网络类型提示失败不影响在线播放
+    });
   }
 
   playOnlineIndex(index: number): void {
