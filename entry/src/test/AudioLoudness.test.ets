@@ -6,6 +6,18 @@ import {
   appliedGain, computeCanonicalGain, estimateLoudnessLufs, isCalibratedSource, loudnessSourceKind,
   LoudnessSourceKind, peakLimitedGain, tagGainForTarget
 } from '../main/ets/service/audio/AudioLoudnessMath';
+import {
+  decodeLoudnessTagInfo, encodeLoudnessTagInfo, LoudnessTagInfo, parseLoudnessGainText,
+  parseLoudnessPeakText, readCustomLoudnessTag, scanLoudnessTagBytes
+} from '../main/ets/common/LoudnessTagScan';
+
+function asciiBytes(text: string): Uint8Array {
+  const bytes: Uint8Array = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) {
+    bytes[i] = text.charCodeAt(i);
+  }
+  return bytes;
+}
 
 function eightSamples(value: number): number[] {
   const samples: number[] = [];
@@ -97,6 +109,59 @@ export default function audioLoudnessTest() {
         return;
       }
       expect(Math.abs(lufs - (-29.5)) < 0.2).assertTrue();
+    });
+
+    it('parses_loudness_text_values', 0, () => {
+      expect(parseLoudnessGainText('+3.00 dB', false)).assertEqual(3);
+      expect(parseLoudnessGainText('-256', true)).assertEqual(-1);
+      expect(parseLoudnessGainText('abc', false)).assertUndefined();
+      expect(parseLoudnessGainText('99', false)).assertUndefined();
+      expect(parseLoudnessPeakText('0.8')).assertEqual(0.8);
+      expect(parseLoudnessPeakText('0')).assertEqual(0);
+      expect(parseLoudnessPeakText('9')).assertEqual(0);
+    });
+
+    it('reads_custom_info_loudness_with_peak', 0, () => {
+      const custom: Record<string, string> = {
+        'replaygain_track_gain': '+4.5 dB',
+        'replaygain_track_peak': '1.0'
+      };
+      const info: LoudnessTagInfo | undefined = readCustomLoudnessTag(custom);
+      expect(info !== undefined).assertTrue();
+      if (info === undefined) {
+        return;
+      }
+      expect(info.source).assertEqual('REPLAYGAIN_TRACK_GAIN');
+      expect(info.gainDb).assertEqual(4.5);
+      expect(info.peak).assertEqual(1);
+      expect(readCustomLoudnessTag(undefined) === undefined).assertTrue();
+    });
+
+    it('scans_replaygain_bytes_and_round_trips_encoding', 0, () => {
+      const bytes: Uint8Array =
+        asciiBytes('junk\nREPLAYGAIN_TRACK_GAIN=-6.5 dB\nREPLAYGAIN_TRACK_PEAK=0.95\njunk');
+      const info: LoudnessTagInfo | undefined = scanLoudnessTagBytes(bytes);
+      expect(info !== undefined).assertTrue();
+      if (info === undefined) {
+        return;
+      }
+      expect(info.source).assertEqual('REPLAYGAIN_TRACK_GAIN');
+      expect(info.gainDb).assertEqual(-6.5);
+      expect(info.peak).assertEqual(0.95);
+      const encoded: string = encodeLoudnessTagInfo(info);
+      const decoded: LoudnessTagInfo | undefined = decodeLoudnessTagInfo(encoded);
+      expect(decoded !== undefined).assertTrue();
+      if (decoded === undefined) {
+        return;
+      }
+      expect(decoded.source).assertEqual(info.source);
+      expect(decoded.gainDb).assertEqual(info.gainDb);
+      expect(decoded.peak).assertEqual(info.peak);
+      expect(encodeLoudnessTagInfo(undefined)).assertEqual('');
+      expect(decodeLoudnessTagInfo('')).assertUndefined();
+      expect(decodeLoudnessTagInfo('bad')).assertUndefined();
+      expect(decodeLoudnessTagInfo('X|100|0')).assertUndefined();
+      expect(scanLoudnessTagBytes(asciiBytes('no tags here')) === undefined).assertTrue();
     });
   });
 }

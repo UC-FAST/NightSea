@@ -14,7 +14,7 @@ import { writeLrcOffset } from '../../model/Lyrics';
 import { LoudnessTagInfo, LoudnessTagService } from '../LoudnessTagService';
 import { SongSourceService } from '../SongSourceService';
 import { AudioMetadataSession } from '../audio/AudioMetadataSession';
-import { fileExists, openReadOnly } from '../../common/FileUtil';
+import { openReadOnly } from '../../common/FileUtil';
 import { fileExtensionOr, fileStem } from '../../common/FolderPath';
 import { localPathOrEmpty } from '../../common/PathKey';
 
@@ -271,28 +271,53 @@ export class AudioImportStore {
     }
   }
 
+  /** 异步读取路径状态，避免逐首导入时在主线程 openSync/statSync；URI 不支持时回退 fd 探测。 */
+  private async statPathAsync(path: string): Promise<fileIo.Stat | undefined> {
+    if (path.length === 0) {
+      return undefined;
+    }
+    try {
+      return await fileIo.stat(path);
+    } catch (err) {
+      return this.statSource(path);
+    }
+  }
+
+  private async pathExistsAsync(path: string): Promise<boolean> {
+    if (path.length === 0) {
+      return false;
+    }
+    try {
+      return await fileIo.access(path);
+    } catch (err) {
+      return false;
+    }
+  }
+
   private async buildSongFromPath(sourcePath: string, id: string, folderName: string,
     sourceFolder: string, copyToSandbox: boolean, overwrite: boolean,
     addedAt: number, previous: Song | undefined, logicalSourcePath: string = '',
     preferredTitle: string = ''): Promise<Song | undefined> {
     try {
       let dest: string = sourcePath;
+      let sourceStat: fileIo.Stat | undefined = undefined;
       if (copyToSandbox) {
         const ext: string = fileExtensionOr(sourcePath, 'mp3');
         dest = `${this.musicDir()}/${id}.${ext}`;
-        if (overwrite || !fileExists(dest)) {
+        if (overwrite || !(await this.pathExistsAsync(dest))) {
           const temp: string = `${dest}.tmp`;
-          if (fileExists(temp)) {
-            fileIo.unlinkSync(temp);
+          if (await this.pathExistsAsync(temp)) {
+            await fileIo.unlink(temp);
           }
           const src = this.openSourceFile(sourcePath);
           try {
+            sourceStat = await fileIo.stat(src.fd);
             await fileIo.copyFile(src.fd, temp);
           } finally {
-            fileIo.closeSync(src);
+            await fileIo.close(src);
           }
-          if (fileExists(dest)) {
-            fileIo.unlinkSync(dest);
+          if (await this.pathExistsAsync(dest)) {
+            await fileIo.unlink(dest);
           }
           await fileIo.rename(temp, dest);
         }
@@ -303,11 +328,16 @@ export class AudioImportStore {
         }
       }
 
-      const stat: fileIo.Stat | undefined = this.statSource(dest);
+      const stat: fileIo.Stat | undefined = await this.statPathAsync(dest);
       if (stat === undefined) {
         return previous;
       }
-      const sourceStat: fileIo.Stat = this.statSource(sourcePath) ?? stat;
+      if (sourceStat === undefined) {
+        sourceStat = dest === sourcePath ? stat : await this.statPathAsync(sourcePath);
+      }
+      if (sourceStat === undefined) {
+        sourceStat = stat;
+      }
       let title: string = previous !== undefined && previous.title.length > 0
         ? previous.title
         : (preferredTitle.length > 0 ? preferredTitle : titleFromUri(sourcePath));

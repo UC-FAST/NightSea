@@ -9,6 +9,8 @@ export interface SongLibraryStore {
   saveSongsToPrefs(songs: Song[]): void;
   loadSongs(): Song[];
   saveSongs(songs: Song[]): void;
+  /** 文件夹同步提交：增量异步写入新增/更新歌曲并删除缺失歌曲；返回是否成功（失败由调用方回退全量保存）。 */
+  saveFolderDeltaAsync(added: Song[], updated: Song[], removedIds: string[]): Promise<boolean>;
   updateSongCoverPaths(updates: SongCoverPathUpdate[]): boolean;
   updateSongTrackNumbers(updates: SongTrackNumberUpdate[]): boolean;
   updateSongLoudness(id: string, gainDb: number, peak: number, ready: boolean, source: string): boolean;

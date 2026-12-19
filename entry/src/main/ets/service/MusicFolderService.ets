@@ -184,26 +184,39 @@ export class MusicFolderService {
 
     const rootName: string = MusicFolderService.folderName(uri);
     let matched: number = 0;
-    for (let i = 0; i < audioNames.length; i++) {
-      const relative: string = normalizeRelativePure(audioNames[i]);
-      const item = new ScannedAudio();
-      item.uri = joinUriPure(uri, relative);
-      const sourceStat: fileIo.Stat | undefined = await MusicFolderService.statSourceAsync(item.uri);
-      if (sourceStat !== undefined) {
-        item.sourceSize = sourceStat.size;
-        item.sourceModifiedAt = sourceStat.mtime * MS_PER_SECOND;
+    // 逐音频 stat 分批有限并发，缩短大目录扫描耗时，同时控制并发文件句柄数。
+    const statBatchSize: number = 8;
+    for (let start = 0; start < audioNames.length; start += statBatchSize) {
+      const end: number = Math.min(start + statBatchSize, audioNames.length);
+      const pending: Promise<ScannedAudio>[] = [];
+      for (let i = start; i < end; i++) {
+        const relative: string = normalizeRelativePure(audioNames[i]);
+        const item = new ScannedAudio();
+        item.uri = joinUriPure(uri, relative);
+        const slash: number = relative.indexOf('/');
+        item.folderName = slash > 0 ? relative.substring(0, slash) : rootName;
+        const lrc: string | undefined = lrcMap.get(stripExtensionPure(relative).toLowerCase());
+        item.lrcUri = lrc !== undefined ? lrc : '';
+        if (lrc !== undefined) {
+          matched++;
+        }
+        result.items.push(item);
+        pending.push(MusicFolderService.fillSourceStatAsync(item));
       }
-      const slash: number = relative.indexOf('/');
-      item.folderName = slash > 0 ? relative.substring(0, slash) : rootName;
-      const lrc: string | undefined = lrcMap.get(stripExtensionPure(relative).toLowerCase());
-      item.lrcUri = lrc !== undefined ? lrc : '';
-      if (lrc !== undefined) {
-        matched++;
-      }
-      result.items.push(item);
+      await Promise.all(pending);
     }
     Logger.info('Folder', `scan done: audio=${audioNames.length}, lrc=${lrcNames.length}, matched=${matched}`);
     return result;
+  }
+
+  /** 读取扫描项源文件大小与修改时间；失败保持 0 值，不阻断扫描。 */
+  private static async fillSourceStatAsync(item: ScannedAudio): Promise<ScannedAudio> {
+    const sourceStat: fileIo.Stat | undefined = await MusicFolderService.statSourceAsync(item.uri);
+    if (sourceStat !== undefined) {
+      item.sourceSize = sourceStat.size;
+      item.sourceModifiedAt = sourceStat.mtime * MS_PER_SECOND;
+    }
+    return item;
   }
 
   /** 读取源文件的 size/mtime；异步执行，避免扫描大目录时逐文件阻塞 UI 线程。 */

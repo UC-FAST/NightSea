@@ -81,6 +81,10 @@ export class LibraryCacheAccess implements SongLibraryStore, PlaylistStore, Play
     this.getSongRepo().save(songs);
   }
 
+  saveFolderDeltaAsync(added: Song[], updated: Song[], removedIds: string[]): Promise<boolean> {
+    return this.getSongRepo().saveFolderDeltaAsync(added, updated, removedIds);
+  }
+
   updateSongCoverPaths(updates: SongCoverPathUpdate[]): boolean {
     return this.getSongRepo().updateCoverPaths(updates);
   }

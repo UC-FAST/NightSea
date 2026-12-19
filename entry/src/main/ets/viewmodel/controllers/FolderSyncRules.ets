@@ -1,5 +1,7 @@
 /** 单文件夹同步的纯判定：扫描结果分类（刷新/移动候选）与提交阶段删除判定；不依赖平台 API。 */
 
+import { Song } from '../../model/Song';
+
 /** size/mtime 组合键：指纹不可用时用于改名/移动的唯一命中识别。 */
 export function folderStatsKey(size: number, modifiedAt: number): string {
   return `${size}|${modifiedAt}`;
@@ -34,4 +36,30 @@ export function shouldRemoveAfterFolderScan(songFolderKey: string, folderKey: st
 /** 新增/删除/刷新/移动任一非零时需要提交曲库。 */
 export function hasFolderLibraryChanges(added: number, removed: number, updated: number, moved: number): boolean {
   return added > 0 || removed > 0 || updated > 0 || moved > 0;
+}
+
+/**
+ * 提交阶段把本轮新增歌曲并入提交列表（扫描期间不再逐首发布到曲库）。
+ * 列表内已有同 id 记录时跳过，保持现有顺序、新增按导入顺序追加到末尾。
+ */
+export function appendFolderAddedSongs(nextSongs: Song[], added: Song[]): void {
+  if (added.length === 0) {
+    return;
+  }
+  const seenIds: Set<string> = new Set<string>();
+  for (let i = 0; i < nextSongs.length; i++) {
+    if (nextSongs[i].id.length > 0) {
+      seenIds.add(nextSongs[i].id);
+    }
+  }
+  for (let i = 0; i < added.length; i++) {
+    const song: Song = added[i];
+    if (song.id.length > 0) {
+      if (seenIds.has(song.id)) {
+        continue;
+      }
+      seenIds.add(song.id);
+    }
+    nextSongs.push(song);
+  }
 }

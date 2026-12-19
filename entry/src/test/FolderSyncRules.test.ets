@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
+import { Song } from '../main/ets/model/Song';
 import {
+  appendFolderAddedSongs,
   folderStatsKey,
   hasFolderLibraryChanges,
   hasFolderStats,
@@ -10,6 +12,12 @@ import {
 
 function keys(values: string[]): Set<string> {
   return new Set<string>(values);
+}
+
+function songWithId(id: string): Song {
+  const song: Song = new Song();
+  song.id = id;
+  return song;
 }
 
 export default function folderSyncRulesTest() {
@@ -58,6 +66,25 @@ export default function folderSyncRulesTest() {
       expect(hasFolderLibraryChanges(0, 1, 0, 0)).assertTrue();
       expect(hasFolderLibraryChanges(0, 0, 1, 0)).assertTrue();
       expect(hasFolderLibraryChanges(0, 0, 0, 1)).assertTrue();
+    });
+
+    it('appends_added_songs_after_existing_with_id_dedup', 0, () => {
+      const existing: Song[] = [songWithId('a'), songWithId('b')];
+      const next: Song[] = existing.slice();
+      appendFolderAddedSongs(next, [songWithId('c'), songWithId('a'), songWithId('d'), songWithId('c')]);
+      expect(next.length).assertEqual(4);
+      expect(next[0].id).assertEqual('a');
+      expect(next[1].id).assertEqual('b');
+      expect(next[2].id).assertEqual('c');
+      expect(next[3].id).assertEqual('d');
+      // 无新增时不改变列表。
+      const unchanged: Song[] = [songWithId('x')];
+      appendFolderAddedSongs(unchanged, []);
+      expect(unchanged.length).assertEqual(1);
+      // 空 id 的新增直接追加，不去重。
+      const withEmpty: Song[] = [];
+      appendFolderAddedSongs(withEmpty, [songWithId(''), songWithId('')]);
+      expect(withEmpty.length).assertEqual(2);
     });
   });
 }

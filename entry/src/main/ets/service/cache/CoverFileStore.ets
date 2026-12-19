@@ -235,33 +235,33 @@ export class CoverFileStore {
     }
     const hash: string = fnv1aBytes(new Uint8Array(buffer));
     const path: string = `${this.coverDir}/${CoverFileStore.COVER_FILE_PREFIX}${hash}.png`;
-    if (fileExists(path)) {
+    if (await this.fileExistsAsync(path)) {
       this.coverMetadataStore.setSource(id, sourceType, sourceDetail);
       this.coverMetadataStore.clearMissed(id);
       return path;
     }
     const temp: string = `${path}.${CoverFileStore.safeTempToken(id)}-${Date.now()}.tmp`;
     try {
-      const file = fileIo.openSync(temp,
+      const file = await fileIo.open(temp,
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
       let written: number = 0;
       try {
-        written = fileIo.writeSync(file.fd, buffer);
+        written = await fileIo.write(file.fd, buffer);
       } finally {
-        fileIo.closeSync(file);
+        await fileIo.close(file);
       }
       if (written !== buffer.byteLength) {
         Logger.warn('Cache', `cover write incomplete: ${written}/${buffer.byteLength}`);
         removeFile(temp);
         return '';
       }
-      if (fileExists(path)) {
+      if (await this.fileExistsAsync(path)) {
         removeFile(temp);
       } else {
         try {
-          fileIo.renameSync(temp, path);
+          await fileIo.rename(temp, path);
         } catch (renameErr) {
-          if (fileExists(path)) {
+          if (await this.fileExistsAsync(path)) {
             removeFile(temp);
           } else {
             throw new Error((renameErr as BusinessError).message);

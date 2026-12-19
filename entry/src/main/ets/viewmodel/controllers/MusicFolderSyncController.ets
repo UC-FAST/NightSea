@@ -32,6 +32,7 @@ import { ImportController } from './ImportController';
 import { FolderSidecarLyricsHost, FolderSidecarLyricsImporter } from './FolderSidecarLyricsImporter';
 import { FolderSyncRun } from './FolderSyncRun';
 import {
+  appendFolderAddedSongs,
   folderStatsKey,
   hasFolderLibraryChanges,
   hasFolderStats,
@@ -648,9 +649,9 @@ export class MusicFolderSyncController {
         const currentIndex: number = this.host.getCurrentIndex();
         const currentId: string = currentIndex >= 0 && currentIndex < songsNow.length
           ? songsNow[currentIndex].id : '';
-        // songsNow 已包含扫描中 publishImportedSong 增量写入的新歌，首次导入判断必须用扫描前快照。
+        // 扫描期间新增歌曲不逐首发布到曲库，首次导入判断使用扫描前快照。
         const wasEmpty: boolean = run.songsAtStart.length === 0;
-        this.commitFolderSongs(run, nextSongs);
+        await this.commitFolderSongs(run, nextSongs);
         if (currentId.length > 0 && this.host.indexOfId(currentId) < 0) {
           await this.host.audioStop();
           this.resetPlaybackAfterCurrentRemoved(this.host.getSongs());
@@ -826,10 +827,9 @@ export class MusicFolderSyncController {
     }
     run.added.push(song);
     this.host.setFolderSyncAddedCount(this.host.getFolderSyncAddedCount() + 1);
-    this.host.publishImportedSong(song);
   }
 
-  /** 阶段 3a：按当前曲库生成提交列表，并收集本文件夹确认缺失的待删歌曲。 */
+  /** 阶段 3a：按当前曲库生成提交列表（追加本轮新增），并收集本文件夹确认缺失的待删歌曲。 */
   private partitionFolderSongs(run: FolderSyncRun, songsNow: Song[], nextSongs: Song[]): void {
     for (let i = 0; i < songsNow.length; i++) {
       const song: Song = songsNow[i];
@@ -849,10 +849,11 @@ export class MusicFolderSyncController {
       }
       nextSongs.push(song);
     }
+    appendFolderAddedSongs(nextSongs, run.added);
   }
 
   /** 阶段 3b：写入曲库、排序、bump 版本并保存；清理被删歌曲的队列/歌单引用与本地文件。 */
-  private commitFolderSongs(run: FolderSyncRun, nextSongs: Song[]): void {
+  private async commitFolderSongs(run: FolderSyncRun, nextSongs: Song[]): Promise<void> {
     if (run.added.length > 0) {
       this.host.setFolderSyncBaseCount(this.host.getFolderSyncBaseCount() + run.added.length);
       this.host.setFolderSyncAddedCount(0);
@@ -861,7 +862,17 @@ export class MusicFolderSyncController {
     this.host.applySort(false);
     this.host.bumpLibraryVersion();
     const committedSongs: Song[] = this.host.getSongs();
-    this.songs.saveSongs(committedSongs);
+    const updatedSongs: Song[] = [];
+    run.refreshedById.forEach((song: Song): void => {
+      updatedSongs.push(song);
+    });
+    run.movedById.forEach((song: Song): void => {
+      updatedSongs.push(song);
+    });
+    const saved: boolean = await this.songs.saveFolderDeltaAsync(run.added, updatedSongs, run.removedIds);
+    if (!saved) {
+      this.songs.saveSongs(committedSongs);
+    }
     if (run.updated > 0 || run.coversChanged) {
       this.host.bumpCoverVersion();
     }
@@ -923,27 +934,15 @@ export class MusicFolderSyncController {
     run.result.blocked = run.blockedSeen.size;
   }
 
+  /** 导入取消/失败：本轮新增歌曲尚未发布到曲库，只清理其文件、封面与歌词缓存。 */
   private discardFolderSyncAdditions(songs: Song[]): void {
     if (songs.length === 0) {
       return;
     }
-    const ids: Set<string> = new Set<string>();
-    for (const song of songs) {
-      if (song.id.length > 0) {
-        ids.add(song.id);
-      }
+    const songsInUse: Song[] = this.host.getSongs();
+    for (let i = 0; i < songs.length; i++) {
+      this.songs.deleteSong(songs[i], songsInUse);
     }
-    const songsNow: Song[] = this.host.getSongs();
-    const before: number = songsNow.length;
-    const remaining: Song[] = songsNow.filter((song: Song) => !ids.has(song.id));
-    this.host.setSongs(remaining);
-    if (remaining.length !== before) {
-      this.host.rebuildSongIndex();
-      this.host.setCurrentIndex(Math.min(this.host.getCurrentIndex(), remaining.length - 1));
-      this.host.bumpLibraryVersion();
-    }
-    const options: SongRemovalOptions = songRemovalOptions(SongRemovalReason.DISCARD_ADDITIONS);
-    cleanupLocalRemovedSongs(this.songs, this.cloudFiles, this.host.getContext(), songs, remaining, options,
-      new Map<string, SongFileRow>());
+    Logger.info('Import', `discarded unpublished folder additions count=${songs.length}`);
   }
 }

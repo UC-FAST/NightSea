@@ -2300,7 +2300,7 @@
                     },
                     {
                         "name":  "cloud_audio_empty",
-                        "value":  "No songs to manage"
+                        "value":  "No cloud audio"
                     },
                     {
                         "name":  "cloud_transfer_notification_title",

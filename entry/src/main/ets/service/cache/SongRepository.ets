@@ -168,6 +168,85 @@ export class SongRepository {
   }
 
   /**
+   * 文件夹同步提交：异步事务内增量写入新增/更新歌曲并删除缺失歌曲，避免 UI 线程全量重写 songs 表。
+   * 更新行按 id 原地 update 保持 rowid；新增行用 batchInsert 覆盖写入。
+   * RDB 不可用或写入失败返回 false，由调用方回退到全量保存。
+   */
+  async saveFolderDeltaAsync(added: Song[], updated: Song[], removedIds: string[]): Promise<boolean> {
+    if (added.length === 0 && updated.length === 0 && removedIds.length === 0) {
+      return true;
+    }
+    if (!this.rdbReady) {
+      return false;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      return false;
+    }
+    const startedAt: number = Date.now();
+    let tx: relationalStore.Transaction | undefined = undefined;
+    let committed: boolean = false;
+    try {
+      tx = await store.createTransaction();
+      if (removedIds.length > 0) {
+        await SongRepository.deleteSongsInChunks(tx, removedIds);
+      }
+      for (let i = 0; i < updated.length; i++) {
+        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
+        predicates.equalTo('id', updated[i].id);
+        await tx.update(SongRowCodec.toValues(updated[i]), predicates);
+      }
+      const rows: relationalStore.ValuesBucket[] = [];
+      for (let i = 0; i < added.length; i++) {
+        rows.push(SongRowCodec.toValues(added[i]));
+      }
+      if (rows.length > 0) {
+        await SongRepository.batchInsertSongsInChunks(tx, rows);
+      }
+      await tx.commit();
+      committed = true;
+      Logger.info('Cache',
+        `RDB saveFolderDelta: +${added.length} ~${updated.length} -${removedIds.length} in ` +
+          `${Date.now() - startedAt}ms`);
+      this.notifySongsChanged();
+      return true;
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('Cache', `RDB saveFolderDelta failed: ${err.code} ${err.message}`);
+      if (tx !== undefined && !committed) {
+        try {
+          await tx.rollback();
+        } catch (rollbackError) {
+          Logger.warn('Cache',
+            `RDB saveFolderDelta rollback failed: ${(rollbackError as BusinessError).message}`);
+        }
+      }
+      return false;
+    }
+  }
+
+  /** 按 id 分批删除，避免单条 SQL 绑定参数超限。 */
+  private static async deleteSongsInChunks(tx: relationalStore.Transaction, ids: string[]): Promise<void> {
+    const chunkSize: number = 500;
+    for (let start = 0; start < ids.length; start += chunkSize) {
+      const chunk: string[] = ids.slice(start, Math.min(start + chunkSize, ids.length));
+      const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
+      predicates.in('id', chunk);
+      await tx.delete(predicates);
+    }
+  }
+
+  /** 按批新增，避免 batchInsert 单批绑定参数超限（每行 21 列）。 */
+  private static async batchInsertSongsInChunks(tx: relationalStore.Transaction,
+    rows: relationalStore.ValuesBucket[]): Promise<void> {
+    const chunkSize: number = 500;
+    for (let start = 0; start < rows.length; start += chunkSize) {
+      const chunk: relationalStore.ValuesBucket[] = rows.slice(start, Math.min(start + chunkSize, rows.length));
+      await tx.batchInsert('songs', chunk);
+    }
+  }
+
+  /**
    * 只更新歌曲封面路径，避免云端封面恢复时全量重写 songs 表。
    * RDB 不可用时返回 false，由调用方回退到全量保存。
    */
