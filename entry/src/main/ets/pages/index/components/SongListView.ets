@@ -85,7 +85,6 @@ export struct SongListView {
       selectable: this.selection.manageMode,
       isFavorite: this.isFavoriteForUi(song.id),
       showActions: this.listRowsLayout || !this.selection.manageMode,
-      moreAlignRight: this.listRowsLayout,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
       selected: this.selection.isSelected(song.id),

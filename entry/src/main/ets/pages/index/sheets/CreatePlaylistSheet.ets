@@ -43,35 +43,39 @@ export struct CreatePlaylistSheet {
         })
 
       Row({ space: SHEET_BUTTON_GAP }) {
-        Text($r('app.string.cancel'))
-          .fontSize(Theme.F_SECONDARY)
-          .fontColor(Theme.TEXT_2)
-          .layoutWeight(1)
-          .height(SHEET_BUTTON_HEIGHT)
-          .textAlign(TextAlign.Center)
-          .borderRadius(Theme.R_FULL)
-          .backgroundColor(Theme.WHITE_05)
-          .accessibilityText($r('app.string.cancel'))
-          .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityLevel('yes')
-          .onClick(() => {
-            this.onCancel();
-          })
-        Text(this.renaming ? $r('app.string.save') : $r('app.string.create'))
-          .fontSize(Theme.F_SECONDARY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Theme.ON_ACCENT)
-          .layoutWeight(1)
-          .height(SHEET_BUTTON_HEIGHT)
-          .textAlign(TextAlign.Center)
-          .borderRadius(Theme.R_FULL)
-          .backgroundColor(Theme.ACCENT)
-          .accessibilityText(this.renaming ? $r('app.string.save') : $r('app.string.create'))
-          .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityLevel('yes')
-          .onClick(() => {
-            this.onConfirm();
-          })
+        Button({ type: ButtonType.Capsule, stateEffect: true }) {
+          Text($r('app.string.cancel'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(Theme.TEXT_2)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+        }
+        .layoutWeight(1)
+        .height(SHEET_BUTTON_HEIGHT)
+        .padding(0)
+        .backgroundColor(Theme.WHITE_05)
+        .accessibilityText($r('app.string.cancel'))
+        .accessibilityLevel('yes')
+        .onClick(() => {
+          this.onCancel();
+        })
+        Button({ type: ButtonType.Capsule, stateEffect: true }) {
+          Text(this.renaming ? $r('app.string.save') : $r('app.string.create'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Theme.ON_ACCENT)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+        }
+        .layoutWeight(1)
+        .height(SHEET_BUTTON_HEIGHT)
+        .padding(0)
+        .backgroundColor(Theme.ACCENT)
+        .accessibilityText(this.renaming ? $r('app.string.save') : $r('app.string.create'))
+        .accessibilityLevel('yes')
+        .onClick(() => {
+          this.onConfirm();
+        })
       }
       .width('100%')
       .margin({ top: SHEET_FORM_TOP_GAP })

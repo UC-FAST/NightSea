@@ -38,7 +38,7 @@ export struct PlayControls {
   @Param compact: boolean = false;
   @Event onShowList: () => void = () => {
   };
-  @Local private pressed: boolean = false;
+  @Local private playScale: number = 1;
   @Local private modeScale: number = 1;
   @Local private modeTilt: number = 0;
   @Local private prevScale: number = 1;
@@ -122,6 +122,24 @@ export struct PlayControls {
       curve: Theme.EASE
     }, () => {
       this.queueScale = 1;
+    });
+  }
+
+  private mainDown(): void {
+    this.getUIContext().animateTo({
+      duration: Theme.D_PRESS,
+      curve: Theme.EASE
+    }, () => {
+      this.playScale = Theme.PRESS_CONTROL;
+    });
+  }
+
+  private mainUp(): void {
+    this.getUIContext().animateTo({
+      duration: Theme.D_PRESS,
+      curve: Theme.EASE
+    }, () => {
+      this.playScale = 1;
     });
   }
 
@@ -223,18 +241,16 @@ export struct PlayControls {
     PlayCircle({
       diameter: this.compact ? COMPACT_MAIN_BUTTON_SIZE : MAIN_BUTTON_SIZE,
       playing: this.vm.isPlaying,
+      onPressDown: () => {
+        this.mainDown();
+      },
+      onPressUp: () => {
+        this.mainUp();
+      },
       onTap: () => {
         this.vm.toggle();
       }
     })
-      .scale({ x: this.pressed ? Theme.PRESS_CONTROL : 1, y: this.pressed ? Theme.PRESS_CONTROL : 1 })
-      .animation({ duration: Theme.D_PRESS, curve: Theme.EASE })
-      .onTouch((event: TouchEvent) => {
-        if (event.type === TouchType.Down) {
-          this.pressed = true;
-        } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
-          this.pressed = false;
-        }
-      })
+      .scale({ x: this.playScale, y: this.playScale })
   }
 }

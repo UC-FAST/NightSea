@@ -39,14 +39,26 @@ export class IndexListPresenter {
   }
 
   filteredSongs(mode: number): Song[] {
+    return this.songsForMode(mode, true);
+  }
+
+  private songsForMode(mode: number, applySource: boolean): Song[] {
     const base: Song[] = filterSongs(this.host.getSongs(), this.host.getAppliedSearchText(),
       this.host.getBlockedIds());
     // 云同步关闭/未登录时按本地模式统一隐藏 cloudOnly（含分组根列表）。
     if (!this.host.isCloudSourceFilterAvailable()) {
       return base.filter((song: Song): boolean => !song.cloudOnly);
     }
-    // 根分类不按来源过滤，避免文件夹/歌手/专辑因筛选整体消失。
-    return mode === LibraryView.SONGS ? this.applySourceFilter(base) : base;
+    if (!applySource || !this.modeAppliesSourceFilter(mode)) {
+      return base;
+    }
+    return this.applySourceFilter(base);
+  }
+
+  /** 歌曲根页与专辑/歌手/文件夹根分类按来源筛选；歌单与 NAS 不适用歌曲来源。 */
+  private modeAppliesSourceFilter(mode: number): boolean {
+    return mode === LibraryView.SONGS || mode === LibraryView.ARTISTS ||
+      mode === LibraryView.ALBUMS || mode === LibraryView.FOLDERS;
   }
 
   private applySourceFilter(songs: Song[]): Song[] {
@@ -58,7 +70,7 @@ export class IndexListPresenter {
     return songs.filter((song: Song) => songMatchesSource(song, sourceFilter));
   }
 
-  buildGroups(mode: number): SongGroup[] {
+  buildGroups(mode: number, applySource: boolean = true): SongGroup[] {
     if (mode === LibraryView.NAS) {
       return this.host.getNasGroups();
     }
@@ -66,7 +78,7 @@ export class IndexListPresenter {
     const ascending: boolean = this.isGroupListMode(mode) && !this.host.isGroupDetail(mode)
       ? this.host.getGroupSortAscending(mode)
       : this.host.getSortAscending();
-    return groupSongs(this.filteredSongs(mode), mode, this.host.getSortMode(), ascending);
+    return groupSongs(this.songsForMode(mode, applySource), mode, this.host.getSortMode(), ascending);
   }
 
   /** 分类根列表的分组封面来自歌曲；歌曲页不依赖封面版本（云封面分批恢复不触发全库重算）。 */

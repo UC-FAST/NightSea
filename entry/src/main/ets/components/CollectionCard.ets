@@ -135,11 +135,11 @@ export struct CollectionCard {
 
   build() {
     Column() {
-      Stack() {
+      Stack({ alignContent: Alignment.TopEnd }) {
         this.CoverBlock()
 
         if (this.selectable) {
-          SelectOverlay({ selected: this.selected, coverSize: this.coverSize })
+          SelectOverlay({ selected: this.selected })
         }
 
         CloudStateBadge({

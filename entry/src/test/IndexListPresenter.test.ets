@@ -67,6 +67,15 @@ function idsOf(songs: Song[]): string[] {
   return ids;
 }
 
+function groupIdsOf(groups: SongGroup[], key: string): string[] {
+  for (let i = 0; i < groups.length; i++) {
+    if (groups[i].key === key) {
+      return idsOf(groups[i].songs);
+    }
+  }
+  return [];
+}
+
 export default function indexListPresenterTest() {
   describe('IndexListPresenter', () => {
     it('hides_blocked_and_cloud_songs_when_cloud_unavailable', 0, () => {
@@ -83,7 +92,7 @@ export default function indexListPresenterTest() {
       expect(idsOf(result)).assertDeepEquals(['s1', 's2']);
     });
 
-    it('applies_source_filter_only_on_song_root', 0, () => {
+    it('applies_source_filter_to_song_and_category_roots', 0, () => {
       const state: ListPresenterState = new ListPresenterState();
       state.songs = [
         makeSong('s1', 'Alpha', 'A', 'Album', false),
@@ -95,7 +104,59 @@ export default function indexListPresenterTest() {
       state.searchText = 'Alpha';
       const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
       expect(idsOf(presenter.filteredSongs(LibraryView.SONGS))).assertDeepEquals(['s3']);
-      expect(idsOf(presenter.filteredSongs(LibraryView.ARTISTS))).assertDeepEquals(['s1', 's3']);
+      expect(idsOf(presenter.filteredSongs(LibraryView.ARTISTS))).assertDeepEquals(['s3']);
+      expect(idsOf(presenter.filteredSongs(LibraryView.ALBUMS))).assertDeepEquals(['s3']);
+      expect(idsOf(presenter.filteredSongs(LibraryView.FOLDERS))).assertDeepEquals(['s3']);
+      expect(idsOf(presenter.filteredSongs(LibraryView.PLAYLISTS))).assertDeepEquals(['s1', 's3']);
+      expect(idsOf(presenter.filteredSongs(LibraryView.NAS))).assertDeepEquals(['s1', 's3']);
+    });
+
+    it('build_groups_for_detail_ignores_source_filter', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('s1', 'Alpha', 'A', 'Album', false),
+        makeSong('s2', 'Beta', 'B', 'Album', false),
+        makeSong('s3', 'Alpha Cloud', 'A', 'Album', true)
+      ];
+      state.cloudAvailable = true;
+      state.sourceFilter = SongSourceFilter.CLOUD;
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      const filtered: SongGroup[] = presenter.buildGroups(LibraryView.ARTISTS);
+      expect(filtered.length).assertEqual(1);
+      expect(groupIdsOf(filtered, 'A')).assertDeepEquals(['s3']);
+      const all: SongGroup[] = presenter.buildGroups(LibraryView.ARTISTS, false);
+      expect(all.length).assertEqual(2);
+      expect(groupIdsOf(all, 'A')).assertDeepEquals(['s1', 's3']);
+      expect(groupIdsOf(all, 'B')).assertDeepEquals(['s2']);
+    });
+
+    it('group_root_play_all_respects_source_filter', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('s1', 'Alpha', 'A', 'Album', false),
+        makeSong('s2', 'Beta', 'B', 'Album', false),
+        makeSong('s3', 'Alpha Cloud', 'A', 'Album', true)
+      ];
+      state.cloudAvailable = true;
+      state.sourceFilter = SongSourceFilter.CLOUD;
+      state.viewMode = LibraryView.ARTISTS;
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      expect(presenter.playAllCountForView()).assertEqual(1);
+      expect(idsOf(presenter.playAllSongsForView())).assertDeepEquals(['s3']);
+    });
+
+    it('cloud_unavailable_hides_cloud_songs_in_category_roots', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('s1', 'Alpha', 'A', 'Album', false),
+        makeSong('s2', 'Beta', 'A', 'Album', false),
+        makeSong('s3', 'Alpha Cloud', 'A', 'Album', true)
+      ];
+      state.blockedIds = ['s2'];
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      expect(idsOf(presenter.filteredSongs(LibraryView.ARTISTS))).assertDeepEquals(['s1']);
+      expect(idsOf(presenter.filteredSongs(LibraryView.ALBUMS))).assertDeepEquals(['s1']);
+      expect(idsOf(presenter.filteredSongs(LibraryView.FOLDERS))).assertDeepEquals(['s1']);
     });
 
     it('group_cover_dependency_skips_song_root', 0, () => {

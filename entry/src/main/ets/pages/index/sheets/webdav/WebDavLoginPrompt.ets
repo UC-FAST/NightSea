@@ -72,7 +72,7 @@ export struct WebDavLoginPrompt {
   @Builder
   ActionRow() {
     Row({ space: 12 }) {
-      Row() {
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
         Text(I18n.t('webdav_cancel'))
           .fontSize(Theme.F_SECONDARY)
           .fontWeight(FontWeight.Medium)
@@ -80,18 +80,16 @@ export struct WebDavLoginPrompt {
       }
       .layoutWeight(1)
       .height(ACTION_HEIGHT)
-      .justifyContent(FlexAlign.Center)
-      .borderRadius(Theme.R_FULL)
+      .padding(0)
       .backgroundColor(Theme.WHITE_05)
       .enabled(!this.controller.authPromptBusy)
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityLevel('yes')
       .accessibilityText(I18n.t('webdav_cancel'))
       .onClick(() => {
         this.cancel();
       })
 
-      Row() {
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
         if (this.controller.authPromptBusy) {
           LoadingProgress()
             .width(Theme.SPINNER_SIZE_SMALL)
@@ -106,11 +104,9 @@ export struct WebDavLoginPrompt {
       }
       .layoutWeight(1)
       .height(ACTION_HEIGHT)
-      .justifyContent(FlexAlign.Center)
-      .borderRadius(Theme.R_FULL)
+      .padding(0)
       .backgroundColor(Theme.ACCENT)
       .enabled(!this.controller.authPromptBusy)
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityLevel('yes')
       .accessibilityText(I18n.t('webdav_login_action'))
       .onClick(() => {

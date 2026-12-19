@@ -41,7 +41,6 @@ export struct SongRow {
   @Param isFavorite: boolean = false;
   @Param showActions: boolean = false;
   @Param showFavorite: boolean = true;
-  @Param moreAlignRight: boolean = false;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** NAS 在线歌曲：封面右下角显示外接盘来源徽标。 */
   @Param nasOnline: boolean = false;
@@ -277,7 +276,7 @@ export struct SongRow {
       .margin({ left: SELECT_LEADING_GAP })
     } else if (this.showActions) {
       if (this.showFavorite) {
-        Row() {
+        Button({ type: ButtonType.Normal, stateEffect: false }) {
           // 直接使用 SymbolGlyph：每行少一个自定义组件，快速滚动时降低行创建开销。
           SymbolGlyph(iconSymbol(this.isFavorite ? 'heart-fill' : 'heart'))
             .fontSize(`${ACTION_ICON_SIZE}vp`)
@@ -291,16 +290,18 @@ export struct SongRow {
         }
         .width(Theme.HIT_SIZE)
         .height('100%')
-        .justifyContent(FlexAlign.Center)
+        .padding(0)
+        .backgroundColor(Color.Transparent)
+        .borderRadius(Theme.R_FULL)
         .accessibilityText(favoriteActionA11yLabel(this.isFavorite))
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
+        .accessibilityLevel('yes')
         .onClick(() => {
           this.playFavoritePop();
           this.onFavorite();
         })
       }
 
-      Row() {
+      Button({ type: ButtonType.Normal, stateEffect: false }) {
         SymbolGlyph(MORE_ICON_SYMBOL)
           .fontSize(`${ACTION_ICON_SIZE}vp`)
           .fontWeight(ACTION_ICON_WEIGHT)
@@ -312,10 +313,12 @@ export struct SongRow {
       }
       .width(Theme.HIT_SIZE)
       .height('100%')
-      .justifyContent(this.moreAlignRight ? FlexAlign.End : FlexAlign.Center)
+      .padding(0)
+      .backgroundColor(Color.Transparent)
+      .borderRadius(Theme.R_FULL)
       .margin({ left: MORE_ACTION_GAP, right: MORE_ACTION_RIGHT_INSET })
       .accessibilityText(I18n.t('more_actions_a11y'))
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
+      .accessibilityLevel('yes')
       .onClick(() => {
         this.onMore();
       })

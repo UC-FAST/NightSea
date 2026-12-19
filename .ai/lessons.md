@@ -241,3 +241,9 @@
 - 现象：`showConfirmDialog(ui, { title, message, ... })` 报 `not assignable to parameter of type 'ConfirmDialogOptions'`。
 - 原因：ArkTS 严格模式下对象字面量不能直接实例化为 class；即使参数/变量已有类类型上下文也会报错。
 - 正确做法：把纯参数容器定义为 `interface`（可选字段配默认值在函数内部兜底），或显式 `new Class()` 后逐字段赋值；回调入参同样优先用 interface 承载对象字面量。
+
+## gate / hvigorw 输出重定向导致命令挂起
+
+- 场景：`powershell -File scripts/gate.ps1 *> log` 或 `hvigorw ... test *> log` 在新建 hvigor daemon 后命令不返回；日志实际已完成，但 daemon（node/java）继承 PowerShell 管道写端，PowerShell 一直等待 EOF。
+- 错误写法：`powershell ... *> .ai\evidence\gate.log; $LASTEXITCODE`（PowerShell 管道捕获子进程输出）。
+- 正确写法：`cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\gate.ps1 > .ai\evidence\gate.log 2>&1"`，或 `cmd /c '"...\hvigorw.bat" ... test > log 2>&1'`；用 cmd 的 OS 文件重定向，不创建 PowerShell 输出管道，命令立即返回且 `$LASTEXITCODE` 有效。

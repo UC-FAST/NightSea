@@ -30,7 +30,6 @@ export struct SongEntryView {
   @Param isFavorite: boolean = false;
   @Param showActions: boolean = true;
   @Param showFavorite: boolean = true;
-  @Param moreAlignRight: boolean = false;
   @Param cloudState: number = 0;
   /** NAS 在线歌曲：封面右下角显示外接盘来源徽标。 */
   @Param nasOnline: boolean = false;
@@ -141,7 +140,6 @@ export struct SongEntryView {
         isFavorite: this.isFavorite,
         showActions: this.showActions,
         showFavorite: this.showFavorite,
-        moreAlignRight: this.moreAlignRight,
         cloudState: this.effectiveCloudState(),
         nasOnline: this.nasOnline,
         downloading: this.isDownloading(),

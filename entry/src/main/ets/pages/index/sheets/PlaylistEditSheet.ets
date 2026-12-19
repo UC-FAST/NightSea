@@ -23,22 +23,24 @@ export struct PlaylistEditSheet {
 
   @Builder
   DoneAction() {
-    Text($r('app.string.done'))
-      .fontSize(Theme.F_SECONDARY)
-      .fontWeight(FontWeight.Medium)
-      .fontColor(Theme.ACCENT)
-      .padding({
-        left: HEADER_DONE_HORIZONTAL_GAP,
-        right: HEADER_DONE_TRAILING_GAP,
-        top: HEADER_DONE_VERTICAL_PADDING,
-        bottom: HEADER_DONE_VERTICAL_PADDING
-      })
-      .accessibilityText($r('app.string.done'))
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
-      .accessibilityLevel('yes')
-      .onClick(() => {
-        this.onConfirm();
-      })
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Text($r('app.string.done'))
+        .fontSize(Theme.F_SECONDARY)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Theme.ACCENT)
+    }
+    .padding({
+      left: HEADER_DONE_HORIZONTAL_GAP,
+      right: HEADER_DONE_TRAILING_GAP,
+      top: HEADER_DONE_VERTICAL_PADDING,
+      bottom: HEADER_DONE_VERTICAL_PADDING
+    })
+    .backgroundColor(Color.Transparent)
+    .accessibilityText($r('app.string.done'))
+    .accessibilityLevel('yes')
+    .onClick(() => {
+      this.onConfirm();
+    })
   }
 
   @Builder

@@ -140,23 +140,23 @@ export struct SettingsBlockSheet {
   @Builder
   RestoreAllAction() {
     if (this.blockedSongs().length > 0) {
-      Text($r('app.string.restore_all'))
-        .fontSize(Theme.F_SECONDARY)
-        .fontColor(Theme.ACCENT)
-        .padding({
-          left: ROW_SIDE_PADDING,
-          right: ROW_SIDE_PADDING,
-          top: 6,
-          bottom: 6
-        })
-        .borderRadius(Theme.R_FULL)
-        .backgroundColor(Theme.WHITE_05)
-        .accessibilityText($r('app.string.restore_all'))
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .onClick(() => {
-          this.confirmUnblockAll();
-        })
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
+        Text($r('app.string.restore_all'))
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.ACCENT)
+      }
+      .padding({
+        left: ROW_SIDE_PADDING,
+        right: ROW_SIDE_PADDING,
+        top: 6,
+        bottom: 6
+      })
+      .backgroundColor(Theme.WHITE_05)
+      .accessibilityText($r('app.string.restore_all'))
+      .accessibilityLevel('yes')
+      .onClick(() => {
+        this.confirmUnblockAll();
+      })
     }
   }
 

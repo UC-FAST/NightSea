@@ -220,16 +220,15 @@ export struct NasUploadSheet {
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
-      Row() {
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
         Icon({ name: 'folder-badge-plus', iconSize: 16, color: Theme.ACCENT, strokeWidth: Theme.ICON_STROKE_BOLD })
       }
       .width(36)
       .height(36)
-      .justifyContent(FlexAlign.Center)
+      .padding(0)
       .borderRadius(Theme.R_FULL)
       .backgroundColor(Theme.WHITE_06)
       .accessibilityText(I18n.t('nas_upload_new_folder'))
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityLevel('yes')
       .onClick(() => {
         this.controller.openNewFolderInput();
@@ -281,37 +280,41 @@ export struct NasUploadSheet {
       }
 
       Row({ space: SHEET_BUTTON_GAP }) {
-        Text($r('app.string.cancel'))
-          .fontSize(Theme.F_SECONDARY)
-          .fontColor(Theme.TEXT_2)
-          .layoutWeight(1)
-          .height(SHEET_BUTTON_HEIGHT)
-          .textAlign(TextAlign.Center)
-          .borderRadius(Theme.R_FULL)
-          .backgroundColor(Theme.WHITE_05)
-          .accessibilityText($r('app.string.cancel'))
-          .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityLevel('yes')
-          .onClick(() => {
-            this.controller.cancelNewFolderInput();
-          })
-        Text($r('app.string.nas_upload_confirm'))
-          .fontSize(Theme.F_SECONDARY)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(Theme.ON_ACCENT)
-          .layoutWeight(1)
-          .height(SHEET_BUTTON_HEIGHT)
-          .textAlign(TextAlign.Center)
-          .borderRadius(Theme.R_FULL)
-          .backgroundColor(Theme.ACCENT)
-          .accessibilityText($r('app.string.nas_upload_confirm'))
-          .accessibilityRole(AccessibilityRoleType.BUTTON)
-          .accessibilityLevel('yes')
-          .onClick(() => {
-            this.controller.confirmNewFolder().catch((err: BusinessError) => {
-              noteFailure('WebDavUpload', 'confirmNewFolder', err);
-            });
-          })
+        Button({ type: ButtonType.Capsule, stateEffect: true }) {
+          Text($r('app.string.cancel'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(Theme.TEXT_2)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+        }
+        .layoutWeight(1)
+        .height(SHEET_BUTTON_HEIGHT)
+        .padding(0)
+        .backgroundColor(Theme.WHITE_05)
+        .accessibilityText($r('app.string.cancel'))
+        .accessibilityLevel('yes')
+        .onClick(() => {
+          this.controller.cancelNewFolderInput();
+        })
+        Button({ type: ButtonType.Capsule, stateEffect: true }) {
+          Text($r('app.string.nas_upload_confirm'))
+            .fontSize(Theme.F_SECONDARY)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Theme.ON_ACCENT)
+            .width('100%')
+            .textAlign(TextAlign.Center)
+        }
+        .layoutWeight(1)
+        .height(SHEET_BUTTON_HEIGHT)
+        .padding(0)
+        .backgroundColor(Theme.ACCENT)
+        .accessibilityText($r('app.string.nas_upload_confirm'))
+        .accessibilityLevel('yes')
+        .onClick(() => {
+          this.controller.confirmNewFolder().catch((err: BusinessError) => {
+            noteFailure('WebDavUpload', 'confirmNewFolder', err);
+          });
+        })
       }
       .width('100%')
     }

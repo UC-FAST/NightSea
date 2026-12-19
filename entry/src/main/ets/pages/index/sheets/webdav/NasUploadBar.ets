@@ -14,28 +14,31 @@ export struct NasUploadBar {
 
   build() {
     Column() {
-      Text(I18n.t('nas_upload_here', this.controller.totalCount))
-        .fontSize(Theme.F_SECONDARY)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.controller.canUpload() ? Theme.ON_ACCENT : Theme.TEXT_3)
-        .width('100%')
-        .height(SHEET_BUTTON_HEIGHT)
-        .textAlign(TextAlign.Center)
-        .borderRadius(Theme.R_FULL)
-        .backgroundColor(this.controller.canUpload() ? Theme.ACCENT : Theme.WHITE_06)
-        .accessibilityText(I18n.t('nas_upload_here', this.controller.totalCount))
-        .accessibilityRole(AccessibilityRoleType.BUTTON)
-        .accessibilityLevel('yes')
-        .accessibilityStateDescription(this.controller.canUpload() ? '' : I18n.t('disabled_a11y'))
-        .onClick(() => {
-          if (!this.controller.canUpload()) {
-            return;
-          }
-          this.controller.startUpload().catch((err: BusinessError) => {
-            noteFailure('WebDavUpload', 'startUpload', err);
-          });
-          this.onStarted();
-        })
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
+        Text(I18n.t('nas_upload_here', this.controller.totalCount))
+          .fontSize(Theme.F_SECONDARY)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.controller.canUpload() ? Theme.ON_ACCENT : Theme.TEXT_3)
+          .width('100%')
+          .textAlign(TextAlign.Center)
+      }
+      .width('100%')
+      .height(SHEET_BUTTON_HEIGHT)
+      .padding(0)
+      .backgroundColor(this.controller.canUpload() ? Theme.ACCENT : Theme.WHITE_06)
+      .enabled(this.controller.canUpload())
+      .accessibilityText(I18n.t('nas_upload_here', this.controller.totalCount))
+      .accessibilityLevel('yes')
+      .accessibilityStateDescription(this.controller.canUpload() ? '' : I18n.t('disabled_a11y'))
+      .onClick(() => {
+        if (!this.controller.canUpload()) {
+          return;
+        }
+        this.controller.startUpload().catch((err: BusinessError) => {
+          noteFailure('WebDavUpload', 'startUpload', err);
+        });
+        this.onStarted();
+      })
     }
     .width('100%')
     .padding({ top: 4 })

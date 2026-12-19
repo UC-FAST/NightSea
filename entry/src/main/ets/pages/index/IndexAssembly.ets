@@ -1302,7 +1302,9 @@ export class IndexAssembly {
         ? false
         : (this.isDetailView()
           ? this.vm.cloudSourceFilterAvailable
-          : (this.state.viewMode === LibraryView.SONGS && this.vm.cloudSourceFilterAvailable)),
+          : ((this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.ALBUMS ||
+            this.state.viewMode === LibraryView.ARTISTS || this.state.viewMode === LibraryView.FOLDERS) &&
+            this.vm.cloudSourceFilterAvailable)),
       showManage: (): boolean => this.isDetailView()
         ? true
         : (this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS ||

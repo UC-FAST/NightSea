@@ -163,24 +163,25 @@ export struct WebDavConnectionListView {
 
   @Builder
   BottomActions() {
-    Row({ space: 8 }) {
-      Icon({
-        name: 'plus',
-        iconSize: Theme.ICON_SIZE_SMALL,
-        color: Theme.ON_ACCENT,
-        strokeWidth: Theme.ICON_STROKE_BOLD
-      })
-      Text(I18n.t('webdav_add_connection'))
-        .fontSize(Theme.F_SECONDARY)
-        .fontColor(Theme.ON_ACCENT)
-        .fontWeight(FontWeight.Medium)
+    Button({ type: ButtonType.Capsule, stateEffect: true }) {
+      Row({ space: 8 }) {
+        Icon({
+          name: 'plus',
+          iconSize: Theme.ICON_SIZE_SMALL,
+          color: Theme.ON_ACCENT,
+          strokeWidth: Theme.ICON_STROKE_BOLD
+        })
+        Text(I18n.t('webdav_add_connection'))
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.ON_ACCENT)
+          .fontWeight(FontWeight.Medium)
+      }
+      .alignItems(VerticalAlign.Center)
     }
     .width('100%')
     .height(ACTION_BUTTON_HEIGHT)
-    .justifyContent(FlexAlign.Center)
-    .borderRadius(Theme.R_FULL)
+    .padding(0)
     .backgroundColor(Theme.ACCENT)
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityLevel('yes')
     .accessibilityText(I18n.t('webdav_add_connection'))
     .onClick(() => {

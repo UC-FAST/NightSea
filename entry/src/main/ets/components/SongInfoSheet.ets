@@ -406,7 +406,7 @@ export struct SongInfoSheet {
   @Builder
   CoverRetryOverlay() {
     if (this.coverMissing) {
-      Row() {
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
         Icon({
           name: 'refresh',
           iconSize: COVER_RETRY_ICON_SIZE,
@@ -417,9 +417,9 @@ export struct SongInfoSheet {
       }
       .width(COVER_RETRY_VISUAL_SIZE)
       .height(COVER_RETRY_VISUAL_SIZE)
+      .padding(0)
       .borderRadius(Theme.R_FULL)
       .backgroundColor(Theme.WHITE_08)
-      .justifyContent(FlexAlign.Center)
       .responseRegion({
         x: -(COVER_RETRY_HIT_SIZE - COVER_RETRY_VISUAL_SIZE) / 2,
         y: -(COVER_RETRY_HIT_SIZE - COVER_RETRY_VISUAL_SIZE) / 2,
@@ -429,7 +429,6 @@ export struct SongInfoSheet {
       .accessibilityText(I18n.t('refresh_cover_a11y'))
       .accessibilityDescription(this.coverRefreshing
         ? I18n.t('cover_refreshing_a11y') : '')
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityLevel('yes')
       .onClick(() => {
         this.retryCover();
@@ -440,36 +439,39 @@ export struct SongInfoSheet {
   /** 复制按钮：默认剪贴板图标，复制成功后带切换动画变为对勾并保持到关闭/切歌。 */
   @Builder
   CopyInfoButton() {
-    Stack({ alignContent: Alignment.Center }) {
-      SymbolGlyph($r('sys.symbol.text_clipboard'))
-        .fontSize(`${COPY_ICON_SIZE}vp`)
-        .fontWeight(FontWeight.Regular)
-        .fontColor([Theme.TEXT_2])
-        .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-        .width(COPY_ICON_SIZE)
-        .height(COPY_ICON_SIZE)
-        .opacity(this.copied ? 0 : 1)
-        .scale({
-          x: this.copied ? COPY_ICON_SWITCH_SCALE : 1,
-          y: this.copied ? COPY_ICON_SWITCH_SCALE : 1
-        })
-        .accessibilityLevel('no')
-      SymbolGlyph($r('sys.symbol.checkmark_clipboard'))
-        .fontSize(`${COPY_ICON_SIZE}vp`)
-        .fontWeight(FontWeight.Medium)
-        .fontColor([Theme.TEXT_2])
-        .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-        .width(COPY_ICON_SIZE)
-        .height(COPY_ICON_SIZE)
-        .opacity(this.copied ? 1 : 0)
-        .scale({
-          x: this.copied ? 1 : COPY_ICON_SWITCH_SCALE,
-          y: this.copied ? 1 : COPY_ICON_SWITCH_SCALE
-        })
-        .accessibilityLevel('no')
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Stack({ alignContent: Alignment.Center }) {
+        SymbolGlyph($r('sys.symbol.text_clipboard'))
+          .fontSize(`${COPY_ICON_SIZE}vp`)
+          .fontWeight(FontWeight.Regular)
+          .fontColor([Theme.TEXT_2])
+          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          .width(COPY_ICON_SIZE)
+          .height(COPY_ICON_SIZE)
+          .opacity(this.copied ? 0 : 1)
+          .scale({
+            x: this.copied ? COPY_ICON_SWITCH_SCALE : 1,
+            y: this.copied ? COPY_ICON_SWITCH_SCALE : 1
+          })
+          .accessibilityLevel('no')
+        SymbolGlyph($r('sys.symbol.checkmark_clipboard'))
+          .fontSize(`${COPY_ICON_SIZE}vp`)
+          .fontWeight(FontWeight.Medium)
+          .fontColor([Theme.TEXT_2])
+          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          .width(COPY_ICON_SIZE)
+          .height(COPY_ICON_SIZE)
+          .opacity(this.copied ? 1 : 0)
+          .scale({
+            x: this.copied ? 1 : COPY_ICON_SWITCH_SCALE,
+            y: this.copied ? 1 : COPY_ICON_SWITCH_SCALE
+          })
+          .accessibilityLevel('no')
+      }
     }
     .width(COPY_BUTTON_VISUAL_SIZE)
     .height(COPY_BUTTON_VISUAL_SIZE)
+    .padding(0)
     .borderRadius(Theme.R_FULL)
     .backgroundColor(Theme.WHITE_08)
     .responseRegion({
@@ -478,7 +480,6 @@ export struct SongInfoSheet {
       width: COPY_BUTTON_HIT_SIZE,
       height: COPY_BUTTON_HIT_SIZE
     })
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityText(I18n.t('copy_song_info_a11y'))
     .accessibilityDescription(this.copied ? I18n.t('song_info_copied') : '')
     .accessibilityLevel('yes')

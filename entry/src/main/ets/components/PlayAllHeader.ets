@@ -30,7 +30,9 @@ export struct PlayAllHeader {
   @Param playAllCount: number = 0;
   /** 仅显示「播放全部」无计数（NAS 根页）。 */
   @Param playAllTitleOnly: boolean = false;
+  /** 来源是否可用；不可用时按钮保留在原位并置灰禁用。 */
   @Param showSource: boolean = true;
+  /** 多选（管理）是否可用；不可用时按钮保留在原位并置灰禁用。 */
   @Param showManage: boolean = true;
   /** 空库根页：禁用排序与进入管理。 */
   @Param rootActionsDisabled: boolean = false;
@@ -51,9 +53,11 @@ export struct PlayAllHeader {
   };
   @Local private sourceIconOpacity: number = 1;
   @Local private sourceIconScale: number = 1;
+  @Local private sourcePressScale: number = 1;
   @Local private sortPressScale: number = 1;
   @Local private manageButtonOpacity: number = 1;
   @Local private manageButtonScale: number = 1;
+  @Local private managePressScale: number = 1;
   @Local private selectAllButtonOpacity: number = 0;
   @Local private selectAllButtonScale: number = ACTION_ICON_DIM_SCALE;
   @Local private selectAllPressScale: number = 1;
@@ -78,6 +82,14 @@ export struct PlayAllHeader {
     return this.manageMode || this.playAllCount <= 0;
   }
 
+  private sourceDisabled(): boolean {
+    return !this.showSource || this.manageMode;
+  }
+
+  private manageDisabled(): boolean {
+    return !this.showManage || this.rootActionsDisabled || this.manageMode;
+  }
+
   private playAllText(): string {
     return this.playAllTitleOnly ? I18n.t('play_all') : I18n.t('play_all_count', this.playAllCount);
   }
@@ -97,6 +109,42 @@ export struct PlayAllHeader {
       curve: Theme.EASE
     }, () => {
       this.playAllScale = 1;
+    });
+  }
+
+  private sourceDown(): void {
+    this.getUIContext().animateTo({
+      duration: ACTION_PRESS_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.sourcePressScale = ACTION_PRESS_SCALE;
+    });
+  }
+
+  private sourceUp(): void {
+    this.getUIContext().animateTo({
+      duration: ACTION_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.sourcePressScale = 1;
+    });
+  }
+
+  private manageDown(): void {
+    this.getUIContext().animateTo({
+      duration: ACTION_PRESS_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.managePressScale = ACTION_PRESS_SCALE;
+    });
+  }
+
+  private manageUp(): void {
+    this.getUIContext().animateTo({
+      duration: ACTION_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.managePressScale = 1;
     });
   }
 
@@ -140,6 +188,7 @@ export struct PlayAllHeader {
   @Monitor('sourceFilter')
   onSourceFilterChanged(): void {
     const token: number = ++this.sourceAnimToken;
+    this.sourcePressScale = 1;
     this.getUIContext().animateTo({
       duration: SOURCE_ICON_OUT_MS,
       curve: Theme.EASE,
@@ -163,6 +212,8 @@ export struct PlayAllHeader {
 
   @Monitor('manageMode')
   onManageModeChanged(): void {
+    this.managePressScale = 1;
+    this.selectAllPressScale = 1;
     this.getUIContext().animateTo({
       duration: MANAGE_SWITCH_ANIM_MS,
       curve: Theme.EASE
@@ -245,23 +296,33 @@ export struct PlayAllHeader {
         }
       })
 
-      if (this.showSource && !this.manageMode) {
-        TapButton({
-          iconName: sourceFilterIconName(this.sourceFilter),
-          hitSize: Theme.HIT_SIZE,
-          visualSize: Theme.CONTROL_VISUAL_SIZE,
-          bg: Theme.TRANSPARENT,
-          blurBackdrop: false,
-          iconSize: HEADER_ACTION_ICON_SIZE,
-          color: Theme.TEXT_1,
-          accessibilityLabel: I18n.t('source_filter'),
-          onTap: () => {
-            this.onSource();
-          }
+      TapButton({
+        iconName: sourceFilterIconName(this.sourceFilter),
+        hitSize: Theme.HIT_SIZE,
+        visualSize: Theme.CONTROL_VISUAL_SIZE,
+        bg: Theme.TRANSPARENT,
+        blurBackdrop: false,
+        useSystemPressEffect: false,
+        iconSize: HEADER_ACTION_ICON_SIZE,
+        color: Theme.TEXT_1,
+        dimColor: Theme.TEXT_3,
+        disabled: this.sourceDisabled(),
+        accessibilityLabel: I18n.t('source_filter'),
+        onPressDown: () => {
+          this.sourceDown();
+        },
+        onPressUp: () => {
+          this.sourceUp();
+        },
+        onTap: () => {
+          this.onSource();
+        }
+      })
+        .opacity(this.sourceIconOpacity)
+        .scale({
+          x: this.sourceIconScale * this.sourcePressScale,
+          y: this.sourceIconScale * this.sourcePressScale
         })
-          .opacity(this.sourceIconOpacity)
-          .scale({ x: this.sourceIconScale, y: this.sourceIconScale })
-      }
 
       // 翻转由父层 Row 的隐式动画承担，按下缩放仍由 TapButton 独立控制；
       // 一级/二级切换导致 sortAscending 变化时同样会平滑翻转。
@@ -272,6 +333,7 @@ export struct PlayAllHeader {
           visualSize: Theme.CONTROL_VISUAL_SIZE,
           bg: Theme.TRANSPARENT,
           blurBackdrop: false,
+          useSystemPressEffect: false,
           iconSize: HEADER_ACTION_ICON_SIZE,
           color: Theme.TEXT_1,
           dimColor: Theme.TEXT_3,
@@ -292,62 +354,69 @@ export struct PlayAllHeader {
       .scale({ x: 1, y: this.sortAscending ? -1 : 1 })
       .animation({ duration: SORT_FLIP_ANIM_MS, curve: Theme.EASE })
 
-      if (this.showManage || this.manageMode) {
-        // 两个按钮常驻同一命中区，用透明度与缩放交叉过渡，切换时不推动其他按钮。
-        Stack({ alignContent: Alignment.Center }) {
-          if (this.showManage) {
-            TapButton({
-              iconName: 'checklist',
-              hitSize: Theme.HIT_SIZE,
-              visualSize: Theme.CONTROL_VISUAL_SIZE,
-              bg: Theme.TRANSPARENT,
-              blurBackdrop: false,
-              iconSize: HEADER_ACTION_ICON_SIZE,
-              color: Theme.TEXT_1,
-              dimColor: Theme.TEXT_3,
-              disabled: this.rootActionsDisabled || this.manageMode,
-              accessibilityLabel: I18n.t('manage'),
-              onTap: () => {
-                this.onManage();
-              }
-            })
-              .opacity(this.manageButtonOpacity)
-              .scale({ x: this.manageButtonScale, y: this.manageButtonScale })
-              .hitTestBehavior(this.manageMode ? HitTestMode.None : HitTestMode.Default)
-              .accessibilityLevel(this.manageMode ? 'no' : 'auto')
+      // 两个按钮常驻同一命中区，用透明度与缩放交叉过渡，切换时不推动其他按钮。
+      Stack({ alignContent: Alignment.Center }) {
+        TapButton({
+          iconName: 'checklist',
+          hitSize: Theme.HIT_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
+          bg: Theme.TRANSPARENT,
+          blurBackdrop: false,
+          useSystemPressEffect: false,
+          iconSize: HEADER_ACTION_ICON_SIZE,
+          color: Theme.TEXT_1,
+          dimColor: Theme.TEXT_3,
+          disabled: this.manageDisabled(),
+          accessibilityLabel: I18n.t('manage'),
+          onPressDown: () => {
+            this.manageDown();
+          },
+          onPressUp: () => {
+            this.manageUp();
+          },
+          onTap: () => {
+            this.onManage();
           }
-
-          TapButton({
-            iconName: 'select-all',
-            hitSize: Theme.HIT_SIZE,
-            visualSize: Theme.CONTROL_VISUAL_SIZE,
-            bg: Theme.TRANSPARENT,
-            blurBackdrop: false,
-            iconSize: HEADER_ACTION_ICON_SIZE,
-            color: Theme.TEXT_1,
-            disabled: !this.manageMode,
-            accessibilityLabel: this.allSelected ? I18n.t('deselect_all') : I18n.t('select_all'),
-            onPressDown: () => {
-              this.selectAllDown();
-            },
-            onPressUp: () => {
-              this.selectAllUp();
-            },
-            onTap: () => {
-              this.onToggleSelectAll();
-            }
+        })
+          .opacity(this.manageButtonOpacity)
+          .scale({
+            x: this.manageButtonScale * this.managePressScale,
+            y: this.manageButtonScale * this.managePressScale
           })
-            .opacity(this.selectAllButtonOpacity)
-            .scale({
-              x: this.selectAllButtonScale * this.selectAllPressScale,
-              y: this.selectAllButtonScale * this.selectAllPressScale
-            })
-            .hitTestBehavior(this.manageMode ? HitTestMode.Default : HitTestMode.None)
-            .accessibilityLevel(this.manageMode ? 'auto' : 'no')
-        }
-        .width(Theme.HIT_SIZE)
-        .height(Theme.HIT_SIZE)
+          .hitTestBehavior(this.manageMode ? HitTestMode.None : HitTestMode.Default)
+          .accessibilityLevel(this.manageMode ? 'no' : 'auto')
+
+        TapButton({
+          iconName: 'select-all',
+          hitSize: Theme.HIT_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
+          bg: Theme.TRANSPARENT,
+          blurBackdrop: false,
+          useSystemPressEffect: false,
+          iconSize: HEADER_ACTION_ICON_SIZE,
+          color: Theme.TEXT_1,
+          disabled: !this.manageMode,
+          accessibilityLabel: this.allSelected ? I18n.t('deselect_all') : I18n.t('select_all'),
+          onPressDown: () => {
+            this.selectAllDown();
+          },
+          onPressUp: () => {
+            this.selectAllUp();
+          },
+          onTap: () => {
+            this.onToggleSelectAll();
+          }
+        })
+          .opacity(this.selectAllButtonOpacity)
+          .scale({
+            x: this.selectAllButtonScale * this.selectAllPressScale,
+            y: this.selectAllButtonScale * this.selectAllPressScale
+          })
+          .hitTestBehavior(this.manageMode ? HitTestMode.Default : HitTestMode.None)
+          .accessibilityLevel(this.manageMode ? 'auto' : 'no')
       }
+      .width(Theme.HIT_SIZE)
+      .height(Theme.HIT_SIZE)
     }
     .width('100%')
     .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })

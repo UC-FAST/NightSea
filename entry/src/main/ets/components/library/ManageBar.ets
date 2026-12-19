@@ -91,21 +91,26 @@ export struct ManageBar {
 
   @Builder
   DeleteAction() {
-    Column({ space: MANAGE_ACTION_GAP }) {
-      Icon({
-        name: this.managePlaylists ? 'remove-songlist' : 'trash',
-        iconSize: 24,
-        color: Theme.DANGER,
-        strokeWidth: Theme.ICON_STROKE_THIN
-      })
-      Text($r('app.string.delete'))
-        .fontSize(Theme.F_AUX)
-        .fontColor(Theme.DANGER)
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
+      Column({ space: MANAGE_ACTION_GAP }) {
+        Icon({
+          name: this.managePlaylists ? 'remove-songlist' : 'trash',
+          iconSize: 24,
+          color: Theme.DANGER,
+          strokeWidth: Theme.ICON_STROKE_THIN
+        })
+        Text($r('app.string.delete'))
+          .fontSize(Theme.F_AUX)
+          .fontColor(Theme.DANGER)
+      }
+      .justifyContent(FlexAlign.Center)
     }
     .layoutWeight(1)
     .height(Theme.ACTION_ROW)
-    .justifyContent(FlexAlign.Center)
+    .padding(0)
+    .backgroundColor(Color.Transparent)
     .borderRadius(Theme.R_THUMB)
+    .enabled(this.selectedCount > 0)
     .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
     .opacity(this.selectedCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
     .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
@@ -125,26 +130,30 @@ export struct ManageBar {
           }
           .width('100%')
         } else if (this.downloadMode) {
-          Column({ space: MANAGE_ACTION_GAP }) {
-            Icon({
-              name: 'download',
-              iconSize: 24,
-              color: this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_1 : Theme.TEXT_3,
-              strokeWidth: Theme.ICON_STROKE_THIN,
-              colorAnimMs: Theme.D_DISABLED
-            })
-            Text($r('app.string.webdav_download_import'))
-              .fontSize(Theme.F_AUX)
-              .fontColor(this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_2 : Theme.TEXT_3)
-              .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
+          Button({ type: ButtonType.Normal, stateEffect: true }) {
+            Column({ space: MANAGE_ACTION_GAP }) {
+              Icon({
+                name: 'download',
+                iconSize: 24,
+                color: this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_1 : Theme.TEXT_3,
+                strokeWidth: Theme.ICON_STROKE_THIN,
+                colorAnimMs: Theme.D_DISABLED
+              })
+              Text($r('app.string.webdav_download_import'))
+                .fontSize(Theme.F_AUX)
+                .fontColor(this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_2 : Theme.TEXT_3)
+                .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
+            }
+            .justifyContent(FlexAlign.Center)
           }
           .height(Theme.ACTION_ROW)
           .padding({
             left: MANAGE_DOWNLOAD_PILL_SIDE_PADDING,
             right: MANAGE_DOWNLOAD_PILL_SIDE_PADDING
           })
-          .justifyContent(FlexAlign.Center)
+          .backgroundColor(Color.Transparent)
           .borderRadius(Theme.R_THUMB)
+          .enabled(this.selectedCount > 0 && this.downloadEnabled)
           .accessibilityStateDescription(this.selectedCount > 0 && this.downloadEnabled
             ? '' : I18n.t('disabled_a11y'))
           .onClick(() => {
@@ -155,114 +164,133 @@ export struct ManageBar {
         } else {
           Row({ space: MANAGE_ACTION_GAP }) {
             if (!this.managePlaylists) {
-            Column({ space: MANAGE_ACTION_GAP }) {
-              Icon({
-                name: 'heart',
-                iconSize: 24,
-                color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
-                strokeWidth: Theme.ICON_STROKE_THIN,
-                colorAnimMs: Theme.D_DISABLED
-              })
-              Text($r('app.string.favorite'))
-                .fontSize(Theme.F_AUX)
-                .fontColor(this.selectedCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
-                .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
-            }
-            .layoutWeight(1)
-            .height(Theme.ACTION_ROW)
-            .justifyContent(FlexAlign.Center)
-            .borderRadius(Theme.R_THUMB)
-            .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
-            .onClick(() => {
-              if (this.selectedCount > 0) {
-                this.onFavorite();
-              }
-            })
-
-            Column({ space: MANAGE_ACTION_GAP }) {
-              Icon({
-                name: this.removeFromPlaylist ? 'remove' : 'add-songlist',
-                iconSize: 24,
-                color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
-                strokeWidth: Theme.ICON_STROKE_THIN,
-                colorAnimMs: Theme.D_DISABLED
-              })
-              Text(this.removeFromPlaylist
-                ? $r('app.string.remove_from_playlist')
-                : $r('app.string.add_to_playlist'))
-                .fontSize(Theme.F_AUX)
-                .fontColor(this.selectedCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
-                .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
-            }
-            .layoutWeight(this.removeFromPlaylist ? 1 : (I18n.isEnglish() ? ENGLISH_ADD_PLAYLIST_WEIGHT : 1))
-            .height(Theme.ACTION_ROW)
-            .justifyContent(FlexAlign.Center)
-            .borderRadius(Theme.R_THUMB)
-            .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
-            .onClick(() => {
-              if (this.selectedCount > 0) {
-                if (this.removeFromPlaylist) {
-                  this.onRemoveFromPlaylist();
-                } else {
-                  this.onAddToPlaylist();
+              Button({ type: ButtonType.Normal, stateEffect: true }) {
+                Column({ space: MANAGE_ACTION_GAP }) {
+                  Icon({
+                    name: 'heart',
+                    iconSize: 24,
+                    color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
+                    strokeWidth: Theme.ICON_STROKE_THIN,
+                    colorAnimMs: Theme.D_DISABLED
+                  })
+                  Text($r('app.string.favorite'))
+                    .fontSize(Theme.F_AUX)
+                    .fontColor(this.selectedCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                    .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
                 }
-              }
-            })
-
-            if (this.cloudUploadAvailable || this.nasConnectionCount > 0) {
-              Column({ space: MANAGE_ACTION_GAP }) {
-                Icon({
-                  name: this.uploadIconName(),
-                  iconSize: UPLOAD_MENU_ICON_SIZE,
-                  color: this.uploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
-                  strokeWidth: Theme.ICON_STROKE_THIN,
-                  colorAnimMs: Theme.D_DISABLED
-                })
-                Text($r('app.string.manage_upload_short'))
-                  .fontSize(Theme.F_AUX)
-                  .fontColor(this.uploadEnabled() ? Theme.TEXT_2 : Theme.TEXT_3)
-                  .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
-                  .maxLines(1)
+                .justifyContent(FlexAlign.Center)
               }
               .layoutWeight(1)
               .height(Theme.ACTION_ROW)
-              .justifyContent(FlexAlign.Center)
+              .padding(0)
+              .backgroundColor(Color.Transparent)
               .borderRadius(Theme.R_THUMB)
-              .accessibilityText($r('app.string.manage_upload_short'))
-              .accessibilityRole(AccessibilityRoleType.BUTTON)
-              .accessibilityLevel('yes')
-              .accessibilityStateDescription(this.uploadEnabled() ? '' : I18n.t('disabled_a11y'))
+              .enabled(this.selectedCount > 0)
+              .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
               .onClick(() => {
-                this.handleUploadTap();
+                if (this.selectedCount > 0) {
+                  this.onFavorite();
+                }
               })
-            }
 
-            Column({ space: MANAGE_ACTION_GAP }) {
-              Icon({
-                name: 'block',
-                iconSize: 24,
-                color: Theme.DANGER,
-                strokeWidth: Theme.ICON_STROKE_THIN
-              })
-              Text($r('app.string.block'))
-                .fontSize(Theme.F_AUX)
-                .fontColor(Theme.DANGER)
-            }
-            .layoutWeight(1)
-            .height(Theme.ACTION_ROW)
-            .justifyContent(FlexAlign.Center)
-            .borderRadius(Theme.R_THUMB)
-            .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
-            .opacity(this.selectedCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
-            .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
-            .onClick(() => {
-              if (this.selectedCount > 0) {
-                this.onBlock();
+              Button({ type: ButtonType.Normal, stateEffect: true }) {
+                Column({ space: MANAGE_ACTION_GAP }) {
+                  Icon({
+                    name: this.removeFromPlaylist ? 'remove' : 'add-songlist',
+                    iconSize: 24,
+                    color: this.selectedCount > 0 ? Theme.TEXT_1 : Theme.TEXT_3,
+                    strokeWidth: Theme.ICON_STROKE_THIN,
+                    colorAnimMs: Theme.D_DISABLED
+                  })
+                  Text(this.removeFromPlaylist
+                    ? $r('app.string.remove_from_playlist')
+                    : $r('app.string.add_to_playlist'))
+                    .fontSize(Theme.F_AUX)
+                    .fontColor(this.selectedCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                    .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
+                }
+                .justifyContent(FlexAlign.Center)
               }
-            })
-          }
+              .layoutWeight(this.removeFromPlaylist ? 1 : (I18n.isEnglish() ? ENGLISH_ADD_PLAYLIST_WEIGHT : 1))
+              .height(Theme.ACTION_ROW)
+              .padding(0)
+              .backgroundColor(Color.Transparent)
+              .borderRadius(Theme.R_THUMB)
+              .enabled(this.selectedCount > 0)
+              .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
+              .onClick(() => {
+                if (this.selectedCount > 0) {
+                  if (this.removeFromPlaylist) {
+                    this.onRemoveFromPlaylist();
+                  } else {
+                    this.onAddToPlaylist();
+                  }
+                }
+              })
 
-          this.DeleteAction()
+              if (this.cloudUploadAvailable || this.nasConnectionCount > 0) {
+                Button({ type: ButtonType.Normal, stateEffect: true }) {
+                  Column({ space: MANAGE_ACTION_GAP }) {
+                    Icon({
+                      name: this.uploadIconName(),
+                      iconSize: UPLOAD_MENU_ICON_SIZE,
+                      color: this.uploadEnabled() ? Theme.TEXT_1 : Theme.TEXT_3,
+                      strokeWidth: Theme.ICON_STROKE_THIN,
+                      colorAnimMs: Theme.D_DISABLED
+                    })
+                    Text($r('app.string.manage_upload_short'))
+                      .fontSize(Theme.F_AUX)
+                      .fontColor(this.uploadEnabled() ? Theme.TEXT_2 : Theme.TEXT_3)
+                      .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
+                      .maxLines(1)
+                  }
+                  .justifyContent(FlexAlign.Center)
+                }
+                .layoutWeight(1)
+                .height(Theme.ACTION_ROW)
+                .padding(0)
+                .backgroundColor(Color.Transparent)
+                .borderRadius(Theme.R_THUMB)
+                .enabled(this.uploadEnabled())
+                .accessibilityText($r('app.string.manage_upload_short'))
+                .accessibilityLevel('yes')
+                .accessibilityStateDescription(this.uploadEnabled() ? '' : I18n.t('disabled_a11y'))
+                .onClick(() => {
+                  this.handleUploadTap();
+                })
+              }
+
+              Button({ type: ButtonType.Normal, stateEffect: true }) {
+                Column({ space: MANAGE_ACTION_GAP }) {
+                  Icon({
+                    name: 'block',
+                    iconSize: 24,
+                    color: Theme.DANGER,
+                    strokeWidth: Theme.ICON_STROKE_THIN
+                  })
+                  Text($r('app.string.block'))
+                    .fontSize(Theme.F_AUX)
+                    .fontColor(Theme.DANGER)
+                }
+                .justifyContent(FlexAlign.Center)
+              }
+              .layoutWeight(1)
+              .height(Theme.ACTION_ROW)
+              .padding(0)
+              .backgroundColor(Color.Transparent)
+              .borderRadius(Theme.R_THUMB)
+              .enabled(this.selectedCount > 0)
+              .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
+              .opacity(this.selectedCount > 0 ? 1 : DISABLED_ACTION_OPACITY)
+              .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
+              .onClick(() => {
+                if (this.selectedCount > 0) {
+                  this.onBlock();
+                }
+              })
+            }
+
+            this.DeleteAction()
           }
           .width('100%')
         }

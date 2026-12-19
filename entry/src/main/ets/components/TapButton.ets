@@ -29,6 +29,8 @@ export struct TapButton {
   @Param useMaterial: boolean = true;
   /** 自绘底色下是否叠加背景模糊；不透明底色应关闭，避免圆角外出现模糊光晕。 */
   @Param blurBackdrop: boolean = true;
+  /** 是否启用 Button 默认系统按压效果；调用方自行处理按压反馈时可关闭背景高亮。 */
+  @Param useSystemPressEffect: boolean = true;
   /** 无障碍朗读文本，例如「打开设置」。 */
   @Param accessibilityLabel: string = '';
   /** 无障碍补充说明，例如当前播放模式。 */
@@ -107,6 +109,7 @@ export struct TapButton {
         .alignItems(VerticalAlign.Center)
       }
       .type(ButtonType.Normal)
+      .stateEffect(this.useSystemPressEffect)
       .width(this.diameter())
       .height(this.diameter())
       .padding(0)

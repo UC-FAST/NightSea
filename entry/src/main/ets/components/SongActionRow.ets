@@ -39,16 +39,17 @@ export struct SongActionRow {
       })
         .layoutWeight(1)
 
-      Stack() {
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
         Icon({ name: 'close', iconSize: ACTION_ICON_SIZE, color: Theme.TEXT_3, strokeWidth: 1.8 })
       }
       .width(Theme.HIT_SIZE)
       .height(Theme.HIT_SIZE)
+      .padding(0)
       .borderRadius(Theme.HIT_SIZE / 2)
+      .backgroundColor(Color.Transparent)
       .accessibilityText(this.actionAccessibility.length > 0
         ? this.actionAccessibility
         : I18n.t('action_a11y'))
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityLevel('yes')
       .onClick(() => {
         this.onAction();

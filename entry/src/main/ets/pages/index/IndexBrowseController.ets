@@ -403,7 +403,7 @@ export class IndexBrowseController {
       return this.nasAdapter.currentGroup(key, this.vm.nasImporter.activeConnectionName,
         this.vm.nasImporter.currentPath, this.vm.nasImporter.entries);
     }
-    const groups: SongGroup[] = this.listPresenter.buildGroups(mode);
+    const groups: SongGroup[] = this.listPresenter.buildGroups(mode, false);
     for (let i = 0; i < groups.length; i++) {
       if (groups[i].key === this.state.selectedGroupKeys[mode]) {
         return groups[i];
@@ -472,7 +472,7 @@ export class IndexBrowseController {
       }
       return false;
     }
-    const groups: SongGroup[] = this.listPresenter.buildGroups(mode);
+    const groups: SongGroup[] = this.listPresenter.buildGroups(mode, false);
     for (let i = 0; i < groups.length; i++) {
       if (groups[i].key === key) {
         return true;

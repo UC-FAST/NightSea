@@ -70,22 +70,24 @@ export struct LibraryHeader {
             })
               .layoutWeight(1)
 
-            Text($r('app.string.cancel'))
-              .fontSize(Theme.F_SECONDARY)
-              .fontColor(Theme.TEXT_2)
-              .textShadow({
-                radius: Theme.TEXT_SHADOW_RADIUS,
-                color: Theme.TEXT_SHADOW,
-                offsetX: 0,
-                offsetY: Theme.TEXT_SHADOW_OFFSET_Y
-              })
-              .padding({ left: SEARCH_CANCEL_LEADING_PADDING, right: SEARCH_CANCEL_TRAILING_PADDING })
-              .accessibilityText($r('app.string.cancel'))
-              .accessibilityRole(AccessibilityRoleType.BUTTON)
-              .accessibilityLevel('yes')
-              .onClick(() => {
-                this.onCloseSearch();
-              })
+            Button({ type: ButtonType.Normal, stateEffect: true }) {
+              Text($r('app.string.cancel'))
+                .fontSize(Theme.F_SECONDARY)
+                .fontColor(Theme.TEXT_2)
+                .textShadow({
+                  radius: Theme.TEXT_SHADOW_RADIUS,
+                  color: Theme.TEXT_SHADOW,
+                  offsetX: 0,
+                  offsetY: Theme.TEXT_SHADOW_OFFSET_Y
+                })
+            }
+            .padding({ left: SEARCH_CANCEL_LEADING_PADDING, right: SEARCH_CANCEL_TRAILING_PADDING })
+            .backgroundColor(Color.Transparent)
+            .accessibilityText($r('app.string.cancel'))
+            .accessibilityLevel('yes')
+            .onClick(() => {
+              this.onCloseSearch();
+            })
           }
           .layoutWeight(1)
           .height(HEADER_CONTROL_SIZE)

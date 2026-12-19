@@ -128,7 +128,6 @@ export struct CategoryDetailView {
       isFavorite: this.isFavoriteForUi(song.id),
       showActions: this.isSongSelectable(song),
       showFavorite: this.showFavoriteActions,
-      moreAlignRight: this.listRowsLayout,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       nasOnline: this.showNasBadge(song),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),

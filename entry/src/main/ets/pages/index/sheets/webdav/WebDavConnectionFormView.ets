@@ -482,7 +482,7 @@ export struct WebDavConnectionFormView {
   @Builder
   ButtonRow() {
     Row({ space: SHEET_BUTTON_GAP }) {
-      Row() {
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
         if (this.testing) {
           LoadingProgress()
             .width(Theme.SPINNER_SIZE_SMALL)
@@ -497,11 +497,9 @@ export struct WebDavConnectionFormView {
       }
       .layoutWeight(1)
       .height(SHEET_BUTTON_HEIGHT)
-      .justifyContent(FlexAlign.Center)
-      .borderRadius(Theme.R_FULL)
+      .padding(0)
       .backgroundColor(Theme.ACCENT_LT_GLOW)
       .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE_ACCENT })
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityLevel('yes')
       .enabled(!this.busy && !this.testing)
       .onClick(() => {
@@ -509,7 +507,7 @@ export struct WebDavConnectionFormView {
         });
       })
 
-      Row() {
+      Button({ type: ButtonType.Capsule, stateEffect: true }) {
         if (this.busy) {
           LoadingProgress()
             .width(Theme.SPINNER_SIZE_SMALL)
@@ -524,10 +522,8 @@ export struct WebDavConnectionFormView {
       }
       .layoutWeight(1)
       .height(SHEET_BUTTON_HEIGHT)
-      .justifyContent(FlexAlign.Center)
-      .borderRadius(Theme.R_FULL)
+      .padding(0)
       .backgroundColor(Theme.ACCENT)
-      .accessibilityRole(AccessibilityRoleType.BUTTON)
       .accessibilityLevel('yes')
       .enabled(!this.busy && !this.testing)
       .onClick(() => {

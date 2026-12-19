@@ -92,23 +92,27 @@ export struct SongCard {
     return songSubtitle(this.artist, this.album);
   }
 
+  /** 有收藏入口的卡片两态（普通/管理）保持副标题行最小高度一致，避免管理态隐藏按钮后行高塌缩。 */
+  private subtitleMinHeight(): number {
+    return this.showFavorite && (this.showActions || this.selectable) ? ACTION_SIZE : 0;
+  }
+
   private accessibilityLabel(): string {
     return songA11yLabel(this.title, this.subtitle(), this.cloudState, this.nasOnline);
   }
 
   @Builder
   MoreButton() {
-    Row() {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
       Icon({ name: 'more-grid', iconSize: Theme.BADGE_ICON_CARD, color: Theme.TEXT_1, strokeWidth: Theme.ICON_STROKE_THIN })
     }
     .width(Theme.BADGE_SIZE_CARD)
     .height(Theme.BADGE_SIZE_CARD)
-    .justifyContent(FlexAlign.Center)
+    .padding(0)
     .borderRadius(Theme.BADGE_SIZE_CARD / 2)
     .backgroundColor(Theme.MASK_52)
     .margin(OVERLAY_MARGIN)
     .accessibilityText(I18n.t('more_actions_a11y'))
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .onClick(() => {
       this.onMore();
     })
@@ -116,7 +120,7 @@ export struct SongCard {
 
   @Builder
   FavoriteButton() {
-    Row() {
+    Button({ type: ButtonType.Normal, stateEffect: true }) {
       Icon({
         name: this.isFavorite ? 'heart-fill' : 'heart',
         iconSize: Theme.ACTION_ICON,
@@ -127,10 +131,11 @@ export struct SongCard {
     }
     .width(ACTION_SIZE)
     .height(ACTION_SIZE)
-    .justifyContent(FlexAlign.Center)
+    .padding(0)
+    .borderRadius(ACTION_SIZE / 2)
+    .backgroundColor(Color.Transparent)
     .margin({ left: FAVORITE_ACTION_GAP })
     .accessibilityText(favoriteActionA11yLabel(this.isFavorite))
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .onClick(() => {
       this.playFavoritePop();
       this.onFavorite();
@@ -270,9 +275,7 @@ export struct SongCard {
         if (this.selectable) {
           SelectOverlay({
             selected: this.selected,
-            coverSize: this.coverSize,
-            overlaySize: Theme.BADGE_SIZE_CARD,
-            iconSize: Theme.BADGE_ICON_CARD
+            overlaySize: Theme.BADGE_SIZE_CARD
           })
         } else if (this.showActions) {
           this.MoreButton()
@@ -325,11 +328,12 @@ export struct SongCard {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .accessibilityLevel('no')
 
-        if (this.showActions && this.showFavorite && !this.selectable) {
+        if (this.showFavorite && this.showActions && !this.selectable) {
           this.FavoriteButton()
         }
       }
       .width('100%')
+      .constraintSize({ minHeight: this.subtitleMinHeight() })
       .alignItems(VerticalAlign.Center)
       .margin({ top: CARD_SUBTITLE_GAP })
     }

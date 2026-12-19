@@ -300,26 +300,27 @@ export struct WebDavDiscoveryMenu {
 
   @Builder
   FooterButton(params: FooterActionParams) {
-    Row({ space: 8 }) {
-      SymbolGlyph(params.symbol)
-        .fontSize(`${Theme.ICON_SIZE_SMALL}vp`)
-        .fontWeight(FontWeight.Regular)
-        .fontColor([Theme.ACCENT])
-        .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-        .width(Theme.ICON_SIZE_SMALL)
-        .height(Theme.ICON_SIZE_SMALL)
-      Text(params.label)
-        .fontSize(Theme.F_SECONDARY)
-        .fontColor(Theme.ACCENT)
-        .fontWeight(FontWeight.Medium)
+    Button({ type: ButtonType.Capsule, stateEffect: true }) {
+      Row({ space: 8 }) {
+        SymbolGlyph(params.symbol)
+          .fontSize(`${Theme.ICON_SIZE_SMALL}vp`)
+          .fontWeight(FontWeight.Regular)
+          .fontColor([Theme.ACCENT])
+          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          .width(Theme.ICON_SIZE_SMALL)
+          .height(Theme.ICON_SIZE_SMALL)
+        Text(params.label)
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.ACCENT)
+          .fontWeight(FontWeight.Medium)
+      }
+      .alignItems(VerticalAlign.Center)
     }
     .width('100%')
     .height(ACTION_BUTTON_HEIGHT)
-    .justifyContent(FlexAlign.Center)
-    .borderRadius(Theme.R_FULL)
+    .padding(0)
     .backgroundColor(Theme.ACCENT_LT_GLOW)
     .border({ width: Theme.HAIRLINE_WIDTH, color: Theme.STROKE_ACCENT })
-    .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityLevel('yes')
     .accessibilityText(params.label)
     .onClick(() => {

@@ -6,7 +6,7 @@ const GLYPH_SIZE_RATIO: number = 20 / 44;
 const GLYPH_MIN_SIZE: number = 12;
 
 /**
- * 统一播放按钮：主色实心圆底 + 白色播放/暂停三角，仅通过 diameter 改变尺寸。
+ * 统一播放按钮：官方圆形 Button 承载主色实心圆底 + 白色播放/暂停三角，仅通过 diameter 改变尺寸。
  */
 @ComponentV2
 export struct PlayCircle {
@@ -50,7 +50,7 @@ export struct PlayCircle {
   }
 
   build() {
-    Stack() {
+    Button({ type: ButtonType.Circle, stateEffect: false }) {
       Stack() {
         Column()
           .width(this.diameter)
@@ -91,7 +91,9 @@ export struct PlayCircle {
     }
     .width(this.hit())
     .height(this.hit())
-    .alignContent(Alignment.Center)
+    .padding(0)
+    .backgroundColor(Color.Transparent)
+    .borderRadius(this.hit() / 2)
     .accessibilityText(this.accessibilityLabel.length > 0
       ? this.accessibilityLabel
       : (this.playing ? I18n.t('pause') : I18n.t('play')))
