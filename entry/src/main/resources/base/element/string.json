@@ -1616,6 +1616,10 @@
                        "name":  "sync_all_folders",
                        "value":  "同步全部"
                    },
+                   {
+                       "name":  "sync_action_short",
+                       "value":  "同步"
+                   },
                     {
                         "name":  "syncing_progress",
                         "value":  "正在同步 %d/%d…"
@@ -1631,6 +1635,10 @@
                    {
                        "name":  "sync_this_folder",
                        "value":  "同步该文件夹"
+                   },
+                   {
+                       "name":  "folder_auto_sync_hint",
+                       "value":  "开启自动同步后，应用会在启动和回到前台时检查新文件。"
                    },
                    
                    {

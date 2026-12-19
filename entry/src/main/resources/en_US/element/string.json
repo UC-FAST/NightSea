@@ -1612,6 +1612,10 @@
                        "name":  "sync_all_folders",
                        "value":  "Sync all"
                    },
+                   {
+                       "name":  "sync_action_short",
+                       "value":  "Sync"
+                   },
                     {
                         "name":  "syncing_progress",
                         "value":  "Syncing %d/%d…"
@@ -1627,6 +1631,10 @@
                    {
                        "name":  "sync_this_folder",
                        "value":  "Sync this folder"
+                   },
+                   {
+                       "name":  "folder_auto_sync_hint",
+                       "value":  "With auto-sync on, the app checks for new files at launch and when returning to the foreground."
                    },
                    
                    {

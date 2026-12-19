@@ -10,7 +10,9 @@ import {
   collectionA11yLabel, longPressCustomActions, selectionStateText
 } from '../common/MediaA11y';
 import { playRevealScale } from '../common/RevealScale';
-import { CARD_SUBTITLE_GAP, CARD_TITLE_GAP } from '../common/LayoutConstants';
+import {
+  CARD_SUBTITLE_GAP, CARD_SUBTITLE_LINE_HEIGHT, CARD_SUBTITLE_ROW_MIN_HEIGHT, CARD_TITLE_GAP
+} from '../common/LayoutConstants';
 import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 
 const FAVORITE_ICON_SIZE: number = 40;
@@ -164,13 +166,19 @@ export struct CollectionCard {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .margin({ top: CARD_TITLE_GAP })
 
-      Text(this.secondaryText())
-        .width('100%')
-        .fontSize(Theme.F_AUX)
-        .fontColor(Theme.TEXT_3)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .margin({ top: CARD_SUBTITLE_GAP })
+      Row() {
+        Text(this.secondaryText())
+          .layoutWeight(1)
+          .fontSize(Theme.F_AUX)
+          .fontColor(Theme.TEXT_3)
+          .lineHeight(CARD_SUBTITLE_LINE_HEIGHT)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .width('100%')
+      .constraintSize({ minHeight: CARD_SUBTITLE_ROW_MIN_HEIGHT })
+      .alignItems(VerticalAlign.Center)
+      .margin({ top: CARD_SUBTITLE_GAP })
     }
     .width(this.coverSize)
     .alignItems(HorizontalAlign.Start)

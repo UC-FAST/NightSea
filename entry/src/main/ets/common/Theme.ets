@@ -40,6 +40,8 @@ export class Theme {
   static WHITE_05: string = 'rgba(255,255,255,0.05)';
   static WHITE_045: string = 'rgba(255,255,255,0.045)';
   static WHITE_08: string = 'rgba(255,255,255,0.08)';
+  /** 半模态关闭按钮圆底：不透明深灰，明暗模式共用，配纯白图标。 */
+  static SHEET_CLOSE_BG: string = '#2B2F32';
   static TRACK_UNPLAYED: string = 'rgba(255,255,255,0.20)';
 
   static TRANSPARENT: string = 'rgba(0,0,0,0)';

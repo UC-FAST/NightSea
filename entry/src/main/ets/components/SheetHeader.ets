@@ -93,9 +93,11 @@ export struct SheetHeader {
         TapButton({
           iconName: 'close',
           hitSize: Theme.HIT_SIZE,
-          bg: Theme.WHITE_08,
+          bg: Theme.SHEET_CLOSE_BG,
           iconSize: Theme.ICON_SIZE_SMALL,
-          color: this.actionColor,
+          color: Theme.ON_ACCENT,
+          useMaterial: false,
+          blurBackdrop: false,
           accessibilityLabel: I18n.t('close'),
           onTap: () => {
             this.onClose();

@@ -14,11 +14,16 @@ import { showConfirmDialog } from '../../../../common/Dialog';
 const ROW_HEIGHT: number = 72;
 const ROW_SIDE_PADDING: number = 8;
 const ACTION_BUTTON_HEIGHT: number = 42;
+const FLOATING_ACTION_TOP_GAP: number = 12;
 
 @ComponentV2
 export struct WebDavConnectionListView {
   @Require @Param controller: WebDavImportController;
   @Param languageVersion: number = 0;
+  /** 悬浮页头高度：列表顶部占位与空态居中避让，0 表示普通页头布局。 */
+  @Param topInset: number = 0;
+  /** 悬浮「添加连接」按钮距底部偏移；大于 0 时按钮叠在列表之上并在列表尾部预留滚动空间。 */
+  @Param floatingActionBottomInset: number = 0;
   @Local private refreshing: boolean = false;
   private refreshTimer: number = -1;
 
@@ -50,6 +55,17 @@ export struct WebDavConnectionListView {
 
   private connectionSubtitle(connection: WebDavConnection): string {
     return webDavConnectionSubtitle(connection);
+  }
+
+  private isFloatingAction(): boolean {
+    return this.floatingActionBottomInset > 0;
+  }
+
+  private floatingListBottomSpacer(): number {
+    if (!this.isFloatingAction()) {
+      return 0;
+    }
+    return this.floatingActionBottomInset + ACTION_BUTTON_HEIGHT + FLOATING_ACTION_TOP_GAP;
   }
 
   private confirmDelete(connection: WebDavConnection): void {
@@ -191,46 +207,79 @@ export struct WebDavConnectionListView {
 
   build() {
     Column() {
-      Stack({ alignContent: Alignment.Center }) {
-        ListSurface({
-          pullToRefresh: true,
-          refreshing: this.refreshing,
-          showRefreshIndicator: true,
-          paddingLeft: 0,
-          paddingRight: 0,
-          onRefresh: () => {
-            this.refresh().catch(() => { // silent-ok: 连接列表刷新只读本地配置
-            });
-          }
-        }) {
-          if (this.controller.errorKind !== undefined) {
-            ListItem() {
-              this.ErrorBanner()
+      Stack({ alignContent: Alignment.Bottom }) {
+        Stack({ alignContent: Alignment.Center }) {
+          ListSurface({
+            pullToRefresh: true,
+            refreshing: this.refreshing,
+            showRefreshIndicator: true,
+            paddingLeft: 0,
+            paddingRight: 0,
+            onRefresh: () => {
+              this.refresh().catch(() => { // silent-ok: 连接列表刷新只读本地配置
+              });
             }
-            .padding({ bottom: 12 })
-          }
-          if (this.controller.connections.length > 0) {
-            ForEach(this.controller.connections, (connection: WebDavConnection) => {
+          }) {
+            if (this.topInset > 0) {
               ListItem() {
-                this.ConnectionRow(connection)
+                Row()
+                  .width('100%')
+                  .height(this.topInset)
               }
-              .padding({ bottom: 4 })
-            }, (connection: WebDavConnection) =>
-              `${connection.id}-${this.languageVersion}`)
+            }
+            if (this.controller.errorKind !== undefined) {
+              ListItem() {
+                this.ErrorBanner()
+              }
+              .padding({ bottom: 12 })
+            }
+            if (this.controller.connections.length > 0) {
+              ForEach(this.controller.connections, (connection: WebDavConnection) => {
+                ListItem() {
+                  this.ConnectionRow(connection)
+                }
+                .padding({ bottom: 4 })
+              }, (connection: WebDavConnection) =>
+                `${connection.id}-${this.languageVersion}`)
+            }
+            if (this.isFloatingAction()) {
+              ListItem() {
+                Row()
+                  .width('100%')
+                  .height(this.floatingListBottomSpacer())
+              }
+            }
+          }
+          if (this.controller.connections.length === 0) {
+            Column() {
+              this.EmptyConnections()
+            }
+            .width('100%')
+            .padding({
+              top: this.topInset,
+              bottom: this.floatingListBottomSpacer()
+            })
+            .hitTestBehavior(HitTestMode.None)
           }
         }
-        if (this.controller.connections.length === 0) {
+        .width('100%')
+        .height('100%')
+
+        if (this.isFloatingAction()) {
           Column() {
-            this.EmptyConnections()
+            this.BottomActions()
           }
           .width('100%')
-          .hitTestBehavior(HitTestMode.None)
+          .padding({ bottom: this.floatingActionBottomInset })
+          .hitTestBehavior(HitTestMode.Transparent)
         }
       }
       .width('100%')
       .layoutWeight(1)
 
-      this.BottomActions()
+      if (!this.isFloatingAction()) {
+        this.BottomActions()
+      }
     }
     .width('100%')
     .layoutWeight(1)

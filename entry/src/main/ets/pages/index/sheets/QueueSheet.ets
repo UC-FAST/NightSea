@@ -2,18 +2,33 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { I18n } from '../../../common/I18n';
 import { showConfirmDialog } from '../../../common/Dialog';
 import { Theme } from '../../../common/Theme';
+import { Icon } from '../../../common/Icons';
+import { VisualLevel } from '../../../common/VisualLevel';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
-import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
+import { SheetHeader } from '../../../components/SheetHeader';
 import { SongActionRow } from '../../../components/SongActionRow';
-import { TapButton } from '../../../components/TapButton';
 import { EmptyStateView } from '../../../components/EmptyStateView';
 import {
-  SHEET_HEADER_BOTTOM_GAP_LARGE, SURFACE_FADE_LENGTH
+  SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
 } from '../../../common/LayoutConstants';
 import { SHEET_INITIAL_SCROLL_DELAY_MS } from '../../../common/Timing';
 import { QUEUE_ITEM_GAP, QUEUE_LIST_MIN_HEIGHT } from '../../../common/library/LibraryConstants';
+
+/** 悬浮半透明页头模糊参数，与设置主页/NAS 面板一致。 */
+const QUEUE_HEADER_BLUR_FALLBACK_FRACTION: number = 0.12;
+const QUEUE_HEADER_BLUR_MIN_FRACTION: number = 0.02;
+const QUEUE_HEADER_BLUR_MAX_FRACTION: number = 0.9;
+const QUEUE_HEADER_BLUR_MID_RATIO: number = 0.55;
+const QUEUE_HEADER_BLUR_MID_DEGREE: number = 0.55;
+/** 右下角悬浮圆形按钮尺寸、间距与距右/距下边距。 */
+const QUEUE_FLOATING_ACTION_SIZE: number = 44;
+const QUEUE_FLOATING_ACTION_GAP: number = 12;
+const QUEUE_FLOATING_ACTION_INSET: number = 20;
+/** 列表末尾留白：按钮高度 + 底部边距 + 按钮上方额外间距，保证末项可滚到按钮上方。 */
+const QUEUE_FLOATING_ACTION_CLEARANCE: number =
+  QUEUE_FLOATING_ACTION_SIZE + QUEUE_FLOATING_ACTION_INSET + 12;
 
 @ComponentV2
 export struct QueueSheet {
@@ -27,6 +42,7 @@ export struct QueueSheet {
   @Event onPlay: (songId: string) => void = () => {};
   @Event onRemove: (song: Song) => void = () => {};
   @Local private queueCountValue: number = 0;
+  @Local private headerHeightVp: number = 0;
   private source: ArrayDataSource<Song> = new ArrayDataSource<Song>();
   private listScroller: Scroller = new Scroller();
   private didInitialScroll: boolean = false;
@@ -58,6 +74,38 @@ export struct QueueSheet {
     return this.queueCountValue;
   }
 
+  private headerOverlayHeight(): number {
+    if (this.headerHeightVp > 0) {
+      return this.headerHeightVp;
+    }
+    return SHEET_TOP_PADDING + Theme.HIT_SIZE + SHEET_HEADER_BOTTOM_GAP_LARGE;
+  }
+
+  private viewportHeight(): number {
+    return this.headerOverlayHeight() + this.listHeight;
+  }
+
+  private headerBlurFraction(): number {
+    const viewport: number = this.viewportHeight();
+    if (viewport <= 0) {
+      return QUEUE_HEADER_BLUR_FALLBACK_FRACTION;
+    }
+    const raw: number = this.headerOverlayHeight() / viewport;
+    return Math.min(QUEUE_HEADER_BLUR_MAX_FRACTION, Math.max(QUEUE_HEADER_BLUR_MIN_FRACTION, raw));
+  }
+
+  private headerBlurOptions(): LinearGradientBlurOptions {
+    const end: number = this.headerBlurFraction();
+    const top: FractionStop = [1, 0];
+    const mid: FractionStop = [QUEUE_HEADER_BLUR_MID_DEGREE, end * QUEUE_HEADER_BLUR_MID_RATIO];
+    const stop: FractionStop = [0, end];
+    const tail: FractionStop = [0, 1];
+    return {
+      fractionStops: [top, mid, stop, tail],
+      direction: GradientDirection.Bottom
+    };
+  }
+
   private scrollToCurrentOnOpen(): void {
     if (this.didInitialScroll || this.currentSongId.length === 0) {
       return;
@@ -85,16 +133,21 @@ export struct QueueSheet {
 
   @Builder
   SaveAction() {
-    TapButton({
-      iconName: 'add-songlist',
-      hitSize: Theme.HIT_SIZE,
-      bg: Theme.WHITE_05,
-      iconSize: Theme.ICON_SIZE_SMALL,
-      color: Theme.TEXT_1,
-      accessibilityLabel: I18n.t('save_to_playlist'),
-      onTap: () => {
-        this.onSaveToPlaylist();
-      }
+    Button({ type: ButtonType.Circle, stateEffect: true }) {
+      Icon({
+        name: 'add-songlist',
+        iconSize: Theme.ICON_SIZE_SMALL,
+        color: Theme.ON_ACCENT
+      })
+    }
+    .width(QUEUE_FLOATING_ACTION_SIZE)
+    .height(QUEUE_FLOATING_ACTION_SIZE)
+    .padding(0)
+    .backgroundColor(Theme.ACCENT)
+    .accessibilityLevel('yes')
+    .accessibilityText(I18n.t('save_to_playlist'))
+    .onClick(() => {
+      this.onSaveToPlaylist();
     })
   }
 
@@ -113,27 +166,34 @@ export struct QueueSheet {
 
   @Builder
   ClearAction() {
-    TapButton({
-      iconName: 'trash',
-      hitSize: Theme.HIT_SIZE,
-      bg: Theme.WHITE_05,
-      iconSize: Theme.ICON_SIZE_SMALL,
-      color: Theme.DANGER,
-      accessibilityLabel: I18n.t('clear_queue'),
-      onTap: () => {
-        this.confirmClearQueue();
-      }
+    Button({ type: ButtonType.Circle, stateEffect: true }) {
+      Icon({
+        name: 'trash',
+        iconSize: Theme.ICON_SIZE_SMALL,
+        color: Theme.ON_ACCENT
+      })
+    }
+    .width(QUEUE_FLOATING_ACTION_SIZE)
+    .height(QUEUE_FLOATING_ACTION_SIZE)
+    .padding(0)
+    .backgroundColor(Theme.DANGER)
+    .accessibilityLevel('yes')
+    .accessibilityText(I18n.t('clear_queue'))
+    .onClick(() => {
+      this.confirmClearQueue();
     })
   }
 
   @Builder
-  HeaderActions() {
-    Row({ space: 8 }) {
+  FloatingActionsLayer() {
+    Row({ space: QUEUE_FLOATING_ACTION_GAP }) {
       if (!this.vm.isOnlinePlayback() && this.queueCount() > 0) {
         this.SaveAction()
       }
       this.ClearAction()
     }
+    .position({ right: QUEUE_FLOATING_ACTION_INSET, bottom: QUEUE_FLOATING_ACTION_INSET })
+    .zIndex(3)
   }
 
   @Builder
@@ -148,7 +208,8 @@ export struct QueueSheet {
         })
       }
       .width('100%')
-      .height(this.listHeight)
+      .height('100%')
+      .padding({ top: this.headerOverlayHeight() })
     } else {
       List({ space: QUEUE_ITEM_GAP, scroller: this.listScroller }) {
         LazyForEach(this.source, (song: Song) => {
@@ -177,7 +238,9 @@ export struct QueueSheet {
         }, (song: Song) => `${song.id}-${this.languageVersion}`)
       }
       .width('100%')
-      .height(this.listHeight)
+      .height('100%')
+      .contentStartOffset(this.headerOverlayHeight())
+      .contentEndOffset(QUEUE_FLOATING_ACTION_CLEARANCE)
       .onAppear(() => {
         this.scrollToCurrentOnOpen();
       })
@@ -187,22 +250,54 @@ export struct QueueSheet {
     }
   }
 
-  build() {
-    SheetScaffold({
-      headerTitle: $r('app.string.play_queue_title'),
-      headerSubtitle: I18n.plural('queue_count', this.queueCount()),
-      headerBottomGap: SHEET_HEADER_BOTTOM_GAP_LARGE,
-      padPreset: SheetPadPreset.COMPACT,
-      headerActionColor: Theme.TEXT_1,
-      onClose: () => {
-        this.onClose();
-      },
-      trailing: (): void => {
-        this.HeaderActions()
-      },
-      content: (): void => {
-        this.QueueContent()
+  @Builder
+  ContentLayer() {
+    Column() {
+      this.QueueContent()
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: SHEET_SIDE_PADDING, right: SHEET_SIDE_PADDING })
+    .linearGradientBlur(VisualLevel.glassBlur(), this.headerBlurOptions())
+    .zIndex(0)
+  }
+
+  @Builder
+  OverlayHeader() {
+    Column() {
+      SheetHeader({
+        title: $r('app.string.play_queue_title'),
+        subtitle: I18n.plural('queue_count', this.queueCount()),
+        bottomGap: 0,
+        actionColor: Theme.TEXT_1,
+        onClose: () => {
+          this.onClose();
+        }
+      })
+    }
+    .width('100%')
+    .padding({
+      left: SHEET_SIDE_PADDING,
+      right: SHEET_SIDE_PADDING,
+      top: SHEET_TOP_PADDING,
+      bottom: SHEET_HEADER_BOTTOM_GAP_LARGE
+    })
+    .onAreaChange((oldValue: Area, newValue: Area) => {
+      const measured: number = Number(newValue.height);
+      if (measured > 0 && Math.abs(measured - this.headerHeightVp) > 0.5) {
+        this.headerHeightVp = measured;
       }
     })
+    .zIndex(2)
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Top }) {
+      this.ContentLayer()
+      this.OverlayHeader()
+      this.FloatingActionsLayer()
+    }
+    .width('100%')
+    .height(this.headerOverlayHeight() + this.listHeight)
   }
 }

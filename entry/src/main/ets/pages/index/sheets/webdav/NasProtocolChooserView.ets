@@ -30,6 +30,8 @@ interface ProtocolOptionParams {
 @ComponentV2
 export struct NasProtocolChooserView {
   @Require @Param controller: WebDavImportController;
+  /** 悬浮页头高度：滚动内容顶部避让，0 表示普通页头布局。 */
+  @Param topInset: number = 0;
   @Local private discoveryScanning: boolean = false;
   @Local private discoveryCandidates: WebDavDiscoveryCandidate[] = [];
   @Local private dlnaDiscoveryScanning: boolean = false;
@@ -254,7 +256,7 @@ export struct NasProtocolChooserView {
         this.DiscoveryMenuBuilder()
       }
       .width('100%')
-      .padding({ left: 4, right: 4, top: 12, bottom: 12 })
+      .padding({ left: 4, right: 4, top: 12 + this.topInset, bottom: 12 })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')

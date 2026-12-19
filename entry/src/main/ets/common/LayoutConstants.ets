@@ -35,6 +35,10 @@ export const SIDE_BY_SIDE_STAGE_SPLIT: string = '50%';
 /** 卡片标题/副标题与封面的固定间距。 */
 export const CARD_TITLE_GAP: number = 8;
 export const CARD_SUBTITLE_GAP: number = 2;
+/** 网格卡片副标题行最小高度：与歌曲卡片 28vp 收藏按钮一致，保证各标签页网格卡片行高统一。 */
+export const CARD_SUBTITLE_ROW_MIN_HEIGHT: number = 28;
+/** 网格卡片副标题统一行高（fp）：歌曲/集合卡片共用，系统大字体下两类卡片同步增高。 */
+export const CARD_SUBTITLE_LINE_HEIGHT: number = 20;
 export const ROW_COVER_TRAILING_GAP: number = 12;
 
 /** 空状态默认顶部留白（vp）。 */

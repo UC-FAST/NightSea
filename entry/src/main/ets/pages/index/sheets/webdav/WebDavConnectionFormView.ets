@@ -49,6 +49,8 @@ interface WebDavFormFieldParams {
 export struct WebDavConnectionFormView {
   @Require @Param controller: WebDavImportController;
   @Require @Param connection: WebDavConnection;
+  /** 悬浮页头高度：表单滚动内容顶部避让，0 表示普通页头布局。 */
+  @Param topInset: number = 0;
   @Event onRootFormSaved: () => void = () => {};
   @Local private name: string = '';
   @Local private dlnaDescriptionUrl: string = '';
@@ -663,7 +665,7 @@ export struct WebDavConnectionFormView {
           this.ErrorText()
         }
         .width('100%')
-        .padding({ top: 12, bottom: 12 })
+        .padding({ top: 12 + this.topInset, bottom: 12 })
       }
       .width('100%')
       .layoutWeight(1)

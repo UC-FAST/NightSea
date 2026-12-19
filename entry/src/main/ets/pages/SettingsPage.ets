@@ -332,28 +332,10 @@ export struct SettingsPage {
   SettingsMainPage() {
     Stack({ alignContent: Alignment.Top }) {
       this.SettingsHeader()
-      this.SettingsHeaderFade()
       this.SettingsListLayer()
     }
     .width('100%')
     .height('100%')
-  }
-
-  @Builder
-  SettingsHeaderFade() {
-    Column()
-      .width('100%')
-      .height(this.headerOverlayHeight())
-      .linearGradient({
-        angle: 180,
-        colors: [
-          [Theme.BG_TOP_STRONG, 0.0],
-          [Theme.BG_TOP_SOFT, 0.55],
-          [Theme.TRANSPARENT, 1.0]
-        ]
-      })
-      .hitTestBehavior(HitTestMode.None)
-      .zIndex(1)
   }
 
   @Builder

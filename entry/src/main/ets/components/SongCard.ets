@@ -13,9 +13,11 @@ import { songSubtitle, songTextHighlighted, songPlayingBadgeVisible } from '../c
 import {
   favoriteActionA11yLabel, longPressCustomActions, selectionStateText, songA11yLabel
 } from '../common/MediaA11y';
-import { CARD_SUBTITLE_GAP, CARD_TITLE_GAP } from '../common/LayoutConstants';
+import {
+  CARD_SUBTITLE_GAP, CARD_SUBTITLE_LINE_HEIGHT, CARD_SUBTITLE_ROW_MIN_HEIGHT, CARD_TITLE_GAP
+} from '../common/LayoutConstants';
 
-const ACTION_SIZE: number = 28;
+const ACTION_SIZE: number = CARD_SUBTITLE_ROW_MIN_HEIGHT;
 const OVERLAY_MARGIN: number = 8;
 const FAVORITE_ACTION_GAP: number = 4;
 
@@ -92,9 +94,9 @@ export struct SongCard {
     return songSubtitle(this.artist, this.album);
   }
 
-  /** 有收藏入口的卡片两态（普通/管理）保持副标题行最小高度一致，避免管理态隐藏按钮后行高塌缩。 */
+  /** 所有网格歌曲卡片保留统一副标题行最小高度，使普通/管理/无收藏卡片与集合网格行高一致。 */
   private subtitleMinHeight(): number {
-    return this.showFavorite && (this.showActions || this.selectable) ? ACTION_SIZE : 0;
+    return CARD_SUBTITLE_ROW_MIN_HEIGHT;
   }
 
   private accessibilityLabel(): string {
@@ -324,6 +326,7 @@ export struct SongCard {
           .layoutWeight(1)
           .fontSize(Theme.F_SECONDARY)
           .fontColor(this.isTextHighlighted() ? Theme.ACCENT : Theme.TEXT_3)
+          .lineHeight(CARD_SUBTITLE_LINE_HEIGHT)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .accessibilityLevel('no')
