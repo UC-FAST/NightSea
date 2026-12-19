@@ -1805,6 +1805,18 @@
                         "name":  "grip_mode_right",
                         "value":  "右手"
                     },
+                    {
+                        "name":  "library_layout_title",
+                        "value":  "曲库布局"
+                    },
+                    {
+                        "name":  "library_layout_list",
+                        "value":  "列表"
+                    },
+                    {
+                        "name":  "library_layout_grid",
+                        "value":  "网格"
+                    },
                    {
                        "name":  "blocked_songs",
                        "value":  "屏蔽名单"
@@ -2117,8 +2129,16 @@
                         "value":  "同步失败：%s"
                     },
                     {
-                        "name":  "cloud_sync_failed_code",
-                        "value":  "同步失败（错误码 %d）"
+                        "name":  "cloud_sync_failed_tables",
+                        "value":  "%s同步失败，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_partial_failed_tables",
+                        "value":  "其余数据已同步，%s同步失败，请稍后重试"
+                    },
+                    {
+                        "name":  "cloud_sync_failed_generic",
+                        "value":  "同步失败，请稍后重试"
                     },
                     {
                         "name":  "cloud_sync_still_running",

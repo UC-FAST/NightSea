@@ -58,6 +58,55 @@ export class CloudSyncTotals {
   }
 }
 
+/** 单张表一次同步调用的结果（供逐表隔离同步汇总）。 */
+export class CloudTableSyncOutcome {
+  table: string;
+  code: number;
+  message: string;
+  failed: boolean;
+
+  constructor(table: string, code: number, message: string, failed: boolean) {
+    this.table = table;
+    this.code = code;
+    this.message = message;
+    this.failed = failed;
+  }
+}
+
+/** 一轮逐表同步的汇总结果。 */
+export class CloudSyncRunOutcome {
+  code: number = 0;
+  message: string = '';
+  succeededTables: string[] = [];
+  failedTables: string[] = [];
+}
+
+/** 汇总逐表结果：单表失败不影响其它表计入成功表；整体码取首个失败码。 */
+export function resolveSyncRunOutcome(outcomes: CloudTableSyncOutcome[]): CloudSyncRunOutcome {
+  const result: CloudSyncRunOutcome = new CloudSyncRunOutcome();
+  let firstFailureCode: number = 0;
+  let firstFailureMessage: string = '';
+  for (const outcome of outcomes) {
+    const failed: boolean = outcome.failed || outcome.code !== 0;
+    if (failed) {
+      result.failedTables.push(outcome.table);
+      if (firstFailureCode === 0) {
+        firstFailureCode = outcome.code !== 0 ? outcome.code : 1;
+        firstFailureMessage = outcome.message;
+      }
+    } else {
+      result.succeededTables.push(outcome.table);
+    }
+  }
+  result.code = firstFailureCode;
+  if (result.failedTables.length > 0 && firstFailureMessage.length === 0) {
+    result.message = `failed items: ${result.failedTables.length}`;
+  } else {
+    result.message = firstFailureMessage;
+  }
+  return result;
+}
+
 /** 完成回调超时判定：按最近一次同步进度计算空闲时间，持续进度会顺延等待。 */
 export function hasCloudSyncFinishTimedOut(lastActivityAt: number, now: number,
   idleTimeoutMs: number): boolean {

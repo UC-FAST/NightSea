@@ -171,6 +171,9 @@
 | `cloud_sync_no_space` | 云空间不足，同步未完成，请清理云端空间后重试 | 同步返回码 6（NO_SPACE_FOR_ASSET） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
 | `cloud_sync_network_policy` | 当前网络策略限制云同步，请切换网络后重试 | 同步返回码 7（BLOCKED_BY_NETWORK_STRATEGY） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
 | `cloud_sync_timeout` | 同步超时，请稍后重试 | 完成回调超时（code -2） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
+| `cloud_sync_failed_tables` | %s同步失败，请稍后重试 | 仅指定表同步失败（如 NAS 连接同步失败） | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
+| `cloud_sync_partial_failed_tables` | 其余数据已同步，%s同步失败，请稍后重试 | 部分表同步失败且其余表已同步 | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
+| `cloud_sync_failed_generic` | 同步失败，请稍后重试 | 同步失败但无具体表信息/非 0 返回码兜底 | 2.5s (LONG) | `SettingsCloudController.syncFailureMessage()` |
 | `cloud_sync_force_done` | 已强制同步 | 强制上传成功 | 2.5s (LONG) | `SettingsPage.performForceUploadLocalData()` |
 | `cloud_sync_force_empty` | 本机没有可同步的数据 | 强制上传时本机无可同步数据 | 2.0s (DEFAULT) | `SettingsPage.performForceUploadLocalData()` |
 | `cloud_sync_force_failed` | 强制同步失败 | 强制上传失败 | 3.0s (ERROR) | `SettingsPage.performForceUploadLocalData()` |

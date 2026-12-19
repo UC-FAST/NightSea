@@ -6,7 +6,7 @@ import { MediaRow } from '../MediaRow';
 
 const COVER_TRAILING_GAP: number = 12;
 const ARROW_ICON_SIZE: number = 16;
-const PLUS_ICON_SIZE: number = 20;
+const PLUS_ICON_RATIO: number = 0.25;
 const GRID_TITLE_GAP: number = 8;
 
 /** 歌单/NAS 列表/网格末尾的「新增」入口。 */
@@ -25,12 +25,16 @@ export struct AddPlaylistTile {
     return this.label.length > 0 ? this.label : I18n.t('new_playlist');
   }
 
+  private plusIconSize(dimension: number): number {
+    return dimension * PLUS_ICON_RATIO;
+  }
+
   @Builder
-  PlusCover(dimension: number, radius: number, iconSize: number) {
+  PlusCover(dimension: number, radius: number) {
     Stack() {
       Icon({
         name: 'plus',
-        iconSize: iconSize,
+        iconSize: this.plusIconSize(dimension),
         color: Theme.ACCENT,
         strokeWidth: 1.8
       })
@@ -52,7 +56,7 @@ export struct AddPlaylistTile {
   @Builder
   ListLeading() {
     Row() {
-      this.PlusCover(Theme.ROW_COVER, Theme.ROW_COVER / 2, PLUS_ICON_SIZE)
+      this.PlusCover(Theme.ROW_COVER, Theme.ROW_COVER / 2)
     }
     .margin({ right: COVER_TRAILING_GAP })
   }
@@ -74,7 +78,7 @@ export struct AddPlaylistTile {
   build() {
     if (this.grid) {
       Column() {
-        this.PlusCover(this.coverSize, Theme.R_CARD, PLUS_ICON_SIZE)
+        this.PlusCover(this.coverSize, Theme.R_CARD)
         Text(this.displayLabel())
           .width('100%')
           .fontSize(Theme.F_LIST_TITLE)

@@ -5,7 +5,9 @@ import { noteFailure } from '../common/SafeTask';
 import { I18n } from '../common/I18n';
 import { FORCE_SYNC_ARM_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../common/Timing';
 import {
-  canOfferForceSync, failedSyncTables, isSyntheticSyncMessage, syncFailureMessageKey
+  canOfferForceSync, cloudSyncTableLabelKey, failedSyncTableKeys, failedSyncTables,
+  isSyntheticSyncMessage, syncFailureFallbackKey, syncFailureMessageKey,
+  syncFailureTableMessageKey
 } from '../common/CloudSyncPresentation';
 import { AccountProfile } from '../model/AccountProfile';
 import {
@@ -274,34 +276,8 @@ export class SettingsCloudController {
   }
 
   private syncTableName(table: string): string {
-    if (table === 'playlists') {
-      return I18n.t('cloud_sync_table_playlists');
-    }
-    if (table === 'songmeta') {
-      return I18n.t('cloud_sync_table_songmeta');
-    }
-    if (table === 'songfiles') {
-      return I18n.t('cloud_sync_table_songfiles');
-    }
-    if (table === 'songcovers') {
-      return I18n.t('cloud_sync_table_songcovers');
-    }
-    if (table === 'songlyrics') {
-      return I18n.t('cloud_sync_table_songlyrics');
-    }
-    if (table === 'blockedstates') {
-      return I18n.t('cloud_sync_table_blockedstates');
-    }
-    if (table === 'playlists_migrate') {
-      return I18n.t('cloud_sync_table_playlists_migrate');
-    }
-    if (table === 'playlistmembers') {
-      return I18n.t('cloud_sync_table_playlistmembers');
-    }
-    if (table === 'nasconnections') {
-      return I18n.t('cloud_sync_table_nasconnections');
-    }
-    return table;
+    const key: string = cloudSyncTableLabelKey(table);
+    return key.length > 0 ? I18n.t(key) : table;
   }
 
   async syncManually(): Promise<void> {
@@ -451,10 +427,19 @@ export class SettingsCloudController {
     if (snapshot.message.length > 0 && !isSyntheticSyncMessage(snapshot.message)) {
       return I18n.t('cloud_sync_failed_reason', snapshot.message);
     }
-    if (snapshot.code !== CLOUD_SYNC_CODE_SUCCESS) {
-      return I18n.t('cloud_sync_failed_code', snapshot.code);
+    const tableKeys: string[] = failedSyncTableKeys(snapshot);
+    if (tableKeys.length > 0) {
+      const names: string[] = [];
+      for (const tableKey of tableKeys) {
+        names.push(I18n.t(tableKey));
+      }
+      const joined: string = names.join(I18n.t('list_separator'));
+      const templateKey: string = syncFailureTableMessageKey(snapshot);
+      if (templateKey.length > 0) {
+        return I18n.t(templateKey, joined);
+      }
     }
-    return I18n.t('cloud_sync_incomplete');
+    return I18n.t(syncFailureFallbackKey(snapshot.code));
   }
 
   private cancelForceUploadTimer(): void {

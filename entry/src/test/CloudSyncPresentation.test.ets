@@ -1,6 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
-  canOfferForceSync, failedSyncTables, isSyntheticSyncMessage, syncFailureMessageKey
+  canOfferForceSync, cloudSyncTableLabelKey, failedSyncTableKeys, failedSyncTables,
+  isSyntheticSyncMessage, syncFailureFallbackKey, syncFailureHasOtherTables,
+  syncFailureMessageKey, syncFailureTableMessageKey
 } from '../main/ets/common/CloudSyncPresentation';
 import {
   CLOUD_SYNC_CODE_BLOCKED_BY_NETWORK_STRATEGY, CLOUD_SYNC_CODE_DISABLED,
@@ -85,6 +87,55 @@ export default function cloudSyncPresentationTest() {
       for (let i = 0; i < codes.length; i++) {
         expect(syncFailureMessageKey(codes[i], failedTables[i])).assertEqual(keys[i]);
       }
+    });
+  });
+
+  describe('failure table labels', () => {
+    it('maps_known_table_labels_and_unknown_empty', 0, () => {
+      expect(cloudSyncTableLabelKey('playlists')).assertEqual('cloud_sync_table_playlists');
+      expect(cloudSyncTableLabelKey('songmeta')).assertEqual('cloud_sync_table_songmeta');
+      expect(cloudSyncTableLabelKey('songfiles')).assertEqual('cloud_sync_table_songfiles');
+      expect(cloudSyncTableLabelKey('songcovers')).assertEqual('cloud_sync_table_songcovers');
+      expect(cloudSyncTableLabelKey('songlyrics')).assertEqual('cloud_sync_table_songlyrics');
+      expect(cloudSyncTableLabelKey('blockedstates')).assertEqual('cloud_sync_table_blockedstates');
+      expect(cloudSyncTableLabelKey('playlistmembers')).assertEqual('cloud_sync_table_playlistmembers');
+      expect(cloudSyncTableLabelKey('nasconnections')).assertEqual('cloud_sync_table_nasconnections');
+      expect(cloudSyncTableLabelKey('playlists_migrate')).assertEqual('cloud_sync_table_playlists_migrate');
+      expect(cloudSyncTableLabelKey('unknown_table')).assertEqual('');
+    });
+
+    it('lists_failed_table_keys_in_order_and_dedups', 0, () => {
+      const snapshot: CloudSyncSnapshot = buildSnapshot(CloudSyncPhase.FAILED, 1, 3);
+      expect(failedSyncTableKeys(snapshot).join(','))
+        .assertEqual('cloud_sync_table_playlists,cloud_sync_table_songmeta');
+      snapshot.tableResults.push(new CloudSyncTableResult());
+      snapshot.tableResults[snapshot.tableResults.length - 1].table = 'playlists';
+      snapshot.tableResults[snapshot.tableResults.length - 1].failed = 2;
+      expect(failedSyncTableKeys(snapshot).length).assertEqual(2);
+    });
+
+    it('distinguishes_partial_failure_and_template_keys', 0, () => {
+      const partial: CloudSyncSnapshot = buildSnapshot(CloudSyncPhase.FAILED, 1, 3);
+      expect(syncFailureHasOtherTables(partial)).assertTrue();
+      expect(syncFailureTableMessageKey(partial)).assertEqual('cloud_sync_partial_failed_tables');
+
+      const onlyFailed: CloudSyncSnapshot = new CloudSyncSnapshot();
+      const nas: CloudSyncTableResult = new CloudSyncTableResult();
+      nas.table = 'nasconnections';
+      nas.failed = 3;
+      onlyFailed.tableResults = [nas];
+      expect(syncFailureHasOtherTables(onlyFailed)).assertFalse();
+      expect(syncFailureTableMessageKey(onlyFailed)).assertEqual('cloud_sync_failed_tables');
+
+      const noFailure: CloudSyncSnapshot = new CloudSyncSnapshot();
+      expect(syncFailureHasOtherTables(noFailure)).assertFalse();
+      expect(syncFailureTableMessageKey(noFailure)).assertEqual('');
+    });
+
+    it('uses_readable_fallback_keys_without_error_codes', 0, () => {
+      expect(syncFailureFallbackKey(1)).assertEqual('cloud_sync_failed_generic');
+      expect(syncFailureFallbackKey(99)).assertEqual('cloud_sync_failed_generic');
+      expect(syncFailureFallbackKey(CLOUD_SYNC_CODE_SUCCESS)).assertEqual('cloud_sync_incomplete');
     });
   });
 

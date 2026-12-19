@@ -149,9 +149,6 @@ struct Index {
       bumpLocateFailure: (): void => {
         this.locateFailureVersion++;
       },
-      toggleListLayout: (): void => {
-        this.toggleListLayout();
-      },
       exitApplication: (): void => {
         this.exitApplication();
       }
@@ -307,12 +304,15 @@ struct Index {
     this.assembly.router.openExternalLyricsPicker();
   }
 
-  /** 切换全局列表布局并持久化；歌曲页、二级页与分类根列表共用同一状态。*/
-  private toggleListLayout(): void {
+  /** 设置全局列表布局并持久化；歌曲页、二级页与分类根列表共用同一状态。*/
+  private setListRowsLayout(listRows: boolean): void {
+    if (this.state.listRowsLayout === listRows) {
+      return;
+    }
     // 切换期间保留 songsVisibleFirst，GridSurface 会按它恢复顶部位置。
     this.layoutSwitching = true;
-    this.state.listRowsLayout = !this.state.listRowsLayout;
-    CacheService.getInstance().putBoolean(LIST_ROWS_LAYOUT_KEY, this.state.listRowsLayout);
+    this.state.listRowsLayout = listRows;
+    CacheService.getInstance().putBoolean(LIST_ROWS_LAYOUT_KEY, listRows);
     if (this.layoutSwitchTimer >= 0) {
       clearTimeout(this.layoutSwitchTimer);
     }
@@ -1180,9 +1180,13 @@ struct Index {
         landscape: this.isLandscape,
         languageVersion: this.appState.languageVersion,
         keyboardHeight: this.keyboardHeight,
+        listRowsLayout: this.state.listRowsLayout,
         controller: this.settingsController,
         onBack: () => {
           this.assembly.router.closeSettings();
+        },
+        onSelectLayout: (listRows: boolean) => {
+          this.setListRowsLayout(listRows);
         }
       })
     } else {

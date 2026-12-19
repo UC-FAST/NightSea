@@ -32,6 +32,10 @@ export enum SettingsRowTrailing {
 export struct SettingsRow {
   @Param glyphName: string = '';
   @Param glyphSymbol: Resource | undefined = undefined;
+  /** true 时行首 Symbol 横向镜像（如右手图标）。 */
+  @Param glyphFlipX: boolean = false;
+  /** 状态切换触发器：数值变化时即使图标不变也重放一次过渡动画。 */
+  @Param glyphTransitionKey: number = 0;
   @Param title: ResourceStr = '';
   @Param subtitle: string = '';
   @Param rowHeight: SettingsRowHeight = SettingsRowHeight.ROW_SINGLE;
@@ -154,7 +158,12 @@ export struct SettingsRow {
 
   build() {
     Row() {
-      SettingGlyph({ name: this.glyphName, symbol: this.glyphSymbol })
+      SettingGlyph({
+        name: this.glyphName,
+        symbol: this.glyphSymbol,
+        symbolFlipX: this.glyphFlipX,
+        transitionKey: this.glyphTransitionKey
+      })
 
       Column({ space: TITLE_STACK_GAP }) {
         Text(this.title)

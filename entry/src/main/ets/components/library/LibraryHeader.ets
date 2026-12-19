@@ -20,9 +20,8 @@ export struct LibraryHeader {
   @Param compact: boolean = false;
   @Param showSearchBar: boolean = false;
   @Param manageMode: boolean = false;
-  /** 空库根页：禁用搜索与布局切换。 */
+  /** 空库根页：禁用搜索。 */
   @Param rootActionsDisabled: boolean = false;
-  @Param listRowsLayout: boolean = true;
   @Param detailView: boolean = false;
   @Param showDetailBack: boolean = true;
   @Param showSettingsInDetail: boolean = false;
@@ -35,7 +34,6 @@ export struct LibraryHeader {
   @Event onToggleSearch: () => void = () => {};
   @Event onCloseSearch: () => void = () => {};
   @Event onOpenImport: () => void = () => {};
-  @Event onToggleListLayout: () => void = () => {};
   @Event onOpenSettings: () => void = () => {};
   @Event onCloseDetailView: () => void = () => {};
   @Event onSearchChange: (value: string) => void = () => {};
@@ -185,14 +183,6 @@ export struct LibraryHeader {
                 })
               }
             }
-
-            HeaderActionButton({
-              iconName: this.listRowsLayout ? 'grid' : 'list',
-              disabled: this.manageMode || this.rootActionsDisabled,
-              onTap: () => {
-                this.onToggleListLayout();
-              }
-            })
 
             if (this.detailView) {
               if (this.playlistDetail && this.canRenamePlaylist) {

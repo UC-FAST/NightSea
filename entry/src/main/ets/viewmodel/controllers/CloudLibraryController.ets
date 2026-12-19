@@ -1025,6 +1025,19 @@ export class CloudLibraryController {
     this.reloadNasConnectionStatusFromCloud();
   }
 
+  /** nasconnections 同步失败时解除初始 LOADING，避免 NAS 角标长期显示“同步中”。 */
+  onCloudSyncFailed(failedTables: string[]): void {
+    if (failedTables.indexOf(TABLE_NAS_CONNECTIONS) < 0) {
+      return;
+    }
+    this.patchBadge((next: CloudBadgeUiState) => {
+      next.nasConnectionStatusReady = true;
+      next.nasConnectionKeys = new Set<string>();
+      next.pendingNasConnectionKeys = new Set<string>();
+    });
+    Logger.warn('CloudSync', 'nasconnections sync failed, mark NAS badge not uploaded');
+  }
+
   private async handleCloudSyncChanged(): Promise<void> {
     await this.reloadAfterCloudSync();
     this.scheduleMediaSettleCheck();

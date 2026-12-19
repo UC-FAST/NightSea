@@ -5,6 +5,7 @@ import {
   CLOUD_SYNC_CODE_NO_SPACE_FOR_ASSET,
   CLOUD_SYNC_CODE_PLAYLIST_RETRY,
   CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED,
+  CLOUD_SYNC_CODE_SUCCESS,
   CLOUD_SYNC_CODE_TIMEOUT,
   CloudSyncPhase,
   CloudSyncSnapshot
@@ -18,6 +19,81 @@ export function failedSyncTables(snapshot: CloudSyncSnapshot): string {
     }
   }
   return names.join(',');
+}
+
+/** 同步表名到本地化名称资源 key 的映射；未知表返回空串。 */
+export function cloudSyncTableLabelKey(table: string): string {
+  if (table === 'playlists') {
+    return 'cloud_sync_table_playlists';
+  }
+  if (table === 'songmeta') {
+    return 'cloud_sync_table_songmeta';
+  }
+  if (table === 'songfiles') {
+    return 'cloud_sync_table_songfiles';
+  }
+  if (table === 'songcovers') {
+    return 'cloud_sync_table_songcovers';
+  }
+  if (table === 'songlyrics') {
+    return 'cloud_sync_table_songlyrics';
+  }
+  if (table === 'blockedstates') {
+    return 'cloud_sync_table_blockedstates';
+  }
+  if (table === 'playlists_migrate') {
+    return 'cloud_sync_table_playlists_migrate';
+  }
+  if (table === 'playlistmembers') {
+    return 'cloud_sync_table_playlistmembers';
+  }
+  if (table === 'nasconnections') {
+    return 'cloud_sync_table_nasconnections';
+  }
+  return '';
+}
+
+/** 失败表的本地化名称资源 key 列表（按 tableResults 顺序去重）。 */
+export function failedSyncTableKeys(snapshot: CloudSyncSnapshot): string[] {
+  const keys: string[] = [];
+  for (const result of snapshot.tableResults) {
+    if (result.failed <= 0) {
+      continue;
+    }
+    const key: string = cloudSyncTableLabelKey(result.table);
+    if (key.length > 0 && keys.indexOf(key) < 0) {
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
+/** 是否存在失败表之外的其它表结果（用于区分部分失败与整体失败文案）。 */
+export function syncFailureHasOtherTables(snapshot: CloudSyncSnapshot): boolean {
+  let hasFailed: boolean = false;
+  let hasOther: boolean = false;
+  for (const result of snapshot.tableResults) {
+    if (result.failed > 0) {
+      hasFailed = true;
+    } else {
+      hasOther = true;
+    }
+  }
+  return hasFailed && hasOther;
+}
+
+/** 失败表文案模板 key：仅该表失败用“XX同步失败”，有其它表用“其余数据已同步，XX同步失败”。 */
+export function syncFailureTableMessageKey(snapshot: CloudSyncSnapshot): string {
+  if (failedSyncTableKeys(snapshot).length === 0) {
+    return '';
+  }
+  return syncFailureHasOtherTables(snapshot)
+    ? 'cloud_sync_partial_failed_tables' : 'cloud_sync_failed_tables';
+}
+
+/** 无具体失败表信息时的兜底文案 key：非 0 返回码不再向用户暴露错误码数字。 */
+export function syncFailureFallbackKey(code: number): string {
+  return code !== CLOUD_SYNC_CODE_SUCCESS ? 'cloud_sync_failed_generic' : 'cloud_sync_incomplete';
 }
 
 export function canOfferForceSync(snapshot: CloudSyncSnapshot): boolean {

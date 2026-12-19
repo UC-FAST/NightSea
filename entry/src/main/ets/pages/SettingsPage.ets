@@ -19,7 +19,7 @@ import { SheetHeader } from '../components/SheetHeader';
 import { SettingsCloudController, SettingsCloudHost } from './SettingsCloudController';
 import { SettingsPageController, SettingsPanel } from './settings/SettingsPageController';
 import {
-  CloudSyncSection, GripSection, NotificationSection, PlaybackSection, SettingsSectionTitle,
+  CloudSyncSection, InteractionSection, NotificationSection, PlaybackSection, SettingsSectionTitle,
   StorageSection
 } from './settings/SettingsSections';
 import {
@@ -61,9 +61,13 @@ export struct SettingsPage {
   @Param landscape: boolean = false;
   @Param languageVersion: number = 0;
   @Param keyboardHeight: number = 0;
+  /** 曲库布局：true=列表，false=网格。 */
+  @Param listRowsLayout: boolean = true;
   /** 设置半模态内部的二级面板状态。 */
   @Require @Param controller: SettingsPageController;
   @Event onBack: () => void = () => {
+  };
+  @Event onSelectLayout: (listRows: boolean) => void = () => {
   };
   @Local private cacheSize: number = 0;
   @Local private account: AccountProfile = new AccountProfile();
@@ -509,7 +513,12 @@ export struct SettingsPage {
           }
         })
       }
-      GripSection()
+      InteractionSection({
+        listRowsLayout: this.listRowsLayout,
+        onSelectLayout: (listRows: boolean) => {
+          this.onSelectLayout(listRows);
+        }
+      })
       StorageSection({
         vm: this.vm,
         cacheSize: this.cacheSize,
@@ -555,7 +564,12 @@ export struct SettingsPage {
             }
           })
         }
-        GripSection()
+        InteractionSection({
+          listRowsLayout: this.listRowsLayout,
+          onSelectLayout: (listRows: boolean) => {
+            this.onSelectLayout(listRows);
+          }
+        })
         StorageSection({
           vm: this.vm,
           cacheSize: this.cacheSize,

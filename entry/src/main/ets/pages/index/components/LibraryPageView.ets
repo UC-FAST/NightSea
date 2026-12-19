@@ -306,7 +306,6 @@ export struct LibraryPageView {
           hideHeader: this.headerHost.hideHeader(),
           showSearchBar: this.state.showSearchBar,
           viewMode: this.state.viewMode,
-          listRowsLayout: this.state.listRowsLayout,
           detailView: this.headerHost.detailView(),
           showDetailBack: this.headerHost.showDetailBack(),
           showSettingsInDetail: this.headerHost.showSettingsInDetail(),
@@ -324,9 +323,6 @@ export struct LibraryPageView {
           },
           onOpenImport: () => {
             this.headerHost.onOpenImport();
-          },
-          onToggleListLayout: () => {
-            this.headerHost.onToggleListLayout();
           },
           onOpenSettings: () => {
             this.headerHost.onOpenSettings();

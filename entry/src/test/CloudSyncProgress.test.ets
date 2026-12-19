@@ -4,9 +4,11 @@ import {
   buildSyncSnapshot,
   cloudSyncLogTableName,
   CloudSyncTableProgress,
+  CloudTableSyncOutcome,
   failedSyncTable,
   hasCloudSyncFinishTimedOut,
   mergeTableProgress,
+  resolveSyncRunOutcome,
   sumTableResults
 } from '../main/ets/service/cloud/CloudSyncProgress';
 
@@ -82,6 +84,60 @@ export default function cloudSyncProgressTest() {
       expect(cloudSyncLogTableName('songs')).assertUndefined();
       expect(cloudSyncLogTableName('')).assertUndefined();
       expect(cloudSyncLogTableName('playlists; DROP TABLE playlists')).assertUndefined();
+    });
+
+    it('resolves_all_success_outcomes', 0, () => {
+      const outcome = resolveSyncRunOutcome([
+        new CloudTableSyncOutcome('playlists', 0, '', false),
+        new CloudTableSyncOutcome('nasconnections', 0, '', false)
+      ]);
+      expect(outcome.code).assertEqual(0);
+      expect(outcome.message).assertEqual('');
+      expect(outcome.failedTables.length).assertEqual(0);
+      expect(outcome.succeededTables.length).assertEqual(2);
+      expect(outcome.succeededTables[0]).assertEqual('playlists');
+      expect(outcome.succeededTables[1]).assertEqual('nasconnections');
+    });
+
+    it('isolates_single_table_failure_from_succeeded_tables', 0, () => {
+      const outcome = resolveSyncRunOutcome([
+        new CloudTableSyncOutcome('playlists', 0, '', false),
+        new CloudTableSyncOutcome('nasconnections', 1, 'batch: 1', true),
+        new CloudTableSyncOutcome('songfiles', 0, '', false)
+      ]);
+      expect(outcome.code).assertEqual(1);
+      expect(outcome.message).assertEqual('batch: 1');
+      expect(outcome.failedTables.length).assertEqual(1);
+      expect(outcome.failedTables[0]).assertEqual('nasconnections');
+      expect(outcome.succeededTables.length).assertEqual(2);
+      expect(outcome.succeededTables[0]).assertEqual('playlists');
+      expect(outcome.succeededTables[1]).assertEqual('songfiles');
+    });
+
+    it('treats_failed_flag_or_nonzero_code_as_failure', 0, () => {
+      const outcome = resolveSyncRunOutcome([
+        new CloudTableSyncOutcome('playlists', 0, '', true),
+        new CloudTableSyncOutcome('nasconnections', 3, 'disabled', false)
+      ]);
+      expect(outcome.code).assertEqual(1);
+      expect(outcome.message).assertEqual('failed items: 2');
+      expect(outcome.failedTables.length).assertEqual(2);
+      expect(outcome.succeededTables.length).assertEqual(0);
+    });
+
+    it('keeps_first_failure_code_and_disabled_code', 0, () => {
+      const mixed = resolveSyncRunOutcome([
+        new CloudTableSyncOutcome('nasconnections', 1, 'batch: 1', true),
+        new CloudTableSyncOutcome('songfiles', 2, 'network', true)
+      ]);
+      expect(mixed.code).assertEqual(1);
+      expect(mixed.message).assertEqual('batch: 1');
+      const disabled = resolveSyncRunOutcome([
+        new CloudTableSyncOutcome('playlists', 3, 'disabled', true)
+      ]);
+      expect(disabled.code).assertEqual(3);
+      expect(disabled.message).assertEqual('disabled');
+      expect(disabled.failedTables[0]).assertEqual('playlists');
     });
 
     it('snapshot_copies_tables_and_results', 0, () => {

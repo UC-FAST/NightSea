@@ -966,6 +966,9 @@ export class PlayerViewModel {
       onCloudSyncSucceeded: (syncedTables: string[]): void => {
         this.cloudLibrary.onCloudSyncSucceeded(syncedTables);
       },
+      onCloudSyncFailed: (failedTables: string[]): void => {
+        this.cloudLibrary.onCloudSyncFailed(failedTables);
+      },
       updateSyncBadge: (): void => {
         this.cloudLibrary.updateSyncBadge();
       },

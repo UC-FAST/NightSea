@@ -1,5 +1,5 @@
 import { BusinessError } from '@kit.BasicServicesKit';
-import { LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
+import { LengthMetrics, SegmentButtonV2Items, SymbolGlyphModifier, TabSegmentButtonV2 } from '@kit.ArkUI';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { noteFailure } from '../../common/SafeTask';
@@ -10,8 +10,8 @@ import { GlassCard } from '../../components/GlassCard';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { AppUiState } from '../../viewmodel/AppUiState';
 import { SettingsCloudController } from '../SettingsCloudController';
-import { gripIndexFromMode, gripModeFromIndex } from '../../common/GripMode';
-import { gripState } from '../../viewmodel/GripState';
+import { GripMode, gripIndexFromMode, gripModeFromIndex } from '../../common/GripMode';
+import { GripState, gripState } from '../../viewmodel/GripState';
 import { SettingsRow, SettingsRowHeight, SettingsRowTrailing } from './SettingsRow';
 
 const SECTION_GAP: number = 24;
@@ -394,18 +394,66 @@ export struct NotificationSection {
   }
 }
 
-/** 交互设置：智感握姿（自动 / 固定左手 / 固定右手）。 */
+/** 交互设置：曲库布局（列表 / 网格）与智感握姿（自动 / 固定左手 / 固定右手）。 */
 @ComponentV2
-export struct GripSection {
+export struct InteractionSection {
+  @Param listRowsLayout: boolean = true;
+  @Event onSelectLayout: (listRows: boolean) => void = () => {
+  };
+  @Local private grip: GripState = gripState;
+  @Local private gripGlyphTransitionKey: number = 0;
+  private readonly rightHandSymbolModifier: SymbolGlyphModifier = this.buildRightHandSymbolModifier();
+  private readonly layoutItems: SegmentButtonV2Items = new SegmentButtonV2Items([
+    { text: $r('app.string.library_layout_list'), symbol: $r('sys.symbol.square_text_grid_1x2') },
+    { text: $r('app.string.library_layout_grid'), symbol: $r('sys.symbol.grid') }
+  ]);
   private readonly itemsWithAuto: SegmentButtonV2Items = new SegmentButtonV2Items([
-    { text: $r('app.string.grip_mode_auto') },
-    { text: $r('app.string.grip_mode_left') },
-    { text: $r('app.string.grip_mode_right') }
+    { text: $r('app.string.grip_mode_auto'), symbol: $r('sys.symbol.character_arrow_2_circlepath') },
+    { text: $r('app.string.grip_mode_left'), symbol: $r('sys.symbol.phone_and_hand') },
+    {
+      text: $r('app.string.grip_mode_right'),
+      symbol: $r('sys.symbol.phone_and_hand'),
+      symbolModifier: this.rightHandSymbolModifier
+    }
   ]);
   private readonly itemsManual: SegmentButtonV2Items = new SegmentButtonV2Items([
-    { text: $r('app.string.grip_mode_left') },
-    { text: $r('app.string.grip_mode_right') }
+    { text: $r('app.string.grip_mode_left'), symbol: $r('sys.symbol.phone_and_hand') },
+    {
+      text: $r('app.string.grip_mode_right'),
+      symbol: $r('sys.symbol.phone_and_hand'),
+      symbolModifier: this.rightHandSymbolModifier
+    }
   ]);
+
+  private buildRightHandSymbolModifier(): SymbolGlyphModifier {
+    const modifier: SymbolGlyphModifier = new SymbolGlyphModifier($r('sys.symbol.phone_and_hand'));
+    modifier.scale({ x: -1, y: 1 });
+    return modifier;
+  }
+
+  private titleText(): Resource {
+    return gripState.supported
+      ? $r('app.string.grip_smart_title')
+      : $r('app.string.grip_manual_title');
+  }
+
+  /** 不支持自动时，档位 UI 将非左手值统一落到右手；图标按同样规则取有效档位。 */
+  private gripIconMode(): GripMode {
+    if (gripState.supported) {
+      return gripState.mode;
+    }
+    return gripState.mode === GripMode.LEFT ? GripMode.LEFT : GripMode.RIGHT;
+  }
+
+  private gripGlyphSymbol(): Resource {
+    return this.gripIconMode() === GripMode.AUTO
+      ? $r('sys.symbol.character_arrow_2_circlepath')
+      : $r('sys.symbol.phone_and_hand');
+  }
+
+  private gripGlyphFlipX(): boolean {
+    return this.gripIconMode() === GripMode.RIGHT;
+  }
 
   private currentItems(): SegmentButtonV2Items {
     return gripState.supported ? this.itemsWithAuto : this.itemsManual;
@@ -415,10 +463,9 @@ export struct GripSection {
     return gripIndexFromMode(gripState.mode, gripState.supported);
   }
 
-  private titleText(): Resource {
-    return gripState.supported
-      ? $r('app.string.grip_smart_title')
-      : $r('app.string.grip_manual_title');
+  @Monitor('grip.supported')
+  private onGripSupportedChanged(): void {
+    this.gripGlyphTransitionKey++;
   }
 
   build() {
@@ -428,7 +475,40 @@ export struct GripSection {
       GlassCard() {
         Column() {
           SettingsRow({
-            glyphSymbol: $r('sys.symbol.phone_and_hand'),
+            glyphSymbol: this.listRowsLayout
+              ? $r('sys.symbol.square_text_grid_1x2')
+              : $r('sys.symbol.grid'),
+            title: $r('app.string.library_layout_title')
+          })
+
+          Row() {
+            TabSegmentButtonV2({
+              items: this.layoutItems,
+              selectedIndex: this.listRowsLayout ? 0 : 1,
+              itemFontSize: segmentFontSize(),
+              itemSelectedFontSize: segmentFontSize(),
+              enableStateAnimation: true,
+              $selectedIndex: (index: number) => {
+                this.onSelectLayout(index === 0);
+              }
+            })
+              .width('100%')
+              .accessibilityText($r('app.string.library_layout_title'))
+          }
+          .width('100%')
+          .padding({
+            left: Theme.PAGE_PADDING,
+            right: Theme.PAGE_PADDING,
+            bottom: Theme.PAGE_PADDING
+          })
+        }
+        .width('100%')
+
+        Column() {
+          SettingsRow({
+            glyphSymbol: this.gripGlyphSymbol(),
+            glyphFlipX: this.gripGlyphFlipX(),
+            glyphTransitionKey: this.gripGlyphTransitionKey,
             title: this.titleText()
           })
 

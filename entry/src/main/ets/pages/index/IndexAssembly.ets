@@ -89,7 +89,6 @@ export interface IndexPageOps {
   setInitialTabsIndex: (index: number) => void;
   setTabAnimationDuration: (duration: number) => void;
   bumpLocateFailure: () => void;
-  toggleListLayout: () => void;
   exitApplication: () => void;
 }
 
@@ -1271,9 +1270,6 @@ export class IndexAssembly {
       },
       onOpenImport: (): void => {
         this.router.requestShowSheet(SheetKind.IMPORT);
-      },
-      onToggleListLayout: (): void => {
-        this.ops.toggleListLayout();
       },
       onOpenSettings: (): void => {
         this.router.openSettings();

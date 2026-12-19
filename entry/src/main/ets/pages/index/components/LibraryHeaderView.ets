@@ -17,7 +17,6 @@ export interface LibraryHeaderHost {
   onToggleSearch: () => void;
   onCloseSearch: () => void;
   onOpenImport: () => void;
-  onToggleListLayout: () => void;
   onOpenSettings: () => void;
   onCloseDetailView: () => void;
   onExitManage: () => void;
@@ -39,7 +38,6 @@ export struct LibraryHeaderView {
   @Param hideHeader: boolean = false;
   @Param showSearchBar: boolean = false;
   @Param viewMode: number = 0;
-  @Param listRowsLayout: boolean = true;
   @Param detailView: boolean = false;
   @Param showDetailBack: boolean = true;
   @Param showSettingsInDetail: boolean = false;
@@ -54,8 +52,6 @@ export struct LibraryHeaderView {
   @Event onCloseSearch: () => void = () => {
   };
   @Event onOpenImport: () => void = () => {
-  };
-  @Event onToggleListLayout: () => void = () => {
   };
   @Event onOpenSettings: () => void = () => {
   };
@@ -80,7 +76,6 @@ export struct LibraryHeaderView {
         compact: this.compact,
         showSearchBar: this.showSearchBar,
         manageMode: this.selection.manageMode,
-        listRowsLayout: this.listRowsLayout,
         detailView: this.detailView,
         showDetailBack: this.showDetailBack,
         showSettingsInDetail: this.showSettingsInDetail,
@@ -105,9 +100,6 @@ export struct LibraryHeaderView {
         },
         onOpenImport: () => {
           this.onOpenImport();
-        },
-        onToggleListLayout: () => {
-          this.onToggleListLayout();
         },
         onOpenSettings: () => {
           this.onOpenSettings();

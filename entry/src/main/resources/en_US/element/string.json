@@ -1801,6 +1801,18 @@
                         "name":  "grip_mode_right",
                         "value":  "Right"
                     },
+                    {
+                        "name":  "library_layout_title",
+                        "value":  "Library layout"
+                    },
+                    {
+                        "name":  "library_layout_list",
+                        "value":  "List"
+                    },
+                    {
+                        "name":  "library_layout_grid",
+                        "value":  "Grid"
+                    },
                    {
                        "name":  "blocked_songs",
                        "value":  "Blocked songs"
@@ -2113,8 +2125,16 @@
                         "value":  "Sync failed: %s"
                     },
                     {
-                        "name":  "cloud_sync_failed_code",
-                        "value":  "Sync failed (error %d)"
+                        "name":  "cloud_sync_failed_tables",
+                        "value":  "%s failed to sync. Try again later."
+                    },
+                    {
+                        "name":  "cloud_sync_partial_failed_tables",
+                        "value":  "Other data synced, but %s failed to sync. Try again later."
+                    },
+                    {
+                        "name":  "cloud_sync_failed_generic",
+                        "value":  "Sync failed. Try again later."
                     },
                     {
                         "name":  "cloud_sync_still_running",

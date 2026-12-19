@@ -12,6 +12,7 @@ export interface CloudUiBridgeHost {
   refreshNasConnections: () => void;
   bumpNasConnectionsSeq: () => void;
   onCloudSyncSucceeded: (syncedTables: string[]) => void;
+  onCloudSyncFailed: (failedTables: string[]) => void;
   updateSyncBadge: () => void;
   setAudioWifiOnlyEnabled: (enabled: boolean) => void;
   setAutoUploadImportedEnabled: (enabled: boolean) => void;
@@ -40,7 +41,13 @@ export class CloudUiBridgeController {
 
   /** 注册云同步/状态/曲库变更监听，并触发启动时的云端拉取与封面推送。 */
   attachListeners(): void {
-    cloudSyncService.setSyncListener((syncedTables: string[]): void => {
+    cloudSyncService.setSyncListener((succeededTables: string[], failedTables: string[]): void => {
+      if (failedTables.length > 0) {
+        this.host.onCloudSyncFailed(failedTables);
+      }
+      if (succeededTables.length === 0) {
+        return;
+      }
       this.host.scheduleCloudSyncChanged();
       this.host.onCloudSyncCompleted();
       this.host.refreshWebDavConnections();
@@ -49,8 +56,8 @@ export class CloudUiBridgeController {
       if (this.host.getNasConnectionCount() !== previousNasCount) {
         this.host.bumpNasConnectionsSeq();
       }
-      // 在同步完成回调内按本轮表快照立即判定，避免防抖后被后续单表同步覆盖全局状态。
-      this.host.onCloudSyncSucceeded(syncedTables);
+      // 在同步完成回调内按本轮成功表快照立即判定，避免防抖后被后续单表同步覆盖全局状态。
+      this.host.onCloudSyncSucceeded(succeededTables);
     });
     cloudSyncService.setSyncStatusListener((): void => {
       this.host.updateSyncBadge();

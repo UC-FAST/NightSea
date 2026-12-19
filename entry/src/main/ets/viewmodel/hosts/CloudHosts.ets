@@ -64,6 +64,7 @@ export interface CloudUiHostContext {
   refreshNasConnections: () => void;
   bumpNasConnectionsSeq: () => void;
   onCloudSyncSucceeded: (syncedTables: string[]) => void;
+  onCloudSyncFailed: (failedTables: string[]) => void;
   updateSyncBadge: () => void;
   setAudioWifiOnlyEnabled: (enabled: boolean) => void;
   setAutoUploadImportedEnabled: (enabled: boolean) => void;
@@ -172,6 +173,9 @@ export function buildCloudHosts(ctx: CloudHostContext, uiCtx: CloudUiHostContext
     },
     onCloudSyncSucceeded: (syncedTables: string[]): void => {
       uiCtx.onCloudSyncSucceeded(syncedTables);
+    },
+    onCloudSyncFailed: (failedTables: string[]): void => {
+      uiCtx.onCloudSyncFailed(failedTables);
     },
     updateSyncBadge: (): void => {
       uiCtx.updateSyncBadge();
