@@ -25,22 +25,6 @@ export struct PlayCircle {
   @Event onPressUp: () => void = () => {
   };
 
-  @Local private dimProgress: number = 0;
-
-  aboutToAppear(): void {
-    this.dimProgress = this.dimmed ? 1 : 0;
-  }
-
-  @Monitor('dimmed')
-  private onDimmedChanged(): void {
-    this.getUIContext().animateTo({
-      duration: Theme.D_DISABLED,
-      curve: Theme.EASE
-    }, () => {
-      this.dimProgress = this.dimmed ? 1 : 0;
-    });
-  }
-
   private hit(): number {
     return this.hitSize > 0 ? this.hitSize : this.diameter;
   }
@@ -52,28 +36,33 @@ export struct PlayCircle {
   build() {
     Button({ type: ButtonType.Circle, stateEffect: false }) {
       Stack() {
-        Column()
-          .width(this.diameter)
-          .height(this.diameter)
-          .borderRadius(this.diameter / 2)
-          .backgroundColor(Theme.ACCENT)
-          .opacity(1 - this.dimProgress)
-
-        Column()
-          .width(this.diameter)
-          .height(this.diameter)
-          .borderRadius(this.diameter / 2)
-          .backgroundColor(Theme.WHITE_08)
-          .opacity(this.dimProgress)
-
+        // 正常态层：主色圆底 + 白色图标
         Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width(this.diameter)
+            .height(this.diameter)
+            .borderRadius(this.diameter / 2)
+            .backgroundColor(Theme.ACCENT)
+
           Icon({
             name: this.playing ? 'pause' : 'play',
             iconSize: this.glyphSize(),
             color: Theme.ON_ACCENT,
             strokeWidth: this.playing ? 1.2 : 2
           })
-            .opacity(1 - this.dimProgress)
+        }
+        .width(this.diameter)
+        .height(this.diameter)
+        .opacity(this.dimmed ? 0 : 1)
+        .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
+
+        // 置灰态层：WHITE_08 圆底 + TEXT_3 图标
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width(this.diameter)
+            .height(this.diameter)
+            .borderRadius(this.diameter / 2)
+            .backgroundColor(Theme.WHITE_08)
 
           Icon({
             name: this.playing ? 'pause' : 'play',
@@ -81,10 +70,11 @@ export struct PlayCircle {
             color: Theme.TEXT_3,
             strokeWidth: this.playing ? 1.2 : 2
           })
-            .opacity(this.dimProgress)
         }
         .width(this.diameter)
         .height(this.diameter)
+        .opacity(this.dimmed ? 1 : 0)
+        .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
       }
       .width(this.diameter)
       .height(this.diameter)

@@ -46,22 +46,6 @@ export struct TapButton {
   @Event onPressUp: () => void = () => {
   };
 
-  @Local private disabledProgress: number = 0;
-
-  aboutToAppear(): void {
-    this.disabledProgress = this.disabled ? 1 : 0;
-  }
-
-  @Monitor('disabled')
-  private onDisabledChanged(): void {
-    this.getUIContext().animateTo({
-      duration: Theme.D_DISABLED,
-      curve: Theme.EASE
-    }, () => {
-      this.disabledProgress = this.disabled ? 1 : 0;
-    });
-  }
-
   private diameter(): number {
     return this.visualSize > 0 ? this.visualSize : this.hitSize;
   }
@@ -82,7 +66,8 @@ export struct TapButton {
                 color: this.color,
                 strokeWidth: this.strokeWidth
               })
-                .opacity(1 - this.disabledProgress)
+                .opacity(this.disabled ? 0 : 1)
+                .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
 
               Icon({
                 name: this.iconName,
@@ -90,7 +75,8 @@ export struct TapButton {
                 color: this.dimColor,
                 strokeWidth: this.strokeWidth
               })
-                .opacity(this.disabledProgress)
+                .opacity(this.disabled ? 1 : 0)
+                .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
             }
             .width(this.iconSize)
             .height(this.iconSize)
@@ -154,7 +140,8 @@ export struct TapButton {
     .width(this.hitSize)
     .height(this.hitSize)
     .alignContent(Alignment.Center)
-    .opacity(1 - this.disabledProgress * (1 - DISABLED_ACTION_OPACITY))
+    .opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1)
+    .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
     .enabled(!this.disabled)
   }
 }

@@ -19,6 +19,13 @@
 
 ---
 
+## 修复：播放全部左侧播放按钮进入/退出置灰无切换动画（2026-12-19，待人工 UI 验收）
+
+- 现象/根因：点击「来源」循环到 0 首来源时，`PlayAllHeader.playAllCount` 变为 0，「播放全部」标题由 `@Monitor('playAllCount') → animateTo` 平滑变灰，但左侧 `PlayCircle` 使用 `@Local dimProgress + @Monitor('dimmed') → animateTo` 驱动双层 opacity；V2 状态管理下 `@Monitor` 异步回调与 `animateTo` 同步刷新冲突（官方 FAQ「Monitor使用限制及常见问题介绍」），且同一 tick 内父组件多个 `animateTo` 竞争导致过渡被吞，按钮直接跳到灰色终态。`TapButton` 存在同构的 `@Monitor('disabled') → animateTo` 风险。
+- 实现：`PlayCircle.ets` 删除 `@Local dimProgress`/`aboutToAppear`/`@Monitor('dimmed')`，改为两层内置 `Stack`（正常态 ACCENT 圆底+ON_ACCENT 图标 / 置灰态 WHITE_08 圆底+TEXT_3 图标）整层交叉淡入，直接由 `@Param dimmed` 驱动 `.opacity(this.dimmed ? 0 : 1)` / `.opacity(this.dimmed ? 1 : 0)` 并在其后紧跟 `.animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })`；`TapButton.ets` 删除 `@Local disabledProgress`/`aboutToAppear`/`@Monitor('disabled')`，根 `Stack` 改为 `.opacity(this.disabled ? DISABLED_ACTION_OPACITY : 1).animation(...)`，`dimColor` 非空时两层 `Icon` 改为 `this.disabled ? 0 : 1` / `1 : 0` + 同参数 `.animation(...)`；对外 `@Param`/`@Event`/按压/无障碍/点击守卫/`.enabled` 全部不变；`PlayAllHeader.ets` 未改动。
+- 验证：`devecocli check arkts` 2 files 0 errors；`scripts/gate.ps1`（cmd 重定向 `.ai/evidence/gate-playcircle-dim.log`）exit 0（check arkts 471 files 0 errors；lint incremental Issues 1 / Errors 0 / Warnings 0 / Suggestions 1；build SUCCESSFUL；encoding 588 files 0 U+FFFD；invalidation 471 files 0 violation；schema 8 tables；silent catch 87/87；V1/V2 0 violation）；全量单测 `hvigorw ... test` exit 0（`.ai/evidence/unit-playcircle-dim.log`，`test_result.txt` Success 654 / Failure 0 / Error 0）。
+- 待人工 UI 验收：歌曲页点「来源」循环到 0 首来源再切回，播放圆按钮绿底白图标与「播放全部 0」标题同时约 200ms 平滑变灰（WHITE_08 圆底+TEXT_3 图标）/恢复，快速连点 0↔N 无跳变卡态；进入/退出管理态与空库时来源/排序/管理/全选按钮置灰↔恢复平滑（TapButton），管理↔全选互换与播放全部整组 0.4 透明度过渡正常；设置页/底部面板/播放页其它 TapButton 禁用按钮可用性变化过渡平滑、按压反馈与禁用点击拦截不变；播放页主播放/迷你播放器 PlayCircle 播放暂停图标切换与按压缩放正常、无双层残影。若真机上 TapButton 双层 Icon 仍瞬切（外层不可见容器动画问题），把每个 Icon 包一层普通 Stack（宽高 iconSize）并将 `.opacity/.animation` 放到该 Stack 上；若 PlayCircle 隐式动画仍不生效，回退方案为保留原 `@Monitor+animateTo` 结构并将赋值包进 `UIUtils.applySync`（API 22+）。尚未 git commit。
+
 ## 修复：NAS 在线切歌迷你播放器进度环先闪到 100%（已完成，用户确认可用）
 
 - 根因：`MiniProgressRing` 原先把毫秒 `positionMs` 作为 `value`、`durationMs` 作为 `total`；NAS 在线切歌同步将 `durationMs` 置 0 时 `total` 从旧总时长跳变为 1，`Progress` 在 `enableSmoothEffect` 下旧毫秒 value 与新 total=1 错配被裁剪为 100%，表现为先满环再归零（上一轮 `invalidatePlayerCallbacks` 已阻止旧播放器 timeUpdate 回写，但无法消除该 value/total 错配）。
