@@ -4,6 +4,7 @@ import { I18n } from '../../common/I18n';
 import { Logger } from '../../common/Logger';
 import { Song } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
+import { coverSlideState } from '../../viewmodel/CoverSlideState';
 import { CoverArt } from '../CoverArt';
 import { MiniProgressRing } from './MiniProgressRing';
 import { PlayCircle } from '../PlayCircle';
@@ -48,6 +49,16 @@ export struct MiniPlayer {
   aboutToAppear(): void {
     const song: Song | undefined = this.vm.currentSong();
     Logger.info('MINI_DEBUG', `mini player appeared song=${song !== undefined ? song.id : ''}`);
+  }
+
+  private requestNextTrack(): void {
+    coverSlideState.arm(1);
+    this.vm.next();
+  }
+
+  private requestPreviousTrack(): void {
+    coverSlideState.arm(-1);
+    this.vm.previousTrack();
   }
 
   private playDown(): void {
@@ -164,9 +175,9 @@ export struct MiniPlayer {
     }
     if (!this.hasTextWidth()) {
       if (step > 0) {
-        this.vm.next();
+        this.requestNextTrack();
       } else {
-        this.vm.previousTrack();
+        this.requestPreviousTrack();
       }
       this.resetSwipe();
       return;
@@ -183,9 +194,9 @@ export struct MiniPlayer {
           return;
         }
         if (step > 0) {
-          this.vm.next();
+          this.requestNextTrack();
         } else {
-          this.vm.previousTrack();
+          this.requestPreviousTrack();
         }
         this.resetSwipe();
       }
@@ -297,7 +308,9 @@ export struct MiniPlayer {
             contentScale: Theme.MINI_COVER_CONTENT_SCALE,
             version: this.vm.coverVersion,
             clearOnPathChange: true,
-            fadeOnPathChange: true
+            slideOnPathChange: true,
+            slideDirection: coverSlideState.direction,
+            foregroundSyncSeq: this.vm.coverForegroundSyncSeq
           })
 
           MiniProgressRing({
@@ -409,7 +422,7 @@ export struct MiniPlayer {
             this.nextUp();
           },
           onTap: () => {
-            this.vm.next();
+            this.requestNextTrack();
           }
         })
           .scale({ x: this.nextScale, y: this.nextScale })
@@ -502,13 +515,13 @@ export struct MiniPlayer {
       {
         name: I18n.t('previous_track'),
         onAction: () => {
-          this.vm.previousTrack();
+          this.requestPreviousTrack();
         }
       },
       {
         name: I18n.t('next_track'),
         onAction: () => {
-          this.vm.next();
+          this.requestNextTrack();
         }
       }
     ])

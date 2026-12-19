@@ -174,6 +174,8 @@ export class Theme {
   static readonly BADGE_SIZE_CARD: number = 27;
   static readonly BADGE_ICON_CARD: number = 15;
   static readonly CONTROL_VISUAL_SIZE: number = 36;
+  /** 透明圆形图标按钮的自绘背景模糊半径（与歌词等圆形按钮保持一致）。 */
+  static readonly CONTROL_BACKDROP_BLUR: number = 14;
   static readonly TOP_BAR_HEIGHT: number = 48;
 
   // ---- 字号 ----

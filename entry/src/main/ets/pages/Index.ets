@@ -9,6 +9,7 @@ import { Immersive } from '../common/Immersive';
 import { Song, SongSortMode } from '../model/Song';
 import { CoverFrame } from '../model/CoverFrame';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
+import { coverSlideState } from '../viewmodel/CoverSlideState';
 import { gripState } from '../viewmodel/GripState';
 import { CacheService } from '../service/CacheService';
 import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
@@ -249,6 +250,7 @@ struct Index {
     this.vm.setUIContext(this.getUIContext());
     const host: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.vm.init(host);
+    coverSlideState.syncCurrentSong(this.assembly.currentSongId());
     this.assembly.browse.ensureNasMetadataController();
     CacheService.getInstance().data.cover.loadDefaultArtwork().catch((err: BusinessError) => {
       noteFailure('Index', 'loadDefaultArtwork', err);
@@ -525,6 +527,17 @@ struct Index {
   }
 
   /** 云端封面分批恢复：只通知可见行刷新，避免整表重建导致滚动/切标签卡顿。*/
+  /** 当前歌曲身份变化时更新封面推拉方向：显式操作方向优先，否则按新旧曲相邻关系推断。 */
+  @Monitor('vm.backgroundSongVersion')
+  onCoverSongChanged(mon?: IMonitor): void {
+    const newId: string = this.assembly.currentSongId();
+    const previous: Song | undefined = this.vm.peekPreviousSong();
+    const next: Song | undefined = this.vm.peekNextSong();
+    coverSlideState.onSongChanged(newId,
+      previous !== undefined ? previous.id : '',
+      next !== undefined ? next.id : '');
+  }
+
   @Monitor('vm.coverVersion')
   onCoverVersionChanged(mon?: IMonitor): void {
     this.assembly.syncVisibleItemStates();
@@ -584,6 +597,12 @@ struct Index {
 
   private currentCoverForUi(): string {
     return this.currentCover();
+  }
+
+  /** 播放页大封面与歌词页顶部小封面在稳定态启用切歌推拉；英雄展开/返回与滑动 morph 期间关闭。 */
+  private coverSlideEnabled(): boolean {
+    return (this.pageIndex === 1 || this.pageIndex === 2) && !this.morphState.morphActive &&
+      this.openProgress < 0 && this.returnProgress < 0;
   }
 
   /** 某一页对播放控件层的目标不透明度：列表页为 0，播放页/歌词页为 1。*/
@@ -928,9 +947,6 @@ struct Index {
           onShowQueue: () => {
             this.assembly.router.requestShowSheet(SheetKind.QUEUE);
           },
-          onOpenSpeed: () => {
-            this.assembly.router.requestShowSheet(SheetKind.SPEED);
-          },
           onCollapsePlayer: () => {
             this.collapsePlayerFromSwipe();
           }
@@ -955,6 +971,9 @@ struct Index {
         coverPath: this.currentCoverForUi(),
         coverDecodeDimension: this.playerCoverDimension(),
         coverVersion: this.coverVersionForUi(),
+        slideOnPathChange: this.coverSlideEnabled(),
+        slideDirection: coverSlideState.direction,
+        foregroundSyncSeq: this.vm.coverForegroundSyncSeq,
         onCoverClick: () => {
           if (this.morphState.morphActive || this.sideBySide()) {
             return;
@@ -1029,11 +1048,9 @@ struct Index {
           windowHeightVp: this.layoutHeightVp(),
           windowWidthVp: this.layoutWidthVp(),
           morph: this.morphState,
+          active: this.dockReveal > 0.9,
           onShowList: () => {
             this.assembly.router.requestShowSheet(SheetKind.QUEUE);
-          },
-          onOpenSpeed: () => {
-            this.assembly.router.requestShowSheet(SheetKind.SPEED);
           },
           onOpenLyricsMenu: () => {
             this.assembly.router.openLyricsMenuFromLyricsPage();

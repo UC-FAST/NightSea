@@ -7,7 +7,7 @@ const META_ROW_GAP: number = 2;
 const META_ROW_INNER_GAP: number = 2;
 const META_OPTION_ICON_SIZE: number = 26;
 
-/** 播放页“专辑与歌手”入口菜单：展示专辑/歌手及各自歌曲数。 */
+/** 播放页“歌手与专辑”入口菜单：展示歌手/专辑及各自歌曲数。 */
 @ComponentV2
 export struct SongMetaSheet {
   @Param songTitle: string = '';
@@ -76,20 +76,20 @@ export struct SongMetaSheet {
 
   @Builder
   MetaContent() {
-    this.GroupRow($r('sys.symbol.album_sws'), I18n.t('album'), I18n.displayAlbum(this.albumName),
-      this.albumCount, () => {
-        this.onOpenAlbum();
-      })
-
     this.GroupRow($r('sys.symbol.person_wave_3'), I18n.t('artist'),
       I18n.displayArtist(this.artistName), this.artistCount, () => {
         this.onOpenArtist();
+      })
+
+    this.GroupRow($r('sys.symbol.album_sws'), I18n.t('album'), I18n.displayAlbum(this.albumName),
+      this.albumCount, () => {
+        this.onOpenAlbum();
       })
   }
 
   build() {
     SheetScaffold({
-      headerTitle: $r('app.string.album_artist_title'),
+      headerTitle: $r('app.string.artist_album_title'),
       headerSubtitle: I18n.displaySongTitle(this.songTitle),
       padPreset: SheetPadPreset.CONTENT,
       bodySpacing: META_ROW_GAP,

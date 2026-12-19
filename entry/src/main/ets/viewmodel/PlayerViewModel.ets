@@ -373,6 +373,8 @@ export class PlayerViewModel {
   // ---- 封面 ----
   /** 封面异步下载完成后自增，驱动列表/背景/播放页重新读取 coverPath。*/
   @Trace coverVersion: number = 0;
+  /** 后台期间歌曲/封面变化后，回前台递增以通知可动画封面跳过推拉并立即同步。 */
+  @Trace coverForegroundSyncSeq: number = 0;
 
   // ---- 歌词 ----
   @Trace lyricsLines: LyricsLine[] = [];
@@ -410,6 +412,9 @@ export class PlayerViewModel {
   private cache: CacheService = CacheService.getInstance();
   private lyricsService: LyricsService = LyricsService.getInstance();
   private lastSaveTime: number = 0;
+  private backgroundCoverSongVersion: number = -1;
+  private backgroundCoverPath: string = '';
+  private backgroundCoverVersion: number = 0;
   private seekTimer: number = -1;
   private libraryShuffle: LibraryShuffle = new LibraryShuffle();
   private songIndex: Map<string, number> = new Map<string, number>();
@@ -2701,6 +2706,10 @@ export class PlayerViewModel {
   }
 
   onBackground(): void {
+    this.backgroundCoverSongVersion = this.backgroundSongVersion;
+    const current: Song | undefined = this.currentSong();
+    this.backgroundCoverPath = current !== undefined ? current.coverPath : '';
+    this.backgroundCoverVersion = this.coverVersion;
     this.lyricsSignals.enterBackground();
     this.folderAutoSync.onBackground();
     this.audio.setAppForeground(false);
@@ -2711,7 +2720,24 @@ export class PlayerViewModel {
     this.saveProgress();
   }
 
+  /** 后台期间歌曲或封面变化时递增序号，回前台由可动画封面直接同步到静态底层。 */
+  private syncCoverAfterForeground(): void {
+    const songVersionBefore: number = this.backgroundCoverSongVersion;
+    if (songVersionBefore < 0) {
+      return;
+    }
+    this.backgroundCoverSongVersion = -1;
+    const current: Song | undefined = this.currentSong();
+    const pathNow: string = current !== undefined ? current.coverPath : '';
+    if (songVersionBefore !== this.backgroundSongVersion ||
+      this.backgroundCoverPath !== pathNow ||
+      this.backgroundCoverVersion !== this.coverVersion) {
+      this.coverForegroundSyncSeq++;
+    }
+  }
+
   onForeground(): void {
+    this.syncCoverAfterForeground();
     // 先取走后台期间的歌词脏标记，再恢复前台状态：只有歌词真的变化过才重建列表。
     const rebuildNeeded: boolean = this.lyricsSignals.enterForeground();
     // 长锁屏后上一轮云同步可能卡死：先放弃无进展的旧同步，恢复 UI 与可重试状态。

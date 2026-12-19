@@ -2,6 +2,7 @@ import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { playModeIcon, playModeKey } from '../model/PlayMode';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
+import { coverSlideState } from '../viewmodel/CoverSlideState';
 import { TapButton } from './TapButton';
 import { PlayCircle } from './PlayCircle';
 
@@ -182,6 +183,7 @@ export struct PlayControls {
           this.prevUp();
         },
         onTap: () => {
+          coverSlideState.arm(-1);
           this.vm.previous();
         }
       })
@@ -204,6 +206,7 @@ export struct PlayControls {
           this.nextUp();
         },
         onTap: () => {
+          coverSlideState.arm(1);
           this.vm.next();
         }
       })

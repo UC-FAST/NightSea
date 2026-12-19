@@ -4,7 +4,9 @@ import { CoverCacheHit, getCoverAccess } from '../common/CoverAccess';
 import { CoverLoader } from '../common/CoverLoader';
 import { quantizeCoverDecodeSize } from '../common/CoverSizes';
 
-const FADE_SETTLE_DELAY_MS: number = 20;
+const SLIDE_SETTLE_DELAY_MS: number = 20;
+const SLIDE_START_DELAY_MS: number = 20;
+const SLIDE_DURATION_MS: number = 220;
 /** 列表快速滑动时延迟发起解码，避免已回收行占满封面队列。 */
 const LOAD_DEFER_MS: number = 90;
 const COVER_PRIORITY_UPGRADE: number = 1;
@@ -18,7 +20,11 @@ export struct CoverArt {
   @Param path: string = '';
   @Param version: number = 0;
   @Param clearOnPathChange: boolean = false;
-  @Param fadeOnPathChange: boolean = false;
+  @Param slideOnPathChange: boolean = false;
+  /** 切换方向：>= 0 下一首（旧图左出、新图右入）；< 0 上一首（反向）。 */
+  @Param slideDirection: number = 1;
+  /** 回前台封面同步序号：变化时取消推拉并立即展示当前封面。 */
+  @Param foregroundSyncSeq: number = 0;
   /** 列表场景关闭入场缩放动画，避免切标签/批量补封面时大量动画叠加。 */
   @Param revealAnimation: boolean = true;
   /** 列表场景延迟加载封面，快速滑动时被回收的行不会占用解码队列。 */
@@ -39,16 +45,23 @@ export struct CoverArt {
   @Local private coverScale: number = 1;
   @Local private nextPixelMap: image.PixelMap | undefined = undefined;
   @Local private nextHasCover: boolean = false;
-  @Local private nextOpacity: number = 0;
-  @Local private fading: boolean = false;
+  @Local private sliding: boolean = false;
+  @Local private slideProgress: number = 0;
+  @Local private slideDir: number = 1;
   private coverLoader: CoverLoader = new CoverLoader();
-  private fadeToken: number = 0;
+  private slideToken: number = 0;
+  private slideStartTimer: number = -1;
+  private slideSettleTimer: number = -1;
+  private slideCleanupTimer: number = -1;
+  private handleForegroundSyncSeq: number = 0;
   private currentPath: string = '';
+  private nextPath: string = '';
   private loadTimer: number = -1;
   private ownerId: number = nextCoverOwnerId++;
   private upgradePending: boolean = false;
 
   aboutToAppear(): void {
+    this.handleForegroundSyncSeq = this.foregroundSyncSeq;
     this.adoptLoadedDefaultArtwork();
     this.loadDefaultArtwork();
     this.applyCachedCover();
@@ -72,16 +85,40 @@ export struct CoverArt {
   }
 
   private isSatisfiedFromCache(): boolean {
-    return !this.fadeOnPathChange && this.path.length > 0 && this.hasCover &&
+    return this.path.length > 0 && this.hasCover &&
       !this.upgradePending && this.coverLoader.isLoaded(this.path);
   }
 
   aboutToDisappear(): void {
     this.cancelScheduledLoad();
+    this.clearSlideTimers();
     this.releaseCoverOwner();
     // 使仍在解码的旧请求失效，避免已离开的行使 @State 回写。
     this.coverLoader.begin();
-    this.fadeToken++;
+    this.slideToken++;
+  }
+
+  private clearSlideTimers(): void {
+    if (this.slideStartTimer >= 0) {
+      clearTimeout(this.slideStartTimer);
+      this.slideStartTimer = -1;
+    }
+    if (this.slideSettleTimer >= 0) {
+      clearTimeout(this.slideSettleTimer);
+      this.slideSettleTimer = -1;
+    }
+    if (this.slideCleanupTimer >= 0) {
+      clearTimeout(this.slideCleanupTimer);
+      this.slideCleanupTimer = -1;
+    }
+  }
+
+  private resetNextLayer(): void {
+    this.sliding = false;
+    this.slideProgress = 0;
+    this.nextPixelMap = undefined;
+    this.nextHasCover = false;
+    this.nextPath = '';
   }
 
   private releaseCoverOwner(): void {
@@ -110,10 +147,15 @@ export struct CoverArt {
     }
   }
 
-  @Monitor('path')
+  @Monitor('path', 'foregroundSyncSeq')
   onPathChanged(mon?: IMonitor): void {
     this.releaseCoverOwner();
-    if (!this.fadeOnPathChange) {
+    if (this.foregroundSyncSeq !== this.handleForegroundSyncSeq) {
+      this.handleForegroundSyncSeq = this.foregroundSyncSeq;
+      this.applyImmediateCoverSync();
+      return;
+    }
+    if (!this.slideOnPathChange) {
       if (this.clearOnPathChange) {
         this.hasCover = false;
         this.pixelMap = undefined;
@@ -130,18 +172,104 @@ export struct CoverArt {
     if (this.path.length === 0) {
       this.loadDefaultArtwork();
     }
-    this.crossfadeToPath();
+    this.slideToPath();
   }
 
   @Monitor('version')
   onVersionChanged(mon?: IMonitor): void {
-    if (this.fadeOnPathChange) {
+    if (this.slideOnPathChange) {
       return;
     }
     if (this.isSatisfiedFromCache()) {
       return;
     }
     this.scheduleLoad();
+  }
+
+  /** 推拉模式在转场/歌词页等场景关闭时取消在途动画，并立即把当前封面落到静态底层。 */
+  @Monitor('slideOnPathChange')
+  onSlideModeChanged(mon?: IMonitor): void {
+    if (this.slideOnPathChange) {
+      return;
+    }
+    const targetPath: string = this.path;
+    const hadTransition: boolean = this.sliding || this.slideProgress > 0;
+    const pendingMap: image.PixelMap | undefined = this.nextPixelMap;
+    const pendingHasCover: boolean = this.nextHasCover;
+    const pendingPath: string = this.nextPath;
+    this.clearSlideTimers();
+    this.slideToken++;
+    this.resetNextLayer();
+    if (!hadTransition || this.currentPath === targetPath) {
+      return;
+    }
+    if (targetPath.length === 0) {
+      this.pixelMap = undefined;
+      this.hasCover = false;
+      this.currentPath = '';
+      this.coverLoader.reset();
+      return;
+    }
+    if (pendingHasCover && pendingMap !== undefined && pendingPath === targetPath) {
+      this.pixelMap = pendingMap;
+      this.hasCover = true;
+      this.currentPath = targetPath;
+      this.coverLoader.markLoaded(targetPath);
+      return;
+    }
+    this.currentPath = '';
+    this.load();
+  }
+
+  /** 后台切歌回前台：取消推拉定时器/在途动画，直接把当前封面同步到静止底层。 */
+  private applyImmediateCoverSync(): void {
+    const targetPath: string = this.path;
+    const pendingMap: image.PixelMap | undefined = this.nextPixelMap;
+    const pendingHasCover: boolean = this.nextHasCover;
+    const pendingPath: string = this.nextPath;
+    this.clearSlideTimers();
+    this.slideToken++;
+    this.resetNextLayer();
+    if (targetPath.length === 0) {
+      this.loadDefaultArtwork();
+      this.pixelMap = undefined;
+      this.hasCover = false;
+      this.currentPath = '';
+      this.upgradePending = false;
+      this.coverLoader.reset();
+      return;
+    }
+    if (this.currentPath === targetPath && this.hasCover) {
+      return;
+    }
+    if (pendingPath === targetPath && pendingHasCover && pendingMap !== undefined) {
+      this.pixelMap = pendingMap;
+      this.hasCover = true;
+      this.currentPath = targetPath;
+      this.upgradePending = false;
+      this.coverLoader.markLoaded(targetPath);
+      return;
+    }
+    const access = getCoverAccess();
+    const targetSize: number = this.targetSize();
+    if (access !== undefined) {
+      const hit: CoverCacheHit | undefined = access.getCachedCoverHit(targetPath, targetSize);
+      if (hit !== undefined && hit.pixelMap !== undefined) {
+        this.pixelMap = hit.pixelMap;
+        this.hasCover = true;
+        this.currentPath = targetPath;
+        this.upgradePending = hit.size < targetSize;
+        if (!this.upgradePending) {
+          this.coverLoader.markLoaded(targetPath);
+          return;
+        }
+        this.load();
+        return;
+      }
+    }
+    this.currentPath = targetPath;
+    this.upgradePending = false;
+    this.load();
   }
 
   private targetSize(): number {
@@ -196,7 +324,7 @@ export struct CoverArt {
     this.hasCover = true;
     this.coverLoader.markLoaded(path);
     this.currentPath = path;
-    if (!hadCover && !this.fadeOnPathChange && this.revealAnimation) {
+    if (!hadCover && !this.slideOnPathChange && this.revealAnimation) {
       // 首次出现时 1.04 -> 1 收进来，和背景淡入保持同一节奏
       this.coverScale = Theme.REVEAL_SCALE;
       this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
@@ -207,7 +335,7 @@ export struct CoverArt {
 
   /** 布局切换会重建 CoverArt：先用同一路径已有的内存封面，避免首帧闪默认图。 */
   private applyCachedCover(): void {
-    if (this.path.length === 0 || this.fadeOnPathChange) {
+    if (this.path.length === 0) {
       this.upgradePending = false;
       return;
     }
@@ -256,59 +384,114 @@ export struct CoverArt {
     });
   }
 
-  private async crossfadeToPath(): Promise<void> {
+  private slideDistance(): number {
+    return this.dimension;
+  }
+
+  private baseSlideX(): number {
+    if (!this.slideOnPathChange) {
+      return 0;
+    }
+    return -this.slideDir * this.slideProgress * this.slideDistance();
+  }
+
+  private nextSlideX(): number {
+    if (!this.slideOnPathChange) {
+      return 0;
+    }
+    return this.slideDir * (1 - this.slideProgress) * this.slideDistance();
+  }
+
+  private nextLayerVisible(): boolean {
+    return this.sliding || this.nextHasCover || this.slideProgress > 0;
+  }
+
+  private async slideToPath(): Promise<void> {
     const targetPath: string = this.path;
+    this.clearSlideTimers();
+    const token: number = ++this.slideToken;
+    this.resetNextLayer();
     if (targetPath === this.currentPath) {
       return;
     }
-    const token: number = ++this.fadeToken;
-    this.fading = false;
-    this.nextOpacity = 0;
-    this.nextPixelMap = undefined;
-    this.nextHasCover = false;
     if (targetPath.length === 0) {
       this.currentPath = '';
-      this.startFade(token);
+      this.startSlide(token);
       return;
     }
     const access = getCoverAccess();
     const pixelMap: image.PixelMap | undefined = access !== undefined
       ? await access.loadCover(targetPath, this.targetSize()) : undefined;
-    if (token !== this.fadeToken || this.path !== targetPath) {
+    if (token !== this.slideToken || this.path !== targetPath) {
       return;
     }
     if (pixelMap !== undefined) {
       this.nextPixelMap = pixelMap;
       this.nextHasCover = true;
+      this.nextPath = targetPath;
     }
-    this.startFade(token);
+    this.startSlide(token);
   }
 
-  private startFade(token: number): void {
-    if (token !== this.fadeToken || this.fading) {
+  private startSlide(token: number): void {
+    if (token !== this.slideToken) {
       return;
     }
-    this.fading = true;
-    this.nextOpacity = 0;
-    this.getUIContext().animateTo({ duration: Theme.D_COVER_FADE, curve: Theme.EASE }, () => {
-      this.nextOpacity = 1;
+    this.sliding = true;
+    this.slideProgress = 0;
+    // 先让顶层新图以起始位置完成一次渲染并等待父组件方向同步。
+    this.slideStartTimer = setTimeout(() => {
+      this.slideStartTimer = -1;
+      if (token !== this.slideToken) {
+        return;
+      }
+      const nextDir: number = this.slideDirection < 0 ? -1 : 1;
+      if (nextDir !== this.slideDir) {
+        // 方向变化时顶层已渲染的 translate 仍是旧方向起始位，需先提交新方向起始帧再动画，
+        // 否则首次反向时动画会从旧方向起始位插值到 0。
+        this.slideDir = nextDir;
+        this.slideProgress = 0;
+        this.slideStartTimer = setTimeout(() => {
+          this.slideStartTimer = -1;
+          if (token !== this.slideToken) {
+            return;
+          }
+          this.animateSlide(token);
+        }, SLIDE_START_DELAY_MS);
+        return;
+      }
+      this.slideDir = nextDir;
+      this.animateSlide(token);
+    }, SLIDE_START_DELAY_MS);
+  }
+
+  private animateSlide(token: number): void {
+    if (token !== this.slideToken) {
+      return;
+    }
+    this.getUIContext().animateTo({ duration: SLIDE_DURATION_MS, curve: Theme.EASE }, () => {
+      this.slideProgress = 1;
     });
-    setTimeout(() => {
-      if (token !== this.fadeToken) {
+    this.slideSettleTimer = setTimeout(() => {
+      this.slideSettleTimer = -1;
+      if (token !== this.slideToken) {
         return;
       }
       this.pixelMap = this.nextPixelMap;
       this.hasCover = this.nextHasCover;
-      // 保留顶层新封面直到下一次切歌：先让底层完成新图渲染，
-      // 避免在动画结束瞬间同时撤掉顶层导致闪一帧占位。
-      this.fading = false;
+      this.sliding = false;
       this.coverLoader.markLoaded(this.path);
       this.currentPath = this.path;
-      if (!this.nextHasCover) {
-        this.nextPixelMap = undefined;
-        this.nextOpacity = 0;
-      }
-    }, Theme.D_COVER_FADE + FADE_SETTLE_DELAY_MS);
+      // 新图已提升到底层（当前在屏幕外），保留顶层直到下层渲染完成，
+      // 再复位进度并隐藏顶层，避免切换瞬间闪一帧空白。
+      this.slideCleanupTimer = setTimeout(() => {
+        this.slideCleanupTimer = -1;
+        if (token !== this.slideToken) {
+          return;
+        }
+        this.resetNextLayer();
+      }, SLIDE_SETTLE_DELAY_MS);
+    }, SLIDE_DURATION_MS + SLIDE_SETTLE_DELAY_MS);
   }
 
   @Builder
@@ -348,7 +531,8 @@ export struct CoverArt {
     }
     .width('100%')
     .height('100%')
-    .borderRadius(this.radius)
+    .translate({ x: this.baseSlideX() })
+    .borderRadius(this.slideOnPathChange ? 0 : this.radius)
     .clip(true)
   }
 
@@ -370,16 +554,17 @@ export struct CoverArt {
     }
     .width('100%')
     .height('100%')
-    .borderRadius(this.radius)
+    .translate({ x: this.nextSlideX() })
+    .borderRadius(this.slideOnPathChange ? 0 : this.radius)
     .clip(true)
-    .opacity(this.nextOpacity)
+    .opacity(this.nextLayerVisible() ? 1 : 0)
   }
 
   build() {
     Stack() {
       this.BaseCoverLayer()
-      // 仅在过渡中或持有真实新封面时挂载，避免透明状态下多一层默认封面。
-      if (this.fading || (this.nextOpacity > 0 && this.nextHasCover)) {
+      // 推拉模式常驻顶层作为动画目标；其它场景仅在过渡中或持有真实新封面时挂载。
+      if (this.slideOnPathChange || this.sliding || this.nextHasCover) {
         this.NextCoverLayer()
       }
 
@@ -395,6 +580,8 @@ export struct CoverArt {
     }
     .width(this.fillParent ? '100%' : this.dimension)
     .height(this.fillParent ? '100%' : this.dimension)
+    .borderRadius(this.slideOnPathChange ? this.radius : 0)
+    .clip(this.slideOnPathChange)
     .scale({ x: this.coverScale, y: this.coverScale })
     // 封面只负责显示；点击/长按交给父级歌曲行/卡片处理。
     .hitTestBehavior(HitTestMode.None)

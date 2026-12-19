@@ -39,9 +39,6 @@ export struct PlayerStageView {
   };
   @Event onShowQueue: () => void = () => {
   };
-  /** 平板/展开态嵌入控件层的倍速入口。 */
-  @Event onOpenSpeed: () => void = () => {
-  };
   /** 播放页下滑关闭：由 Index 收起整个播放舞台。 */
   @Event onCollapsePlayer: () => void = () => {
   };
@@ -88,9 +85,6 @@ export struct PlayerStageView {
               windowHeightVp: this.windowHeightVp,
               onShowList: () => {
                 this.onShowQueue();
-              },
-              onOpenSpeed: () => {
-                this.onOpenSpeed();
               }
             })
               .width('100%')

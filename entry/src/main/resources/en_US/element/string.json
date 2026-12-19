@@ -197,8 +197,8 @@
                        "value":  "Album"
                    },
                    {
-                       "name":  "album_artist_title",
-                       "value":  "Album & Artist"
+                       "name":  "artist_album_title",
+                       "value":  "Artist & Album"
                    },
                     {
                         "name":  "date_added",

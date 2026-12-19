@@ -216,7 +216,7 @@ export class IndexSheetRouter {
     });
   }
 
-  /** 播放页点击歌名/歌手：打开“专辑与歌手”入口菜单。 */
+  /** 播放页点击歌名/歌手：打开“歌手与专辑”入口菜单。 */
   openSongMetaFromPlayer(): void {
     const song: Song | undefined = this.vm.currentSong();
     if (song === undefined || song.onlineOnly) {
@@ -325,9 +325,9 @@ export class IndexSheetRouter {
     });
   }
 
-  // ---------------- 专辑与歌手菜单 ----------------
+  // ---------------- 歌手与专辑菜单 ----------------
 
-  /** 菜单内选择专辑/歌手：在同一半模态内进入歌曲列表。 */
+  /** 菜单内选择歌手/专辑：在同一半模态内进入歌曲列表。 */
   openMetaGroup(mode: number, key: string): void {
     if (key.length === 0 || this.groupSongCount(mode, key) === 0) {
       return;

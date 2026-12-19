@@ -23,6 +23,10 @@ export struct CoverMorphOverlay {
   @Param coverPath: string = '';
   @Param coverDecodeDimension: number = 0;
   @Param coverVersion: number = 0;
+  /** 播放页稳定态启用共享封面切歌推拉；其它转场/歌词页关闭。 */
+  @Param slideOnPathChange: boolean = false;
+  @Param slideDirection: number = 1;
+  @Param foregroundSyncSeq: number = 0;
   @Event onCoverClick: () => void = () => {
   };
 
@@ -91,6 +95,9 @@ export struct CoverMorphOverlay {
       coverY: this.morphY(),
       coverHiddenOnCompactLyrics: this.coverHiddenOnCompactLyrics(),
       coverVersion: this.coverVersion,
+      slideOnPathChange: this.slideOnPathChange,
+      slideDirection: this.slideDirection,
+      foregroundSyncSeq: this.foregroundSyncSeq,
       onCoverClick: () => {
         this.onCoverClick();
       }

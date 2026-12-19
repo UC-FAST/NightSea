@@ -4,7 +4,7 @@ import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMet
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { PlayControls } from './PlayControls';
 import { DockProgress } from './DockProgress';
-import { PlaybackSpeedButton } from './PlaybackSpeedButton';
+import { PlaybackSpeedDial } from './PlaybackSpeedDial';
 import { TapButton } from './TapButton';
 import { HEADER_ACTION_ICON_SIZE } from '../common/LayoutConstants';
 import { MorphState } from '../pages/index/MorphState';
@@ -33,6 +33,8 @@ export const PLAYER_DOCK_EMBEDDED_HEIGHT: number =
 const LYRICS_MENU_VISUAL: number = 36;
 /** 视觉圆与 44vp 热区之间的内缩，用于让视觉右边缘对齐 PAGE_PADDING。 */
 const LYRICS_MENU_VISUAL_INSET: number = (Theme.HIT_SIZE_LARGE - LYRICS_MENU_VISUAL) / 2;
+/** 倍速按钮圆底与热区之间的内缩，用于让圆底左边缘对齐 PAGE_PADDING。 */
+const SPEED_ENTRY_VISUAL_INSET: number = (Theme.HIT_SIZE_LARGE - Theme.CONTROL_VISUAL_SIZE) / 2;
 const LYRICS_MENU_PRESS_MS: number = 90;
 const LYRICS_MENU_RETURN_MS: number = 150;
 const LYRICS_MENU_PRESS_SCALE: number = 0.9;
@@ -81,9 +83,9 @@ export struct PlayerDock {
    * 直接读取共享 morph 状态；点击切页与手势滑动时都与页面位移同步。
    */
   @Param morph: MorphState = new MorphState();
+  /** 非 embedded 场景下由宿主控制倍速滑动条是否允许展开（如 Dock 隐藏/收起时传 false）。 */
+  @Param active: boolean = true;
   @Event onShowList: () => void = () => {
-  };
-  @Event onOpenSpeed: () => void = () => {
   };
   @Event onOpenLyricsMenu: () => void = () => {
   };
@@ -140,17 +142,21 @@ export struct PlayerDock {
     if (this.embedded) {
       Column() {
         Row() {
-          PlaybackSpeedButton({
+          PlaybackSpeedDial({
             playbackSpeed: this.vm.playbackSpeed,
-            onTap: () => {
-              this.onOpenSpeed();
+            active: true,
+            onSpeedChange: (speed: number): void => {
+              this.vm.setPlaybackSpeed(speed);
             }
           })
           Blank()
         }
         .width('100%')
         .height(SPEED_ENTRY_HEIGHT)
-        .padding({ left: Theme.PAGE_PADDING, right: Theme.PAGE_PADDING })
+        .padding({
+          left: Theme.PAGE_PADDING - SPEED_ENTRY_VISUAL_INSET,
+          right: Theme.PAGE_PADDING
+        })
         .alignItems(VerticalAlign.Center)
 
         this.DockBody()
@@ -163,10 +169,11 @@ export struct PlayerDock {
       Column() {
         if (!this.compact) {
           Row() {
-            PlaybackSpeedButton({
+            PlaybackSpeedDial({
               playbackSpeed: this.vm.playbackSpeed,
-              onTap: () => {
-                this.onOpenSpeed();
+              active: this.active,
+              onSpeedChange: (speed: number): void => {
+                this.vm.setPlaybackSpeed(speed);
               }
             })
             Blank()
@@ -197,7 +204,7 @@ export struct PlayerDock {
           .width('100%')
           .height(SPEED_ENTRY_HEIGHT)
           .padding({
-            left: Theme.PAGE_PADDING,
+            left: Theme.PAGE_PADDING - SPEED_ENTRY_VISUAL_INSET,
             right: Theme.PAGE_PADDING - LYRICS_MENU_VISUAL_INSET
           })
           .alignItems(VerticalAlign.Center)

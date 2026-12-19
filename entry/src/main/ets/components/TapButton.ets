@@ -4,8 +4,6 @@ import { Icon } from '../common/Icons';
 import { Immersive } from '../common/Immersive';
 import { DISABLED_ACTION_OPACITY } from '../common/library/LibraryConstants';
 
-const GLASS_BACKDROP_BLUR: number = 14;
-
 /**
  * 圆形图标按钮：热区（hitSize）与视觉圆底（visualSize）分离。
  *
@@ -108,7 +106,7 @@ export struct TapButton {
       })
       .systemMaterial(this.useSystemMaterial() ? Immersive.chrome() : undefined)
       // 自绘玻璃时补一层背板模糊；不透明底色关闭，避免圆角外出现模糊光晕
-      .backdropBlur(this.useSystemMaterial() || !this.blurBackdrop ? 0 : GLASS_BACKDROP_BLUR)
+      .backdropBlur(this.useSystemMaterial() || !this.blurBackdrop ? 0 : Theme.CONTROL_BACKDROP_BLUR)
       .accessibilityText(this.accessibilityLabel.length > 0
         ? this.accessibilityLabel
         : I18n.t('action_a11y'))

@@ -35,7 +35,7 @@ export class SheetSession {
   /** 打开歌曲操作面板时来自歌单二级页的歌单 ID；空串表示无歌单上下文。 */
   @Trace actionPlaylistId: string = '';
   @Trace infoSong: Song = new Song();
-  /** 播放页“专辑与歌手”菜单：冻结打开时的歌曲与分组统计。 */
+  /** 播放页“歌手与专辑”菜单：冻结打开时的歌曲与分组统计。 */
   @Trace metaSong: Song | undefined = undefined;
   @Trace metaAlbumKey: string = '';
   @Trace metaArtistKey: string = '';

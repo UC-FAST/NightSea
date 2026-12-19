@@ -201,8 +201,8 @@
                        "value":  "专辑"
                    },
                    {
-                       "name":  "album_artist_title",
-                       "value":  "专辑与歌手"
+                       "name":  "artist_album_title",
+                       "value":  "歌手与专辑"
                    },
                     {
                         "name":  "date_added",
