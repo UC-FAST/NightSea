@@ -25,7 +25,7 @@ export class CloudTableSetup {
   private deps: CloudTableSetupDeps;
   private playlistSetupDone: boolean = false;
   private songFileSetupDone: boolean = false;
-  private blockedSetupDone: boolean = false;
+  private blocklistSetupDone: boolean = false;
   private coverSetupDone: boolean = false;
   private playlistMemberSetupDone: boolean = false;
   private lyricSetupDone: boolean = false;
@@ -69,7 +69,7 @@ export class CloudTableSetup {
     }
     // 核心表注册成功后才标记完成；失败时下一次 init/启用会重试。
     this.playlistSetupDone = true;
-    await this.registerBlockedStateTable();
+    await this.registerBlocklistStateTable();
     await this.registerCoverTable();
     await this.registerPlaylistMemberTable();
     await this.registerSongFileTable();
@@ -128,18 +128,18 @@ export class CloudTableSetup {
     return CloudTableRegistry.hasTable(this.deps.getTables(), TABLE_SONG_COVERS);
   }
 
-  async registerBlockedStateTable(): Promise<boolean> {
+  async registerBlocklistStateTable(): Promise<boolean> {
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
     if (store === undefined) {
       return false;
     }
-    if (this.blockedSetupDone && this.hasBlockedStateTable()) {
+    if (this.blocklistSetupDone && this.hasBlocklistStateTable()) {
       return true;
     }
     try {
       await CloudTableRegistry.registerTable(store, TABLE_BLOCKED_STATES, this.deps.getConfig());
       this.deps.addTable(TABLE_BLOCKED_STATES);
-      this.blockedSetupDone = true;
+      this.blocklistSetupDone = true;
       Logger.info('CloudSync', 'blockedstates cloud table registered');
       return true;
     } catch (error) {
@@ -149,7 +149,7 @@ export class CloudTableSetup {
     }
   }
 
-  hasBlockedStateTable(): boolean {
+  hasBlocklistStateTable(): boolean {
     return CloudTableRegistry.hasTable(this.deps.getTables(), TABLE_BLOCKED_STATES);
   }
 

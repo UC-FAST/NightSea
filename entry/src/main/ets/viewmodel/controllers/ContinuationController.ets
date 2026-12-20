@@ -194,7 +194,7 @@ export class ContinuationController {
       this.notifyMissing(snapshot);
       return;
     }
-    if (this.blocklist.isBlocked(song.id)) {
+    if (this.blocklist.isBlocklisted(song.id)) {
       Logger.info('Continue', `skip blocked song: ${song.id}`);
       this.notifyMissing(snapshot);
       return;

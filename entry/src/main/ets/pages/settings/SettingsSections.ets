@@ -248,7 +248,7 @@ export struct PlaybackSection {
   @Require @Param vm: PlayerViewModel;
   /** 双栏布局下作为右列首项时传 true，让“播放”标题与左列“同步”顶部对齐。 */
   @Param firstSection: boolean = false;
-  @Event onOpenBlocked: () => void = () => {
+  @Event onOpenBlocklist: () => void = () => {
   };
   private readonly loudnessItems: SegmentButtonV2Items = new SegmentButtonV2Items([
     { text: $r('app.string.volume_balance_off') },
@@ -257,19 +257,19 @@ export struct PlaybackSection {
     { text: $r('app.string.volume_balance_strong') }
   ]);
 
-  @Local private blockedCountValue: number = 0;
+  @Local private blocklistCountValue: number = 0;
 
   aboutToAppear(): void {
-    this.blockedCountValue = this.vm.blocklist.blockedSongs().length;
+    this.blocklistCountValue = this.vm.blocklist.blocklistSongs().length;
   }
 
-  @Monitor('vm.blockedIds', 'vm.libraryVersion')
-  onBlockedChanged(): void {
-    this.blockedCountValue = this.vm.blocklist.blockedSongs().length;
+  @Monitor('vm.blocklistIds', 'vm.libraryVersion')
+  onBlocklistChanged(): void {
+    this.blocklistCountValue = this.vm.blocklist.blocklistSongs().length;
   }
 
-  private blockedCount(): number {
-    return this.blockedCountValue;
+  private blocklistCount(): number {
+    return this.blocklistCountValue;
   }
 
   private loudnessIndex(): number {
@@ -312,16 +312,16 @@ export struct PlaybackSection {
           glyphName: 'block',
           title: $r('app.string.blocked_songs'),
           trailing: SettingsRowTrailing.TEXT_CHEVRON,
-          trailingText: this.blockedCount() > 0
-            ? I18n.plural('song_count_short', this.blockedCount())
+          trailingText: this.blocklistCount() > 0
+            ? I18n.plural('song_count_short', this.blocklistCount())
             : I18n.t('none_blocked'),
           accessibilityLabel: `${I18n.t('blocked_songs')}` +
             `${I18n.t('clause_separator')}` +
-            `${this.blockedCount() > 0
-              ? I18n.plural('song_count_short', this.blockedCount())
+            `${this.blocklistCount() > 0
+              ? I18n.plural('song_count_short', this.blocklistCount())
               : I18n.t('none_blocked')}`,
           onTap: () => {
-            this.onOpenBlocked();
+            this.onOpenBlocklist();
           }
         })
 

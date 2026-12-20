@@ -26,7 +26,7 @@ export interface IndexDetailHost {
   getPlaylistSortAscending: () => boolean;
   getPlaylistVersion: () => number;
   getLibraryVersion: () => number;
-  getBlockedIds: () => string[];
+  getBlocklistIds: () => string[];
   getCoverVersion: () => number;
   getLanguageVersion: () => number;
   applySourceFilter: (songs: Song[]) => Song[];
@@ -51,7 +51,7 @@ export class IndexDetailPresenter {
     // 读取歌单/曲库/屏蔽版本建立 UI 依赖：成员变化、删除歌曲后详情立即重算。
     this.host.getPlaylistVersion();
     this.host.getLibraryVersion();
-    this.host.getBlockedIds();
+    this.host.getBlocklistIds();
     let songs: Song[] = [];
     if (this.host.isPlaylistDetail(mode)) {
       songs = this.host.getPlaylistSongs(this.host.getSelectedPlaylistId());
@@ -206,7 +206,7 @@ export class IndexDetailPresenter {
   playlistSummary(playlist: Playlist): PlaylistSummary {
     // 成员/屏蔽/曲库/封面版本变化时重建摘要。
     this.host.getPlaylistVersion();
-    this.host.getBlockedIds();
+    this.host.getBlocklistIds();
     this.host.getLibraryVersion();
     this.host.getCoverVersion();
     const songs: Song[] = this.host.getPlaylistSongs(playlist.id);

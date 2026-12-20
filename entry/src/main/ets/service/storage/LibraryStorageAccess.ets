@@ -1,12 +1,12 @@
 import { fileExists, removeFile } from '../../common/FileUtil';
 import { Song } from '../../model/Song';
 import { SongSourceService } from '../SongSourceService';
-import { BlockedState } from '../../model/BlockedState';
+import { BlocklistState } from '../../model/BlocklistState';
 import { PlayStat } from '../../model/PlayStat';
 import { Playlist } from '../../model/Playlist';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
-import { BlockedRepository } from './BlockedRepository';
-import { BlockedSongsStore } from './BlockedSongsStore';
+import { BlocklistRepository } from './BlocklistRepository';
+import { BlocklistSongsStore } from './BlocklistSongsStore';
 import { LibraryStatusAccess } from './LibraryDataAccess';
 import { LibraryLoadStatus } from './LibraryLoadStatus';
 import { PlayStatsRepository } from './PlayStatsRepository';
@@ -21,11 +21,11 @@ import { SongLibraryStore } from './SongLibraryStore';
  * repo 在 LibraryStorageService.init 前后通过 provider 解析，保持原有空状态回退语义。
  */
 export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, PlayStatsStore,
-  BlockedSongsStore, LibraryStatusAccess {
+  BlocklistSongsStore, LibraryStatusAccess {
   private getSongRepo: () => SongRepository;
   private getPlaylistRepo: () => PlaylistRepository;
   private getStatsRepo: () => PlayStatsRepository | undefined;
-  private getBlockedRepo: () => BlockedRepository | undefined;
+  private getBlocklistRepo: () => BlocklistRepository | undefined;
   private getMusicDir: () => string;
   private getCloudLibraryDownloadDir: () => string;
   private getLegacyCloudAudioCacheDir: () => string;
@@ -36,7 +36,7 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
 
   constructor(getSongRepo: () => SongRepository, getPlaylistRepo: () => PlaylistRepository,
     getStatsRepo: () => PlayStatsRepository | undefined,
-    getBlockedRepo: () => BlockedRepository | undefined,
+    getBlocklistRepo: () => BlocklistRepository | undefined,
     getMusicDir: () => string, getCloudLibraryDownloadDir: () => string,
     getLegacyCloudAudioCacheDir: () => string,
     removeCoverIfUnused: (path: string, exceptSongId: string, songsInUse: Song[]) => void,
@@ -45,7 +45,7 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
     this.getSongRepo = getSongRepo;
     this.getPlaylistRepo = getPlaylistRepo;
     this.getStatsRepo = getStatsRepo;
-    this.getBlockedRepo = getBlockedRepo;
+    this.getBlocklistRepo = getBlocklistRepo;
     this.getMusicDir = getMusicDir;
     this.getCloudLibraryDownloadDir = getCloudLibraryDownloadDir;
     this.getLegacyCloudAudioCacheDir = getLegacyCloudAudioCacheDir;
@@ -197,47 +197,47 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
 
   // ---------------- 屏蔽名单 ----------------
 
-  didBlockedStatesLoadFail(): boolean {
-    const repo: BlockedRepository | undefined = this.getBlockedRepo();
+  didBlocklistStatesLoadFail(): boolean {
+    const repo: BlocklistRepository | undefined = this.getBlocklistRepo();
     return repo !== undefined ? repo.didStatesLoadFail() : true;
   }
 
-  didBlockedIdsLoadFail(): boolean {
-    const repo: BlockedRepository | undefined = this.getBlockedRepo();
+  didBlocklistIdsLoadFail(): boolean {
+    const repo: BlocklistRepository | undefined = this.getBlocklistRepo();
     return repo !== undefined ? repo.didIdsLoadFail() : true;
   }
 
-  loadBlockedStates(): BlockedState[] {
-    const repo: BlockedRepository | undefined = this.getBlockedRepo();
+  loadBlocklistStates(): BlocklistState[] {
+    const repo: BlocklistRepository | undefined = this.getBlocklistRepo();
     return repo !== undefined ? repo.loadStates() : [];
   }
 
-  saveBlockedStates(states: BlockedState[]): void {
-    const repo: BlockedRepository | undefined = this.getBlockedRepo();
+  saveBlocklistStates(states: BlocklistState[]): void {
+    const repo: BlocklistRepository | undefined = this.getBlocklistRepo();
     if (repo !== undefined) {
       repo.saveStates(states);
     }
   }
 
-  loadBlockedIds(): string[] {
-    const repo: BlockedRepository | undefined = this.getBlockedRepo();
+  loadBlocklistIds(): string[] {
+    const repo: BlocklistRepository | undefined = this.getBlocklistRepo();
     return repo !== undefined ? repo.loadIds() : [];
   }
 
-  saveBlockedIds(ids: string[]): void {
-    const repo: BlockedRepository | undefined = this.getBlockedRepo();
+  saveBlocklistIds(ids: string[]): void {
+    const repo: BlocklistRepository | undefined = this.getBlocklistRepo();
     if (repo !== undefined) {
       repo.saveIds(ids);
     }
   }
 
-  loadBlockedStatesFromPrefs(): BlockedState[] {
-    const repo: BlockedRepository | undefined = this.getBlockedRepo();
+  loadBlocklistStatesFromPrefs(): BlocklistState[] {
+    const repo: BlocklistRepository | undefined = this.getBlocklistRepo();
     return repo !== undefined ? repo.loadStatesFromPrefs() : [];
   }
 
-  saveBlockedStatesToPrefs(states: BlockedState[]): void {
-    const repo: BlockedRepository | undefined = this.getBlockedRepo();
+  saveBlocklistStatesToPrefs(states: BlocklistState[]): void {
+    const repo: BlocklistRepository | undefined = this.getBlocklistRepo();
     if (repo !== undefined) {
       repo.saveStatesToPrefs(states);
     }
@@ -248,13 +248,13 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
   getLoadStatus(): LibraryLoadStatus {
     const status: LibraryLoadStatus = new LibraryLoadStatus();
     const statsRepo: PlayStatsRepository | undefined = this.getStatsRepo();
-    const blockedRepo: BlockedRepository | undefined = this.getBlockedRepo();
+    const blocklistRepo: BlocklistRepository | undefined = this.getBlocklistRepo();
     status.songsFailed = this.getSongRepo().didLoadFail();
     status.playlistsFailed = this.getPlaylistRepo().didLoadFail();
     status.membershipsFailed = this.getPlaylistRepo().didMembershipsLoadFail();
     status.playStatsFailed = statsRepo !== undefined ? statsRepo.didLoadFail() : true;
-    status.blockedStatesFailed = blockedRepo !== undefined ? blockedRepo.didStatesLoadFail() : true;
-    status.blockedIdsFailed = blockedRepo !== undefined ? blockedRepo.didIdsLoadFail() : true;
+    status.blocklistStatesFailed = blocklistRepo !== undefined ? blocklistRepo.didStatesLoadFail() : true;
+    status.blocklistIdsFailed = blocklistRepo !== undefined ? blocklistRepo.didIdsLoadFail() : true;
     return status;
   }
 }

@@ -15,7 +15,7 @@ export interface PlaybackNavigatorHost {
   bumpQueueVersion: () => void;
   playIndex: (index: number) => void;
   seekTo: (positionMs: number) => void;
-  isBlocked: (id: string) => boolean;
+  isBlocklisted: (id: string) => boolean;
 }
 
 /** 播放导航：队列优先、随机步进、上一首/下一首与预览。*/
@@ -42,7 +42,7 @@ export class PlaybackNavigator {
     }
     const isPlayableSong = (id: string): boolean => {
       const index: number = this.host.indexOfId(id);
-      return index >= 0 && index < songs.length && !this.host.isBlocked(id) && !songs[index].cloudOnly;
+      return index >= 0 && index < songs.length && !this.host.isBlocklisted(id) && !songs[index].cloudOnly;
     };
     if (this.queue.ids.length > 0) {
       const id: string | undefined = this.queue.nextShuffleId(1, '', this.host.getQueueSignature(),
@@ -54,7 +54,7 @@ export class PlaybackNavigator {
     }
     const playable: boolean[] = [];
     for (let i = 0; i < songs.length; i++) {
-      playable.push(!this.host.isBlocked(songs[i].id) && !songs[i].cloudOnly);
+      playable.push(!this.host.isBlocklisted(songs[i].id) && !songs[i].cloudOnly);
     }
     return pickShuffleStartIndex(playable, Math.random());
   }
@@ -179,7 +179,7 @@ export class PlaybackNavigator {
       ? songs[currentIndex].id : '';
     const isPlayable = (id: string): boolean => {
       const target: number = this.host.indexOfId(id);
-      return target >= 0 && !this.host.isBlocked(id) && !songs[target].cloudOnly;
+      return target >= 0 && !this.host.isBlocklisted(id) && !songs[target].cloudOnly;
     };
     const id: string | undefined =
       this.queue.nextShuffleId(step, currentId, this.host.getQueueSignature(), isPlayable);
@@ -195,7 +195,7 @@ export class PlaybackNavigator {
     const index: number = this.libraryShuffle.peekIndex(step, songs.length, this.host.getCurrentIndex(),
       (index: number): boolean => {
         const candidate: Song | undefined = songs[index];
-        return candidate !== undefined && !this.host.isBlocked(candidate.id) && !candidate.cloudOnly;
+        return candidate !== undefined && !this.host.isBlocklisted(candidate.id) && !candidate.cloudOnly;
       });
     return index >= 0 ? songs[index] : undefined;
   }
@@ -215,7 +215,7 @@ export class PlaybackNavigator {
     let cursor: number = index >= 0 && index < songs.length ? index : 0;
     for (let i = 0; i < songs.length; i++) {
       const song: Song | undefined = songs[cursor];
-      if (song !== undefined && !this.host.isBlocked(song.id) && !song.cloudOnly) {
+      if (song !== undefined && !this.host.isBlocklisted(song.id) && !song.cloudOnly) {
         return cursor;
       }
       cursor += step;
@@ -244,7 +244,7 @@ export class PlaybackNavigator {
     };
     if (this.host.getPlayMode() === PlayModeType.SHUFFLE) {
       const id: string | undefined = this.queue.nextShuffleId(step, currentId, this.host.getQueueSignature(),
-        (id: string): boolean => isPlayable(id) && !this.host.isBlocked(id));
+        (id: string): boolean => isPlayable(id) && !this.host.isBlocklisted(id));
       if (id !== undefined) {
         this.host.playIndex(this.host.indexOfId(id));
       }
@@ -265,7 +265,7 @@ export class PlaybackNavigator {
     const index: number = this.libraryShuffle.stepIndex(step, songs.length, this.host.getCurrentIndex(),
       (index: number): boolean => {
         const candidate: Song | undefined = songs[index];
-        return candidate !== undefined && !this.host.isBlocked(candidate.id) && !candidate.cloudOnly;
+        return candidate !== undefined && !this.host.isBlocklisted(candidate.id) && !candidate.cloudOnly;
       });
     if (index >= 0) {
       this.host.playIndex(index);

@@ -74,8 +74,8 @@ export interface MusicFolderSyncHost extends MusicFolderSidecarLyricsHost {
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
   audioStop: () => Promise<void>;
-  isBlocked: (id: string) => boolean;
-  applyBlockedStatesToNewSongs: () => void;
+  isBlocklisted: (id: string) => boolean;
+  applyBlocklistStatesToNewSongs: () => void;
   uploadSongCoversAfterCoverFetch: (songs: Song[]) => Promise<void>;
   autoUploadImportedSongs: (songs: Song[]) => void;
   recomputeLyricsSourceSignature: () => void;
@@ -172,7 +172,7 @@ export class MusicFolderSyncController {
         void backgroundTaskCoordinator.setSyncActive(false);
         if (syncSucceeded) {
           try {
-            this.host.applyBlockedStatesToNewSongs();
+            this.host.applyBlocklistStatesToNewSongs();
           } catch (err) {
             Logger.warn('Import', `apply blocked states failed: ${(err as BusinessError).message}`);
           }
@@ -319,7 +319,7 @@ export class MusicFolderSyncController {
         void backgroundTaskCoordinator.setSyncActive(false);
         if (!allFailed) {
           try {
-            this.host.applyBlockedStatesToNewSongs();
+            this.host.applyBlocklistStatesToNewSongs();
           } catch (err) {
             Logger.warn('Import', `apply blocked states failed: ${(err as BusinessError).message}`);
           }
@@ -574,7 +574,7 @@ export class MusicFolderSyncController {
             continue;
           }
           const contentMatch: Song | undefined = run.existingByHash.get(fingerprint.key);
-          if (contentMatch !== undefined && this.host.isBlocked(contentMatch.id)) {
+          if (contentMatch !== undefined && this.host.isBlocklisted(contentMatch.id)) {
             run.blockedSeen.add(contentMatch.id);
           }
           let adoptMatch: boolean = false;
@@ -771,7 +771,7 @@ export class MusicFolderSyncController {
   }
 
   private noteBlockedSeen(run: MusicFolderSyncRun, songId: string): void {
-    if (this.host.isBlocked(songId)) {
+    if (this.host.isBlocklisted(songId)) {
       run.blockedSeen.add(songId);
     }
   }

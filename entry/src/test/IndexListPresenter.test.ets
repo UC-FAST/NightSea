@@ -6,7 +6,7 @@ import { IndexListHost, IndexListPresenter } from '../main/ets/pages/index/Index
 
 class ListPresenterState {
   songs: Song[] = [];
-  blockedIds: string[] = [];
+  blocklistIds: string[] = [];
   searchText: string = '';
   viewMode: number = LibraryView.SONGS;
   sourceFilter: number = SongSourceFilter.ALL;
@@ -35,7 +35,7 @@ function makeSong(id: string, title: string, artist: string, album: string, clou
 function buildHost(state: ListPresenterState): IndexListHost {
   const host: IndexListHost = {
     getSongs: (): Song[] => state.songs,
-    getBlockedIds: (): string[] => state.blockedIds,
+    getBlocklistIds: (): string[] => state.blocklistIds,
     getVisiblePlaylists: (): Playlist[] => state.playlists,
     getPlaylistSongs: (playlistId: string): Song[] => {
       const songs: Song[] | undefined = state.playlistSongs.get(playlistId);
@@ -86,7 +86,7 @@ export default function indexListPresenterTest() {
         makeSong('s3', 'Alpha Cloud', 'A', 'Album', true),
         makeSong('s4', 'Blocked', 'C', 'Album', false)
       ];
-      state.blockedIds = ['s4'];
+      state.blocklistIds = ['s4'];
       const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
       const result: Song[] = presenter.filteredSongs(LibraryView.SONGS);
       expect(idsOf(result)).assertDeepEquals(['s1', 's2']);
@@ -152,7 +152,7 @@ export default function indexListPresenterTest() {
         makeSong('s2', 'Beta', 'A', 'Album', false),
         makeSong('s3', 'Alpha Cloud', 'A', 'Album', true)
       ];
-      state.blockedIds = ['s2'];
+      state.blocklistIds = ['s2'];
       const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
       expect(idsOf(presenter.filteredSongs(LibraryView.ARTISTS))).assertDeepEquals(['s1']);
       expect(idsOf(presenter.filteredSongs(LibraryView.ALBUMS))).assertDeepEquals(['s1']);
@@ -193,7 +193,7 @@ export default function indexListPresenterTest() {
         makeSong('s2', 'Beta', 'B', 'Album', false),
         makeSong('s3', 'Blocked', 'C', 'Album', false)
       ];
-      state.blockedIds = ['s3'];
+      state.blocklistIds = ['s3'];
       state.viewMode = LibraryView.SONGS;
       const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
       state.coverCalls = 0;

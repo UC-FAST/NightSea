@@ -84,11 +84,11 @@ export interface ImportLibraryHost {
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
   playIndex: (index: number) => void;
-  isBlocked: (id: string) => boolean;
+  isBlocklisted: (id: string) => boolean;
   uploadSongCoversAfterCoverFetch: (songs: Song[]) => Promise<void>;
   autoUploadImportedSongs: (songs: Song[]) => void;
   rebuildAndPersistPlaylistSongIds: () => void;
-  applyBlockedStatesToNewSongs: () => void;
+  applyBlocklistStatesToNewSongs: () => void;
   getFolderUris: () => string[];
   recoverStaleFolderState: (now: number) => void;
 }
@@ -420,7 +420,7 @@ export class ImportController {
         if (sourceKey.length > 0) {
           const existing: Song | undefined = existingByKey.get(sourceKey);
           if (existing !== undefined) {
-            if (this.host.isBlocked(existing.id)) {
+            if (this.host.isBlocklisted(existing.id)) {
               blockedDuplicate = true;
             } else if (existingFallback === undefined) {
               existingFallback = existing;
@@ -446,7 +446,7 @@ export class ImportController {
           }
           const duplicate: Song | undefined = existingByHash.get(fingerprint.key);
           if (duplicate !== undefined) {
-            if (this.host.isBlocked(duplicate.id)) {
+            if (this.host.isBlocklisted(duplicate.id)) {
               blockedDuplicate = true;
             } else if (existingFallback === undefined) {
               existingFallback = duplicate;
@@ -560,7 +560,7 @@ export class ImportController {
 
       if (playFirst) {
         const target: Song | undefined = added.length > 0 ? added[0] : existingFallback;
-        if (target !== undefined && !this.host.isBlocked(target.id)) {
+        if (target !== undefined && !this.host.isBlocklisted(target.id)) {
           const targetIndex: number = this.host.indexOfId(target.id);
           if (targetIndex >= 0) {
             this.host.playIndex(targetIndex);
@@ -589,7 +589,7 @@ export class ImportController {
         void backgroundTaskCoordinator.setImportActive(false);
         if (importSucceeded) {
           try {
-            this.host.applyBlockedStatesToNewSongs();
+            this.host.applyBlocklistStatesToNewSongs();
             this.host.rebuildAndPersistPlaylistSongIds();
           } catch (err) {
             Logger.warn('Import', `apply blocked states failed: ${(err as BusinessError).message}`);

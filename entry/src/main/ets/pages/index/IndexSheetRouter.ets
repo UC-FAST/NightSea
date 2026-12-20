@@ -341,7 +341,7 @@ export class IndexSheetRouter {
 
   /** 菜单统计与列表共用的可见歌曲源：排除屏蔽；云同步不可用时隐藏 cloudOnly。 */
   private visibleGroupSongs(): Song[] {
-    let songs: Song[] = filterUnblockedSongs(this.vm.songs, '', this.vm.blockedIds);
+    let songs: Song[] = filterUnblockedSongs(this.vm.songs, '', this.vm.blocklistIds);
     if (!this.vm.cloudLibraryAvailable) {
       songs = songs.filter((song: Song): boolean => !song.cloudOnly);
     }

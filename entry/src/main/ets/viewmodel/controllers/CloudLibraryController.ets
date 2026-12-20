@@ -963,14 +963,14 @@ export class CloudLibraryController {
   async reloadAfterCloudSync(): Promise<void> {
     const playlistsChanged: boolean = cloudTableSyncService.didLastSyncInclude(TABLE_PLAYLISTS) ||
       cloudTableSyncService.didLastSyncInclude(TABLE_PLAYLIST_MEMBERS);
-    const blockedChanged: boolean = cloudTableSyncService.didLastSyncInclude(TABLE_BLOCKED_STATES);
+    const blocklistChanged: boolean = cloudTableSyncService.didLastSyncInclude(TABLE_BLOCKED_STATES);
     const metaChanged: boolean = cloudTableSyncService.didLastSyncInclude(TABLE_SONG_META);
     const filesChanged: boolean = cloudTableSyncService.didLastSyncInclude(TABLE_SONG_FILES);
     const coversChanged: boolean = cloudTableSyncService.didLastSyncInclude(TABLE_SONG_COVERS);
     const lyricsChanged: boolean = cloudTableSyncService.didLastSyncInclude(TABLE_SONG_LYRICS);
     const songsChanged: boolean = metaChanged || filesChanged || coversChanged || lyricsChanged;
     // 表信息缺失时按全量处理，避免初始化/旧路径漏刷新。
-    const noTableInfo: boolean = !playlistsChanged && !blockedChanged && !songsChanged;
+    const noTableInfo: boolean = !playlistsChanged && !blocklistChanged && !songsChanged;
     if (noTableInfo || playlistsChanged) {
       await settleBackground('CloudLibrary', 'reloadPlaylistsFromCloud',
         this.reloadPlaylistsFromCloud());
@@ -981,9 +981,9 @@ export class CloudLibraryController {
         next.playlistMemberStatusReady = true;
       });
     }
-    if (noTableInfo || blockedChanged) {
-      await settleBackground('CloudLibrary', 'syncBlockedStatesWithCloud',
-        this.blocklist.syncBlockedStatesWithCloud());
+    if (noTableInfo || blocklistChanged) {
+      await settleBackground('CloudLibrary', 'syncBlocklistStatesWithCloud',
+        this.blocklist.syncBlocklistStatesWithCloud());
     }
     if (noTableInfo || metaChanged || filesChanged) {
       await settleBackground('CloudLibrary', 'reconcileDeletedSongsFromCloud',

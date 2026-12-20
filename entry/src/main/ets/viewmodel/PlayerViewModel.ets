@@ -356,7 +356,7 @@ export class PlayerViewModel {
   /** NAS 连接数量变化序号：云同步刷新连接后驱动 Index 重算标签可见性。 */
   @Trace nasConnectionsSeq: number = 0;
   /** 屏蔽名单：命中这些 id 的歌曲不在列表与播放队列中出现。 */
-  @Trace blockedIds: string[] = [];
+  @Trace blocklistIds: string[] = [];
   @Trace isImporting: boolean = false;
   @Trace isSeeking: boolean = false;
 
@@ -464,7 +464,7 @@ export class PlayerViewModel {
     () => this.cyclePlayMode());
   private continuationMatcher: ContinuationMatcher = new ContinuationMatcher(
     () => this.songs,
-    (id: string) => this.blocklist.isBlocked(id),
+    (id: string) => this.blocklist.isBlocklisted(id),
     (id: string) => this.songById(id));
   private queue: PlaybackQueue = new PlaybackQueue();
   private prefetchCloudNextEnabled: boolean = false;
@@ -500,7 +500,7 @@ export class PlayerViewModel {
     this.storage.data.songs, this.storage.data.cloudAudio, this.storage, this.audio,
     this.hosts.libraryMutation);
   readonly blocklist: BlocklistController = new BlocklistController(
-    this.storage.data.blocked, this.storage.data.status, this.storage, this.audio, this.hosts.blocklist);
+    this.storage.data.blocklist, this.storage.data.status, this.storage, this.audio, this.hosts.blocklist);
   readonly covers: CoverController = new CoverController(
     this.storage.data.songs, this.storage.data.cover, this.storage, this.audio, this.hosts.cover);
   readonly importer: ImportController =
@@ -655,7 +655,7 @@ export class PlayerViewModel {
       },
       playIndex: (index: number): void => this.playIndex(index),
       seekTo: (positionMs: number): void => this.seekTo(positionMs),
-      isBlocked: (id: string): boolean => this.blocklist.isBlocked(id),
+      isBlocklisted: (id: string): boolean => this.blocklist.isBlocklisted(id),
       pause: (): void => this.pause(),
       saveProgress: (): void => {
         this.saveProgress();
@@ -822,7 +822,7 @@ export class PlayerViewModel {
       removeSongsForMusicFolderSync: (ids: string[]): Promise<void> =>
         this.libraryMutation.removeSongsForMusicFolderSync(ids),
       nextVisibleIndexIn: (songs: Song[], startIndex: number): number =>
-        nearestVisibleIndex(songs, this.blockedIds, this.isCloudSongsHidden(), startIndex),
+        nearestVisibleIndex(songs, this.blocklistIds, this.isCloudSongsHidden(), startIndex),
       isCloudSyncEnabled: (): boolean => cloudTableSyncService.isEnabled(),
       publishImportedSong: (song: Song): void => {
         this.libraryMutation.publishImportedSong(song);
@@ -841,15 +841,15 @@ export class PlayerViewModel {
       bumpPlaylistVersion: (): void => {
         this.bumpPlaylistVersion();
       },
-      applyBlockedStatesToNewSongs: (): void => {
-        this.blocklist.applyBlockedStatesToNewSongs();
+      applyBlocklistStatesToNewSongs: (): void => {
+        this.blocklist.applyBlocklistStatesToNewSongs();
       },
       setAudioFavoriteState: (favorite: boolean): void => {
         this.audio.setFavoriteState(favorite);
       },
-      getBlockedIds: (): string[] => this.blockedIds,
-      setBlockedIds: (ids: string[]): void => {
-        this.blockedIds = ids;
+      getBlocklistIds: (): string[] => this.blocklistIds,
+      setBlocklistIds: (ids: string[]): void => {
+        this.blocklistIds = ids;
       },
       setPlaying: (playing: boolean): void => {
         this.isPlaying = playing;
@@ -882,7 +882,7 @@ export class PlayerViewModel {
       nextPlayableIndex: (index: number, step: number): number =>
         this.playbackNavigator.nextPlayableIndex(index, step),
       audioStop: (): Promise<void> => this.audio.stop(),
-      isBlocked: (id: string): boolean => this.blocklist.isBlocked(id),
+      isBlocklisted: (id: string): boolean => this.blocklist.isBlocklisted(id),
       saveProgress: (): void => {
         this.saveProgress();
       },
@@ -1391,7 +1391,7 @@ export class PlayerViewModel {
     if (lastSongId.length > 0) {
       for (let i = 0; i < this.songs.length; i++) {
         if (this.songs[i].id === lastSongId) {
-          if (!this.blocklist.isBlocked(lastSongId) &&
+          if (!this.blocklist.isBlocklisted(lastSongId) &&
             (!this.songs[i].cloudOnly || !this.isCloudSongsHidden())) {
             this.applyCurrentIndex(i);
           }
@@ -1947,7 +1947,7 @@ export class PlayerViewModel {
       const playable: boolean[] = [];
       for (let i = 0; i < songs.length; i++) {
         const index: number = this.indexOfId(songs[i].id);
-        playable.push(index >= 0 && !this.blocklist.isBlocked(songs[i].id));
+        playable.push(index >= 0 && !this.blocklist.isBlocklisted(songs[i].id));
       }
       const pick: number = pickShuffleStartIndex(playable, Math.random());
       if (pick >= 0) {
@@ -2017,7 +2017,7 @@ export class PlayerViewModel {
     }
     const id: string | undefined = this.queue.prefetchNextId(currentId,
       this.playMode === PlayModeType.SEQUENCE, this.playMode === PlayModeType.SHUFFLE,
-      this.queue.ids.join('\u0001'), (id: string): boolean => this.indexOfId(id) >= 0 && !this.blocklist.isBlocked(id));
+      this.queue.ids.join('\u0001'), (id: string): boolean => this.indexOfId(id) >= 0 && !this.blocklist.isBlocklisted(id));
     if (id === undefined) {
       return undefined;
     }
@@ -2079,7 +2079,7 @@ export class PlayerViewModel {
       }
     }
     const index: number = this.indexOfId(songId);
-    if (index < 0 || this.blocklist.isBlocked(songId)) {
+    if (index < 0 || this.blocklist.isBlocklisted(songId)) {
       return false;
     }
     this.playIndex(index);
@@ -2112,7 +2112,7 @@ export class PlayerViewModel {
     if (this.nasSong !== undefined) {
       return false;
     }
-    if (songId.length === 0 || this.blocklist.isBlocked(songId) || this.indexOfId(songId) < 0) {
+    if (songId.length === 0 || this.blocklist.isBlocklisted(songId) || this.indexOfId(songId) < 0) {
       return false;
     }
     this.ensureQueueMaterialized();
@@ -2140,7 +2140,7 @@ export class PlayerViewModel {
     if (this.queue.clearedByUser) {
       return false;
     }
-    return this.indexOfId(songId) >= 0 && !this.blocklist.isBlocked(songId);
+    return this.indexOfId(songId) >= 0 && !this.blocklist.isBlocklisted(songId);
   }
 
   /** 追加到播放队列末尾；已在队列中时不重复添加。*/
@@ -2148,7 +2148,7 @@ export class PlayerViewModel {
     if (this.nasSong !== undefined) {
       return false;
     }
-    if (songId.length === 0 || this.blocklist.isBlocked(songId) || this.indexOfId(songId) < 0) {
+    if (songId.length === 0 || this.blocklist.isBlocklisted(songId) || this.indexOfId(songId) < 0) {
       return false;
     }
     this.ensureQueueMaterialized();
@@ -2540,8 +2540,8 @@ export class PlayerViewModel {
   }
 
   private computeVisibleSongs(): Song[] {
-    // 直接读取 @Trace blockedIds / 云端状态：屏蔽名单或登录状态变化时派生列表必须失效。
-    return deriveVisibleSongs(this.songs, this.blockedIds, this.isCloudSongsHidden());
+    // 直接读取 @Trace blocklistIds / 云端状态：屏蔽名单或登录状态变化时派生列表必须失效。
+    return deriveVisibleSongs(this.songs, this.blocklistIds, this.isCloudSongsHidden());
   }
 
   /** 云同步关闭/未登录时，cloudOnly 歌曲只保留数据，不参与展示、队列与点播。*/
@@ -2578,7 +2578,7 @@ export class PlayerViewModel {
   /** 当前歌曲列表（排序后）首个可见歌曲下标；空库或全部屏蔽时返回 -1。*/
   private firstVisibleSongIndex(): number {
     for (let i = 0; i < this.songs.length; i++) {
-      if (!this.blocklist.isBlocked(this.songs[i].id)) {
+      if (!this.blocklist.isBlocklisted(this.songs[i].id)) {
         return i;
       }
     }
@@ -2629,7 +2629,7 @@ export class PlayerViewModel {
   private computeQueueSongs(): Song[] {
     return deriveQueueSongs(this.queue.ids, this.queue.clearedByUser, this.computeVisibleSongs(),
       (id: string): Song | undefined => this.songById(id),
-      new Set<string>(this.blockedIds), this.isCloudSongsHidden());
+      new Set<string>(this.blocklistIds), this.isCloudSongsHidden());
   }
 
   playlistSongs(id: string): Song[] {
@@ -2639,7 +2639,7 @@ export class PlayerViewModel {
     }
     return derivePlaylistSongs(playlist.songIds,
       (songId: string): Song | undefined => this.songById(songId),
-      (songId: string): boolean => this.blocklist.isBlocked(songId),
+      (songId: string): boolean => this.blocklist.isBlocklisted(songId),
       this.isCloudSongsHidden());
   }
 

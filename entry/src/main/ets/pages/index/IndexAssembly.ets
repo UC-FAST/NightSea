@@ -936,7 +936,7 @@ export class IndexAssembly {
   private buildListHost(): IndexListHost {
     const host: IndexListHost = {
       getSongs: (): Song[] => this.vm.songs,
-      getBlockedIds: (): string[] => this.vm.blockedIds,
+      getBlocklistIds: (): string[] => this.vm.blocklistIds,
       getVisiblePlaylists: (): Playlist[] => this.detailPresenter.visiblePlaylists(),
       getPlaylistSongs: (playlistId: string): Song[] => this.vm.playlistSongs(playlistId),
       getAppliedSearchText: (): string => this.state.appliedSearchText,
@@ -973,7 +973,7 @@ export class IndexAssembly {
       getPlaylistSortAscending: (): boolean => this.state.playlistSortAscending,
       getPlaylistVersion: (): number => this.vm.playlistVersion,
       getLibraryVersion: (): number => this.vm.libraryVersion,
-      getBlockedIds: (): string[] => this.vm.blockedIds,
+      getBlocklistIds: (): string[] => this.vm.blocklistIds,
       getCoverVersion: (): number => this.vm.coverVersion,
       getLanguageVersion: (): number => this.appState.languageVersion,
       applySourceFilter: (songs: Song[]): Song[] => this.search.applySourceFilter(songs),

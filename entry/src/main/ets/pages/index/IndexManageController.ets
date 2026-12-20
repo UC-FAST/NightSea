@@ -238,7 +238,7 @@ export class IndexManageController {
   // ---------------- 屏蔽确认 ----------------
 
   confirmUnblockAll(): void {
-    const count: number = this.vm.blocklist.blockedSongs().length;
+    const count: number = this.vm.blocklist.blocklistSongs().length;
     if (count === 0) {
       return;
     }

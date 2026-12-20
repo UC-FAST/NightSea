@@ -25,7 +25,7 @@ export default function libraryLoadStatusTest() {
 
     it('counts_blocked_failures_as_core', 0, () => {
       const status: LibraryLoadStatus = new LibraryLoadStatus();
-      status.blockedIdsFailed = true;
+      status.blocklistIdsFailed = true;
       expect(status.hasCoreFailure()).assertTrue();
     });
   });

@@ -9,7 +9,7 @@ import { SongMetaRow } from '../../model/SongMetaRow';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongLyricRow } from '../../model/SongLyricRow';
 import { CoverFileRow } from '../../model/CoverFileRow';
-import { BlockedState } from '../../model/BlockedState';
+import { BlocklistState } from '../../model/BlocklistState';
 import { CloudPlaylistDeleteQueue } from './CloudPlaylistDeleteQueue';
 import { CloudQueryStore } from './CloudQueryStore';
 import { CloudDeleteStore } from './CloudDeleteStore';
@@ -32,10 +32,10 @@ export interface CloudTableApiHost {
   syncNow: (context: common.UIAbilityContext, mode: relationalStore.SyncMode, tables: string[]) => Promise<void>;
   hasPlaylistMemberTable: () => boolean;
   hasCoverTable: () => boolean;
-  hasBlockedStateTable: () => boolean;
+  hasBlocklistStateTable: () => boolean;
   registerPlaylistMemberTable: () => Promise<boolean>;
   registerCoverTable: () => Promise<boolean>;
-  registerBlockedStateTable: () => Promise<boolean>;
+  registerBlocklistStateTable: () => Promise<boolean>;
   registerLyricTable: () => Promise<boolean>;
   loadOwnedSongKeys: (context: common.UIAbilityContext) => Set<string>;
   saveOwnedSongKeys: (context: common.UIAbilityContext, keys: Set<string>) => void;
@@ -213,7 +213,7 @@ export class CloudTableApi {
 
   // ---- 屏蔽名单 ----
 
-  async upsertBlockedStates(context: common.UIAbilityContext, states: BlockedState[]): Promise<void> {
+  async upsertBlocklistStates(context: common.UIAbilityContext, states: BlocklistState[]): Promise<void> {
     if (states.length === 0) {
       return;
     }
@@ -222,7 +222,7 @@ export class CloudTableApi {
     if (!ok || store === undefined) {
       return;
     }
-    if (!this.host.hasBlockedStateTable() && !(await this.host.registerBlockedStateTable())) {
+    if (!this.host.hasBlocklistStateTable() && !(await this.host.registerBlocklistStateTable())) {
       return;
     }
     try {
@@ -282,8 +282,8 @@ export class CloudTableApi {
     return CloudQueryStore.querySongLyric(this.host.getStore(), songKey);
   }
 
-  queryBlockedStates(): Promise<BlockedState[]> {
-    return CloudQueryStore.queryBlockedStates(this.host.getStore());
+  queryBlocklistStates(): Promise<BlocklistState[]> {
+    return CloudQueryStore.queryBlocklistStates(this.host.getStore());
   }
 
   queryCoverFiles(): Promise<CoverFileRow[]> {

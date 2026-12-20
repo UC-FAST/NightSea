@@ -25,10 +25,10 @@ function makeSnapshot(title: string, contentHash: string, size: number, duration
   return snapshot;
 }
 
-function makeMatcher(songs: Song[], blockedIds: string[] = []): ContinuationMatcher {
+function makeMatcher(songs: Song[], blocklistIds: string[] = []): ContinuationMatcher {
   return new ContinuationMatcher(
     (): Song[] => songs,
-    (id: string): boolean => blockedIds.indexOf(id) >= 0,
+    (id: string): boolean => blocklistIds.indexOf(id) >= 0,
     (id: string): Song | undefined => songs.find((song: Song): boolean => song.id === id));
 }
 

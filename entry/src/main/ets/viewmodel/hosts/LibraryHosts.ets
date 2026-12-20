@@ -51,10 +51,10 @@ export interface LibraryHostContext {
   setCurrentIndex: (index: number) => void;
   getPlaylistVersion: () => number;
   bumpPlaylistVersion: () => void;
-  applyBlockedStatesToNewSongs: () => void;
+  applyBlocklistStatesToNewSongs: () => void;
   setAudioFavoriteState: (favorite: boolean) => void;
-  getBlockedIds: () => string[];
-  setBlockedIds: (ids: string[]) => void;
+  getBlocklistIds: () => string[];
+  setBlocklistIds: (ids: string[]) => void;
   setPlaying: (playing: boolean) => void;
   setSeeking: (seeking: boolean) => void;
   setPositionMs: (positionMs: number) => void;
@@ -68,7 +68,7 @@ export interface LibraryHostContext {
   nextTrack: () => void;
   nextPlayableIndex: (index: number, step: number) => number;
   audioStop: () => Promise<void>;
-  isBlocked: (id: string) => boolean;
+  isBlocklisted: (id: string) => boolean;
   saveProgress: () => void;
   resetLyrics: () => void;
   loadLyricsFromCache: (song: Song) => void;
@@ -191,8 +191,8 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     loadLyricsFromCache: (song: Song): void => ctx.loadLyricsFromCache(song),
     saveProgress: (): void => ctx.saveProgress(),
     audioStop: (): Promise<void> => ctx.audioStop(),
-    isBlocked: (id: string): boolean => ctx.isBlocked(id),
-    applyBlockedStatesToNewSongs: (): void => ctx.applyBlockedStatesToNewSongs(),
+    isBlocklisted: (id: string): boolean => ctx.isBlocklisted(id),
+    applyBlocklistStatesToNewSongs: (): void => ctx.applyBlocklistStatesToNewSongs(),
     uploadSongCoversAfterCoverFetch: (songs: Song[]): Promise<void> =>
       ctx.uploadSongCoversAfterCoverFetch(songs),
     autoUploadImportedSongs: (songs: Song[]): void => ctx.autoUploadImportedSongs(songs),
@@ -251,12 +251,12 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     loadLyricsFromCache: (song: Song): void => ctx.loadLyricsFromCache(song),
     saveProgress: (): void => ctx.saveProgress(),
     playIndex: (index: number): void => ctx.playIndex(index),
-    isBlocked: (id: string): boolean => ctx.isBlocked(id),
+    isBlocklisted: (id: string): boolean => ctx.isBlocklisted(id),
     uploadSongCoversAfterCoverFetch: (songs: Song[]): Promise<void> =>
       ctx.uploadSongCoversAfterCoverFetch(songs),
     autoUploadImportedSongs: (songs: Song[]): void => ctx.autoUploadImportedSongs(songs),
     rebuildAndPersistPlaylistSongIds: (): void => ctx.rebuildAndPersistPlaylistSongIds(),
-    applyBlockedStatesToNewSongs: (): void => ctx.applyBlockedStatesToNewSongs(),
+    applyBlocklistStatesToNewSongs: (): void => ctx.applyBlocklistStatesToNewSongs(),
     getFolderUris: (): string[] => ctx.getFolderUris(),
     recoverStaleFolderState: (now: number): void => ctx.recoverStaleFolderState(now)
   };
@@ -284,8 +284,8 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     setPlaying: (playing: boolean): void => ctx.setPlaying(playing),
     setPositionMs: (positionMs: number): void => ctx.setPositionMs(positionMs),
     setDurationMs: (durationMs: number): void => ctx.setDurationMs(durationMs),
-    getBlockedIds: (): string[] => ctx.getBlockedIds(),
-    setBlockedIds: (ids: string[]): void => ctx.setBlockedIds(ids),
+    getBlocklistIds: (): string[] => ctx.getBlocklistIds(),
+    setBlocklistIds: (ids: string[]): void => ctx.setBlocklistIds(ids),
     loadLyricsFromCache: (song: Song): void => ctx.loadLyricsFromCache(song),
     saveProgress: (): void => ctx.saveProgress(),
     nextTrack: (): void => ctx.nextTrack(),

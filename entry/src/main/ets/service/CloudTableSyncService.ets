@@ -173,10 +173,10 @@ export class CloudTableSyncService {
       tables: string[]): Promise<void> => this.syncNow(context, mode, tables),
     hasPlaylistMemberTable: (): boolean => this.hasPlaylistMemberTable(),
     hasCoverTable: (): boolean => this.hasCoverTable(),
-    hasBlockedStateTable: (): boolean => this.hasBlockedStateTable(),
+    hasBlocklistStateTable: (): boolean => this.hasBlocklistStateTable(),
     registerPlaylistMemberTable: (): Promise<boolean> => this.registerPlaylistMemberTable(),
     registerCoverTable: (): Promise<boolean> => this.registerCoverTable(),
-    registerBlockedStateTable: (): Promise<boolean> => this.registerBlockedStateTable(),
+    registerBlocklistStateTable: (): Promise<boolean> => this.registerBlocklistStateTable(),
     registerLyricTable: (): Promise<boolean> => this.registerLyricTable(),
     loadOwnedSongKeys: (context: common.UIAbilityContext): Set<string> => this.loadOwnedSongKeys(context),
     saveOwnedSongKeys: (context: common.UIAbilityContext, keys: Set<string>): void =>
@@ -637,12 +637,12 @@ export class CloudTableSyncService {
   }
 
   /** 注册屏蔽名单表；失败只影响屏蔽同步，不回滚其他表。 */
-  private async registerBlockedStateTable(): Promise<boolean> {
-    return this.tableSetup.registerBlockedStateTable();
+  private async registerBlocklistStateTable(): Promise<boolean> {
+    return this.tableSetup.registerBlocklistStateTable();
   }
 
-  hasBlockedStateTable(): boolean {
-    return this.tableSetup.hasBlockedStateTable();
+  hasBlocklistStateTable(): boolean {
+    return this.tableSetup.hasBlocklistStateTable();
   }
 
   /** 注册音频表；autoSync=false，只有本应用显式调用时才同步。 */

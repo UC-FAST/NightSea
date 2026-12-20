@@ -1,5 +1,5 @@
 import { AudioImportAccess } from './AudioImportAccess';
-import { BlockedSongsStore } from './BlockedSongsStore';
+import { BlocklistSongsStore } from './BlocklistSongsStore';
 import { CloudAudioFileAccess } from './CloudAudioFileAccess';
 import { CoverCacheAccess } from './CoverCacheAccess';
 import { LibraryLoadStatus } from './LibraryLoadStatus';
@@ -26,7 +26,7 @@ export class LibraryDataAccess {
   readonly songs: SongLibraryStore;
   readonly playlists: PlaylistStore;
   readonly stats: PlayStatsStore;
-  readonly blocked: BlockedSongsStore;
+  readonly blocklist: BlocklistSongsStore;
   readonly status: LibraryStatusAccess;
   readonly lyrics: LyricsCacheAccess;
   readonly cover: CoverCacheAccess;
@@ -34,12 +34,12 @@ export class LibraryDataAccess {
   readonly imports: AudioImportAccess;
 
   constructor(songs: SongLibraryStore, playlists: PlaylistStore, stats: PlayStatsStore,
-    blocked: BlockedSongsStore, status: LibraryStatusAccess, lyrics: LyricsCacheAccess,
+    blocklist: BlocklistSongsStore, status: LibraryStatusAccess, lyrics: LyricsCacheAccess,
     cover: CoverCacheAccess, cloudAudio: CloudAudioFileAccess, imports: AudioImportAccess) {
     this.songs = songs;
     this.playlists = playlists;
     this.stats = stats;
-    this.blocked = blocked;
+    this.blocklist = blocklist;
     this.status = status;
     this.lyrics = lyrics;
     this.cover = cover;

@@ -37,7 +37,7 @@ function buildHost(state: DetailState): IndexDetailHost {
     getLibrarySortAscending: (): boolean => false,
     getPlaylistVersion: (): number => 1,
     getLibraryVersion: (): number => 1,
-    getBlockedIds: (): string[] => [],
+    getBlocklistIds: (): string[] => [],
     getCoverVersion: (): number => 0,
     getLanguageVersion: (): number => 0,
     getAppliedSearchText: (): string => state.searchText,

@@ -10,13 +10,13 @@ import { ensureDir, removeFile } from '../common/FileUtil';
 import { Song } from '../model/Song';
 import { Playlist } from '../model/Playlist';
 import { PlayStat } from '../model/PlayStat';
-import { BlockedState } from '../model/BlockedState';
+import { BlocklistState } from '../model/BlocklistState';
 import { setCoverAccess } from '../common/CoverAccess';
 import { setPreferenceAccess } from '../common/PreferenceAccess';
 import { LibraryLoadStatus } from './storage/LibraryLoadStatus';
 import { PreferencesStore } from './storage/PreferencesStore';
 import { PlayStatsRepository } from './storage/PlayStatsRepository';
-import { BlockedRepository } from './storage/BlockedRepository';
+import { BlocklistRepository } from './storage/BlocklistRepository';
 import { LyricsCacheStore } from './storage/LyricsCacheStore';
 import { SongRepository } from './storage/SongRepository';
 import { PlaylistRepository } from './storage/PlaylistRepository';
@@ -57,7 +57,7 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
       this.lyricsStore !== undefined
         ? this.lyricsStore.saveLyrics(id, content, sourceType, sourceDetail) : false);
   private statsRepo: PlayStatsRepository | undefined = undefined;
-  private blockedRepo: BlockedRepository | undefined = undefined;
+  private blocklistRepo: BlocklistRepository | undefined = undefined;
   private lyricsStore: LyricsCacheStore | undefined = undefined;
   private coverMetadataStore: CoverMetadataStore = new CoverMetadataStore(this.prefsStore);
   private context: common.UIAbilityContext | undefined = undefined;
@@ -87,7 +87,7 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
       () => this.songRepo,
       () => this.playlistRepo,
       () => this.statsRepo,
-      () => this.blockedRepo,
+      () => this.blocklistRepo,
       () => this.musicDir,
       () => this.cloudLibraryDownloadDir,
       () => this.legacyCloudAudioCacheDir,
@@ -134,7 +134,7 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
     this.songRepo.setRdbReady(false);
     this.playlistRepo.setRdbReady(false);
     this.statsRepo = new PlayStatsRepository(this.prefsStore, false);
-    this.blockedRepo = new BlockedRepository(this.prefsStore, false);
+    this.blocklistRepo = new BlocklistRepository(this.prefsStore, false);
     this.lyricsStore = new LyricsCacheStore(this.prefsStore, this.lyricsDir);
     this.initRdbAndMigrate(context);
     this.songRepo.setRdbReady(this.rdbReady);
@@ -142,8 +142,8 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
     if (this.statsRepo !== undefined) {
       this.statsRepo.setRdbReady(this.rdbReady);
     }
-    if (this.blockedRepo !== undefined) {
-      this.blockedRepo.setRdbReady(this.rdbReady);
+    if (this.blocklistRepo !== undefined) {
+      this.blocklistRepo.setRdbReady(this.rdbReady);
     }
     ensureDir(this.musicDir);
     ensureDir(this.coverDir);
@@ -193,29 +193,29 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
     const songs: Song[] = this.libraryAccess.loadSongsFromPrefs();
     const playlists: Playlist[] = this.libraryAccess.loadPlaylistsFromPrefs();
     const stats: PlayStat[] = this.libraryAccess.loadPlayStatsFromPrefs();
-    const states: BlockedState[] = this.libraryAccess.loadBlockedStatesFromPrefs();
+    const states: BlocklistState[] = this.libraryAccess.loadBlocklistStatesFromPrefs();
     const status: LibraryLoadStatus = this.libraryAccess.getLoadStatus();
     if (status.hasCoreFailure()) {
       Logger.warn('Storage', 'RDB migration aborted: legacy data parse failed');
       return false;
     }
-    const blockedIds: string[] = [];
+    const blocklistIds: string[] = [];
     const idsRaw: string = this.prefsGet('blockedIds', '') as string;
     if (idsRaw.length > 0) {
       try {
         const parsed: Object = JSON.parse(idsRaw);
         if (!Array.isArray(parsed)) {
-          Logger.warn('Storage', 'RDB migration aborted: blockedIds invalid');
+          Logger.warn('Storage', 'RDB migration aborted: blocklistIds invalid');
           return false;
         }
         const list: string[] = parsed as string[];
         for (let i = 0; i < list.length; i++) {
           if (typeof list[i] === 'string' && list[i].length > 0) {
-            blockedIds.push(list[i]);
+            blocklistIds.push(list[i]);
           }
         }
       } catch (err) {
-        Logger.warn('Storage', 'RDB migration aborted: blockedIds parse failed');
+        Logger.warn('Storage', 'RDB migration aborted: blocklistIds parse failed');
         return false;
       }
     }
@@ -306,18 +306,18 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
         }
         const inserted: number = store.batchInsertSync('blocked_states', rows);
         if (inserted !== states.length) {
-          throw new Error(`blockedStates insert mismatch ${inserted}/${states.length}`);
+          throw new Error(`blocklistStates insert mismatch ${inserted}/${states.length}`);
         }
       }
-      if (blockedIds.length > 0) {
+      if (blocklistIds.length > 0) {
         const rows: relationalStore.ValuesBucket[] = [];
-        for (const id of blockedIds) {
+        for (const id of blocklistIds) {
           const values: relationalStore.ValuesBucket = { 'songKey': id };
           rows.push(values);
         }
         const inserted: number = store.batchInsertSync('blocked_ids', rows);
-        if (inserted !== blockedIds.length) {
-          throw new Error(`blockedIds insert mismatch ${inserted}/${blockedIds.length}`);
+        if (inserted !== blocklistIds.length) {
+          throw new Error(`blocklistIds insert mismatch ${inserted}/${blocklistIds.length}`);
         }
       }
       store.commit();
@@ -346,7 +346,7 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
     }
     Logger.info('Storage',
       `RDB migration done songs=${songs.length} playlists=${playlists.length} ` +
-        `stats=${stats.length} blocked=${states.length} ids=${blockedIds.length}`);
+        `stats=${stats.length} blocked=${states.length} ids=${blocklistIds.length}`);
     return true;
   }
 

@@ -75,7 +75,7 @@ export struct PlaylistSongEditor {
   }
 
   /** 曲库/屏蔽/排序/云端可用性/语言变化：直接重建分组行，不再维护字符串缓存键。 */
-  @Monitor('vm.libraryVersion', 'vm.blockedIds', 'vm.sortMode', 'vm.sortAscending',
+  @Monitor('vm.libraryVersion', 'vm.blocklistIds', 'vm.sortMode', 'vm.sortAscending',
     'vm.cloudLibraryAvailable', 'languageVersion')
   onRowsInputChanged(mon?: IMonitor): void {
     this.rebuildRows();
@@ -115,7 +115,7 @@ export struct PlaylistSongEditor {
   private rebuildRows(): void {
     const cloudHidden: boolean = this.vm.isCloudSongsHidden();
     const filtered: Song[] = filterPickerSongs(
-      this.vm.songs, this.appliedQuery, this.vm.blockedIds, cloudHidden);
+      this.vm.songs, this.appliedQuery, this.vm.blocklistIds, cloudHidden);
     const groups = groupSongs(filtered, LibraryView.SONGS, SongSortMode.TITLE, true);
     const rows: PlaylistPickerRow[] = [];
     const keys: string[] = [];

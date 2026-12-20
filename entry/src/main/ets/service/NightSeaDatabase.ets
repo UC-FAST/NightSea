@@ -421,7 +421,7 @@ export class NightSeaDatabase {
     if (!this.rebuildSongFilesIfNeeded(store)) {
       ok = false;
     }
-    if (!this.rebuildBlockedStatesIfNeeded(store)) {
+    if (!this.rebuildBlocklistStatesIfNeeded(store)) {
       ok = false;
     }
     if (!this.rebuildSongCoversIfNeeded(store)) {
@@ -576,7 +576,7 @@ export class NightSeaDatabase {
   }
 
   /** 屏蔽状态表统一使用 durationSec；旧 durationMs 数据按秒换算迁移。 */
-  private rebuildBlockedStatesIfNeeded(store: relationalStore.RdbStore): boolean {
+  private rebuildBlocklistStatesIfNeeded(store: relationalStore.RdbStore): boolean {
     const first: boolean =
       this.rebuildBlockedTableIfNeeded(store, 'blocked_states', BLOCKED_LOCAL_CREATE_SQL);
     const second: boolean =

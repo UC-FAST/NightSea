@@ -535,8 +535,8 @@ struct Index {
   }
 
   /** 屏蔽名单数组替换：同步播放页专辑/歌手菜单计数，并失效派生列表和歌单摘要。 */
-  @Monitor('vm.blockedIds')
-  onBlockedIdsReplaced(mon?: IMonitor): void {
+  @Monitor('vm.blocklistIds')
+  onBlocklistIdsReplaced(mon?: IMonitor): void {
     this.assembly.router.refreshMetaSongReference();
     this.assembly.refreshSourcesAndVisibleItems();
   }

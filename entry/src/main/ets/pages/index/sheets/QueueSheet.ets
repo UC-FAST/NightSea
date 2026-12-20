@@ -59,7 +59,7 @@ export struct QueueSheet {
     }
   }
 
-  @Monitor('vm.queueIds', 'vm.nasQueueVersion', 'vm.libraryVersion', 'vm.blockedIds', 'vm.cloudBadge',
+  @Monitor('vm.queueIds', 'vm.nasQueueVersion', 'vm.libraryVersion', 'vm.blocklistIds', 'vm.cloudBadge',
     'vm.cloudAudioDownloadingIds', 'vm.cloudLibraryAvailable')
   onQueueVersionChanged(mon?: IMonitor): void {
     const songs: Song[] = this.vm.currentQueueSongs();

@@ -28,7 +28,7 @@ export interface PlaybackHostContext {
   bumpQueueVersion: () => void;
   playIndex: (index: number) => void;
   seekTo: (positionMs: number) => void;
-  isBlocked: (id: string) => boolean;
+  isBlocklisted: (id: string) => boolean;
   pause: () => void;
   saveProgress: () => void;
   restorePlayback: (index: number, song: Song, positionMs: number, playing: boolean,
@@ -123,7 +123,7 @@ export function buildPlaybackHosts(ctx: PlaybackHostContext): PlaybackHosts {
     bumpQueueVersion: (): void => ctx.bumpQueueVersion(),
     playIndex: (index: number): void => ctx.playIndex(index),
     seekTo: (positionMs: number): void => ctx.seekTo(positionMs),
-    isBlocked: (id: string): boolean => ctx.isBlocked(id)
+    isBlocklisted: (id: string): boolean => ctx.isBlocklisted(id)
   };
 
   const playbackPreferences: PlaybackPreferencesHost = {

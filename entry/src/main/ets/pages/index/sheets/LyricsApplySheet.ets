@@ -37,7 +37,7 @@ export struct LyricsApplySheet {
     this.searchDebouncer.cancel();
   }
 
-  @Monitor('vm.libraryVersion', 'vm.blockedIds', 'languageVersion')
+  @Monitor('vm.libraryVersion', 'vm.blocklistIds', 'languageVersion')
   onSongsChanged(): void {
     this.rebuildSongs();
   }
@@ -54,7 +54,7 @@ export struct LyricsApplySheet {
 
   private rebuildSongs(): void {
     const songs: Song[] = filterPickerSongs(
-      this.vm.songs, this.appliedQuery, this.vm.blockedIds, this.vm.isCloudSongsHidden());
+      this.vm.songs, this.appliedQuery, this.vm.blocklistIds, this.vm.isCloudSongsHidden());
     this.resultCount = songs.length;
     this.source.setItemsIfChanged(songs);
   }

@@ -484,7 +484,7 @@ export struct SettingsPage {
       this.CloudSection()
       PlaybackSection({
         vm: this.vm,
-        onOpenBlocked: () => {
+        onOpenBlocklist: () => {
           this.controller.open(SettingsPanel.BLOCKED);
         }
       })
@@ -535,7 +535,7 @@ export struct SettingsPage {
         PlaybackSection({
           vm: this.vm,
           firstSection: true,
-          onOpenBlocked: () => {
+          onOpenBlocklist: () => {
             this.controller.open(SettingsPanel.BLOCKED);
           }
         })

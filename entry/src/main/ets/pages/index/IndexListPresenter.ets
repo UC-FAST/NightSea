@@ -8,7 +8,7 @@ import { songMatchesSource } from './LibrarySourceFilter';
 
 export interface IndexListHost {
   getSongs: () => Song[];
-  getBlockedIds: () => string[];
+  getBlocklistIds: () => string[];
   getVisiblePlaylists: () => Playlist[];
   getPlaylistSongs: (playlistId: string) => Song[];
   getAppliedSearchText: () => string;
@@ -44,7 +44,7 @@ export class IndexListPresenter {
 
   private songsForMode(mode: number, applySource: boolean): Song[] {
     const base: Song[] = filterUnblockedSongs(this.host.getSongs(), this.host.getAppliedSearchText(),
-      this.host.getBlockedIds());
+      this.host.getBlocklistIds());
     // 云同步关闭/未登录时按本地模式统一隐藏 cloudOnly（含分组根列表）。
     if (!this.host.isCloudLibraryAvailable()) {
       return base.filter((song: Song): boolean => !song.cloudOnly);

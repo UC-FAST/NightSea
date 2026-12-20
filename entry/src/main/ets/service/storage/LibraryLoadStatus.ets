@@ -3,12 +3,12 @@ export class LibraryLoadStatus {
   playlistsFailed: boolean = false;
   membershipsFailed: boolean = false;
   playStatsFailed: boolean = false;
-  blockedStatesFailed: boolean = false;
-  blockedIdsFailed: boolean = false;
+  blocklistStatesFailed: boolean = false;
+  blocklistIdsFailed: boolean = false;
 
   hasCoreFailure(): boolean {
     return this.songsFailed || this.playlistsFailed || this.playStatsFailed ||
-      this.blockedStatesFailed || this.blockedIdsFailed;
+      this.blocklistStatesFailed || this.blocklistIdsFailed;
   }
 
   hasAnyFailure(): boolean {

@@ -4,7 +4,7 @@ import { Logger } from '../../common/Logger';
 import { closeResultSet } from '../RdbUtils';
 import { Playlist } from '../../model/Playlist';
 import { SongFileRow } from '../../model/SongFileRow';
-import { BlockedState } from '../../model/BlockedState';
+import { BlocklistState } from '../../model/BlocklistState';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { SongLyricRow } from '../../model/SongLyricRow';
@@ -81,8 +81,8 @@ export class CloudQueryStore {
     return result;
   }
 
-  static async queryBlockedStates(store: relationalStore.RdbStore | undefined): Promise<BlockedState[]> {
-    const result: BlockedState[] = [];
+  static async queryBlocklistStates(store: relationalStore.RdbStore | undefined): Promise<BlocklistState[]> {
+    const result: BlocklistState[] = [];
     if (store === undefined) {
       return result;
     }
@@ -98,7 +98,7 @@ export class CloudQueryStore {
       const blockedIndex: number = resultSet.getColumnIndex('blocked');
       const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
       while (resultSet.goToNextRow()) {
-        const state: BlockedState = new BlockedState();
+        const state: BlocklistState = new BlocklistState();
         state.songKey = resultSet.getString(keyIndex);
         if (state.songKey.length === 0) {
           continue;

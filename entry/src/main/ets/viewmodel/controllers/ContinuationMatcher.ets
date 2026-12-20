@@ -7,14 +7,14 @@ const CONTINUE_MATCH_DURATION_TOLERANCE_MS: number = 2000;
 /** 接续快照匹配：内容指纹优先，其次 id/来源路径/标题/大小+时长兜底。 */
 export class ContinuationMatcher {
   private getSongs: () => Song[];
-  private isBlocked: (id: string) => boolean;
+  private isBlocklisted: (id: string) => boolean;
   private songById: (id: string) => Song | undefined;
 
   constructor(getSongs: () => Song[],
-    isBlocked: (id: string) => boolean,
+    isBlocklisted: (id: string) => boolean,
     songById: (id: string) => Song | undefined) {
     this.getSongs = getSongs;
-    this.isBlocked = isBlocked;
+    this.isBlocklisted = isBlocklisted;
     this.songById = songById;
   }
 
@@ -25,18 +25,18 @@ export class ContinuationMatcher {
   /** 在指定候选列表中匹配；用于本地曲库未命中时回退到云端候选。 */
   resolveIn(snapshot: ContinuationSnapshot, songs: Song[]): Song | undefined {
     const byHash: Song | undefined = this.findByHash(snapshot, songs);
-    if (byHash !== undefined && !this.isBlocked(byHash.id)) {
+    if (byHash !== undefined && !this.isBlocklisted(byHash.id)) {
       return byHash;
     }
     const byId: Song | undefined = this.songById(snapshot.songId);
-    if (byId !== undefined && !this.isBlocked(byId.id)) {
+    if (byId !== undefined && !this.isBlocklisted(byId.id)) {
       return byId;
     }
     const sourceKey: string = MusicFolderService.dedupKey(snapshot.sourcePath);
     if (sourceKey.length > 0) {
       for (let i = 0; i < songs.length; i++) {
         const song: Song = songs[i];
-        if (!this.isBlocked(song.id) &&
+        if (!this.isBlocklisted(song.id) &&
           MusicFolderService.dedupKey(song.sourcePath) === sourceKey) {
           return song;
         }
@@ -46,7 +46,7 @@ export class ContinuationMatcher {
       const titleKey: string = this.normalizedTitleKey(snapshot.title);
       for (let i = 0; i < songs.length; i++) {
         const song: Song = songs[i];
-        if (this.isBlocked(song.id)) {
+        if (this.isBlocklisted(song.id)) {
           continue;
         }
         if (Math.abs(song.durationMs - snapshot.durationMs) > CONTINUE_MATCH_DURATION_TOLERANCE_MS) {
@@ -63,7 +63,7 @@ export class ContinuationMatcher {
       let count: number = 0;
       for (let i = 0; i < songs.length; i++) {
         const song: Song = songs[i];
-        if (this.isBlocked(song.id) || song.size !== snapshot.size) {
+        if (this.isBlocklisted(song.id) || song.size !== snapshot.size) {
           continue;
         }
         if (Math.abs(song.durationMs - snapshot.durationMs) > CONTINUE_MATCH_DURATION_TOLERANCE_MS) {
@@ -97,7 +97,7 @@ export class ContinuationMatcher {
     let candidate: Song | undefined = undefined;
     for (let i = 0; i < songs.length; i++) {
       const song: Song = songs[i];
-      if (this.isBlocked(song.id) || song.contentHash !== snapshot.contentHash) {
+      if (this.isBlocklisted(song.id) || song.contentHash !== snapshot.contentHash) {
         continue;
       }
       if (candidate === undefined) {

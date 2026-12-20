@@ -3,12 +3,12 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
 import { closeResultSet, runInTransaction } from '../RdbUtils';
-import { BlockedState } from '../../model/BlockedState';
+import { BlocklistState } from '../../model/BlocklistState';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
 
 /** 兼容旧 Preferences 中的毫秒字段。 */
-class LegacyBlockedState {
+class LegacyBlocklistState {
   songKey: string = '';
   title: string = '';
   artist: string = '';
@@ -20,7 +20,7 @@ class LegacyBlockedState {
 }
 
 /** 屏蔽名单持久化：状态表 + id 列表，RDB 优先，回退 Preferences。 */
-export class BlockedRepository {
+export class BlocklistRepository {
   private prefs: PreferencesStore;
   private rdbReady: boolean = false;
   private statesLoadFailed: boolean = false;
@@ -43,7 +43,7 @@ export class BlockedRepository {
     return this.idsLoadFailed;
   }
 
-  loadStates(): BlockedState[] {
+  loadStates(): BlocklistState[] {
     if (!this.rdbReady) {
       return this.loadStatesFromPrefs();
     }
@@ -53,7 +53,7 @@ export class BlockedRepository {
       this.statesLoadFailed = true;
       return [];
     }
-    const result: BlockedState[] = [];
+    const result: BlocklistState[] = [];
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
       resultSet = store.querySqlSync(
@@ -71,7 +71,7 @@ export class BlockedRepository {
         if (key.length === 0) {
           continue;
         }
-        const state: BlockedState = new BlockedState();
+        const state: BlocklistState = new BlocklistState();
         state.songKey = key;
         state.title = resultSet.getString(titleIndex);
         state.artist = resultSet.getString(artistIndex);
@@ -85,14 +85,14 @@ export class BlockedRepository {
     } catch (error) {
       const err = error as BusinessError;
       this.statesLoadFailed = true;
-      Logger.warn('Storage', `RDB loadBlockedStates failed: ${err.code} ${err.message}`);
+      Logger.warn('Storage', `RDB loadBlocklistStates failed: ${err.code} ${err.message}`);
       return [];
     } finally {
       closeResultSet(resultSet, 'Storage', true);
     }
   }
 
-  saveStates(states: BlockedState[]): void {
+  saveStates(states: BlocklistState[]): void {
     if (!this.rdbReady) {
       this.saveStatesToPrefs(states);
       return;
@@ -120,7 +120,7 @@ export class BlockedRepository {
         }
         store.batchInsertSync('blocked_states', rows);
       }
-    }, 'Storage', 'RDB saveBlockedStates failed');
+    }, 'Storage', 'RDB saveBlocklistStates failed');
     if (!ok) {
       this.saveStatesToPrefs(states);
     }
@@ -151,7 +151,7 @@ export class BlockedRepository {
     } catch (error) {
       const err = error as BusinessError;
       this.idsLoadFailed = true;
-      Logger.warn('Storage', `RDB loadBlockedIds failed: ${err.code} ${err.message}`);
+      Logger.warn('Storage', `RDB loadBlocklistIds failed: ${err.code} ${err.message}`);
       return [];
     } finally {
       closeResultSet(resultSet, 'Storage', true);
@@ -178,14 +178,14 @@ export class BlockedRepository {
         }
         store.batchInsertSync('blocked_ids', rows);
       }
-    }, 'Storage', 'RDB saveBlockedIds failed');
+    }, 'Storage', 'RDB saveBlocklistIds failed');
     if (!ok) {
       this.saveIdsToPrefs(ids);
     }
   }
 
   /** 迁移专用：始终从 Preferences 读取。 */
-  loadStatesFromPrefs(): BlockedState[] {
+  loadStatesFromPrefs(): BlocklistState[] {
     this.statesLoadFailed = false;
     if (!this.prefs.available()) {
       this.statesLoadFailed = true;
@@ -202,14 +202,14 @@ export class BlockedRepository {
         this.prefs.backupCorruptValue('blockedStates', raw);
         return [];
       }
-      const list: LegacyBlockedState[] = parsed as LegacyBlockedState[];
-      const result: BlockedState[] = [];
+      const list: LegacyBlocklistState[] = parsed as LegacyBlocklistState[];
+      const result: BlocklistState[] = [];
       for (let i = 0; i < list.length; i++) {
-        const item: LegacyBlockedState | undefined = list[i];
+        const item: LegacyBlocklistState | undefined = list[i];
         if (item === undefined || item === null || typeof item.songKey !== 'string' || item.songKey.length === 0) {
           continue;
         }
-        const state: BlockedState = new BlockedState();
+        const state: BlocklistState = new BlocklistState();
         state.songKey = item.songKey;
         state.title = typeof item.title === 'string' ? item.title : '';
         state.artist = typeof item.artist === 'string' ? item.artist : '';
@@ -231,7 +231,7 @@ export class BlockedRepository {
   }
 
   /** 迁移专用：始终写入 Preferences。 */
-  saveStatesToPrefs(states: BlockedState[]): void {
+  saveStatesToPrefs(states: BlocklistState[]): void {
     if (!this.prefs.available()) {
       return;
     }

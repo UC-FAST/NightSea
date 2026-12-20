@@ -15,11 +15,11 @@ export function matchesSongQueryPrepared(song: Song, normalizedQuery: string): b
     PinyinHelper.matchesNormalized(song.album, normalizedQuery);
 }
 
-export function filterUnblockedSongs(songs: Song[], searchText: string, blockedIds: string[]): Song[] {
+export function filterUnblockedSongs(songs: Song[], searchText: string, blocklistIds: string[]): Song[] {
   const query: string = PinyinHelper.normalizeQuery(searchText);
   const blocked: Set<string> = new Set<string>();
-  for (let i = 0; i < blockedIds.length; i++) {
-    blocked.add(blockedIds[i]);
+  for (let i = 0; i < blocklistIds.length; i++) {
+    blocked.add(blocklistIds[i]);
   }
   const result: Song[] = [];
   for (let i = 0; i < songs.length; i++) {
@@ -50,9 +50,9 @@ export function isCloudOnlyHiddenEmpty(songs: Song[], searchText: string, cloudH
 }
 
 export function filterPickerSongs(
-  songs: Song[], searchText: string, blockedIds: string[], cloudHidden: boolean
+  songs: Song[], searchText: string, blocklistIds: string[], cloudHidden: boolean
 ): Song[] {
-  const filtered: Song[] = filterUnblockedSongs(songs, searchText, blockedIds);
+  const filtered: Song[] = filterUnblockedSongs(songs, searchText, blocklistIds);
   return cloudHidden ? filtered.filter((song: Song): boolean => !song.cloudOnly) : filtered;
 }
 

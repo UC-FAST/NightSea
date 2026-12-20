@@ -90,27 +90,27 @@ export struct SettingsBlockSheet {
   @Event onClose: () => void = () => {
   };
 
-  @Local private blockedList: Song[] = [];
+  @Local private blocklist: Song[] = [];
 
   aboutToAppear(): void {
-    this.refreshBlockedList();
+    this.refreshBlocklist();
   }
 
-  @Monitor('vm.blockedIds', 'vm.libraryVersion')
-  onBlockedChanged(): void {
-    this.refreshBlockedList();
+  @Monitor('vm.blocklistIds', 'vm.libraryVersion')
+  onBlocklistChanged(): void {
+    this.refreshBlocklist();
   }
 
-  private refreshBlockedList(): void {
-    this.blockedList = this.vm.blocklist.blockedSongs();
+  private refreshBlocklist(): void {
+    this.blocklist = this.vm.blocklist.blocklistSongs();
   }
 
-  private blockedSongs(): Song[] {
-    return this.blockedList;
+  private blocklistSongs(): Song[] {
+    return this.blocklist;
   }
 
   private confirmUnblockAll(): void {
-    const count: number = this.blockedSongs().length;
+    const count: number = this.blocklistSongs().length;
     if (count === 0) {
       return;
     }
@@ -127,7 +127,7 @@ export struct SettingsBlockSheet {
 
   @Builder
   RestoreAllAction() {
-    if (this.blockedSongs().length > 0) {
+    if (this.blocklistSongs().length > 0) {
       Button({ type: ButtonType.Capsule, stateEffect: true }) {
         Text($r('app.string.restore_all'))
           .fontSize(Theme.F_SECONDARY)
@@ -149,8 +149,8 @@ export struct SettingsBlockSheet {
   }
 
   @Builder
-  BlockedContent() {
-    if (this.blockedSongs().length === 0) {
+  BlocklistContent() {
+    if (this.blocklistSongs().length === 0) {
       EmptyStateView({
         iconName: 'music',
         title: I18n.t('blocked_empty'),
@@ -161,7 +161,7 @@ export struct SettingsBlockSheet {
       })
     } else {
       List({ space: BLOCK_LIST_GAP }) {
-        ForEach(this.blockedSongs(), (song: Song) => {
+        ForEach(this.blocklistSongs(), (song: Song) => {
           ListItem() {
             SongActionRow({
               title: song.title,
@@ -203,7 +203,7 @@ export struct SettingsBlockSheet {
         this.RestoreAllAction()
       },
       content: (): void => {
-        this.BlockedContent()
+        this.BlocklistContent()
       }
     })
   }

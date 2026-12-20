@@ -13,7 +13,7 @@ class NavigatorState {
   playedIndex: number = -1;
   seekedMs: number = -1;
   queueSignature: string = '';
-  blockedIds: Set<string> = new Set<string>();
+  blocklistIds: Set<string> = new Set<string>();
 }
 
 function makeSong(id: string, cloudOnly: boolean = false): Song {
@@ -50,7 +50,7 @@ function buildHost(state: NavigatorState): PlaybackNavigatorHost {
     seekTo: (positionMs: number): void => {
       state.seekedMs = positionMs;
     },
-    isBlocked: (id: string): boolean => state.blockedIds.has(id)
+    isBlocklisted: (id: string): boolean => state.blocklistIds.has(id)
   };
   return host;
 }
@@ -77,7 +77,7 @@ export default function playbackNavigatorTest() {
     it('skips_blocked_and_cloud_only', 0, () => {
       const state: NavigatorState = new NavigatorState();
       state.songs = [makeSong('a'), makeSong('b', true), makeSong('c')];
-      state.blockedIds.add('a');
+      state.blocklistIds.add('a');
       const navigator: PlaybackNavigator =
         new PlaybackNavigator(buildHost(state), new PlaybackQueue(), new LibraryShuffle());
       expect(navigator.nextPlayableIndex(0, 1)).assertEqual(2);
@@ -146,7 +146,7 @@ export default function playbackNavigatorTest() {
     it('returns_minus_one_when_no_shuffle_start_playable', 0, () => {
       const state: NavigatorState = new NavigatorState();
       state.songs = [makeSong('a', true), makeSong('b')];
-      state.blockedIds.add('b');
+      state.blocklistIds.add('b');
       state.currentIndex = -1;
       state.playMode = PlayModeType.SHUFFLE;
       const navigator: PlaybackNavigator =
