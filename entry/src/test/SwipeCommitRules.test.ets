@@ -1,0 +1,40 @@
+import { describe, expect, it } from '@ohos/hypium';
+import {
+  clampSwipeOffset, resolveSwipeStep, SWIPE_MIN_THRESHOLD, swipeCommitThreshold, swipeDirectionFor
+} from '../main/ets/common/SwipeCommitRules';
+
+export default function swipeCommitRulesTest() {
+  describe('swipe_commit_rules', () => {
+    it('uses_minimum_threshold_for_small_or_invalid_span', 0, () => {
+      expect(swipeCommitThreshold(0)).assertEqual(SWIPE_MIN_THRESHOLD);
+      expect(swipeCommitThreshold(-10)).assertEqual(SWIPE_MIN_THRESHOLD);
+      expect(swipeCommitThreshold(Number.NaN)).assertEqual(SWIPE_MIN_THRESHOLD);
+      expect(swipeCommitThreshold(40)).assertEqual(SWIPE_MIN_THRESHOLD);
+    });
+
+    it('applies_mini_player_ratio_to_cover_span', 0, () => {
+      const threshold: number = swipeCommitThreshold(300);
+      expect(Math.abs(threshold - 117) < 0.000001).assertTrue();
+      expect(swipeCommitThreshold(60)).assertEqual(SWIPE_MIN_THRESHOLD);
+      const hundred: number = swipeCommitThreshold(100);
+      expect(hundred > 38.99 && hundred < 39.01).assertTrue();
+    });
+
+    it('clamps_offsets_and_resolves_direction_and_step', 0, () => {
+      expect(clampSwipeOffset(-500, 300)).assertEqual(-300);
+      expect(clampSwipeOffset(500, 300)).assertEqual(300);
+      expect(clampSwipeOffset(-80, 300)).assertEqual(-80);
+      expect(clampSwipeOffset(20, 0)).assertEqual(0);
+      expect(clampSwipeOffset(Number.NaN, 300)).assertEqual(0);
+      expect(swipeDirectionFor(-10)).assertEqual(1);
+      expect(swipeDirectionFor(10)).assertEqual(-1);
+      expect(swipeDirectionFor(0)).assertEqual(0);
+      const threshold: number = swipeCommitThreshold(300);
+      expect(resolveSwipeStep(-threshold, 300)).assertEqual(1);
+      expect(resolveSwipeStep(threshold, 300)).assertEqual(-1);
+      expect(resolveSwipeStep(-threshold + 0.01, 300)).assertEqual(0);
+      expect(resolveSwipeStep(threshold - 0.01, 300)).assertEqual(0);
+      expect(resolveSwipeStep(-500, 0)).assertEqual(0);
+    });
+  });
+}

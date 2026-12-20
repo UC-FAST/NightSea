@@ -12,6 +12,7 @@ import {
 } from '../../model/WebDavConnection';
 import { WebDavBrowseController } from './WebDavBrowseController';
 import { WebDavClient } from './WebDavClient';
+import { webDavConnectionContextName } from './WebDavErrorMapping';
 import { WebDavConnectionRepository, WebDavConnectionSaveResult } from './WebDavConnectionRepository';
 import {
   WebDavImportCore, WebDavImportHost, WebDavImportPhase, WebDavImportUiState, WebDavImportView
@@ -187,23 +188,24 @@ export class WebDavConnectionController {
 
   async saveConnection(draft: WebDavConnection, password: string): Promise<boolean> {
     let normalized: WebDavConnection;
+    const contextName: string = webDavConnectionContextName(draft.name, draft.host);
     if (isDlnaConnection(draft)) {
       try {
         normalized = await this.resolveDlnaDraft(draft);
       } catch (err) {
-        this.core.handleError(err);
+        this.core.handleError(err, contextName);
         this.ui.phase = WebDavImportPhase.IDLE;
         return false;
       }
       if (!isValidDlnaConnection(normalized)) {
-        this.core.setError(WebDavErrorKind.PROTOCOL, 'invalid dlna connection');
+        this.core.setError(WebDavErrorKind.PROTOCOL, 'invalid dlna connection', contextName);
         this.ui.phase = WebDavImportPhase.IDLE;
         return false;
       }
     } else {
       normalized = normalizeWebDavConnection(draft);
       if (!isValidWebDavConnection(normalized)) {
-        this.core.setError(WebDavErrorKind.PROTOCOL, 'invalid connection');
+        this.core.setError(WebDavErrorKind.PROTOCOL, 'invalid connection', contextName);
         this.ui.phase = WebDavImportPhase.IDLE;
         return false;
       }
@@ -213,7 +215,7 @@ export class WebDavConnectionController {
     const result: WebDavConnectionSaveResult =
       await this.repository.save(this.host.getContext(), normalized, password);
     if (!result.saved) {
-      this.core.setError(WebDavErrorKind.IO, 'preferences unavailable');
+      this.core.setError(WebDavErrorKind.IO, 'preferences unavailable', contextName);
       this.ui.phase = WebDavImportPhase.IDLE;
       return false;
     }
@@ -265,7 +267,7 @@ export class WebDavConnectionController {
       return true;
     } catch (err) {
       if (!this.core.isCancelled(session)) {
-        this.core.handleError(err);
+        this.core.handleError(err, webDavConnectionContextName(draft.name, draft.host));
         this.core.showErrorToast();
         this.ui.phase = WebDavImportPhase.IDLE;
       }

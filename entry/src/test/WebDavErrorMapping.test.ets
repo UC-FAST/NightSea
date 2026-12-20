@@ -1,8 +1,11 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { WebDavErrorKind } from '../main/ets/model/WebDavConnection';
 import {
+  webDavConnectionContextName,
   webDavErrorKindForCode,
-  webDavErrorKindForHttpStatus
+  webDavErrorKindForHttpStatus,
+  webDavErrorToastKey,
+  webDavHttpStatusLabel
 } from '../main/ets/service/webdav/WebDavErrorMapping';
 
 export default function webDavErrorMappingTest() {
@@ -47,6 +50,32 @@ export default function webDavErrorMappingTest() {
       for (let i = 0; i < statuses.length; i++) {
         expect(webDavErrorKindForHttpStatus(statuses[i])).assertEqual(kinds[i]);
       }
+    });
+
+    it('maps_error_kinds_to_toast_keys', 0, () => {
+      expect(webDavErrorToastKey(WebDavErrorKind.AUTH)).assertEqual('webdav_auth_failed');
+      expect(webDavErrorToastKey(WebDavErrorKind.PROTOCOL)).assertEqual('webdav_protocol_failed');
+      expect(webDavErrorToastKey(WebDavErrorKind.CANCELLED)).assertEqual('webdav_cancel_download');
+      expect(webDavErrorToastKey(WebDavErrorKind.DNS)).assertEqual('webdav_dns_failed');
+      expect(webDavErrorToastKey(WebDavErrorKind.UNSUPPORTED)).assertEqual('webdav_unsupported');
+      expect(webDavErrorToastKey(undefined)).assertEqual('webdav_connect_failed');
+    });
+
+    it('prefers_connection_name_then_host', 0, () => {
+      expect(webDavConnectionContextName('  家庭 NAS ', '192.168.1.2')).assertEqual('家庭 NAS');
+      expect(webDavConnectionContextName('', ' 192.168.1.2 ')).assertEqual('192.168.1.2');
+      expect(webDavConnectionContextName('   ', '')).assertEqual('');
+    });
+
+    it('extracts_http_status_label_from_protocol_detail', 0, () => {
+      expect(webDavHttpStatusLabel('http 500')).assertEqual('HTTP 500');
+      expect(webDavHttpStatusLabel('move http 409')).assertEqual('HTTP 409');
+      expect(webDavHttpStatusLabel('HTTP 503')).assertEqual('HTTP 503');
+      expect(webDavHttpStatusLabel('non-text propfind response')).assertEqual('');
+      expect(webDavHttpStatusLabel('http 99')).assertEqual('');
+      expect(webDavHttpStatusLabel('http 600')).assertEqual('');
+      expect(webDavHttpStatusLabel('http abc')).assertEqual('');
+      expect(webDavHttpStatusLabel('')).assertEqual('');
     });
   });
 }

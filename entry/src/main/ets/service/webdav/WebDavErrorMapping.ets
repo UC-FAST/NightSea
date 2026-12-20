@@ -1,3 +1,4 @@
+import { I18n } from '../../common/I18n';
 import { WebDavErrorKind } from '../../model/WebDavConnection';
 
 /** 将 HTTP 状态码映射为 WebDAV 错误分类（PROPFIND/下载/上传共用）。 */
@@ -82,7 +83,7 @@ export function webDavErrorKindForCode(code: number): WebDavErrorKind {
   return WebDavErrorKind.NETWORK;
 }
 
-/** 将错误分类映射为既有 Toast 文案 key（与 WebDavUi.webDavErrorText 保持一致）。 */
+/** 将错误分类映射为 UI 与 Toast 共用的文案 key。 */
 export function webDavErrorToastKey(kind: WebDavErrorKind | undefined): string {
   if (kind === WebDavErrorKind.AUTH) {
     return 'webdav_auth_failed';
@@ -115,4 +116,55 @@ export function webDavErrorToastKey(kind: WebDavErrorKind | undefined): string {
     return 'webdav_cancel_download';
   }
   return 'webdav_connect_failed';
+}
+
+/** 错误提示中的连接标识：优先连接名称，缺失时回退主机地址。 */
+export function webDavConnectionContextName(name: string, host: string): string {
+  const trimmedName: string = name.trim();
+  if (trimmedName.length > 0) {
+    return trimmedName;
+  }
+  return host.trim();
+}
+
+/** 从协议错误详情中提取 HTTP 状态码标签（如 http 500 -> HTTP 500）；其他详情返回空串。 */
+export function webDavHttpStatusLabel(detail: string): string {
+  let statusText: string = detail.trim();
+  const lower: string = statusText.toLowerCase();
+  if (lower.startsWith('move http ')) {
+    statusText = statusText.substring(10).trim();
+  } else if (lower.startsWith('http ')) {
+    statusText = statusText.substring(5).trim();
+  } else {
+    return '';
+  }
+  if (statusText.length !== 3) {
+    return '';
+  }
+  for (let i = 0; i < 3; i++) {
+    const code: number = statusText.charCodeAt(i);
+    if (code < 48 || code > 57) {
+      return '';
+    }
+  }
+  const status: number = Number(statusText);
+  return status >= 100 && status <= 599 ? `HTTP ${status}` : '';
+}
+
+/** 带连接名称的错误标题；连接名为空时退化为基础文案。 */
+export function webDavErrorMessage(kind: WebDavErrorKind | undefined, connectionName: string): string {
+  const base: string = I18n.t(webDavErrorToastKey(kind));
+  const name: string = connectionName.trim();
+  return name.length > 0 ? I18n.t('webdav_error_named', name, base) : base;
+}
+
+/** Toast 专用文案：带连接名称，协议错误含 HTTP 状态时追加括号说明。 */
+export function webDavErrorToastMessage(kind: WebDavErrorKind | undefined, connectionName: string,
+  detail: string): string {
+  const message: string = webDavErrorMessage(kind, connectionName);
+  if (kind !== WebDavErrorKind.PROTOCOL) {
+    return message;
+  }
+  const status: string = webDavHttpStatusLabel(detail);
+  return status.length > 0 ? I18n.t('webdav_error_with_detail', message, status) : message;
 }

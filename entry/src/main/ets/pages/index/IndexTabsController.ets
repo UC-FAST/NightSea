@@ -2,7 +2,10 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { noteFailure } from '../../common/SafeTask';
 import { TimerBag } from '../../common/TimerBag';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
-import { TAB_ANIMATION_DURATION_MS, TAB_REORDER_GUARD_MS, TAB_RESTORE_DELAY_MS } from '../../common/Timing';
+import {
+  TAB_ANIMATION_DURATION_MS, TAB_PREFETCH_DEBOUNCE_MS, TAB_PREFETCH_SETTLE_MS, TAB_REORDER_GUARD_MS,
+  TAB_RESTORE_DELAY_MS
+} from '../../common/Timing';
 import { DEFAULT_TAB_ORDER, LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Playlist } from '../../model/Playlist';
 import { CacheService } from '../../service/CacheService';
@@ -16,7 +19,8 @@ import { NasLibraryAdapter } from './NasLibraryAdapter';
 import { IndexSearchSortController } from './IndexSearchSortController';
 import { IndexScrollController } from './IndexScrollController';
 import {
-  mergeHiddenTabOrder, modeAtTabIndex, normalizeVisibleTabOrder, tabIndexForMode, visibleTabOrder
+  adjacentIndexForSwipeOffset, adjacentTabIndices, mergeHiddenTabOrder, modeAtTabIndex,
+  normalizeVisibleTabOrder, tabIndexForMode, visibleTabOrder
 } from './LibraryTabs';
 import { loadTabOrder, saveTabOrder } from './LibraryTabStorage';
 import { firstNonNasMode, isGroupDetailIn, isPlaylistDetailIn, sameTabOrder } from './IndexViewQueries';
@@ -58,6 +62,19 @@ export class IndexTabsController {
   private tabReorderGuard: boolean = false;
   /** 切标签期间暂停后台封面恢复的定时器；重复切换需重置，销毁时清理并恢复。 */
   private coverPauseTimer: number = -1;
+  /** 相邻标签页预加载/数据预取防抖定时器。 */
+  private adjacentPrepTimer: number = -1;
+  /** Tabs 已挂载可调用 preloadItems。 */
+  private tabsReady: boolean = false;
+  /** 已预加载与预加载中的标签 mode，避免重复预加载；布局切换重建时清空。 */
+  private preloadedTabModes: number[] = [];
+  private pendingPreloadModes: number[] = [];
+  /** 布局切换/销毁令牌：丢弃过期的预加载回调。 */
+  private tabPreloadEpoch: number = 0;
+  /** 当前数据版本下已刷新过数据源的 mode，手势兜底时避免重复整表同步。 */
+  private preparedSourceModes: number[] = [];
+  /** 本次跟手手势已准备的目标下标，避免逐帧重复同步。 */
+  private swipePreparedIndex: number = -1;
   /** 完整标签顺序：NAS 隐藏时仍保留其原位置。 */
   private fullTabOrder: number[] = DEFAULT_TAB_ORDER.slice();
   /** 进入 NAS 前所在的非 NAS 标签，连接归零时返回。 */
@@ -111,7 +128,204 @@ export class IndexTabsController {
       this.coverPauseTimer = -1;
       this.vm.covers.setCoverRestorePaused(false);
     }
+    if (this.adjacentPrepTimer >= 0) {
+      clearTimeout(this.adjacentPrepTimer);
+      this.adjacentPrepTimer = -1;
+    }
+    this.tabsReady = false;
+    this.tabPreloadEpoch++;
+    this.preloadedTabModes = [];
+    this.pendingPreloadModes = [];
+    this.preparedSourceModes = [];
+    this.swipePreparedIndex = -1;
     this.host.setTabAnimationDuration(TAB_ANIMATION_DURATION_MS);
+  }
+
+  // ---------------- 相邻标签页预加载与数据预取 ----------------
+
+  /** Tabs 挂载完成后启动相邻页预取；之后切换/数据变化都会刷新相邻页。 */
+  onTabsAppear(): void {
+    this.tabsReady = true;
+    this.rememberPreloadedMode(this.state.viewMode);
+    this.rememberPreparedSourceMode(this.state.viewMode);
+    this.requestAdjacentPreparation(TAB_PREFETCH_SETTLE_MS);
+  }
+
+  /** 列表输入变化（搜索/排序/曲库/歌单/语言等）：丢弃已准备标记并防抖刷新相邻页。 */
+  onSourcesChanged(): void {
+    this.preparedSourceModes = [];
+    if (!this.tabsReady) {
+      return;
+    }
+    this.requestAdjacentPreparation(TAB_PREFETCH_DEBOUNCE_MS);
+  }
+
+  /** 切换动画结束：标记当前页已加载并预取新的左右相邻页。 */
+  onLibraryTabAnimationEnd(index: number): void {
+    this.swipePreparedIndex = -1;
+    if (index >= 0 && index < this.state.tabOrder.length) {
+      this.rememberPreloadedMode(this.state.tabOrder[index]);
+    }
+    if (this.tabsReady) {
+      this.requestAdjacentPreparation(TAB_PREFETCH_SETTLE_MS);
+    }
+  }
+
+  /** 网格/列表布局切换重建全部 TabContent：清空预加载记录并重新预加载相邻页。 */
+  onTabContentLayoutChanged(): void {
+    this.tabPreloadEpoch++;
+    this.preloadedTabModes = [];
+    this.pendingPreloadModes = [];
+    this.preparedSourceModes = [];
+    this.swipePreparedIndex = -1;
+    if (this.tabsReady) {
+      this.requestAdjacentPreparation(TAB_PREFETCH_SETTLE_MS);
+    }
+  }
+
+  /** 跟手滑动首帧兜底：目标页尚未预取/预加载时立即补做，避免拖动中为空。 */
+  onTabGestureSwipe(index: number, currentOffset: number): void {
+    if (!this.tabsReady) {
+      return;
+    }
+    const order: number[] = this.state.tabOrder;
+    const targetIndex: number = adjacentIndexForSwipeOffset(index, currentOffset, order.length);
+    if (targetIndex < 0 || targetIndex === this.swipePreparedIndex) {
+      return;
+    }
+    this.swipePreparedIndex = targetIndex;
+    this.prepareTabIndex(targetIndex);
+  }
+
+  private requestAdjacentPreparation(delayMs: number): void {
+    if (this.adjacentPrepTimer >= 0) {
+      clearTimeout(this.adjacentPrepTimer);
+    }
+    this.adjacentPrepTimer = setTimeout(() => {
+      this.adjacentPrepTimer = -1;
+      this.runAdjacentPreparation();
+    }, delayMs);
+  }
+
+  private rememberPreloadedMode(mode: number): void {
+    if (this.preloadedTabModes.indexOf(mode) < 0) {
+      this.preloadedTabModes.push(mode);
+    }
+  }
+
+  private rememberPreparedSourceMode(mode: number): void {
+    if (this.preparedSourceModes.indexOf(mode) < 0) {
+      this.preparedSourceModes.push(mode);
+    }
+  }
+
+  private pruneModes(order: number[]): void {
+    this.preloadedTabModes = this.preloadedTabModes.filter((mode: number): boolean => order.indexOf(mode) >= 0);
+    this.pendingPreloadModes =
+      this.pendingPreloadModes.filter((mode: number): boolean => order.indexOf(mode) >= 0);
+    this.preparedSourceModes =
+      this.preparedSourceModes.filter((mode: number): boolean => order.indexOf(mode) >= 0);
+  }
+
+  private isModePreloading(mode: number): boolean {
+    return this.preloadedTabModes.indexOf(mode) >= 0 || this.pendingPreloadModes.indexOf(mode) >= 0;
+  }
+
+  private runAdjacentPreparation(): void {
+    if (!this.tabsReady) {
+      return;
+    }
+    const order: number[] = this.state.tabOrder;
+    this.pruneModes(order);
+    const currentIndex: number = order.indexOf(this.state.viewMode);
+    if (currentIndex < 0) {
+      return;
+    }
+    this.rememberPreloadedMode(this.state.viewMode);
+    this.rememberPreparedSourceMode(this.state.viewMode);
+    const indices: number[] = adjacentTabIndices(currentIndex, order.length);
+    const missingIndices: number[] = [];
+    for (let i = 0; i < indices.length; i++) {
+      const tabIndex: number = indices[i];
+      const mode: number = order[tabIndex];
+      if (mode !== this.state.viewMode) {
+        this.dataSourceSync.syncSourceForMode(mode);
+        this.rememberPreparedSourceMode(mode);
+      }
+      if (!this.isModePreloading(mode)) {
+        missingIndices.push(tabIndex);
+      }
+    }
+    if (missingIndices.length > 0) {
+      this.preloadTabContents(missingIndices);
+    }
+  }
+
+  private prepareTabIndex(targetIndex: number): void {
+    const order: number[] = this.state.tabOrder;
+    if (targetIndex < 0 || targetIndex >= order.length) {
+      return;
+    }
+    const mode: number = order[targetIndex];
+    if (this.preparedSourceModes.indexOf(mode) < 0) {
+      this.dataSourceSync.syncSourceForMode(mode);
+      this.rememberPreparedSourceMode(mode);
+    }
+    if (!this.isModePreloading(mode)) {
+      this.preloadTabContents([targetIndex]);
+    }
+  }
+
+  private preloadTabContents(indices: number[]): void {
+    const order: number[] = this.state.tabOrder;
+    const validIndices: number[] = [];
+    const modes: number[] = [];
+    for (let i = 0; i < indices.length; i++) {
+      const tabIndex: number = indices[i];
+      if (tabIndex < 0 || tabIndex >= order.length) {
+        continue;
+      }
+      const mode: number = order[tabIndex];
+      if (this.isModePreloading(mode)) {
+        continue;
+      }
+      validIndices.push(tabIndex);
+      modes.push(mode);
+      this.pendingPreloadModes.push(mode);
+    }
+    if (validIndices.length === 0) {
+      return;
+    }
+    const epoch: number = this.tabPreloadEpoch;
+    try {
+      this.targets.tabsController.preloadItems(validIndices).then((): void => {
+        if (epoch !== this.tabPreloadEpoch) {
+          return;
+        }
+        this.finishPreload(modes, true);
+      }).catch((err: BusinessError): void => {
+        if (epoch !== this.tabPreloadEpoch) {
+          return;
+        }
+        this.finishPreload(modes, false);
+        noteFailure('Index', 'preloadItems', err);
+      });
+    } catch (err) { // silent-ok: Tabs 尚未完成绑定或下标变化时预加载失败，下一次准备会重试
+      this.finishPreload(modes, false);
+    }
+  }
+
+  private finishPreload(modes: number[], succeeded: boolean): void {
+    for (let i = 0; i < modes.length; i++) {
+      const mode: number = modes[i];
+      const pendingIndex: number = this.pendingPreloadModes.indexOf(mode);
+      if (pendingIndex >= 0) {
+        this.pendingPreloadModes.splice(pendingIndex, 1);
+      }
+      if (succeeded && this.state.tabOrder.indexOf(mode) >= 0) {
+        this.rememberPreloadedMode(mode);
+      }
+    }
   }
 
   private pauseCoverRestoreBriefly(): void {
@@ -194,6 +408,7 @@ export class IndexTabsController {
       // leaveNasForHiddenTabs 只切换 viewMode；同步 Tabs 的 index，避免标签数量减少后
       // Tabs 按旧下标越界回落到第一个标签。
       this.syncTabsIndexForCurrentMode();
+      this.requestAdjacentPreparation(TAB_PREFETCH_DEBOUNCE_MS);
       return;
     }
     this.syncTabsIndexForCurrentMode();
@@ -202,6 +417,7 @@ export class IndexTabsController {
         this.maybeEnterSoleNasConnection();
       }, 0);
     }
+    this.requestAdjacentPreparation(TAB_PREFETCH_DEBOUNCE_MS);
   }
 
   maybeEnterSoleNasConnection(): void {
@@ -268,6 +484,7 @@ export class IndexTabsController {
     this.delayedUiTasks.schedule(() => {
       this.tabReorderGuard = false;
     }, TAB_REORDER_GUARD_MS);
+    this.requestAdjacentPreparation(TAB_PREFETCH_DEBOUNCE_MS);
   }
 
   /** 点击顶部分类标签：先同步高亮，再驱动 Tabs 切换。*/

@@ -140,7 +140,7 @@ export class WebDavDownloadController {
     try {
       const result: WebDavDownloadResult = await this.downloader.download(request);
       if (result.lastError !== undefined) {
-        this.core.handleError(result.lastError);
+        this.core.handleError(result.lastError, this.ui.activeConnectionName);
       }
       if (this.core.isCancelled(session)) {
         let handoffImport: boolean = false;

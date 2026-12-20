@@ -19,6 +19,8 @@ export struct PlayerStageView {
   @Param rootOriginX: number = 0;
   @Param rootOriginY: number = 0;
   @Param compactScreen: boolean = false;
+  /** 播放页稳定态：允许封面长按拖给小艺（下半区占位沿用）。 */
+  @Param coverDragEnabled: boolean = false;
   @Param currentSongId: string = '';
   @Param edgeFadeHeight: number = 0;
   @Param swiperController: SwiperController = new SwiperController();
@@ -132,6 +134,7 @@ export struct PlayerStageView {
           wide: false,
           edgeFadeHeight: this.edgeFadeHeight,
           compactScreen: this.compactScreen,
+          coverDragEnabled: this.coverDragEnabled,
           windowWidthVp: this.windowWidthVp,
           windowHeightVp: this.windowHeightVp,
           rootOriginX: this.rootOriginX,

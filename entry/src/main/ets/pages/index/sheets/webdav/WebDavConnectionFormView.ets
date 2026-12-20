@@ -21,7 +21,7 @@ import {
   parseDlnaConnectionConfig
 } from '../../../../service/dlna/DlnaConnectionRules';
 import { WebDavPasswordState } from '../../../../service/webdav/WebDavPasswordState';
-import { webDavErrorText } from './WebDavUi';
+import { webDavErrorMessage } from '../../../../service/webdav/WebDavErrorMapping';
 import { showConfirmDialog } from '../../../../common/Dialog';
 import {
   SHEET_BUTTON_GAP,
@@ -396,7 +396,7 @@ export struct WebDavConnectionFormView {
         .width('100%')
     } else if (this.controller.errorKind !== undefined) {
       Column({ space: 4 }) {
-        Text(webDavErrorText(this.controller.errorKind))
+        Text(webDavErrorMessage(this.controller.errorKind, this.controller.errorConnectionName))
           .fontSize(Theme.F_AUX)
           .fontColor(Theme.DANGER)
           .width('100%')

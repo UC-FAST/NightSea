@@ -1,5 +1,9 @@
 import { Theme } from '../../common/Theme';
 import { VisualLevel } from '../../common/VisualLevel';
+import {
+  clampSwipeOffset, resolveSwipeStep, swipeCommitThreshold, swipeDirectionFor
+} from '../../common/SwipeCommitRules';
+import { preloadCoverForVp } from '../../common/CoverPreload';
 import { I18n } from '../../common/I18n';
 import { Logger } from '../../common/Logger';
 import { Song } from '../../model/Song';
@@ -14,10 +18,13 @@ import {
   COVER_PROGRESS_RING_STROKE, MINI_PLAYER_HORIZONTAL_GAP, MINI_PLAYER_TRAILING_GAP,
   MINI_PLAYER_VERTICAL_PADDING, PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
 } from '../../common/library/LibraryConstants';
-const SWIPE_COMMIT_RATIO: number = 0.39;
-const SWIPE_MIN_THRESHOLD: number = 24;
+const SWIPE_FALLBACK_THRESHOLD: number = 60;
 const SWIPE_ANIM_MS: number = 180;
 const SWIPE_SETTLE_MS: number = 160;
+/** 封面跟手切歌：手势启动距离、动画时长与提交兜底恢复时长。 */
+const COVER_SWIPE_START_DISTANCE_VP: number = 16;
+const COVER_SWIPE_ANIM_MS: number = SWIPE_ANIM_MS;
+const COVER_SWIPE_COMMIT_FALLBACK_MS: number = 500;
 const TEXT_LINE_GAP: number = 3;
 const NEXT_OPTICAL_GAP: number = 1;
 const MARQUEE_EPSILON: number = 0.5;
@@ -38,6 +45,16 @@ export struct MiniPlayer {
   @Local private textWidth: number = 0;
   @Local private swipeOffsetX: number = 0;
   private swipeAnimating: boolean = false;
+  @Local private coverSwipeOffsetX: number = 0;
+  @Local private coverSwipeDirection: number = 0;
+  @Local private coverSwipePreviewPath: string = '';
+  @Local private coverSwipeCommitted: boolean = false;
+  @Local private coverSwipeTargetSongId: string = '';
+  private coverSwipeDragging: boolean = false;
+  private coverSwipeAnimating: boolean = false;
+  private coverSwipeSourceSongId: string = '';
+  private coverSwipeToken: number = 0;
+  private coverSwipeCommitTimer: number = -1;
   @Local private playScale: number = 1;
   @Local private nextScale: number = 1;
   @Local private nextShift: number = 0;
@@ -49,6 +66,11 @@ export struct MiniPlayer {
   aboutToAppear(): void {
     const song: Song | undefined = this.vm.currentSong();
     Logger.info('MINI_DEBUG', `mini player appeared song=${song !== undefined ? song.id : ''}`);
+    this.preloadAdjacentCovers();
+  }
+
+  aboutToDisappear(): void {
+    this.resetCoverSwipeState();
   }
 
   private requestNextTrack(): void {
@@ -120,6 +142,21 @@ export struct MiniPlayer {
   @Monitor('currentSongId')
   onCurrentSongChanged(mon?: IMonitor): void {
     this.resetSwipe();
+    this.preloadAdjacentCovers();
+    if (this.coverSwipeCommitted) {
+      return;
+    }
+    if (this.hasCoverSwipeActivity()) {
+      this.resetCoverSwipeState();
+    }
+  }
+
+  /** 回前台立即同步封面时取消在途封面跟手切歌状态。 */
+  @Monitor('vm.coverForegroundSyncSeq')
+  onCoverForegroundSynced(mon?: IMonitor): void {
+    if (this.hasCoverSwipeActivity()) {
+      this.resetCoverSwipeState();
+    }
   }
 
   private resetSwipe(): void {
@@ -132,7 +169,7 @@ export struct MiniPlayer {
   }
 
   private updateSwipe(offsetX: number): void {
-    if (this.swipeAnimating) {
+    if (this.swipeAnimating || this.isCoverSwipeBusy()) {
       return;
     }
     const limit: number = this.hasTextWidth() ? this.textWidth : 10000;
@@ -140,12 +177,12 @@ export struct MiniPlayer {
   }
 
   private finishSwipe(): void {
-    if (this.swipeAnimating) {
+    if (this.swipeAnimating || this.isCoverSwipeBusy()) {
       return;
     }
     const threshold: number = this.hasTextWidth()
-      ? Math.max(SWIPE_MIN_THRESHOLD, this.textWidth * SWIPE_COMMIT_RATIO)
-      : 60;
+      ? swipeCommitThreshold(this.textWidth)
+      : SWIPE_FALLBACK_THRESHOLD;
     if (this.swipeOffsetX <= -threshold) {
       this.commitSwipe(1);
       return;
@@ -158,7 +195,7 @@ export struct MiniPlayer {
   }
 
   private settleSwipe(): void {
-    if (this.swipeAnimating) {
+    if (this.swipeAnimating || this.isCoverSwipeBusy()) {
       return;
     }
     this.getUIContext().animateTo({
@@ -170,7 +207,7 @@ export struct MiniPlayer {
   }
 
   private commitSwipe(step: number): void {
-    if (this.swipeAnimating) {
+    if (this.swipeAnimating || this.isCoverSwipeBusy()) {
       return;
     }
     if (!this.hasTextWidth()) {
@@ -205,6 +242,184 @@ export struct MiniPlayer {
     });
   }
 
+  private coverSwipeSpan(): number {
+    return Theme.MINI_COVER;
+  }
+
+  private hasCoverSwipeActivity(): boolean {
+    return this.coverSwipeDragging || this.coverSwipeAnimating || this.coverSwipeCommitted ||
+      this.coverSwipeDirection !== 0 || this.coverSwipeOffsetX !== 0 ||
+      this.coverSwipePreviewPath.length > 0 || this.coverSwipeTargetSongId.length > 0;
+  }
+
+  private isCoverSwipeBusy(): boolean {
+    return this.coverSwipeDragging || this.coverSwipeAnimating || this.coverSwipeCommitted;
+  }
+
+  private clearCoverSwipeTimer(): void {
+    if (this.coverSwipeCommitTimer >= 0) {
+      clearTimeout(this.coverSwipeCommitTimer);
+      this.coverSwipeCommitTimer = -1;
+    }
+  }
+
+  private resetCoverSwipeState(): void {
+    this.coverSwipeToken++;
+    this.clearCoverSwipeTimer();
+    this.coverSwipeDragging = false;
+    this.coverSwipeAnimating = false;
+    this.coverSwipeCommitted = false;
+    this.coverSwipeSourceSongId = '';
+    this.coverSwipeTargetSongId = '';
+    this.coverSwipePreviewPath = '';
+    this.coverSwipeDirection = 0;
+    this.coverSwipeOffsetX = 0;
+  }
+
+  private applyCoverSwipeDirection(direction: number): void {
+    if (direction === 0 || direction === this.coverSwipeDirection) {
+      return;
+    }
+    this.coverSwipeDirection = direction;
+    const song: Song | undefined = direction > 0 ? this.nextSong() : this.previousSong();
+    this.coverSwipeTargetSongId = song !== undefined ? song.id : '';
+    this.coverSwipePreviewPath = song !== undefined ? song.coverPath : '';
+  }
+
+  private updateCoverSwipe(offsetX: number): void {
+    if (!this.coverSwipeDragging || this.coverSwipeAnimating || this.coverSwipeCommitted) {
+      return;
+    }
+    const next: number = clampSwipeOffset(offsetX, this.coverSwipeSpan());
+    this.coverSwipeOffsetX = next;
+    this.applyCoverSwipeDirection(swipeDirectionFor(next));
+  }
+
+  private beginCoverSwipe(offsetX: number): void {
+    if (this.coverSwipeAnimating || this.coverSwipeCommitted) {
+      return;
+    }
+    this.preloadAdjacentCovers();
+    this.clearCoverSwipeTimer();
+    this.coverSwipeToken++;
+    this.coverSwipeDragging = true;
+    this.coverSwipeSourceSongId = this.currentSongId;
+    this.coverSwipeDirection = 0;
+    this.coverSwipePreviewPath = '';
+    this.coverSwipeTargetSongId = '';
+    this.coverSwipeOffsetX = 0;
+    this.updateCoverSwipe(offsetX);
+  }
+
+  private settleCoverSwipe(): void {
+    if (this.coverSwipeAnimating) {
+      return;
+    }
+    const token: number = this.coverSwipeToken;
+    this.coverSwipeAnimating = true;
+    this.getUIContext().animateTo({
+      duration: COVER_SWIPE_ANIM_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.coverSwipeToken) {
+          return;
+        }
+        this.resetCoverSwipeState();
+      }
+    }, () => {
+      this.coverSwipeOffsetX = 0;
+    });
+  }
+
+  private endCoverSwipe(): void {
+    if (!this.coverSwipeDragging || this.coverSwipeAnimating || this.coverSwipeCommitted) {
+      return;
+    }
+    this.coverSwipeDragging = false;
+    const step: number = resolveSwipeStep(this.coverSwipeOffsetX, this.coverSwipeSpan());
+    if (step === 0) {
+      this.settleCoverSwipe();
+      return;
+    }
+    this.commitCoverSwipe(step);
+  }
+
+  private cancelCoverSwipe(): void {
+    if (!this.coverSwipeDragging || this.coverSwipeAnimating || this.coverSwipeCommitted) {
+      return;
+    }
+    this.coverSwipeDragging = false;
+    this.settleCoverSwipe();
+  }
+
+  private commitCoverSwipe(direction: number): void {
+    if (this.coverSwipeAnimating) {
+      return;
+    }
+    const span: number = this.coverSwipeSpan();
+    const target: number = direction > 0 ? -span : span;
+    const token: number = this.coverSwipeToken;
+    this.applyCoverSwipeDirection(direction);
+    this.coverSwipeAnimating = true;
+    this.getUIContext().animateTo({
+      duration: COVER_SWIPE_ANIM_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.coverSwipeToken) {
+          return;
+        }
+        this.coverSwipeAnimating = false;
+        if (this.currentSongId !== this.coverSwipeSourceSongId) {
+          this.resetCoverSwipeState();
+          return;
+        }
+        this.coverSwipeCommitted = true;
+        this.coverSwipeCommitTimer = setTimeout(() => {
+          this.coverSwipeCommitTimer = -1;
+          if (token !== this.coverSwipeToken) {
+            return;
+          }
+          this.recoverUnconsumedCoverSwipe(token);
+        }, COVER_SWIPE_COMMIT_FALLBACK_MS);
+        if (direction > 0) {
+          this.requestNextTrack();
+        } else {
+          this.requestPreviousTrack();
+        }
+      }
+    }, () => {
+      this.coverSwipeOffsetX = target;
+    });
+  }
+
+  private recoverUnconsumedCoverSwipe(token: number): void {
+    if (token !== this.coverSwipeToken || !this.coverSwipeCommitted) {
+      return;
+    }
+    this.coverSwipeCommitted = false;
+    this.coverSwipeAnimating = true;
+    this.getUIContext().animateTo({
+      duration: COVER_SWIPE_ANIM_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.coverSwipeToken) {
+          return;
+        }
+        this.resetCoverSwipeState();
+      }
+    }, () => {
+      this.coverSwipeOffsetX = 0;
+    });
+  }
+
+  private handleCoverSwipeCommitConsumed(): void {
+    if (!this.coverSwipeCommitted) {
+      return;
+    }
+    this.resetCoverSwipeState();
+    this.preloadAdjacentCovers();
+  }
+
   private currentTitleForUi(): string {
     const song: Song | undefined = this.vm.currentSong();
     return song !== undefined ? I18n.displaySongTitle(song.title) : this.title;
@@ -227,6 +442,21 @@ export struct MiniPlayer {
 
   private nextSong(): Song | undefined {
     return this.vm.peekNextSong();
+  }
+
+  /** 提前把前后邻曲封面按迷你封面解码档位预热进内存缓存，避免跟手预览先显示默认封面。 */
+  private preloadAdjacentCovers(): void {
+    if (this.currentSongId.length === 0) {
+      return;
+    }
+    const next: Song | undefined = this.nextSong();
+    if (next !== undefined) {
+      preloadCoverForVp(next.coverPath, Theme.MINI_COVER, this.getUIContext());
+    }
+    const previous: Song | undefined = this.previousSong();
+    if (previous !== undefined) {
+      preloadCoverForVp(previous.coverPath, Theme.MINI_COVER, this.getUIContext());
+    }
   }
 
   private previousTitle(): string {
@@ -310,7 +540,16 @@ export struct MiniPlayer {
             clearOnPathChange: true,
             slideOnPathChange: true,
             slideDirection: coverSlideState.direction,
-            foregroundSyncSeq: this.vm.coverForegroundSyncSeq
+            foregroundSyncSeq: this.vm.coverForegroundSyncSeq,
+            currentSongId: this.currentSongId,
+            swipeOffsetX: this.coverSwipeOffsetX,
+            swipeDirection: this.coverSwipeDirection,
+            swipePreviewPath: this.coverSwipePreviewPath,
+            swipeCommitted: this.coverSwipeCommitted,
+            swipeTargetSongId: this.coverSwipeTargetSongId,
+            onSwipeCommitConsumed: () => {
+              this.handleCoverSwipeCommitConsumed();
+            }
           })
 
           MiniProgressRing({
@@ -335,6 +574,21 @@ export struct MiniPlayer {
         .onClick(() => {
           this.onOpenPlayer();
         })
+        .gesture(
+          PanGesture({ fingers: 1, direction: PanDirection.Horizontal, distance: COVER_SWIPE_START_DISTANCE_VP })
+            .onActionStart((event: GestureEvent) => {
+              this.beginCoverSwipe(event.offsetX);
+            })
+            .onActionUpdate((event: GestureEvent) => {
+              this.updateCoverSwipe(event.offsetX);
+            })
+            .onActionEnd(() => {
+              this.endCoverSwipe();
+            })
+            .onActionCancel(() => {
+              this.cancelCoverSwipe();
+            })
+        )
 
         Stack({ alignContent: Alignment.TopStart }) {
           if (this.hasTextWidth() && Math.abs(this.swipeOffsetX) > SWIPE_EPSILON) {

@@ -36,16 +36,18 @@ export default function indexViewQueriesTest() {
       expect(isGroupDetailIn(state, LibraryView.ARTISTS)).assertFalse();
     });
 
-    it('detail_view_checks_playlist_on_current_view_mode', 0, () => {
+    it('detail_view_checks_playlist_on_page_mode', 0, () => {
       const state: LibraryViewState = new LibraryViewState();
       state.viewMode = LibraryView.PLAYLISTS;
       state.selectedPlaylistId = 'p1';
       expect(isPlaylistDetailIn(state, LibraryView.PLAYLISTS)).assertTrue();
       expect(isPlaylistDetailIn(state, LibraryView.SONGS)).assertFalse();
-      // 歌单详情打开时，任何 mode 的 detail 判定都按当前 viewMode 的歌单状态成立。
-      expect(isDetailViewIn(state, LibraryView.ALBUMS)).assertTrue();
+      // 二级页判定按页面 mode：歌单详情只作用于歌单页，不污染其他非激活页。
+      expect(isDetailViewIn(state, LibraryView.PLAYLISTS)).assertTrue();
+      expect(isDetailViewIn(state, LibraryView.ALBUMS)).assertFalse();
       state.viewMode = LibraryView.SONGS;
       expect(isDetailViewIn(state, LibraryView.SONGS)).assertFalse();
+      expect(isDetailViewIn(state, LibraryView.PLAYLISTS)).assertTrue();
     });
 
     it('manage_targets_follow_root_pages', 0, () => {
@@ -70,6 +72,10 @@ export default function indexViewQueriesTest() {
       state.selectedPlaylistId = 'p1';
       expect(libraryOverlayOpenIn(state, LibraryView.PLAYLISTS)).assertTrue();
       expect(libraryOverlayOpenIn(state, LibraryView.FOLDERS)).assertFalse();
+      // 切到其他标签后歌单二级页状态保留，滑回歌单页时覆盖层直接打开。
+      state.viewMode = LibraryView.SONGS;
+      expect(libraryOverlayOpenIn(state, LibraryView.PLAYLISTS)).assertTrue();
+      expect(libraryOverlayOpenIn(state, LibraryView.SONGS)).assertFalse();
     });
 
     it('tab_order_helpers', 0, () => {

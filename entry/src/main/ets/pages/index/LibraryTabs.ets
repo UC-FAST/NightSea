@@ -6,6 +6,30 @@ export function tabIndexForMode(order: number[], mode: number): number {
   return index >= 0 ? index : 0;
 }
 
+/** 当前标签左右紧邻的合法下标（不含当前下标）；用于预加载相邻标签页。 */
+export function adjacentTabIndices(index: number, count: number): number[] {
+  const result: number[] = [];
+  if (count <= 0 || index < 0 || index >= count) {
+    return result;
+  }
+  if (index > 0) {
+    result.push(index - 1);
+  }
+  if (index + 1 < count) {
+    result.push(index + 1);
+  }
+  return result;
+}
+
+/** 跟手滑动方向推算目标标签下标：当前页左移（负偏移）切下一页，右移切上一页；无有效目标返回 -1。 */
+export function adjacentIndexForSwipeOffset(index: number, currentOffset: number, count: number): number {
+  if (count <= 0 || index < 0 || index >= count || !Number.isFinite(currentOffset) || currentOffset === 0) {
+    return -1;
+  }
+  const target: number = currentOffset < 0 ? index + 1 : index - 1;
+  return target >= 0 && target < count ? target : -1;
+}
+
 export function modeAtTabIndex(order: number[], index: number): number {
   return index >= 0 && index < order.length ? order[index] : LibraryView.SONGS;
 }

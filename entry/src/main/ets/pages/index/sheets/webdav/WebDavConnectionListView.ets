@@ -8,7 +8,7 @@ import { EmptyStateView } from '../../../../components/EmptyStateView';
 import { ListSurface } from '../../../../components/ListSurface';
 import { WebDavConnection } from '../../../../model/WebDavConnection';
 import { WebDavImportController } from '../../../../service/webdav/WebDavImportController';
-import { webDavErrorText } from './WebDavUi';
+import { webDavErrorMessage } from '../../../../service/webdav/WebDavErrorMapping';
 import { showConfirmDialog } from '../../../../common/Dialog';
 
 const ROW_HEIGHT: number = 72;
@@ -158,7 +158,7 @@ export struct WebDavConnectionListView {
   ErrorBanner() {
     if (this.controller.errorKind !== undefined) {
       Column({ space: 4 }) {
-        Text(webDavErrorText(this.controller.errorKind))
+        Text(webDavErrorMessage(this.controller.errorKind, this.controller.errorConnectionName))
           .fontSize(Theme.F_SECONDARY)
           .fontColor(Theme.DANGER)
           .width('100%')

@@ -21,7 +21,7 @@ export interface IndexDataSourceSyncHost {
   getState: () => LibraryViewState;
   isGroupListMode: (mode: number) => boolean;
   isGroupDetail: (mode: number) => boolean;
-  isPlaylistDetail: () => boolean;
+  isPlaylistDetail: (mode: number) => boolean;
   getUiKey: () => string;
   getSongsVisibleFirst: () => number;
   getSongsVisibleLast: () => number;
@@ -47,25 +47,35 @@ export class IndexDataSourceSync {
     this.host = host;
   }
 
-  /** 把 @Trace 数据的即时派生结果同步进 LazyForEach 数据源；内容未变化时跳过。 */
-  syncSources(): void {
-    const mode: number = this.host.getState().viewMode;
+  /** 按指定页面 mode 把即时派生结果同步进对应 LazyForEach 数据源；非激活页预取同样可用。 */
+  syncSourceForMode(mode: number): void {
     if (mode === LibraryView.SONGS) {
       this.host.getSongsSource().setItemsIfChanged(this.host.getListPresenter().gridSongs());
       return;
     }
-    if (this.host.isGroupListMode(mode) && !this.host.isGroupDetail(mode)) {
-      this.host.getGroupSources()[mode].setItemsIfChanged(this.host.getListPresenter().buildGroups(mode));
+    if (this.host.isGroupListMode(mode)) {
+      if (this.host.isGroupDetail(mode)) {
+        this.host.getDetailSources()[mode].setItemsIfChanged(
+          this.host.getDetailPresenter().detailSongs(mode, true));
+      } else {
+        this.host.getGroupSources()[mode].setItemsIfChanged(
+          this.host.getListPresenter().buildGroups(mode));
+      }
       return;
     }
-    if (mode === LibraryView.PLAYLISTS && !this.host.isPlaylistDetail()) {
-      this.host.getPlaylistsSource().setItemsIfChanged(this.host.getDetailPresenter().visiblePlaylists());
-      return;
+    if (mode === LibraryView.PLAYLISTS) {
+      if (this.host.isPlaylistDetail(mode)) {
+        this.host.getDetailSources()[mode].setItemsIfChanged(
+          this.host.getDetailPresenter().detailSongs(mode, true));
+      } else {
+        this.host.getPlaylistsSource().setItemsIfChanged(this.host.getDetailPresenter().visiblePlaylists());
+      }
     }
-    if (this.host.isPlaylistDetail() || this.host.isGroupDetail(mode)) {
-      this.host.getDetailSources()[mode].setItemsIfChanged(
-        this.host.getDetailPresenter().detailSongs(mode, true));
-    }
+  }
+
+  /** 把 @Trace 数据的即时派生结果同步进 LazyForEach 数据源；内容未变化时跳过。 */
+  syncSources(): void {
+    this.syncSourceForMode(this.host.getState().viewMode);
   }
 
   /** 只通知当前可见范围重新取状态，不重建整张列表。 */
@@ -81,7 +91,7 @@ export class IndexDataSourceSync {
         this.host.getSongsVisibleLast());
       return;
     }
-    if (this.host.isPlaylistDetail() || this.host.isGroupDetail(mode)) {
+    if (this.host.isPlaylistDetail(mode) || this.host.isGroupDetail(mode)) {
       this.host.getDetailSources()[mode].notifyRange(this.host.getDetailVisibleFirst(mode),
         this.host.getDetailVisibleLast(mode));
       return;
@@ -105,7 +115,8 @@ export class IndexDataSourceSync {
 
   /** 歌单根列表可见时，节流刷新卡片封面与摘要（首曲封面可能异步补齐）。 */
   schedulePlaylistCoverRefresh(): void {
-    if (this.host.getState().viewMode !== LibraryView.PLAYLISTS || this.host.isPlaylistDetail()) {
+    const mode: number = this.host.getState().viewMode;
+    if (mode !== LibraryView.PLAYLISTS || this.host.isPlaylistDetail(mode)) {
       return;
     }
     if (this.playlistCoverRefreshTimer >= 0) {
@@ -113,7 +124,8 @@ export class IndexDataSourceSync {
     }
     this.playlistCoverRefreshTimer = setTimeout(() => {
       this.playlistCoverRefreshTimer = -1;
-      if (this.host.getState().viewMode === LibraryView.PLAYLISTS && !this.host.isPlaylistDetail()) {
+      const current: number = this.host.getState().viewMode;
+      if (current === LibraryView.PLAYLISTS && !this.host.isPlaylistDetail(current)) {
         this.host.getPlaylistsSource().notifyRange(
           this.host.getRootVisibleFirst(LibraryView.PLAYLISTS),
           this.host.getRootVisibleLast(LibraryView.PLAYLISTS));

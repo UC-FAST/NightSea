@@ -59,6 +59,7 @@ export class WebDavImportController implements WebDavImportUiState, WebDavAuthPr
   @Trace currentPath: string = '/';
   @Trace errorKind: WebDavErrorKind | undefined = undefined;
   @Trace errorDetail: string = '';
+  @Trace errorConnectionName: string = '';
   /** NAS 标签页连接认证失败时弹出的就地登录框状态。 */
   @Trace authPromptVisible: boolean = false;
   @Trace authPromptConnectionName: string = '';

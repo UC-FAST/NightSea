@@ -5,6 +5,8 @@ import {
   VIEW_TABS
 } from '../main/ets/common/library/LibraryTypes';
 import {
+  adjacentIndexForSwipeOffset,
+  adjacentTabIndices,
   mergeHiddenTabOrder,
   normalizeTabOrder,
   normalizeVisibleTabOrder,
@@ -109,6 +111,26 @@ export default function libraryTabsTest() {
         LibraryView.ARTISTS,
         LibraryView.ALBUMS
       ]);
+    });
+
+    it('returns_adjacent_tab_indices_within_bounds', 0, () => {
+      expect(adjacentTabIndices(0, 5)).assertDeepEquals([1]);
+      expect(adjacentTabIndices(2, 5)).assertDeepEquals([1, 3]);
+      expect(adjacentTabIndices(4, 5)).assertDeepEquals([3]);
+      expect(adjacentTabIndices(0, 1)).assertDeepEquals([]);
+      expect(adjacentTabIndices(-1, 5)).assertDeepEquals([]);
+      expect(adjacentTabIndices(5, 5)).assertDeepEquals([]);
+      expect(adjacentTabIndices(0, 0)).assertDeepEquals([]);
+    });
+
+    it('resolves_swipe_target_from_offset_direction', 0, () => {
+      expect(adjacentIndexForSwipeOffset(2, -12, 5)).assertEqual(3);
+      expect(adjacentIndexForSwipeOffset(2, 12, 5)).assertEqual(1);
+      expect(adjacentIndexForSwipeOffset(0, 12, 5)).assertEqual(-1);
+      expect(adjacentIndexForSwipeOffset(4, -12, 5)).assertEqual(-1);
+      expect(adjacentIndexForSwipeOffset(2, 0, 5)).assertEqual(-1);
+      expect(adjacentIndexForSwipeOffset(2, Number.NaN, 5)).assertEqual(-1);
+      expect(adjacentIndexForSwipeOffset(0, -12, 1)).assertEqual(-1);
     });
 
     it('keeps_hidden_nas_at_start_when_no_predecessor', 0, () => {

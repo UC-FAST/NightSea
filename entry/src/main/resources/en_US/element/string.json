@@ -838,15 +838,15 @@
                     },
                    {
                        "name":  "nas_protocol_webdav_desc",
-                       "value":  "Browse, stream, import, and upload files"
+                       "value":  "Browse, stream, download, and upload files"
                    },
                    {
                        "name":  "nas_protocol_dlna_title",
                        "value":  "DLNA media server"
                    },
                    {
-                        "name":  "nas_protocol_dlna_desc",
-                        "value":  "Read-only; supports online playback and download"
+                       "name":  "nas_protocol_dlna_desc",
+                       "value":  "Browse, stream, and download (read-only)"
                    },
                    {
                        "name":  "webdav_discover_action",
@@ -875,10 +875,6 @@
                     {
                         "name":  "nas_discover_section_title",
                         "value":  "LAN devices"
-                    },
-                    {
-                        "name":  "nas_discover_hint",
-                        "value":  "Searching for WebDAV and DLNA devices on your local network"
                     },
                     {
                         "name":  "nas_discover_empty_hint",
@@ -926,7 +922,7 @@
                      },
                      {
                          "name":  "webdav_dns_failed",
-                         "value":  "Server address could not be resolved"
+                         "value":  "Address could not be resolved"
                      },
                      {
                          "name":  "webdav_tls_failed",
@@ -942,7 +938,15 @@
                      },
                      {
                          "name":  "webdav_protocol_failed",
-                         "value":  "Unexpected server response"
+                         "value":  "Unexpected response"
+                     },
+                     {
+                         "name":  "webdav_error_named",
+                         "value":  "%s: %s"
+                     },
+                     {
+                         "name":  "webdav_error_with_detail",
+                         "value":  "%s (%s)"
                      },
                     {
                         "name":  "webdav_test_success",
@@ -962,7 +966,7 @@
                    },
                    {
                        "name":  "webdav_unsupported",
-                       "value":  "This server does not support WebDAV"
+                       "value":  "WebDAV is not supported"
                    },
                    {
                        "name":  "webdav_empty_folder",
@@ -1394,10 +1398,26 @@
                        "name":  "lyrics_cloud_source_imported",
                        "value":  " (User import)"
                    },
-                   {
-                       "name":  "lyrics_cloud_source_unknown",
-                       "value":  " (Unknown)"
-                   },
+                    {
+                        "name":  "lyrics_cloud_source_unknown",
+                        "value":  " (Unknown)"
+                    },
+                    {
+                        "name":  "lyrics_copyright_main",
+                        "value":  "Lyrics from %s. Copyright belongs to the original authors."
+                    },
+                    {
+                        "name":  "lyrics_copyright_translation",
+                        "value":  "Translation copyright belongs to %s."
+                    },
+                    {
+                        "name":  "lyrics_copyright_source_local",
+                        "value":  "Local file"
+                    },
+                    {
+                        "name":  "lyrics_copyright_source_unknown",
+                        "value":  "Unknown source"
+                    },
                    {
                        "name":  "source_filter",
                         "value":  "Source"

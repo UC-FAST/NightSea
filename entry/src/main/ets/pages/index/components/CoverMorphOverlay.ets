@@ -1,5 +1,6 @@
 import { Theme } from '../../../common/Theme';
 import { CoverFrame } from '../../../model/CoverFrame';
+import { CoverSwipeTarget } from '../../../model/CoverSwipeTarget';
 import { MorphState } from '../MorphState';
 import { RootOverlayView } from './RootOverlayView';
 
@@ -8,6 +9,10 @@ import { RootOverlayView } from './RootOverlayView';
 export struct CoverMorphOverlay {
   @Require @Param morph: MorphState;
   @Param pageIndex: number = 0;
+  /** 宽屏分栏：播放页与歌词页同屏显示。 */
+  @Param sideBySide: boolean = false;
+  /** 播放页稳定态允许长按封面拖给小艺（由 Index 单点判定）。 */
+  @Param coverDragEnabled: boolean = false;
   @Param openProgress: number = -1;
   @Param returnProgress: number = -1;
   @Param heroActive: boolean = false;
@@ -20,6 +25,7 @@ export struct CoverMorphOverlay {
   @Param safeTop: number = 44;
   @Param compactScreen: boolean = false;
   @Param hasCurrent: boolean = false;
+  @Param currentSongId: string = '';
   @Param coverPath: string = '';
   @Param coverDecodeDimension: number = 0;
   @Param coverVersion: number = 0;
@@ -28,6 +34,11 @@ export struct CoverMorphOverlay {
   @Param slideDirection: number = 1;
   @Param foregroundSyncSeq: number = 0;
   @Event onCoverClick: () => void = () => {
+  };
+  @Event onCoverSwipeTarget: (direction: number) => CoverSwipeTarget = () => new CoverSwipeTarget();
+  @Event onCoverSwipeCommit: (direction: number) => void = () => {
+  };
+  @Event onCoverSwipeDown: () => void = () => {
   };
 
   /** 外屏短屏歌词页隐藏头部：停稳后不再绘制左上角小封面，避免悬浮残影。*/
@@ -80,10 +91,13 @@ export struct CoverMorphOverlay {
   build() {
     RootOverlayView({
       pageIndex: this.pageIndex,
+      sideBySide: this.sideBySide,
+      coverDragEnabled: this.coverDragEnabled,
       morphActive: this.morph.morphActive,
       openProgress: this.openProgress,
       returnProgress: this.returnProgress,
       hasCurrent: this.hasCurrent,
+      currentSongId: this.currentSongId,
       playerCoverSize: this.playerCoverFrame.size,
       miniCoverSize: this.heroActive ? Theme.MINI_COVER : 0,
       coverPath: this.coverPath,
@@ -100,6 +114,13 @@ export struct CoverMorphOverlay {
       foregroundSyncSeq: this.foregroundSyncSeq,
       onCoverClick: () => {
         this.onCoverClick();
+      },
+      onCoverSwipeTarget: (direction: number): CoverSwipeTarget => this.onCoverSwipeTarget(direction),
+      onCoverSwipeCommit: (direction: number): void => {
+        this.onCoverSwipeCommit(direction);
+      },
+      onCoverSwipeDown: () => {
+        this.onCoverSwipeDown();
       }
     })
   }

@@ -1,6 +1,7 @@
 import continuationMatcherTest from './ContinuationMatcher.test';
 import continuationSnapshotTest from './ContinuationSnapshot.test';
 import lyricsParseTest from './LyricsParse.test';
+import lyricsCopyrightTest from './LyricsCopyright.test';
 import libraryModelTest from './LibraryModel.test';
 import matchScoringTest from './MatchScoring.test';
 import coreContractTest from './CoreContract.test';
@@ -115,11 +116,14 @@ import notificationSettingsRulesTest from './NotificationSettingsRules.test';
 import progressRatioTest from './ProgressRatio.test';
 import deleteSongDialogTextTest from './DeleteSongDialogText.test';
 import playbackSpeedTest from './PlaybackSpeed.test';
+import swipeCommitRulesTest from './SwipeCommitRules.test';
+import playerDismissRulesTest from './PlayerDismissRules.test';
 
 export default function testsuite() {
   continuationMatcherTest();
   continuationSnapshotTest();
   lyricsParseTest();
+  lyricsCopyrightTest();
   libraryModelTest();
   matchScoringTest();
   coreContractTest();
@@ -234,4 +238,6 @@ export default function testsuite() {
   progressRatioTest();
   deleteSongDialogTextTest();
   playbackSpeedTest();
+  swipeCommitRulesTest();
+  playerDismissRulesTest();
 }

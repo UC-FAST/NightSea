@@ -247,3 +247,9 @@
 - 场景：`powershell -File scripts/gate.ps1 *> log` 或 `hvigorw ... test *> log` 在新建 hvigor daemon 后命令不返回；日志实际已完成，但 daemon（node/java）继承 PowerShell 管道写端，PowerShell 一直等待 EOF。
 - 错误写法：`powershell ... *> .ai\evidence\gate.log; $LASTEXITCODE`（PowerShell 管道捕获子进程输出）。
 - 正确写法：`cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\gate.ps1 > .ai\evidence\gate.log 2>&1"`，或 `cmd /c '"...\hvigorw.bat" ... test > log 2>&1'`；用 cmd 的 OS 文件重定向，不创建 PowerShell 输出管道，命令立即返回且 `$LASTEXITCODE` 有效。
+
+## cmd 重定向日志被 hvigor daemon 占用（同上场景的副作用）
+
+- 场景：用 `cmd /c "... gate.ps1 > .ai\evidence\gate.log 2>&1"` 跑完首次 gate 后，立即重跑并覆盖同一日志文件。
+- 错误写法：直接重跑，cmd 报 `The process cannot access the file because it is being used by another process`，退出码 1（首次启动的 hvigor daemon 继承了日志文件写句柄，日志未被覆盖）。
+- 正确写法：先查 `Win32_Process` 中 `CreationDate` 对应本次运行的新 hvigor daemon（node/java）并 `Stop-Process` 停掉，释放句柄后重跑；或本次改用新日志文件名。判定 build 是否真正重编译仍以日志含 `Finished :entry:default@CompileArkTS` 为准（先 touch 改动文件）。

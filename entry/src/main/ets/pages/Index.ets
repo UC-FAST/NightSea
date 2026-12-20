@@ -8,6 +8,10 @@ import { Theme } from '../common/Theme';
 import { Immersive } from '../common/Immersive';
 import { Song, SongSortMode } from '../model/Song';
 import { CoverFrame } from '../model/CoverFrame';
+import {
+  PLAYER_DISMISS_SWIPE_START_DISTANCE_VP, resolvePlayerDismissSwipe
+} from '../common/PlayerDismissRules';
+import { CoverSwipeTarget } from '../model/CoverSwipeTarget';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { coverSlideState } from '../viewmodel/CoverSlideState';
 import { gripState } from '../viewmodel/GripState';
@@ -15,7 +19,10 @@ import { CacheService } from '../service/CacheService';
 import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { Background } from '../components/Background';
-import { PlayerDock, playerDockHeightVp } from '../components/PlayerDock';
+import {
+  PlayerDock, PLAYER_DOCK_TOP_PADDING, PLAYER_SPEED_ENTRY_HEIGHT, playerDockBodyHeightVp, playerDockHeightVp
+} from '../components/PlayerDock';
+import { PlayerSpeedEntryBar } from '../components/PlayerSpeedEntryBar';
 import { PlayerTopBar } from '../components/PlayerTopBar';
 import { EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
 import { I18n } from '../common/I18n';
@@ -572,6 +579,7 @@ struct Index {
     for (let i = 0; i < this.assembly.detailSources.length; i++) {
       this.assembly.detailSources[i].reload();
     }
+    this.assembly.tabs.onTabContentLayoutChanged();
   }
 
   // ---------------- 当前歌曲 / 播放页 ----------------
@@ -605,6 +613,33 @@ struct Index {
       this.openProgress < 0 && this.returnProgress < 0;
   }
 
+  /** 播放页封面长按拖给小艺：仅播放页稳定态启用（含透传到底层 PlayerPage 的下半封面）。 */
+  private coverDragEnabledForUi(): boolean {
+    return this.pageIndex === 1 && !this.morphState.morphActive &&
+      this.openProgress < 0 && this.returnProgress < 0;
+  }
+
+  /** 封面跟手切歌预览目标：按方向读取相邻可播歌曲，不改变队列/随机游标。 */
+  private coverSwipeTarget(direction: number): CoverSwipeTarget {
+    const song: Song | undefined = direction > 0 ? this.vm.peekNextSong() : this.vm.peekPreviousSong();
+    const target: CoverSwipeTarget = new CoverSwipeTarget();
+    if (song !== undefined) {
+      target.songId = song.id;
+      target.coverPath = song.coverPath;
+    }
+    return target;
+  }
+
+  /** 封面跟手切歌提交：先登记方向，再强制切换上一首/下一首。 */
+  private commitCoverSwipe(direction: number): void {
+    coverSlideState.arm(direction);
+    if (direction > 0) {
+      this.vm.next();
+    } else {
+      this.vm.previousTrack();
+    }
+  }
+
   /** 某一页对播放控件层的目标不透明度：列表页为 0，播放页/歌词页为 1。*/
   private dockTarget(page: number): number {
     return page > 0 ? 1 : 0;
@@ -613,6 +648,11 @@ struct Index {
   /** 播放控件层的尺寸/位置：竖屏统一贴底，横屏分栏时改用嵌入模式。*/
   private dockHeightVp(): number {
     return playerDockHeightVp(this.layoutHeightVp(), this.isCompactScreen);
+  }
+
+  /** 非分栏底部控件主体高度/位置：非紧凑模式倍速行由独立透明图层承载。 */
+  private dockBodyHeightVp(): number {
+    return playerDockBodyHeightVp(this.layoutHeightVp(), this.isCompactScreen);
   }
 
   /** 播放页和歌词页共用的渐隐高度，由歌词页顶部歌曲信息决定。*/
@@ -760,10 +800,10 @@ struct Index {
     this.vm.lyrics.ensureLyricsForCurrent();
   }
 
-  /** 播放页下滑关闭：复用返回手势的收起动画；Hero/翻页动画进行中忽略。 */
+  /** 播放页/歌词页下滑关闭：复用返回手势的收起动画；Hero/翻页动画进行中忽略。 */
   private collapsePlayerFromSwipe(): void {
-    if (this.pageIndex !== 1 || this.morphState.morphActive || this.clickMorphTarget >= 0 ||
-      this.openProgress >= 0 || this.returnProgress >= 0) {
+    if ((this.pageIndex !== 1 && this.pageIndex !== 2) || this.morphState.morphActive ||
+      this.clickMorphTarget >= 0 || this.openProgress >= 0 || this.returnProgress >= 0) {
       return;
     }
     this.pageNav.toPage(0);
@@ -889,6 +929,7 @@ struct Index {
           rootOriginX: this.rootOriginX,
           rootOriginY: this.rootOriginY,
           compactScreen: this.isCompactScreen,
+          coverDragEnabled: this.coverDragEnabledForUi(),
           currentSongId: this.assembly.currentSongId(),
           edgeFadeHeight: this.sharedFadeHeight(),
           swiperController: this.swiperController,
@@ -956,6 +997,8 @@ struct Index {
       CoverMorphOverlay({
         morph: this.morphState,
         pageIndex: this.pageIndex,
+        sideBySide: this.sideBySide(),
+        coverDragEnabled: this.coverDragEnabledForUi(),
         openProgress: this.openProgress,
         returnProgress: this.returnProgress,
         heroActive: this.heroActive(),
@@ -968,6 +1011,7 @@ struct Index {
         safeTop: this.safeTop,
         compactScreen: this.isCompactScreen,
         hasCurrent: this.assembly.hasCurrent(),
+        currentSongId: this.assembly.currentSongId(),
         coverPath: this.currentCoverForUi(),
         coverDecodeDimension: this.playerCoverDimension(),
         coverVersion: this.coverVersionForUi(),
@@ -983,6 +1027,13 @@ struct Index {
           } else if (this.pageIndex === 2) {
             this.openPlayer();
           }
+        },
+        onCoverSwipeTarget: (direction: number): CoverSwipeTarget => this.coverSwipeTarget(direction),
+        onCoverSwipeCommit: (direction: number): void => {
+          this.commitCoverSwipe(direction);
+        },
+        onCoverSwipeDown: () => {
+          this.collapsePlayerFromSwipe();
         }
       })
 
@@ -1036,7 +1087,19 @@ struct Index {
           top: this.safeTop
         })
         .position({ x: 0, y: 0 })
-        .hitTestBehavior(HitTestMode.Default)
+        .hitTestBehavior(HitTestMode.Transparent)
+        .gesture(
+          PanGesture({
+            fingers: 1,
+            direction: PanDirection.Down,
+            distance: PLAYER_DISMISS_SWIPE_START_DISTANCE_VP
+          })
+            .onActionEnd((event: GestureEvent) => {
+              if (resolvePlayerDismissSwipe(event.offsetY, event.velocityY)) {
+                this.collapsePlayerFromSwipe();
+              }
+            })
+        )
         .zIndex(3)
         .transition(TransitionEffect.IDENTITY)
       }
@@ -1046,25 +1109,42 @@ struct Index {
           vm: this.vm,
           compact: this.isCompactScreen,
           windowHeightVp: this.layoutHeightVp(),
+          onShowList: () => {
+            this.assembly.router.requestShowSheet(SheetKind.QUEUE);
+          }
+        })
+          .width('100%')
+          .height(this.dockBodyHeightVp())
+          .position({ x: 0, y: '100%' })
+          .translate({
+            y: -this.dockBodyHeightVp() + (1 - this.dockReveal) * DOCK_REVEAL_LIFT
+          })
+          .opacity(this.dockReveal)
+          .visibility(this.dockReveal > 0.001 ? Visibility.Visible : Visibility.Hidden)
+          .hitTestBehavior(this.dockReveal > 0.9 ? HitTestMode.Default : HitTestMode.None)
+          .zIndex(3)
+      }
+
+      // 倍速入口行独立为透明顶层：空白区域手势透传给下层 Swiper/PlayerPage/LyricsPage 列表。
+      if (!this.sideBySide() && !this.isCompactScreen) {
+        PlayerSpeedEntryBar({
+          vm: this.vm,
           windowWidthVp: this.layoutWidthVp(),
           morph: this.morphState,
           active: this.dockReveal > 0.9,
-          onShowList: () => {
-            this.assembly.router.requestShowSheet(SheetKind.QUEUE);
-          },
           onOpenLyricsMenu: () => {
             this.assembly.router.openLyricsMenuFromLyricsPage();
           }
         })
           .width('100%')
-          .height(this.dockHeightVp())
+          .height(PLAYER_SPEED_ENTRY_HEIGHT)
           .position({ x: 0, y: '100%' })
           .translate({
-            y: -this.dockHeightVp() + (1 - this.dockReveal) * DOCK_REVEAL_LIFT
+            y: -this.dockHeightVp() + PLAYER_DOCK_TOP_PADDING + (1 - this.dockReveal) * DOCK_REVEAL_LIFT
           })
           .opacity(this.dockReveal)
           .visibility(this.dockReveal > 0.001 ? Visibility.Visible : Visibility.Hidden)
-          .hitTestBehavior(this.dockReveal > 0.9 ? HitTestMode.Default : HitTestMode.None)
+          .hitTestBehavior(this.dockReveal > 0.9 ? HitTestMode.Transparent : HitTestMode.None)
           .zIndex(3)
       }
 

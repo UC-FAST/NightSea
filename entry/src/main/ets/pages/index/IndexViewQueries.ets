@@ -23,9 +23,9 @@ export function isPlaylistDetailIn(state: LibraryViewState, mode: number): boole
   return mode === LibraryView.PLAYLISTS && state.selectedPlaylistId.length > 0;
 }
 
-/** 歌手/专辑/文件夹/歌单共用同一套二级页；歌单判定始终按当前 viewMode。*/
+/** 歌手/专辑/文件夹/歌单共用同一套二级页；按传入页面 mode 判定，非激活页预加载时也能正确派生。*/
 export function isDetailViewIn(state: LibraryViewState, mode: number): boolean {
-  return isPlaylistDetailIn(state, state.viewMode) || isGroupDetailIn(state, mode);
+  return isPlaylistDetailIn(state, mode) || isGroupDetailIn(state, mode);
 }
 
 export function managesPlaylists(state: LibraryViewState): boolean {
@@ -39,7 +39,7 @@ export function managesConnections(state: LibraryViewState): boolean {
 /** 当前分类页上方是否盖有二级页/选歌面板：覆盖层打开时根列表只隐藏不销毁。*/
 export function libraryOverlayOpenIn(state: LibraryViewState, mode: number): boolean {
   if (mode === LibraryView.PLAYLISTS) {
-    return isPlaylistDetailIn(state, state.viewMode);
+    return isPlaylistDetailIn(state, mode);
   }
   return isGroupDetailIn(state, mode);
 }

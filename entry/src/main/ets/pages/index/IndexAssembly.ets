@@ -234,6 +234,7 @@ export class IndexAssembly {
     if (this.state.viewMode === LibraryView.NAS) {
       this.browse.rebuildNasDetailIndex();
     }
+    this.tabs.onSourcesChanged();
   }
 
   syncVisibleItemStates(): void {
@@ -865,7 +866,7 @@ export class IndexAssembly {
       getState: (): LibraryViewState => this.state,
       isGroupListMode: (mode: number): boolean => isGroupListMode(mode),
       isGroupDetail: (mode: number): boolean => this.isGroupDetail(mode),
-      isPlaylistDetail: (): boolean => this.isPlaylistDetail(),
+      isPlaylistDetail: (mode: number): boolean => this.isPlaylistDetail(mode),
       getUiKey: (): string => this.currentUiKey(),
       getSongsVisibleFirst: (): number => this.scroll.songsVisibleFirst,
       getSongsVisibleLast: (): number => this.scroll.songsVisibleLast,
@@ -976,8 +977,8 @@ export class IndexAssembly {
       getCoverVersion: (): number => this.vm.coverVersion,
       getLanguageVersion: (): number => this.appState.languageVersion,
       applySourceFilter: (songs: Song[]): Song[] => this.search.applySourceFilter(songs),
-      sortSongList: (songs: Song[], mode: SongSortMode, ascending: boolean): Song[] =>
-        this.search.sortSongListForUi(songs, mode, ascending)
+      sortSongList: (songs: Song[], mode: SongSortMode, ascending: boolean, pageMode: number): Song[] =>
+        this.search.sortSongListForUi(songs, mode, ascending, pageMode)
     };
     return host;
   }
@@ -1355,25 +1356,25 @@ export class IndexAssembly {
   private buildPageHost(): LibraryPageViewHost {
     const host: LibraryPageViewHost = {
       isSearching: (): boolean => this.search.isSearching(),
-      isPlaylistDetail: (): boolean => this.isPlaylistDetail(),
+      isPlaylistDetail: (mode: number): boolean => this.isPlaylistDetail(mode),
       managePlaylists: (): boolean => managesPlaylists(this.state),
       manageConnections: (): boolean => managesConnections(this.state),
       libraryOverlayOpen: (mode: number): boolean => libraryOverlayOpenIn(this.state, mode),
       detailRestoreIndex: (mode: number): number => this.scroll.detailVisibleFirst[mode],
       detailViewData: (mode: number): DetailViewData => this.detailViewData(mode),
-      detailCloudSourceAvailable: (mode: number): boolean => this.state.viewMode === LibraryView.NAS
+      detailCloudSourceAvailable: (mode: number): boolean => mode === LibraryView.NAS
         ? true : this.vm.cloudSourceFilterAvailable,
-      detailSourceFilter: (mode: number): number => this.state.viewMode === LibraryView.NAS
+      detailSourceFilter: (mode: number): number => mode === LibraryView.NAS
         ? 0 : this.state.sourceFilter,
-      detailLoading: (mode: number): boolean => this.state.viewMode === LibraryView.NAS &&
+      detailLoading: (mode: number): boolean => mode === LibraryView.NAS &&
         !this.state.listRefreshing &&
         (this.vm.nasImporter.phase === WebDavImportPhase.CONNECTING ||
           this.vm.nasImporter.phase === WebDavImportPhase.LISTING),
-      detailEmptyTitle: (mode: number): string => this.state.viewMode === LibraryView.NAS
+      detailEmptyTitle: (mode: number): string => mode === LibraryView.NAS
         ? I18n.t('webdav_empty_folder') : '',
-      detailLeadingIcon: (song: Song): string => this.state.viewMode === LibraryView.NAS
+      detailLeadingIcon: (mode: number, song: Song): string => mode === LibraryView.NAS
         ? this.nasAdapter.iconForSong(song) : '',
-      detailSongSelectable: (song: Song): boolean => this.state.viewMode !== LibraryView.NAS ||
+      detailSongSelectable: (mode: number, song: Song): boolean => mode !== LibraryView.NAS ||
         !this.nasAdapter.isDirectorySong(song),
       onDownloadSelected: (): void => {
         this.manage.downloadSelectedNasEntries();
@@ -1381,6 +1382,12 @@ export class IndexAssembly {
       canDownloadSelected: (): boolean => this.state.viewMode === LibraryView.NAS &&
         this.vm.nasImporter.phase === WebDavImportPhase.IDLE &&
         this.selection.selectedIds.length > 0,
+      onTabsAppear: (): void => {
+        this.tabs.onTabsAppear();
+      },
+      onTabGestureSwipe: (index: number, currentOffset: number): void => {
+        this.tabs.onTabGestureSwipe(index, currentOffset);
+      },
       onTabChange: (index: number): void => {
         this.tabs.onLibraryTabChange(index);
       },
@@ -1388,6 +1395,7 @@ export class IndexAssembly {
         this.tabs.onLibraryTabChange(targetIndex);
       },
       onTabAnimationEnd: (index: number): void => {
+        this.tabs.onLibraryTabAnimationEnd(index);
         this.ops.setInitialTabsIndex(index);
       },
       onAddSelectedToPlaylist: (): void => {

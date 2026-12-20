@@ -842,15 +842,15 @@
                     },
                    {
                        "name":  "nas_protocol_webdav_desc",
-                       "value":  "支持浏览、在线播放、下载导入与上传"
+                       "value":  "支持浏览、在线播放、下载与上传"
                    },
                    {
                        "name":  "nas_protocol_dlna_title",
                        "value":  "DLNA 媒体服务器"
                    },
                    {
-                        "name":  "nas_protocol_dlna_desc",
-                        "value":  "只读，支持在线播放与下载"
+                       "name":  "nas_protocol_dlna_desc",
+                       "value":  "支持浏览、在线播放与下载（只读）"
                    },
                    {
                        "name":  "webdav_discover_action",
@@ -879,10 +879,6 @@
                     {
                         "name":  "nas_discover_section_title",
                         "value":  "局域网设备"
-                    },
-                    {
-                        "name":  "nas_discover_hint",
-                        "value":  "正在搜索同一局域网内的 WebDAV 与 DLNA 设备"
                     },
                     {
                         "name":  "nas_discover_empty_hint",
@@ -930,7 +926,7 @@
                      },
                      {
                          "name":  "webdav_dns_failed",
-                         "value":  "无法解析服务器地址"
+                         "value":  "无法解析地址"
                      },
                      {
                          "name":  "webdav_tls_failed",
@@ -946,7 +942,15 @@
                      },
                      {
                          "name":  "webdav_protocol_failed",
-                         "value":  "服务器响应异常"
+                         "value":  "响应异常"
+                     },
+                     {
+                         "name":  "webdav_error_named",
+                         "value":  "「%s」%s"
+                     },
+                     {
+                         "name":  "webdav_error_with_detail",
+                         "value":  "%s（%s）"
                      },
                     {
                         "name":  "webdav_test_success",
@@ -966,7 +970,7 @@
                    },
                    {
                        "name":  "webdav_unsupported",
-                       "value":  "服务器不支持 WebDAV"
+                       "value":  "不支持 WebDAV"
                    },
                    {
                        "name":  "webdav_empty_folder",
@@ -1398,10 +1402,26 @@
                        "name":  "lyrics_cloud_source_imported",
                        "value":  "（用户导入）"
                    },
-                   {
-                       "name":  "lyrics_cloud_source_unknown",
-                       "value":  "（未知）"
-                   },
+                    {
+                        "name":  "lyrics_cloud_source_unknown",
+                        "value":  "（未知）"
+                    },
+                    {
+                        "name":  "lyrics_copyright_main",
+                        "value":  "歌词来自%s，版权归原作者所有"
+                    },
+                    {
+                        "name":  "lyrics_copyright_translation",
+                        "value":  "翻译著作权归%s所有"
+                    },
+                    {
+                        "name":  "lyrics_copyright_source_local",
+                        "value":  "本地文件"
+                    },
+                    {
+                        "name":  "lyrics_copyright_source_unknown",
+                        "value":  "未知来源"
+                    },
                    {
                        "name":  "source_filter",
                         "value":  "来源"

@@ -14,7 +14,7 @@ import { LyricsSubmenu } from '../../../common/library/LibraryTypes';
 import { clampLrcOffset, formatLrcOffset, hasLyricsRomaji, hasLyricsTranslation, hasTimedLyrics,
   LRC_OFFSET_BUTTON_STEP_MS, LRC_OFFSET_MAX_MS, LRC_OFFSET_MIN_MS, LRC_OFFSET_SLIDER_STEP_MS, readLrcOffset }
   from '../../../model/Lyrics';
-import { ACTION_ROW_SIDE_PADDING, DISABLED_ACTION_OPACITY } from '../../../common/library/LibraryConstants';
+import { ACTION_ROW_SIDE_PADDING } from '../../../common/library/LibraryConstants';
 import {
   UploadTargetKind,
   resolveUploadTargetKind,
@@ -82,14 +82,10 @@ export struct SongActionSheet {
   @Local private activeLyricsSource: string = '';
   @Local private lyricsOffsetMs: number = 0;
   @Local private lyricsOffsetAvailable: boolean = false;
-  /** 当前歌词是否带译文；不可用时翻译开关置灰。 */
+  /** 当前歌词是否带译文；不可用时隐藏翻译开关行。 */
   @Local private lyricsTranslationAvailable: boolean = false;
-  /** 翻译开关镜像：仅在可用时反映全局偏好。 */
-  @Local private lyricsTranslationOn: boolean = false;
-  /** 当前歌词是否带罗马音；不可用时罗马音开关置灰。 */
+  /** 当前歌词是否带罗马音；不可用时隐藏罗马音开关行。 */
   @Local private lyricsRomajiAvailable: boolean = false;
-  /** 罗马音开关镜像：仅在可用时反映全局偏好。 */
-  @Local private lyricsRomajiOn: boolean = false;
   /** 菜单内开关镜像；回前台或系统状态变化时与 VM 同步。 */
   @Local private desktopLyricOn: boolean = false;
   /** 当前歌曲云端歌词记录的来源分类；查询完成前不追加后缀。 */
@@ -238,20 +234,16 @@ export struct SongActionSheet {
     this.lyricsOffsetAvailable = content.length > 0 && hasTimedLyrics(content);
   }
 
-  /** 当前歌词是否带译文/罗马音决定对应开关可用性；不可用时置灰并显示为关闭。 */
+  /** 当前歌词是否带译文/罗马音决定对应开关行显隐；不可用时隐藏。 */
   private syncLyricsAnnotationState(): void {
     if (this.songId.length === 0) {
       this.lyricsTranslationAvailable = false;
-      this.lyricsTranslationOn = false;
       this.lyricsRomajiAvailable = false;
-      this.lyricsRomajiOn = false;
       return;
     }
     const content: string = this.vm.lyrics.lyricsContent(this.songId);
     this.lyricsTranslationAvailable = content.length > 0 && hasLyricsTranslation(content);
-    this.lyricsTranslationOn = this.lyricsTranslationAvailable && this.vm.lyricsTranslationEnabled;
     this.lyricsRomajiAvailable = content.length > 0 && hasLyricsRomaji(content);
-    this.lyricsRomajiOn = this.lyricsRomajiAvailable && this.vm.lyricsRomajiEnabled;
   }
 
   /** 歌词来源标签：云同步追加云端记录来源标注；网易云/QQ 按可用性追加“（译）”“（音）”。 */
@@ -581,62 +573,56 @@ export struct SongActionSheet {
           this.ActionRow('lyrics-offset', $r('app.string.lyrics_offset'), false, true, () => {
             this.openLyricsOffset();
           })
-          Row({ space: 12 }) {
-            Icon({
-              name: 'translate',
-              iconSize: Theme.ACTION_ICON,
-              color: this.lyricsTranslationAvailable ? Theme.TEXT_2 : Theme.TEXT_3,
-              strokeWidth: Theme.ICON_STROKE_THIN
-            })
-            Text($r('app.string.lyrics_translation'))
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(this.lyricsTranslationAvailable ? Theme.TEXT_1 : Theme.TEXT_3)
-            Blank()
-            Toggle({ type: ToggleType.Switch, isOn: this.lyricsTranslationOn })
-              .selectedColor(Theme.ACCENT)
-              .enabled(this.lyricsTranslationAvailable)
-              .onChange((enabled: boolean): void => {
-                if (!this.lyricsTranslationAvailable || enabled === this.lyricsTranslationOn) {
-                  return;
-                }
-                this.lyricsTranslationOn = enabled;
-                this.onSetLyricsTranslationEnabled(enabled);
+          if (this.lyricsTranslationAvailable) {
+            Row({ space: 12 }) {
+              Icon({
+                name: 'translate',
+                iconSize: Theme.ACTION_ICON,
+                color: Theme.TEXT_2,
+                strokeWidth: Theme.ICON_STROKE_THIN
               })
+              Text($r('app.string.lyrics_translation'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(Theme.TEXT_1)
+              Blank()
+              Toggle({ type: ToggleType.Switch, isOn: this.vm.lyricsTranslationEnabled })
+                .selectedColor(Theme.ACCENT)
+                .onChange((enabled: boolean): void => {
+                  if (enabled === this.vm.lyricsTranslationEnabled) {
+                    return;
+                  }
+                  this.onSetLyricsTranslationEnabled(enabled);
+                })
+            }
+            .width('100%')
+            .height(Theme.ACTION_ROW)
+            .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
           }
-          .width('100%')
-          .height(Theme.ACTION_ROW)
-          .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
-          .opacity(this.lyricsTranslationAvailable ? 1 : DISABLED_ACTION_OPACITY)
-          .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
-          .accessibilityStateDescription(this.lyricsTranslationAvailable ? '' : I18n.t('disabled_a11y'))
-          Row({ space: 12 }) {
-            Icon({
-              name: 'character-square',
-              iconSize: Theme.ACTION_ICON,
-              color: this.lyricsRomajiAvailable ? Theme.TEXT_2 : Theme.TEXT_3,
-              strokeWidth: Theme.ICON_STROKE_THIN
-            })
-            Text($r('app.string.lyrics_romaji'))
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontColor(this.lyricsRomajiAvailable ? Theme.TEXT_1 : Theme.TEXT_3)
-            Blank()
-            Toggle({ type: ToggleType.Switch, isOn: this.lyricsRomajiOn })
-              .selectedColor(Theme.ACCENT)
-              .enabled(this.lyricsRomajiAvailable)
-              .onChange((enabled: boolean): void => {
-                if (!this.lyricsRomajiAvailable || enabled === this.lyricsRomajiOn) {
-                  return;
-                }
-                this.lyricsRomajiOn = enabled;
-                this.onSetLyricsRomajiEnabled(enabled);
+          if (this.lyricsRomajiAvailable) {
+            Row({ space: 12 }) {
+              Icon({
+                name: 'character-square',
+                iconSize: Theme.ACTION_ICON,
+                color: Theme.TEXT_2,
+                strokeWidth: Theme.ICON_STROKE_THIN
               })
+              Text($r('app.string.lyrics_romaji'))
+                .fontSize(Theme.F_LIST_TITLE)
+                .fontColor(Theme.TEXT_1)
+              Blank()
+              Toggle({ type: ToggleType.Switch, isOn: this.vm.lyricsRomajiEnabled })
+                .selectedColor(Theme.ACCENT)
+                .onChange((enabled: boolean): void => {
+                  if (enabled === this.vm.lyricsRomajiEnabled) {
+                    return;
+                  }
+                  this.onSetLyricsRomajiEnabled(enabled);
+                })
+            }
+            .width('100%')
+            .height(Theme.ACTION_ROW)
+            .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
           }
-          .width('100%')
-          .height(Theme.ACTION_ROW)
-          .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
-          .opacity(this.lyricsRomajiAvailable ? 1 : DISABLED_ACTION_OPACITY)
-          .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
-          .accessibilityStateDescription(this.lyricsRomajiAvailable ? '' : I18n.t('disabled_a11y'))
           if (this.desktopLyricSupported || this.vm.desktopLyricEnabled) {
             Row({ space: 12 }) {
               Icon({

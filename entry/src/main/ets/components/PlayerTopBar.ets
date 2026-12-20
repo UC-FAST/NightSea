@@ -155,6 +155,7 @@ export struct PlayerTopBar {
             .color(Theme.TEXT_3)
             .selectedColor(Theme.ACCENT)
             .space(LengthMetrics.vp(DOT_GAP)))
+          .hitTestBehavior(HitTestMode.None)
       }
 
       Row() {
@@ -220,8 +221,10 @@ export struct PlayerTopBar {
       .width('100%')
       .height('100%')
       .justifyContent(FlexAlign.SpaceBetween)
+      .hitTestBehavior(HitTestMode.Transparent)
     }
     .width('100%')
     .height(Theme.TOP_BAR_HEIGHT)
+    .hitTestBehavior(HitTestMode.Transparent)
   }
 }

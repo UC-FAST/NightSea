@@ -140,19 +140,13 @@ export struct WebDavDiscoveryMenu {
       .borderRadius(Theme.R_FULL)
       .backgroundColor(Theme.WHITE_05)
 
-      Column({ space: 3 }) {
+      Column() {
         Text($r('app.string.nas_discover_section_title'))
           .fontSize(Theme.F_LIST_TITLE)
           .fontWeight(FontWeight.Medium)
           .fontColor(Theme.TEXT_1)
           .width('100%')
           .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text($r('app.string.nas_discover_hint'))
-          .fontSize(Theme.F_AUX)
-          .fontColor(Theme.TEXT_3)
-          .width('100%')
-          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .layoutWeight(1)

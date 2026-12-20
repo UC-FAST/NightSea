@@ -37,6 +37,8 @@ export interface LibraryActionRowHost {
 
 /** Tabs 切换与动画回调。 */
 export interface LibraryTabHost {
+  onTabsAppear: () => void;
+  onTabGestureSwipe: (index: number, currentOffset: number) => void;
   onTabChange: (index: number) => void;
   onAnimationStart: (index: number, targetIndex: number) => void;
   onTabAnimationEnd: (index: number) => void;
@@ -44,14 +46,15 @@ export interface LibraryTabHost {
 
 /** 二级详情页的派生值与回调。 */
 export interface LibraryDetailHost {
+  isPlaylistDetail: (mode: number) => boolean;
   detailRestoreIndex: (mode: number) => number;
   detailViewData: (mode: number) => DetailViewData;
   detailCloudSourceAvailable: (mode: number) => boolean;
   detailSourceFilter: (mode: number) => number;
   detailLoading: (mode: number) => boolean;
   detailEmptyTitle: (mode: number) => string;
-  detailLeadingIcon: (song: Song) => string;
-  detailSongSelectable: (song: Song) => boolean;
+  detailLeadingIcon: (mode: number, song: Song) => string;
+  detailSongSelectable: (mode: number, song: Song) => boolean;
   onDetailVisibleRange: (mode: number, first: number, last: number) => void;
   onPlayDetailSong: (song: Song) => void;
 }
@@ -73,7 +76,6 @@ export interface LibrarySelectionHost {
 /** 页面级搜索/管理/刷新状态与动作。 */
 export interface LibraryActionHost {
   isSearching: () => boolean;
-  isPlaylistDetail: () => boolean;
   managePlaylists: () => boolean;
   manageConnections: () => boolean;
   libraryOverlayOpen: (mode: number) => boolean;
@@ -189,6 +191,12 @@ export struct LibraryPageView {
     .animationDuration(this.tabAnimationDuration)
     // 管理、搜索和面板打开时禁止跟手切换，避免误触丢状态。
     .scrollable(!this.selection.manageMode && !this.host.isSearching() && !this.sheetOpen)
+    .onAppear(() => {
+      this.host.onTabsAppear();
+    })
+    .onGestureSwipe((index: number, extraInfo: TabsAnimationEvent) => {
+      this.host.onTabGestureSwipe(index, extraInfo.currentOffset);
+    })
     .onChange((index: number) => {
       this.host.onTabChange(index);
     })
@@ -250,14 +258,14 @@ export struct LibraryPageView {
               emptyTitle: this.host.detailEmptyTitle(mode),
               showFavoriteActions: mode !== LibraryView.NAS,
               searching: this.host.isSearching(),
-              playlistDetail: this.host.isPlaylistDetail(),
+              playlistDetail: this.host.isPlaylistDetail(mode),
               selectedLetter: this.state.pageActiveLetters[mode],
               contentRevision: mode === LibraryView.NAS ? this.state.nasMetadataRevision : 0,
               languageVersion: this.languageVersion,
               isCurrentSong: this.rootHost.isCurrentSong,
               isHighlightedSong: this.rootHost.isHighlightedSong,
-              leadingIconForSong: this.host.detailLeadingIcon,
-              isSongSelectable: this.host.detailSongSelectable,
+              leadingIconForSong: (song: Song): string => this.host.detailLeadingIcon(mode, song),
+              isSongSelectable: (song: Song): boolean => this.host.detailSongSelectable(mode, song),
               onClearSearch: () => {
                 this.host.onClearSearch();
               },
@@ -376,7 +384,7 @@ export struct LibraryPageView {
         ManageBar({
           selectedCount: this.selection.selectedIds.length,
           managePlaylists: this.host.managePlaylists(),
-          removeFromPlaylist: this.host.isPlaylistDetail(),
+          removeFromPlaylist: this.host.isPlaylistDetail(this.state.viewMode),
           cloudUploadAvailable: this.cloudUploadAvailable,
           cloudUploadableCount: this.cloudUploadableSelectedCount(),
           nasConnectionCount: this.nasConnectionCount,

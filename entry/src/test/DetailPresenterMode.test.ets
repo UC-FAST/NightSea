@@ -63,7 +63,7 @@ function buildHost(state: DetailState): IndexDetailHost {
       }
       return songs;
     },
-    sortSongList: (songs: Song[], mode: SongSortMode, ascending: boolean): Song[] => songs
+    sortSongList: (songs: Song[], mode: SongSortMode, ascending: boolean, pageMode: number): Song[] => songs
   };
   return host;
 }

@@ -7,6 +7,7 @@ import {
 } from '../../model/WebDavConnection';
 import { WebDavBrowserItem } from '../../model/WebDavBrowserItem';
 import { WebDavClient } from './WebDavClient';
+import { webDavConnectionContextName } from './WebDavErrorMapping';
 import { WebDavConnectionRepository } from './WebDavConnectionRepository';
 import { WebDavImportCore, WebDavImportPhase, WebDavImportUiState, WebDavImportView } from './WebDavImportCore';
 
@@ -64,7 +65,8 @@ export class WebDavBrowseController {
       if (err instanceof WebDavError && err.kind === WebDavErrorKind.CANCELLED) {
         return;
       }
-      this.core.handleError(err);
+      const contextName: string = webDavConnectionContextName(connection.name, connection.host);
+      this.core.handleError(err, contextName);
       if (this.ui.errorKind === WebDavErrorKind.AUTH && this.browseOnly) {
         // 就地登录：不打开完整编辑表单，也不额外弹错误 Toast。
         this.actions.showAuthPrompt(connection);
@@ -74,7 +76,7 @@ export class WebDavBrowseController {
       if (this.ui.errorKind === WebDavErrorKind.AUTH && !this.browseOnly) {
         const detail: string = this.ui.errorDetail;
         this.actions.startEdit(connection);
-        this.core.setError(WebDavErrorKind.AUTH, detail);
+        this.core.setError(WebDavErrorKind.AUTH, detail, contextName);
       }
       return;
     }
@@ -164,7 +166,7 @@ export class WebDavBrowseController {
       if (err instanceof WebDavError && err.kind === WebDavErrorKind.CANCELLED) {
         return false;
       }
-      this.core.handleError(err);
+      this.core.handleError(err, this.ui.activeConnectionName);
       this.core.showErrorToast();
       return false;
     } finally {

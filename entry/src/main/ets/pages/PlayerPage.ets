@@ -1,7 +1,11 @@
 import { Theme } from '../common/Theme';
+import {
+  PLAYER_DISMISS_SWIPE_START_DISTANCE_VP, resolvePlayerDismissSwipe
+} from '../common/PlayerDismissRules';
 import { FavoritePopAnimator } from '../common/FavoritePop';
 import { Song } from '../model/Song';
 import { CoverFrame } from '../model/CoverFrame';
+import { beginCoverShareDrag } from '../common/CoverDrag';
 import { Icon } from '../common/Icons';
 import { Immersive } from '../common/Immersive';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
@@ -38,10 +42,6 @@ const INFO_MARGIN_TOP_COMPACT: number = 8;
 const INFO_MARGIN_TOP_WIDE: number = 16;
 const INFO_MARGIN_TOP: number = 24;
 const TITLE_ARTIST_GAP: number = 6;
-/** 播放页下滑关闭：手势启动距离、松手关闭位移与速度阈值。 */
-const SWIPE_DOWN_START_DISTANCE_VP: number = 24;
-const SWIPE_DOWN_CLOSE_DISTANCE_VP: number = 64;
-const SWIPE_DOWN_CLOSE_VELOCITY_VP_S: number = 1000;
 
 
 /**
@@ -59,6 +59,8 @@ export struct PlayerPage {
   @Param edgeFadeHeight: number = 0;
   /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
   @Param compactScreen: boolean = false;
+  /** 播放页稳定态：允许封面长按拖给小艺。 */
+  @Param coverDragEnabled: boolean = false;
   /** 当前窗口宽度（vp）：封面与右侧 Dock 预留按窗口计算。 */
   @Param windowWidthVp: number = 0;
   /** 当前窗口高度（vp）：封面按窗口高度收缩。 */
@@ -84,6 +86,7 @@ export struct PlayerPage {
       embedded: this.embedded,
       edgeFadeHeight: this.edgeFadeHeight,
       compactScreen: this.compactScreen,
+      coverDragEnabled: this.coverDragEnabled,
       windowWidthVp: this.windowWidthVp,
       windowHeightVp: this.windowHeightVp,
       rootOriginX: this.rootOriginX,
@@ -93,10 +96,9 @@ export struct PlayerPage {
       onCoverFrame: this.onCoverFrame
     })
       .gesture(
-        PanGesture({ fingers: 1, direction: PanDirection.Down, distance: SWIPE_DOWN_START_DISTANCE_VP })
+        PanGesture({ fingers: 1, direction: PanDirection.Down, distance: PLAYER_DISMISS_SWIPE_START_DISTANCE_VP })
           .onActionEnd((event: GestureEvent) => {
-            if (event.offsetY >= SWIPE_DOWN_CLOSE_DISTANCE_VP ||
-              event.velocityY >= SWIPE_DOWN_CLOSE_VELOCITY_VP_S) {
+            if (resolvePlayerDismissSwipe(event.offsetY, event.velocityY)) {
               this.onSwipeDown();
             }
           })
@@ -120,6 +122,8 @@ struct PlayerView {
   @Param edgeFadeHeight: number = 0;
   /** 外屏/短屏：使用按高度收缩的紧凑播放页。 */
   @Param compactScreen: boolean = false;
+  /** 播放页稳定态：允许封面长按拖给小艺。 */
+  @Param coverDragEnabled: boolean = false;
   /** 当前窗口宽度（vp）：封面与右侧 Dock 预留按窗口计算。 */
   @Param windowWidthVp: number = 0;
   /** 当前窗口高度（vp）：封面按窗口高度收缩。 */
@@ -330,9 +334,16 @@ struct PlayerView {
       }
       .width(this.coverDimension())
       .height(this.coverDimension())
-      // 播放页封面由外层共享封面统一绘制，页内封面只保留布局与点击热区
+      // 播放页封面由外层共享封面统一绘制；下半区触摸透传到本占位，承载点击切歌词与长按拖拽
       .opacity(0)
-      .hitTestBehavior(HitTestMode.None)
+      .hitTestBehavior(HitTestMode.Default)
+      .accessibilityLevel('no')
+      .onClick(() => {
+        this.onOpenLyrics();
+      })
+      .draggable(this.coverDragEnabled)
+      .onDragStart((event: DragEvent): DragItemInfo =>
+        beginCoverShareDrag(event, this.vm.currentSong()?.coverPath ?? '', this.getUIContext()))
       .onAreaChange((oldValue: Area, newValue: Area) => {
         this.updateCoverOrigin(newValue);
       })

@@ -30,7 +30,7 @@ export interface IndexDetailHost {
   getCoverVersion: () => number;
   getLanguageVersion: () => number;
   applySourceFilter: (songs: Song[]) => Song[];
-  sortSongList: (songs: Song[], mode: SongSortMode, ascending: boolean) => Song[];
+  sortSongList: (songs: Song[], mode: SongSortMode, ascending: boolean, pageMode: number) => Song[];
 }
 
 /**
@@ -74,7 +74,7 @@ export class IndexDetailPresenter {
       songs = this.host.applySourceFilter(songs);
     }
     return this.host.sortSongList(songs, this.effectiveSortMode(mode),
-      this.effectiveSortAscending(mode));
+      this.effectiveSortAscending(mode), mode);
   }
 
   /** 二级页歌曲：必须按页面 mode 计算，避免非激活页用当前 viewMode 取到错误分组。*/

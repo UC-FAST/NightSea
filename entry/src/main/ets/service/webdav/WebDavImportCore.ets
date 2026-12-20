@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import {
@@ -10,6 +9,7 @@ import {
 } from '../../model/WebDavConnection';
 import { WebDavBrowserItem } from '../../model/WebDavBrowserItem';
 import { WebDavClient } from './WebDavClient';
+import { webDavErrorToastMessage } from './WebDavErrorMapping';
 import { WebDavPasswordStatus } from './WebDavPasswordState';
 
 export enum WebDavImportView {
@@ -55,6 +55,7 @@ export interface WebDavImportUiState {
   currentPath: string;
   errorKind: WebDavErrorKind | undefined;
   errorDetail: string;
+  errorConnectionName: string;
   authPromptVisible: boolean;
   authPromptConnectionName: string;
   authPromptHost: string;
@@ -114,50 +115,34 @@ export class WebDavImportCore {
     }
   }
 
-  setError(kind: WebDavErrorKind, detail: string): void {
+  setError(kind: WebDavErrorKind, detail: string, connectionName: string): void {
     this.ui.errorKind = kind;
     this.ui.errorDetail = detail;
+    this.ui.errorConnectionName = connectionName.trim();
   }
 
   clearError(): void {
     this.ui.errorKind = undefined;
     this.ui.errorDetail = '';
+    this.ui.errorConnectionName = '';
   }
 
-  handleError(err: Object): void {
+  handleError(err: Object, connectionName: string): void {
     if (err instanceof WebDavError) {
-      this.setError(err.kind, err.detail);
+      this.setError(err.kind, err.detail, connectionName);
     } else {
       const error: BusinessError = err as BusinessError;
-      this.setError(WebDavErrorKind.UNKNOWN, error.message);
+      this.setError(WebDavErrorKind.UNKNOWN, error.message, connectionName);
     }
   }
 
   showErrorToast(): void {
     const kind: WebDavErrorKind | undefined = this.ui.errorKind;
-    if (kind === undefined) {
+    if (kind === undefined || kind === WebDavErrorKind.CANCELLED) {
       return;
     }
-    let message: string = I18n.t('webdav_connect_failed');
-    if (kind === WebDavErrorKind.AUTH) {
-      message = I18n.t('webdav_auth_failed');
-    } else if (kind === WebDavErrorKind.NOT_FOUND) {
-      message = I18n.t('webdav_not_found');
-    } else if (kind === WebDavErrorKind.UNSUPPORTED) {
-      message = I18n.t('webdav_unsupported');
-    } else if (kind === WebDavErrorKind.TIMEOUT) {
-      message = I18n.t('webdav_timeout');
-    } else if (kind === WebDavErrorKind.DNS) {
-      message = I18n.t('webdav_dns_failed');
-    } else if (kind === WebDavErrorKind.TLS) {
-      message = I18n.t('webdav_tls_failed');
-    } else if (kind === WebDavErrorKind.CLEARTEXT) {
-      message = I18n.t('webdav_cleartext_blocked');
-    } else if (kind === WebDavErrorKind.IO) {
-      message = I18n.t('webdav_io_failed');
-    } else if (kind === WebDavErrorKind.PROTOCOL) {
-      message = I18n.t('webdav_protocol_failed');
-    }
-    this.host.showToast(message, TOAST_DEFAULT_MS);
+    this.host.showToast(
+      webDavErrorToastMessage(kind, this.ui.errorConnectionName, this.ui.errorDetail),
+      TOAST_DEFAULT_MS);
   }
 }

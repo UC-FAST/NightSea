@@ -202,9 +202,9 @@ export class IndexSearchSortController {
     }
   }
 
-  /** NAS 名称排序后按方向分组：升序文件夹在前，降序文件在前。 */
-  sortSongListForUi(songs: Song[], mode: SongSortMode, ascending: boolean): Song[] {
-    const nasView: boolean = this.state.viewMode === LibraryView.NAS;
+  /** NAS 名称排序后按方向分组：升序文件夹在前，降序文件在前。pageMode 为渲染该列表的页面分类。 */
+  sortSongListForUi(songs: Song[], mode: SongSortMode, ascending: boolean, pageMode: number): Song[] {
+    const nasView: boolean = pageMode === LibraryView.NAS;
     if (nasView && mode === SongSortMode.REMOTE_ORDER) {
       return orderNasRemoteResults(songs, ascending);
     }

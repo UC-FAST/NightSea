@@ -22,7 +22,11 @@ import {
 } from '../NasTransferRules';
 import { WebDavClient } from './WebDavClient';
 import { WebDavConnectionRepository, WebDavConnectionSaveResult } from './WebDavConnectionRepository';
-import { webDavErrorKindForCode, webDavErrorToastKey } from './WebDavErrorMapping';
+import {
+  webDavConnectionContextName,
+  webDavErrorKindForCode,
+  webDavErrorToastMessage
+} from './WebDavErrorMapping';
 import { WebDavUploadRequest, WebDavUploadResult, WebDavUploadService } from './WebDavUploadService';
 import { cloneWebDavConnection } from './WebDavImportRules';
 import { WebDavAuthPromptController } from './WebDavAuthPromptController';
@@ -222,12 +226,24 @@ export class WebDavUploadController implements WebDavAuthPromptController {
     return this.errorKindOf(err) === WebDavErrorKind.AUTH;
   }
 
-  private showErrorToast(err: Object): void {
+  private errorDetailOf(err: Object): string {
+    if (err instanceof WebDavError) {
+      return err.detail;
+    }
+    const error: BusinessError = err as BusinessError;
+    return error.message;
+  }
+
+  private showErrorToast(err: Object, connectionName: string): void {
     const kind: WebDavErrorKind = this.errorKindOf(err);
     if (kind === WebDavErrorKind.CANCELLED) {
       return;
     }
-    this.host.showToast(I18n.t(webDavErrorToastKey(kind)), TOAST_DEFAULT_MS);
+    const contextName: string = connectionName.trim().length > 0
+      ? connectionName : this.activeConnectionName;
+    this.host.showToast(
+      webDavErrorToastMessage(kind, contextName, this.errorDetailOf(err)),
+      TOAST_DEFAULT_MS);
   }
 
   private findConnection(connectionId: string): WebDavConnection | undefined {
@@ -375,7 +391,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
         this.showAuthPrompt(connection, WebDavUploadAuthRetry.SELECT_CONNECTION);
         return;
       }
-      this.showErrorToast(err);
+      this.showErrorToast(err, webDavConnectionContextName(connection.name, connection.host));
     }
   }
 
@@ -410,7 +426,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
           return false;
         }
       }
-      this.showErrorToast(err);
+      this.showErrorToast(err, this.activeConnectionName);
       return false;
     }
   }
@@ -505,7 +521,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
           return;
         }
       }
-      this.showErrorToast(err);
+      this.showErrorToast(err, this.activeConnectionName);
     }
   }
 
@@ -809,7 +825,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
             return false;
           }
           this.phase = WebDavUploadPhase.IDLE;
-          this.showErrorToast(listErr);
+          this.showErrorToast(listErr, webDavConnectionContextName(savedConnection.name, savedConnection.host));
           this.resetAuthPromptState();
           return false;
         }
@@ -838,7 +854,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
             return false;
           }
           this.phase = WebDavUploadPhase.IDLE;
-          this.showErrorToast(listErr);
+          this.showErrorToast(listErr, webDavConnectionContextName(savedConnection.name, savedConnection.host));
           this.resetAuthPromptState();
           return false;
         }
@@ -875,7 +891,7 @@ export class WebDavUploadController implements WebDavAuthPromptController {
             return false;
           }
           this.phase = WebDavUploadPhase.IDLE;
-          this.showErrorToast(mkdirErr);
+          this.showErrorToast(mkdirErr, webDavConnectionContextName(savedConnection.name, savedConnection.host));
           this.resetAuthPromptState();
           return false;
         }

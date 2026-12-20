@@ -7,6 +7,8 @@ import { quantizeCoverDecodeSize } from '../common/CoverSizes';
 const SLIDE_SETTLE_DELAY_MS: number = 20;
 const SLIDE_START_DELAY_MS: number = 20;
 const SLIDE_DURATION_MS: number = 220;
+/** 提交提升后延迟复位父级跟手状态，留出 1~2 帧让提升后的底层封面先完成渲染。 */
+const SWIPE_COMMIT_CONSUME_SETTLE_MS: number = 32;
 /** 列表快速滑动时延迟发起解码，避免已回收行占满封面队列。 */
 const LOAD_DEFER_MS: number = 90;
 const COVER_PRIORITY_UPGRADE: number = 1;
@@ -25,6 +27,21 @@ export struct CoverArt {
   @Param slideDirection: number = 1;
   /** 回前台封面同步序号：变化时取消推拉并立即展示当前封面。 */
   @Param foregroundSyncSeq: number = 0;
+  /** 当前歌曲身份：与封面路径配合识别相同封面路径/无封面的切歌。 */
+  @Param currentSongId: string = '';
+  /** 播放页封面跟手切歌累计位移（vp，负值向左/下一首，正值向右/上一首）。 */
+  @Param swipeOffsetX: number = 0;
+  /** 播放页封面跟手切歌方向：>0 下一首（左滑），<0 上一首（右滑），0 无。 */
+  @Param swipeDirection: number = 0;
+  /** 跟手切歌邻曲封面路径（随当前方向实时更新）。 */
+  @Param swipePreviewPath: string = '';
+  /** 提交态：已滑到满幅并等待切歌完成，用于把邻曲预览提升为底层封面。 */
+  @Param swipeCommitted: boolean = false;
+  /** 父级提交目标歌曲身份快照。 */
+  @Param swipeTargetSongId: string = '';
+  /** 提交提升完成后通知父级复位跟手状态。 */
+  @Event onSwipeCommitConsumed: () => void = () => {
+  };
   /** 列表场景关闭入场缩放动画，避免切标签/批量补封面时大量动画叠加。 */
   @Param revealAnimation: boolean = true;
   /** 列表场景延迟加载封面，快速滑动时被回收的行不会占用解码队列。 */
@@ -48,11 +65,16 @@ export struct CoverArt {
   @Local private sliding: boolean = false;
   @Local private slideProgress: number = 0;
   @Local private slideDir: number = 1;
+  @Local private swipePreviewPixelMap: image.PixelMap | undefined = undefined;
+  @Local private swipePreviewHasCover: boolean = false;
+  private swipePreviewLoadedPath: string = '';
+  private swipePreviewToken: number = 0;
   private coverLoader: CoverLoader = new CoverLoader();
   private slideToken: number = 0;
   private slideStartTimer: number = -1;
   private slideSettleTimer: number = -1;
   private slideCleanupTimer: number = -1;
+  private swipeConsumeTimer: number = -1;
   private handleForegroundSyncSeq: number = 0;
   private currentPath: string = '';
   private nextPath: string = '';
@@ -64,6 +86,9 @@ export struct CoverArt {
     this.handleForegroundSyncSeq = this.foregroundSyncSeq;
     this.adoptLoadedDefaultArtwork();
     this.loadDefaultArtwork();
+    if (this.swipePreviewPath.length > 0) {
+      this.reloadSwipePreview();
+    }
     this.applyCachedCover();
     if (this.isSatisfiedFromCache()) {
       // 内存缓存已是目标尺寸：无需 90ms 延迟 load，快速滚动时每行少一个定时器。
@@ -92,10 +117,15 @@ export struct CoverArt {
   aboutToDisappear(): void {
     this.cancelScheduledLoad();
     this.clearSlideTimers();
+    if (this.swipeConsumeTimer >= 0) {
+      clearTimeout(this.swipeConsumeTimer);
+      this.swipeConsumeTimer = -1;
+    }
     this.releaseCoverOwner();
     // 使仍在解码的旧请求失效，避免已离开的行使 @State 回写。
     this.coverLoader.begin();
     this.slideToken++;
+    this.swipePreviewToken++;
   }
 
   private clearSlideTimers(): void {
@@ -147,12 +177,64 @@ export struct CoverArt {
     }
   }
 
-  @Monitor('path', 'foregroundSyncSeq')
+  private reloadSwipePreview(): void {
+    const targetPath: string = this.swipePreviewPath;
+    const token: number = ++this.swipePreviewToken;
+    this.swipePreviewPixelMap = undefined;
+    this.swipePreviewHasCover = false;
+    this.swipePreviewLoadedPath = '';
+    if (targetPath.length === 0) {
+      return;
+    }
+    this.loadSwipePreview(targetPath, token);
+  }
+
+  @Monitor('swipePreviewPath')
+  onSwipePreviewPathChanged(mon?: IMonitor): void {
+    this.reloadSwipePreview();
+  }
+
+  private async loadSwipePreview(targetPath: string, token: number): Promise<void> {
+    const access = getCoverAccess();
+    if (access === undefined) {
+      return;
+    }
+    const targetSize: number = this.targetSize();
+    const cached: CoverCacheHit | undefined = access.getCachedCoverHit(targetPath, targetSize);
+    if (cached !== undefined && cached.pixelMap !== undefined) {
+      if (token !== this.swipePreviewToken || this.swipePreviewPath !== targetPath) {
+        return;
+      }
+      this.swipePreviewPixelMap = cached.pixelMap;
+      this.swipePreviewHasCover = true;
+      this.swipePreviewLoadedPath = targetPath;
+      if (cached.size >= targetSize) {
+        return;
+      }
+    }
+    const pixelMap: image.PixelMap | undefined = await access.loadCover(targetPath, targetSize);
+    if (token !== this.swipePreviewToken || this.swipePreviewPath !== targetPath) {
+      return;
+    }
+    if (pixelMap !== undefined) {
+      this.swipePreviewPixelMap = pixelMap;
+      this.swipePreviewHasCover = true;
+    } else if (this.swipePreviewLoadedPath !== targetPath) {
+      this.swipePreviewPixelMap = undefined;
+      this.swipePreviewHasCover = false;
+    }
+    this.swipePreviewLoadedPath = targetPath;
+  }
+
+  @Monitor('path', 'currentSongId', 'foregroundSyncSeq')
   onPathChanged(mon?: IMonitor): void {
     this.releaseCoverOwner();
     if (this.foregroundSyncSeq !== this.handleForegroundSyncSeq) {
       this.handleForegroundSyncSeq = this.foregroundSyncSeq;
       this.applyImmediateCoverSync();
+      return;
+    }
+    if (this.tryConsumeCommittedSwipe()) {
       return;
     }
     if (!this.slideOnPathChange) {
@@ -269,6 +351,74 @@ export struct CoverArt {
     }
     this.currentPath = targetPath;
     this.upgradePending = false;
+    this.load();
+  }
+
+  /** 提交跟手切歌后：把已加载的邻曲预览提升为底层封面，跳过第二次推拉。 */
+  private tryConsumeCommittedSwipe(): boolean {
+    if (!this.swipeCommitted) {
+      return false;
+    }
+    this.clearSlideTimers();
+    this.slideToken++;
+    this.resetNextLayer();
+    const targetPath: string = this.path;
+    const previewReady: boolean = this.swipePreviewLoadedPath === targetPath &&
+      (targetPath.length === 0 || (this.swipePreviewHasCover && this.swipePreviewPixelMap !== undefined));
+    if (previewReady) {
+      this.hasCover = this.swipePreviewHasCover && this.swipePreviewPixelMap !== undefined;
+      this.pixelMap = this.hasCover ? this.swipePreviewPixelMap : undefined;
+      this.currentPath = targetPath;
+      this.upgradePending = false;
+      if (targetPath.length === 0) {
+        this.loadDefaultArtwork();
+        this.coverLoader.reset();
+      } else {
+        this.coverLoader.markLoaded(targetPath);
+      }
+    } else {
+      this.promoteSwipeTargetFromCacheOrLoad(targetPath);
+    }
+    this.scheduleSwipeCommitConsumed();
+    return true;
+  }
+
+  /** 提升后的底层封面先在新偏移渲染至少一帧，再通知父级复位跟手状态。 */
+  private scheduleSwipeCommitConsumed(): void {
+    if (this.swipeConsumeTimer >= 0) {
+      return;
+    }
+    this.swipeConsumeTimer = setTimeout(() => {
+      this.swipeConsumeTimer = -1;
+      this.onSwipeCommitConsumed();
+    }, SWIPE_COMMIT_CONSUME_SETTLE_MS);
+  }
+
+  private promoteSwipeTargetFromCacheOrLoad(targetPath: string): void {
+    this.pixelMap = undefined;
+    this.hasCover = false;
+    this.currentPath = '';
+    this.upgradePending = false;
+    if (targetPath.length === 0) {
+      this.loadDefaultArtwork();
+      this.coverLoader.reset();
+      return;
+    }
+    const access = getCoverAccess();
+    const targetSize: number = this.targetSize();
+    if (access !== undefined) {
+      const hit: CoverCacheHit | undefined = access.getCachedCoverHit(targetPath, targetSize);
+      if (hit !== undefined && hit.pixelMap !== undefined) {
+        this.pixelMap = hit.pixelMap;
+        this.hasCover = true;
+        this.currentPath = targetPath;
+        this.upgradePending = hit.size < targetSize;
+        if (!this.upgradePending) {
+          this.coverLoader.markLoaded(targetPath);
+          return;
+        }
+      }
+    }
     this.load();
   }
 
@@ -406,6 +556,26 @@ export struct CoverArt {
     return this.sliding || this.nextHasCover || this.slideProgress > 0;
   }
 
+  private swipeMode(): boolean {
+    return this.swipeDirection !== 0 || this.swipeOffsetX !== 0 || this.swipePreviewPath.length > 0;
+  }
+
+  private swipeLayerDirection(): number {
+    return this.swipeDirection < 0 ? -1 : 1;
+  }
+
+  private baseCoverX(): number {
+    return this.swipeMode() ? this.swipeOffsetX : this.baseSlideX();
+  }
+
+  private swipeNextLayerX(): number {
+    return this.swipeOffsetX + this.swipeLayerDirection() * this.slideDistance();
+  }
+
+  private swipeLayerVisible(): boolean {
+    return this.swipeMode();
+  }
+
   private async slideToPath(): Promise<void> {
     const targetPath: string = this.path;
     this.clearSlideTimers();
@@ -531,9 +701,33 @@ export struct CoverArt {
     }
     .width('100%')
     .height('100%')
-    .translate({ x: this.baseSlideX() })
+    .translate({ x: this.baseCoverX() })
     .borderRadius(this.slideOnPathChange ? 0 : this.radius)
     .clip(true)
+  }
+
+  @Builder
+  SwipeNextCoverLayer() {
+    Stack() {
+      if (this.swipePreviewHasCover && this.swipePreviewPixelMap !== undefined) {
+        Image(this.swipePreviewPixelMap)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .scale({ x: this.contentScale, y: this.contentScale })
+          .animation({ duration: this.contentScaleAnimMs, curve: Theme.EASE })
+          .draggable(false)
+          .hitTestBehavior(HitTestMode.None)
+      } else {
+        this.PlaceholderCover()
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .translate({ x: this.swipeNextLayerX() })
+    .borderRadius(0)
+    .clip(true)
+    .opacity(this.swipeLayerVisible() ? 1 : 0)
   }
 
   @Builder
@@ -563,8 +757,10 @@ export struct CoverArt {
   build() {
     Stack() {
       this.BaseCoverLayer()
-      // 推拉模式常驻顶层作为动画目标；其它场景仅在过渡中或持有真实新封面时挂载。
-      if (this.slideOnPathChange || this.sliding || this.nextHasCover) {
+      // 跟手切歌期间显示邻曲预览层；其它场景由常规推拉层承载自动切歌动画。
+      if (this.swipeMode()) {
+        this.SwipeNextCoverLayer()
+      } else if (this.slideOnPathChange || this.sliding || this.nextHasCover) {
         this.NextCoverLayer()
       }
 

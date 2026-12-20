@@ -9,6 +9,7 @@ import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { CloudLyricsRecordSource } from '../common/CloudLyricsSourceRules';
+import { lyricsCopyrightSourceLabel } from '../common/LyricsCopyright';
 import { noteFailure } from '../common/SafeTask';
 import { showAppToast } from '../common/Toast';
 import { NetworkState } from '../common/NetworkState';
@@ -2463,6 +2464,20 @@ export class PlayerViewModel {
       return undefined;
     }
     return this.songs[this.currentIndex];
+  }
+
+  /** 歌词页版权说明使用的当前歌词来源展示名；读取 lyricsSourceSignature 建立来源变化依赖。 */
+  lyricsCopyrightSourceName(): string {
+    const song: Song | undefined = this.currentSong();
+    if (song === undefined) {
+      return lyricsCopyrightSourceLabel('', '');
+    }
+    // 读取 @Trace 签名：歌词加载/换源/清除/云端回填后触发歌词页版权文案重算。
+    this.lyricsSourceSignature;
+    const source: LyricsSource = song.onlineOnly
+      ? new LyricsSource('api', this.lyrics.onlineLyricsSource(song.id))
+      : this.cache.data.lyrics.getLyricsSource(song.id);
+    return lyricsCopyrightSourceLabel(source.type, source.detail);
   }
 
   /** 歌曲累计完整播放次数（本机 + 其他设备）。*/
