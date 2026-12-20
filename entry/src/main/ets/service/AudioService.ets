@@ -467,7 +467,7 @@ export class AudioService {
         await this.stopBackgroundTask();
         this.handlePlaybackFailure();
         if (this.callbacks !== undefined) {
-          this.callbacks.onError(I18n.t('online_playback_failed'));
+          this.callbacks.onError(I18n.t('nas_playback_failed'));
         }
         Logger.error('Audio', `load nas stream failed: ${(err as BusinessError).message}`);
       }

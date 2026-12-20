@@ -163,7 +163,7 @@ export struct NasConnectionFormView {
     }
     const state: NasPasswordState = this.controller.passwordStatusFor(this.connection.id);
     if (state === NasPasswordState.NOT_SYNCED) {
-      return I18n.t('webdav_password_not_synced_hint');
+      return I18n.t('nas_password_not_synced_hint');
     }
     return '';
   }
@@ -197,13 +197,13 @@ export struct NasConnectionFormView {
     }
     const host: string = this.host.trim();
     if (host.length === 0 || host.indexOf(' ') >= 0) {
-      this.validationError = I18n.t('webdav_invalid_host');
+      this.validationError = I18n.t('nas_invalid_host');
       return false;
     }
     if (this.portText.trim().length > 0) {
       const port: number = Number(this.portText.trim());
       if (!isValidNasPort(port)) {
-        this.validationError = I18n.t('webdav_invalid_port');
+        this.validationError = I18n.t('nas_invalid_port');
         return false;
       }
     }
@@ -357,7 +357,7 @@ export struct NasConnectionFormView {
       title: $r('app.string.webdav_self_signed_title'),
       message: $r('app.string.webdav_self_signed_message'),
       confirmLabel: I18n.t('webdav_self_signed_enable'),
-      cancelLabel: I18n.t('webdav_cancel'),
+      cancelLabel: I18n.t('nas_cancel'),
       onCancel: () => {
         this.cancelSelfSigned();
       },
@@ -439,7 +439,7 @@ export struct NasConnectionFormView {
           .fontColor(Theme.DANGER)
           .width('100%')
         if (this.controller.errorDetail.length > 0) {
-          Text(I18n.t('webdav_error_detail', this.controller.errorDetail))
+          Text(I18n.t('nas_error_detail', this.controller.errorDetail))
             .fontSize(Theme.F_AUX)
             .fontColor(Theme.TEXT_3)
             .maxLines(3)
@@ -455,7 +455,7 @@ export struct NasConnectionFormView {
   @Builder
   UrlPreview() {
     Row({ space: 8 }) {
-      Text($r('app.string.webdav_url_preview'))
+      Text($r('app.string.nas_url_preview'))
         .width(GROUP_LABEL_WIDTH)
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_1)
@@ -537,7 +537,7 @@ export struct NasConnectionFormView {
             .height(Theme.SPINNER_SIZE_SMALL)
             .color(Theme.ACCENT)
         } else {
-          Text($r('app.string.webdav_test_connection'))
+          Text($r('app.string.nas_test_connection'))
             .fontSize(Theme.F_SECONDARY)
             .fontWeight(FontWeight.Medium)
             .fontColor(Theme.ACCENT)
@@ -562,7 +562,7 @@ export struct NasConnectionFormView {
             .height(Theme.SPINNER_SIZE_SMALL)
             .color(Theme.ON_ACCENT)
         } else {
-          Text($r('app.string.webdav_save'))
+          Text($r('app.string.nas_save'))
             .fontSize(Theme.F_SECONDARY)
             .fontWeight(FontWeight.Medium)
             .fontColor(Theme.ON_ACCENT)
@@ -593,9 +593,9 @@ export struct NasConnectionFormView {
           } else {
           Column() {
             this.GroupedField({
-              label: $r('app.string.webdav_name'),
+              label: $r('app.string.nas_name'),
               value: this.name,
-              placeholder: $r('app.string.webdav_name_placeholder'),
+              placeholder: $r('app.string.nas_name_placeholder'),
               onChange: (value: string): void => {
                 this.name = value;
               },
@@ -612,9 +612,9 @@ export struct NasConnectionFormView {
 
           Column() {
             this.GroupedField({
-              label: $r('app.string.webdav_host'),
+              label: $r('app.string.nas_host'),
               value: this.host,
-              placeholder: $r('app.string.webdav_host_placeholder'),
+              placeholder: $r('app.string.nas_host_placeholder'),
               onChange: (value: string): void => {
                 this.host = value;
               },
@@ -624,9 +624,9 @@ export struct NasConnectionFormView {
             })
 
             this.GroupedField({
-              label: $r('app.string.webdav_port'),
+              label: $r('app.string.nas_port'),
               value: this.portText,
-              placeholder: $r('app.string.webdav_port_placeholder'),
+              placeholder: $r('app.string.nas_port_placeholder'),
               onChange: (value: string): void => {
                 this.portText = value;
               },
@@ -636,11 +636,11 @@ export struct NasConnectionFormView {
             })
 
             this.GroupedField({
-              label: this.isSmb() ? $r('app.string.smb_path') : $r('app.string.webdav_path'),
+              label: this.isSmb() ? $r('app.string.smb_path') : $r('app.string.nas_path'),
               value: this.rootPath,
               placeholder: this.isSmb()
                 ? $r('app.string.smb_path_placeholder')
-                : $r('app.string.webdav_path_placeholder'),
+                : $r('app.string.nas_path_placeholder'),
               onChange: (value: string): void => {
                 this.rootPath = value;
               },
@@ -659,9 +659,9 @@ export struct NasConnectionFormView {
 
           Column() {
             this.GroupedField({
-              label: $r('app.string.webdav_username'),
+              label: $r('app.string.nas_username'),
               value: this.username,
-              placeholder: $r('app.string.webdav_username_placeholder'),
+              placeholder: $r('app.string.nas_username_placeholder'),
               onChange: (value: string): void => {
                 this.username = value;
               },
@@ -671,11 +671,11 @@ export struct NasConnectionFormView {
             })
 
             this.GroupedField({
-              label: $r('app.string.webdav_password'),
+              label: $r('app.string.nas_password'),
               value: this.password,
               placeholder: this.isEditing()
-                ? $r('app.string.webdav_password_keep')
-                : $r('app.string.webdav_password_placeholder'),
+                ? $r('app.string.nas_password_keep')
+                : $r('app.string.nas_password_placeholder'),
               onChange: (value: string): void => {
                 this.password = value;
               },

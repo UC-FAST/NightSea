@@ -388,7 +388,7 @@ export struct NasDiscoveryMenu {
 
       if (this.scanActive()) {
         this.FooterButton({
-          label: $r('app.string.webdav_discover_stop'),
+          label: $r('app.string.nas_discover_stop'),
           symbol: $r('sys.symbol.pause'),
           onTap: (): void => {
             this.onStop();

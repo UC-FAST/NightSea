@@ -140,7 +140,7 @@ struct LibraryRootContent {
         selectedLetter: this.host.selectedLetter(this.mode),
         languageVersion: this.languageVersion,
         addTileLabel: this.mode === LibraryView.NAS && !this.host.isSearching() &&
-          !this.selection.manageMode ? I18n.t('webdav_add_connection') : '',
+          !this.selection.manageMode ? I18n.t('nas_add_connection') : '',
         onAddTile: (): void => {
           this.host.onAddConnection();
         },
@@ -214,8 +214,8 @@ struct LibraryRootContent {
     } else if (this.state.kind === RootRenderStateKind.NAS_EMPTY_CONNECTIONS) {
       EmptyStateView({
         iconName: 'externaldrive-3',
-        title: I18n.t('webdav_empty_connections'),
-        actionLabel: I18n.t('webdav_add_connection'),
+        title: I18n.t('nas_empty_connections'),
+        actionLabel: I18n.t('nas_add_connection'),
         actionIcon: 'plus',
         compact: this.compactScreen,
         onAction: () => {

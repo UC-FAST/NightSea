@@ -665,31 +665,31 @@
                        "value":  "Couldn't open the file picker. Try again."
                    },
                     {
-                        "name":  "import_from_webdav",
+                        "name":  "import_from_nas",
                         "value":  "Connect to NAS"
                     },
                     {
-                        "name":  "import_from_webdav_hint",
+                        "name":  "import_from_nas_hint",
                         "value":  "NAS / WebDAV / SMB"
                     },
                     {
-                        "name":  "webdav_title",
+                        "name":  "nas_title",
                         "value":  "Connect to NAS"
                     },
                     {
-                        "name":  "webdav_login_title",
+                        "name":  "nas_login_title",
                         "value":  "Sign In"
                     },
                     {
-                        "name":  "webdav_login_message",
+                        "name":  "nas_login_message",
                         "value":  "Incorrect username or password. Please try again."
                     },
                     {
-                        "name":  "webdav_login_required",
+                        "name":  "nas_login_required",
                         "value":  "Enter username and password"
                     },
                     {
-                        "name":  "webdav_login_action",
+                        "name":  "nas_login_action",
                         "value":  "Sign In"
                     },
                     {
@@ -705,51 +705,51 @@
                         "value":  "Downloading from NAS"
                     },
                     {
-                        "name":  "nas_online_a11y",
+                        "name":  "nas_playback_a11y",
                         "value":  "NAS online song"
                     },
                    {
-                       "name":  "webdav_add_connection",
+                       "name":  "nas_add_connection",
                        "value":  "Add connection"
                    },
                    {
-                       "name":  "webdav_edit_connection",
+                       "name":  "nas_edit_connection",
                        "value":  "Edit connection"
                    },
                    {
-                        "name":  "webdav_empty_connections",
+                        "name":  "nas_empty_connections",
                         "value":  "No NAS connections yet"
                    },
                    {
-                       "name":  "webdav_name",
+                       "name":  "nas_name",
                        "value":  "Name"
                    },
                     {
-                         "name":  "webdav_name_placeholder",
+                         "name":  "nas_name_placeholder",
                          "value":  "Uses IP address as name by default"
                     },
                    {
-                       "name":  "webdav_host",
+                       "name":  "nas_host",
                        "value":  "Server address"
                    },
                    {
-                        "name":  "webdav_host_placeholder",
+                        "name":  "nas_host_placeholder",
                         "value":  "IP or hostname"
                    },
                    {
-                       "name":  "webdav_port",
+                       "name":  "nas_port",
                        "value":  "Port"
                    },
                    {
-                       "name":  "webdav_port_placeholder",
+                       "name":  "nas_port_placeholder",
                        "value":  "Leave blank for default"
                    },
                    {
-                       "name":  "webdav_path",
+                       "name":  "nas_path",
                        "value":  "Path"
                    },
                     {
-                        "name":  "webdav_path_placeholder",
+                        "name":  "nas_path_placeholder",
                         "value":  "For example /music"
                     },
                     {
@@ -769,43 +769,43 @@
                         "value":  "Enter a root path containing a share name (e.g. /music)"
                     },
                     {
-                        "name":  "webdav_url_preview",
+                        "name":  "nas_url_preview",
                         "value":  "URL preview"
                     },
                    {
-                       "name":  "webdav_username",
+                       "name":  "nas_username",
                        "value":  "Username"
                    },
                    {
-                       "name":  "webdav_username_placeholder",
+                       "name":  "nas_username_placeholder",
                        "value":  "Leave blank for anonymous"
                    },
                    {
-                       "name":  "webdav_password",
+                       "name":  "nas_password",
                        "value":  "Password"
                    },
                    {
-                       "name":  "webdav_password_placeholder",
+                       "name":  "nas_password_placeholder",
                        "value":  "Enter password"
                    },
                    {
-                       "name":  "webdav_password_keep",
+                       "name":  "nas_password_keep",
                        "value":  "Leave blank to keep the saved password"
                    },
                    {
-                       "name":  "webdav_password_state_empty",
+                       "name":  "nas_password_state_empty",
                        "value":  "No password"
                    },
                    {
-                       "name":  "webdav_password_state_local",
+                       "name":  "nas_password_state_local",
                        "value":  "Password saved"
                    },
                    {
-                       "name":  "webdav_password_state_not_synced",
+                       "name":  "nas_password_state_not_synced",
                        "value":  "Password not synced"
                    },
                     {
-                        "name":  "webdav_password_not_synced_hint",
+                        "name":  "nas_password_not_synced_hint",
                        "value":  "Password is not synced to this device; enter it again"
                    },
                    {
@@ -873,11 +873,11 @@
                        "value":  "Browse, stream, and download (read-only)"
                    },
                    {
-                       "name":  "webdav_discover_action",
+                       "name":  "nas_discover_action",
                        "value":  "Scan LAN"
                    },
                    {
-                       "name":  "webdav_discover_stop",
+                       "name":  "nas_discover_stop",
                        "value":  "Stop searching"
                    },
                     {
@@ -917,35 +917,35 @@
                         "value":  "Found %s device(s)"
                     },
                    {
-                       "name":  "webdav_connect",
+                       "name":  "nas_connect",
                        "value":  "Connect"
                    },
                     {
-                        "name":  "webdav_save",
+                        "name":  "nas_save",
                         "value":  "Save"
                     },
                     {
-                        "name":  "webdav_test_connection",
+                        "name":  "nas_test_connection",
                         "value":  "Test connection"
                     },
                     {
-                        "name":  "webdav_cancel",
+                        "name":  "nas_cancel",
                         "value":  "Cancel"
                     },
                    {
-                       "name":  "webdav_delete",
+                       "name":  "nas_delete",
                        "value":  "Delete"
                    },
                    {
-                       "name":  "webdav_delete_title",
+                       "name":  "nas_delete_title",
                        "value":  "Delete connection"
                    },
                    {
-                       "name":  "webdav_delete_message",
+                       "name":  "nas_delete_message",
                        "value":  "Imported songs stay on this device"
                    },
                      {
-                         "name":  "webdav_connect_failed",
+                         "name":  "nas_connect_failed",
                          "value":  "Connection failed"
                      },
                      {
@@ -961,7 +961,7 @@
                          "value":  "Cleartext HTTP is blocked"
                      },
                      {
-                         "name":  "webdav_io_failed",
+                         "name":  "nas_io_failed",
                          "value":  "Local storage read/write failed"
                      },
                      {
@@ -969,19 +969,19 @@
                          "value":  "Unexpected response"
                      },
                      {
-                         "name":  "webdav_error_named",
+                         "name":  "nas_error_named",
                          "value":  "%s: %s"
                      },
                      {
-                         "name":  "webdav_error_with_detail",
+                         "name":  "nas_error_with_detail",
                          "value":  "%s (%s)"
                      },
                     {
-                        "name":  "webdav_test_success",
+                        "name":  "nas_test_success",
                         "value":  "Connection successful"
                     },
                    {
-                       "name":  "webdav_auth_failed",
+                       "name":  "nas_auth_failed",
                        "value":  "Authentication failed"
                    },
                    {
@@ -993,8 +993,8 @@
                        "value":  "Connection timed out"
                    },
                    {
-                       "name":  "webdav_unsupported",
-                       "value":  "WebDAV is not supported"
+                       "name":  "nas_unsupported",
+                       "value":  "This operation is not supported"
                    },
                     {
                         "name":  "smb_unsupported",
@@ -1005,55 +1005,51 @@
                         "value":  "SMB is not supported in this environment"
                     },
                     {
-                        "name":  "webdav_empty_folder",
+                        "name":  "nas_empty_folder",
                        "value":  "No audio in this folder"
                    },
                    {
-                       "name":  "webdav_selected",
+                       "name":  "nas_selected",
                        "value":  "%d selected"
                    },
                    {
-                       "name":  "webdav_select_all",
+                       "name":  "nas_select_all",
                        "value":  "Select all"
                    },
                    {
-                       "name":  "webdav_clear_selection",
+                       "name":  "nas_clear_selection",
                        "value":  "Clear selection"
                    },
                    {
-                       "name":  "webdav_download_import",
+                       "name":  "nas_download_import",
                        "value":  "Download and import"
                    },
                     {
-                        "name":  "webdav_downloading",
-                        "value":  "Downloading %s"
-                    },
-                    {
-                        "name":  "webdav_download_queued",
+                        "name":  "nas_download_queued",
                         "value":  "Added to download queue"
                     },
                    {
-                       "name":  "webdav_import_skipped",
+                       "name":  "nas_import_skipped",
                        "value":  "Skipped %d already imported songs"
                    },
                    {
-                       "name":  "webdav_import_failed",
+                       "name":  "nas_import_failed",
                        "value":  "Download or import failed"
                    },
                    {
-                       "name":  "webdav_download_partial",
+                       "name":  "nas_download_partial",
                        "value":  "%d files failed to download"
                    },
                     {
-                        "name":  "webdav_cancel_download",
+                        "name":  "nas_cancel_download",
                         "value":  "Cancel download"
                     },
                     {
-                        "name":  "webdav_cancel_download_message",
+                        "name":  "nas_cancel_download_message",
                         "value":  "Cancel downloading \"%s\"?"
                     },
                     {
-                        "name":  "webdav_continue_download",
+                        "name":  "nas_continue_download",
                         "value":  "Keep downloading"
                     },
                    {
@@ -1061,19 +1057,19 @@
                        "value":  "HTTP sends credentials in clear text; use only on a trusted LAN"
                    },
                    {
-                       "name":  "online_playback_failed",
+                       "name":  "nas_playback_failed",
                        "value":  "Online playback failed"
                    },
                    {
-                        "name":  "online_playback_unavailable",
+                        "name":  "nas_playback_unavailable",
                         "value":  "Unable to get online playback address for this NAS file"
                     },
                    {
-                       "name":  "online_playback_mobile_data_warning",
+                       "name":  "nas_playback_mobile_data_warning",
                        "value":  "Online playback may consume mobile data."
                    },
                    {
-                       "name":  "webdav_stream_self_signed_unsupported",
+                       "name":  "nas_stream_self_signed_unsupported",
                        "value":  "This connection uses a self-signed certificate and cannot be played online; download it instead or use a trusted certificate"
                    },
                     {
@@ -1093,19 +1089,19 @@
                         "value":  "Enable anyway"
                     },
                    {
-                       "name":  "webdav_error_detail",
+                       "name":  "nas_error_detail",
                        "value":  "Details: %s"
                    },
                    {
-                       "name":  "webdav_secret_save_failed",
+                       "name":  "nas_secret_save_failed",
                        "value":  "The password could not be saved securely; you may need to re-enter it after restart."
                    },
                    {
-                       "name":  "webdav_invalid_host",
+                       "name":  "nas_invalid_host",
                        "value":  "Enter a valid server address"
                    },
                    {
-                       "name":  "webdav_invalid_port",
+                       "name":  "nas_invalid_port",
                        "value":  "Enter a valid port (1-65535)"
                    },
                    {

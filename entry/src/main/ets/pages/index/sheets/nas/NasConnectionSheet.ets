@@ -23,13 +23,13 @@ export struct NasConnectionSheet {
     if (this.controller.view === NasImportView.FORM) {
       return this.controller.editingConnection !== undefined &&
         this.controller.editingConnection.id.length > 0
-        ? $r('app.string.webdav_edit_connection')
-        : $r('app.string.webdav_add_connection');
+        ? $r('app.string.nas_edit_connection')
+        : $r('app.string.nas_add_connection');
     }
     if (this.controller.view === NasImportView.CHOOSE_PROTOCOL) {
-      return $r('app.string.webdav_add_connection');
+      return $r('app.string.nas_add_connection');
     }
-    return $r('app.string.webdav_title');
+    return $r('app.string.nas_title');
   }
 
   @Builder

@@ -170,9 +170,9 @@ export class NasDownloadController {
       }
       if (result.sources.length === 0) {
         if (result.skipped > 0) {
-          this.host.showToast(I18n.t('webdav_import_skipped', result.skipped), TOAST_DEFAULT_MS);
+          this.host.showToast(I18n.t('nas_import_skipped', result.skipped), TOAST_DEFAULT_MS);
         } else if (result.failed > 0) {
-          this.host.showToast(I18n.t('webdav_import_failed'), TOAST_DEFAULT_MS);
+          this.host.showToast(I18n.t('nas_import_failed'), TOAST_DEFAULT_MS);
         }
         nasTransferNotificationService.finish(NasTransferKind.DOWNLOAD, notificationSession,
           resolveNasDownloadResult(0, result.failed, false));
@@ -191,10 +191,10 @@ export class NasDownloadController {
         this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       }
       if (result.failed > 0) {
-        this.host.showToast(I18n.t('webdav_download_partial', result.failed), TOAST_DEFAULT_MS);
+        this.host.showToast(I18n.t('nas_download_partial', result.failed), TOAST_DEFAULT_MS);
       }
       if (result.skipped > 0) {
-        this.host.showToast(I18n.t('webdav_import_skipped', result.skipped), TOAST_DEFAULT_MS);
+        this.host.showToast(I18n.t('nas_import_skipped', result.skipped), TOAST_DEFAULT_MS);
       }
     } finally {
       if (!notificationClosed) {
@@ -235,7 +235,7 @@ export class NasDownloadController {
     const added: number = this.downloadQueue.enqueue(entries);
     this.ui.queuedPaths = this.downloadQueue.paths();
     if (added > 0) {
-      this.host.showToast(I18n.t('webdav_download_queued'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_download_queued'), TOAST_DEFAULT_MS);
     }
   }
 

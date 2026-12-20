@@ -50,7 +50,7 @@ export function songA11yLabel(title: string, subtitle: string, cloudState: numbe
   return joinA11yParts([
     I18n.displaySongTitle(title),
     subtitle,
-    nasOnly ? I18n.t('nas_online_a11y') : '',
+    nasOnly ? I18n.t('nas_playback_a11y') : '',
     cloudStateA11yText(cloudState)
   ]);
 }

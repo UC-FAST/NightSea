@@ -145,10 +145,10 @@ export class SelectionActionController {
       return;
     }
     showConfirmDialog(this.host.getUIContext(), {
-      title: I18n.t('webdav_delete_title'),
-      message: I18n.t('webdav_delete_message'),
-      confirmLabel: I18n.t('webdav_delete'),
-      cancelLabel: I18n.t('webdav_cancel'),
+      title: I18n.t('nas_delete_title'),
+      message: I18n.t('nas_delete_message'),
+      confirmLabel: I18n.t('nas_delete'),
+      cancelLabel: I18n.t('nas_cancel'),
       onConfirm: () => {
         this.host.exitSelection();
         this.host.deleteConnections(ids.slice()).catch((err: BusinessError) => {

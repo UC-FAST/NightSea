@@ -669,31 +669,31 @@
                        "value":  "无法打开文件选择器，请重试"
                    },
                     {
-                        "name":  "import_from_webdav",
+                        "name":  "import_from_nas",
                         "value":  "连接到NAS"
                     },
                     {
-                        "name":  "import_from_webdav_hint",
+                        "name":  "import_from_nas_hint",
                         "value":  "NAS / WebDAV / SMB"
                     },
                     {
-                        "name":  "webdav_title",
+                        "name":  "nas_title",
                         "value":  "连接到NAS"
                     },
                     {
-                        "name":  "webdav_login_title",
+                        "name":  "nas_login_title",
                         "value":  "需要登录"
                     },
                     {
-                        "name":  "webdav_login_message",
+                        "name":  "nas_login_message",
                         "value":  "用户名或密码错误，请重新输入。"
                     },
                     {
-                        "name":  "webdav_login_required",
+                        "name":  "nas_login_required",
                         "value":  "请输入用户名和密码"
                     },
                     {
-                        "name":  "webdav_login_action",
+                        "name":  "nas_login_action",
                         "value":  "登录"
                     },
                     {
@@ -709,51 +709,51 @@
                         "value":  "NAS 下载中"
                     },
                     {
-                        "name":  "nas_online_a11y",
+                        "name":  "nas_playback_a11y",
                         "value":  "NAS 在线歌曲"
                     },
                    {
-                       "name":  "webdav_add_connection",
+                       "name":  "nas_add_connection",
                        "value":  "添加连接"
                    },
                    {
-                       "name":  "webdav_edit_connection",
+                       "name":  "nas_edit_connection",
                        "value":  "编辑连接"
                    },
                    {
-                        "name":  "webdav_empty_connections",
+                        "name":  "nas_empty_connections",
                         "value":  "还没有NAS连接"
                    },
                    {
-                       "name":  "webdav_name",
+                       "name":  "nas_name",
                        "value":  "名称"
                    },
                     {
-                         "name":  "webdav_name_placeholder",
+                         "name":  "nas_name_placeholder",
                          "value":  "默认使用IP地址作为名称"
                     },
                    {
-                       "name":  "webdav_host",
+                       "name":  "nas_host",
                        "value":  "服务器地址"
                    },
                    {
-                        "name":  "webdav_host_placeholder",
+                        "name":  "nas_host_placeholder",
                         "value":  "IP或域名"
                    },
                    {
-                       "name":  "webdav_port",
+                       "name":  "nas_port",
                        "value":  "端口"
                    },
                    {
-                       "name":  "webdav_port_placeholder",
+                       "name":  "nas_port_placeholder",
                        "value":  "留空使用默认端口"
                    },
                    {
-                       "name":  "webdav_path",
+                       "name":  "nas_path",
                        "value":  "路径"
                    },
                     {
-                        "name":  "webdav_path_placeholder",
+                        "name":  "nas_path_placeholder",
                         "value":  "例如/music"
                     },
                     {
@@ -773,43 +773,43 @@
                         "value":  "请输入包含共享名的根路径（如 /music）"
                     },
                     {
-                        "name":  "webdav_url_preview",
+                        "name":  "nas_url_preview",
                         "value":  "地址预览"
                     },
                    {
-                       "name":  "webdav_username",
+                       "name":  "nas_username",
                        "value":  "用户名"
                    },
                    {
-                       "name":  "webdav_username_placeholder",
+                       "name":  "nas_username_placeholder",
                        "value":  "留空表示匿名"
                    },
                    {
-                       "name":  "webdav_password",
+                       "name":  "nas_password",
                        "value":  "密码"
                    },
                    {
-                       "name":  "webdav_password_placeholder",
+                       "name":  "nas_password_placeholder",
                        "value":  "请输入密码"
                    },
                    {
-                       "name":  "webdav_password_keep",
+                       "name":  "nas_password_keep",
                        "value":  "留空则沿用已保存密码"
                    },
                    {
-                       "name":  "webdav_password_state_empty",
+                       "name":  "nas_password_state_empty",
                        "value":  "空密码"
                    },
                    {
-                       "name":  "webdav_password_state_local",
+                       "name":  "nas_password_state_local",
                        "value":  "已保存密码"
                    },
                    {
-                       "name":  "webdav_password_state_not_synced",
+                       "name":  "nas_password_state_not_synced",
                        "value":  "密码未同步"
                    },
                     {
-                        "name":  "webdav_password_not_synced_hint",
+                        "name":  "nas_password_not_synced_hint",
                        "value":  "密码未同步到本机，请重新输入"
                    },
                    {
@@ -877,11 +877,11 @@
                        "value":  "支持浏览、在线播放与下载（只读）"
                    },
                    {
-                       "name":  "webdav_discover_action",
+                       "name":  "nas_discover_action",
                        "value":  "扫描局域网"
                    },
                    {
-                       "name":  "webdav_discover_stop",
+                       "name":  "nas_discover_stop",
                        "value":  "停止搜索"
                    },
                     {
@@ -921,35 +921,35 @@
                         "value":  "已发现 %s 台设备"
                     },
                    {
-                       "name":  "webdav_connect",
+                       "name":  "nas_connect",
                        "value":  "连接"
                    },
                     {
-                        "name":  "webdav_save",
+                        "name":  "nas_save",
                         "value":  "保存"
                     },
                     {
-                        "name":  "webdav_test_connection",
+                        "name":  "nas_test_connection",
                         "value":  "测试连接"
                     },
                     {
-                        "name":  "webdav_cancel",
+                        "name":  "nas_cancel",
                         "value":  "取消"
                     },
                    {
-                       "name":  "webdav_delete",
+                       "name":  "nas_delete",
                        "value":  "删除"
                    },
                    {
-                       "name":  "webdav_delete_title",
+                       "name":  "nas_delete_title",
                        "value":  "删除连接"
                    },
                    {
-                       "name":  "webdav_delete_message",
+                       "name":  "nas_delete_message",
                        "value":  "已导入的歌曲会保留在本地"
                    },
                      {
-                         "name":  "webdav_connect_failed",
+                         "name":  "nas_connect_failed",
                          "value":  "连接失败"
                      },
                      {
@@ -965,7 +965,7 @@
                          "value":  "系统禁止明文 HTTP 连接"
                      },
                      {
-                         "name":  "webdav_io_failed",
+                         "name":  "nas_io_failed",
                          "value":  "本地存储读写失败"
                      },
                      {
@@ -973,19 +973,19 @@
                          "value":  "响应异常"
                      },
                      {
-                         "name":  "webdav_error_named",
+                         "name":  "nas_error_named",
                          "value":  "「%s」%s"
                      },
                      {
-                         "name":  "webdav_error_with_detail",
+                         "name":  "nas_error_with_detail",
                          "value":  "%s（%s）"
                      },
                     {
-                        "name":  "webdav_test_success",
+                        "name":  "nas_test_success",
                         "value":  "连接成功"
                     },
                    {
-                       "name":  "webdav_auth_failed",
+                       "name":  "nas_auth_failed",
                        "value":  "用户名或密码错误"
                    },
                    {
@@ -997,8 +997,8 @@
                        "value":  "连接超时"
                    },
                    {
-                       "name":  "webdav_unsupported",
-                       "value":  "不支持 WebDAV"
+                       "name":  "nas_unsupported",
+                       "value":  "不支持该操作"
                    },
                     {
                         "name":  "smb_unsupported",
@@ -1009,55 +1009,51 @@
                         "value":  "当前环境不支持 SMB"
                     },
                     {
-                        "name":  "webdav_empty_folder",
+                        "name":  "nas_empty_folder",
                        "value":  "此目录没有音频"
                    },
                    {
-                       "name":  "webdav_selected",
+                       "name":  "nas_selected",
                        "value":  "已选 %d 首"
                    },
                    {
-                       "name":  "webdav_select_all",
+                       "name":  "nas_select_all",
                        "value":  "全选"
                    },
                    {
-                       "name":  "webdav_clear_selection",
+                       "name":  "nas_clear_selection",
                        "value":  "清除选择"
                    },
                    {
-                       "name":  "webdav_download_import",
+                       "name":  "nas_download_import",
                        "value":  "下载并导入"
                    },
                     {
-                        "name":  "webdav_downloading",
-                        "value":  "正在下载 %s"
-                    },
-                    {
-                        "name":  "webdav_download_queued",
+                        "name":  "nas_download_queued",
                         "value":  "已加入下载队列"
                     },
                    {
-                       "name":  "webdav_import_skipped",
+                       "name":  "nas_import_skipped",
                        "value":  "已跳过 %d 首已导入歌曲"
                    },
                    {
-                       "name":  "webdav_import_failed",
+                       "name":  "nas_import_failed",
                        "value":  "下载或导入失败"
                    },
                    {
-                       "name":  "webdav_download_partial",
+                       "name":  "nas_download_partial",
                        "value":  "%d 个文件下载失败"
                    },
                     {
-                        "name":  "webdav_cancel_download",
+                        "name":  "nas_cancel_download",
                         "value":  "取消下载"
                     },
                     {
-                        "name":  "webdav_cancel_download_message",
+                        "name":  "nas_cancel_download_message",
                         "value":  "确定取消下载《%s》吗？"
                     },
                     {
-                        "name":  "webdav_continue_download",
+                        "name":  "nas_continue_download",
                         "value":  "继续下载"
                     },
                    {
@@ -1065,19 +1061,19 @@
                        "value":  "HTTP 会明文传输用户名和密码，建议仅在可信局域网使用"
                    },
                    {
-                       "name":  "online_playback_failed",
+                       "name":  "nas_playback_failed",
                        "value":  "在线播放失败"
                    },
                    {
-                        "name":  "online_playback_unavailable",
+                        "name":  "nas_playback_unavailable",
                         "value":  "无法获取该 NAS 文件的在线播放地址"
                     },
                    {
-                       "name":  "online_playback_mobile_data_warning",
+                       "name":  "nas_playback_mobile_data_warning",
                        "value":  "在线播放，注意流量消耗"
                    },
                    {
-                       "name":  "webdav_stream_self_signed_unsupported",
+                       "name":  "nas_stream_self_signed_unsupported",
                        "value":  "该连接使用自签名证书，暂不支持在线播放；请下载导入或改用受信任证书"
                    },
                     {
@@ -1097,19 +1093,19 @@
                         "value":  "仍然启用"
                     },
                    {
-                       "name":  "webdav_error_detail",
+                       "name":  "nas_error_detail",
                        "value":  "详情：%s"
                    },
                    {
-                       "name":  "webdav_secret_save_failed",
+                       "name":  "nas_secret_save_failed",
                        "value":  "密码未能安全保存，重启后可能需要重新输入"
                    },
                    {
-                       "name":  "webdav_invalid_host",
+                       "name":  "nas_invalid_host",
                        "value":  "请输入有效的服务器地址"
                    },
                    {
-                       "name":  "webdav_invalid_port",
+                       "name":  "nas_invalid_port",
                        "value":  "请输入有效端口（1-65535）"
                    },
                    {

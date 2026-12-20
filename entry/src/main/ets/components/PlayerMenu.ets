@@ -92,7 +92,7 @@ export struct PlayerMenu {
   build() {
     Row({ space: ICON_GAP }) {
       if (this.nasOnly) {
-        this.MenuIcon('download', $r('app.string.webdav_download_import'), () => {
+        this.MenuIcon('download', $r('app.string.nas_download_import'), () => {
           this.onDownloadImport();
         })
       } else {

@@ -660,7 +660,7 @@ export struct SongActionSheet {
           }
         })
 
-        this.ActionRow('download', $r('app.string.webdav_download_import'), false, false, () => {
+        this.ActionRow('download', $r('app.string.nas_download_import'), false, false, () => {
           this.onDownloadImport();
         })
         this.ActionRow('info', $r('app.string.song_info'), false, true, () => {

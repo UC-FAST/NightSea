@@ -80,8 +80,8 @@ export struct ImportSheet {
         this.onSyncFolder();
       })
 
-    this.ImportRow('externaldrive-3', $r('app.string.import_from_webdav'),
-      $r('app.string.import_from_webdav_hint'),
+    this.ImportRow('externaldrive-3', $r('app.string.import_from_nas'),
+      $r('app.string.import_from_nas_hint'),
       false, false, '', () => {
         this.onOpenNasConnections();
       })

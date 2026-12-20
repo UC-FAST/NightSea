@@ -188,7 +188,7 @@ export class IndexManageController {
   downloadNasSong(song: Song): void {
     const entry: NasEntry | undefined = this.nasAdapter.entryForSong(song);
     if (entry === undefined || entry.isDirectory) {
-      this.host.toast(I18n.t('webdav_import_failed'), TOAST_DEFAULT_MS);
+      this.host.toast(I18n.t('nas_import_failed'), TOAST_DEFAULT_MS);
       return;
     }
     this.downloadNasEntries([entry], false);

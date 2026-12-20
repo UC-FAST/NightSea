@@ -119,12 +119,12 @@ export class NasConnectionController {
     }
     const trimmedUsername: string = username.trim();
     if (trimmedUsername.length === 0 || password.length === 0) {
-      this.ui.authPromptError = I18n.t('webdav_login_required');
+      this.ui.authPromptError = I18n.t('nas_login_required');
       return false;
     }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined) {
-      this.ui.authPromptError = I18n.t('webdav_io_failed');
+      this.ui.authPromptError = I18n.t('nas_io_failed');
       return false;
     }
     const updated: NasConnection = cloneNasConnection(source);
@@ -136,7 +136,7 @@ export class NasConnectionController {
       const result: NasConnectionSaveResult =
         await this.repository.save(context, updated, password);
       if (!result.saved) {
-        this.ui.authPromptError = I18n.t('webdav_io_failed');
+        this.ui.authPromptError = I18n.t('nas_io_failed');
         return false;
       }
       this.ui.connections = result.connections;
@@ -145,7 +145,7 @@ export class NasConnectionController {
       }
       void this.refreshPasswordStatuses();
       if (result.secretSaveFailed) {
-        this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
+        this.host.showToast(I18n.t('nas_secret_save_failed'), TOAST_DEFAULT_MS);
       }
       let savedConnection: NasConnection = updated;
       for (let i = 0; i < result.connections.length; i++) {
@@ -161,15 +161,15 @@ export class NasConnectionController {
       }
       // 重试未进入浏览态：登录框保持挂载，错误直接显示在框内。
       if (this.ui.errorKind === NasErrorKind.AUTH) {
-        this.ui.authPromptError = I18n.t('webdav_auth_failed');
+        this.ui.authPromptError = I18n.t('nas_auth_failed');
       } else if (this.ui.errorKind !== undefined) {
-        this.ui.authPromptError = I18n.t('webdav_connect_failed');
+        this.ui.authPromptError = I18n.t('nas_connect_failed');
       }
       return false;
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('Nas', `save auth prompt failed: ${err.code} ${err.message}`);
-      this.ui.authPromptError = I18n.t('webdav_io_failed');
+      this.ui.authPromptError = I18n.t('nas_io_failed');
       return false;
     } finally {
       this.ui.authPromptBusy = false;
@@ -202,7 +202,7 @@ export class NasConnectionController {
       }
       void this.refreshPasswordStatuses();
       if (result.secretSaveFailed) {
-        this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
+        this.host.showToast(I18n.t('nas_secret_save_failed'), TOAST_DEFAULT_MS);
       }
       for (let i = 0; i < result.connections.length; i++) {
         if (result.connections[i].id === updated.id) {
@@ -266,7 +266,7 @@ export class NasConnectionController {
     }
     void this.refreshPasswordStatuses();
     if (result.secretSaveFailed) {
-      this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_secret_save_failed'), TOAST_DEFAULT_MS);
     }
     this.core.formAsRoot = false;
     this.core.returnToProtocolChooser = false;
@@ -304,7 +304,7 @@ export class NasConnectionController {
         return false;
       }
       this.ui.phase = NasImportPhase.IDLE;
-      this.host.showToast(I18n.t('webdav_test_success'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_test_success'), TOAST_DEFAULT_MS);
       return true;
     } catch (err) {
       if (!this.core.isCancelled(session)) {

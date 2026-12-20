@@ -23,7 +23,7 @@
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
 | `no_songs_imported` | 请先导入本地音乐 | 空曲库时点击播放/暂停 | 2.0s (DEFAULT) | `PlayerViewModel.ets › toggle()` |
-| `online_playback_mobile_data_warning` | 在线播放，注意流量消耗 | NAS 在线播放开始且当前处于非 Wi-Fi 联网环境 | 2.0s (DEFAULT) | `OnlinePlaybackController.ets › startOnlineTarget()` → `warnMobileDataIfNeeded()` |
+| `nas_playback_mobile_data_warning` | 在线播放，注意流量消耗 | NAS 在线播放开始且当前处于非 Wi-Fi 联网环境 | 2.0s (DEFAULT) | `NasPlaybackController.ets › startNasTarget()` → `warnMobileDataIfNeeded()` |
 | `playback_failed_skip` | 播放失败，已自动跳过 | 播放失败、曲库多于 1 首且未连续失败到上限，自动跳下一首 | 2.0s (DEFAULT) | `PlayerViewModel.ets › handlePlayError()` |
 | `open_audio_failed` | 无法打开音频文件 | 播放失败且无法跳过（音频文件打开失败） | 2.0s (DEFAULT) | `AudioService.ets › onError` → `PlayerViewModel.handlePlayError()` |
 | `playback_failed` | 播放失败 | 播放失败且无法跳过（播放器播放失败） | 2.0s (DEFAULT) | `AudioService.ets › onError` → `PlayerViewModel.handlePlayError()` |

@@ -1371,7 +1371,7 @@ export class IndexAssembly {
         (this.vm.nasTabController.phase === NasImportPhase.CONNECTING ||
           this.vm.nasTabController.phase === NasImportPhase.LISTING),
       detailEmptyTitle: (mode: number): string => mode === LibraryView.NAS
-        ? I18n.t('webdav_empty_folder') : '',
+        ? I18n.t('nas_empty_folder') : '',
       detailLeadingIcon: (mode: number, song: Song): string => mode === LibraryView.NAS
         ? this.nasAdapter.iconForSong(song) : '',
       detailSongSelectable: (mode: number, song: Song): boolean => mode !== LibraryView.NAS ||

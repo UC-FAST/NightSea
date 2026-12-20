@@ -746,12 +746,12 @@ export class NasUploadController implements NasAuthPromptController {
     }
     const trimmedUsername: string = username.trim();
     if (trimmedUsername.length === 0 || password.length === 0) {
-      this.authPromptError = I18n.t('webdav_login_required');
+      this.authPromptError = I18n.t('nas_login_required');
       return false;
     }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined) {
-      this.authPromptError = I18n.t('webdav_io_failed');
+      this.authPromptError = I18n.t('nas_io_failed');
       return false;
     }
     const session: number = this.session;
@@ -768,12 +768,12 @@ export class NasUploadController implements NasAuthPromptController {
       const saveResult: NasConnectionSaveResult =
         await this.repository.save(context, updated, password);
       if (!saveResult.saved) {
-        this.authPromptError = I18n.t('webdav_io_failed');
+        this.authPromptError = I18n.t('nas_io_failed');
         return false;
       }
       this.connections = filterNasUploadConnections(saveResult.connections);
       if (saveResult.secretSaveFailed) {
-        this.host.showToast(I18n.t('webdav_secret_save_failed'), TOAST_DEFAULT_MS);
+        this.host.showToast(I18n.t('nas_secret_save_failed'), TOAST_DEFAULT_MS);
       }
       let savedConnection: NasConnection = updated;
       for (let i = 0; i < saveResult.connections.length; i++) {
@@ -790,8 +790,8 @@ export class NasUploadController implements NasAuthPromptController {
         client.close();
         client = undefined;
         this.authPromptError = this.isAuthError(connectErr)
-          ? I18n.t('webdav_auth_failed')
-          : I18n.t('webdav_connect_failed');
+          ? I18n.t('nas_auth_failed')
+          : I18n.t('nas_connect_failed');
         return false;
       }
       if (!(await this.finishPromptRetry(session, client))) {
@@ -822,7 +822,7 @@ export class NasUploadController implements NasAuthPromptController {
           client.close();
           client = undefined;
           if (this.isAuthError(listErr)) {
-            this.authPromptError = I18n.t('webdav_auth_failed');
+            this.authPromptError = I18n.t('nas_auth_failed');
             return false;
           }
           this.phase = NasUploadPhase.IDLE;
@@ -851,7 +851,7 @@ export class NasUploadController implements NasAuthPromptController {
           client.close();
           client = undefined;
           if (this.isAuthError(listErr)) {
-            this.authPromptError = I18n.t('webdav_auth_failed');
+            this.authPromptError = I18n.t('nas_auth_failed');
             return false;
           }
           this.phase = NasUploadPhase.IDLE;
@@ -888,7 +888,7 @@ export class NasUploadController implements NasAuthPromptController {
           client.close();
           client = undefined;
           if (this.isAuthError(mkdirErr)) {
-            this.authPromptError = I18n.t('webdav_auth_failed');
+            this.authPromptError = I18n.t('nas_auth_failed');
             return false;
           }
           this.phase = NasUploadPhase.IDLE;
@@ -937,7 +937,7 @@ export class NasUploadController implements NasAuthPromptController {
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('Nas', `save upload auth prompt failed: ${err.code} ${err.message}`);
-      this.authPromptError = I18n.t('webdav_io_failed');
+      this.authPromptError = I18n.t('nas_io_failed');
       if (client !== undefined) {
         client.close();
       }

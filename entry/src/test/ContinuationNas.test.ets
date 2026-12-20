@@ -373,7 +373,7 @@ export default function continuationNasTest() {
       expect(state.probeCalls).assertEqual(0);
       expect(state.restoreCalls).assertEqual(0);
       expect(state.notices.length).assertEqual(1);
-      expect(state.notices[0]).assertEqual(I18n.t('webdav_stream_self_signed_unsupported'));
+      expect(state.notices[0]).assertEqual(I18n.t('nas_stream_self_signed_unsupported'));
     });
 
     it('shows_auth_prompt_on_auth_failure', 0, async () => {
@@ -424,7 +424,7 @@ export default function continuationNasTest() {
       expect(ok).assertFalse();
       expect(state.restoreCalls).assertEqual(0);
       expect(prompt.authPromptVisible).assertTrue();
-      expect(prompt.authPromptError).assertEqual(I18n.t('webdav_auth_failed'));
+      expect(prompt.authPromptError).assertEqual(I18n.t('nas_auth_failed'));
       expect(prompt.authPromptBusy).assertFalse();
     });
 
@@ -440,7 +440,7 @@ export default function continuationNasTest() {
       const ok: boolean = await prompt.submitAuthPrompt('', '');
       expect(ok).assertFalse();
       expect(state.saveCalls).assertEqual(0);
-      expect(prompt.authPromptError).assertEqual(I18n.t('webdav_login_required'));
+      expect(prompt.authPromptError).assertEqual(I18n.t('nas_login_required'));
     });
 
     it('cancel_auth_prompt_clears_pending_restore', 0, async () => {

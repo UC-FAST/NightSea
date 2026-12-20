@@ -98,10 +98,10 @@ export struct CategoryDetailView {
 
   private confirmCancelDownload(song: Song): void {
     showConfirmDialog(this.getUIContext(), {
-      title: I18n.t('webdav_cancel_download'),
-      message: I18n.t('webdav_cancel_download_message', I18n.displaySongTitle(song.title)),
-      confirmLabel: I18n.t('webdav_cancel_download'),
-      cancelLabel: I18n.t('webdav_continue_download'),
+      title: I18n.t('nas_cancel_download'),
+      message: I18n.t('nas_cancel_download_message', I18n.displaySongTitle(song.title)),
+      confirmLabel: I18n.t('nas_cancel_download'),
+      cancelLabel: I18n.t('nas_continue_download'),
       onConfirm: () => {
         this.vm.nasTabController.cancelDownload();
       }

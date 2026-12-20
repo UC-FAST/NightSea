@@ -53,15 +53,15 @@ export default function nasErrorMappingTest() {
     });
 
     it('maps_error_kinds_to_toast_keys', 0, () => {
-      expect(nasErrorToastKey(NasErrorKind.AUTH)).assertEqual('webdav_auth_failed');
+      expect(nasErrorToastKey(NasErrorKind.AUTH)).assertEqual('nas_auth_failed');
       expect(nasErrorToastKey(NasErrorKind.PROTOCOL)).assertEqual('webdav_protocol_failed');
-      expect(nasErrorToastKey(NasErrorKind.CANCELLED)).assertEqual('webdav_cancel_download');
+      expect(nasErrorToastKey(NasErrorKind.CANCELLED)).assertEqual('nas_cancel_download');
       expect(nasErrorToastKey(NasErrorKind.DNS)).assertEqual('webdav_dns_failed');
-      expect(nasErrorToastKey(NasErrorKind.UNSUPPORTED)).assertEqual('webdav_unsupported');
+      expect(nasErrorToastKey(NasErrorKind.UNSUPPORTED)).assertEqual('nas_unsupported');
       expect(nasErrorToastKey(NasErrorKind.SMB_UNSUPPORTED)).assertEqual('smb_unsupported');
       expect(nasErrorToastKey(NasErrorKind.SMB_RUNTIME_UNSUPPORTED))
         .assertEqual('smb_runtime_unsupported');
-      expect(nasErrorToastKey(undefined)).assertEqual('webdav_connect_failed');
+      expect(nasErrorToastKey(undefined)).assertEqual('nas_connect_failed');
     });
 
     it('prefers_connection_name_then_host', 0, () => {

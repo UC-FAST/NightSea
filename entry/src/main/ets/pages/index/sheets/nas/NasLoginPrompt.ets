@@ -55,7 +55,7 @@ export struct NasLoginPrompt {
       return;
     }
     if (this.username.trim().length === 0 || this.password.length === 0) {
-      this.validationError = I18n.t('webdav_login_required');
+      this.validationError = I18n.t('nas_login_required');
       return;
     }
     this.validationError = '';
@@ -73,7 +73,7 @@ export struct NasLoginPrompt {
   ActionRow() {
     Row({ space: 12 }) {
       Button({ type: ButtonType.Capsule, stateEffect: true }) {
-        Text(I18n.t('webdav_cancel'))
+        Text(I18n.t('nas_cancel'))
           .fontSize(Theme.F_SECONDARY)
           .fontWeight(FontWeight.Medium)
           .fontColor(Theme.TEXT_1)
@@ -84,7 +84,7 @@ export struct NasLoginPrompt {
       .backgroundColor(Theme.WHITE_05)
       .enabled(!this.controller.authPromptBusy)
       .accessibilityLevel('yes')
-      .accessibilityText(I18n.t('webdav_cancel'))
+      .accessibilityText(I18n.t('nas_cancel'))
       .onClick(() => {
         this.cancel();
       })
@@ -96,7 +96,7 @@ export struct NasLoginPrompt {
             .height(Theme.SPINNER_SIZE_SMALL)
             .color(Theme.ON_ACCENT)
         } else {
-          Text(I18n.t('webdav_login_action'))
+          Text(I18n.t('nas_login_action'))
             .fontSize(Theme.F_SECONDARY)
             .fontWeight(FontWeight.Medium)
             .fontColor(Theme.ON_ACCENT)
@@ -108,7 +108,7 @@ export struct NasLoginPrompt {
       .backgroundColor(Theme.ACCENT)
       .enabled(!this.controller.authPromptBusy)
       .accessibilityLevel('yes')
-      .accessibilityText(I18n.t('webdav_login_action'))
+      .accessibilityText(I18n.t('nas_login_action'))
       .onClick(() => {
         this.submit();
       })
@@ -120,7 +120,7 @@ export struct NasLoginPrompt {
   @Builder
   HeaderRow() {
     Row() {
-      Text(I18n.t('webdav_login_title'))
+      Text(I18n.t('nas_login_title'))
         .fontSize(Theme.F_LIST_TITLE)
         .fontWeight(FontWeight.Bold)
         .fontColor(Theme.TEXT_1)
@@ -142,13 +142,13 @@ export struct NasLoginPrompt {
   @Builder
   UsernameField() {
     Row({ space: 10 }) {
-      Text($r('app.string.webdav_username'))
+      Text($r('app.string.nas_username'))
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_2)
         .width(FIELD_LABEL_WIDTH)
       TextInput({
         text: this.username,
-        placeholder: $r('app.string.webdav_username_placeholder')
+        placeholder: $r('app.string.nas_username_placeholder')
       })
         .layoutWeight(1)
         .height('100%')
@@ -161,7 +161,7 @@ export struct NasLoginPrompt {
         .caretColor(Theme.ACCENT)
         .focusable(true)
         .enableKeyboardOnFocus(true)
-        .accessibilityText($r('app.string.webdav_username'))
+        .accessibilityText($r('app.string.nas_username'))
         .onChange((value: string): void => {
           this.username = value;
           this.validationError = '';
@@ -184,13 +184,13 @@ export struct NasLoginPrompt {
   @Builder
   PasswordField() {
     Row({ space: 10 }) {
-      Text($r('app.string.webdav_password'))
+      Text($r('app.string.nas_password'))
         .fontSize(Theme.F_SECONDARY)
         .fontColor(Theme.TEXT_2)
         .width(FIELD_LABEL_WIDTH)
       TextInput({
         text: this.password,
-        placeholder: $r('app.string.webdav_password_placeholder')
+        placeholder: $r('app.string.nas_password_placeholder')
       })
         .layoutWeight(1)
         .height('100%')
@@ -204,7 +204,7 @@ export struct NasLoginPrompt {
         .type(InputType.Password)
         .focusable(true)
         .enableKeyboardOnFocus(true)
-        .accessibilityText($r('app.string.webdav_password'))
+        .accessibilityText($r('app.string.nas_password'))
         .onChange((value: string): void => {
           this.password = value;
           this.validationError = '';
@@ -238,7 +238,7 @@ export struct NasLoginPrompt {
       Column({ space: FIELD_GAP }) {
         this.HeaderRow()
 
-        Text(I18n.t('webdav_login_message'))
+        Text(I18n.t('nas_login_message'))
           .fontSize(Theme.F_AUX)
           .fontColor(Theme.TEXT_3)
           .width('100%')

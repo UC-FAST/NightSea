@@ -97,20 +97,20 @@ export class NasPlaybackController {
       }
     }
     if (target === undefined) {
-      this.host.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_playback_unavailable'), TOAST_DEFAULT_MS);
       return false;
     }
     if (this.host.isNasSelfSignedTls(target.remoteConnectionId)) {
-      this.host.showToast(I18n.t('webdav_stream_self_signed_unsupported'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_stream_self_signed_unsupported'), TOAST_DEFAULT_MS);
       return false;
     }
     if (!this.nasQueue.setSongs(songs, startId)) {
-      this.host.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_playback_unavailable'), TOAST_DEFAULT_MS);
       return false;
     }
     const current: Song | undefined = this.nasQueue.current();
     if (current === undefined) {
-      this.host.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_playback_unavailable'), TOAST_DEFAULT_MS);
       return false;
     }
     this.host.bumpPlayRequestGeneration();
@@ -131,7 +131,7 @@ export class NasPlaybackController {
     this.host.resetPlayFailures();
     this.host.setCurrentIndex(-1);
     if (!this.nasQueue.setSongs([song], song.id)) {
-      this.host.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_playback_unavailable'), TOAST_DEFAULT_MS);
       return;
     }
     this.setNasSong(song);
@@ -214,13 +214,13 @@ export class NasPlaybackController {
     if (source === undefined || source.url.length === 0) {
       this.releaseSource(source);
       this.host.setPlaying(false);
-      this.host.showToast(I18n.t('online_playback_unavailable'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_playback_unavailable'), TOAST_DEFAULT_MS);
       return;
     }
     if (source.allowSelfSigned && source.url.startsWith('https://')) {
       this.releaseSource(source);
       this.host.setPlaying(false);
-      this.host.showToast(I18n.t('webdav_stream_self_signed_unsupported'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_stream_self_signed_unsupported'), TOAST_DEFAULT_MS);
       return;
     }
     this.warnMobileDataIfNeeded(song.id);
@@ -239,7 +239,7 @@ export class NasPlaybackController {
       if (online === undefined || online.id !== songId) {
         return;
       }
-      this.host.showToast(I18n.t('online_playback_mobile_data_warning'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('nas_playback_mobile_data_warning'), TOAST_DEFAULT_MS);
     }).catch((): void => { // silent-ok: 网络类型提示失败不影响在线播放
     });
   }

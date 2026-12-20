@@ -70,10 +70,10 @@ export struct NasConnectionListView {
 
   private confirmDelete(connection: NasConnection): void {
     showConfirmDialog(this.getUIContext(), {
-      title: $r('app.string.webdav_delete_title'),
-      message: $r('app.string.webdav_delete_message'),
-      confirmLabel: I18n.t('webdav_delete'),
-      cancelLabel: I18n.t('webdav_cancel'),
+      title: $r('app.string.nas_delete_title'),
+      message: $r('app.string.nas_delete_message'),
+      confirmLabel: I18n.t('nas_delete'),
+      cancelLabel: I18n.t('nas_cancel'),
       onConfirm: () => {
         this.controller.deleteConnection(connection).catch(() => { // silent-ok: 删除连接失败仅影响本地列表
         });
@@ -115,7 +115,7 @@ export struct NasConnectionListView {
         iconSize: 18,
         color: Theme.TEXT_2,
         useMaterial: false,
-        accessibilityLabel: I18n.t('webdav_edit_connection'),
+        accessibilityLabel: I18n.t('nas_edit_connection'),
         onTap: () => {
           this.controller.startEdit(connection);
         }
@@ -127,7 +127,7 @@ export struct NasConnectionListView {
         iconSize: 18,
         color: Theme.DANGER,
         useMaterial: false,
-        accessibilityLabel: I18n.t('webdav_delete'),
+        accessibilityLabel: I18n.t('nas_delete'),
         onTap: () => {
           this.confirmDelete(connection);
         }
@@ -149,7 +149,7 @@ export struct NasConnectionListView {
   EmptyConnections() {
     EmptyStateView({
       iconName: 'externaldrive-3',
-      title: I18n.t('webdav_empty_connections'),
+      title: I18n.t('nas_empty_connections'),
       fill: false
     })
   }
@@ -163,7 +163,7 @@ export struct NasConnectionListView {
           .fontColor(Theme.DANGER)
           .width('100%')
         if (this.controller.errorDetail.length > 0) {
-          Text(I18n.t('webdav_error_detail', this.controller.errorDetail))
+          Text(I18n.t('nas_error_detail', this.controller.errorDetail))
             .fontSize(Theme.F_AUX)
             .fontColor(Theme.TEXT_3)
             .maxLines(2)
@@ -187,7 +187,7 @@ export struct NasConnectionListView {
           color: Theme.ON_ACCENT,
           strokeWidth: Theme.ICON_STROKE_BOLD
         })
-        Text(I18n.t('webdav_add_connection'))
+        Text(I18n.t('nas_add_connection'))
           .fontSize(Theme.F_SECONDARY)
           .fontColor(Theme.ON_ACCENT)
           .fontWeight(FontWeight.Medium)
@@ -199,7 +199,7 @@ export struct NasConnectionListView {
     .padding(0)
     .backgroundColor(Theme.ACCENT)
     .accessibilityLevel('yes')
-    .accessibilityText(I18n.t('webdav_add_connection'))
+    .accessibilityText(I18n.t('nas_add_connection'))
     .onClick(() => {
       this.controller.startChooseProtocol();
     })

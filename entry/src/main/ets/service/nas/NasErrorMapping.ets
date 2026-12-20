@@ -86,13 +86,13 @@ export function nasErrorKindForCode(code: number): NasErrorKind {
 /** 将错误分类映射为 UI 与 Toast 共用的文案 key。 */
 export function nasErrorToastKey(kind: NasErrorKind | undefined): string {
   if (kind === NasErrorKind.AUTH) {
-    return 'webdav_auth_failed';
+    return 'nas_auth_failed';
   }
   if (kind === NasErrorKind.NOT_FOUND) {
     return 'webdav_not_found';
   }
   if (kind === NasErrorKind.UNSUPPORTED) {
-    return 'webdav_unsupported';
+    return 'nas_unsupported';
   }
   if (kind === NasErrorKind.TIMEOUT) {
     return 'webdav_timeout';
@@ -107,13 +107,13 @@ export function nasErrorToastKey(kind: NasErrorKind | undefined): string {
     return 'webdav_cleartext_blocked';
   }
   if (kind === NasErrorKind.IO) {
-    return 'webdav_io_failed';
+    return 'nas_io_failed';
   }
   if (kind === NasErrorKind.PROTOCOL) {
     return 'webdav_protocol_failed';
   }
   if (kind === NasErrorKind.CANCELLED) {
-    return 'webdav_cancel_download';
+    return 'nas_cancel_download';
   }
   if (kind === NasErrorKind.SMB_UNSUPPORTED) {
     return 'smb_unsupported';
@@ -121,7 +121,7 @@ export function nasErrorToastKey(kind: NasErrorKind | undefined): string {
   if (kind === NasErrorKind.SMB_RUNTIME_UNSUPPORTED) {
     return 'smb_runtime_unsupported';
   }
-  return 'webdav_connect_failed';
+  return 'nas_connect_failed';
 }
 
 /** 错误提示中的连接标识：优先连接名称，缺失时回退主机地址。 */
@@ -161,7 +161,7 @@ export function nasHttpStatusLabel(detail: string): string {
 export function nasErrorMessage(kind: NasErrorKind | undefined, connectionName: string): string {
   const base: string = I18n.t(nasErrorToastKey(kind));
   const name: string = connectionName.trim();
-  return name.length > 0 ? I18n.t('webdav_error_named', name, base) : base;
+  return name.length > 0 ? I18n.t('nas_error_named', name, base) : base;
 }
 
 /** Toast 专用文案：带连接名称，协议错误含 HTTP 状态时追加括号说明。 */
@@ -172,5 +172,5 @@ export function nasErrorToastMessage(kind: NasErrorKind | undefined, connectionN
     return message;
   }
   const status: string = nasHttpStatusLabel(detail);
-  return status.length > 0 ? I18n.t('webdav_error_with_detail', message, status) : message;
+  return status.length > 0 ? I18n.t('nas_error_with_detail', message, status) : message;
 }

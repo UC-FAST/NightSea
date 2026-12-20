@@ -314,7 +314,7 @@ export default function nasPlaybackControllerTest() {
       await controller.startNasTarget(song, 0);
       await Promise.resolve();
       expect(state.toasts.length).assertEqual(1);
-      expect(state.toasts[0]).assertEqual(I18n.t('online_playback_mobile_data_warning'));
+      expect(state.toasts[0]).assertEqual(I18n.t('nas_playback_mobile_data_warning'));
     });
 
     it('skips_mobile_data_warning_on_wifi', 0, async () => {
@@ -349,7 +349,7 @@ export default function nasPlaybackControllerTest() {
       await Promise.resolve();
 
       expect(state.toasts.length).assertEqual(1);
-      expect(state.toasts[0]).assertEqual(I18n.t('online_playback_mobile_data_warning'));
+      expect(state.toasts[0]).assertEqual(I18n.t('nas_playback_mobile_data_warning'));
     });
 
     it('restore_paused_online_playback_warns_on_non_wifi', 0, async () => {
@@ -369,7 +369,7 @@ export default function nasPlaybackControllerTest() {
       await Promise.resolve();
 
       expect(state.toasts.length).assertEqual(1);
-      expect(state.toasts[0]).assertEqual(I18n.t('online_playback_mobile_data_warning'));
+      expect(state.toasts[0]).assertEqual(I18n.t('nas_playback_mobile_data_warning'));
       expect(audioState.loadedAutoPlay[0]).assertFalse();
     });
 
@@ -506,7 +506,7 @@ export default function nasPlaybackControllerTest() {
       expect(state.nasSong === song).assertTrue();
       expect(state.playing).assertFalse();
       expect(state.toasts.length).assertEqual(1);
-      expect(state.toasts[0]).assertEqual(I18n.t('online_playback_unavailable'));
+      expect(state.toasts[0]).assertEqual(I18n.t('nas_playback_unavailable'));
       expect(audioState.loadedSongs.length).assertEqual(0);
       expect(queue.count()).assertEqual(1);
       expect(queue.current() === song).assertTrue();

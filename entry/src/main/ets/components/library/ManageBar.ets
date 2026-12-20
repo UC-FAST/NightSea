@@ -139,7 +139,7 @@ export struct ManageBar {
                 strokeWidth: Theme.ICON_STROKE_THIN,
                 colorAnimMs: Theme.D_DISABLED
               })
-              Text($r('app.string.webdav_download_import'))
+              Text($r('app.string.nas_download_import'))
                 .fontSize(Theme.F_AUX)
                 .fontColor(this.selectedCount > 0 && this.downloadEnabled ? Theme.TEXT_2 : Theme.TEXT_3)
                 .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })

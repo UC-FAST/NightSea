@@ -84,7 +84,7 @@ export class NasContinuationRestorer {
       return;
     }
     if (isSelfSignedTlsConnection(connection)) {
-      this.notifyKey('webdav_stream_self_signed_unsupported');
+      this.notifyKey('nas_stream_self_signed_unsupported');
       return;
     }
     const outcome: NasProbeOutcome = await this.probeConnection(connection.id);
@@ -130,7 +130,7 @@ export class NasContinuationRestorer {
     }
     const trimmedUsername: string = username.trim();
     if (trimmedUsername.length === 0 || password.length === 0) {
-      this.authPrompt.authPromptError = I18n.t('webdav_login_required');
+      this.authPrompt.authPromptError = I18n.t('nas_login_required');
       return false;
     }
     if (this.authPrompt.authPromptBusy) {
@@ -151,7 +151,7 @@ export class NasContinuationRestorer {
         return false;
       }
       if (updated === undefined) {
-        this.authPrompt.authPromptError = I18n.t('webdav_io_failed');
+        this.authPrompt.authPromptError = I18n.t('nas_io_failed');
         return false;
       }
       const outcome: NasProbeOutcome = await this.probeConnection(updated.id);
@@ -159,11 +159,11 @@ export class NasContinuationRestorer {
         return false;
       }
       if (outcome === NasProbeOutcome.AUTH) {
-        this.authPrompt.authPromptError = I18n.t('webdav_auth_failed');
+        this.authPrompt.authPromptError = I18n.t('nas_auth_failed');
         return false;
       }
       if (outcome !== NasProbeOutcome.OK) {
-        this.authPrompt.authPromptError = I18n.t('webdav_connect_failed');
+        this.authPrompt.authPromptError = I18n.t('nas_connect_failed');
         return false;
       }
       this.clearPendingAuth();
