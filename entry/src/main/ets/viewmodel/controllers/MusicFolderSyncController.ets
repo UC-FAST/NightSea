@@ -50,8 +50,8 @@ export interface MusicFolderSyncHost extends MusicFolderSidecarLyricsHost {
   showToast: (message: string, durationMs?: number) => void;
   requestNotificationPermission: () => Promise<boolean>;
   isImporting: () => boolean;
-  isFolderSyncing: () => boolean;
-  setFolderSyncing: (syncing: boolean) => void;
+  isMusicFolderSyncing: () => boolean;
+  setMusicFolderSyncing: (syncing: boolean) => void;
   getFolderUris: () => string[];
   getSongs: () => Song[];
   setSongs: (songs: Song[]) => void;
@@ -79,25 +79,25 @@ export interface MusicFolderSyncHost extends MusicFolderSidecarLyricsHost {
   uploadSongCoversAfterCoverFetch: (songs: Song[]) => Promise<void>;
   autoUploadImportedSongs: (songs: Song[]) => void;
   recomputeLyricsSourceSignature: () => void;
-  removeSongsForFolderSync: (ids: string[]) => Promise<void>;
+  removeSongsForMusicFolderSync: (ids: string[]) => Promise<void>;
   publishImportedSong: (song: Song) => void;
-  setFolderSyncUri: (uri: string) => void;
-  getFolderSyncIndex: () => number;
-  setFolderSyncIndex: (index: number) => void;
-  getFolderSyncTotal: () => number;
-  setFolderSyncTotal: (total: number) => void;
-  setFolderSyncProcessed: (processed: number) => void;
-  setFolderSyncScanned: (scanned: number) => void;
-  getFolderSyncBaseCount: () => number;
-  setFolderSyncBaseCount: (count: number) => void;
-  getFolderSyncAddedCount: () => number;
-  setFolderSyncAddedCount: (count: number) => void;
-  getFolderSyncStartedAt: () => number;
-  setFolderSyncStartedAt: (value: number) => void;
-  getFolderSyncProgressAt: () => number;
-  setFolderSyncProgressAt: (value: number) => void;
-  getFolderSyncSession: () => number;
-  setFolderSyncSession: (session: number) => void;
+  setMusicFolderSyncUri: (uri: string) => void;
+  getMusicFolderSyncIndex: () => number;
+  setMusicFolderSyncIndex: (index: number) => void;
+  getMusicFolderSyncTotal: () => number;
+  setMusicFolderSyncTotal: (total: number) => void;
+  setMusicFolderSyncProcessed: (processed: number) => void;
+  setMusicFolderSyncScanned: (scanned: number) => void;
+  getMusicFolderSyncBaseCount: () => number;
+  setMusicFolderSyncBaseCount: (count: number) => void;
+  getMusicFolderSyncAddedCount: () => number;
+  setMusicFolderSyncAddedCount: (count: number) => void;
+  getMusicFolderSyncStartedAt: () => number;
+  setMusicFolderSyncStartedAt: (value: number) => void;
+  getMusicFolderSyncProgressAt: () => number;
+  setMusicFolderSyncProgressAt: (value: number) => void;
+  getMusicFolderSyncSession: () => number;
+  setMusicFolderSyncSession: (session: number) => void;
 }
 
 /** 单/全文件夹扫描、导入发布、进度、空结果保护。 */
@@ -125,7 +125,7 @@ export class MusicFolderSyncController {
 
   /** 单文件夹同步：加锁、更新进度并在结束后提示结果。 */
   async syncMusicFolder(uri: string, showToast: boolean): Promise<void> {
-    if (this.host.isFolderSyncing() || this.host.isImporting()) {
+    if (this.host.isMusicFolderSyncing() || this.host.isImporting()) {
       if (showToast) {
         this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       }
@@ -137,15 +137,15 @@ export class MusicFolderSyncController {
       }
       return;
     }
-    this.host.setFolderSyncing(true);
-    const session: number = this.host.getFolderSyncSession() + 1;
-    this.host.setFolderSyncSession(session);
-    this.host.setFolderSyncStartedAt(Date.now());
-    this.host.setFolderSyncProgressAt(this.host.getFolderSyncStartedAt());
-    this.host.setFolderSyncUri(uri);
-    this.host.setFolderSyncIndex(1);
-    this.host.setFolderSyncTotal(1);
-    this.resetFolderSyncProgress();
+    this.host.setMusicFolderSyncing(true);
+    const session: number = this.host.getMusicFolderSyncSession() + 1;
+    this.host.setMusicFolderSyncSession(session);
+    this.host.setMusicFolderSyncStartedAt(Date.now());
+    this.host.setMusicFolderSyncProgressAt(this.host.getMusicFolderSyncStartedAt());
+    this.host.setMusicFolderSyncUri(uri);
+    this.host.setMusicFolderSyncIndex(1);
+    this.host.setMusicFolderSyncTotal(1);
+    this.resetMusicFolderSyncProgress();
     let result: MusicFolderSyncResult = new MusicFolderSyncResult();
     let syncSucceeded: boolean = false;
     try {
@@ -161,11 +161,11 @@ export class MusicFolderSyncController {
       result = await this.syncOneMusicFolder(uri, false, undefined, session);
       syncSucceeded = result.ok;
     } finally {
-      if (session === this.host.getFolderSyncSession()) {
-        this.resetFolderSyncState();
+      if (session === this.host.getMusicFolderSyncSession()) {
+        this.resetMusicFolderSyncState();
         if (syncSucceeded) {
           void importSyncNotificationService.finishFolderSync(result.added, result.blocked,
-            this.folderSyncNoNewReason(result));
+            this.musicFolderSyncNoNewReason(result));
         } else {
           void importSyncNotificationService.failFolderSync();
         }
@@ -179,7 +179,7 @@ export class MusicFolderSyncController {
         }
       }
     }
-    if (session !== this.host.getFolderSyncSession() || !showToast) {
+    if (session !== this.host.getMusicFolderSyncSession() || !showToast) {
       return;
     }
     if (!result.ok) {
@@ -218,7 +218,7 @@ export class MusicFolderSyncController {
 
   private async runMusicFolders(uris: string[], showToast: boolean, deleteMissing: boolean,
     notifyChangesOnly: boolean): Promise<void> {
-    if (this.host.isFolderSyncing() || this.host.isImporting()) {
+    if (this.host.isMusicFolderSyncing() || this.host.isImporting()) {
       if (showToast) {
         this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       }
@@ -230,11 +230,11 @@ export class MusicFolderSyncController {
       }
       return;
     }
-    this.host.setFolderSyncing(true);
-    const session: number = this.host.getFolderSyncSession() + 1;
-    this.host.setFolderSyncSession(session);
-    this.host.setFolderSyncStartedAt(Date.now());
-    this.host.setFolderSyncProgressAt(this.host.getFolderSyncStartedAt());
+    this.host.setMusicFolderSyncing(true);
+    const session: number = this.host.getMusicFolderSyncSession() + 1;
+    this.host.setMusicFolderSyncSession(session);
+    this.host.setMusicFolderSyncStartedAt(Date.now());
+    this.host.setMusicFolderSyncProgressAt(this.host.getMusicFolderSyncStartedAt());
     const total: MusicFolderSyncResult = new MusicFolderSyncResult();
     const snapshots: MusicFolderSyncSnapshot[] = [];
     let failedFolders: number = 0;
@@ -258,10 +258,10 @@ export class MusicFolderSyncController {
         if (!this.isFolderSyncSessionActive(session)) {
           return;
         }
-        this.host.setFolderSyncUri(uris[i]);
-        this.host.setFolderSyncIndex(i + 1);
-        this.host.setFolderSyncTotal(uris.length);
-        this.resetFolderSyncProgress();
+        this.host.setMusicFolderSyncUri(uris[i]);
+        this.host.setMusicFolderSyncIndex(i + 1);
+        this.host.setMusicFolderSyncTotal(uris.length);
+        this.resetMusicFolderSyncProgress();
         const snapshot: MusicFolderSyncSnapshot | undefined =
           deleteMissing ? new MusicFolderSyncSnapshot() : undefined;
         const one: MusicFolderSyncResult = await this.syncOneMusicFolder(uris[i], true, snapshot, session);
@@ -303,18 +303,18 @@ export class MusicFolderSyncController {
           }
         }
         if (removalIds.length > 0) {
-          await this.host.removeSongsForFolderSync(removalIds);
+          await this.host.removeSongsForMusicFolderSync(removalIds);
           total.removed += removalIds.length;
         }
       }
     } finally {
-      if (session === this.host.getFolderSyncSession()) {
-        this.resetFolderSyncState();
+      if (session === this.host.getMusicFolderSyncSession()) {
+        this.resetMusicFolderSyncState();
         if (allFailed) {
           void importSyncNotificationService.failFolderSync();
         } else {
           void importSyncNotificationService.finishFolderSync(total.added, total.blocked,
-            this.folderSyncNoNewReason(total));
+            this.musicFolderSyncNoNewReason(total));
         }
         void backgroundTaskCoordinator.setSyncActive(false);
         if (!allFailed) {
@@ -326,7 +326,7 @@ export class MusicFolderSyncController {
         }
       }
     }
-    if (session !== this.host.getFolderSyncSession()) {
+    if (session !== this.host.getMusicFolderSyncSession()) {
       return;
     }
     if (!showToast) {
@@ -344,33 +344,33 @@ export class MusicFolderSyncController {
 
   /** 回前台时修复卡死的文件夹同步门闩。 */
   recoverStaleSync(now: number): void {
-    if (this.host.isFolderSyncing() &&
-      ((this.host.getFolderSyncProgressAt() > 0 &&
-        now - this.host.getFolderSyncProgressAt() > FOLDER_SYNC_STALL_TIMEOUT_MS) ||
-        (now - this.host.getFolderSyncStartedAt() > FOLDER_SYNC_STALL_TIMEOUT_MS))) {
+    if (this.host.isMusicFolderSyncing() &&
+      ((this.host.getMusicFolderSyncProgressAt() > 0 &&
+        now - this.host.getMusicFolderSyncProgressAt() > FOLDER_SYNC_STALL_TIMEOUT_MS) ||
+        (now - this.host.getMusicFolderSyncStartedAt() > FOLDER_SYNC_STALL_TIMEOUT_MS))) {
       Logger.warn('Import', 'recover stale folder sync state');
-      this.host.setFolderSyncSession(this.host.getFolderSyncSession() + 1);
-      this.resetFolderSyncState();
+      this.host.setMusicFolderSyncSession(this.host.getMusicFolderSyncSession() + 1);
+      this.resetMusicFolderSyncState();
       void importSyncNotificationService.failFolderSync();
       void backgroundTaskCoordinator.setSyncActive(false);
     }
   }
 
-  resetFolderSyncState(): void {
-    this.host.setFolderSyncing(false);
-    this.host.setFolderSyncUri('');
-    this.host.setFolderSyncIndex(0);
-    this.host.setFolderSyncTotal(0);
-    this.host.setFolderSyncStartedAt(0);
-    this.host.setFolderSyncProgressAt(0);
-    this.resetFolderSyncProgress();
+  resetMusicFolderSyncState(): void {
+    this.host.setMusicFolderSyncing(false);
+    this.host.setMusicFolderSyncUri('');
+    this.host.setMusicFolderSyncIndex(0);
+    this.host.setMusicFolderSyncTotal(0);
+    this.host.setMusicFolderSyncStartedAt(0);
+    this.host.setMusicFolderSyncProgressAt(0);
+    this.resetMusicFolderSyncProgress();
   }
 
   private isFolderSyncSessionActive(session: number): boolean {
     if (session <= 0) {
-      return this.host.isFolderSyncing();
+      return this.host.isMusicFolderSyncing();
     }
-    return this.host.isFolderSyncing() && session === this.host.getFolderSyncSession();
+    return this.host.isMusicFolderSyncing() && session === this.host.getMusicFolderSyncSession();
   }
 
   /** 节流刷新当前文件夹同步进度。 */
@@ -384,22 +384,22 @@ export class MusicFolderSyncController {
       return;
     }
     this.lastFolderSyncProgressAt = now;
-    this.host.setFolderSyncProgressAt(now);
-    this.host.setFolderSyncProcessed(processed);
-    this.host.setFolderSyncScanned(total);
+    this.host.setMusicFolderSyncProgressAt(now);
+    this.host.setMusicFolderSyncProcessed(processed);
+    this.host.setMusicFolderSyncScanned(total);
     importSyncNotificationService.updateFolderSync(
-      this.host.getFolderSyncIndex(), this.host.getFolderSyncTotal(), processed, total);
+      this.host.getMusicFolderSyncIndex(), this.host.getMusicFolderSyncTotal(), processed, total);
   }
 
-  private resetFolderSyncProgress(): void {
-    this.host.setFolderSyncProcessed(0);
-    this.host.setFolderSyncScanned(0);
-    this.host.setFolderSyncBaseCount(0);
-    this.host.setFolderSyncAddedCount(0);
+  private resetMusicFolderSyncProgress(): void {
+    this.host.setMusicFolderSyncProcessed(0);
+    this.host.setMusicFolderSyncScanned(0);
+    this.host.setMusicFolderSyncBaseCount(0);
+    this.host.setMusicFolderSyncAddedCount(0);
     this.lastFolderSyncProgressAt = 0;
   }
 
-  private folderSyncNoNewReason(result: MusicFolderSyncResult): string {
+  private musicFolderSyncNoNewReason(result: MusicFolderSyncResult): string {
     if (result.added > 0) {
       return '';
     }
@@ -695,7 +695,7 @@ export class MusicFolderSyncController {
         existingInFolder++;
       }
     }
-    this.host.setFolderSyncBaseCount(existingInFolder);
+    this.host.setMusicFolderSyncBaseCount(existingInFolder);
     // 空结果可能来自权限异常/部分挂载，不能作为删除依据。
     if (shouldKeepEmptyScan(run.scanned.length, existingInFolder)) {
       Logger.warn('ViewModel', 'empty folder scan ignored to protect existing songs');
@@ -826,7 +826,7 @@ export class MusicFolderSyncController {
       run.existingByHash.set(song.contentHash, song);
     }
     run.added.push(song);
-    this.host.setFolderSyncAddedCount(this.host.getFolderSyncAddedCount() + 1);
+    this.host.setMusicFolderSyncAddedCount(this.host.getMusicFolderSyncAddedCount() + 1);
   }
 
   /** 阶段 3a：按当前曲库生成提交列表（追加本轮新增），并收集本文件夹确认缺失的待删歌曲。 */
@@ -855,8 +855,8 @@ export class MusicFolderSyncController {
   /** 阶段 3b：写入曲库、排序、bump 版本并保存；清理被删歌曲的队列/歌单引用与本地文件。 */
   private async commitFolderSongs(run: MusicFolderSyncRun, nextSongs: Song[]): Promise<void> {
     if (run.added.length > 0) {
-      this.host.setFolderSyncBaseCount(this.host.getFolderSyncBaseCount() + run.added.length);
-      this.host.setFolderSyncAddedCount(0);
+      this.host.setMusicFolderSyncBaseCount(this.host.getMusicFolderSyncBaseCount() + run.added.length);
+      this.host.setMusicFolderSyncAddedCount(0);
     }
     this.host.setSongs(nextSongs);
     this.host.applySort(false);

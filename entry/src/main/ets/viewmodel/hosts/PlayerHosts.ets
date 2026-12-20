@@ -33,8 +33,8 @@ export interface PlayerHosts {
   cloudAudio: CloudAudioHost;
   cloudUiBridge: CloudUiBridgeHost;
   playlist: PlaylistHost;
-  folderSync: MusicFolderSyncHost;
-  folderRegistry: MusicFolderRegistryHost;
+  musicFolderSync: MusicFolderSyncHost;
+  musicFolderRegistry: MusicFolderRegistryHost;
   importHost: ImportHost;
   cover: CoverHost;
   blocklist: BlocklistHost;
@@ -43,7 +43,7 @@ export interface PlayerHosts {
   nasImport: NasImportHost;
   playbackPreferences: PlaybackPreferencesHost;
   statsSort: StatsSortHost;
-  folderAutoSync: MusicFolderAutoSyncHost;
+  musicFolderAutoSync: MusicFolderAutoSyncHost;
   lyricsUiSignals: LyricsUiSignalHost;
   nasPlayback: NasPlaybackHost;
   songShareExport: SongShareExportHost;
@@ -64,8 +64,8 @@ export function buildPlayerHosts(playbackContext: PlaybackHostContext,
     cloudAudio: cloud.cloudAudio,
     cloudUiBridge: cloud.cloudUiBridge,
     playlist: library.playlist,
-    folderSync: library.folderSync,
-    folderRegistry: library.folderRegistry,
+    musicFolderSync: library.musicFolderSync,
+    musicFolderRegistry: library.musicFolderRegistry,
     importHost: library.importHost,
     cover: library.cover,
     blocklist: library.blocklist,
@@ -74,7 +74,7 @@ export function buildPlayerHosts(playbackContext: PlaybackHostContext,
     nasImport: library.nasImport,
     playbackPreferences: playback.playbackPreferences,
     statsSort: playback.statsSort,
-    folderAutoSync: library.folderAutoSync,
+    musicFolderAutoSync: library.musicFolderAutoSync,
     lyricsUiSignals: lyrics.lyricsUiSignals,
     nasPlayback: playback.nasPlayback,
     songShareExport: library.songShareExport

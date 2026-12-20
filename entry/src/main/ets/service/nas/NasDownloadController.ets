@@ -59,7 +59,7 @@ export class NasDownloadController {
     if (this.ui.phase !== NasImportPhase.IDLE) {
       return;
     }
-    if (this.host.isImporting() || this.host.isFolderSyncing()) {
+    if (this.host.isImporting() || this.host.isMusicFolderSyncing()) {
       this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       return;
     }

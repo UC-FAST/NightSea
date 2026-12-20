@@ -32,7 +32,7 @@ export interface NasImportHost {
   requestNotificationPermission: () => Promise<boolean>;
   showToast: (message: string, durationMs?: number) => void;
   isImporting: () => boolean;
-  isFolderSyncing: () => boolean;
+  isMusicFolderSyncing: () => boolean;
   getSongs: () => Song[];
   markNasConnectionsPending: (ids: string[]) => void;
   removeNasConnectionState: (id: string) => void;

@@ -52,7 +52,7 @@ export struct LibraryHeader {
 
   /** 普通导入或手动文件夹同步显示 loading；回前台/冷启动自动同步不占用导入入口。 */
   private importingState(): boolean {
-    return this.vm.isImporting || (this.vm.folderSyncing && !this.vm.folderAutoSyncing);
+    return this.vm.isImporting || (this.vm.musicFolderSyncing && !this.vm.musicFolderAutoSyncing);
   }
 
   build() {

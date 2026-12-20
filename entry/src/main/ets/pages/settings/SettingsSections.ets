@@ -554,9 +554,9 @@ export struct StorageSection {
   };
 
   private folderSummary(): string {
-    if (this.vm.folderSyncing) {
-      if (this.vm.folderSyncScanned > 0) {
-        return I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned);
+    if (this.vm.musicFolderSyncing) {
+      if (this.vm.musicFolderSyncScanned > 0) {
+        return I18n.t('sync_song_progress', this.vm.musicFolderSyncProcessed, this.vm.musicFolderSyncScanned);
       }
       return I18n.t('syncing');
     }
@@ -581,7 +581,7 @@ export struct StorageSection {
           glyphName: 'folder',
           title: $r('app.string.music_folder'),
           trailing: SettingsRowTrailing.TEXT_CHEVRON,
-          trailingLoading: this.vm.folderSyncing,
+          trailingLoading: this.vm.musicFolderSyncing,
           trailingText: this.folderSummary(),
           accessibilityLabel: `${I18n.t('music_folder')}` +
             `${I18n.t('clause_separator')}${this.folderSummary()}`,

@@ -239,8 +239,8 @@ export struct SettingsFolderSheet {
   }
 
   private liveFolderCount(uri: string): number {
-    if (this.isFolderSyncing(uri) && this.vm.folderSyncScanned > 0) {
-      return this.vm.folderSyncBaseCount + this.vm.folderSyncAddedCount;
+    if (this.isMusicFolderSyncing(uri) && this.vm.musicFolderSyncScanned > 0) {
+      return this.vm.musicFolderSyncBaseCount + this.vm.musicFolderSyncAddedCount;
     }
     return this.folderCount(uri);
   }
@@ -264,12 +264,12 @@ export struct SettingsFolderSheet {
     return this.vm.folderUris;
   }
 
-  private isFolderSyncing(uri: string): boolean {
-    return this.vm.folderSyncing && this.vm.folderSyncUri === uri;
+  private isMusicFolderSyncing(uri: string): boolean {
+    return this.vm.musicFolderSyncing && this.vm.musicFolderSyncUri === uri;
   }
 
   private folderActionsEnabled(): boolean {
-    return !this.vm.folderSyncing && !this.vm.isImporting;
+    return !this.vm.musicFolderSyncing && !this.vm.isImporting;
   }
 
   private canSyncAll(): boolean {
@@ -277,19 +277,19 @@ export struct SettingsFolderSheet {
   }
 
   private syncProgressLabel(): string {
-    let label: string = this.vm.folderSyncTotal > 1
-      ? I18n.t('syncing_progress', this.vm.folderSyncIndex, this.vm.folderSyncTotal)
+    let label: string = this.vm.musicFolderSyncTotal > 1
+      ? I18n.t('syncing_progress', this.vm.musicFolderSyncIndex, this.vm.musicFolderSyncTotal)
       : I18n.t('syncing');
-    if (this.vm.folderSyncScanned > 0) {
+    if (this.vm.musicFolderSyncScanned > 0) {
       label += `${I18n.t('sync_progress_separator')}` +
-        `${I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned)}`;
+        `${I18n.t('sync_song_progress', this.vm.musicFolderSyncProcessed, this.vm.musicFolderSyncScanned)}`;
     }
     return label;
   }
 
   private confirmRemoveFolder(uri: string): void {
     const name: string = MusicFolderService.folderName(uri);
-    const count: number = this.vm.musicFolders.folderSongCount(uri);
+    const count: number = this.vm.musicFolderRegistry.folderSongCount(uri);
     if (count === 0) {
       showConfirmDialog(this.getUIContext(), {
         title: I18n.t('remove_music_folder'),
@@ -331,8 +331,8 @@ export struct SettingsFolderSheet {
   }
 
   private removeFolder(uri: string, name: string, deleteSongs: boolean): void {
-    this.vm.musicFolders.removeMusicFolder(uri, deleteSongs).then(() => {
-      this.vm.pruneFolderAutoSyncKey(uri);
+    this.vm.musicFolderRegistry.removeMusicFolder(uri, deleteSongs).then(() => {
+      this.vm.pruneMusicFolderAutoSyncKey(uri);
       showAppToast(this.getUIContext(), I18n.t('folder_removed', name), TOAST_DEFAULT_MS);
     }).catch((err: BusinessError) => {
       noteFailure('SettingsSheets', 'removeMusicFolder', err);
@@ -342,9 +342,9 @@ export struct SettingsFolderSheet {
   @Builder
   OverviewRow() {
     Row() {
-      Text(this.vm.folderSyncing ? this.syncProgressLabel() : this.folderSummary())
-        .fontSize(this.vm.folderSyncing ? Theme.F_SECONDARY : Theme.F_AUX)
-        .fontColor(this.vm.folderSyncing ? Theme.ACCENT : Theme.TEXT_3)
+      Text(this.vm.musicFolderSyncing ? this.syncProgressLabel() : this.folderSummary())
+        .fontSize(this.vm.musicFolderSyncing ? Theme.F_SECONDARY : Theme.F_AUX)
+        .fontColor(this.vm.musicFolderSyncing ? Theme.ACCENT : Theme.TEXT_3)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
@@ -366,7 +366,7 @@ export struct SettingsFolderSheet {
       .accessibilityLevel('yes')
       .onClick(() => {
         if (this.canSyncAll()) {
-          this.vm.folderSync.syncAllMusicFolders(true);
+          this.vm.musicFolderSyncController.syncAllMusicFolders(true);
         }
       })
     }
@@ -408,8 +408,8 @@ export struct SettingsFolderSheet {
           .width('100%')
           .alignItems(VerticalAlign.Center)
 
-          if (this.isFolderSyncing(uri) && this.vm.folderSyncScanned > 0) {
-            Text(I18n.t('sync_song_progress', this.vm.folderSyncProcessed, this.vm.folderSyncScanned))
+          if (this.isMusicFolderSyncing(uri) && this.vm.musicFolderSyncScanned > 0) {
+            Text(I18n.t('sync_song_progress', this.vm.musicFolderSyncProcessed, this.vm.musicFolderSyncScanned))
               .fontSize(Theme.F_AUX)
               .fontColor(Theme.ACCENT)
               .width('100%')
@@ -428,7 +428,7 @@ export struct SettingsFolderSheet {
         .alignItems(HorizontalAlign.Start)
 
         Row({ space: FOLDER_ACTION_GAP }) {
-          if (this.isFolderSyncing(uri)) {
+          if (this.isMusicFolderSyncing(uri)) {
             Stack() {
               LoadingProgress()
                 .width(Theme.SPINNER_SIZE_SMALL)
@@ -458,7 +458,7 @@ export struct SettingsFolderSheet {
             .accessibilityLevel('yes')
             .onClick(() => {
               if (this.folderActionsEnabled()) {
-                this.vm.folderSync.syncMusicFolder(uri, true);
+                this.vm.musicFolderSyncController.syncMusicFolder(uri, true);
               }
             })
           }
@@ -503,12 +503,12 @@ export struct SettingsFolderSheet {
           .fontSize(Theme.F_SECONDARY)
           .fontColor(Theme.TEXT_2)
         Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.vm.isFolderAutoSyncEnabled(uri) })
+        Toggle({ type: ToggleType.Switch, isOn: this.vm.isMusicFolderAutoSyncEnabled(uri) })
           .selectedColor(Theme.ACCENT)
           .accessibilityText(`${I18n.t('music_folder_auto_sync')}` +
             `${I18n.t('clause_separator')}${MusicFolderService.folderName(uri)}`)
           .onChange((isOn: boolean) => {
-            this.vm.setFolderAutoSyncEnabled(uri, isOn);
+            this.vm.setMusicFolderAutoSyncEnabled(uri, isOn);
           })
       }
       .width('100%')
@@ -521,7 +521,7 @@ export struct SettingsFolderSheet {
     .borderRadius(Theme.R_CARD)
     .border({
       width: Theme.HAIRLINE_WIDTH,
-      color: this.isFolderSyncing(uri) ? Theme.STROKE_ACCENT : Theme.WHITE_06
+      color: this.isMusicFolderSyncing(uri) ? Theme.STROKE_ACCENT : Theme.WHITE_06
     })
     .shadow({
       radius: Theme.SHADOW_CARD_RADIUS,
@@ -544,7 +544,7 @@ export struct SettingsFolderSheet {
         titleColor: Theme.TEXT_2,
         onAction: () => {
           if (this.folderActionsEnabled()) {
-            this.vm.musicFolders.addMusicFolder();
+            this.vm.musicFolderRegistry.addMusicFolder();
           }
         }
       })
@@ -586,7 +586,7 @@ export struct SettingsFolderSheet {
         .accessibilityLevel('yes')
         .onClick(() => {
           if (this.folderActionsEnabled()) {
-            this.vm.musicFolders.addMusicFolder();
+            this.vm.musicFolderRegistry.addMusicFolder();
           }
         })
       }

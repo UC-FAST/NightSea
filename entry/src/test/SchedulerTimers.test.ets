@@ -136,7 +136,7 @@ function makeLyricsSignalHost(state: LyricsSignalState): LyricsUiSignalHost {
 
 class MusicFolderAutoState {
   initialized: boolean = true;
-  folderSyncing: boolean = false;
+  musicFolderSyncing: boolean = false;
   importing: boolean = false;
   folderUris: string[] = ['uri://folder'];
   autoKeys: string[] = [];
@@ -147,7 +147,7 @@ class MusicFolderAutoState {
 function makeFolderHost(state: MusicFolderAutoState): MusicFolderAutoSyncHost {
   const host: MusicFolderAutoSyncHost = {
     isInitialized: (): boolean => state.initialized,
-    isFolderSyncing: (): boolean => state.folderSyncing,
+    isMusicFolderSyncing: (): boolean => state.musicFolderSyncing,
     isImporting: (): boolean => state.importing,
     getFolderUris: (): string[] => state.folderUris,
     getAutoSyncFolderKeys: (): string[] => state.autoKeys,

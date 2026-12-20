@@ -23,7 +23,7 @@ export interface LibraryHostContext {
   cloudAccountLoggedIn: () => boolean;
   isInitialized: () => boolean;
   isImporting: () => boolean;
-  isFolderSyncing: () => boolean;
+  isMusicFolderSyncing: () => boolean;
   isPlaying: () => boolean;
   isFavorite: (id: string) => boolean;
   getSongs: () => Song[];
@@ -41,7 +41,7 @@ export interface LibraryHostContext {
   rebuildAndPersistPlaylistSongIds: () => void;
   removeIdsFromPlaylists: (ids: string[]) => void;
   removeSongs: (ids: string[]) => Promise<void>;
-  removeSongsForFolderSync: (ids: string[]) => Promise<void>;
+  removeSongsForMusicFolderSync: (ids: string[]) => Promise<void>;
   nextVisibleIndexIn: (songs: Song[], startIndex: number) => number;
   isCloudSyncEnabled: () => boolean;
   publishImportedSong: (song: Song) => void;
@@ -91,26 +91,26 @@ export interface LibraryHostContext {
   clearCloudStatusForKeys: (keys: string[]) => void;
   autoUploadImportedSongs: (songs: Song[]) => void;
   requestNotificationPermission: () => Promise<boolean>;
-  setFolderSyncing: (syncing: boolean) => void;
+  setMusicFolderSyncing: (syncing: boolean) => void;
   getFolderUris: () => string[];
   setFolderUris: (uris: string[]) => void;
-  setFolderSyncUri: (uri: string) => void;
-  getFolderSyncIndex: () => number;
-  setFolderSyncIndex: (index: number) => void;
-  getFolderSyncTotal: () => number;
-  setFolderSyncTotal: (total: number) => void;
-  setFolderSyncProcessed: (processed: number) => void;
-  setFolderSyncScanned: (scanned: number) => void;
-  getFolderSyncBaseCount: () => number;
-  setFolderSyncBaseCount: (count: number) => void;
-  getFolderSyncAddedCount: () => number;
-  setFolderSyncAddedCount: (count: number) => void;
-  getFolderSyncStartedAt: () => number;
-  setFolderSyncStartedAt: (value: number) => void;
-  getFolderSyncProgressAt: () => number;
-  setFolderSyncProgressAt: (value: number) => void;
-  getFolderSyncSession: () => number;
-  setFolderSyncSession: (session: number) => void;
+  setMusicFolderSyncUri: (uri: string) => void;
+  getMusicFolderSyncIndex: () => number;
+  setMusicFolderSyncIndex: (index: number) => void;
+  getMusicFolderSyncTotal: () => number;
+  setMusicFolderSyncTotal: (total: number) => void;
+  setMusicFolderSyncProcessed: (processed: number) => void;
+  setMusicFolderSyncScanned: (scanned: number) => void;
+  getMusicFolderSyncBaseCount: () => number;
+  setMusicFolderSyncBaseCount: (count: number) => void;
+  getMusicFolderSyncAddedCount: () => number;
+  setMusicFolderSyncAddedCount: (count: number) => void;
+  getMusicFolderSyncStartedAt: () => number;
+  setMusicFolderSyncStartedAt: (value: number) => void;
+  getMusicFolderSyncProgressAt: () => number;
+  setMusicFolderSyncProgressAt: (value: number) => void;
+  getMusicFolderSyncSession: () => number;
+  setMusicFolderSyncSession: (session: number) => void;
   syncMusicFolder: (uri: string, showToast: boolean) => Promise<void>;
   recoverStaleFolderState: (now: number) => void;
   setImporting: (importing: boolean) => void;
@@ -123,14 +123,14 @@ export interface LibraryHostContext {
 
 export interface LibraryHosts {
   playlist: PlaylistHost;
-  folderSync: MusicFolderSyncHost;
-  folderRegistry: MusicFolderRegistryHost;
+  musicFolderSync: MusicFolderSyncHost;
+  musicFolderRegistry: MusicFolderRegistryHost;
   importHost: ImportHost;
   cover: CoverHost;
   blocklist: BlocklistHost;
   libraryMutation: LibraryMutationHost;
   nasImport: NasImportHost;
-  folderAutoSync: MusicFolderAutoSyncHost;
+  musicFolderAutoSync: MusicFolderAutoSyncHost;
   songShareExport: SongShareExportHost;
 }
 
@@ -162,13 +162,13 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     setAudioFavoriteState: (favorite: boolean): void => ctx.setAudioFavoriteState(favorite)
   };
 
-  const folderSync: MusicFolderSyncHost = {
+  const musicFolderSync: MusicFolderSyncHost = {
     getContext: () => ctx.getContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     requestNotificationPermission: (): Promise<boolean> => ctx.requestNotificationPermission(),
     isImporting: (): boolean => ctx.isImporting(),
-    isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
-    setFolderSyncing: (syncing: boolean): void => ctx.setFolderSyncing(syncing),
+    isMusicFolderSyncing: (): boolean => ctx.isMusicFolderSyncing(),
+    setMusicFolderSyncing: (syncing: boolean): void => ctx.setMusicFolderSyncing(syncing),
     getFolderUris: (): string[] => ctx.getFolderUris(),
     getSongs: (): Song[] => ctx.getSongs(),
     setSongs: (songs: Song[]): void => ctx.setSongs(songs),
@@ -197,32 +197,32 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
       ctx.uploadSongCoversAfterCoverFetch(songs),
     autoUploadImportedSongs: (songs: Song[]): void => ctx.autoUploadImportedSongs(songs),
     recomputeLyricsSourceSignature: (): void => ctx.recomputeLyricsSourceSignature(),
-    removeSongsForFolderSync: (ids: string[]): Promise<void> => ctx.removeSongsForFolderSync(ids),
+    removeSongsForMusicFolderSync: (ids: string[]): Promise<void> => ctx.removeSongsForMusicFolderSync(ids),
     publishImportedSong: (song: Song): void => ctx.publishImportedSong(song),
-    setFolderSyncUri: (uri: string): void => ctx.setFolderSyncUri(uri),
-    getFolderSyncIndex: (): number => ctx.getFolderSyncIndex(),
-    setFolderSyncIndex: (index: number): void => ctx.setFolderSyncIndex(index),
-    getFolderSyncTotal: (): number => ctx.getFolderSyncTotal(),
-    setFolderSyncTotal: (total: number): void => ctx.setFolderSyncTotal(total),
-    setFolderSyncProcessed: (processed: number): void => ctx.setFolderSyncProcessed(processed),
-    setFolderSyncScanned: (scanned: number): void => ctx.setFolderSyncScanned(scanned),
-    getFolderSyncBaseCount: (): number => ctx.getFolderSyncBaseCount(),
-    setFolderSyncBaseCount: (count: number): void => ctx.setFolderSyncBaseCount(count),
-    getFolderSyncAddedCount: (): number => ctx.getFolderSyncAddedCount(),
-    setFolderSyncAddedCount: (count: number): void => ctx.setFolderSyncAddedCount(count),
-    getFolderSyncStartedAt: (): number => ctx.getFolderSyncStartedAt(),
-    setFolderSyncStartedAt: (value: number): void => ctx.setFolderSyncStartedAt(value),
-    getFolderSyncProgressAt: (): number => ctx.getFolderSyncProgressAt(),
-    setFolderSyncProgressAt: (value: number): void => ctx.setFolderSyncProgressAt(value),
-    getFolderSyncSession: (): number => ctx.getFolderSyncSession(),
-    setFolderSyncSession: (session: number): void => ctx.setFolderSyncSession(session)
+    setMusicFolderSyncUri: (uri: string): void => ctx.setMusicFolderSyncUri(uri),
+    getMusicFolderSyncIndex: (): number => ctx.getMusicFolderSyncIndex(),
+    setMusicFolderSyncIndex: (index: number): void => ctx.setMusicFolderSyncIndex(index),
+    getMusicFolderSyncTotal: (): number => ctx.getMusicFolderSyncTotal(),
+    setMusicFolderSyncTotal: (total: number): void => ctx.setMusicFolderSyncTotal(total),
+    setMusicFolderSyncProcessed: (processed: number): void => ctx.setMusicFolderSyncProcessed(processed),
+    setMusicFolderSyncScanned: (scanned: number): void => ctx.setMusicFolderSyncScanned(scanned),
+    getMusicFolderSyncBaseCount: (): number => ctx.getMusicFolderSyncBaseCount(),
+    setMusicFolderSyncBaseCount: (count: number): void => ctx.setMusicFolderSyncBaseCount(count),
+    getMusicFolderSyncAddedCount: (): number => ctx.getMusicFolderSyncAddedCount(),
+    setMusicFolderSyncAddedCount: (count: number): void => ctx.setMusicFolderSyncAddedCount(count),
+    getMusicFolderSyncStartedAt: (): number => ctx.getMusicFolderSyncStartedAt(),
+    setMusicFolderSyncStartedAt: (value: number): void => ctx.setMusicFolderSyncStartedAt(value),
+    getMusicFolderSyncProgressAt: (): number => ctx.getMusicFolderSyncProgressAt(),
+    setMusicFolderSyncProgressAt: (value: number): void => ctx.setMusicFolderSyncProgressAt(value),
+    getMusicFolderSyncSession: (): number => ctx.getMusicFolderSyncSession(),
+    setMusicFolderSyncSession: (session: number): void => ctx.setMusicFolderSyncSession(session)
   };
 
-  const folderRegistry: MusicFolderRegistryHost = {
+  const musicFolderRegistry: MusicFolderRegistryHost = {
     getContext: () => ctx.getContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     isImporting: (): boolean => ctx.isImporting(),
-    isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
+    isMusicFolderSyncing: (): boolean => ctx.isMusicFolderSyncing(),
     getFolderUris: (): string[] => ctx.getFolderUris(),
     setFolderUris: (uris: string[]): void => ctx.setFolderUris(uris),
     getSongs: (): Song[] => ctx.getSongs(),
@@ -333,15 +333,15 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     requestNotificationPermission: (): Promise<boolean> => ctx.requestNotificationPermission(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     isImporting: (): boolean => ctx.isImporting(),
-    isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
+    isMusicFolderSyncing: (): boolean => ctx.isMusicFolderSyncing(),
     getSongs: (): Song[] => ctx.getSongs(),
     markNasConnectionsPending: (ids: string[]): void => ctx.markNasConnectionsPending(ids),
     removeNasConnectionState: (id: string): void => ctx.removeNasConnectionState(id)
   };
 
-  const folderAutoSync: MusicFolderAutoSyncHost = {
+  const musicFolderAutoSync: MusicFolderAutoSyncHost = {
     isInitialized: (): boolean => ctx.isInitialized(),
-    isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
+    isMusicFolderSyncing: (): boolean => ctx.isMusicFolderSyncing(),
     isImporting: (): boolean => ctx.isImporting(),
     getFolderUris: (): string[] => ctx.getFolderUris(),
     getAutoSyncFolderKeys: (): string[] => ctx.getAutoSyncFolderKeys(),
@@ -359,14 +359,14 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
 
   const hosts: LibraryHosts = {
     playlist: playlist,
-    folderSync: folderSync,
-    folderRegistry: folderRegistry,
+    musicFolderSync: musicFolderSync,
+    musicFolderRegistry: musicFolderRegistry,
     importHost: importHost,
     cover: cover,
     blocklist: blocklist,
     libraryMutation: libraryMutation,
     nasImport: nasImport,
-    folderAutoSync: folderAutoSync,
+    musicFolderAutoSync: musicFolderAutoSync,
     songShareExport: songShareExport
   };
   return hosts;

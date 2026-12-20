@@ -11,7 +11,7 @@ const AUTO_SYNC_FOLDER_KEYS_KEY: string = 'autoSyncFolderKeys';
 
 export interface MusicFolderAutoSyncHost {
   isInitialized: () => boolean;
-  isFolderSyncing: () => boolean;
+  isMusicFolderSyncing: () => boolean;
   isImporting: () => boolean;
   getFolderUris: () => string[];
   getAutoSyncFolderKeys: () => string[];
@@ -22,7 +22,7 @@ export interface MusicFolderAutoSyncHost {
 
 /**
  * 逐文件夹自动同步：开关持久化、回前台/冷启动调度与 15 秒节流。
- * 可观察状态（autoSyncFolderKeys / folderAutoSyncing）仍在 PlayerViewModel，经 host 读写。
+ * 可观察状态（autoSyncFolderKeys / musicFolderAutoSyncing）仍在 PlayerViewModel，经 host 读写。
  */
 export class MusicFolderAutoSyncScheduler {
   private settings: SettingsAccess;
@@ -136,7 +136,7 @@ export class MusicFolderAutoSyncScheduler {
   }
 
   private run(): void {
-    if (!this.host.isInitialized() || this.host.isFolderSyncing() || this.host.isImporting()) {
+    if (!this.host.isInitialized() || this.host.isMusicFolderSyncing() || this.host.isImporting()) {
       return;
     }
     const now: number = this.nowMs();

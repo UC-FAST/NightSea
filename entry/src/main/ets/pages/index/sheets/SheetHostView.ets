@@ -484,12 +484,12 @@ export struct SheetHostView {
     } else if (this.session.active === SheetKind.IMPORT) {
       Column() {
         ImportSheet({
-          folderSupported: this.vm.musicFolders.canPickMusicFolder(),
+          folderSupported: this.vm.musicFolderRegistry.canPickMusicFolder(),
           onClose: () => {
             this.session.close();
           },
           onImportFiles: () => {
-            if (this.vm.isImporting || this.vm.folderSyncing) {
+            if (this.vm.isImporting || this.vm.musicFolderSyncing) {
               this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
               return;
             }
@@ -497,19 +497,19 @@ export struct SheetHostView {
             this.vm.importer.importSongs();
           },
           onImportFolder: () => {
-            if (this.vm.isImporting || this.vm.folderSyncing) {
+            if (this.vm.isImporting || this.vm.musicFolderSyncing) {
               this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
               return;
             }
-            if (!this.vm.musicFolders.canPickMusicFolder()) {
+            if (!this.vm.musicFolderRegistry.canPickMusicFolder()) {
               this.onToast(I18n.t('folder_unsupported'), TOAST_DEFAULT_MS);
               return;
             }
             this.session.close();
-            this.vm.musicFolders.addMusicFolder();
+            this.vm.musicFolderRegistry.addMusicFolder();
           },
           onOpenNasConnections: () => {
-            if (this.vm.isImporting || this.vm.folderSyncing) {
+            if (this.vm.isImporting || this.vm.musicFolderSyncing) {
               this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
               return;
             }
@@ -517,7 +517,7 @@ export struct SheetHostView {
             this.session.show(SheetKind.NAS_CONNECTIONS, SheetKind.NONE);
           },
           onSyncFolder: () => {
-            if (this.vm.isImporting || this.vm.folderSyncing) {
+            if (this.vm.isImporting || this.vm.musicFolderSyncing) {
               this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
               return;
             }

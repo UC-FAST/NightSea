@@ -14,7 +14,7 @@ export interface MusicFolderRegistryHost {
   getContext: () => common.UIAbilityContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
   isImporting: () => boolean;
-  isFolderSyncing: () => boolean;
+  isMusicFolderSyncing: () => boolean;
   getFolderUris: () => string[];
   setFolderUris: (uris: string[]) => void;
   getSongs: () => Song[];
@@ -50,7 +50,7 @@ export class MusicFolderRegistry {
       this.host.showToast(I18n.t('folder_select_failed'), TOAST_DEFAULT_MS);
       return;
     }
-    if (this.folderAdding || this.host.isFolderSyncing() || this.host.isImporting()) {
+    if (this.folderAdding || this.host.isMusicFolderSyncing() || this.host.isImporting()) {
       this.host.showToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
       return;
     }
@@ -98,7 +98,7 @@ export class MusicFolderRegistry {
 
   /** 从同步列表移除文件夹；deleteSongs 为 true 时同时删除该文件夹导入的歌曲。 */
   async removeMusicFolder(uri: string, deleteSongs: boolean): Promise<void> {
-    if (this.host.isFolderSyncing() || this.host.isImporting()) {
+    if (this.host.isMusicFolderSyncing() || this.host.isImporting()) {
       return;
     }
     const key: string = MusicFolderService.dedupKey(uri);

@@ -363,19 +363,19 @@ export class PlayerViewModel {
   // ---- 音乐文件夹 ----
   /** 参与同步的音乐文件夹 URI 列表，持久化到 Preferences。*/
   @Trace folderUris: string[] = [];
-  @Trace folderSyncing: boolean = false;
+  @Trace musicFolderSyncing: boolean = false;
   /** 回前台/冷启动自动触发的文件夹同步；仅此时导入图标不显示 loading。 */
-  @Trace folderAutoSyncing: boolean = false;
+  @Trace musicFolderAutoSyncing: boolean = false;
   /** 当前正在同步的文件夹与整体进度，用于设置页展示。*/
-  @Trace folderSyncUri: string = '';
-  @Trace folderSyncIndex: number = 0;
-  @Trace folderSyncTotal: number = 0;
+  @Trace musicFolderSyncUri: string = '';
+  @Trace musicFolderSyncIndex: number = 0;
+  @Trace musicFolderSyncTotal: number = 0;
   /** 当前文件夹已处理/已扫描数量。*/
-  @Trace folderSyncProcessed: number = 0;
-  @Trace folderSyncScanned: number = 0;
+  @Trace musicFolderSyncProcessed: number = 0;
+  @Trace musicFolderSyncScanned: number = 0;
   /** 当前文件夹同步前的歌曲数，以及本次已新增数量。*/
-  @Trace folderSyncBaseCount: number = 0;
-  @Trace folderSyncAddedCount: number = 0;
+  @Trace musicFolderSyncBaseCount: number = 0;
+  @Trace musicFolderSyncAddedCount: number = 0;
   /** 已开启自动同步的文件夹身份键（MusicFolderService.dedupKey）；默认关闭，回前台/冷启动时自动同步。 */
   @Trace autoSyncFolderKeys: string[] = [];
 
@@ -479,8 +479,8 @@ export class PlayerViewModel {
     new PlaybackPreferencesController(this.storage, this.buildPlaybackPreferencesAudio(),
       this.hosts.playbackPreferences);
   private readonly statsSort: StatsSortScheduler = new StatsSortScheduler(this.hosts.statsSort);
-  private readonly folderAutoSync: MusicFolderAutoSyncScheduler =
-    new MusicFolderAutoSyncScheduler(this.storage, this.hosts.folderAutoSync);
+  private readonly musicFolderAutoSync: MusicFolderAutoSyncScheduler =
+    new MusicFolderAutoSyncScheduler(this.storage, this.hosts.musicFolderAutoSync);
   private readonly lyricsUiSignals: LyricsUiSignalController =
     new LyricsUiSignalController(this.hosts.lyricsUiSignals);
   private readonly nasPlayback: NasPlaybackController =
@@ -509,10 +509,10 @@ export class PlayerViewModel {
     new NasImportController(this.importer, this.hosts.nasImport);
   @Trace readonly nasTabController: NasImportController =
     new NasImportController(this.importer, this.hosts.nasImport, 'webdav-tab', true);
-  readonly folderSync: MusicFolderSyncController = new MusicFolderSyncController(
+  readonly musicFolderSyncController: MusicFolderSyncController = new MusicFolderSyncController(
     this.storage.data.songs, this.storage.data.imports, this.storage.data.lyrics,
-    this.storage.data.cloudAudio, this.storage, this.importer, this.hosts.folderSync);
-  readonly musicFolders: MusicFolderRegistry = new MusicFolderRegistry(this.storage, this.hosts.folderRegistry);
+    this.storage.data.cloudAudio, this.storage, this.importer, this.hosts.musicFolderSync);
+  readonly musicFolderRegistry: MusicFolderRegistry = new MusicFolderRegistry(this.storage, this.hosts.musicFolderRegistry);
   readonly playlistController: PlaylistController = new PlaylistController(
     this.storage.data.playlists, this.storage.data.status, this.storage, this.storage, this.hosts.playlist);
   readonly cloudAudio: CloudAudioController = new CloudAudioController(
@@ -789,7 +789,7 @@ export class PlayerViewModel {
       cloudAccountLoggedIn: (): boolean => this.cloudAccountLoggedIn(),
       isInitialized: (): boolean => this.initialized,
       isImporting: (): boolean => this.isImporting,
-      isFolderSyncing: (): boolean => this.folderSyncing,
+      isMusicFolderSyncing: (): boolean => this.musicFolderSyncing,
       isPlaying: (): boolean => this.isPlaying,
       isFavorite: (id: string): boolean => this.isFavorite(id),
       getSongs: (): Song[] => this.songs,
@@ -819,8 +819,8 @@ export class PlayerViewModel {
         this.playlistController.removeIdsFromPlaylists(ids);
       },
       removeSongs: (ids: string[]): Promise<void> => this.libraryMutation.removeSongs(ids),
-      removeSongsForFolderSync: (ids: string[]): Promise<void> =>
-        this.libraryMutation.removeSongsForFolderSync(ids),
+      removeSongsForMusicFolderSync: (ids: string[]): Promise<void> =>
+        this.libraryMutation.removeSongsForMusicFolderSync(ids),
       nextVisibleIndexIn: (songs: Song[], startIndex: number): number =>
         nearestVisibleIndex(songs, this.blockedIds, this.isCloudSongsHidden(), startIndex),
       isCloudSyncEnabled: (): boolean => cloudTableSyncService.isEnabled(),
@@ -933,52 +933,52 @@ export class PlayerViewModel {
         this.cloudAudio.autoUploadImportedSongs(songs);
       },
       requestNotificationPermission: (): Promise<boolean> => this.requestNotificationPermission(),
-      setFolderSyncing: (syncing: boolean): void => {
-        this.folderSyncing = syncing;
+      setMusicFolderSyncing: (syncing: boolean): void => {
+        this.musicFolderSyncing = syncing;
       },
       getFolderUris: (): string[] => this.folderUris,
       setFolderUris: (uris: string[]): void => {
         this.folderUris = uris;
       },
-      setFolderSyncUri: (uri: string): void => {
-        this.folderSyncUri = uri;
+      setMusicFolderSyncUri: (uri: string): void => {
+        this.musicFolderSyncUri = uri;
       },
-      getFolderSyncIndex: (): number => this.folderSyncIndex,
-      setFolderSyncIndex: (index: number): void => {
-        this.folderSyncIndex = index;
+      getMusicFolderSyncIndex: (): number => this.musicFolderSyncIndex,
+      setMusicFolderSyncIndex: (index: number): void => {
+        this.musicFolderSyncIndex = index;
       },
-      getFolderSyncTotal: (): number => this.folderSyncTotal,
-      setFolderSyncTotal: (total: number): void => {
-        this.folderSyncTotal = total;
+      getMusicFolderSyncTotal: (): number => this.musicFolderSyncTotal,
+      setMusicFolderSyncTotal: (total: number): void => {
+        this.musicFolderSyncTotal = total;
       },
-      setFolderSyncProcessed: (processed: number): void => {
-        this.folderSyncProcessed = processed;
+      setMusicFolderSyncProcessed: (processed: number): void => {
+        this.musicFolderSyncProcessed = processed;
       },
-      setFolderSyncScanned: (scanned: number): void => {
-        this.folderSyncScanned = scanned;
+      setMusicFolderSyncScanned: (scanned: number): void => {
+        this.musicFolderSyncScanned = scanned;
       },
-      getFolderSyncBaseCount: (): number => this.folderSyncBaseCount,
-      setFolderSyncBaseCount: (count: number): void => {
-        this.folderSyncBaseCount = count;
+      getMusicFolderSyncBaseCount: (): number => this.musicFolderSyncBaseCount,
+      setMusicFolderSyncBaseCount: (count: number): void => {
+        this.musicFolderSyncBaseCount = count;
       },
-      getFolderSyncAddedCount: (): number => this.folderSyncAddedCount,
-      setFolderSyncAddedCount: (count: number): void => {
-        this.folderSyncAddedCount = count;
+      getMusicFolderSyncAddedCount: (): number => this.musicFolderSyncAddedCount,
+      setMusicFolderSyncAddedCount: (count: number): void => {
+        this.musicFolderSyncAddedCount = count;
       },
-      getFolderSyncStartedAt: (): number => this.folderSyncStartedAt,
-      setFolderSyncStartedAt: (value: number): void => {
-        this.folderSyncStartedAt = value;
+      getMusicFolderSyncStartedAt: (): number => this.musicFolderSyncStartedAt,
+      setMusicFolderSyncStartedAt: (value: number): void => {
+        this.musicFolderSyncStartedAt = value;
       },
-      getFolderSyncProgressAt: (): number => this.folderSyncProgressAt,
-      setFolderSyncProgressAt: (value: number): void => {
-        this.folderSyncProgressAt = value;
+      getMusicFolderSyncProgressAt: (): number => this.musicFolderSyncProgressAt,
+      setMusicFolderSyncProgressAt: (value: number): void => {
+        this.musicFolderSyncProgressAt = value;
       },
-      getFolderSyncSession: (): number => this.folderSyncSession,
-      setFolderSyncSession: (session: number): void => {
-        this.folderSyncSession = session;
+      getMusicFolderSyncSession: (): number => this.musicFolderSyncSession,
+      setMusicFolderSyncSession: (session: number): void => {
+        this.musicFolderSyncSession = session;
       },
       syncMusicFolder: (uri: string, showToast: boolean): Promise<void> =>
-        this.folderSync.syncMusicFolder(uri, showToast),
+        this.musicFolderSyncController.syncMusicFolder(uri, showToast),
       recoverStaleFolderState: (now: number): void => {
         this.recoverStaleFolderState(now);
       },
@@ -990,9 +990,9 @@ export class PlayerViewModel {
         this.autoSyncFolderKeys = keys;
       },
       setFolderAutoSyncing: (syncing: boolean): void => {
-        this.folderAutoSyncing = syncing;
+        this.musicFolderAutoSyncing = syncing;
       },
-      syncMusicFoldersAuto: (uris: string[]): Promise<void> => this.folderSync.syncMusicFoldersAuto(uris),
+      syncMusicFoldersAuto: (uris: string[]): Promise<void> => this.musicFolderSyncController.syncMusicFoldersAuto(uris),
       prepareLyricsForSave: (song: Song): Promise<string> => this.lyrics.prepareLyricsForSave(song)
     };
     return ctx;
@@ -1219,12 +1219,12 @@ export class PlayerViewModel {
   }
 
   private recoverStaleFolderState(now: number): void {
-    this.musicFolders.recoverStalePicker(now);
-    this.folderSync.recoverStaleSync(now);
+    this.musicFolderRegistry.recoverStalePicker(now);
+    this.musicFolderSyncController.recoverStaleSync(now);
   }
-  private folderSyncStartedAt: number = 0;
-  private folderSyncProgressAt: number = 0;
-  private folderSyncSession: number = 0;
+  private musicFolderSyncStartedAt: number = 0;
+  private musicFolderSyncProgressAt: number = 0;
+  private musicFolderSyncSession: number = 0;
 
   @Trace audioWifiOnlyEnabled: boolean = true;
   @Trace autoUploadImportedEnabled: boolean = true;
@@ -1274,7 +1274,7 @@ export class PlayerViewModel {
     }
     catch (err) {
       this.initialized = false;
-      this.folderAutoSync.clearPending();
+      this.musicFolderAutoSync.clearPending();
       Logger.error('PlayerVM',
         `init failed: ${(err as BusinessError).message} cloudStateLoaded=${cloudTableSyncService.isStateLoaded()}`);
     }
@@ -1371,11 +1371,11 @@ export class PlayerViewModel {
 
   /** 音乐文件夹、NAS 连接、自动同步键、直连音源授权与屏蔽名单。 */
   private initFolderAndSourceState(): void {
-    this.musicFolders.initialize();
+    this.musicFolderRegistry.initialize();
     if (this.context !== undefined) {
       this.nasTabController.ensureOpen();
     }
-    this.autoSyncFolderKeys = this.folderAutoSync.loadKeys();
+    this.autoSyncFolderKeys = this.musicFolderAutoSync.loadKeys();
     const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
       !song.cloudOnly && !this.storage.data.songs.isOwnedAudioPath(song.filePath));
     if (directSongs.length > 0) {
@@ -1444,7 +1444,7 @@ export class PlayerViewModel {
     this.continuation.flushPending();
     this.flushCardCommands();
     this.importer.drainExternalImports();
-    this.folderAutoSync.flushPendingAfterInit();
+    this.musicFolderAutoSync.flushPendingAfterInit();
     // 首屏渲染后再异步校验缺失文件，避免逐首同步 IO 阻塞启动。
     if (songsOk) {
       this.schedulePruneMissingSongs();
@@ -2705,18 +2705,18 @@ export class PlayerViewModel {
     this.playbackPrefs.setPlayWithOtherApps(enabled);
   }
 
-  isFolderAutoSyncEnabled(uri: string): boolean {
-    return this.folderAutoSync.isEnabled(uri);
+  isMusicFolderAutoSyncEnabled(uri: string): boolean {
+    return this.musicFolderAutoSync.isEnabled(uri);
   }
 
   /** 逐文件夹自动同步开关：委托 MusicFolderAutoSyncScheduler 持久化并在自动同步调度中生效。 */
-  setFolderAutoSyncEnabled(uri: string, enabled: boolean): void {
-    this.folderAutoSync.setEnabled(uri, enabled);
+  setMusicFolderAutoSyncEnabled(uri: string, enabled: boolean): void {
+    this.musicFolderAutoSync.setEnabled(uri, enabled);
   }
 
   /** 文件夹确认已从列表移除后清理其自动同步状态；仍在列表时不动。 */
-  pruneFolderAutoSyncKey(uri: string): void {
-    this.folderAutoSync.pruneKey(uri);
+  pruneMusicFolderAutoSyncKey(uri: string): void {
+    this.musicFolderAutoSync.pruneKey(uri);
   }
 
   /** 歌词菜单注册开关镜像回调；菜单关闭时传 undefined 注销。 */
@@ -2766,7 +2766,7 @@ export class PlayerViewModel {
     this.backgroundCoverPath = current !== undefined ? current.coverPath : '';
     this.backgroundCoverVersion = this.coverVersion;
     this.lyricsUiSignals.enterBackground();
-    this.folderAutoSync.onBackground();
+    this.musicFolderAutoSync.onBackground();
     this.audio.setAppForeground(false);
     gripState.stop();
     if (!this.initialized) {
@@ -2805,14 +2805,14 @@ export class PlayerViewModel {
     // 只有后台歌词脏标记为真时才请求歌词页卸载/重挂列表，避免每次回前台都闪烁。
     this.lyricsUiSignals.refreshAfterForeground(rebuildNeeded);
     if (!this.initialized) {
-      this.folderAutoSync.deferUntilInitialized();
+      this.musicFolderAutoSync.deferUntilInitialized();
       return;
     }
     gripState.start();
     this.audio.syncState();
     // 后台期间可能错过云端变更通知：回到前台按节流静默补拉。
     this.cloudLibrary.refreshLibraryFromCloudOnForeground();
-    this.folderAutoSync.schedule();
+    this.musicFolderAutoSync.schedule();
   }
 
   /**
@@ -2836,7 +2836,7 @@ export class PlayerViewModel {
     }
     const wasInitialized: boolean = this.initialized;
     this.initialized = false;
-    this.folderAutoSync.reset();
+    this.musicFolderAutoSync.reset();
     importSyncNotificationService.cancel();
     void cloudTransferNotificationService.cancel();
     nasTransferNotificationService.cancelAll();

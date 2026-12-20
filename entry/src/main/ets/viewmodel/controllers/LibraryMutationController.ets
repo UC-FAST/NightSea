@@ -86,7 +86,7 @@ export class LibraryMutationController {
   }
 
   /** 文件夹扫描发现缺失文件时的本机移除：不写墓碑、不删除云端记录。 */
-  async removeSongsForFolderSync(ids: string[]): Promise<void> {
+  async removeSongsForMusicFolderSync(ids: string[]): Promise<void> {
     await this.removeSongsInternal(ids, SongRemovalReason.FOLDER_SYNC);
   }
 
