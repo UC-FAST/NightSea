@@ -352,7 +352,7 @@ export default function dlnaRulesTest() {
       expect(dlnaCandidateEndpoint(other)).assertEqual('http://192.168.3.14:8201/desc.xml');
     });
 
-    it('caches_dlna_entries_and_resolves_webdav_client_dispatch', 0, () => {
+    it('caches_dlna_entries_and_resolves_nas_client_dispatch', 0, () => {
       const connection: NasConnection = buildDescriptionConnection();
       clearDlnaCacheForConnection(connection.id);
       const entries: NasEntry[] = parseDidlXml(DIDL_XML,

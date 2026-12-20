@@ -32,7 +32,7 @@ import {
 import { fetchDlnaDeviceConfig } from '../dlna/DlnaDescriptionFetcher';
 import { clearDlnaCacheForConnection } from '../dlna/DlnaCatalogCache';
 
-/** WebDAV 连接保存/测试/删除、密码状态与认证失败登录框。 */
+/** NAS（WebDAV/SMB/DLNA）连接保存/测试/删除、密码状态与认证失败登录框。 */
 export class NasConnectionController {
   private readonly core: NasImportCore;
   private readonly ui: NasImportUiState;

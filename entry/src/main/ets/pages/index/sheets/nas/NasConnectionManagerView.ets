@@ -8,7 +8,7 @@ import { NasProtocolChooserView } from './NasProtocolChooserView';
 
 const NAS_CONNECTION_VIEW_SLIDE_MS: number = 300;
 
-/** WebDAV 连接管理双视图：表单横向推入/退出，列表无切换动画。 */
+/** NAS 连接管理双视图：表单横向推入/退出，列表无切换动画。 */
 @ComponentV2
 export struct NasConnectionManagerView {
   @Require @Param controller: NasImportController;

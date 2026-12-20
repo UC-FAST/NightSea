@@ -1,7 +1,7 @@
 import { I18n } from '../../common/I18n';
 import { NasErrorKind } from '../../model/NasConnection';
 
-/** 将 HTTP 状态码映射为 WebDAV 错误分类（PROPFIND/下载/上传共用）。 */
+/** 将 HTTP/协议状态映射为 NAS 错误分类（PROPFIND/下载/上传共用）。 */
 export function nasErrorKindForHttpStatus(status: number): NasErrorKind {
   if (status === 401 || status === 403) {
     return NasErrorKind.AUTH;
@@ -51,7 +51,7 @@ function nasErrorKindForRcpCode(code: number): NasErrorKind {
   return NasErrorKind.NETWORK;
 }
 
-/** 将 HarmonyOS 网络错误码（http/socket 2300xxx 与 RCP 1007900xxx）映射为 WebDAV 可展示的错误分类。 */
+/** 将 HarmonyOS 网络错误码（http/socket 2300xxx 与 RCP 1007900xxx）映射为 NAS 可展示的错误分类。 */
 export function nasErrorKindForCode(code: number): NasErrorKind {
   if (code >= 1007900000 && code < 1007910000) {
     return nasErrorKindForRcpCode(code);

@@ -28,7 +28,7 @@ function aliasOnly(connectionId: string): asset.AssetMap {
   return query;
 }
 
-/** WebDAV 密码使用 Asset Store Kit 保存，避免明文写入 Preferences。 */
+/** NAS 密码使用 Asset Store Kit 保存，避免明文写入 Preferences。 */
 export class NasSecretStore {
   static async save(connectionId: string, password: string): Promise<void> {
     if (connectionId.length === 0 || password.length === 0) {

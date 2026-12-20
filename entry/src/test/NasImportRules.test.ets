@@ -35,7 +35,7 @@ function makeSong(sourcePath: string, sourceFolder: string): Song {
 
 export default function nasImportRulesTest() {
   describe('nas_import_rules', () => {
-    it('same_webdav_endpoint_ignores_identity', 0, () => {
+    it('same_nas_endpoint_ignores_identity', 0, () => {
       const left: NasConnection =
         makeConnection('connection-a', 'Music', 'nas.local', 8080, 'music', false, '/library');
       const right: NasConnection =
@@ -53,7 +53,7 @@ export default function nasImportRulesTest() {
       expect(sameNasEndpoint(left, right)).assertTrue();
     });
 
-    it('clone_webdav_connection_copies_all_fields', 0, () => {
+    it('clone_nas_connection_copies_all_fields', 0, () => {
       const original: NasConnection =
         makeConnection('connection-a', 'Music', 'nas.local', 8080, 'music', false, '/library');
       original.allowSelfSigned = true;

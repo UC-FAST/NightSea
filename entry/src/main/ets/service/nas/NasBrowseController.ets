@@ -17,7 +17,7 @@ export interface NasBrowseActions {
   startEdit: (connection: NasConnection) => void;
 }
 
-/** WebDAV 路径浏览会话：连接、列目录、进入/返回上级、下拉刷新；路径栈归本类持有。 */
+/** NAS（WebDAV/SMB/DLNA）路径浏览会话：连接、列目录、进入/返回上级、下拉刷新；路径栈归本类持有。 */
 export class NasBrowseController {
   private readonly core: NasImportCore;
   private readonly ui: NasImportUiState;

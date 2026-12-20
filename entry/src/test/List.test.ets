@@ -105,6 +105,7 @@ import cloudOwnedKeysRulesTest from './CloudOwnedKeysRules.test';
 import folderSongCountsTest from './FolderSongCounts.test';
 import nasUploadBackTest from './NasUploadBack.test';
 import webDavUploadResilienceRulesTest from './WebDavUploadResilienceRules.test';
+import nasUploadRetryRulesTest from './NasUploadRetryRules.test';
 import uploadActionControllerTest from './UploadActionController.test';
 import nasUploadProgressStateTest from './NasUploadProgressState.test';
 import gridMetricsTest from './GridMetrics.test';
@@ -232,6 +233,7 @@ export default function testsuite() {
   folderSongCountsTest();
   nasUploadBackTest();
   webDavUploadResilienceRulesTest();
+  nasUploadRetryRulesTest();
   uploadActionControllerTest();
   nasUploadProgressStateTest();
   gridMetricsTest();

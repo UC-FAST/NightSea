@@ -355,7 +355,7 @@ export class ImportController {
     return this.importSources(this.sourcesFromUris(uris), playFirst);
   }
 
-  /** WebDAV 等远端来源复用同一导入循环；返回是否真正启动。 */
+  /** NAS（WebDAV/SMB/DLNA）等远端来源复用同一导入循环；返回是否真正启动。 */
   async importSources(sources: ImportSource[], playFirst: boolean): Promise<boolean> {
     if (this.host.isImporting()) {
       return false;

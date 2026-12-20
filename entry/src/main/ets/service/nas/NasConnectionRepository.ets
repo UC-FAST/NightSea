@@ -30,7 +30,7 @@ export enum NasCloudPullResult {
 
 const CLOUD_PULL_TIMEOUT_MS: number = 30000;
 
-/** WebDAV 连接列表与密码的读写；状态由 controller 持有。 */
+/** NAS（WebDAV/SMB/DLNA）连接列表与密码的读写；状态由 controller 持有。 */
 export class NasConnectionRepository {
   private readonly store: NasConnectionStore = new NasConnectionStore();
   private readonly passwordCache: Map<string, string> = new Map<string, string>();

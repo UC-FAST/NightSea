@@ -1,5 +1,4 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { NasErrorKind } from '../main/ets/model/NasConnection';
 import {
   CLEANUP_CONFIRM_DELAY_MS,
   cleanupDeleteDelayMs,
@@ -8,11 +7,6 @@ import {
   shouldCleanupPut,
   WebDavCleanupOutcome
 } from '../main/ets/service/nas/WebDavUploadCleanupRules';
-import {
-  isRetryableNasUploadErrorKind,
-  shouldRetryNasUpload,
-  nasUploadRetryDelayMs
-} from '../main/ets/service/nas/NasUploadRetryRules';
 import {
   isRetryableWebDavMoveStatus,
   MAX_WEBDAV_MOVE_RETRIES,
@@ -74,22 +68,6 @@ export default function webDavUploadResilienceRulesTest() {
       expect(isRetryableWebDavMoveStatus(201)).assertFalse();
       expect(webDavMoveRetryDelayMs(0)).assertEqual(300);
       expect(webDavMoveRetryDelayMs(1)).assertEqual(1000);
-    });
-
-    it('retries_only_transient_errors_with_limited_attempts', 0, () => {
-      expect(isRetryableNasUploadErrorKind(NasErrorKind.NETWORK)).assertTrue();
-      expect(isRetryableNasUploadErrorKind(NasErrorKind.TIMEOUT)).assertTrue();
-      expect(isRetryableNasUploadErrorKind(NasErrorKind.AUTH)).assertFalse();
-      expect(isRetryableNasUploadErrorKind(NasErrorKind.TLS)).assertFalse();
-      expect(isRetryableNasUploadErrorKind(NasErrorKind.CANCELLED)).assertFalse();
-      expect(isRetryableNasUploadErrorKind(NasErrorKind.PROTOCOL)).assertFalse();
-      expect(shouldRetryNasUpload(NasErrorKind.NETWORK, 0, 2)).assertTrue();
-      expect(shouldRetryNasUpload(NasErrorKind.NETWORK, 1, 2)).assertTrue();
-      expect(shouldRetryNasUpload(NasErrorKind.NETWORK, 2, 2)).assertFalse();
-      expect(shouldRetryNasUpload(NasErrorKind.AUTH, 0, 2)).assertFalse();
-      expect(nasUploadRetryDelayMs(0)).assertEqual(500);
-      expect(nasUploadRetryDelayMs(1)).assertEqual(1500);
-      expect(nasUploadRetryDelayMs(2)).assertEqual(1500);
     });
 
     it('follows_only_same_origin_307_308_redirects', 0, () => {

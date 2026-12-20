@@ -15,7 +15,7 @@ class NasCachedMetadata {
   result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
 }
 
-/** 把 WebDAV 连接与远端目录映射为曲库标准分组/歌曲模型，供根列表与二级页复用。 */
+/** 把 NAS（WebDAV/SMB/DLNA）连接与远端目录映射为曲库标准分组/歌曲模型，供根列表与二级页复用。 */
 export class NasLibraryAdapter {
   private groupCache: Map<string, SongGroup> = new Map<string, SongGroup>();
   private groups: SongGroup[] = [];

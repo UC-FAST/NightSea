@@ -42,9 +42,9 @@ interface FooterActionParams {
 /** 添加连接页内嵌的局域网设备结果卡片：WebDAV、DLNA 与 SMB 候选按发现先后混排在单一列表。 */
 @ComponentV2
 export struct NasDiscoveryMenu {
-  @Param scanning: boolean = false;
-  @Param candidates: WebDavDiscoveryCandidate[] = [];
-  @Event onPick: (candidate: WebDavDiscoveryCandidate) => void = () => {};
+  @Param webdavScanning: boolean = false;
+  @Param webdavCandidates: WebDavDiscoveryCandidate[] = [];
+  @Event onPickWebDav: (candidate: WebDavDiscoveryCandidate) => void = () => {};
   @Param dlnaScanning: boolean = false;
   @Param dlnaCandidates: DlnaDiscoveryCandidate[] = [];
   @Event onPickDlna: (candidate: DlnaDiscoveryCandidate) => void = () => {};
@@ -57,8 +57,8 @@ export struct NasDiscoveryMenu {
 
   private orderedKeys(): string[] {
     const webdavKeys: string[] = [];
-    for (let i = 0; i < this.candidates.length; i++) {
-      webdavKeys.push(webdavDiscoveryOrderKey(this.candidates[i].instanceKey));
+    for (let i = 0; i < this.webdavCandidates.length; i++) {
+      webdavKeys.push(webdavDiscoveryOrderKey(this.webdavCandidates[i].instanceKey));
     }
     const dlnaKeys: string[] = [];
     for (let i = 0; i < this.dlnaCandidates.length; i++) {
@@ -72,9 +72,9 @@ export struct NasDiscoveryMenu {
   }
 
   private findWebDavCandidate(key: string): WebDavDiscoveryCandidate | undefined {
-    for (let i = 0; i < this.candidates.length; i++) {
-      if (webdavDiscoveryOrderKey(this.candidates[i].instanceKey) === key) {
-        return this.candidates[i];
+    for (let i = 0; i < this.webdavCandidates.length; i++) {
+      if (webdavDiscoveryOrderKey(this.webdavCandidates[i].instanceKey) === key) {
+        return this.webdavCandidates[i];
       }
     }
     return undefined;
@@ -112,7 +112,7 @@ export struct NasDiscoveryMenu {
   private pickWebDavByKey(key: string): void {
     const candidate: WebDavDiscoveryCandidate | undefined = this.findWebDavCandidate(key);
     if (candidate !== undefined) {
-      this.onPick(candidate);
+      this.onPickWebDav(candidate);
     }
   }
 
@@ -150,15 +150,15 @@ export struct NasDiscoveryMenu {
   }
 
   private emptyResult(): boolean {
-    return this.candidates.length === 0 && this.dlnaCandidates.length === 0 && this.smbCandidates.length === 0;
+    return this.webdavCandidates.length === 0 && this.dlnaCandidates.length === 0 && this.smbCandidates.length === 0;
   }
 
   private scanActive(): boolean {
-    return this.scanning || this.dlnaScanning || this.smbScanning;
+    return this.webdavScanning || this.dlnaScanning || this.smbScanning;
   }
 
   private totalCount(): number {
-    return this.candidates.length + this.dlnaCandidates.length + this.smbCandidates.length;
+    return this.webdavCandidates.length + this.dlnaCandidates.length + this.smbCandidates.length;
   }
 
   @Builder

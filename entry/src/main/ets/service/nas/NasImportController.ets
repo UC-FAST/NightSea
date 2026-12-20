@@ -46,7 +46,7 @@ import { NasAuthPromptController } from './NasAuthPromptController';
 const CONTINUATION_NAS_PROBE_TIMEOUT_MS: number = 10000;
 
 /**
- * WebDAV 连接、浏览、下载与导入的状态机；UI 只读 @Trace 字段并调用方法。
+ * NAS（WebDAV/SMB/DLNA）连接、浏览、下载与导入的状态机；UI 只读 @Trace 字段并调用方法。
  * 连接/密码/登录框、路径浏览、下载导入队列分别委托给子控制器，子控制器经 NasImportUiState 读写本类状态。
  */
 @ObservedV2
@@ -94,7 +94,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
   private initialized: boolean = false;
   private addFormOnOpen: boolean = false;
   /** 从发现菜单进入新建表单时暂存的候选，由表单首次挂载消费。 */
-  private pendingDiscoveryCandidate: WebDavDiscoveryCandidate | undefined = undefined;
+  private pendingWebDavDiscoveryCandidate: WebDavDiscoveryCandidate | undefined = undefined;
   private pendingSmbDiscoveryCandidate: SmbDiscoveryCandidate | undefined = undefined;
 
   constructor(importer: ImportController, host: NasImportHost, tempDirName: string = 'webdav',
@@ -113,7 +113,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
   open(): void {
     const startInForm: boolean = this.addFormOnOpen;
     this.addFormOnOpen = false;
-    this.pendingDiscoveryCandidate = undefined;
+    this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
     this.core.formAsRoot = false;
     this.core.returnToProtocolChooser = false;
@@ -232,7 +232,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
 
   cancel(): void {
     const importing: boolean = this.core.importInFlight;
-    this.pendingDiscoveryCandidate = undefined;
+    this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
     this.core.cancelled = true;
     this.cancelAuthPrompt();
@@ -284,7 +284,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
       if (this.core.formAsRoot) {
         return false;
       }
-      this.pendingDiscoveryCandidate = undefined;
+      this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
       this.view = NasImportView.LIST;
       this.editingConnection = undefined;
@@ -299,7 +299,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
       if (this.core.formAsRoot) {
         return false;
       }
-      this.pendingDiscoveryCandidate = undefined;
+      this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
       this.view = NasImportView.LIST;
       this.editingConnection = undefined;
@@ -311,7 +311,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
 
   /** 新建连接表单返回：回到协议选择页并保留原有的 formAsRoot 层级。 */
   private returnToChooserFromForm(): void {
-    this.pendingDiscoveryCandidate = undefined;
+    this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
     this.editingConnection = undefined;
     this.core.clearError();
@@ -336,7 +336,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
 
   /** 添加连接前先选择协议；asRoot 表示表单保存后直接关闭面板。 */
   startChooseProtocol(asRoot: boolean = false): void {
-    this.pendingDiscoveryCandidate = undefined;
+    this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
     this.core.formAsRoot = asRoot;
     this.core.returnToProtocolChooser = false;
@@ -349,7 +349,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
     if (this.view !== NasImportView.CHOOSE_PROTOCOL) {
       return;
     }
-    this.startAdd(this.core.formAsRoot);
+    this.startAddWebDav(this.core.formAsRoot);
     this.core.returnToProtocolChooser = true;
   }
 
@@ -369,8 +369,8 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
     this.core.returnToProtocolChooser = true;
   }
 
-  startAdd(asRoot: boolean = false): void {
-    this.pendingDiscoveryCandidate = undefined;
+  startAddWebDav(asRoot: boolean = false): void {
+    this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
     const draft: NasConnection = new NasConnection();
     draft.rootPath = '/';
@@ -385,7 +385,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
 
   /** 新建 SMB 连接表单：默认端口 445，根路径首段填写共享名。 */
   startAddSmb(asRoot: boolean = false): void {
-    this.pendingDiscoveryCandidate = undefined;
+    this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
     const draft: NasConnection = new NasConnection();
     draft.protocol = PROTOCOL_SMB;
@@ -401,15 +401,15 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
   }
 
   /** 从局域网发现候选进入新建连接表单；候选由表单首次挂载消费并回填字段。 */
-  startAddFromDiscovery(candidate: WebDavDiscoveryCandidate): void {
-    this.startAdd(this.core.formAsRoot);
+  startAddWebDavFromDiscovery(candidate: WebDavDiscoveryCandidate): void {
+    this.startAddWebDav(this.core.formAsRoot);
     this.core.returnToProtocolChooser = true;
-    this.pendingDiscoveryCandidate = candidate;
+    this.pendingWebDavDiscoveryCandidate = candidate;
   }
 
   /** 新建 DLNA 连接表单；descriptionUrl/name 为空表示手动输入地址。 */
   startAddDlna(asRoot: boolean = false, descriptionUrl: string = '', name: string = ''): void {
-    this.pendingDiscoveryCandidate = undefined;
+    this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
     this.core.formAsRoot = asRoot;
     this.core.returnToProtocolChooser = false;
@@ -432,9 +432,9 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
   }
 
   /** 连接表单首次挂载时取出待回填的发现候选（一次消费）。 */
-  takePendingDiscoveryCandidate(): WebDavDiscoveryCandidate | undefined {
-    const candidate: WebDavDiscoveryCandidate | undefined = this.pendingDiscoveryCandidate;
-    this.pendingDiscoveryCandidate = undefined;
+  takePendingWebDavDiscoveryCandidate(): WebDavDiscoveryCandidate | undefined {
+    const candidate: WebDavDiscoveryCandidate | undefined = this.pendingWebDavDiscoveryCandidate;
+    this.pendingWebDavDiscoveryCandidate = undefined;
     return candidate;
   }
 
@@ -446,7 +446,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
   }
 
   startEdit(connection: NasConnection): void {
-    this.pendingDiscoveryCandidate = undefined;
+    this.pendingWebDavDiscoveryCandidate = undefined;
     this.pendingSmbDiscoveryCandidate = undefined;
     this.core.formAsRoot = false;
     this.core.returnToProtocolChooser = false;

@@ -39,7 +39,7 @@ export class NasDownloadResult {
   lastError: Object | undefined = undefined;
 }
 
-/** 单次 WebDAV 批次下载；只做网络与临时文件，不触碰 UI 状态。 */
+/** 单次 NAS（WebDAV/SMB/DLNA）批次下载；只做网络与临时文件，不触碰 UI 状态。 */
 export class NasDownloadService {
   async download(request: NasDownloadRequest): Promise<NasDownloadResult> {
     const result: NasDownloadResult = new NasDownloadResult();

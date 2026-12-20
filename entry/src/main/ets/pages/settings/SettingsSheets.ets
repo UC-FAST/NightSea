@@ -617,7 +617,7 @@ export struct SettingsFolderSheet {
   }
 }
 
-/** NAS（WebDAV）连接管理面板：悬浮半透明页头下切换连接列表、协议选择与新增/编辑表单。 */
+  /** NAS（WebDAV/SMB/DLNA）连接管理面板：悬浮半透明页头下切换连接列表、协议选择与新增/编辑表单。 */
 @ComponentV2
 export struct SettingsNasSheet {
   @Require @Param controller: NasImportController;

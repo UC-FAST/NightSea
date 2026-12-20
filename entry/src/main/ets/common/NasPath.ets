@@ -3,7 +3,7 @@ import { normalizeRemotePath as normalizeRemotePathCore } from './RemotePath';
 import { guessAudioExtension as inferAudioExtension } from './AudioFormats';
 import {
   DEFAULT_SMB_PORT,
-  defaultWebDavPort,
+  defaultRemotePort,
   PROTOCOL_DLNA,
   PROTOCOL_SMB,
   NasConnection
@@ -94,6 +94,6 @@ export function nasConnectionSubtitle(connection: NasConnection): string {
   }
   const scheme: string = connection.useTls ? 'https' : 'http';
   const portPart: string =
-    connection.port === defaultWebDavPort(connection.useTls) ? '' : `:${connection.port}`;
+    connection.port === defaultRemotePort(connection.useTls) ? '' : `:${connection.port}`;
   return `WebDAV · ${scheme}://${connection.host}${portPart}${normalizeRemotePath(connection.rootPath)}`;
 }

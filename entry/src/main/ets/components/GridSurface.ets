@@ -26,7 +26,7 @@ export struct GridSurface {
   /** 布局模式版本；变化时按切换前保存的首个可见项重新定位。 */
   @Param layoutVersion: number = 0;
   @Param refreshing: boolean = false;
-  /** 下拉刷新时是否显示可见加载图标；默认 false 供 WebDAV 连接列表等静默刷新场景使用。 */
+  /** 下拉刷新时是否显示可见加载图标；默认 false 供 NAS 连接列表等静默刷新场景使用。 */
   @Param showRefreshIndicator: boolean = false;
   @Event onRefresh: () => void = () => {
   };

@@ -17,9 +17,9 @@ import {
 
 /** 发现服务状态回调；UI 只通过该接口接收结果，不直接持有 SDK 对象。 */
 export interface WebDavDiscoveryListener {
-  onDiscoveryCandidates: (candidates: WebDavDiscoveryCandidate[]) => void;
-  onDiscoveryScanning: (scanning: boolean) => void;
-  onDiscoveryUnavailable: () => void;
+  onWebDavCandidates: (candidates: WebDavDiscoveryCandidate[]) => void;
+  onWebDavScanning: (scanning: boolean) => void;
+  onWebDavUnavailable: () => void;
 }
 
 interface WebDavDiscoveryBinding {
@@ -53,7 +53,7 @@ export class WebDavDiscoveryService {
     this.context = context;
     this.candidates = [];
     this.resolvingKeys.clear();
-    this.listener.onDiscoveryScanning(true);
+    this.listener.onWebDavScanning(true);
     let startedCount: number = 0;
     for (let i = 0; i < WEBDAV_DISCOVERY_SERVICE_TYPES.length; i++) {
       const serviceType: string = WEBDAV_DISCOVERY_SERVICE_TYPES[i];
@@ -93,7 +93,7 @@ export class WebDavDiscoveryService {
     this.cleanupBindings();
     this.candidates = [];
     this.resolvingKeys.clear();
-    this.listener.onDiscoveryScanning(false);
+    this.listener.onWebDavScanning(false);
   }
 
   private markUnavailable(): void {
@@ -102,8 +102,8 @@ export class WebDavDiscoveryService {
     this.cleanupBindings();
     this.candidates = [];
     this.resolvingKeys.clear();
-    this.listener.onDiscoveryScanning(false);
-    this.listener.onDiscoveryUnavailable();
+    this.listener.onWebDavScanning(false);
+    this.listener.onWebDavUnavailable();
   }
 
   private cleanupBindings(): void {
@@ -180,7 +180,7 @@ export class WebDavDiscoveryService {
   }
 
   private emitCandidates(): void {
-    this.listener.onDiscoveryCandidates(this.candidates.slice());
+    this.listener.onWebDavCandidates(this.candidates.slice());
   }
 
   private toRecord(info: mdns.LocalServiceInfo): WebDavDiscoveryRecord {

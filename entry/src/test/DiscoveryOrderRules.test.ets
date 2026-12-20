@@ -9,7 +9,7 @@ import {
 
 export default function discoveryOrderRulesTest() {
   describe('DiscoveryOrderRules', () => {
-    it('prefixes_webdav_and_dlna_order_keys', 0, () => {
+    it('prefixes_protocol_order_keys', 0, () => {
       expect(webdavDiscoveryOrderKey('instance-a')).assertEqual('webdav:instance-a');
       expect(dlnaDiscoveryOrderKey('uuid:abc')).assertEqual('dlna:uuid:abc');
       expect(smbDiscoveryOrderKey('smb\u0000192.168.1.2:445'))

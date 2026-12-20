@@ -17,7 +17,7 @@ const SMB_CHUNK_SIZE: number = 256 * 1024;
 const SMB_CONNECT_TIMEOUT_SEC: number = 15;
 const SMB_CLEANUP_DELAY_MS: number = 1000;
 
-function smbNativeErrorToWebDav(err: BusinessError): NasError {
+function smbNativeErrorToNas(err: BusinessError): NasError {
   const numericCode: number = Number(err.code);
   const detail: string = typeof err.message === 'string' ? err.message : '';
   return new NasError(smbErrorKindForNativeCode(numericCode), detail);
@@ -60,7 +60,7 @@ export class SmbClient {
     if (err instanceof NasError) {
       return err;
     }
-    return smbNativeErrorToWebDav(err as BusinessError);
+    return smbNativeErrorToNas(err as BusinessError);
   }
 
   private requireNative(): SmbNativeModule {

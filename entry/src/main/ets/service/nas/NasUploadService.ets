@@ -41,7 +41,7 @@ export class NasUploadResult {
   authFailedIndex: number = -1;
 }
 
-/** 单次 WebDAV 批次上传：读取本地音频并逐个 PUT；不触碰 UI 状态。 */
+/** 单次 NAS（WebDAV/SMB/DLNA 支持协议）批次上传：读取本地音频并逐个写入；不触碰 UI 状态。 */
 export class NasUploadService {
   private tempSequence: number = 0;
 

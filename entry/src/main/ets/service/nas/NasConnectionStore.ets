@@ -20,7 +20,7 @@ const SELECT_CONNECTIONS_SQL: string =
   'SELECT id,name,protocol,host,port,rootPath,username,useTls,allowSelfSigned,hasPassword,protocolConfig,deleted ' +
     'FROM nasconnections';
 
-/** WebDAV 连接元数据；存于 nightsea.db，密码单独由 NasSecretStore 保存。 */
+/** NAS（WebDAV/SMB/DLNA）连接元数据；存于 nightsea.db，密码单独由 NasSecretStore 保存。 */
 export class NasConnectionStore {
   private store: relationalStore.RdbStore | undefined = undefined;
 

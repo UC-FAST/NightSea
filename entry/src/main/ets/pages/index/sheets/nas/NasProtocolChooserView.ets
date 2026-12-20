@@ -39,15 +39,15 @@ export struct NasProtocolChooserView {
   @Require @Param controller: NasImportController;
   /** 悬浮页头高度：滚动内容顶部避让，0 表示普通页头布局。 */
   @Param topInset: number = 0;
-  @Local private discoveryScanning: boolean = false;
-  @Local private discoveryCandidates: WebDavDiscoveryCandidate[] = [];
+  @Local private webdavDiscoveryScanning: boolean = false;
+  @Local private webdavDiscoveryCandidates: WebDavDiscoveryCandidate[] = [];
   @Local private dlnaDiscoveryScanning: boolean = false;
   @Local private dlnaDiscoveryCandidates: DlnaDiscoveryCandidate[] = [];
   @Local private smbDiscoveryScanning: boolean = false;
   @Local private smbDiscoveryCandidates: SmbDiscoveryCandidate[] = [];
   @Local private smbRuntimeSupported: boolean = true;
   @Local private discoveryOrder: string[] = [];
-  private discoveryService: WebDavDiscoveryService | undefined = undefined;
+  private webdavDiscoveryService: WebDavDiscoveryService | undefined = undefined;
   private dlnaDiscoveryService: DlnaDiscoveryService | undefined = undefined;
   private smbDiscoveryService: SmbDiscoveryService | undefined = undefined;
   private disposed: boolean = false;
@@ -55,24 +55,24 @@ export struct NasProtocolChooserView {
   aboutToAppear(): void {
     this.disposed = false;
     this.smbRuntimeSupported = isSmbRuntimeSupported();
-    const listener: WebDavDiscoveryListener = {
-      onDiscoveryCandidates: (candidates: WebDavDiscoveryCandidate[]): void => {
+    const webdavListener: WebDavDiscoveryListener = {
+      onWebDavCandidates: (candidates: WebDavDiscoveryCandidate[]): void => {
         if (this.disposed) {
           return;
         }
         this.applyWebDavDiscoveryCandidates(candidates);
       },
-      onDiscoveryScanning: (scanning: boolean): void => {
+      onWebDavScanning: (scanning: boolean): void => {
         if (this.disposed) {
           return;
         }
-        this.discoveryScanning = scanning;
+        this.webdavDiscoveryScanning = scanning;
       },
       // 扫描不可用状态当前没有 UI 承接；保留监听签名，避免改变服务层接口。
-      onDiscoveryUnavailable: (): void => {
+      onWebDavUnavailable: (): void => {
       }
     };
-    this.discoveryService = new WebDavDiscoveryService(listener);
+    this.webdavDiscoveryService = new WebDavDiscoveryService(webdavListener);
     const dlnaListener: DlnaDiscoveryListener = {
       onDlnaCandidates: (candidates: DlnaDiscoveryCandidate[]): void => {
         if (this.disposed) {
@@ -115,7 +115,7 @@ export struct NasProtocolChooserView {
   }
 
   private applyWebDavDiscoveryCandidates(candidates: WebDavDiscoveryCandidate[]): void {
-    this.discoveryCandidates = candidates;
+    this.webdavDiscoveryCandidates = candidates;
     const arrived: string[] = [];
     for (let i = 0; i < candidates.length; i++) {
       arrived.push(webdavDiscoveryOrderKey(candidates[i].instanceKey));
@@ -142,8 +142,8 @@ export struct NasProtocolChooserView {
   }
 
   private resetDiscoveryResults(): void {
-    this.discoveryCandidates = [];
-    this.discoveryScanning = false;
+    this.webdavDiscoveryCandidates = [];
+    this.webdavDiscoveryScanning = false;
     this.dlnaDiscoveryCandidates = [];
     this.dlnaDiscoveryScanning = false;
     this.smbDiscoveryCandidates = [];
@@ -154,9 +154,9 @@ export struct NasProtocolChooserView {
   private beginDiscoveryScan(): void {
     const context: common.UIAbilityContext | undefined =
       this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
-    const service: WebDavDiscoveryService | undefined = this.discoveryService;
+    const service: WebDavDiscoveryService | undefined = this.webdavDiscoveryService;
     if (service === undefined || context === undefined) {
-      this.discoveryScanning = false;
+      this.webdavDiscoveryScanning = false;
     } else {
       service.start(context);
     }
@@ -180,10 +180,10 @@ export struct NasProtocolChooserView {
   }
 
   private haltDiscoveryScan(): void {
-    if (this.discoveryService !== undefined) {
-      this.discoveryService.stop();
+    if (this.webdavDiscoveryService !== undefined) {
+      this.webdavDiscoveryService.stop();
     } else {
-      this.discoveryScanning = false;
+      this.webdavDiscoveryScanning = false;
     }
     if (this.dlnaDiscoveryService !== undefined) {
       this.dlnaDiscoveryService.stop();
@@ -197,10 +197,10 @@ export struct NasProtocolChooserView {
     }
   }
 
-  private pickDiscoveredCandidate(candidate: WebDavDiscoveryCandidate): void {
+  private pickWebDavCandidate(candidate: WebDavDiscoveryCandidate): void {
     this.haltDiscoveryScan();
     this.resetDiscoveryResults();
-    this.controller.startAddFromDiscovery(candidate);
+    this.controller.startAddWebDavFromDiscovery(candidate);
   }
 
   private pickDlnaCandidate(candidate: DlnaDiscoveryCandidate): void {
@@ -263,10 +263,10 @@ export struct NasProtocolChooserView {
   @Builder
   DiscoveryMenuBuilder() {
     NasDiscoveryMenu({
-      scanning: this.discoveryScanning,
-      candidates: this.discoveryCandidates,
-      onPick: (candidate: WebDavDiscoveryCandidate): void => {
-        this.pickDiscoveredCandidate(candidate);
+      webdavScanning: this.webdavDiscoveryScanning,
+      webdavCandidates: this.webdavDiscoveryCandidates,
+      onPickWebDav: (candidate: WebDavDiscoveryCandidate): void => {
+        this.pickWebDavCandidate(candidate);
       },
       dlnaScanning: this.dlnaDiscoveryScanning,
       dlnaCandidates: this.dlnaDiscoveryCandidates,

@@ -24,7 +24,7 @@ import { buildExistingDownloadKeys } from './NasImportRules';
 const PROGRESS_UI_INTERVAL_MS: number = 200;
 const COMPLETED_CHECK_MS: number = 1200;
 
-/** WebDAV 下载/导入队列：批次下载、排队、取消、临时文件与后台任务、完成标记。 */
+/** NAS（WebDAV/SMB/DLNA）下载/导入队列：批次下载、排队、取消、临时文件与后台任务、完成标记。 */
 export class NasDownloadController {
   private readonly core: NasImportCore;
   private readonly ui: NasImportUiState;

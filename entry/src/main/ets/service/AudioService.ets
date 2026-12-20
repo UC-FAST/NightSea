@@ -402,7 +402,7 @@ export class AudioService {
     }
   }
 
-  /** 在线播放 WebDAV 音频：使用 createMediaSourceWithUrl + setMediaSource，不打开本地 fd。 */
+  /** 在线播放 NAS（WebDAV/SMB/DLNA）音频：使用 createMediaSourceWithUrl + setMediaSource，不打开本地 fd。 */
   async loadNasStream(song: Song, source: NasStreamSource, autoPlay: boolean,
     startPosition: number): Promise<void> {
     const token: number = ++this.token;

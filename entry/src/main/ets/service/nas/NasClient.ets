@@ -201,7 +201,7 @@ export class NasClient {
     }
   }
 
-  /** WebDAV MOVE：把已完整上传的临时文件改名到最终路径（Overwrite: F，不覆盖已有文件）；占用类状态短重试。 */
+  /** WebDAV MOVE / SMB rename：把已完整上传的临时文件改名到最终路径（WebDAV Overwrite: F，不覆盖已有文件）；占用类状态短重试。 */
   async moveFile(sourcePath: string, destPath: string): Promise<void> {
     if (this.dlna !== undefined) {
       throw new NasError(NasErrorKind.UNSUPPORTED, 'dlna does not support move');
@@ -278,7 +278,7 @@ export class NasClient {
       buildWebDavUrl(this.connection, remotePath, false), 'upload');
   }
 
-  /** MKCOL 新建远端目录；返回 false 表示目录已存在。 */
+  /** WebDAV MKCOL / SMB mkdir 新建远端目录；返回 false 表示目录已存在。 */
   async createDirectory(remotePath: string): Promise<boolean> {
     if (this.dlna !== undefined) {
       throw new NasError(NasErrorKind.UNSUPPORTED, 'dlna does not support mkcol');

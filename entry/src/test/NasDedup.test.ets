@@ -55,7 +55,7 @@ export default function nasDedupTest() {
         nasStableFileKey(connection, '/', '/b.flac')).assertFalse();
     });
 
-    it('parses_webdav_source_and_folder_root', 0, () => {
+    it('parses_nas_source_with_legacy_webdav_prefix', 0, () => {
       const ref: NasSourceRef | undefined =
         parseNasSourceValue('webdav://connection-1/Music//album/song.flac');
       expect(ref !== undefined).assertTrue();

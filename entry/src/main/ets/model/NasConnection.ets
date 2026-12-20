@@ -1,9 +1,16 @@
 import { normalizeRemoteRootPath } from '../common/RemotePath';
 
+/** 复用 HTTP/HTTPS 默认端口（供 WebDAV 与 DLNA 等非 SMB 协议共用）。 */
+export const DEFAULT_REMOTE_HTTP_PORT: number = 80;
+export const DEFAULT_REMOTE_HTTPS_PORT: number = 443;
 /** WebDAV 显式默认端口：HTTP 80，HTTPS 443；SMB 默认端口 445。 */
-export const DEFAULT_WEBDAV_HTTP_PORT: number = 80;
-export const DEFAULT_WEBDAV_HTTPS_PORT: number = 443;
+export const DEFAULT_WEBDAV_HTTP_PORT: number = DEFAULT_REMOTE_HTTP_PORT;
+export const DEFAULT_WEBDAV_HTTPS_PORT: number = DEFAULT_REMOTE_HTTPS_PORT;
 export const DEFAULT_SMB_PORT: number = 445;
+
+export function defaultRemotePort(useTls: boolean): number {
+  return useTls ? DEFAULT_REMOTE_HTTPS_PORT : DEFAULT_REMOTE_HTTP_PORT;
+}
 
 export function defaultWebDavPort(useTls: boolean): number {
   return useTls ? DEFAULT_WEBDAV_HTTPS_PORT : DEFAULT_WEBDAV_HTTP_PORT;
@@ -13,9 +20,9 @@ export function isValidNasPort(port: number): boolean {
   return Number.isFinite(port) && port > 0 && port <= 65535;
 }
 
-/** 按协议取默认端口：SMB 固定 445，WebDAV 按 TLS 取 80/443。 */
+/** 按协议取默认端口：SMB 固定 445，其余协议按 TLS 取 80/443。 */
 export function defaultConnectionPort(protocol: string, useTls: boolean): number {
-  return protocol === PROTOCOL_SMB ? DEFAULT_SMB_PORT : defaultWebDavPort(useTls);
+  return protocol === PROTOCOL_SMB ? DEFAULT_SMB_PORT : defaultRemotePort(useTls);
 }
 
 export function resolveConnectionPort(port: number, protocol: string, useTls: boolean): number {
@@ -44,7 +51,7 @@ export class NasConnection {
   allowSelfSigned: boolean = false;
   /** 云端/其他设备是否报告该连接有密码；不含密码内容。 */
   hasPassword: boolean = false;
-  /** 协议扩展字段的原始 JSON；当前 webdav 为 "{}"，不得包含密码/私钥。 */
+  /** 协议扩展字段的原始 JSON（当前各协议均为 "{}"），不得包含密码/私钥。 */
   protocolConfig: string = '{}';
   /** 软删除墓碑标记：true 表示该行已删除，读取时过滤。 */
   deleted: boolean = false;

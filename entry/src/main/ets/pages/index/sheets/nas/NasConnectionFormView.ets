@@ -78,9 +78,10 @@ export struct NasConnectionFormView {
 
   aboutToAppear(): void {
     this.resetFromConnection();
-    const candidate: WebDavDiscoveryCandidate | undefined = this.controller.takePendingDiscoveryCandidate();
-    if (candidate !== undefined) {
-      this.applyDiscovered(candidate);
+    const webdavCandidate: WebDavDiscoveryCandidate | undefined =
+      this.controller.takePendingWebDavDiscoveryCandidate();
+    if (webdavCandidate !== undefined) {
+      this.applyDiscoveredWebDav(webdavCandidate);
     }
     const smbCandidate: SmbDiscoveryCandidate | undefined = this.controller.takePendingSmbDiscoveryCandidate();
     if (smbCandidate !== undefined && this.isSmb()) {
@@ -233,8 +234,8 @@ export struct NasConnectionFormView {
     return draft;
   }
 
-  private applyDiscovered(candidate: WebDavDiscoveryCandidate): void {
-    const prefill: WebDavDiscoveryPrefill = buildDiscoveryPrefill(candidate, this.name, this.rootPath);
+  private applyDiscoveredWebDav(webdavCandidate: WebDavDiscoveryCandidate): void {
+    const prefill: WebDavDiscoveryPrefill = buildDiscoveryPrefill(webdavCandidate, this.name, this.rootPath);
     this.name = prefill.name;
     this.host = prefill.host;
     this.useTls = prefill.useTls;

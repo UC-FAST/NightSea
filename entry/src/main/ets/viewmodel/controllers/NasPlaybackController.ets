@@ -45,7 +45,7 @@ export interface NasPlaybackHost {
 }
 
 /**
- * NAS/WebDAV 在线播放：在线队列导航、流地址解析与会话代际。
+ * NAS（WebDAV/SMB/DLNA）在线播放：在线队列导航、流地址解析与会话代际。
  *
  * 可观察状态（nasSong/nasQueueVersion/isPlaying/positionMs 等）仍在 PlayerViewModel，经 host 写入；
  * 在线队列实例与 VM 共享（VM 的预览/移除/入队仍直接读它）；本类只独占会话代际 nasSessionToken。
