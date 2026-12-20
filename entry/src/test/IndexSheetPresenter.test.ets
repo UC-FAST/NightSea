@@ -142,7 +142,7 @@ export default function indexSheetPresenterTest() {
       state.playlistNameParent = SheetKind.PLAYLIST_PICKER;
       state.pendingAddSongs = true;
       state.playlistNameDraft = 'name';
-      presenter.closeAllSheets();
+      presenter.resetSheetUiState();
       expect(state.sheet.active).assertEqual(SheetKind.NONE);
       expect(state.sheet.parent).assertEqual(SheetKind.NONE);
       expect(state.sheet.lyricsMenu).assertFalse();

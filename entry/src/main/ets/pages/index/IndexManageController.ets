@@ -130,7 +130,7 @@ export class IndexManageController {
     this.restoreManageScroll();
   }
 
-  enterManageFromGroup(group: SongGroup): void {
+  enterManageFromNasConnectionGroup(group: SongGroup): void {
     if (!managesConnections(this.state)) {
       return;
     }

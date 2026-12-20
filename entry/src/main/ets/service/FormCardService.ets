@@ -228,7 +228,7 @@ export class FormCardService {
   }
 
   /** 播放歌曲、播放状态或收藏状态变化时调用。 */
-  static sync(context: common.Context | undefined, song: Song | undefined, isPlaying: boolean,
+  static publishPlaybackStateToWidgets(context: common.Context | undefined, song: Song | undefined, isPlaying: boolean,
     isFavorite: boolean, desktopLyricEnabled: boolean, loopMode: number, lyric: string,
     nextLyric: string): void {
     if (context === undefined) {
@@ -453,7 +453,7 @@ export class FormCardService {
         if (path.length === 0) {
           return;
         }
-        FormCardService.refreshDefaultCover(context)
+        FormCardService.applyDefaultCoverAndPush(context)
           .catch((err: BusinessError) => {
             Logger.warn('Form', `default cover refresh failed: ${err.message}`);
           });
@@ -467,7 +467,7 @@ export class FormCardService {
   /**
    * 生成完成后重新读取最新快照再推送，避免用旧的播放状态覆盖用户刚做的操作。
    */
-  private static async refreshDefaultCover(context: common.Context): Promise<void> {
+  private static async applyDefaultCoverAndPush(context: common.Context): Promise<void> {
     const snapshot: CardSnapshot = FormCardService.copySnapshot(FormCardService.readSnapshot(context));
     if (snapshot.coverPath.length > 0 && fileExists(snapshot.coverPath)) {
       return;

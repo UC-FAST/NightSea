@@ -65,7 +65,7 @@ export interface LibraryHostContext {
   setQueueRemovedAt: (index: number) => void;
   rebuildShuffleOrder: () => void;
   playIndex: (index: number) => void;
-  next: () => void;
+  nextTrack: () => void;
   nextPlayableIndex: (index: number, step: number) => number;
   audioStop: () => Promise<void>;
   isBlocked: (id: string) => boolean;
@@ -90,7 +90,7 @@ export interface LibraryHostContext {
   removeNasConnectionState: (id: string) => void;
   clearCloudStatusForKeys: (keys: string[]) => void;
   autoUploadImportedSongs: (songs: Song[]) => void;
-  ensureNotificationPermission: () => Promise<boolean>;
+  requestNotificationPermission: () => Promise<boolean>;
   setFolderSyncing: (syncing: boolean) => void;
   getFolderUris: () => string[];
   setFolderUris: (uris: string[]) => void;
@@ -165,7 +165,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
   const folderSync: MusicFolderSyncHost = {
     getContext: () => ctx.getContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
-    ensureNotificationPermission: (): Promise<boolean> => ctx.ensureNotificationPermission(),
+    requestNotificationPermission: (): Promise<boolean> => ctx.requestNotificationPermission(),
     isImporting: (): boolean => ctx.isImporting(),
     isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
     setFolderSyncing: (syncing: boolean): void => ctx.setFolderSyncing(syncing),
@@ -234,7 +234,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     getContext: () => ctx.getContext(),
     getUiContext: () => ctx.getUiContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
-    ensureNotificationPermission: (): Promise<boolean> => ctx.ensureNotificationPermission(),
+    requestNotificationPermission: (): Promise<boolean> => ctx.requestNotificationPermission(),
     isInitialized: (): boolean => ctx.isInitialized(),
     isImporting: (): boolean => ctx.isImporting(),
     setImporting: (importing: boolean): void => ctx.setImporting(importing),
@@ -288,7 +288,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     setBlockedIds: (ids: string[]): void => ctx.setBlockedIds(ids),
     loadLyricsFromCache: (song: Song): void => ctx.loadLyricsFromCache(song),
     saveProgress: (): void => ctx.saveProgress(),
-    next: (): void => ctx.next(),
+    nextTrack: (): void => ctx.nextTrack(),
     nextPlayableIndex: (index: number, step: number): number => ctx.nextPlayableIndex(index, step),
     getPlayQueueIds: (): string[] => ctx.getPlayQueueIds(),
     setPlayQueueIds: (ids: string[]): void => ctx.setPlayQueueIds(ids),
@@ -330,7 +330,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
 
   const nasImport: NasImportHost = {
     getContext: () => ctx.getContext(),
-    ensureNotificationPermission: (): Promise<boolean> => ctx.ensureNotificationPermission(),
+    requestNotificationPermission: (): Promise<boolean> => ctx.requestNotificationPermission(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     isImporting: (): boolean => ctx.isImporting(),
     isFolderSyncing: (): boolean => ctx.isFolderSyncing(),

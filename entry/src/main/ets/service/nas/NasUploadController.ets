@@ -64,7 +64,7 @@ enum NasUploadAuthRetry {
 
 export interface NasUploadHost {
   getContext: () => common.UIAbilityContext | undefined;
-  ensureNotificationPermission: () => Promise<boolean>;
+  requestNotificationPermission: () => Promise<boolean>;
   showToast: (message: string, durationMs?: number) => void;
   getSongs: () => Song[];
   onUploadFinished: (connectionId: string, remotePath: string, succeeded: number,
@@ -578,7 +578,7 @@ export class NasUploadController implements NasAuthPromptController {
     this.clearResumeState();
     this.resumeConnectionId = this.activeConnectionId;
     this.resumeDestinationPath = this.currentPath;
-    void this.host.ensureNotificationPermission();
+    void this.host.requestNotificationPermission();
     await this.runUploadBatch(this.songs, 0, 0);
   }
 

@@ -112,7 +112,7 @@ export class IndexSheetPresenter {
     return SheetSize.MEDIUM;
   }
 
-  closeAllSheets(): void {
+  resetSheetUiState(): void {
     const sheet: SheetSession = this.host.getSheet();
     sheet.clearAfterDismiss();
     this.host.setPickerRenamingId('');

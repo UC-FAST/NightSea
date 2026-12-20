@@ -59,7 +59,7 @@ export interface ImportUiHost {
   getContext: () => common.UIAbilityContext | undefined;
   getUiContext: () => UIContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
-  ensureNotificationPermission: () => Promise<boolean>;
+  requestNotificationPermission: () => Promise<boolean>;
 }
 
 /** 导入进度与初始化状态。 */
@@ -379,7 +379,7 @@ export class ImportController {
       } catch (err) {
         Logger.warn('Import', `background task setup skipped: ${(err as Error).message}`);
       }
-      void this.host.ensureNotificationPermission();
+      void this.host.requestNotificationPermission();
       void importSyncNotificationService.start(sources.length);
       this.touchImportProgress();
       if (!this.isImportSessionActive(session)) {

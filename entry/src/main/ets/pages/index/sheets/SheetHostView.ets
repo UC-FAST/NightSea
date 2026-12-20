@@ -305,7 +305,7 @@ export struct SheetHostView {
         this.session.lyricsMenu = false;
       },
       onNext: () => {
-        this.songActions.next();
+        this.songActions.playNext();
       },
       onAddToQueue: () => {
         this.songActions.addToQueue();
@@ -341,10 +341,10 @@ export struct SheetHostView {
         this.songActions.info();
       },
       onBlock: () => {
-        this.songActions.block();
+        this.songActions.requestBlock();
       },
       onDelete: () => {
-        this.songActions.delete();
+        this.songActions.requestDelete();
       },
       onPickLocalLyrics: () => {
         this.songActions.pickLocalLyrics();

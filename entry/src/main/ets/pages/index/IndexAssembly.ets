@@ -451,7 +451,7 @@ export class IndexAssembly {
   private buildNasUploadHost(): NasUploadHost {
     const host: NasUploadHost = {
       getContext: (): common.UIAbilityContext | undefined => this.hostContext(),
-      ensureNotificationPermission: (): Promise<boolean> => this.vm.ensureNotificationPermission(),
+      requestNotificationPermission: (): Promise<boolean> => this.vm.requestNotificationPermission(),
       showToast: (message: string, durationMs?: number): void => {
         this.toast(message, durationMs !== undefined ? durationMs : TOAST_NORMAL_MS);
       },
@@ -1231,7 +1231,7 @@ export class IndexAssembly {
         this.browse.openGroup(group);
       },
       onLongPressGroup: (group: SongGroup): void => {
-        this.manage.enterManageFromGroup(group);
+        this.manage.enterManageFromNasConnectionGroup(group);
       },
       onToggleGroup: (group: SongGroup): void => {
         if (managesConnections(this.state)) {

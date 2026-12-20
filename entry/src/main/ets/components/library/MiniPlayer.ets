@@ -75,7 +75,7 @@ export struct MiniPlayer {
 
   private requestNextTrack(): void {
     coverSlideState.arm(1);
-    this.vm.next();
+    this.vm.nextTrack();
   }
 
   private requestPreviousTrack(): void {

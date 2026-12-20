@@ -706,6 +706,10 @@ export class AudioService {
 
   /** 删除当前歌曲时彻底释放播放器，避免文件句柄占用。 */
   async stop(): Promise<void> {
+    await this.unloadAndReleasePlayer();
+  }
+
+  private async unloadAndReleasePlayer(): Promise<void> {
     const token: number = ++this.token;
     this.interruptPhase = InterruptWaitPhase.NONE;
     this.desktopLyric.setDisplaySongAllowed(false);

@@ -69,7 +69,7 @@ export default function playbackNavigatorTest() {
       const queue: PlaybackQueue = makeQueue(['a', 'b', 'c']);
       const navigator: PlaybackNavigator =
         new PlaybackNavigator(buildHost(state), queue, new LibraryShuffle());
-      navigator.next();
+      navigator.nextTrack();
       expect(state.playedIndex).assertEqual(1);
       expect(queue.ids.length).assertEqual(3);
     });
@@ -104,7 +104,7 @@ export default function playbackNavigatorTest() {
       const queue: PlaybackQueue = makeQueue(['a', 'b', 'c']);
       const navigator: PlaybackNavigator =
         new PlaybackNavigator(buildHost(state), queue, new LibraryShuffle());
-      navigator.previous();
+      navigator.previousOrRestart();
       expect(state.seekedMs).assertEqual(0);
       expect(state.playedIndex).assertEqual(-1);
     });
@@ -117,7 +117,7 @@ export default function playbackNavigatorTest() {
       const queue: PlaybackQueue = makeQueue(['a', 'b', 'c']);
       const navigator: PlaybackNavigator =
         new PlaybackNavigator(buildHost(state), queue, new LibraryShuffle());
-      navigator.previous();
+      navigator.previousOrRestart();
       expect(state.playedIndex).assertEqual(0);
       expect(state.seekedMs).assertEqual(-1);
     });

@@ -401,12 +401,12 @@ export class PlaybackSessionBinder {
     this.lastCardLoopMode = loopMode;
     this.lastCardLyric = lyric;
     this.lastCardNextLyric = nextLyric;
-    FormCardService.sync(this.host.getContext(), song, playing, favorite, desktopLyric, loopMode, lyric, nextLyric);
+    FormCardService.publishPlaybackStateToWidgets(this.host.getContext(), song, playing, favorite, desktopLyric, loopMode, lyric, nextLyric);
   }
 
   /** release 时写入暂停态卡片快照（不更新去重缓存，与原实现一致）。 */
   syncReleasedCard(cardSong: Song): void {
-    FormCardService.sync(this.host.getContext(), cardSong, false, this.currentFavorite,
+    FormCardService.publishPlaybackStateToWidgets(this.host.getContext(), cardSong, false, this.currentFavorite,
       this.host.isDesktopLyricEnabled(), this.host.getPlayMode(), this.currentLyricLine,
       this.currentNextLyric);
   }

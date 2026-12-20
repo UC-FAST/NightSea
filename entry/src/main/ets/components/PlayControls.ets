@@ -184,7 +184,7 @@ export struct PlayControls {
         },
         onTap: () => {
           coverSlideState.arm(-1);
-          this.vm.previous();
+          this.vm.previousOrRestart();
         }
       })
         .scale({ x: this.prevScale, y: this.prevScale })
@@ -207,7 +207,7 @@ export struct PlayControls {
         },
         onTap: () => {
           coverSlideState.arm(1);
-          this.vm.next();
+          this.vm.nextTrack();
         }
       })
         .scale({ x: this.nextScale, y: this.nextScale })

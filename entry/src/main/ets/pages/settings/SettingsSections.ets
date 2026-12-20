@@ -118,8 +118,8 @@ export struct CloudSyncSection {
         this.onForceUpload();
         return;
       }
-      this.controller.syncManually().catch((err: BusinessError) => {
-        noteFailure('SettingsSections', 'syncManually', err);
+      this.controller.handleManualSyncTap().catch((err: BusinessError) => {
+        noteFailure('SettingsSections', 'handleManualSyncTap', err);
       });
     })
   }
@@ -173,7 +173,7 @@ export struct CloudSyncSection {
               if (!this.appState.cloudSyncStateLoaded) {
                 return;
               }
-              this.controller.toggle(isOn).catch((err: BusinessError) => {
+              this.controller.setCloudSyncEnabled(isOn).catch((err: BusinessError) => {
                 noteFailure('SettingsSections', 'toggleCloudSync', err);
               });
             }

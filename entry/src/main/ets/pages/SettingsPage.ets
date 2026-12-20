@@ -299,7 +299,7 @@ export struct SettingsPage {
       confirmLabel: I18n.t('clear'),
       cancelLabel: I18n.t('cancel'),
       onConfirm: () => {
-        const freed: number = this.vm.clearCache();
+        const freed: number = this.vm.resetAndRebuildCaches();
         this.cacheSize = this.vm.getCacheSize();
         showAppToast(this.getUIContext(), I18n.t('cleared_cache', formatBytes(freed)), TOAST_DEFAULT_MS);
       }

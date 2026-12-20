@@ -65,7 +65,7 @@ export class IndexSheetRouter {
     });
   }
 
-  closeSettings(): void {
+  closeSettingsAndRefreshLibrary(): void {
     this.sheet.close();
     this.settingsController.reset();
     this.vm.nasBrowseController.refreshConnections();
@@ -99,7 +99,7 @@ export class IndexSheetRouter {
       if (this.settingsController.back()) {
         return true;
       }
-      this.closeSettings();
+      this.closeSettingsAndRefreshLibrary();
       return true;
     }
     if (this.sheet.active === SheetKind.PLAYLIST_NAME) {
@@ -140,7 +140,7 @@ export class IndexSheetRouter {
   /** bindSheet onDisappear：完成关闭会话并按关闭的面板类型收尾，必要时打开排队的下一个面板。 */
   onSheetDisappear(): void {
     const result: SheetDismissResult = this.sheet.finishDismiss();
-    this.sheetPresenter.closeAllSheets();
+    this.sheetPresenter.resetSheetUiState();
     if (result.closedKind === SheetKind.EDIT_PLAYLIST) {
       this.picker.closeSongPicker();
     }

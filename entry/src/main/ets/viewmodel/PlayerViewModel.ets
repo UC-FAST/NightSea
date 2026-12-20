@@ -151,7 +151,7 @@ export class PlayerViewModel {
    * 卡片冷启动可能在没有 Index 的情况下完成 init，此时 AudioService 捕获的是原始实例。
    * 通过 @State 代理调用本方法后，回调改由代理触发，播放进度/状态才能刷新界面。
    */
-  attachUI(ui: UIContext): void {
+  rebindUiAndAudioCallbacks(ui: UIContext): void {
     this.uiContext = ui;
     this.importer.flushPendingExternalToast();
     this.continuation.flushToast();
@@ -214,7 +214,7 @@ export class PlayerViewModel {
 
   private showToast(message: string, duration: number = TOAST_DEFAULT_MS): void {
     if (this.uiContext === undefined) {
-      // 冷启动接续等场景 UI 尚未挂载：暂存提示，待 setUIContext/attachUI 后补显。
+      // 冷启动接续等场景 UI 尚未挂载：暂存提示，待 setUIContext/rebindUiAndAudioCallbacks 后补显。
       this.continuation.queueToast(message, duration);
       return;
     }
@@ -254,12 +254,12 @@ export class PlayerViewModel {
   }
 
   /** 确保通知权限；未开启时弹应用内对话框并跳转系统通知设置。并发调用复用同一次处理。*/
-  async ensureNotificationPermission(): Promise<boolean> {
+  async requestNotificationPermission(): Promise<boolean> {
     const pending: Promise<boolean> | undefined = this.notificationPermissionPending;
     if (pending !== undefined) {
       return pending;
     }
-    const request: Promise<boolean> = this.ensureNotificationPermissionOnce();
+    const request: Promise<boolean> = this.requestNotificationPermissionOnce();
     this.notificationPermissionPending = request;
     try {
       return await request;
@@ -271,8 +271,8 @@ export class PlayerViewModel {
     }
   }
 
-  private async ensureNotificationPermissionOnce(): Promise<boolean> {
-    if (await importSyncNotificationService.prepare()) {
+  private async requestNotificationPermissionOnce(): Promise<boolean> {
+    if (await importSyncNotificationService.checkNotificationPermission()) {
       return true;
     }
     if (this.storage.getBoolean(NOTIFICATION_PROMPT_SUPPRESSED, false)) {
@@ -283,7 +283,7 @@ export class PlayerViewModel {
     }
     const opened: boolean = await importSyncNotificationService.openSettings();
     if (opened) {
-      return await importSyncNotificationService.prepare();
+      return await importSyncNotificationService.checkNotificationPermission();
     }
     return await importSyncNotificationService.requestEnable();
   }
@@ -452,8 +452,8 @@ export class PlayerViewModel {
   private releasePromise: Promise<void> | undefined = undefined;
   private cardCommands: CardCommandController = new CardCommandController(
     () => this.initialized,
-    () => this.previous(),
-    () => this.next(),
+    () => this.previousOrRestart(),
+    () => this.nextTrack(),
     () => {
       this.toggle();
     },
@@ -878,7 +878,7 @@ export class PlayerViewModel {
         this.libraryShuffle.rebuild(this.songs.length, this.currentIndex);
       },
       playIndex: (index: number): void => this.playIndex(index),
-      next: (): void => this.next(),
+      nextTrack: (): void => this.nextTrack(),
       nextPlayableIndex: (index: number, step: number): number =>
         this.playbackNavigator.nextPlayableIndex(index, step),
       audioStop: (): Promise<void> => this.audio.stop(),
@@ -932,7 +932,7 @@ export class PlayerViewModel {
       autoUploadImportedSongs: (songs: Song[]): void => {
         this.cloudAudio.autoUploadImportedSongs(songs);
       },
-      ensureNotificationPermission: (): Promise<boolean> => this.ensureNotificationPermission(),
+      requestNotificationPermission: (): Promise<boolean> => this.requestNotificationPermission(),
       setFolderSyncing: (syncing: boolean): void => {
         this.folderSyncing = syncing;
       },
@@ -1575,10 +1575,10 @@ export class PlayerViewModel {
         this.pause();
       },
       onNextCommand: () => {
-        this.next();
+        this.nextTrack();
       },
       onPreviousCommand: () => {
-        this.previous();
+        this.previousOrRestart();
       },
       onSeekCommand: (timeMs: number) => {
         Logger.info('Seek', `system seek command=${timeMs}`);
@@ -1789,7 +1789,7 @@ export class PlayerViewModel {
         return;
       }
       if (this.queue.ids.length > 0) {
-        this.next();
+        this.nextTrack();
         return;
       }
       if (this.currentIndex < 0) {
@@ -1853,7 +1853,7 @@ export class PlayerViewModel {
     }
   }
 
-  next(): void {
+  nextTrack(): void {
     if (this.nasSong !== undefined) {
       if (!this.nasPlayback.nextNasSong()) {
         this.showToast(this.nasQueue.count() === 0
@@ -1861,7 +1861,7 @@ export class PlayerViewModel {
       }
       return;
     }
-    this.playbackNavigator.next();
+    this.playbackNavigator.nextTrack();
   }
 
   /** 强制切到上一首；用于滑动切歌，不按播放进度回到开头。*/
@@ -1889,7 +1889,7 @@ export class PlayerViewModel {
     return this.playbackNavigator.peekPreviousSong();
   }
 
-  previous(): void {
+  previousOrRestart(): void {
     if (this.nasSong !== undefined) {
       if (this.positionMs > PREVIOUS_RESTART_THRESHOLD_MS) {
         this.seekTo(0);
@@ -1901,7 +1901,7 @@ export class PlayerViewModel {
       }
       return;
     }
-    this.playbackNavigator.previous();
+    this.playbackNavigator.previousOrRestart();
   }
 
   // ---------------- 播放队列 ----------------
@@ -2262,11 +2262,11 @@ export class PlayerViewModel {
         return;
       }
       if (this.playMode === PlayModeType.SHUFFLE) {
-        this.next();
+        this.nextTrack();
         return;
       }
       if (this.playMode === PlayModeType.LIST) {
-        this.next();
+        this.nextTrack();
         return;
       }
       if (this.queue.ids.length > 0) {
@@ -2315,7 +2315,7 @@ export class PlayerViewModel {
 
   // ---------------- 设置 ----------------
 
-  clearCache(): number {
+  resetAndRebuildCaches(): number {
     // 先中止在途歌词请求，避免清空后又被写回。
     this.lyrics.resetForCacheClear();
     this.covers.resetForCacheClear();

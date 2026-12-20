@@ -263,7 +263,7 @@ struct Index {
       noteFailure('Index', 'loadDefaultArtwork', err);
     });
     // 卡片冷启动可能在无 UI 时先完成 init，这里把音频回调重新绑定到 @Local 代理。
-    this.vm.attachUI(this.getUIContext());
+    this.vm.rebindUiAndAudioCallbacks(this.getUIContext());
     this.assembly.search.loadPersisted();
     this.onListInputChanged();
     this.state.listRowsLayout = LibraryStorageService.getInstance().getBoolean(LIST_ROWS_LAYOUT_KEY, true);
@@ -561,7 +561,7 @@ struct Index {
 
   /** 云端下载/同步状态变化：刷新可见歌曲项的下载 loading 与云角标。 */
   @Monitor('vm.cloudBadge', 'vm.cloudAudioDownloadingIds')
-  onCloudSyncStatusChanged(mon?: IMonitor): void {
+  onCloudBadgeChanged(mon?: IMonitor): void {
     // 云角标变化不一定改变 currentUiKey，强制让可见项重取角标状态。
     this.assembly.dataSourceSync.invalidate();
     this.assembly.syncVisibleItemStates();
@@ -641,7 +641,7 @@ struct Index {
   private commitCoverSwipe(direction: number): void {
     coverSlideState.arm(direction);
     if (direction > 0) {
-      this.vm.next();
+      this.vm.nextTrack();
     } else {
       this.vm.previousTrack();
     }
@@ -1299,7 +1299,7 @@ struct Index {
         listRowsLayout: this.state.listRowsLayout,
         controller: this.settingsController,
         onBack: () => {
-          this.assembly.router.closeSettings();
+          this.assembly.router.closeSettingsAndRefreshLibrary();
         },
         onSelectLayout: (listRows: boolean) => {
           this.setListRowsLayout(listRows);

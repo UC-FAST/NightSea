@@ -30,7 +30,7 @@ export interface BlocklistHost {
   setBlockedIds: (ids: string[]) => void;
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
-  next: () => void;
+  nextTrack: () => void;
   nextPlayableIndex: (index: number, step: number) => number;
   getPlayQueueIds: () => string[];
   setPlayQueueIds: (ids: string[]) => void;
@@ -408,7 +408,7 @@ export class BlocklistController {
     const current: Song | undefined = songs[this.host.getCurrentIndex()];
     if (current !== undefined && blockedIds.has(current.id)) {
       if (this.host.isPlaying()) {
-        this.host.next();
+        this.host.nextTrack();
       } else {
         const nextIndex: number = this.host.nextPlayableIndex(this.host.getCurrentIndex() + 1, 1);
         this.host.setPlaying(false);

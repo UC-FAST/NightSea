@@ -126,7 +126,7 @@ export class SongActionController {
     });
   }
 
-  async next(): Promise<void> {
+  async playNext(): Promise<void> {
     const song: Song | undefined = this.host.getSong();
     if (song === undefined) {
       return;
@@ -303,7 +303,7 @@ export class SongActionController {
     this.host.clearLyrics(song.id);
   }
 
-  block(): void {
+  requestBlock(): void {
     const song: Song | undefined = this.host.getSong();
     if (song === undefined) {
       return;
@@ -312,7 +312,7 @@ export class SongActionController {
     this.host.showBlockDialog(song);
   }
 
-  delete(): void {
+  requestDelete(): void {
     const song: Song | undefined = this.host.getSong();
     if (song === undefined) {
       return;

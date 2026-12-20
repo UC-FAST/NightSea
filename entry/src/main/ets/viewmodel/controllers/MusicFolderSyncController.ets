@@ -48,7 +48,7 @@ const FOLDER_SYNC_STALL_TIMEOUT_MS: number = 300000;
 export interface MusicFolderSyncHost extends MusicFolderSidecarLyricsHost {
   getContext: () => common.UIAbilityContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
-  ensureNotificationPermission: () => Promise<boolean>;
+  requestNotificationPermission: () => Promise<boolean>;
   isImporting: () => boolean;
   isFolderSyncing: () => boolean;
   setFolderSyncing: (syncing: boolean) => void;
@@ -150,7 +150,7 @@ export class MusicFolderSyncController {
     let syncSucceeded: boolean = false;
     try {
       // 通知权限只影响进度展示，不阻塞同步。
-      void this.host.ensureNotificationPermission();
+      void this.host.requestNotificationPermission();
       void importSyncNotificationService.startFolderSync(1);
       try {
         await withTimeout(backgroundTaskCoordinator.setSyncActive(true),
@@ -242,7 +242,7 @@ export class MusicFolderSyncController {
     let allFailed: boolean = true;
     try {
       // 通知权限只影响进度展示，不阻塞同步。
-      void this.host.ensureNotificationPermission();
+      void this.host.requestNotificationPermission();
       void importSyncNotificationService.startFolderSync(uris.length);
       try {
         await withTimeout(backgroundTaskCoordinator.setSyncActive(true),

@@ -179,7 +179,7 @@ export class SettingsCloudController {
     this.showToastIfActive(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
   }
 
-  async toggle(enabled: boolean): Promise<void> {
+  async setCloudSyncEnabled(enabled: boolean): Promise<void> {
     if (this.vm === undefined || this.host.isSyncToggleBusy()) {
       return;
     }
@@ -280,7 +280,7 @@ export class SettingsCloudController {
     return key.length > 0 ? I18n.t(key) : table;
   }
 
-  async syncManually(): Promise<void> {
+  async handleManualSyncTap(): Promise<void> {
     const vm = this.vm;
     if (vm === undefined || this.host.getSyncBusy() || !this.host.getAccount().isLoggedIn()) {
       return;

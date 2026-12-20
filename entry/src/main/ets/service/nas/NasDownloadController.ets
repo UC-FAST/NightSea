@@ -83,7 +83,7 @@ export class NasDownloadController {
     this.lastUiProgressAt = 0;
     this.ui.currentEntryPath = '';
     this.ui.importingPaths = [];
-    void this.host.ensureNotificationPermission();
+    void this.host.requestNotificationPermission();
     const notificationTotal: number = Math.max(1, selected.length);
     const notificationSession: number =
       nasTransferNotificationService.start(NasTransferKind.DOWNLOAD, notificationTotal);

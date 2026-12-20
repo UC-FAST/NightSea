@@ -24,7 +24,7 @@ class ImportSyncNotificationService {
   }
 
   /** 检查通知权限，不主动弹系统权限框。 */
-  async prepare(): Promise<boolean> {
+  async checkNotificationPermission(): Promise<boolean> {
     const context: common.UIAbilityContext | undefined = this.context;
     if (context === undefined) {
       this.enabled = false;
@@ -56,7 +56,7 @@ class ImportSyncNotificationService {
   }
 
   /** 同步读取系统通知开关；异常按未开启处理，保留设置入口。 */
-  readEnabledSync(): boolean {
+  isNotificationEnabledSync(): boolean {
     try {
       return notificationManager.isNotificationEnabledSync();
     } catch (err) {
@@ -75,7 +75,7 @@ class ImportSyncNotificationService {
       const setting: notificationManager.NotificationSetting =
         await notificationManager.openNotificationSettingsWithResult(context);
       const result: boolean | undefined = setting.notificationEnabled;
-      this.enabled = result !== undefined ? result : this.readEnabledSync();
+      this.enabled = result !== undefined ? result : this.isNotificationEnabledSync();
       return true;
     } catch (err) {
       Logger.warn('Notification',
@@ -103,7 +103,7 @@ class ImportSyncNotificationService {
 
   async start(total: number): Promise<void> {
     const session: number = ++this.session;
-    await this.prepare();
+    await this.checkNotificationPermission();
     if (session !== this.session || !this.enabled) {
       return;
     }
@@ -148,7 +148,7 @@ class ImportSyncNotificationService {
 
   async startFolderSync(totalFolders: number): Promise<void> {
     const session: number = ++this.session;
-    await this.prepare();
+    await this.checkNotificationPermission();
     if (session !== this.session || !this.enabled) {
       return;
     }

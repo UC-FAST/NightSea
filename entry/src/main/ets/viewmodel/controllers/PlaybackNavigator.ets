@@ -59,7 +59,7 @@ export class PlaybackNavigator {
     return pickShuffleStartIndex(playable, Math.random());
   }
 
-  next(): void {
+  nextTrack(): void {
     const songs: Song[] = this.host.getSongs();
     if (songs.length === 0) {
       return;
@@ -106,7 +106,7 @@ export class PlaybackNavigator {
     this.host.playIndex(this.nextPlayableIndex(index, -1));
   }
 
-  previous(): void {
+  previousOrRestart(): void {
     const songs: Song[] = this.host.getSongs();
     if (songs.length === 0) {
       return;

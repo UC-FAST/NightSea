@@ -19,7 +19,7 @@ function makeConnection(id: string): NasConnection {
 function makeController(): NasUploadController {
   const host: NasUploadHost = {
     getContext: (): common.UIAbilityContext | undefined => undefined,
-    ensureNotificationPermission: (): Promise<boolean> => Promise.resolve(false),
+    requestNotificationPermission: (): Promise<boolean> => Promise.resolve(false),
     showToast: (message: string, durationMs?: number): void => {
     },
     getSongs: () => [],

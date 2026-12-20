@@ -17,7 +17,7 @@ export class NotificationSettingsState {
 
   /** 同步刷新系统通知开关；读取失败按未开启处理，保留设置入口。 */
   refresh(): void {
-    this.enabled = importSyncNotificationService.readEnabledSync();
+    this.enabled = importSyncNotificationService.isNotificationEnabledSync();
   }
 
   showManagement(): boolean {

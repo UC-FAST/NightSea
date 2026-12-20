@@ -29,7 +29,7 @@ export enum NasImportPhase {
 
 export interface NasImportHost {
   getContext: () => common.UIAbilityContext | undefined;
-  ensureNotificationPermission: () => Promise<boolean>;
+  requestNotificationPermission: () => Promise<boolean>;
   showToast: (message: string, durationMs?: number) => void;
   isImporting: () => boolean;
   isFolderSyncing: () => boolean;
