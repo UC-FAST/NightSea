@@ -25,7 +25,7 @@ const CARD_COVER_WIDTH: string = '40%';
 
 @Entry
 @ComponentV2
-struct MusicCard {
+struct MusicSquareCard {
   @Local title: string = '';
   @Local artist: string = '';
   @Local isPlaying: boolean = false;
