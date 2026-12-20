@@ -91,6 +91,8 @@
 
 ## 2. 名实不符（P1，高置信）
 
+> 状态（2026-12-20）：其中属于 P2 的私有/内部项已按 §7.4 改名（`adoptLegacySchema`→`runV1BaselineMigrations`、`migrateLegacySongsTable`→`archiveLegacySongsTable`、`rebuildSongCoversIfNeeded` 拆出 `dropLegacyCoversTable`、`CloudSyncConfigStore.load`→`loadAndReconcileCache`、`repairStaleDeleteLogs`→`deleteStaleDeleteLogRows`、`handleProgress`→`onSyncProgress`、`PlayStatsController.load`→`loadAndMigrate`、`MusicFolderRegistry.loadMusicFolderUris`→`loadAndMigrateMusicFolderUris`、`CloudUploadJournal` 两项、`CloudCoverController.buildCoverRows`、`CloudContinuationLoader.ensureContinuationSongEntry`、`PlayerViewModel` 私有方法与 `CloudLibraryController` 透传），表中保留旧名作审计记录；其余公开 API 项仍待 P4。详见 §7.16。
+
 | 位置 | 现名 → 建议新名 | 实际行为（简证） | 影响面 |
 |---|---|---|---|
 | `entry/src/main/ets/service/NightSeaDatabase.ets:373` | `adoptLegacySchema` → `runV1BaselineMigrations` | 改名归档 `songs`、删 `songs_legacy_*`、补列回填、重建 5 张表；不止“adopt”（属老版本兼容，清理前不可删） | 3 处 |
@@ -179,9 +181,13 @@
 
 ### 3.3 旧“派生缓存”时代命名
 
+> 状态（2026-12-20）：已完成（P2-B，commit `4f50095`）：`NightSeaPlayerRuntimeState`→`PlayerRuntimeState`、`PLAYER_CACHE_STATE`→`PLAYER_RUNTIME_STATE`、`accountCacheValid`→`accountStateValid`；`cachedAccountLoggedIn` 保留。
+
 - `entry/src/main/ets/viewmodel/PlayerViewModel.ets:121-127,1101,2340-2345`：`NightSeaPlayerRuntimeState` / `PLAYER_CACHE_STATE` / `accountCacheValid` / `cachedAccountLoggedIn`。现在只保存账号登录标记的模块级运行时状态（`refactor/ARCHITECTURE-RULES.md §8` 明确不再缓存派生数据），名仍带 CACHE → `PlayerRuntimeState` / `PLAYER_RUNTIME_STATE` / `accountStateValid`（R1 私有）。
 
 ### 3.4 日志 tag 与 `cache` 变量名
+
+> 状态（2026-12-20）：日志 tag 已完成（P1，commit `135185d`）；`cache` 变量改名已完成（P2-B，commit `4f50095`，`SongLibraryStore`→`songStore`、`PlaylistStore`→`playlistStore`、`SettingsAccess`→`settings`、`LibraryStorageService`→`storage`）。真实的 `Lyrics*` 缓存、`NasPlaybackController.cache`、`SongFileInfoService.cache` 与 §7.4 清单外的 `SongInfoPresenter.ets` 局部 `cache: LibraryDataAccess` 保留未改。
 
 - 日志 tag：
   - `entry/src/main/ets/service/RdbUtils.ets:6,22,38,54` 默认 `tag = 'Cache'` → `'Storage'`
@@ -240,6 +246,8 @@
 
 ### 5.1 死导出（生产 0 引用）
 
+> 状态（2026-12-20）：已完成（P1，commit `135185d`），以下 3 个死导出已删除。
+
 | 位置 | 符号 | 说明 |
 |---|---|---|
 | `entry/src/main/ets/service/dlna/DlnaDidlRules.ets:185` | `dlnaControlUrlValid(url)` | 是 `isValidDlnaDescriptionUrl` 的单行别名，且名字称 “control URL” 但校验的是 description URL |
@@ -247,6 +255,8 @@
 | `entry/src/main/ets/common/SmbRules.ets:42` | `isSmbProtocol(protocol)` | 与 `isSmbConnection(connection)`(:46) 重复，0 调用 |
 
 ### 5.2 仅测试使用（可删除或标为测试辅助）
+
+> 状态（2026-12-20）：已完成（P1，commit `135185d`），以下符号已删除，受影响单测已改走现有正式 API（`resolveConnectionPort`、`parseQqLyricBundle`、`stripLyricsAuxSections`、`lyricLineWithAux`）。
 
 | 位置 | 符号 |
 |---|---|
@@ -257,6 +267,8 @@
 
 ### 5.3 单行转发 / 重复实现
 
+> 状态（2026-12-20）：前两项已完成（P1，commit `135185d`）：`LibraryStorageService.newUuid/isUuid/newSongId` 与 `CloudMemberCoverStore.uploadPlaylistMembersNow`（连同 `CloudTableApi.uploadPlaylistMembersNow` 薄包装与 `PlaylistController` 调用点）已删除；其余项未动。`LibraryStorageService.isUuid` 的陈旧注释随包装一并移除。
+
 - `entry/src/main/ets/service/LibraryStorageService.ets:440,445,450`：`newUuid` / `isUuid` / `newSongId` 重复 `common/IdUtil.ets`（`generateUuid` / `isUuidFormat` / `generateSongId`）；可直接调用 `IdUtil`。
 - `entry/src/main/ets/service/cloud/CloudMemberCoverStore.ets:34`：`uploadPlaylistMembersNow` 仅转发 `applyPlaylistMembers`，调用方 `CloudTableApi.ets:137` 可直调。
 - `entry/src/main/ets/service/cloud/CloudSongFileStore.ets:20` `uploadSongFilesNow` 与 `service/cloud/CloudUploadStore.ets:61,96,127` `forceUpload*`：实际只重写本地 RDB 行，云端传输靠后续 sync/RDB 变更日志；建议改名 `apply*` / `write*Local`，或让 `*Now` 真正触发 `syncNow`。
@@ -265,6 +277,8 @@
 - `entry/src/main/ets/viewmodel/PlayerViewModel.ets` 的 host 门面方法（`shareSong` / `saveSongAs` / `createContinuationSnapshot` / `applyContinuation` / `setPlayMode` / `cyclePlayMode` / `setPlaybackSpeed` / `setVolumeBalance` 等）是刻意保留的对外门面，不是误命名，勿随手改。
 
 ### 5.4 兼容 re-export（调用方改完后可删）
+
+> 状态（2026-12-20）：已完成（P1，commit `135185d`），调用方已迁移导入，以下 5 处 re-export 已删除。
 
 | 位置 | 重导出 |
 |---|---|
@@ -338,6 +352,8 @@
 
 ### 7.3 P1 — R0 清理（风险极低，工作量 S）
 
+> 状态（2026-12-20）：已完成，commit `135185d`；执行记录与偏差见 §7.16。
+
 按 §5 执行，一次提交或 3 个小提交：
 
 1. 删除死导出（先 `grep` 确认 0 引用）：`service/dlna/DlnaDidlRules.ets:185 dlnaControlUrlValid`、`service/nas/NasStreamRules.ets:22 isSmbConnectionFor`、`common/SmbRules.ets:42 isSmbProtocol`；如有对应单测断言一并删除。
@@ -348,6 +364,8 @@
 6. 日志 tag（§3.4 前半）：`RdbUtils.ets:6,22,38,54` 默认 `'Cache'` → `'Storage'`；storage 仓库调用点 `BlockedRepository/PlaylistRepository/PlayStatsRepository/SongRepository` 的 `'Cache'` → `'Storage'`；`SongFileInfoService.ets:99` `'SongInfo'` → `'SongFileInfo'`。
 
 ### 7.4 P2 — 私有/内部方法与变量名（低风险，工作量 M）
+
+> 状态（2026-12-20）：已完成，commit `f63bb3a`（内部/私有方法与 host 回调键）、`4f50095`（运行期状态与 `cache` 变量）；执行记录与偏差见 §7.16。
 
 拆 2–3 个提交：
 
@@ -485,3 +503,17 @@
 - 每个阶段/子批独立 commit：失败用 `git revert <commit>`（不要 `reset --hard`）；基线提交之前不开始任何阶段。
 - Track B 清理前先备份 `nightsea.db` 与 Preferences；迁移失败时按清单还原备份文件。
 - P7 在删除旧资源键（P7c）之前保留旧键，代码层可直接 revert 到 P7a 状态回滚。
+
+### 7.16 执行记录（P1/P2，2026-12-20）
+
+- **基线**：HEAD `db72d41`，工作区干净；`scripts/gate.ps1` exit 0（`.ai/evidence/gate-baseline-p1p2.log`）；全量单测 723/723（`Tests run 723, Failure 0, Error 0, Pass 723`，`.ai/evidence/unit-baseline-p1p2.log`）。
+- **P1（R0 清理）**：commit `135185d`（`refactor: remove dead naming leftovers and legacy wrappers (P1)`）。完成 §7.3 六类；`scripts/gate.ps1` exit 0（`.ai/evidence/gate-p1.log`）；全量单测 723/723（`.ai/evidence/unit-p1.log`）。
+- **P2-A（内部/私有方法与 host 回调键）**：commit `f63bb3a`（`refactor: rename misleading internal methods (P2)`）。`gate-p2a.log` exit 0；全量单测 723/723（`.ai/evidence/unit-p2a.log`）。
+- **P2-B（运行期状态与 `cache` 变量）**：commit `4f50095`（`refactor: rename runtime state and storage locals (P2)`）。`gate-p2b.log` exit 0；全量单测 723/723（`.ai/evidence/unit-p2b.log`）。
+- **偏差 / 补充**：
+  - `CloudTableApi.uploadPlaylistMembersNow` 薄包装与 `CloudMemberCoverStore.uploadPlaylistMembersNow` 一并删除；`PlaylistController` 直接调用 `cloudTableSyncService.tables.applyPlaylistMembers`（原 §7.3 第 4 项只列 `CloudMemberCoverStore`）。
+  - `resolveWebDavPort` 删除后 `NasPath.test.ets` 改用 `resolveConnectionPort(..., PROTOCOL_WEBDAV, ...)`；`parseQqLyric*`/`stripLyrics*`/`lyricLineWithTranslation`/`lyricsOffsetOf` 的测试改走 `parseQqLyricBundle`/`stripLyricsAuxSections`/`lyricLineWithAux`/`readLrcOffset` 等现有入口（原独立分节剥离用例并入 `strips_all_aux_sections`）。
+  - `CloudFileSyncService.handleProgress` 与 `CloudTableSyncService.handleProgress` 同名但属不同类，前者按计划未改（§7.4 只列后者）。
+  - 保留真实缓存：`Lyrics*` 的 `cache: LyricsCacheAccess`、`NasPlaybackController.cache`、`SongFileInfoService.cache`、`PlayerViewModel` 局部 `NasPlaybackCoverCache`；`SongInfoPresenter.ets` 的局部 `cache: LibraryDataAccess` 不在 §7.4 清单内，本轮未改，留待后续批次。
+  - `LibraryStorageService.isUuid` 的旧版歌曲 ID 注释随包装删除，§3.5 的陈旧注释项随之消除。
+- **剩余未做**：P3–P7（含 WebDAV 跨协议批次、公开 API 语义化、Online/MusicFolder/Blocklist 约定、文件/struct、i18n 资源键）与 Track B/C，按 §7.12 后续推进。
