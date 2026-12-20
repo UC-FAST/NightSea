@@ -2,13 +2,13 @@ import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { showAppToast } from '../../common/Toast';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { showConfirmDialog } from '../../common/Dialog';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { TimerBag } from '../../common/TimerBag';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
-import { TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/Timing';
+import { TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/UiTiming';
 import { isLocalOnlyUploadable } from '../../common/CloudUploadEligibility';
 import { LibraryView, SheetKind, SongGroup, SongSourceFilter } from '../../common/library/LibraryTypes';
 import {
@@ -22,7 +22,7 @@ import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
 import { cloudSyncBadgeHasCloudData } from '../../model/CloudSyncBadgeState';
 import { cloudTableSyncService } from '../../service/CloudTableSyncService';
-import { NasImportPhase } from '../../service/nas/NasImportCore';
+import { NasImportPhase } from '../../service/nas/NasImportSession';
 import {
   NasUploadController,
   NasUploadHost,
@@ -40,7 +40,7 @@ import { LibrarySelection } from '../../viewmodel/LibrarySelection';
 import { LibraryViewState } from '../../viewmodel/LibraryViewState';
 import { nasUploadProgressState } from '../../viewmodel/NasUploadProgressState';
 import { PlaylistPickerController, PlaylistPickerHost } from '../../viewmodel/controllers/PlaylistPickerController';
-import { SettingsPageController, SettingsPanel } from '../settings/SettingsPageController';
+import { SettingsPanelController, SettingsPanel } from '../settings/SettingsPanelController';
 import { SheetSession } from './sheets/SheetSession';
 import { LibraryHeaderHost } from './components/LibraryHeaderView';
 import { LibraryActionRowHost, LibraryPageViewHost } from './components/LibraryPageView';
@@ -99,10 +99,10 @@ export class IndexStateRefs {
   state: LibraryViewState;
   selection: LibrarySelection;
   sheet: SheetSession;
-  settingsController: SettingsPageController;
+  settingsController: SettingsPanelController;
 
   constructor(vm: PlayerViewModel, appState: AppUiState, state: LibraryViewState, selection: LibrarySelection,
-    sheet: SheetSession, settingsController: SettingsPageController) {
+    sheet: SheetSession, settingsController: SettingsPanelController) {
     this.vm = vm;
     this.appState = appState;
     this.state = state;
@@ -174,7 +174,7 @@ export class IndexAssembly {
   private readonly state: LibraryViewState;
   private readonly selection: LibrarySelection;
   private readonly sheet: SheetSession;
-  private readonly settingsController: SettingsPageController;
+  private readonly settingsController: SettingsPanelController;
   private readonly ops: IndexPageOps;
   private nasUploadOpenSeq: number = 0;
   private pendingNasUploadParent: SheetKind = SheetKind.NONE;

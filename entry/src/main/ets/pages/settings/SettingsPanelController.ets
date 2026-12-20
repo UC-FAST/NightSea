@@ -9,7 +9,7 @@ export enum SettingsPanel {
 
 /** 设置页二级面板状态：主设置与面板同处一个半模态，避免嵌套 Sheet。 */
 @ObservedV2
-export class SettingsPageController {
+export class SettingsPanelController {
   @Trace panel: SettingsPanel = SettingsPanel.NONE;
 
   reset(panel: SettingsPanel = SettingsPanel.NONE): void {

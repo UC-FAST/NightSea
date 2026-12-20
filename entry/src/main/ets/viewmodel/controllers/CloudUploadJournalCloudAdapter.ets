@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { SongFileRow } from '../../model/SongFileRow';

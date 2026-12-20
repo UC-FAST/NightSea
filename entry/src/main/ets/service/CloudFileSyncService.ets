@@ -2,7 +2,7 @@ import { cloudSync } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { SyncOperationError } from '../common/SyncOperationError';
 import { Logger } from '../common/Logger';
-import { noteFailure } from '../common/SafeTask';
+import { noteFailure } from '../common/BackgroundFailure';
 
 export enum CloudFileSyncOutcome {
   SUCCESS = 0,

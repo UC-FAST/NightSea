@@ -3,8 +3,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
-import { noteFailure } from '../../common/SafeTask';
-import { CLOUD_SYNC_DEBOUNCE_MS } from '../../common/Timing';
+import { noteFailure } from '../../common/BackgroundFailure';
+import { CLOUD_SYNC_DEBOUNCE_MS } from '../../common/CloudSyncTiming';
 import {
   TABLE_PLAYLIST_MEMBERS, TABLE_SONG_COVERS, TABLE_SONG_META
 } from './CloudTableDefinitions';

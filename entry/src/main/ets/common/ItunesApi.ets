@@ -11,7 +11,7 @@
  */
 import { MS_PER_SECOND } from './Constants';
 import { containsText, isUnknownArtist, normalizeText } from './LyricsQuery';
-import { MATCH_ARTIST_SCORE, MATCH_TITLE_SCORE, durationScore } from './MatchScoring';
+import { MATCH_ARTIST_SCORE, MATCH_TITLE_SCORE, durationScore } from './LyricsMatchScoring';
 
 export class ItunesApi {
   static readonly BASE: string = 'https://itunes.apple.com';

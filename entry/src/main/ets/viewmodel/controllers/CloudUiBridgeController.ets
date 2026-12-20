@@ -1,5 +1,5 @@
 import { BusinessError } from '@kit.BasicServicesKit';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 

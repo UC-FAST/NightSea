@@ -1,5 +1,5 @@
 import { UIContext } from '@kit.ArkUI';
-import { COMPACT_SCREEN_HEIGHT_VP, displayHeightPx, displayWidthPx } from './DisplaySize';
+import { SCREEN_COMPACT_HEIGHT_VP, displayHeightPx, displayWidthPx } from './DisplaySize';
 
 /** 宽屏断点：窗口宽度达到该值后使用宽屏网格与分栏策略。 */
 const WIDE_BREAKPOINT_VP: number = 600;
@@ -15,7 +15,7 @@ export function isLandscapeWindow(widthVp: number, heightVp: number): boolean {
 }
 
 export function isCompactWindow(heightVp: number): boolean {
-  return heightVp > 0 && heightVp < COMPACT_SCREEN_HEIGHT_VP;
+  return heightVp > 0 && heightVp < SCREEN_COMPACT_HEIGHT_VP;
 }
 
 /** 首帧窗口尺寸尚未测量时，用物理显示尺寸兜底。 */

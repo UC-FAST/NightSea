@@ -4,7 +4,7 @@ import { SortOptionsSheet } from './SortOptionsSheet';
 
 /** 歌曲排序面板适配器：把通用选项模式转回 SongSortMode。 */
 @ComponentV2
-export struct SortSheet {
+export struct SongSortSheet {
   @Param sortMode: number = 0;
   @Param ascending: boolean = true;
   /** 仅专辑二级页显示“音轨号”选项。 */

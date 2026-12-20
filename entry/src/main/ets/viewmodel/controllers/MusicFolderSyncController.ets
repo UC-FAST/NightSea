@@ -1,11 +1,11 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { withTimeout } from '../../common/AsyncTimeout';
 import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
-import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../../common/UiTiming';
 import {
   DIRECT_SOURCE_IMPORT_ENABLED,
   FOLDER_SCAN_PROTECT_MIN_EXISTING,
@@ -26,7 +26,8 @@ import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { cleanupLocalRemovedSongs } from '../../service/SongCleanupService';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { importSyncNotificationService } from '../../service/ImportSyncNotificationService';
-import { ContentFingerprint, FolderScanResult, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
+import { ContentFingerprint } from '../../common/ContentFingerprint';
+import { FolderScanResult, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
 import { SongFileInfoService } from '../../service/SongFileInfoService';
 import { ImportController } from './ImportController';
 import { MusicFolderSidecarLyricsHost, MusicFolderSidecarLyricsImporter } from './MusicFolderSidecarLyricsImporter';

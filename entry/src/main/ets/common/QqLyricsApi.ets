@@ -14,7 +14,7 @@
  * 解析失败一律返回空值；调用方通过 onParseError 区分「无匹配」与「接口返回结构变化」。
  */
 import { containsText, isUnknownArtist, normalizeText, textOf } from './LyricsQuery';
-import { MATCH_ARTIST_SCORE, MATCH_MIN_SCORE, MATCH_TITLE_SCORE, durationScore } from './MatchScoring';
+import { MATCH_ARTIST_SCORE, MATCH_MIN_SCORE, MATCH_TITLE_SCORE, durationScore } from './LyricsMatchScoring';
 import { decodeUtf8Bytes, isQqQrcHex } from './QqQrcCodec';
 
 export class QqLyricsApi {

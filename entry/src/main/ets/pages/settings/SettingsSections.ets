@@ -2,7 +2,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { LengthMetrics, SegmentButtonV2Items, SymbolGlyphModifier, TabSegmentButtonV2 } from '@kit.ArkUI';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { Icon } from '../../common/Icons';
 import { formatBytes } from '../../model/Song';
 import { loudnessModeIndex } from '../../model/LoudnessTarget';

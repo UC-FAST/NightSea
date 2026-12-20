@@ -1,5 +1,5 @@
 import { Logger } from '../common/Logger';
-import { settleBackground } from '../common/SafeTask';
+import { settleBackground } from '../common/BackgroundFailure';
 
 /** 一张待恢复的云端封面。 */
 export class CloudCoverRestoreItem {

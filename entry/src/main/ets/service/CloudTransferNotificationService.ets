@@ -3,7 +3,7 @@ import { notificationManager } from '@kit.NotificationKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
-import { NOTIFICATION_PROGRESS_INTERVAL_MS } from '../common/Timing';
+import { NOTIFICATION_PROGRESS_INTERVAL_MS } from '../common/CloudSyncTiming';
 import { buildBasicTextRequest } from './NotificationRequest';
 
 const CLOUD_TRANSFER_NOTIFICATION_ID: number = 2001;

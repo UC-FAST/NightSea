@@ -2,8 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { noteFailure } from '../../common/SafeTask';
-import { isMassMissing } from '../../common/MissingSongs';
+import { noteFailure } from '../../common/BackgroundFailure';
+import { isMassMissing } from '../../common/MissingSongPolicy';
 import { SongKey } from '../../common/SongKey';
 import {
   isRemovingCurrent, splitSongsByIds, SongRemovalSplit

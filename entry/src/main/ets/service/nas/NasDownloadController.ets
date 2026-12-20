@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { NasConnection, NasEntry } from '../../model/NasConnection';
 import { ImportController } from '../../viewmodel/controllers/ImportController';
 import { backgroundTaskCoordinator } from '../BackgroundTaskCoordinator';
@@ -18,7 +18,7 @@ import {
   NasDownloadResult,
   NasDownloadService
 } from './NasDownloadService';
-import { NasImportCore, NasImportHost, NasImportPhase, NasImportUiState } from './NasImportCore';
+import { NasImportSession, NasImportHost, NasImportPhase, NasImportUiState } from './NasImportSession';
 import { buildExistingDownloadKeys } from './NasImportRules';
 
 const PROGRESS_UI_INTERVAL_MS: number = 200;
@@ -26,7 +26,7 @@ const COMPLETED_CHECK_MS: number = 1200;
 
 /** NAS（WebDAV/SMB/DLNA）下载/导入队列：批次下载、排队、取消、临时文件与后台任务、完成标记。 */
 export class NasDownloadController {
-  private readonly core: NasImportCore;
+  private readonly core: NasImportSession;
   private readonly ui: NasImportUiState;
   private readonly host: NasImportHost;
   private readonly importer: ImportController;
@@ -39,7 +39,7 @@ export class NasDownloadController {
   private lastUiProgressAt: number = 0;
   private completedTimers: Map<string, number> = new Map<string, number>();
 
-  constructor(core: NasImportCore, importer: ImportController, tempDirName: string) {
+  constructor(core: NasImportSession, importer: ImportController, tempDirName: string) {
     this.core = core;
     this.ui = core.ui;
     this.host = core.host;

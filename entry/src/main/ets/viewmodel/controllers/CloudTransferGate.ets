@@ -1,7 +1,7 @@
 import { I18n } from '../../common/I18n';
 import { NetworkState } from '../../common/NetworkState';
 import { StorageSpace } from '../../common/StorageSpace';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { isLocalStorageShort, requiredDownloadBytes, shouldRecheckStorage } from './CloudTransferRules';
 
 export interface CloudTransferGateHost {

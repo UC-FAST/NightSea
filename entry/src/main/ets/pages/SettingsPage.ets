@@ -3,21 +3,21 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Theme } from '../common/Theme';
 import { VisualLevel } from '../common/VisualLevel';
-import { noteFailure } from '../common/SafeTask';
+import { noteFailure } from '../common/BackgroundFailure';
 import { formatBytes } from '../model/Song';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { gripState } from '../viewmodel/GripState';
 import { notificationSettingsState } from '../viewmodel/NotificationSettingsState';
 import { showAppToast } from '../common/Toast';
 import { showConfirmDialog } from '../common/Dialog';
-import { TOAST_DEFAULT_MS } from '../common/Timing';
+import { TOAST_DEFAULT_MS } from '../common/UiTiming';
 import { I18n } from '../common/I18n';
 import { AccountProfile } from '../model/AccountProfile';
 import { resolveWindowWidthVp } from '../common/WindowMetrics';
 import { SHEET_SIDE_PADDING, SHEET_TOP_PADDING } from '../common/LayoutConstants';
 import { SheetHeader } from '../components/SheetHeader';
 import { SettingsCloudController, SettingsCloudHost } from './settings/SettingsCloudController';
-import { SettingsPageController, SettingsPanel } from './settings/SettingsPageController';
+import { SettingsPanelController, SettingsPanel } from './settings/SettingsPanelController';
 import {
   CloudSyncSection, InteractionSection, NotificationSection, PlaybackSection, SettingsSectionTitle,
   StorageSection
@@ -64,7 +64,7 @@ export struct SettingsPage {
   /** 曲库布局：true=列表，false=网格。 */
   @Param listRowsLayout: boolean = true;
   /** 设置半模态内部的二级面板状态。 */
-  @Require @Param controller: SettingsPageController;
+  @Require @Param controller: SettingsPanelController;
   @Event onBack: () => void = () => {
   };
   @Event onSelectLayout: (listRows: boolean) => void = () => {

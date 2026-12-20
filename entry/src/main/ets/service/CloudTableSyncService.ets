@@ -3,17 +3,9 @@ import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
-import { noteFailure } from '../common/SafeTask';
+import { noteFailure } from '../common/BackgroundFailure';
 import { delay } from '../common/Delay';
-import {
-  CLOUD_SYNC_DEBOUNCE_MS,
-  CLOUD_SYNC_RETRY_DELAYS_MS,
-  PLAYLIST_SYNC_WAIT_MS,
-  SYNC_DISABLE_WAIT_MS,
-  SYNC_FINISH_TIMEOUT_MS,
-  SYNC_IDLE_POLL_MS,
-  SYNC_IDLE_SETTLE_MS
-} from '../common/Timing';
+import { CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS_MS, PLAYLIST_SYNC_WAIT_MS, SYNC_DISABLE_WAIT_MS, SYNC_FINISH_TIMEOUT_MS, SYNC_IDLE_POLL_MS, SYNC_IDLE_SETTLE_MS } from '../common/CloudSyncTiming';
 import { nightSeaDatabase } from './NightSeaDatabase';
 import {
   CLOUD_SYNC_CODE_DISABLED,

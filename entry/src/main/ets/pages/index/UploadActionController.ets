@@ -1,8 +1,8 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../../common/I18n';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { filterLocalOnlyUploadable } from '../../common/CloudUploadEligibility';
-import { TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../common/UiTiming';
 import {
   CloudAudioActionResult,
   cloudAudioUploadResultKey

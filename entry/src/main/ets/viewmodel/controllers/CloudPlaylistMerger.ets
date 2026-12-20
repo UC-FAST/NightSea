@@ -2,7 +2,7 @@ import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
 import { PlaylistStore } from '../../service/storage/PlaylistStore';
 import { mergeCloudPlaylists, PlaylistMergeResult } from '../../service/cloud/CloudLibraryMerge';
-import { CloudBadgeSnapshot } from './CloudBadgeSnapshot';
+import { CloudBadgeController } from './CloudBadgeController';
 import { CloudLibraryHost } from './CloudLibraryHost';
 
 /**
@@ -12,10 +12,10 @@ import { CloudLibraryHost } from './CloudLibraryHost';
 export class CloudPlaylistMerger {
   private playlistStore: PlaylistStore;
   private host: CloudLibraryHost;
-  private badges: CloudBadgeSnapshot;
+  private badges: CloudBadgeController;
   private pendingPlaylistIds: Set<string>;
 
-  constructor(playlistStore: PlaylistStore, host: CloudLibraryHost, badges: CloudBadgeSnapshot,
+  constructor(playlistStore: PlaylistStore, host: CloudLibraryHost, badges: CloudBadgeController,
     pendingPlaylistIds: Set<string>) {
     this.playlistStore = playlistStore;
     this.host = host;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { durationScore } from '../main/ets/common/MatchScoring';
+import { durationScore } from '../main/ets/common/LyricsMatchScoring';
 
 export default function matchScoringTest() {
   describe('durationScore', () => {

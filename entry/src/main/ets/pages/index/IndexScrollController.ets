@@ -4,7 +4,7 @@ import { I18n } from '../../common/I18n';
 import { PinyinHelper } from '../../common/PinyinHelper';
 import { TimerBag } from '../../common/TimerBag';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
-import { DETAIL_SCROLL_DELAY_MS, LOCATE_FAIL_FEEDBACK_MS, LOCATE_SMOOTH_AFTER_JUMP_MS } from '../../common/Timing';
+import { DETAIL_SCROLL_DELAY_MS, LOCATE_FAIL_FEEDBACK_MS, LOCATE_SMOOTH_AFTER_JUMP_MS } from '../../common/UiTiming';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { isInitialGroupedMode } from '../../common/library/LibraryData';
 import { LocateScrollPlan, planLocateScroll } from '../../common/library/LocateScrollPlan';

@@ -3,7 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
 import { OnlineLyricsResult, OnlineLyricsService } from '../../service/OnlineLyricsService';
@@ -21,7 +21,7 @@ export class LyricsOnlineSearch {
   private cache: LyricsCacheAccess;
   private service: OnlineLyricsService;
   /** 另存为前补歌词使用独立请求代际，避免取消当前歌曲的在途歌词加载。 */
-  private saveService: OnlineLyricsService = new OnlineLyricsService();
+  private saveAsLyricsService: OnlineLyricsService = new OnlineLyricsService();
   private host: LyricsHost;
   private session: LyricsRequestSession;
   private presenter: LyricsTimelinePresenter;
@@ -171,11 +171,11 @@ export class LyricsOnlineSearch {
 
   /** 另存为前补歌词：走独立检索实例，不打断当前歌曲的歌词加载。 */
   searchLyricsForSave(song: Song): Promise<OnlineLyricsResult> {
-    return this.searchWithService(this.saveService, song);
+    return this.searchWithService(this.saveAsLyricsService, song);
   }
 
   cancelSaveSearch(): void {
-    this.saveService.cancel();
+    this.saveAsLyricsService.cancel();
   }
 
   private async searchWithService(service: OnlineLyricsService, song: Song): Promise<OnlineLyricsResult> {

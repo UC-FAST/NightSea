@@ -5,7 +5,7 @@ import { copyPlainText } from '../common/Clipboard';
 import { songCopyText } from '../common/SongCopyText';
 import { showAppToast } from '../common/Toast';
 import { formatBytes, formatDuration } from '../model/Song';
-import { COVER_SPIN_FRAME_MS } from '../common/Timing';
+import { COVER_SPIN_FRAME_MS } from '../common/UiTiming';
 import { SHEET_CONTENT_PADDING, SHEET_HEADER_BOTTOM_GAP, SHEET_SECTION_GAP } from '../common/LayoutConstants';
 import {
   SongInfoCoverView, SongInfoLyricsView, SongInfoPresenter, SongInfoViewData

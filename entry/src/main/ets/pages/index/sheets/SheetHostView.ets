@@ -3,13 +3,13 @@ import { Debouncer } from '../../../common/Debouncer';
 import { Theme } from '../../../common/Theme';
 import { isLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
 import { isNasUploadableSong } from '../../../service/nas/NasUploadRules';
-import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
+import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/UiTiming';
 import { Song, SongSortMode } from '../../../model/Song';
 import { PROTOCOL_DLNA } from '../../../model/NasConnection';
 import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { SongInfoSheet } from '../../../components/SongInfoSheet';
-import { SortSheet } from './SortSheet';
+import { SongSortSheet } from './SongSortSheet';
 import { PlaylistSortSheet } from './PlaylistSortSheet';
 import { QueueSheet } from './QueueSheet';
 import { PlaybackSpeedSheet } from './PlaybackSpeedSheet';
@@ -414,7 +414,7 @@ export struct SheetHostView {
 
   build() {
     if (this.session.active === SheetKind.SORT) {
-      SortSheet({
+      SongSortSheet({
         sortMode: this.sortMode,
         ascending: this.sortAscending,
         showTrackNumber: this.showTrackNumber,

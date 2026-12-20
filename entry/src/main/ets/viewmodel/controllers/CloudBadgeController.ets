@@ -21,7 +21,7 @@ import {
  * 云角标快照：读写宿主持有的同一个 CloudBadgeUiState（整体替换），本类不持有副本。
  * 角标判定的快照部分在 CloudLibraryRules 中为纯函数。
  */
-export class CloudBadgeSnapshot {
+export class CloudBadgeController {
   private host: CloudLibraryHost;
   private cloudAudio: CloudAudioController;
 

@@ -3,10 +3,11 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
-import { noteFailure, settleBackground } from '../../common/SafeTask';
+import { noteFailure, settleBackground } from '../../common/BackgroundFailure';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
-import { CLOUD_MEDIA_SETTLE_MS, FOREGROUND_CLOUD_SYNC_MIN_MS, PLAYLIST_SYNC_WAIT_MS, TOAST_DEFAULT_MS } from '../../common/Timing';
+import { CLOUD_MEDIA_SETTLE_MS, FOREGROUND_CLOUD_SYNC_MIN_MS, PLAYLIST_SYNC_WAIT_MS } from '../../common/CloudSyncTiming';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import { AccountProfile } from '../../model/AccountProfile';
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
@@ -39,7 +40,7 @@ import { CoverController } from './CoverController';
 import { LyricsController } from './LyricsController';
 import { LibraryMutationController } from './LibraryMutationController';
 import { CloudLibraryHost } from './CloudLibraryHost';
-import { CloudBadgeSnapshot } from './CloudBadgeSnapshot';
+import { CloudBadgeController } from './CloudBadgeController';
 import { CloudLibraryReconciler } from './CloudLibraryReconciler';
 import { CloudPlaylistMerger } from './CloudPlaylistMerger';
 import { CloudContinuationLoader } from './CloudContinuationLoader';
@@ -61,7 +62,7 @@ export class CloudLibraryController {
   private covers: CoverController;
   private lyrics: LyricsController;
   /** 云角标快照读写（写入宿主同一个 CloudBadgeUiState）。 */
-  private badges: CloudBadgeSnapshot;
+  private badges: CloudBadgeController;
   /** 云端删除/音频对齐。 */
   private reconciler: CloudLibraryReconciler;
   /** 云端歌单合并落地（与本类共享 pendingPlaylistIds）。 */
@@ -103,7 +104,7 @@ export class CloudLibraryController {
     this.blocklist = blocklist;
     this.covers = covers;
     this.lyrics = lyrics;
-    this.badges = new CloudBadgeSnapshot(host, cloudAudio);
+    this.badges = new CloudBadgeController(host, cloudAudio);
     this.reconciler = new CloudLibraryReconciler(songs, host, cloudAudio, libraryMutation);
     this.playlistMerger = new CloudPlaylistMerger(playlistStore, host, this.badges, this.pendingPlaylistIds);
     this.continuationLoader = new CloudContinuationLoader(songs, host);

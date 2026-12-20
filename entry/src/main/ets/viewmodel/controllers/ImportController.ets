@@ -5,9 +5,9 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { isTimeoutError, withTimeout } from '../../common/AsyncTimeout';
 import { addToSizeBucket as addSongToSizeBucket, findMissingByHash as findSongMissingByHash } from '../../common/ImportDedupe';
 import { Logger } from '../../common/Logger';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { I18n } from '../../common/I18n';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import {
   DIRECT_SOURCE_IMPORT_ENABLED,
   EXTERNAL_IMPORT_MAX_RETRIES,
@@ -26,7 +26,8 @@ import { AudioImportAccess } from '../../service/storage/AudioImportAccess';
 import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { importSyncNotificationService } from '../../service/ImportSyncNotificationService';
-import { ContentFingerprint, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
+import { ContentFingerprint } from '../../common/ContentFingerprint';
+import { MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
 import { SongSourceService } from '../../service/SongSourceService';
 
 function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,

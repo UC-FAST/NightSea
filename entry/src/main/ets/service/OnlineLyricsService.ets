@@ -2,7 +2,7 @@ import { http } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { delay } from '../common/Delay';
-import { NETWORK_RETRY_DELAY_MS } from '../common/Timing';
+import { NETWORK_RETRY_DELAY_MS } from '../common/NetworkTiming';
 import { buildLyricUrl, buildSearchUrl, isApiRejected, LyricsApi, parseLyricRomaji, parseLyricText,
   parseLyricTranslation, parseSongId } from '../common/LyricsApi';
 import { buildLrclibSearchUrl, LrclibApi, parseLrclibLyrics } from '../common/LrclibApi';

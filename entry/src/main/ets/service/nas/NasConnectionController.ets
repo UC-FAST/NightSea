@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import {
   isValidNasConnection,
   normalizeNasConnection,
@@ -15,8 +15,8 @@ import { NasClient } from './NasClient';
 import { nasConnectionContextName } from './NasErrorMapping';
 import { NasConnectionRepository, NasConnectionSaveResult } from './NasConnectionRepository';
 import {
-  NasImportCore, NasImportHost, NasImportPhase, NasImportUiState, NasImportView
-} from './NasImportCore';
+  NasImportSession, NasImportHost, NasImportPhase, NasImportUiState, NasImportView
+} from './NasImportSession';
 import { cloneNasConnection } from './NasImportRules';
 import {
   resolveNasPasswordState, NasPasswordState, NasPasswordStatus
@@ -34,7 +34,7 @@ import { clearDlnaCacheForConnection } from '../dlna/DlnaCatalogCache';
 
 /** NAS（WebDAV/SMB/DLNA）连接保存/测试/删除、密码状态与认证失败登录框。 */
 export class NasConnectionController {
-  private readonly core: NasImportCore;
+  private readonly core: NasImportSession;
   private readonly ui: NasImportUiState;
   private readonly host: NasImportHost;
   private readonly repository: NasConnectionRepository;
@@ -42,7 +42,7 @@ export class NasConnectionController {
   private authPromptConnection: NasConnection | undefined = undefined;
   private passwordStatusSession: number = 0;
 
-  constructor(core: NasImportCore, repository: NasConnectionRepository, browser: NasBrowseController) {
+  constructor(core: NasImportSession, repository: NasConnectionRepository, browser: NasBrowseController) {
     this.core = core;
     this.ui = core.ui;
     this.host = core.host;

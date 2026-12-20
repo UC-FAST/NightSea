@@ -10,7 +10,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { CloudLyricsRecordSource } from '../common/CloudLyricsSourceRules';
 import { lyricsCopyrightSourceLabel } from '../common/LyricsCopyright';
-import { noteFailure } from '../common/SafeTask';
+import { noteFailure } from '../common/BackgroundFailure';
 import { showAppToast } from '../common/Toast';
 import { NetworkState } from '../common/NetworkState';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
@@ -46,7 +46,7 @@ import { NasImportController } from '../service/nas/NasImportController';
 import { NasProbeOutcome } from '../service/nas/NasConnectionProbe';
 import { NasStreamSource } from '../service/nas/NasStreamSource';
 import { NasPlaybackQueue } from './NasPlaybackQueue';
-import { MusicFolderRegistry } from './controllers/MusicFolderRegistry';
+import { MusicFolderListController } from './controllers/MusicFolderListController';
 import { MusicFolderSyncController } from './controllers/MusicFolderSyncController';
 import { PlaylistController } from './controllers/PlaylistController';
 import { CloudAudioController } from './controllers/CloudAudioController';
@@ -74,10 +74,8 @@ import { OnlineLyricsService } from '../service/OnlineLyricsService';
 import { ShareService } from '../service/ShareService';
 import { SongFileInfoService } from '../service/SongFileInfoService';
 import { SongSourceService } from '../service/SongSourceService';
-import {
-  PROGRESS_RESTORE_GUARD_MS,
-  TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS
-} from '../common/Timing';
+import { PROGRESS_RESTORE_GUARD_MS } from '../common/PlaybackTiming';
+import { TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS } from '../common/UiTiming';
 import { I18n } from '../common/I18n';
 import { AccountService } from '../service/AccountService';
 import { cloudTableSyncService } from '../service/CloudTableSyncService';
@@ -512,7 +510,7 @@ export class PlayerViewModel {
   readonly musicFolderSyncController: MusicFolderSyncController = new MusicFolderSyncController(
     this.storage.data.songs, this.storage.data.imports, this.storage.data.lyrics,
     this.storage.data.cloudAudio, this.storage, this.importer, this.hosts.musicFolderSync);
-  readonly musicFolderRegistry: MusicFolderRegistry = new MusicFolderRegistry(this.storage, this.hosts.musicFolderRegistry);
+  readonly musicFolderRegistry: MusicFolderListController = new MusicFolderListController(this.storage, this.hosts.musicFolderRegistry);
   readonly playlistController: PlaylistController = new PlaylistController(
     this.storage.data.playlists, this.storage.data.status, this.storage, this.storage, this.hosts.playlist);
   readonly cloudAudio: CloudAudioController = new CloudAudioController(

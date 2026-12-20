@@ -1,6 +1,6 @@
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
-import { REFRESH_INDICATOR_MIN_MS } from '../../../../common/Timing';
+import { REFRESH_INDICATOR_MIN_MS } from '../../../../common/UiTiming';
 import { Icon } from '../../../../common/Icons';
 import { nasConnectionSubtitle } from '../../../../common/NasPath';
 import { TapButton } from '../../../../components/TapButton';

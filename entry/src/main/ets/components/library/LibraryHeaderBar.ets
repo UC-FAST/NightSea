@@ -12,7 +12,7 @@ import {
 const SEARCH_TOGGLE_DELAY_MS: number = 90;
 
 @ComponentV2
-export struct LibraryHeader {
+export struct LibraryHeaderBar {
   @Require @Param vm: PlayerViewModel;
   @Param searchText: string = '';
   @Param title: string = '';

@@ -13,7 +13,7 @@ import { EmptyStateView } from '../../../components/EmptyStateView';
 import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
 } from '../../../common/LayoutConstants';
-import { SHEET_INITIAL_SCROLL_DELAY_MS } from '../../../common/Timing';
+import { SHEET_INITIAL_SCROLL_DELAY_MS } from '../../../common/UiTiming';
 import { QUEUE_ITEM_GAP, QUEUE_LIST_MIN_HEIGHT } from '../../../common/library/LibraryConstants';
 
 /** 悬浮半透明页头模糊参数，与设置主页/NAS 面板一致。 */

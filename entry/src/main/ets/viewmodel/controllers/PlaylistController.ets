@@ -3,7 +3,7 @@ import { relationalStore } from '@kit.ArkData';
 import { I18n } from '../../common/I18n';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
 import { FAVORITE_PLAYLIST_DEFAULT_NAME, FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';

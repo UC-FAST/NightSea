@@ -1,7 +1,7 @@
 import { Theme } from '../../../../common/Theme';
 import { NasConnection } from '../../../../model/NasConnection';
 import { NasImportController } from '../../../../service/nas/NasImportController';
-import { NasImportView } from '../../../../service/nas/NasImportCore';
+import { NasImportView } from '../../../../service/nas/NasImportSession';
 import { NasConnectionFormView } from './NasConnectionFormView';
 import { NasConnectionListView } from './NasConnectionListView';
 import { NasProtocolChooserView } from './NasProtocolChooserView';

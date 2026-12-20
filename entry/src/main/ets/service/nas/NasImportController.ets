@@ -3,7 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { withTimeout } from '../../common/AsyncTimeout';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
-import { TOAST_LONG_MS } from '../../common/Timing';
+import { TOAST_LONG_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import {
   DEFAULT_SMB_PORT,
@@ -27,12 +27,12 @@ import { SmbDiscoveryCandidate } from '../smb/SmbDiscoveryRules';
 import { DlnaDiscoveryCandidate } from '../dlna/DlnaDiscoveryRules';
 import { buildDlnaDraftConnection } from '../dlna/DlnaConnectionRules';
 import {
-  NasImportCore,
+  NasImportSession,
   NasImportHost,
   NasImportPhase,
   NasImportUiState,
   NasImportView
-} from './NasImportCore';
+} from './NasImportSession';
 import {
   cloneNasConnection,
   sameNasEndpoint
@@ -87,7 +87,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
 
   private readonly host: NasImportHost;
   private readonly repository: NasConnectionRepository = new NasConnectionRepository();
-  private readonly core: NasImportCore;
+  private readonly core: NasImportSession;
   private readonly browser: NasBrowseController;
   private readonly connectionsController: NasConnectionController;
   private readonly downloads: NasDownloadController;
@@ -100,7 +100,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
   constructor(importer: ImportController, host: NasImportHost, tempDirName: string = 'webdav',
     browseOnly: boolean = false) {
     this.host = host;
-    this.core = new NasImportCore(this, host);
+    this.core = new NasImportSession(this, host);
     const actions: NasBrowseActions = {
       showAuthPrompt: (connection: NasConnection): void => this.connectionsController.showAuthPrompt(connection),
       startEdit: (connection: NasConnection): void => this.startEdit(connection)

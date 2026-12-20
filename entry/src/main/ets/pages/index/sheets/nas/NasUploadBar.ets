@@ -1,7 +1,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
-import { noteFailure } from '../../../../common/SafeTask';
+import { noteFailure } from '../../../../common/BackgroundFailure';
 import { SHEET_BUTTON_HEIGHT } from '../../../../common/LayoutConstants';
 import { NasUploadController } from '../../../../service/nas/NasUploadController';
 

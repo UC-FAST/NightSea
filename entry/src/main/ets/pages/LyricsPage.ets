@@ -9,13 +9,13 @@ import { PageEdgeFade, EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../compon
 import { playerDockHeightVp } from '../components/PlayerDock';
 import { TapButton } from '../components/TapButton';
 import { PillActionButton } from '../components/PillActionButton';
-import { COMPACT_SCREEN_HEIGHT_VP } from '../common/DisplaySize';
+import { SCREEN_COMPACT_HEIGHT_VP } from '../common/DisplaySize';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON, SURFACE_FADE_LENGTH, HEADER_ACTION_ICON_SIZE } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
 import { hasLyricsTranslationContent, lyricsCopyrightText } from '../common/LyricsCopyright';
 import { LengthMetrics } from '@kit.ArkUI';
-import { LYRIC_RECENTER_DELAY_MS } from '../common/Timing';
+import { LYRIC_RECENTER_DELAY_MS } from '../common/UiTiming';
 import { ArrayDataSource } from '../common/ArrayDataSource';
 import { LyricLineView } from './LyricLineView';
 
@@ -483,7 +483,7 @@ export struct LyricsPage {
       return height / 2 - bandCenter;
     }
     const height: number = this.viewportHeight();
-    return height < COMPACT_SCREEN_HEIGHT_VP ? LYRIC_FOCUS_LIFT / 2 : LYRIC_FOCUS_LIFT;
+    return height < SCREEN_COMPACT_HEIGHT_VP ? LYRIC_FOCUS_LIFT / 2 : LYRIC_FOCUS_LIFT;
   }
 
   private refreshLyricLines(): void {

@@ -1,8 +1,8 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../../common/I18n';
 import { Logger } from '../../common/Logger';
-import { noteFailure } from '../../common/SafeTask';
-import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/Timing';
+import { noteFailure } from '../../common/BackgroundFailure';
+import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/UiTiming';
 import { normalizeContinuationPlaybackSpeed } from '../../model/ContinuationSnapshot';
 import { clampLoudnessTarget, loudnessModeTarget } from '../../model/LoudnessTarget';
 import { isPlaybackSpeedSupported } from '../../model/PlaybackSpeed';

@@ -2,8 +2,9 @@ import { AppUiState, appUiState } from '../viewmodel/AppUiState';
 import { common } from '@kit.AbilityKit';
 import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { noteFailure } from '../common/SafeTask';
-import { LIST_LAYOUT_SETTLE_MS, TAB_ANIMATION_DURATION_MS } from '../common/Timing';
+import { noteFailure } from '../common/BackgroundFailure';
+import { LIST_LAYOUT_SETTLE_MS } from '../common/UiTiming';
+import { TAB_ANIMATION_DURATION_MS } from '../common/TabTiming';
 import { Theme } from '../common/Theme';
 import { Immersive } from '../common/Immersive';
 import { Song, SongSortMode } from '../model/Song';
@@ -16,7 +17,7 @@ import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { coverSlideState } from '../viewmodel/CoverSlideState';
 import { gripState } from '../viewmodel/GripState';
 import { LibraryStorageService } from '../service/LibraryStorageService';
-import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
+import { PLAYER_COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { Background } from '../components/Background';
 import {
@@ -40,7 +41,7 @@ import { MorphState } from './index/MorphState';
 import { heroCoverRadius, heroLerp } from './index/CoverMorphGeometry';
 import { LibraryPageView } from './index/components/LibraryPageView';
 import { SettingsPage } from './SettingsPage';
-import { SettingsPageController } from './settings/SettingsPageController';
+import { SettingsPanelController } from './settings/SettingsPanelController';
 import { NasLoginPrompt } from './index/sheets/nas/NasLoginPrompt';
 import { LibrarySelection } from '../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../viewmodel/controllers/PlaylistPickerController';
@@ -101,7 +102,7 @@ struct Index {
   /** 曲库浏览器视图状态：搜索/排序/Tab/详情选择统一收敛。 */
   @Local private state: LibraryViewState = new LibraryViewState();
   /** 设置半模态内部二级面板状态。 */
-  private settingsController: SettingsPageController = new SettingsPageController();
+  private settingsController: SettingsPanelController = new SettingsPanelController();
   /** 数据源、presenter、流程控制器与子组件 Host 的装配。 */
   private readonly assembly: IndexAssembly = new IndexAssembly(
     new IndexStateRefs(this.vm, this.appState, this.state, this.selection, this.sheet, this.settingsController),
@@ -679,7 +680,7 @@ struct Index {
 
   /** 矮宽屏：限制底部面板高度，避免超出屏幕。*/
   private compactWide(): boolean {
-    return this.isWide && this.layoutHeightVp() < COMPACT_HEIGHT_VP;
+    return this.isWide && this.layoutHeightVp() < PLAYER_COMPACT_HEIGHT_VP;
   }
 
   private setMorphCover(value: number): void {

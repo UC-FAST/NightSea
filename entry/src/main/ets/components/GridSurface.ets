@@ -1,7 +1,7 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { Theme } from '../common/Theme';
 import { SURFACE_FADE_LENGTH } from '../common/LayoutConstants';
-import { LAYOUT_RESTORE_DELAY_MS } from '../common/Timing';
+import { LAYOUT_RESTORE_DELAY_MS } from '../common/UiTiming';
 import { PaddingSlideAnimator, PaddingSlideState } from './PaddingSlideState';
 
 /** 保留一个正常的下拉刷新阈值，避免零高度提示导致轻拉即刷新。 */

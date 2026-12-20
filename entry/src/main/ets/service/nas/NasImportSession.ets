@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import {
   NasConnection,
@@ -75,7 +75,7 @@ export interface NasImportUiState {
  * 主控制器与连接/浏览/下载子控制器共享的非观察会话状态：
  * 会话代际（丢弃过期浏览/下载结果）、取消标记、活动连接与客户端、错误映射。
  */
-export class NasImportCore {
+export class NasImportSession {
   readonly ui: NasImportUiState;
   readonly host: NasImportHost;
   activeConnection: NasConnection | undefined = undefined;

@@ -1,6 +1,6 @@
 import { image } from '@kit.ImageKit';
 import { I18n } from '../../common/I18n';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { PlayModeType } from '../../model/PlayMode';
 import { Song } from '../../model/Song';
 import { NasStreamSource } from '../../service/nas/NasStreamSource';

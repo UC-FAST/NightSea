@@ -1,5 +1,5 @@
 import { normalizeRemotePath, normalizeRemoteRootPath } from '../../common/RemotePath';
-import { PROGRESS_RESTORE_GUARD_MS } from '../../common/Timing';
+import { PROGRESS_RESTORE_GUARD_MS } from '../../common/PlaybackTiming';
 import { remoteFileName, remoteParentPath } from '../../common/NasPath';
 import { ContinuationSnapshot } from '../../model/ContinuationSnapshot';
 import { Song } from '../../model/Song';

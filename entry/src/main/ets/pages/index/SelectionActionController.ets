@@ -6,8 +6,8 @@ import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { showConfirmDialog } from '../../common/Dialog';
 import { deleteSongMessageKey } from '../../common/DeleteSongDialogText';
-import { noteFailure } from '../../common/SafeTask';
-import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/Timing';
+import { noteFailure } from '../../common/BackgroundFailure';
+import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/UiTiming';
 
 export interface SelectionActionHost {
   getSelectedIds: () => string[];

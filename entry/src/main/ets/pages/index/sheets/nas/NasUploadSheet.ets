@@ -2,9 +2,9 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
 import { Icon } from '../../../../common/Icons';
-import { noteFailure } from '../../../../common/SafeTask';
+import { noteFailure } from '../../../../common/BackgroundFailure';
 import { nasConnectionSubtitle } from '../../../../common/NasPath';
-import { INPUT_FOCUS_DELAY_MS } from '../../../../common/Timing';
+import { INPUT_FOCUS_DELAY_MS } from '../../../../common/UiTiming';
 import { resolveWindowHeightVp } from '../../../../common/WindowMetrics';
 import {
   SHEET_BUTTON_GAP, SHEET_BUTTON_HEIGHT, SHEET_FIELD_SIDE_PADDING,

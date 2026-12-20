@@ -7,7 +7,7 @@ import { ContinuationHost } from '../controllers/ContinuationController';
 import { CoverHost } from '../controllers/CoverController';
 import { MusicFolderAutoSyncHost } from '../controllers/MusicFolderAutoSyncScheduler';
 import { MusicFolderSyncHost } from '../controllers/MusicFolderSyncController';
-import { MusicFolderRegistryHost } from '../controllers/MusicFolderRegistry';
+import { MusicFolderListControllerHost } from '../controllers/MusicFolderListController';
 import { ImportHost } from '../controllers/ImportController';
 import { LibraryMutationHost } from '../controllers/LibraryMutationController';
 import { LyricsHost } from '../controllers/LyricsHost';
@@ -18,7 +18,7 @@ import { PlaybackPreferencesHost } from '../controllers/PlaybackPreferencesContr
 import { PlaylistHost } from '../controllers/PlaylistController';
 import { SongShareExportHost } from '../controllers/SongShareExportController';
 import { StatsSortHost } from '../controllers/StatsSortScheduler';
-import { NasImportHost } from '../../service/nas/NasImportCore';
+import { NasImportHost } from '../../service/nas/NasImportSession';
 import { buildCloudHosts, CloudHostContext, CloudUiHostContext } from './CloudHosts';
 import { buildLibraryHosts, LibraryHostContext } from './LibraryHosts';
 import { buildLyricsHosts, LyricsHostContext } from './LyricsHosts';
@@ -34,7 +34,7 @@ export interface PlayerHosts {
   cloudUiBridge: CloudUiBridgeHost;
   playlist: PlaylistHost;
   musicFolderSync: MusicFolderSyncHost;
-  musicFolderRegistry: MusicFolderRegistryHost;
+  musicFolderRegistry: MusicFolderListControllerHost;
   importHost: ImportHost;
   cover: CoverHost;
   blocklist: BlocklistHost;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { SettingsAccess } from '../main/ets/common/SettingsAccess';
-import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS } from '../main/ets/common/Timing';
+import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS } from '../main/ets/common/FolderSyncTiming';
 import { TimerScheduler } from '../main/ets/common/TimerScheduler';
 import { SongSortMode } from '../main/ets/model/Song';
 import { MusicFolderService } from '../main/ets/service/MusicFolderService';

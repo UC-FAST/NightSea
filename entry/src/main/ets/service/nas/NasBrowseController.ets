@@ -9,7 +9,7 @@ import { NasBrowserItem } from '../../model/NasBrowserItem';
 import { NasClient } from './NasClient';
 import { nasConnectionContextName } from './NasErrorMapping';
 import { NasConnectionRepository } from './NasConnectionRepository';
-import { NasImportCore, NasImportPhase, NasImportUiState, NasImportView } from './NasImportCore';
+import { NasImportSession, NasImportPhase, NasImportUiState, NasImportView } from './NasImportSession';
 
 /** 浏览会话在认证失败时回调主控制器/连接控制器的动作。 */
 export interface NasBrowseActions {
@@ -19,14 +19,14 @@ export interface NasBrowseActions {
 
 /** NAS（WebDAV/SMB/DLNA）路径浏览会话：连接、列目录、进入/返回上级、下拉刷新；路径栈归本类持有。 */
 export class NasBrowseController {
-  private readonly core: NasImportCore;
+  private readonly core: NasImportSession;
   private readonly ui: NasImportUiState;
   private readonly repository: NasConnectionRepository;
   private readonly browseOnly: boolean;
   private readonly actions: NasBrowseActions;
   private pathStack: string[] = ['/'];
 
-  constructor(core: NasImportCore, repository: NasConnectionRepository, browseOnly: boolean,
+  constructor(core: NasImportSession, repository: NasConnectionRepository, browseOnly: boolean,
     actions: NasBrowseActions) {
     this.core = core;
     this.ui = core.ui;

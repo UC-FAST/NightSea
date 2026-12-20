@@ -8,7 +8,7 @@ import { Song } from '../model/Song';
 import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
 import { fileExists, removeFileQuiet } from '../common/FileUtil';
-import { formCardHash } from '../common/HashUtil';
+import { formCardHash } from '../common/FormCardHash';
 
 /** 桌面卡片展示所需的当前播放快照，主应用与卡片进程通过沙箱文件共享。 */
 class CardSnapshot {

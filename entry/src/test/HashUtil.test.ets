@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { fnv1aBytes, fnv1aString, formCardHash } from '../main/ets/common/HashUtil';
+import { fnv1aBytes, fnv1aString } from '../main/ets/common/HashUtil';
+import { formCardHash } from '../main/ets/common/FormCardHash';
 
 export default function hashUtilTest() {
   describe('hash_util', () => {

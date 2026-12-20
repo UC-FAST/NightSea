@@ -1,4 +1,4 @@
-import { SEARCH_DEBOUNCE_MS } from '../../../common/Timing';
+import { SEARCH_DEBOUNCE_MS } from '../../../common/SearchTiming';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { Debouncer } from '../../../common/Debouncer';
 import { Song } from '../../../model/Song';

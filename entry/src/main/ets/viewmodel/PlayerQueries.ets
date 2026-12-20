@@ -1,6 +1,6 @@
 import { Song, SongSortMode } from '../model/Song';
 import { PlayStat } from '../model/PlayStat';
-import { filterUnblockedSongs, unblockedSongsForIds } from '../common/SongCollections';
+import { filterUnblockedSongs, unblockedSongsForIds } from '../common/SongFiltering';
 import { sortSongsWith } from '../common/SongSorting';
 
 /** 曲库可见歌曲：屏蔽名单过滤 + 云端隐藏时排除 cloudOnly；保持原顺序。 */

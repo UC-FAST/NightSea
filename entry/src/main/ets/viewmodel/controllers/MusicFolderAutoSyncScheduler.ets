@@ -1,7 +1,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { noteFailure } from '../../common/SafeTask';
-import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS, AUTO_FOLDER_SYNC_START_DELAY_MS } from '../../common/Timing';
+import { noteFailure } from '../../common/BackgroundFailure';
+import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS, AUTO_FOLDER_SYNC_START_DELAY_MS } from '../../common/FolderSyncTiming';
 import { SettingsAccess } from '../../common/SettingsAccess';
 import { systemTimerScheduler, TimerScheduler } from '../../common/TimerScheduler';
 import { MusicFolderService } from '../../service/MusicFolderService';

@@ -1,13 +1,8 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../../model/Song';
 import { I18n } from '../../common/I18n';
-import { noteFailure } from '../../common/SafeTask';
-import {
-  TOAST_DEFAULT_MS,
-  TOAST_ERROR_MS,
-  TOAST_NORMAL_MS,
-  TOAST_SHORT_MS
-} from '../../common/Timing';
+import { noteFailure } from '../../common/BackgroundFailure';
+import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/UiTiming';
 import { SheetKind } from '../../common/library/LibraryTypes';
 
 interface SongActionHost {

@@ -1,6 +1,6 @@
 import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { I18n } from '../../common/I18n';
-import { TOAST_NORMAL_MS } from '../../common/Timing';
+import { TOAST_NORMAL_MS } from '../../common/UiTiming';
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
 import { Song } from '../../model/Song';
 import { SheetKind } from '../../common/library/LibraryTypes';

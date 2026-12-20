@@ -1,6 +1,6 @@
 import { Theme } from '../../../common/Theme';
 import { I18n } from '../../../common/I18n';
-import { INPUT_FOCUS_DELAY_MS } from '../../../common/Timing';
+import { INPUT_FOCUS_DELAY_MS } from '../../../common/UiTiming';
 import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import {

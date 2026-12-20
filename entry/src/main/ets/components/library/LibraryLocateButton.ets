@@ -1,6 +1,6 @@
 import { getPreferenceAccess } from '../../common/PreferenceAccess';
 import { I18n } from '../../common/I18n';
-import { LOCATE_FAIL_FEEDBACK_MS } from '../../common/Timing';
+import { LOCATE_FAIL_FEEDBACK_MS } from '../../common/UiTiming';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../../common/WindowMetrics';
 import { Theme } from '../../common/Theme';
 import { TapButton } from '../TapButton';

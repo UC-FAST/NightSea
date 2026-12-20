@@ -5,7 +5,7 @@ import { Song } from '../../model/Song';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../../viewmodel/controllers/PlaylistPickerController';
-import { SettingsPageController } from '../settings/SettingsPageController';
+import { SettingsPanelController } from '../settings/SettingsPanelController';
 import { SheetDismissResult, SheetSession } from './sheets/SheetSession';
 import { IndexSheetPresenter } from './IndexSheetPresenter';
 import { SongActionController } from './SongActionController';
@@ -30,14 +30,14 @@ export class IndexSheetRouter {
   private readonly sheet: SheetSession;
   private readonly selection: LibrarySelection;
   private readonly picker: PlaylistPickerController;
-  private readonly settingsController: SettingsPageController;
+  private readonly settingsController: SettingsPanelController;
   private readonly songActions: SongActionController;
   private readonly sheetPresenter: IndexSheetPresenter;
   private readonly delayedUiTasks: TimerBag;
   private readonly host: IndexSheetRouterHost;
 
   constructor(vm: PlayerViewModel, sheet: SheetSession, selection: LibrarySelection,
-    picker: PlaylistPickerController, settingsController: SettingsPageController,
+    picker: PlaylistPickerController, settingsController: SettingsPanelController,
     songActions: SongActionController, sheetPresenter: IndexSheetPresenter, delayedUiTasks: TimerBag,
     host: IndexSheetRouterHost) {
     this.vm = vm;

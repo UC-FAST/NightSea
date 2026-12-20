@@ -9,11 +9,11 @@ import { CoverHost } from '../controllers/CoverController';
 import { MusicFolderAutoSyncHost } from '../controllers/MusicFolderAutoSyncScheduler';
 import { ImportHost } from '../controllers/ImportController';
 import { LibraryMutationHost } from '../controllers/LibraryMutationController';
-import { MusicFolderRegistryHost } from '../controllers/MusicFolderRegistry';
+import { MusicFolderListControllerHost } from '../controllers/MusicFolderListController';
 import { MusicFolderSyncHost } from '../controllers/MusicFolderSyncController';
 import { PlaylistHost } from '../controllers/PlaylistController';
 import { SongShareExportHost } from '../controllers/SongShareExportController';
-import { NasImportHost } from '../../service/nas/NasImportCore';
+import { NasImportHost } from '../../service/nas/NasImportSession';
 
 /** 曲库/歌单/文件夹/导入/封面/分享相关 Host 需要的最小宿主状态读写口。 */
 export interface LibraryHostContext {
@@ -124,7 +124,7 @@ export interface LibraryHostContext {
 export interface LibraryHosts {
   playlist: PlaylistHost;
   musicFolderSync: MusicFolderSyncHost;
-  musicFolderRegistry: MusicFolderRegistryHost;
+  musicFolderRegistry: MusicFolderListControllerHost;
   importHost: ImportHost;
   cover: CoverHost;
   blocklist: BlocklistHost;
@@ -218,7 +218,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     setMusicFolderSyncSession: (session: number): void => ctx.setMusicFolderSyncSession(session)
   };
 
-  const musicFolderRegistry: MusicFolderRegistryHost = {
+  const musicFolderRegistry: MusicFolderListControllerHost = {
     getContext: () => ctx.getContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     isImporting: (): boolean => ctx.isImporting(),

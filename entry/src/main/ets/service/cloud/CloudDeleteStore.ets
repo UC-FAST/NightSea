@@ -3,7 +3,7 @@ import { relationalStore } from '@kit.ArkData';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { closeResultSet } from '../RdbUtils';
 import { cloudFileSyncService } from '../CloudFileSyncService';

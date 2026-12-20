@@ -1,7 +1,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
 import { TABLE_SONG_LYRICS } from '../../service/cloud/CloudTableDefinitions';

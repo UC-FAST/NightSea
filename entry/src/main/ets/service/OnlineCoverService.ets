@@ -3,7 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { MS_PER_SECOND } from '../common/Constants';
 import { Logger } from '../common/Logger';
 import { delay } from '../common/Delay';
-import { NETWORK_RETRY_DELAY_MS } from '../common/Timing';
+import { NETWORK_RETRY_DELAY_MS } from '../common/NetworkTiming';
 import {
   buildSearchUrl,
   buildSongDetailUrl,

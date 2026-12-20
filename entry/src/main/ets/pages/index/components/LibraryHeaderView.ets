@@ -1,4 +1,4 @@
-import { LibraryHeader } from '../../../components/library/LibraryHeader';
+import { LibraryHeaderBar } from '../../../components/library/LibraryHeaderBar';
 import { LibraryTabs } from '../../../components/library/LibraryTabs';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
@@ -69,7 +69,7 @@ export struct LibraryHeaderView {
   build() {
     Column() {
     if (!this.hideHeader) {
-      LibraryHeader({
+      LibraryHeaderBar({
         vm: this.vm,
         searchText: this.searchText,
         title: this.title,

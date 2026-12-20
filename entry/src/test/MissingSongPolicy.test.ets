@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { isMassMissing } from '../main/ets/common/MissingSongs';
+import { isMassMissing } from '../main/ets/common/MissingSongPolicy';
 
 const MIN_COUNT: number = 5;
 const RATIO: number = 0.9;

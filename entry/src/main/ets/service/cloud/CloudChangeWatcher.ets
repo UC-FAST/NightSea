@@ -2,11 +2,7 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { systemTimerScheduler, TimerScheduler } from '../../common/TimerScheduler';
-import {
-  CLOUD_AUTO_PULL_THROTTLE_MS,
-  CLOUD_CHANGE_DEBOUNCE_MS,
-  CLOUD_SUPPRESS_TRAILING_COOLDOWN_MS
-} from '../../common/Timing';
+import { CLOUD_AUTO_PULL_THROTTLE_MS, CLOUD_CHANGE_DEBOUNCE_MS, CLOUD_SUPPRESS_TRAILING_COOLDOWN_MS } from '../../common/CloudSyncTiming';
 
 export interface CloudChangeWatcherDeps<TContext> {
   getStore: () => relationalStore.RdbStore | undefined;

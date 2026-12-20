@@ -1,11 +1,8 @@
 import { BusinessError } from '@kit.BasicServicesKit';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { TimerBag } from '../../common/TimerBag';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
-import {
-  TAB_ANIMATION_DURATION_MS, TAB_PREFETCH_DEBOUNCE_MS, TAB_PREFETCH_SETTLE_MS, TAB_REORDER_GUARD_MS,
-  TAB_RESTORE_DELAY_MS
-} from '../../common/Timing';
+import { TAB_ANIMATION_DURATION_MS, TAB_PREFETCH_DEBOUNCE_MS, TAB_PREFETCH_SETTLE_MS, TAB_REORDER_GUARD_MS, TAB_RESTORE_DELAY_MS } from '../../common/TabTiming';
 import { DEFAULT_TAB_ORDER, LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Playlist } from '../../model/Playlist';
 import { LibraryStorageService } from '../../service/LibraryStorageService';

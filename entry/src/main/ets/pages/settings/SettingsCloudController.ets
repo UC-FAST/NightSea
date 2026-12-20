@@ -1,9 +1,10 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { noteFailure } from '../../common/SafeTask';
+import { noteFailure } from '../../common/BackgroundFailure';
 import { I18n } from '../../common/I18n';
-import { FORCE_SYNC_ARM_MS, TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../../common/Timing';
+import { FORCE_SYNC_ARM_MS } from '../../common/CloudSyncTiming';
+import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../../common/UiTiming';
 import {
   canOfferForceSync, cloudSyncTableLabelKey, failedSyncTableKeys, failedSyncTables,
   isSyntheticSyncMessage, syncFailureFallbackKey, syncFailureMessageKey,

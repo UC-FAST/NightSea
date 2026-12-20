@@ -16,7 +16,7 @@ import {
   MATCH_TITLE_SCORE,
   MATCH_UNMATCHED_SCORE,
   durationScore
-} from './MatchScoring';
+} from './LyricsMatchScoring';
 
 export class LrclibApi {
   static readonly BASE: string = 'https://lrclib.net';

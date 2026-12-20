@@ -18,14 +18,9 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { openReadOnly as openReadOnlyFile } from '../common/FileUtil';
 import { computeFingerprintTask } from './fingerprint/FingerprintTask';
+import { ContentFingerprint } from '../common/ContentFingerprint';
 /** 文件系统 ENOENT：文件确实不存在（区别于权限不足等其它错误）。 */
 const FS_ERROR_NOT_FOUND: number = 13900002;
-/** 音频内容指纹：文件大小 + 多点采样 SHA-256，用于跨路径内容去重。 */
-export class ContentFingerprint {
-  size: number = 0;
-  /** `v1:<size>:<sha256-hex>`；空串表示无法读取或计算失败。 */
-  key: string = '';
-}
 
 /** 扫描到的一个音频文件及其同目录歌词文件。 */
 export class ScannedAudio {

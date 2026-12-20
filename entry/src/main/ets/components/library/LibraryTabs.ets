@@ -1,7 +1,5 @@
 import { I18n } from '../../common/I18n';
-import {
-  NAS_TAB_ANIM_MS, TAB_REORDER_CLICK_GUARD_MS, TAB_REORDER_IDLE_RESET_MS
-} from '../../common/Timing';
+import { NAS_TAB_ANIM_MS, TAB_REORDER_CLICK_GUARD_MS, TAB_REORDER_IDLE_RESET_MS } from '../../common/TabTiming';
 import { Theme } from '../../common/Theme';
 import { LibraryView, VIEW_TABS } from '../../common/library/LibraryTypes';
 import {

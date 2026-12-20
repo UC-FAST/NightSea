@@ -9,9 +9,9 @@ const MIN_COMPACT_COVER_VP: number = 120;
 const WIDE_COVER_GAP: number = 24;
 const COMPACT_COVER_HEIGHT_RATIO: number = 0.46;
 
-export const COMPACT_HEIGHT_VP: number = 480;
+export const PLAYER_COMPACT_HEIGHT_VP: number = 480;
 /** 外屏/小窗口短屏阈值（vp）：Pura X 外屏约 327vp，内屏约 707vp。 */
-export const COMPACT_SCREEN_HEIGHT_VP: number = 520;
+export const SCREEN_COMPACT_HEIGHT_VP: number = 520;
 
 export function displayWidthPx(): number {
   try {
@@ -31,7 +31,7 @@ export function displayHeightPx(): number {
 
 export function coverDimensionVp(widthVp: number, heightVp: number, wide: boolean): number {
   if (wide) {
-    const compact: boolean = heightVp < COMPACT_HEIGHT_VP;
+    const compact: boolean = heightVp < PLAYER_COMPACT_HEIGHT_VP;
     const minSize: number = compact ? MIN_COMPACT_COVER_VP : MIN_WIDE_COVER_VP;
     const heightRatio: number = compact ? COMPACT_COVER_HEIGHT_RATIO : Theme.PLAYER_COVER_WIDE_HEIGHT_RATIO;
     return Math.max(minSize,

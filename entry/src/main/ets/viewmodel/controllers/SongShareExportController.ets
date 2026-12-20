@@ -2,7 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../../common/I18n';
 import { Logger } from '../../common/Logger';
-import { TOAST_DEFAULT_MS } from '../../common/Timing';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { ShareService } from '../../service/ShareService';

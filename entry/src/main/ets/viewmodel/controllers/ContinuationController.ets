@@ -1,7 +1,8 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
-import { PROGRESS_RESTORE_GUARD_MS, TOAST_LONG_MS } from '../../common/Timing';
+import { PROGRESS_RESTORE_GUARD_MS } from '../../common/PlaybackTiming';
+import { TOAST_LONG_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import { ContinuationSnapshot, normalizeContinuationPlaybackSpeed } from '../../model/ContinuationSnapshot';
 import { NasConnection } from '../../model/NasConnection';

@@ -9,7 +9,7 @@ import { beginCoverShareDrag } from '../common/CoverDrag';
 import { Icon } from '../common/Icons';
 import { Immersive } from '../common/Immersive';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
-import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
+import { PLAYER_COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
@@ -230,7 +230,7 @@ struct PlayerView {
   }
 
   private compact(): boolean {
-    return this.wide && this.viewportHeight() < COMPACT_HEIGHT_VP;
+    return this.wide && this.viewportHeight() < PLAYER_COMPACT_HEIGHT_VP;
   }
 
   /** 外屏/短屏（窄而矮）：按剩余高度收缩封面与信息区。 */

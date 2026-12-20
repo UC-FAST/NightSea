@@ -1,7 +1,7 @@
 import { SheetPadPreset, SheetScaffold } from '../../../../components/SheetScaffold';
 import { SHEET_HEADER_BOTTOM_GAP_LARGE } from '../../../../common/LayoutConstants';
 import { NasImportController } from '../../../../service/nas/NasImportController';
-import { NasImportView } from '../../../../service/nas/NasImportCore';
+import { NasImportView } from '../../../../service/nas/NasImportSession';
 import { NasConnectionManagerView } from './NasConnectionManagerView';
 
 @ComponentV2
