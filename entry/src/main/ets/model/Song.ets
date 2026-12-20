@@ -40,7 +40,7 @@ export class Song {
   /** 内嵌标签中的音轨号；0 表示未知，排序时始终排在最后。 */
   trackNo: number = 0;
   /** 仅内存：NAS 远端在线播放条目，不写入本地曲库。 */
-  nasOnly: boolean = false;
+  remoteOnly: boolean = false;
   /** 仅内存：在线条目的连接 ID，用于解析流地址。 */
   remoteConnectionId: string = '';
 }

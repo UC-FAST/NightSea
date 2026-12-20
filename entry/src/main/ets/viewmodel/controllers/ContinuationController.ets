@@ -92,7 +92,7 @@ export class ContinuationController {
     snapshot.album = song.album;
     snapshot.durationMs = song.durationMs;
     snapshot.size = song.size;
-    if (song.nasOnly) {
+    if (song.remoteOnly) {
       const connection: NasConnection | undefined =
         this.findNasConnectionById(song.remoteConnectionId);
       if (connection === undefined || !fillNasSnapshotFields(snapshot, song, connection)) {
@@ -131,7 +131,7 @@ export class ContinuationController {
       this.pending = snapshot;
       return;
     }
-    if (snapshot.onlineOnly) {
+    if (snapshot.remoteOnly) {
       this.restoreToken++;
       this.nasRestorer.apply(snapshot);
       return;

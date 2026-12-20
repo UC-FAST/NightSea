@@ -43,6 +43,7 @@ import { BlocklistController } from './controllers/BlocklistController';
 import { CoverController } from './controllers/CoverController';
 import { ImportController } from './controllers/ImportController';
 import { NasImportController } from '../service/nas/NasImportController';
+import { REMOTE_TAB_TEMP_DIR_NAME } from '../common/LocalStorageNamingRules';
 import { NasProbeOutcome } from '../service/nas/NasConnectionProbe';
 import { NasStreamSource } from '../service/nas/NasStreamSource';
 import { NasPlaybackQueue } from './NasPlaybackQueue';
@@ -360,7 +361,7 @@ export class PlayerViewModel {
 
   // ---- 音乐文件夹 ----
   /** 参与同步的音乐文件夹 URI 列表，持久化到 Preferences。*/
-  @Trace folderUris: string[] = [];
+  @Trace musicFolderUris: string[] = [];
   @Trace musicFolderSyncing: boolean = false;
   /** 回前台/冷启动自动触发的文件夹同步；仅此时导入图标不显示 loading。 */
   @Trace musicFolderAutoSyncing: boolean = false;
@@ -375,7 +376,7 @@ export class PlayerViewModel {
   @Trace musicFolderSyncBaseCount: number = 0;
   @Trace musicFolderSyncAddedCount: number = 0;
   /** 已开启自动同步的文件夹身份键（MusicFolderService.dedupKey）；默认关闭，回前台/冷启动时自动同步。 */
-  @Trace autoSyncFolderKeys: string[] = [];
+  @Trace musicFolderAutoSyncKeys: string[] = [];
 
   // ---- 设置 ----
   // 歌词字号不提供设置项，全应用统一使用大字号（见 LyricsPage.lineSize。
@@ -506,7 +507,7 @@ export class PlayerViewModel {
   readonly nasLibraryController: NasImportController =
     new NasImportController(this.importer, this.hosts.nasImport);
   @Trace readonly nasTabController: NasImportController =
-    new NasImportController(this.importer, this.hosts.nasImport, 'webdav-tab', true);
+    new NasImportController(this.importer, this.hosts.nasImport, REMOTE_TAB_TEMP_DIR_NAME, true);
   readonly musicFolderSyncController: MusicFolderSyncController = new MusicFolderSyncController(
     this.storage.data.songs, this.storage.data.imports, this.storage.data.lyrics,
     this.storage.data.cloudAudio, this.storage, this.importer, this.hosts.musicFolderSync);
@@ -934,9 +935,9 @@ export class PlayerViewModel {
       setMusicFolderSyncing: (syncing: boolean): void => {
         this.musicFolderSyncing = syncing;
       },
-      getFolderUris: (): string[] => this.folderUris,
-      setFolderUris: (uris: string[]): void => {
-        this.folderUris = uris;
+      getMusicFolderUris: (): string[] => this.musicFolderUris,
+      setMusicFolderUris: (uris: string[]): void => {
+        this.musicFolderUris = uris;
       },
       setMusicFolderSyncUri: (uri: string): void => {
         this.musicFolderSyncUri = uri;
@@ -983,9 +984,9 @@ export class PlayerViewModel {
       setImporting: (importing: boolean): void => {
         this.isImporting = importing;
       },
-      getAutoSyncFolderKeys: (): string[] => this.autoSyncFolderKeys,
-      setAutoSyncFolderKeys: (keys: string[]): void => {
-        this.autoSyncFolderKeys = keys;
+      getMusicFolderAutoSyncKeys: (): string[] => this.musicFolderAutoSyncKeys,
+      setMusicFolderAutoSyncKeys: (keys: string[]): void => {
+        this.musicFolderAutoSyncKeys = keys;
       },
       setFolderAutoSyncing: (syncing: boolean): void => {
         this.musicFolderAutoSyncing = syncing;
@@ -1369,17 +1370,18 @@ export class PlayerViewModel {
 
   /** 音乐文件夹、NAS 连接、自动同步键、直连音源授权与屏蔽名单。 */
   private initFolderAndSourceState(): void {
+    // 版本兼容保留（后续删除）：启动时强制迁移 folder/autoSync 旧 Preferences 键到新键。
     this.musicFolderRegistry.initialize();
     if (this.context !== undefined) {
       this.nasTabController.ensureOpen();
     }
-    this.autoSyncFolderKeys = this.musicFolderAutoSync.loadKeys();
+    this.musicFolderAutoSyncKeys = this.musicFolderAutoSync.loadKeys();
     const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
       !song.cloudOnly && !this.storage.data.songs.isOwnedAudioPath(song.filePath));
     if (directSongs.length > 0) {
       void SongSourceService.activateSongs(directSongs);
     }
-    Logger.info('LibraryStartup', `folderUris=${this.folderUris.length}`);
+    Logger.info('LibraryStartup', `musicFolderUris=${this.musicFolderUris.length}`);
     this.blocklist.initialize();
   }
 
@@ -1587,7 +1589,7 @@ export class PlayerViewModel {
       },
       onFavoriteCommand: (assetId: string) => {
         const song: Song | undefined = this.currentSong();
-        if (song !== undefined && !song.nasOnly && song.id === assetId) {
+        if (song !== undefined && !song.remoteOnly && song.id === assetId) {
           this.toggleFavorite(assetId);
         }
       },
@@ -1599,7 +1601,7 @@ export class PlayerViewModel {
       },
       onLoudnessLearned: (songId: string, gainDb: number, peak: number) => {
         const song: Song | undefined = this.songById(songId);
-        if (song === undefined || song.nasOnly) {
+        if (song === undefined || song.remoteOnly) {
           return;
         }
         song.loudnessGainDb = gainDb;
@@ -2395,7 +2397,7 @@ export class PlayerViewModel {
         continue;
       }
       const target: Song | undefined = this.songById(songId);
-      if (target === undefined || target.nasOnly) {
+      if (target === undefined || target.remoteOnly) {
         continue;
       }
       seen.add(songId);
@@ -2416,7 +2418,7 @@ export class PlayerViewModel {
 
   toggleFavorite(songId: string): boolean {
     const target: Song | undefined = this.songById(songId);
-    if (target !== undefined && target.nasOnly) {
+    if (target !== undefined && target.remoteOnly) {
       return false;
     }
     const playlist: Playlist | undefined = this.playlistController.getPlaylist(FAVORITE_PLAYLIST_ID);
@@ -2470,7 +2472,7 @@ export class PlayerViewModel {
   /** 查询指定歌曲云端歌词记录的来源分类；只读，供歌词来源菜单标注。 */
   queryCloudLyricsRecordSource(songId: string): Promise<CloudLyricsRecordSource> {
     const song: Song | undefined = this.songById(songId);
-    if (song === undefined || song.nasOnly) {
+    if (song === undefined || song.remoteOnly) {
       return Promise.resolve(CloudLyricsRecordSource.NONE);
     }
     return this.lyrics.queryCloudLyricsRecordSource(song);
@@ -2494,7 +2496,7 @@ export class PlayerViewModel {
       this.lyricsSourceSignature = '';
       return;
     }
-    const source: LyricsSource = song.nasOnly
+    const source: LyricsSource = song.remoteOnly
       ? new LyricsSource('api', this.lyrics.nasLyricsSource(song.id))
       : this.storage.data.lyrics.getLyricsSource(song.id);
     const content: string = this.lyrics.lyricsContent(song.id);
@@ -2512,7 +2514,7 @@ export class PlayerViewModel {
     }
     // 读取 @Trace 签名：歌词加载/换源/清除/云端回填后触发歌词页版权文案重算。
     this.lyricsSourceSignature;
-    const source: LyricsSource = song.nasOnly
+    const source: LyricsSource = song.remoteOnly
       ? new LyricsSource('api', this.lyrics.nasLyricsSource(song.id))
       : this.storage.data.lyrics.getLyricsSource(song.id);
     return lyricsCopyrightSourceLabel(source.type, source.detail);
@@ -2521,7 +2523,7 @@ export class PlayerViewModel {
   /** 歌曲累计完整播放次数（本机 + 其他设备）。*/
   playCount(songId: string): number {
     const song: Song | undefined = this.songById(songId);
-    if (song !== undefined && song.nasOnly) {
+    if (song !== undefined && song.remoteOnly) {
       return 0;
     }
     if (song === undefined) {

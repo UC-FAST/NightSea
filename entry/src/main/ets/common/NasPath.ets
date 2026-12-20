@@ -1,5 +1,6 @@
 import { ROOT_FOLDER_NAME } from './Constants';
 import { normalizeRemotePath } from './RemotePath';
+import { REMOTE_SOURCE_SCHEME } from './RemoteSourcePrefix';
 import {
   DEFAULT_SMB_PORT,
   defaultRemotePort,
@@ -54,9 +55,9 @@ export function remoteFolderName(rootPath: string, remotePath: string): string {
   return first.length > 0 ? first : ROOT_FOLDER_NAME;
 }
 
-/** 远端逻辑来源键：只用于去重与展示，不是可访问 URL（兼容持久化前缀 webdav://）。 */
+/** 远端逻辑来源键：只用于去重与展示，不是可访问 URL（新数据写 remote://，旧 webdav:// 由解析器兼容）。 */
 export function remoteKey(connectionId: string, remotePath: string): string {
-  return `webdav://${connectionId}${normalizeRemotePath(remotePath)}`;
+  return `${REMOTE_SOURCE_SCHEME}${connectionId}${normalizeRemotePath(remotePath)}`;
 }
 
 function hostWithBrackets(host: string): string {

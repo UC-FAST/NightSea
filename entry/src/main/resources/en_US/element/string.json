@@ -2525,6 +2525,118 @@
                     {
                         "name":  "nas_upload_continue",
                         "value":  "Keep uploading"
+                    },
+                    {
+                        "name":  "migration_status_title",
+                        "value":  "Device migration status"
+                    },
+                    {
+                        "name":  "migration_status_failed",
+                        "value":  "Failed to read migration status"
+                    },
+                    {
+                        "name":  "migration_status_present",
+                        "value":  "Yes"
+                    },
+                    {
+                        "name":  "migration_status_absent",
+                        "value":  "No"
+                    },
+                    {
+                        "name":  "migration_status_db_schema",
+                        "value":  "DB schema: local v%s / stored v%s"
+                    },
+                    {
+                        "name":  "migration_status_legacy_rows",
+                        "value":  "Legacy prefix rows: %s"
+                    },
+                    {
+                        "name":  "migration_status_backup_rows",
+                        "value":  "Migration backup rows: %s"
+                    },
+                    {
+                        "name":  "migration_status_folder_new",
+                        "value":  "Folder new key: %s (%s)"
+                    },
+                    {
+                        "name":  "migration_status_folder_legacy",
+                        "value":  "Folder legacy key: %s / folderUri: %s"
+                    },
+                    {
+                        "name":  "migration_status_autosync_new",
+                        "value":  "Auto-sync new key: %s (%s)"
+                    },
+                    {
+                        "name":  "migration_status_autosync_legacy",
+                        "value":  "Auto-sync legacy key: %s"
+                    },
+                    {
+                        "name":  "migration_status_secret_total",
+                        "value":  "NAS secret aliases: %s connections / new alias %s"
+                    },
+                    {
+                        "name":  "migration_status_secret_legacy",
+                        "value":  "NAS secret aliases: legacy only %s / none %s"
+                    },
+                    {
+                        "name":  "migration_status_temp_new",
+                        "value":  "Temp dirs: remote %s / remote-tab %s"
+                    },
+                    {
+                        "name":  "migration_status_temp_legacy",
+                        "value":  "Temp dirs: webdav %s / webdav-tab %s"
+                    },
+                    {
+                        "name":  "migration_status_continuation",
+                        "value":  "Continuation schema v%s (remoteOnly + onlineOnly dual-write)"
+                    },
+                    {
+                        "name":  "migration_status_summary_complete",
+                        "value":  "Summary: Migration complete"
+                    },
+                    {
+                        "name":  "migration_status_summary_complete_desc",
+                        "value":  "This device uses the new format (remote:// sources, new config keys, new NAS password aliases); no action needed."
+                    },
+                    {
+                        "name":  "migration_status_summary_pending",
+                        "value":  "Summary: Migration incomplete"
+                    },
+                    {
+                        "name":  "migration_status_summary_pending_lead",
+                        "value":  "Pending:"
+                    },
+                    {
+                        "name":  "migration_status_summary_unknown",
+                        "value":  "Summary: Cannot confirm (database not opened or read failed)"
+                    },
+                    {
+                        "name":  "migration_status_pending_schema",
+                        "value":  "Database version not updated (local v%s / stored v%s)"
+                    },
+                    {
+                        "name":  "migration_status_pending_legacy_rows",
+                        "value":  "%s song(s) still use the legacy webdav:// prefix"
+                    },
+                    {
+                        "name":  "migration_status_pending_folder",
+                        "value":  "Folder settings not written to the new key yet"
+                    },
+                    {
+                        "name":  "migration_status_pending_auto_sync",
+                        "value":  "Auto-sync settings not written to the new key yet"
+                    },
+                    {
+                        "name":  "migration_status_pending_secret",
+                        "value":  "%s NAS connection(s) only have the legacy password alias"
+                    },
+                    {
+                        "name":  "migration_status_note_legacy_keys",
+                        "value":  "Note: legacy config keys are kept for compatibility; migration is complete once the new key is written."
+                    },
+                    {
+                        "name":  "migration_status_note_legacy_cache",
+                        "value":  "Note: legacy temp cache directories exist (no user data, safe to ignore)."
                     }
                 ]
 }

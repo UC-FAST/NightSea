@@ -29,7 +29,7 @@ export struct PlayerTopBar {
   @Param canUploadNas: boolean = false;
   /** 在线播放仅支持部分操作，菜单按钮可见但只展示在线菜单项。 */
   @Param showMenu: boolean = true;
-  @Param nasOnly: boolean = false;
+  @Param remoteOnly: boolean = false;
 
   @Event onBack: () => void = () => {
   };
@@ -101,7 +101,7 @@ export struct PlayerTopBar {
     PlayerMenu({
       canUpload: this.canUpload,
       canUploadNas: this.canUploadNas,
-      nasOnly: this.nasOnly,
+      remoteOnly: this.remoteOnly,
       onAddToPlaylist: () => {
         this.closeMenu(() => {
           this.onMenuAddToPlaylist();

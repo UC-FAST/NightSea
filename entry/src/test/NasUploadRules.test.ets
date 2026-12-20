@@ -28,7 +28,7 @@ export default function nasUploadRulesTest() {
       const cloud: Song = makeSong('cloud', '/data/cloud.mp3');
       cloud.cloudOnly = true;
       const online: Song = makeSong('online', '/data/online.flac');
-      online.nasOnly = true;
+      online.remoteOnly = true;
       const missing: Song = makeSong('missing', '');
       expect(isNasUploadableSong(local)).assertTrue();
       expect(isNasUploadableSong(cloud)).assertFalse();

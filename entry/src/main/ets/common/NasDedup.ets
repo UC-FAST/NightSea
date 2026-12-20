@@ -1,22 +1,27 @@
 import { PROTOCOL_DLNA, PROTOCOL_SMB, NasConnection } from '../model/NasConnection';
 import { parseDlnaConnectionConfig } from '../service/dlna/DlnaConnectionRules';
 import { normalizeRemotePath } from './RemotePath';
+import { LEGACY_REMOTE_SOURCE_SCHEME, REMOTE_SOURCE_SCHEME } from './RemoteSourcePrefix';
 
-const NAS_SOURCE_PREFIX: string = 'webdav://';
 const KEY_SEPARATOR: string = '\u0000';
 
-/** 从 `webdav://<connectionId>/<path>` 解析出的来源引用。 */
+/** 从 `remote://<connectionId>/<path>`（或旧 `webdav://`）解析出的来源引用。 */
 export class NasSourceRef {
   connectionId: string = '';
   path: string = '/';
 }
 
-/** 解析 NAS 逻辑来源；格式不符时返回 undefined。 */
+/** 解析 NAS 逻辑来源；兼容 new remote:// 与旧 webdav:// 前缀，格式不符时返回 undefined。 */
 export function parseNasSourceValue(value: string): NasSourceRef | undefined {
-  if (!value.startsWith(NAS_SOURCE_PREFIX)) {
+  let rest: string = '';
+  if (value.startsWith(REMOTE_SOURCE_SCHEME)) {
+    rest = value.substring(REMOTE_SOURCE_SCHEME.length);
+  } else if (value.startsWith(LEGACY_REMOTE_SOURCE_SCHEME)) {
+    // 版本兼容保留（后续删除）：兼容旧持久化前缀 webdav://。
+    rest = value.substring(LEGACY_REMOTE_SOURCE_SCHEME.length);
+  } else {
     return undefined;
   }
-  const rest: string = value.substring(NAS_SOURCE_PREFIX.length);
   const slash: number = rest.indexOf('/');
   if (slash <= 0) {
     return undefined;

@@ -77,7 +77,7 @@ export default function nasPathTest() {
       expect(remoteFolderName('/Music', '/Music/song.mp3')).assertEqual(ROOT_FOLDER_NAME);
       expect(remoteFolderName('/', '/Music/Album/song.mp3')).assertEqual('Music');
       expect(remoteKey('nas-1', '/Music/Album/song.mp3'))
-        .assertEqual('webdav://nas-1/Music/Album/song.mp3');
+        .assertEqual('remote://nas-1/Music/Album/song.mp3');
     });
 
     it('guesses_audio_extension_and_subtitle', 0, () => {

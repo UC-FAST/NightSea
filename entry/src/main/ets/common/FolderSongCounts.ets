@@ -2,10 +2,10 @@ import { Song } from '../model/Song';
 import { pathKeyOf } from './PathKey';
 
 /** 一次性扫描曲库，按文件夹去重键统计已登记文件夹的歌曲数。 */
-export function countSongsByFolderKey(songs: Song[], folderUris: string[]): Map<string, number> {
+export function countSongsByFolderKey(songs: Song[], musicFolderUris: string[]): Map<string, number> {
   const counts: Map<string, number> = new Map<string, number>();
-  for (let i = 0; i < folderUris.length; i++) {
-    const key: string = pathKeyOf(folderUris[i]);
+  for (let i = 0; i < musicFolderUris.length; i++) {
+    const key: string = pathKeyOf(musicFolderUris[i]);
     if (key.length > 0 && !counts.has(key)) {
       counts.set(key, 0);
     }

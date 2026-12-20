@@ -52,7 +52,7 @@ export class CloudBadgeController {
   /** 封面右下角云端角标状态；未开启音频同步或未登录时隐藏。 */
   cloudSyncBadgeState(song: Song, badge: CloudBadgeUiState): number {
     // NAS 在线条目不属于本地曲库，不参与云同步角标计算。
-    if (song.nasOnly) {
+    if (song.remoteOnly) {
       return CloudSyncBadgeState.HIDDEN;
     }
     if (!this.host.cloudAccountLoggedIn()) {

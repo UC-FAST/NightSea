@@ -2,7 +2,7 @@
 export class ImportSource {
   /** 本地可读文件路径或 URI。 */
   uri: string = '';
-  /** 去重键：Picker 为 dedupKey(uri)，NAS 远端来源为 dedupKey(webdav://...)。 */
+  /** 去重键：Picker 为 dedupKey(uri)，远端来源为 dedupKey(remote://...)（兼容旧 webdav://）。 */
   identityKey: string = '';
   /** 曲库文件夹分类；useFolderImport 为 true 时生效。 */
   folderName: string = '';

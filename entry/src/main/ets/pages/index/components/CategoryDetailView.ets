@@ -89,7 +89,7 @@ export struct CategoryDetailView {
   }
 
   private showNasBadge(song: Song): boolean {
-    return song.nasOnly && this.leadingIconForSong(song).length === 0;
+    return song.remoteOnly && this.leadingIconForSong(song).length === 0;
   }
 
   private coverVersionForUi(): number {
@@ -129,7 +129,7 @@ export struct CategoryDetailView {
       showActions: this.isSongSelectable(song),
       showFavorite: this.showFavoriteActions,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
-      nasOnly: this.showNasBadge(song),
+      remoteOnly: this.showNasBadge(song),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
       nasDownloadProgress: this.vm.nasTabController.downloadProgressForSong(song),
       nasDownloadQueued: this.vm.nasTabController.isSongQueued(song),

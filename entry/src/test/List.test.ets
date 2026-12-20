@@ -41,6 +41,8 @@ import apiParseTest from './ApiParse.test';
 import sentinelContractTest from './SentinelContract.test';
 import schemaVersionTest from './SchemaVersion.test';
 import schemaMigrationTest from './SchemaMigration.test';
+import localStorageNamingRulesTest from './LocalStorageNamingRules.test';
+import migrationStatusRulesTest from './MigrationStatusRules.test';
 import alphabetIndexGeometryTest from './AlphabetIndexGeometry.test';
 import gripSideTest from './GripSide.test';
 import gripModeTest from './GripMode.test';
@@ -252,4 +254,6 @@ export default function testsuite() {
   smbRulesTest();
   smbDiscoveryRulesTest();
   smbHttpRulesTest();
+  localStorageNamingRulesTest();
+  migrationStatusRulesTest();
 }

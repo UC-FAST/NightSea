@@ -12,6 +12,9 @@ import {
 } from './SchemaSql';
 import { buildColumnCopyPlan, ColumnCopyPlan, columnsMatch } from './SchemaMigration';
 import { LOCAL_SCHEMA_VERSION, SchemaAction, schemaAction } from './SchemaVersion';
+import {
+  canonicalRemoteSourceValue, hasLegacyRemoteSourceScheme, LEGACY_REMOTE_SOURCE_SCHEME
+} from '../common/RemoteSourcePrefix';
 
 const DB_NAME: string = 'nightsea.db';
 const DB_SECURITY_LEVEL: relationalStore.SecurityLevel = relationalStore.SecurityLevel.S3;
@@ -24,6 +27,12 @@ const BLOCKED_LOCAL_CREATE_SQL: string =
   'CREATE TABLE IF NOT EXISTS blocked_states (' +
     'songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
     'durationSec INTEGER, blocked INTEGER, updatedAt INTEGER)';
+// 版本兼容迁移备份表（保留一版，后续 Track B 删除）：记录 songs.sourcePath/sourceFolder 迁移前旧值。
+const CREATE_SONGS_REMOTE_SOURCE_BACKUP_SQL: string =
+  'CREATE TABLE IF NOT EXISTS songs_remote_source_backup (' +
+    'id TEXT PRIMARY KEY, sourcePath TEXT, sourceFolder TEXT, migratedAt INTEGER)';
+// 版本兼容保留（后续删除）：旧前缀 GLOB 模式，供启动自检与诊断统计使用。
+const LEGACY_REMOTE_SOURCE_GLOB: string = `${LEGACY_REMOTE_SOURCE_SCHEME}*`;
 
 const CREATE_SONGS_SQL: string =
   'CREATE TABLE IF NOT EXISTS songs (' +
@@ -48,6 +57,7 @@ const CREATE_TABLES: string[] = [
   CREATE_PLAYLIST_MEMBERS_SQL,
   CREATE_BLOCKED_STATES_SQL,
   CREATE_NAS_CONNECTIONS_SQL,
+  CREATE_SONGS_REMOTE_SOURCE_BACKUP_SQL,
   // 云同步按歌单删除成员时避免全表扫描（Additive，可安全删除）。
   CREATE_PLAYLIST_MEMBERS_INDEX_SQL
 ];
@@ -81,6 +91,8 @@ export class NightSeaDatabase {
       const action: SchemaAction = schemaAction(stored, LOCAL_SCHEMA_VERSION);
       if (action === SchemaAction.CURRENT) {
         Logger.info('NightSeaDb', `schema current v${stored}`);
+        // 版本兼容保留（后续删除）：schema 已为当前版本仍自检残留旧前缀（降级回写/上次迁移失败）。
+        this.ensureRemoteSourcePrefixMigrated(this.store);
         return true;
       }
       if (action === SchemaAction.DOWNGRADE) {
@@ -107,6 +119,94 @@ export class NightSeaDatabase {
 
   getStore(): relationalStore.RdbStore | undefined {
     return this.store;
+  }
+
+  /** 诊断：返回数据库当前记录的 schemaVersion；store 未打开返回 -1。只读，不修改 schema。 */
+  getStoredSchemaVersion(): number {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (store === undefined) {
+      return -1;
+    }
+    return this.readSchemaVersion(store);
+  }
+
+  /** 诊断：统计 songs 中仍带旧 webdav:// 前缀的行数；失败或未打开返回 -1。只读。 */
+  countLegacyRemoteSourceRows(): number {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (store === undefined) {
+      return -1;
+    }
+    const sql: string = 'SELECT COUNT(*) AS total FROM songs WHERE ' +
+      `sourcePath GLOB '${LEGACY_REMOTE_SOURCE_GLOB}' ` +
+      `OR sourceFolder GLOB '${LEGACY_REMOTE_SOURCE_GLOB}'`;
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(sql);
+      if (!resultSet.goToNextRow()) {
+        return -1;
+      }
+      return resultSet.getLong(resultSet.getColumnIndex('total'));
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb',
+        `count legacy remote source rows failed: ${err.code} ${err.message}`);
+      return -1;
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (closeError) { // silent-ok: 关闭诊断查询 ResultSet 失败不影响统计结果
+        }
+      }
+    }
+  }
+
+  /** 诊断：统计迁移备份表行数；表不存在、失败或未打开返回 -1。只读。 */
+  countRemoteSourceBackupRows(): number {
+    const store: relationalStore.RdbStore | undefined = this.store;
+    if (store === undefined) {
+      return -1;
+    }
+    // 版本兼容保留（后续删除）：songs_remote_source_backup 为迁移备份表。
+    return this.countRows(store, 'songs_remote_source_backup');
+  }
+
+  /** 版本兼容保留（后续删除）：schema 已是当前版本时幂等自检残留 webdav:// 并重写，失败保留旧值下次重试。 */
+  private ensureRemoteSourcePrefixMigrated(store: relationalStore.RdbStore): void {
+    const columns: string[] = this.tableColumns(store, 'songs');
+    if (columns.indexOf('sourcePath') < 0 || columns.indexOf('sourceFolder') < 0) {
+      return;
+    }
+    let hasLegacy: boolean = false;
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT id FROM songs WHERE ' +
+          `sourcePath GLOB '${LEGACY_REMOTE_SOURCE_GLOB}' ` +
+          `OR sourceFolder GLOB '${LEGACY_REMOTE_SOURCE_GLOB}' LIMIT 1`);
+      hasLegacy = resultSet.goToNextRow();
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb',
+        `remote source prefix self-check query failed: ${err.code} ${err.message}`);
+      return;
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (closeError) { // silent-ok: 关闭自检 ResultSet 失败不影响启动流程
+        }
+      }
+    }
+    if (!hasLegacy) {
+      return;
+    }
+    if (this.migrateRemoteSourcePrefix(store)) {
+      Logger.info('NightSeaDb', 'remote source prefix self-check migrated legacy rows');
+    } else {
+      Logger.warn('NightSeaDb',
+        'remote source prefix self-check failed; keep legacy values and retry next launch');
+    }
   }
 
   private runMigrations(store: relationalStore.RdbStore, from: number): boolean {
@@ -231,8 +331,226 @@ export class NightSeaDatabase {
         }
       }
     }
+    // v9 -> v10：本地远端来源逻辑键前缀 webdav:// 迁移为 remote://，旧值备份到 songs_remote_source_backup。
+    // 版本兼容迁移（后续删除）：最低支持版本达标且旧数据迁移完成后，可移除本分支与备份表。
+    if (from < 10 && ok) {
+      if (!this.migrateRemoteSourcePrefix(store)) {
+        ok = false;
+      }
+    }
     // v1 -> v2：songlyrics 为纯新增表，由 createBaseTables 幂等创建；不 ALTER/DROP 任何旧表字段。
     return ok;
+  }
+
+  /** v9 -> v10：重写 songs.sourcePath/sourceFolder 的 webdav:// 前缀为 remote://，提交后回读校验。 */
+  private migrateRemoteSourcePrefix(store: relationalStore.RdbStore): boolean {
+    const columns: string[] = this.tableColumns(store, 'songs');
+    if (columns.indexOf('id') < 0 || columns.indexOf('sourcePath') < 0 ||
+      columns.indexOf('sourceFolder') < 0) {
+      Logger.warn('NightSeaDb', 'songs remote source prefix migrate aborted: missing columns');
+      return false;
+    }
+    const ids: string[] = [];
+    const oldPaths: string[] = [];
+    const oldFolders: string[] = [];
+    const newPaths: string[] = [];
+    const newFolders: string[] = [];
+    let totalRows: number = 0;
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('SELECT id,sourcePath,sourceFolder FROM songs ORDER BY rowid');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const pathIndex: number = resultSet.getColumnIndex('sourcePath');
+      const folderIndex: number = resultSet.getColumnIndex('sourceFolder');
+      while (resultSet.goToNextRow()) {
+        totalRows++;
+        const id: string = resultSet.getString(idIndex);
+        const sourcePath: string = resultSet.getString(pathIndex);
+        const sourceFolder: string = resultSet.getString(folderIndex);
+        const nextPath: string = canonicalRemoteSourceValue(sourcePath);
+        const nextFolder: string = canonicalRemoteSourceValue(sourceFolder);
+        if (nextPath !== sourcePath || nextFolder !== sourceFolder) {
+          ids.push(id);
+          oldPaths.push(sourcePath);
+          oldFolders.push(sourceFolder);
+          newPaths.push(nextPath);
+          newFolders.push(nextFolder);
+        }
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb',
+        `read songs for remote source prefix failed: ${err.code} ${err.message}`);
+      return false;
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (closeError) { // silent-ok: 关闭查询 ResultSet 失败不影响迁移判断
+        }
+      }
+    }
+    if (ids.length === 0) {
+      return true;
+    }
+    const migratedAt: number = Date.now();
+    try {
+      store.beginTransaction();
+      store.executeSync('DELETE FROM songs_remote_source_backup');
+      const backupRows: relationalStore.ValuesBucket[] = [];
+      for (let i = 0; i < ids.length; i++) {
+        const row: relationalStore.ValuesBucket = {
+          'id': ids[i],
+          'sourcePath': oldPaths[i],
+          'sourceFolder': oldFolders[i],
+          'migratedAt': migratedAt
+        };
+        backupRows.push(row);
+      }
+      store.batchInsertSync('songs_remote_source_backup', backupRows);
+      for (let i = 0; i < ids.length; i++) {
+        const values: relationalStore.ValuesBucket = {
+          'sourcePath': newPaths[i],
+          'sourceFolder': newFolders[i]
+        };
+        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
+        predicates.equalTo('id', ids[i]);
+        const updated: number = store.updateSync(values, predicates);
+        if (updated !== 1) {
+          throw new Error(`songs remote source prefix update mismatch ${updated}/1 id=${ids[i]}`);
+        }
+      }
+      store.commit();
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('NightSeaDb', 'songs remote source prefix rollback failed');
+      }
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb',
+        `songs remote source prefix migrate failed: ${err.code} ${err.message}`);
+      return false;
+    }
+    // 事务内查询看不到未提交更新；提交后回读校验行数、前缀与备份对应关系。
+    if (!this.verifyRemoteSourcePrefixMigration(store, totalRows, ids, oldPaths, oldFolders,
+      newPaths, newFolders)) {
+      this.restoreRemoteSourcePrefixBackup(store);
+      return false;
+    }
+    Logger.info('NightSeaDb', `songs remote source prefix migrated rows=${ids.length}`);
+    return true;
+  }
+
+  private verifyRemoteSourcePrefixMigration(store: relationalStore.RdbStore, expectedTotal: number,
+    ids: string[], oldPaths: string[], oldFolders: string[], newPaths: string[],
+    newFolders: string[]): boolean {
+    const currentTotal: number = this.countRows(store, 'songs');
+    if (currentTotal !== expectedTotal) {
+      Logger.warn('NightSeaDb',
+        `songs remote source prefix verify failed: rows ${expectedTotal} -> ${currentTotal}`);
+      return false;
+    }
+    const actualPaths: Map<string, string> = new Map<string, string>();
+    const actualFolders: Map<string, string> = new Map<string, string>();
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('SELECT id,sourcePath,sourceFolder FROM songs');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const pathIndex: number = resultSet.getColumnIndex('sourcePath');
+      const folderIndex: number = resultSet.getColumnIndex('sourceFolder');
+      while (resultSet.goToNextRow()) {
+        const id: string = resultSet.getString(idIndex);
+        const sourcePath: string = resultSet.getString(pathIndex);
+        const sourceFolder: string = resultSet.getString(folderIndex);
+        if (hasLegacyRemoteSourceScheme(sourcePath) || hasLegacyRemoteSourceScheme(sourceFolder)) {
+          Logger.warn('NightSeaDb', `songs remote source prefix still legacy: id=${id}`);
+          return false;
+        }
+        actualPaths.set(id, sourcePath);
+        actualFolders.set(id, sourceFolder);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb',
+        `verify songs remote source prefix failed: ${err.code} ${err.message}`);
+      return false;
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (closeError) { // silent-ok: 关闭校验 ResultSet 失败不影响迁移结果
+        }
+      }
+    }
+    for (let i = 0; i < ids.length; i++) {
+      const id: string = ids[i];
+      const expectedPath: string = canonicalRemoteSourceValue(oldPaths[i]);
+      const expectedFolder: string = canonicalRemoteSourceValue(oldFolders[i]);
+      if (newPaths[i] !== expectedPath || newFolders[i] !== expectedFolder ||
+        actualPaths.get(id) !== expectedPath || actualFolders.get(id) !== expectedFolder) {
+        Logger.warn('NightSeaDb', `songs remote source prefix verify mismatch id=${id}`);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private restoreRemoteSourcePrefixBackup(store: relationalStore.RdbStore): void {
+    const ids: string[] = [];
+    const oldPaths: string[] = [];
+    const oldFolders: string[] = [];
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync(
+        'SELECT id,sourcePath,sourceFolder FROM songs_remote_source_backup');
+      const idIndex: number = resultSet.getColumnIndex('id');
+      const pathIndex: number = resultSet.getColumnIndex('sourcePath');
+      const folderIndex: number = resultSet.getColumnIndex('sourceFolder');
+      while (resultSet.goToNextRow()) {
+        ids.push(resultSet.getString(idIndex));
+        oldPaths.push(resultSet.getString(pathIndex));
+        oldFolders.push(resultSet.getString(folderIndex));
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb',
+        `read remote source prefix backup failed: ${err.code} ${err.message}`);
+      return;
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (closeError) { // silent-ok: 关闭备份表 ResultSet 失败不影响回退
+        }
+      }
+    }
+    if (ids.length === 0) {
+      return;
+    }
+    try {
+      store.beginTransaction();
+      for (let i = 0; i < ids.length; i++) {
+        const values: relationalStore.ValuesBucket = {
+          'sourcePath': oldPaths[i],
+          'sourceFolder': oldFolders[i]
+        };
+        const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
+        predicates.equalTo('id', ids[i]);
+        store.updateSync(values, predicates);
+      }
+      store.commit();
+      Logger.warn('NightSeaDb', `songs remote source prefix restored rows=${ids.length}`);
+    } catch (error) {
+      try {
+        store.rollBack();
+      } catch (rollbackError) {
+        Logger.warn('NightSeaDb', 'songs remote source prefix restore rollback failed');
+      }
+      const err = error as BusinessError;
+      Logger.warn('NightSeaDb',
+        `restore songs remote source prefix failed: ${err.code} ${err.message}`);
+    }
   }
 
   private songsTableHasColumn(store: relationalStore.RdbStore, column: string): boolean {

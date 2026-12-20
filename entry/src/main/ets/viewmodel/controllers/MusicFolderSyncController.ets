@@ -53,7 +53,7 @@ export interface MusicFolderSyncHost extends MusicFolderSidecarLyricsHost {
   isImporting: () => boolean;
   isMusicFolderSyncing: () => boolean;
   setMusicFolderSyncing: (syncing: boolean) => void;
-  getFolderUris: () => string[];
+  getMusicFolderUris: () => string[];
   getSongs: () => Song[];
   setSongs: (songs: Song[]) => void;
   rebuildSongIndex: () => void;
@@ -200,7 +200,7 @@ export class MusicFolderSyncController {
 
   /** 同步全部文件夹：第一轮只处理新增/更新/移动，第二轮统一删除确认缺失的歌曲。 */
   async syncAllMusicFolders(showToast: boolean): Promise<void> {
-    await this.syncMusicFolders(this.host.getFolderUris().slice(), showToast, true);
+    await this.syncMusicFolders(this.host.getMusicFolderUris().slice(), showToast, true);
   }
 
   /**

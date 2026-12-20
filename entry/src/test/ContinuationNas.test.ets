@@ -62,6 +62,7 @@ function makeOnlineSnapshot(connection: NasConnection, path: string = '/Music/so
   snapshot.positionMs = 45000;
   snapshot.playing = true;
   snapshot.playbackSpeed = 1.5;
+  snapshot.remoteOnly = true;
   snapshot.onlineOnly = true;
   snapshot.remoteConnectionId = connection.id;
   snapshot.remoteProtocol = connection.protocol;
@@ -169,11 +170,12 @@ export default function continuationNasTest() {
     it('fills_nas_snapshot_fields_from_connection', 0, () => {
       const connection: NasConnection = makeConnection('nas-1');
       const song: Song = new Song();
-      song.nasOnly = true;
+      song.remoteOnly = true;
       song.sourcePath = '/Music/song.flac';
       const snapshot: ContinuationSnapshot = new ContinuationSnapshot();
       const filled: boolean = fillNasSnapshotFields(snapshot, song, connection);
       expect(filled).assertTrue();
+      expect(snapshot.remoteOnly).assertTrue();
       expect(snapshot.onlineOnly).assertTrue();
       expect(snapshot.remoteConnectionId).assertEqual('nas-1');
       expect(snapshot.remoteProtocol).assertEqual('webdav');
@@ -190,10 +192,11 @@ export default function continuationNasTest() {
       signed.useTls = true;
       signed.allowSelfSigned = true;
       const song: Song = new Song();
-      song.nasOnly = true;
+      song.remoteOnly = true;
       song.sourcePath = '/Music/song.flac';
       const snapshot: ContinuationSnapshot = new ContinuationSnapshot();
       expect(fillNasSnapshotFields(snapshot, song, signed)).assertFalse();
+      expect(snapshot.remoteOnly).assertFalse();
       expect(snapshot.onlineOnly).assertFalse();
       const plain: NasConnection = makeConnection('nas-2');
       song.sourcePath = '';
@@ -245,7 +248,7 @@ export default function continuationNasTest() {
       const snapshot: ContinuationSnapshot = makeOnlineSnapshot(source);
       const song: Song = buildNasContinuationSong(snapshot, target);
       expect(song.id).assertEqual('nas:nas-target:/Music/song.flac');
-      expect(song.nasOnly).assertTrue();
+      expect(song.remoteOnly).assertTrue();
       expect(song.remoteConnectionId).assertEqual('nas-target');
       expect(song.sourcePath).assertEqual('/Music/song.flac');
       expect(song.folder).assertEqual('/Music');
@@ -286,6 +289,7 @@ export default function continuationNasTest() {
         ) as ContinuationSnapshot;
       ensureContinuationSnapshotDefaults(snapshot);
       expect(snapshot.onlineOnly).assertFalse();
+      expect(snapshot.remoteOnly).assertFalse();
       expect(snapshot.album).assertEqual('');
       expect(snapshot.remoteConnectionId).assertEqual('');
       expect(snapshot.remoteProtocol).assertEqual('');
@@ -295,6 +299,35 @@ export default function continuationNasTest() {
       expect(snapshot.remoteUsername).assertEqual('');
       expect(snapshot.remoteUseTls).assertFalse();
       expect(snapshot.remoteUdn).assertEqual('');
+    });
+
+    it('normalizes_legacy_online_only_and_remote_only_fields', 0, () => {
+      const legacy: ContinuationSnapshot =
+        JSON.parse('{"schemaVersion":1,"songId":"old","onlineOnly":true}'
+        ) as ContinuationSnapshot;
+      ensureContinuationSnapshotDefaults(legacy);
+      expect(legacy.remoteOnly).assertTrue();
+      expect(legacy.onlineOnly).assertTrue();
+      expect(legacy.schemaVersion).assertEqual(1);
+
+      const nextOnly: ContinuationSnapshot =
+        JSON.parse('{"schemaVersion":1,"songId":"new","remoteOnly":true}'
+        ) as ContinuationSnapshot;
+      ensureContinuationSnapshotDefaults(nextOnly);
+      expect(nextOnly.remoteOnly).assertTrue();
+      expect(nextOnly.onlineOnly).assertTrue();
+
+      const conflicts: ContinuationSnapshot =
+        JSON.parse('{"schemaVersion":1,"songId":"conflict","remoteOnly":false,"onlineOnly":true}'
+        ) as ContinuationSnapshot;
+      ensureContinuationSnapshotDefaults(conflicts);
+      expect(conflicts.remoteOnly).assertFalse();
+      expect(conflicts.onlineOnly).assertFalse();
+
+      const plain: ContinuationSnapshot = new ContinuationSnapshot();
+      expect(plain.remoteOnly).assertFalse();
+      expect(plain.onlineOnly).assertFalse();
+      expect(plain.schemaVersion).assertEqual(1);
     });
   });
 
@@ -318,7 +351,7 @@ export default function continuationNasTest() {
       expect(state.restoredSpeed).assertEqual(1.5);
       const restored: Song | undefined = state.restoredSong;
       expect(restored !== undefined && restored.id === 'nas:nas-1:/Music/song.flac').assertTrue();
-      expect(restored !== undefined && restored.nasOnly).assertTrue();
+      expect(restored !== undefined && restored.remoteOnly).assertTrue();
     });
 
     it('refreshes_connections_when_not_found_initially', 0, async () => {

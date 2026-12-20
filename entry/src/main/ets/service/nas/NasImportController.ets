@@ -42,6 +42,8 @@ import { NasProbeOutcome, probeNasConnection } from './NasConnectionProbe';
 import { findSavedNasConnection, isSelfSignedTlsFor } from './NasStreamRules';
 import { NasStreamSource } from './NasStreamSource';
 import { NasAuthPromptController } from './NasAuthPromptController';
+import { NasSecretStore } from './NasSecretStore';
+import { REMOTE_TEMP_DIR_NAME } from '../../common/LocalStorageNamingRules';
 
 const CONTINUATION_NAS_PROBE_TIMEOUT_MS: number = 10000;
 
@@ -97,7 +99,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
   private pendingWebDavDiscoveryCandidate: WebDavDiscoveryCandidate | undefined = undefined;
   private pendingSmbDiscoveryCandidate: SmbDiscoveryCandidate | undefined = undefined;
 
-  constructor(importer: ImportController, host: NasImportHost, tempDirName: string = 'webdav',
+  constructor(importer: ImportController, host: NasImportHost, tempDirName: string = REMOTE_TEMP_DIR_NAME,
     browseOnly: boolean = false) {
     this.host = host;
     this.core = new NasImportSession(this, host);
@@ -144,6 +146,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
       return;
     }
     this.connections = this.repository.load(context);
+    this.migrateSecretAliases(this.connections);
     void this.connectionsController.refreshPasswordStatuses();
     if (!this.core.importInFlight) {
       this.downloads.cleanupStale(context);
@@ -174,6 +177,7 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
     }
     const next: NasConnection[] = this.repository.load(context);
     this.connections = next;
+    this.migrateSecretAliases(next);
     this.repository.clearPasswords();
     void this.connectionsController.refreshPasswordStatuses();
     if (this.phase !== NasImportPhase.IDLE) {
@@ -196,6 +200,22 @@ export class NasImportController implements NasImportUiState, NasAuthPromptContr
     }
     this.core.activeConnection = matched;
     this.activeConnectionName = matched.name;
+  }
+
+  /** 版本兼容迁移（后续删除）：本机旧密码别名（nightsea.webdav.）后台迁移到新别名（nightsea.remote.）。 */
+  private migrateSecretAliases(connections: NasConnection[]): void {
+    const ids: string[] = [];
+    for (let i = 0; i < connections.length; i++) {
+      if (connections[i].id.length > 0) {
+        ids.push(connections[i].id);
+      }
+    }
+    if (ids.length === 0) {
+      return;
+    }
+    NasSecretStore.migrateLegacyAliases(ids).catch((err: BusinessError) => {
+      Logger.warn('Nas', `migrate secret aliases failed: ${err.message}`);
+    });
   }
 
   /** 连接管理页下拉：主动拉取云端 NAS 表，然后重载本地列表。 */

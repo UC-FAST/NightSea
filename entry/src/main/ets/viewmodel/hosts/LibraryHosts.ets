@@ -92,8 +92,8 @@ export interface LibraryHostContext {
   autoUploadImportedSongs: (songs: Song[]) => void;
   requestNotificationPermission: () => Promise<boolean>;
   setMusicFolderSyncing: (syncing: boolean) => void;
-  getFolderUris: () => string[];
-  setFolderUris: (uris: string[]) => void;
+  getMusicFolderUris: () => string[];
+  setMusicFolderUris: (uris: string[]) => void;
   setMusicFolderSyncUri: (uri: string) => void;
   getMusicFolderSyncIndex: () => number;
   setMusicFolderSyncIndex: (index: number) => void;
@@ -114,8 +114,8 @@ export interface LibraryHostContext {
   syncMusicFolder: (uri: string, showToast: boolean) => Promise<void>;
   recoverStaleFolderState: (now: number) => void;
   setImporting: (importing: boolean) => void;
-  getAutoSyncFolderKeys: () => string[];
-  setAutoSyncFolderKeys: (keys: string[]) => void;
+  getMusicFolderAutoSyncKeys: () => string[];
+  setMusicFolderAutoSyncKeys: (keys: string[]) => void;
   setFolderAutoSyncing: (syncing: boolean) => void;
   syncMusicFoldersAuto: (uris: string[]) => Promise<void>;
   prepareLyricsForSave: (song: Song) => Promise<string>;
@@ -169,7 +169,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     isImporting: (): boolean => ctx.isImporting(),
     isMusicFolderSyncing: (): boolean => ctx.isMusicFolderSyncing(),
     setMusicFolderSyncing: (syncing: boolean): void => ctx.setMusicFolderSyncing(syncing),
-    getFolderUris: (): string[] => ctx.getFolderUris(),
+    getMusicFolderUris: (): string[] => ctx.getMusicFolderUris(),
     getSongs: (): Song[] => ctx.getSongs(),
     setSongs: (songs: Song[]): void => ctx.setSongs(songs),
     rebuildSongIndex: (): void => ctx.rebuildSongIndex(),
@@ -223,8 +223,8 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     isImporting: (): boolean => ctx.isImporting(),
     isMusicFolderSyncing: (): boolean => ctx.isMusicFolderSyncing(),
-    getFolderUris: (): string[] => ctx.getFolderUris(),
-    setFolderUris: (uris: string[]): void => ctx.setFolderUris(uris),
+    getMusicFolderUris: (): string[] => ctx.getMusicFolderUris(),
+    setMusicFolderUris: (uris: string[]): void => ctx.setMusicFolderUris(uris),
     getSongs: (): Song[] => ctx.getSongs(),
     removeSongs: (ids: string[]): Promise<void> => ctx.removeSongs(ids),
     syncMusicFolder: (uri: string, showToast: boolean): Promise<void> => ctx.syncMusicFolder(uri, showToast)
@@ -257,7 +257,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     autoUploadImportedSongs: (songs: Song[]): void => ctx.autoUploadImportedSongs(songs),
     rebuildAndPersistPlaylistSongIds: (): void => ctx.rebuildAndPersistPlaylistSongIds(),
     applyBlocklistStatesToNewSongs: (): void => ctx.applyBlocklistStatesToNewSongs(),
-    getFolderUris: (): string[] => ctx.getFolderUris(),
+    getMusicFolderUris: (): string[] => ctx.getMusicFolderUris(),
     recoverStaleFolderState: (now: number): void => ctx.recoverStaleFolderState(now)
   };
 
@@ -343,9 +343,9 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     isInitialized: (): boolean => ctx.isInitialized(),
     isMusicFolderSyncing: (): boolean => ctx.isMusicFolderSyncing(),
     isImporting: (): boolean => ctx.isImporting(),
-    getFolderUris: (): string[] => ctx.getFolderUris(),
-    getAutoSyncFolderKeys: (): string[] => ctx.getAutoSyncFolderKeys(),
-    setAutoSyncFolderKeys: (keys: string[]): void => ctx.setAutoSyncFolderKeys(keys),
+    getMusicFolderUris: (): string[] => ctx.getMusicFolderUris(),
+    getMusicFolderAutoSyncKeys: (): string[] => ctx.getMusicFolderAutoSyncKeys(),
+    setMusicFolderAutoSyncKeys: (keys: string[]): void => ctx.setMusicFolderAutoSyncKeys(keys),
     setFolderAutoSyncing: (syncing: boolean): void => ctx.setFolderAutoSyncing(syncing),
     syncMusicFoldersAuto: (uris: string[]): Promise<void> => ctx.syncMusicFoldersAuto(uris)
   };

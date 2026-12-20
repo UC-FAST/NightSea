@@ -73,7 +73,7 @@ function makeSong(id: string): Song {
   const song: Song = new Song();
   song.id = id;
   song.title = id;
-  song.nasOnly = true;
+  song.remoteOnly = true;
   song.remoteConnectionId = 'nas-1';
   song.sourcePath = `/${id}.mp3`;
   return song;

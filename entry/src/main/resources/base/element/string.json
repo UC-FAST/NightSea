@@ -2529,6 +2529,118 @@
                     {
                         "name":  "nas_upload_continue",
                         "value":  "继续上传"
+                    },
+                    {
+                        "name":  "migration_status_title",
+                        "value":  "设备迁移状态"
+                    },
+                    {
+                        "name":  "migration_status_failed",
+                        "value":  "读取迁移状态失败"
+                    },
+                    {
+                        "name":  "migration_status_present",
+                        "value":  "有"
+                    },
+                    {
+                        "name":  "migration_status_absent",
+                        "value":  "无"
+                    },
+                    {
+                        "name":  "migration_status_db_schema",
+                        "value":  "DB schema：本地 v%s / 已存 v%s"
+                    },
+                    {
+                        "name":  "migration_status_legacy_rows",
+                        "value":  "旧前缀残留：%s 条"
+                    },
+                    {
+                        "name":  "migration_status_backup_rows",
+                        "value":  "迁移备份表：%s 条"
+                    },
+                    {
+                        "name":  "migration_status_folder_new",
+                        "value":  "文件夹新键：%s（%s 个）"
+                    },
+                    {
+                        "name":  "migration_status_folder_legacy",
+                        "value":  "文件夹旧键：%s / folderUri：%s"
+                    },
+                    {
+                        "name":  "migration_status_autosync_new",
+                        "value":  "自动同步新键：%s（%s 个）"
+                    },
+                    {
+                        "name":  "migration_status_autosync_legacy",
+                        "value":  "自动同步旧键：%s"
+                    },
+                    {
+                        "name":  "migration_status_secret_total",
+                        "value":  "NAS 密码别名：连接 %s 个 / 新别名 %s"
+                    },
+                    {
+                        "name":  "migration_status_secret_legacy",
+                        "value":  "NAS 密码别名：仅旧别名 %s / 无记录 %s"
+                    },
+                    {
+                        "name":  "migration_status_temp_new",
+                        "value":  "临时目录：remote %s / remote-tab %s"
+                    },
+                    {
+                        "name":  "migration_status_temp_legacy",
+                        "value":  "临时目录：webdav %s / webdav-tab %s"
+                    },
+                    {
+                        "name":  "migration_status_continuation",
+                        "value":  "接续 schema v%s（remoteOnly + onlineOnly 双写兼容）"
+                    },
+                    {
+                        "name":  "migration_status_summary_complete",
+                        "value":  "总结：迁移已完成"
+                    },
+                    {
+                        "name":  "migration_status_summary_complete_desc",
+                        "value":  "本机数据已使用新格式（remote:// 来源、新配置键、新 NAS 密码别名），无需再处理。"
+                    },
+                    {
+                        "name":  "migration_status_summary_pending",
+                        "value":  "总结：迁移未完成"
+                    },
+                    {
+                        "name":  "migration_status_summary_pending_lead",
+                        "value":  "待处理："
+                    },
+                    {
+                        "name":  "migration_status_summary_unknown",
+                        "value":  "总结：无法确认（数据库尚未打开或读取失败）"
+                    },
+                    {
+                        "name":  "migration_status_pending_schema",
+                        "value":  "数据库版本未更新（本地 v%s / 已存 v%s）"
+                    },
+                    {
+                        "name":  "migration_status_pending_legacy_rows",
+                        "value":  "仍有 %s 条歌曲使用旧前缀 webdav://"
+                    },
+                    {
+                        "name":  "migration_status_pending_folder",
+                        "value":  "文件夹配置尚未写入新键"
+                    },
+                    {
+                        "name":  "migration_status_pending_auto_sync",
+                        "value":  "自动同步配置尚未写入新键"
+                    },
+                    {
+                        "name":  "migration_status_pending_secret",
+                        "value":  "%s 个 NAS 连接仅存在旧密码别名"
+                    },
+                    {
+                        "name":  "migration_status_note_legacy_keys",
+                        "value":  "说明：旧配置键仍保留属于版本兼容，新键已写入即迁移完成。"
+                    },
+                    {
+                        "name":  "migration_status_note_legacy_cache",
+                        "value":  "备注：存在旧临时缓存目录（无用户数据，可忽略）。"
                     }
                 ]
 }

@@ -1,6 +1,7 @@
 import { Song } from '../../model/Song';
 import { ContinuationSnapshot } from '../../model/ContinuationSnapshot';
 import { MusicFolderService } from '../../service/MusicFolderService';
+import { canonicalRemoteSourceValue } from '../../common/RemoteSourcePrefix';
 
 const CONTINUE_MATCH_DURATION_TOLERANCE_MS: number = 2000;
 
@@ -32,12 +33,14 @@ export class ContinuationMatcher {
     if (byId !== undefined && !this.isBlocklisted(byId.id)) {
       return byId;
     }
-    const sourceKey: string = MusicFolderService.dedupKey(snapshot.sourcePath);
+    // 版本兼容：旧快照/旧歌曲来源可能仍带 webdav://，比较前统一规范化为 remote://；后续删除兼容。
+    const sourceKey: string = MusicFolderService.dedupKey(
+      canonicalRemoteSourceValue(snapshot.sourcePath));
     if (sourceKey.length > 0) {
       for (let i = 0; i < songs.length; i++) {
         const song: Song = songs[i];
         if (!this.isBlocklisted(song.id) &&
-          MusicFolderService.dedupKey(song.sourcePath) === sourceKey) {
+          MusicFolderService.dedupKey(canonicalRemoteSourceValue(song.sourcePath)) === sourceKey) {
           return song;
         }
       }

@@ -39,7 +39,7 @@ export struct SongActionSheet {
   @Param lyricsSubmenu: LyricsSubmenu = LyricsSubmenu.NONE;
   @Param cloudOnly: boolean = false;
   /** NAS 在线歌曲：只提供下载导入与歌曲信息。 */
-  @Param nasOnly: boolean = false;
+  @Param remoteOnly: boolean = false;
   /** 已登录且云同步开启时才允许上传到云端。 */
   @Param cloudUploadAvailable: boolean = false;
   /** 当前歌曲是否可上传到云端（仅本地可上传）。 */
@@ -149,7 +149,7 @@ export struct SongActionSheet {
   }
 
   private uploadTargetKind(): UploadTargetKind {
-    if (this.cloudOnly || this.nasOnly) {
+    if (this.cloudOnly || this.remoteOnly) {
       return UploadTargetKind.NONE;
     }
     return resolveUploadTargetKind(this.cloudUploadAvailable && this.cloudUploadLocalOnly,
@@ -651,7 +651,7 @@ export struct SongActionSheet {
             .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
           }
         }
-      } else if (this.nasOnly) {
+      } else if (this.remoteOnly) {
         SheetHeader({
           title: this.title,
           subtitle: this.artist,

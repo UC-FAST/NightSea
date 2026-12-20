@@ -7,6 +7,12 @@ import { TOAST_DEFAULT_MS, TOAST_LONG_MS } from '../../common/UiTiming';
 import { IMPORT_HARD_TIMEOUT_MS, IMPORT_SETUP_TIMEOUT_MS } from '../../common/ImportConstants';
 import { Song } from '../../model/Song';
 import { SettingsAccess } from '../../common/SettingsAccess';
+import {
+  LEGACY_FOLDER_URI_KEY,
+  LEGACY_FOLDER_URIS_KEY,
+  MUSIC_FOLDER_URIS_KEY,
+  pickPrefsRawValue
+} from '../../common/LocalStorageNamingRules';
 import { MusicFolderService } from '../../service/MusicFolderService';
 
 /** 文件夹注册表需要宿主提供的观察状态与同步口。 */
@@ -15,8 +21,8 @@ export interface MusicFolderListControllerHost {
   showToast: (message: string, durationMs?: number) => void;
   isImporting: () => boolean;
   isMusicFolderSyncing: () => boolean;
-  getFolderUris: () => string[];
-  setFolderUris: (uris: string[]) => void;
+  getMusicFolderUris: () => string[];
+  setMusicFolderUris: (uris: string[]) => void;
   getSongs: () => Song[];
   removeSongs: (ids: string[]) => Promise<void>;
   syncMusicFolder: (uri: string, showToast: boolean) => Promise<void>;
@@ -35,7 +41,7 @@ export class MusicFolderListController {
   }
 
   initialize(): void {
-    this.host.setFolderUris(this.loadAndMigrateMusicFolderUris());
+    this.host.setMusicFolderUris(this.loadAndMigrateMusicFolderUris());
   }
 
   /** 当前设备是否支持系统文件夹选择（API 26 起手机支持）。 */
@@ -66,7 +72,7 @@ export class MusicFolderListController {
         return;
       }
       Logger.info('Import', `picked folder: ${uri}`);
-      if (this.hasMusicFolderUri(this.host.getFolderUris(), uri)) {
+      if (this.hasMusicFolderUri(this.host.getMusicFolderUris(), uri)) {
         await this.host.syncMusicFolder(uri, true);
         return;
       }
@@ -84,8 +90,8 @@ export class MusicFolderListController {
       if (!persisted) {
         Logger.warn('Import', 'folder permission not persisted, rescan requires picking again');
       }
-      this.host.setFolderUris(this.host.getFolderUris().concat([uri]));
-      this.saveMusicFolderList(this.host.getFolderUris());
+      this.host.setMusicFolderUris(this.host.getMusicFolderUris().concat([uri]));
+      this.saveMusicFolderList(this.host.getMusicFolderUris());
       await this.host.syncMusicFolder(uri, true);
     } catch (err) {
       Logger.warn('Import', `add folder failed: ${(err as BusinessError).message}`);
@@ -104,18 +110,18 @@ export class MusicFolderListController {
     const key: string = MusicFolderService.dedupKey(uri);
     const next: string[] = [];
     let found: boolean = false;
-    const folderUris: string[] = this.host.getFolderUris();
-    for (let i = 0; i < folderUris.length; i++) {
-      if (MusicFolderService.dedupKey(folderUris[i]) === key) {
+    const musicFolderUris: string[] = this.host.getMusicFolderUris();
+    for (let i = 0; i < musicFolderUris.length; i++) {
+      if (MusicFolderService.dedupKey(musicFolderUris[i]) === key) {
         found = true;
       } else {
-        next.push(folderUris[i]);
+        next.push(musicFolderUris[i]);
       }
     }
     if (!found) {
       return;
     }
-    this.host.setFolderUris(next);
+    this.host.setMusicFolderUris(next);
     this.saveMusicFolderList(next);
     if (deleteSongs) {
       const ids: string[] = [];
@@ -159,7 +165,10 @@ export class MusicFolderListController {
   }
 
   private loadAndMigrateMusicFolderUris(): string[] {
-    const raw: string = this.settings.getString('folderUris', '');
+    const newRaw: string = this.settings.getString(MUSIC_FOLDER_URIS_KEY, '');
+    // 版本兼容保留（后续删除）：旧键 folderUris 只读回退，读到有效值后前向写入新键。
+    const legacyRaw: string = this.settings.getString(LEGACY_FOLDER_URIS_KEY, '');
+    const raw: string = pickPrefsRawValue(newRaw, legacyRaw);
     if (raw.length > 0) {
       try {
         const parsed: string[] = JSON.parse(raw) as string[];
@@ -171,26 +180,30 @@ export class MusicFolderListController {
               list.push(uri);
             }
           }
+          if (newRaw.length === 0 && legacyRaw.length > 0) {
+            this.saveMusicFolderList(list);
+          }
           return list;
         }
       } catch (err) {
-        Logger.warn('ViewModel', `read folderUris failed: ${(err as BusinessError).message}`);
+        Logger.warn('ViewModel', `read ${MUSIC_FOLDER_URIS_KEY} failed: ${(err as BusinessError).message}`);
         return [];
       }
     }
-    const legacy: string = this.settings.getString('folderUri', '');
+    // 版本兼容保留（后续删除）：更早的单值 folderUri 一次性迁移分支。
+    const legacy: string = this.settings.getString(LEGACY_FOLDER_URI_KEY, '');
     if (legacy.length > 0) {
       const list: string[] = [legacy];
       this.saveMusicFolderList(list);
       // 一次性迁移：清空旧 key，不再为旧版本/回滚保留。
-      this.settings.putString('folderUri', '');
+      this.settings.putString(LEGACY_FOLDER_URI_KEY, '');
       return list;
     }
     return [];
   }
 
   private saveMusicFolderList(list: string[]): void {
-    this.settings.putString('folderUris', JSON.stringify(list));
+    this.settings.putString(MUSIC_FOLDER_URIS_KEY, JSON.stringify(list));
   }
 
   private hasMusicFolderUri(list: string[], uri: string): boolean {
@@ -206,9 +219,9 @@ export class MusicFolderListController {
   /** 阻止父子目录同时存在，避免同一文件被两个同步项重复导入。 */
   private hasMusicFolderOverlap(uri: string): boolean {
     const key: string = MusicFolderService.dedupKey(uri);
-    const folderUris: string[] = this.host.getFolderUris();
-    for (let i = 0; i < folderUris.length; i++) {
-      const other: string = MusicFolderService.dedupKey(folderUris[i]);
+    const musicFolderUris: string[] = this.host.getMusicFolderUris();
+    for (let i = 0; i < musicFolderUris.length; i++) {
+      const other: string = MusicFolderService.dedupKey(musicFolderUris[i]);
       if (other === key) {
         continue;
       }

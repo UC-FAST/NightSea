@@ -254,3 +254,9 @@
 - 错误写法：直接重跑，cmd 报 `The process cannot access the file because it is being used by another process`，退出码 1（首次启动的 hvigor daemon 继承了日志文件写句柄，日志未被覆盖）。
 - 正确写法：先查 `Win32_Process` 中 `CreationDate` 对应本次运行的新 hvigor daemon（node/java）并 `Stop-Process` 停掉，释放句柄后重跑；或本次改用新日志文件名。判定 build 是否真正重编译仍以日志含 `Finished :entry:default@CompileArkTS` 为准（先 touch 改动文件）。
 - 已内置修复：`scripts/gate.ps1` 现在每个外部命令（devecocli/node）都经 `cmd /c "... > 临时日志 2>&1"` 执行并回显输出，常驻 daemon 只继承临时日志句柄，不再持有 gate 管道；因此 `powershell -File scripts/gate.ps1 *> log` 可直接使用且结束后立即返回，无需再手动停 daemon。
+
+## devecocli check arkts 调用路径
+
+- 场景：在 NightSea 项目根目录运行 `devecocli check arkts`。
+- 错误写法：`& "$env:APPDATA\npm\devecocli.cmd" check arkts <files...>` → `error: unknown command 'arkts'`（该路径是旧版 1.3.0，不含 arkts 子命令）。
+- 正确写法：直接用 PATH 中的 `devecocli check arkts <files...>`（1.3.4，位于 `C:\Users\ywt-y\.cache\deveco\bin\devecocli.cmd`）。

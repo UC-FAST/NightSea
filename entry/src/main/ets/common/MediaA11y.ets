@@ -46,11 +46,11 @@ export function collectionA11yLabel(title: string, secondary: string, cloudState
 
 /** 歌曲卡片/行的朗读文本。 */
 export function songA11yLabel(title: string, subtitle: string, cloudState: number,
-  nasOnly: boolean = false): string {
+  remoteOnly: boolean = false): string {
   return joinA11yParts([
     I18n.displaySongTitle(title),
     subtitle,
-    nasOnly ? I18n.t('nas_playback_a11y') : '',
+    remoteOnly ? I18n.t('nas_playback_a11y') : '',
     cloudStateA11yText(cloudState)
   ]);
 }

@@ -143,8 +143,8 @@ export default class EntryAbility extends UIAbility {
       vm.init(this.context);
       vm.applyContinuation(snapshot);
       hilog.info(DOMAIN, 'NightSea',
-        'continue snapshot applied: song=%{public}s online=%{public}s position=%{public}d speed=%{public}s',
-        snapshot.songId, snapshot.onlineOnly ? 'true' : 'false', snapshot.positionMs,
+        'continue snapshot applied: song=%{public}s remote=%{public}s position=%{public}d speed=%{public}s',
+        snapshot.songId, snapshot.remoteOnly ? 'true' : 'false', snapshot.positionMs,
         `${snapshot.playbackSpeed}`);
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'continue snapshot parse failed: %{public}s',

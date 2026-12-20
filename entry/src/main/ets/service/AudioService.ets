@@ -628,7 +628,7 @@ export class AudioService {
           return;
         }
         const current: Song | undefined = this.currentSong;
-        if (current !== undefined && current.nasOnly) {
+        if (current !== undefined && current.remoteOnly) {
           return;
         }
         this.loudness.onAmplitude(levels);

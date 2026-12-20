@@ -1,5 +1,8 @@
 import { common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
+import { legacyTempDirName } from '../../common/LocalStorageNamingRules';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { NasConnection, NasEntry } from '../../model/NasConnection';
@@ -270,13 +273,43 @@ export class NasDownloadController {
     }
   }
 
-  /** 打开面板时清理上次残留的临时目录。 */
+  /** 打开面板时清理上次残留的临时目录（新/旧两处）。 */
   cleanupStale(context: common.UIAbilityContext): void {
-    this.downloader.cleanupStale(this.tempDir(context));
+    this.downloader.cleanupStale(`${context.cacheDir}/${this.tempDirName}`);
+    // 版本兼容保留（后续删除）：清理旧目录 webdav/webdav-tab 的残留缓存。
+    const legacyName: string = legacyTempDirName(this.tempDirName);
+    if (legacyName.length > 0) {
+      this.downloader.cleanupStale(`${context.cacheDir}/${legacyName}`);
+    }
   }
 
+  /** 新目录优先、旧目录回退：新目录缺失时尝试把旧目录重命名过来，失败则继续用旧目录。 */
   private tempDir(context: common.UIAbilityContext): string {
-    return `${context.cacheDir}/${this.tempDirName}`;
+    const next: string = `${context.cacheDir}/${this.tempDirName}`;
+    // 版本兼容保留（后续删除）：旧目录 webdav/webdav-tab 的重命名回退逻辑。
+    const legacyName: string = legacyTempDirName(this.tempDirName);
+    if (legacyName.length === 0) {
+      return next;
+    }
+    const legacy: string = `${context.cacheDir}/${legacyName}`;
+    try {
+      if (fileIo.accessSync(next)) {
+        return next;
+      }
+      if (!fileIo.accessSync(legacy)) {
+        return next;
+      }
+    } catch (err) {
+      Logger.warn('Nas', `check temp dir failed: ${(err as BusinessError).message}`);
+      return next;
+    }
+    try {
+      fileIo.renameSync(legacy, next);
+      return next;
+    } catch (err) {
+      Logger.warn('Nas', `rename legacy temp dir failed: ${(err as BusinessError).message}`);
+      return legacy;
+    }
   }
 
   deleteTempFiles(): void {

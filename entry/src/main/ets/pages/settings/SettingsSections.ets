@@ -560,7 +560,7 @@ export struct StorageSection {
       }
       return I18n.t('syncing');
     }
-    const folderCount: number = this.vm.folderUris.length;
+    const folderCount: number = this.vm.musicFolderUris.length;
     if (folderCount === 0) {
       return I18n.t('folder_not_selected');
     }

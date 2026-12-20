@@ -53,6 +53,8 @@ export function fillNasSnapshotFields(snapshot: ContinuationSnapshot, song: Song
     !isValidNasConnection(connection) || isSelfSignedTlsConnection(connection)) {
     return false;
   }
+  snapshot.remoteOnly = true;
+  // 版本兼容保留（后续删除）：双写旧字段 onlineOnly，兼容未升级目标端。
   snapshot.onlineOnly = true;
   snapshot.remoteConnectionId = connection.id;
   snapshot.remoteProtocol = connection.protocol;
@@ -112,7 +114,7 @@ export function buildNasContinuationSong(snapshot: ContinuationSnapshot,
   song.size = snapshot.size;
   song.sourcePath = remotePath;
   song.folder = remoteParentPath(remotePath);
-  song.nasOnly = true;
+  song.remoteOnly = true;
   song.remoteConnectionId = connection.id;
   return song;
 }

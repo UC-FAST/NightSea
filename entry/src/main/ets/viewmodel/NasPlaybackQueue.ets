@@ -13,7 +13,7 @@ export class NasPlaybackQueue {
   private shuffleDirty: boolean = true;
 
   setSongs(songs: Song[], startId: string): boolean {
-    this.songs = songs.filter((song: Song): boolean => song.nasOnly);
+    this.songs = songs.filter((song: Song): boolean => song.remoteOnly);
     this.index = -1;
     this.detachedCurrent = undefined;
     this.detachedAt = -1;

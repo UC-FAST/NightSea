@@ -18,7 +18,7 @@ function makeOnlineSong(id: string = 'nas:conn:/Music/song.flac'): Song {
   song.size = 2048;
   song.sourcePath = '/Music/song.flac';
   song.folder = '/Music';
-  song.nasOnly = true;
+  song.remoteOnly = true;
   song.remoteConnectionId = 'conn';
   return song;
 }
@@ -171,7 +171,7 @@ export default function continuationMetadataTest() {
       expect(copy.cloudOnly).assertEqual(song.cloudOnly);
       expect(copy.cloudPath).assertEqual(song.cloudPath);
       expect(copy.trackNo).assertEqual(song.trackNo);
-      expect(copy.nasOnly).assertEqual(song.nasOnly);
+      expect(copy.remoteOnly).assertEqual(song.remoteOnly);
       expect(copy.remoteConnectionId).assertEqual(song.remoteConnectionId);
     });
 
@@ -189,7 +189,7 @@ export default function continuationMetadataTest() {
       const controller: ContinuationMetadataController =
         new ContinuationMetadataController(makeHost(state));
       const local: Song = makeOnlineSong('local');
-      local.nasOnly = false;
+      local.remoteOnly = false;
       controller.request(local);
       const noPath: Song = makeOnlineSong('no-path');
       noPath.sourcePath = '';

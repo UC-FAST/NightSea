@@ -139,7 +139,7 @@ export class LyricsCloudSyncBridge<TContext> {
 
   /** 本地无歌词时按需查云端行；返回是否由云端处理。 */
   async loadLyricsFromCloud(song: Song, token: number): Promise<boolean> {
-    if (song.nasOnly) {
+    if (song.remoteOnly) {
       return false;
     }
     const context: TContext | undefined = this.host.getContext();
@@ -173,7 +173,7 @@ export class LyricsCloudSyncBridge<TContext> {
 
   saveLyricsToCloud(song: Song, content: string, sourceType: string,
     sourceDetail: string): void {
-    if (song.nasOnly) {
+    if (song.remoteOnly) {
       return;
     }
     this.gateway.saveDetached(this.host.getContext(), song, content, sourceType, sourceDetail);

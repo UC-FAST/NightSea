@@ -5,24 +5,27 @@ import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS, AUTO_FOLDER_SYNC_START_DELAY_MS } fro
 import { SettingsAccess } from '../../common/SettingsAccess';
 import { systemTimerScheduler, TimerScheduler } from '../../common/TimerScheduler';
 import { MusicFolderService } from '../../service/MusicFolderService';
+import {
+  LEGACY_AUTO_SYNC_FOLDER_KEYS_KEY,
+  MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY,
+  pickPrefsRawValue
+} from '../../common/LocalStorageNamingRules';
 import { dedupeFolderKeys, toggleFolderKey } from './PlayerPreferenceRules';
-
-const AUTO_SYNC_FOLDER_KEYS_KEY: string = 'autoSyncFolderKeys';
 
 export interface MusicFolderAutoSyncHost {
   isInitialized: () => boolean;
   isMusicFolderSyncing: () => boolean;
   isImporting: () => boolean;
-  getFolderUris: () => string[];
-  getAutoSyncFolderKeys: () => string[];
-  setAutoSyncFolderKeys: (keys: string[]) => void;
+  getMusicFolderUris: () => string[];
+  getMusicFolderAutoSyncKeys: () => string[];
+  setMusicFolderAutoSyncKeys: (keys: string[]) => void;
   setFolderAutoSyncing: (syncing: boolean) => void;
   syncMusicFoldersAuto: (uris: string[]) => Promise<void>;
 }
 
 /**
  * 逐文件夹自动同步：开关持久化、回前台/冷启动调度与 15 秒节流。
- * 可观察状态（autoSyncFolderKeys / musicFolderAutoSyncing）仍在 PlayerViewModel，经 host 读写。
+ * 可观察状态（musicFolderAutoSyncKeys / musicFolderAutoSyncing）仍在 PlayerViewModel，经 host 读写。
  */
 export class MusicFolderAutoSyncScheduler {
   private settings: SettingsAccess;
@@ -44,26 +47,26 @@ export class MusicFolderAutoSyncScheduler {
   }
 
   isEnabled(uri: string): boolean {
-    return this.host.getAutoSyncFolderKeys().indexOf(MusicFolderService.dedupKey(uri)) >= 0;
+    return this.host.getMusicFolderAutoSyncKeys().indexOf(MusicFolderService.dedupKey(uri)) >= 0;
   }
 
   /** 逐文件夹自动同步开关：持久化设置并在后续自动同步调度中生效。 */
   setEnabled(uri: string, enabled: boolean): void {
     const key: string = MusicFolderService.dedupKey(uri);
-    const next: string[] | undefined = toggleFolderKey(this.host.getAutoSyncFolderKeys(), key, enabled);
+    const next: string[] | undefined = toggleFolderKey(this.host.getMusicFolderAutoSyncKeys(), key, enabled);
     if (next === undefined) {
       return;
     }
-    this.host.setAutoSyncFolderKeys(next);
-    this.settings.putString(AUTO_SYNC_FOLDER_KEYS_KEY, JSON.stringify(next));
+    this.host.setMusicFolderAutoSyncKeys(next);
+    this.settings.putString(MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY, JSON.stringify(next));
   }
 
   /** 文件夹确认已从列表移除后清理其自动同步状态；仍在列表时不动。 */
   pruneKey(uri: string): void {
     const key: string = MusicFolderService.dedupKey(uri);
-    const folderUris: string[] = this.host.getFolderUris();
-    for (let i = 0; i < folderUris.length; i++) {
-      if (MusicFolderService.dedupKey(folderUris[i]) === key) {
+    const musicFolderUris: string[] = this.host.getMusicFolderUris();
+    for (let i = 0; i < musicFolderUris.length; i++) {
+      if (MusicFolderService.dedupKey(musicFolderUris[i]) === key) {
         return;
       }
     }
@@ -71,7 +74,10 @@ export class MusicFolderAutoSyncScheduler {
   }
 
   loadKeys(): string[] {
-    const raw: string = this.settings.getString(AUTO_SYNC_FOLDER_KEYS_KEY, '');
+    const newRaw: string = this.settings.getString(MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY, '');
+    // 版本兼容保留（后续删除）：旧键 autoSyncFolderKeys 只读回退，读到有效值后前向写入新键。
+    const legacyRaw: string = this.settings.getString(LEGACY_AUTO_SYNC_FOLDER_KEYS_KEY, '');
+    const raw: string = pickPrefsRawValue(newRaw, legacyRaw);
     if (raw.length === 0) {
       return [];
     }
@@ -80,9 +86,14 @@ export class MusicFolderAutoSyncScheduler {
       if (!Array.isArray(parsed)) {
         return [];
       }
-      return dedupeFolderKeys(parsed);
+      const keys: string[] = dedupeFolderKeys(parsed);
+      if (newRaw.length === 0 && legacyRaw.length > 0 && keys.length > 0) {
+        this.settings.putString(MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY, JSON.stringify(keys));
+      }
+      return keys;
     } catch (err) {
-      Logger.warn('ViewModel', `read autoSyncFolderKeys failed: ${(err as BusinessError).message}`);
+      Logger.warn('ViewModel',
+        `read ${MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY} failed: ${(err as BusinessError).message}`);
       return [];
     }
   }
@@ -143,11 +154,11 @@ export class MusicFolderAutoSyncScheduler {
     if (now - this.lastAutoFolderSyncAttemptAt < AUTO_FOLDER_SYNC_MIN_INTERVAL_MS) {
       return;
     }
-    const folderUris: string[] = this.host.getFolderUris();
+    const musicFolderUris: string[] = this.host.getMusicFolderUris();
     const uris: string[] = [];
-    for (let i = 0; i < folderUris.length; i++) {
-      if (this.isEnabled(folderUris[i])) {
-        uris.push(folderUris[i]);
+    for (let i = 0; i < musicFolderUris.length; i++) {
+      if (this.isEnabled(musicFolderUris[i])) {
+        uris.push(musicFolderUris[i]);
       }
     }
     if (uris.length === 0) {

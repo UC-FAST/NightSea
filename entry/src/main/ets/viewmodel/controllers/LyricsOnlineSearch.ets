@@ -47,7 +47,7 @@ export class LyricsOnlineSearch {
   /** 手动指定在线歌词源检索；命中后写入缓存并更新当前歌曲。 */
   async searchLyricsFromSource(songId: string, source: string): Promise<boolean> {
     const online: Song | undefined = this.host.getCurrentSong();
-    if (online !== undefined && online.nasOnly && online.id === songId) {
+    if (online !== undefined && online.remoteOnly && online.id === songId) {
       return await this.searchOnlineLyricsSource(online, source);
     }
     const index: number = this.host.indexOfId(songId);
@@ -179,7 +179,7 @@ export class LyricsOnlineSearch {
   }
 
   private async searchWithService(service: OnlineLyricsService, song: Song): Promise<OnlineLyricsResult> {
-    if (song.nasOnly) {
+    if (song.remoteOnly) {
       return service.search(song.title, song.artist, song.durationMs);
     }
     const songKey: string = SongKey.of(song);

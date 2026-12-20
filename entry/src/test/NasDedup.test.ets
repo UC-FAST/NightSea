@@ -5,6 +5,7 @@ import {
   NasSourceRef,
   nasStableFileKey
 } from '../main/ets/common/NasDedup';
+import { canonicalRemoteSourceValue } from '../main/ets/common/RemoteSourcePrefix';
 
 function makeConnection(id: string, host: string, port: number, username: string,
   useTls: boolean, rootPath: string = '/'): NasConnection {
@@ -74,6 +75,30 @@ export default function nasDedupTest() {
       expect(parseNasSourceValue('') === undefined).assertTrue();
       expect(parseNasSourceValue('file:///tmp/song.flac') === undefined).assertTrue();
       expect(parseNasSourceValue('webdav://connection-1') === undefined).assertTrue();
+      expect(parseNasSourceValue('remote://connection-1') === undefined).assertTrue();
+    });
+
+    it('parses_remote_prefix_and_canonicalizes_legacy_prefix', 0, () => {
+      const ref: NasSourceRef | undefined =
+        parseNasSourceValue('remote://connection-1/Music//album/song.flac');
+      expect(ref !== undefined).assertTrue();
+      if (ref !== undefined) {
+        expect(ref.connectionId).assertEqual('connection-1');
+        expect(ref.path).assertEqual('/Music/album/song.flac');
+      }
+      const root: NasSourceRef | undefined = parseNasSourceValue('remote://connection-1/');
+      expect(root !== undefined).assertTrue();
+      if (root !== undefined) {
+        expect(root.path).assertEqual('/');
+      }
+      expect(canonicalRemoteSourceValue('webdav://connection-1/Music/a.flac'))
+        .assertEqual('remote://connection-1/Music/a.flac');
+      expect(canonicalRemoteSourceValue('remote://connection-1/Music/a.flac'))
+        .assertEqual('remote://connection-1/Music/a.flac');
+      expect(canonicalRemoteSourceValue('file:///tmp/a.flac')).assertEqual('file:///tmp/a.flac');
+      expect(canonicalRemoteSourceValue('')).assertEqual('');
+      expect(canonicalRemoteSourceValue(canonicalRemoteSourceValue('webdav://c/a')))
+        .assertEqual('remote://c/a');
     });
   });
 }

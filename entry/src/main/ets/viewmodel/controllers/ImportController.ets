@@ -29,6 +29,7 @@ import { importSyncNotificationService } from '../../service/ImportSyncNotificat
 import { ContentFingerprint } from '../../common/ContentFingerprint';
 import { MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
 import { SongSourceService } from '../../service/SongSourceService';
+import { canonicalRemoteSourceValue } from '../../common/RemoteSourcePrefix';
 
 function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
   failedCount: number): string {
@@ -90,7 +91,7 @@ export interface ImportLibraryHost {
   autoUploadImportedSongs: (songs: Song[]) => void;
   rebuildAndPersistPlaylistSongIds: () => void;
   applyBlocklistStatesToNewSongs: () => void;
-  getFolderUris: () => string[];
+  getMusicFolderUris: () => string[];
   recoverStaleFolderState: (now: number) => void;
 }
 
@@ -283,9 +284,9 @@ export class ImportController {
     if (key.length === 0) {
       return false;
     }
-    const folderUris: string[] = this.host.getFolderUris();
-    for (let i = 0; i < folderUris.length; i++) {
-      if (MusicFolderService.dedupKey(folderUris[i]) === key) {
+    const musicFolderUris: string[] = this.host.getMusicFolderUris();
+    for (let i = 0; i < musicFolderUris.length; i++) {
+      if (MusicFolderService.dedupKey(musicFolderUris[i]) === key) {
         return true;
       }
     }
@@ -392,7 +393,8 @@ export class ImportController {
       const bySize: Map<number, Song[]> = new Map<number, Song[]>();
       for (let i = 0; i < songs.length; i++) {
         const song: Song = songs[i];
-        const key: string = MusicFolderService.dedupKey(song.sourcePath);
+        // 版本兼容：旧 webdav:// 与新 remote:// 来源统一规范化后再去重，后续版本可删除兼容分支。
+        const key: string = MusicFolderService.dedupKey(canonicalRemoteSourceValue(song.sourcePath));
         if (key.length > 0 && !existingByKey.has(key)) {
           existingByKey.set(key, song);
         }

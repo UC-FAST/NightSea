@@ -28,7 +28,7 @@ export class SongShareExportController {
 
   /** 分享歌曲文件到系统分享面板；失败时提示，不影响当前播放。 */
   async shareSong(song: Song): Promise<void> {
-    if (!this.host.isInitialized() || song.nasOnly) {
+    if (!this.host.isInitialized() || song.remoteOnly) {
       return;
     }
     if (!ShareService.isSupported()) {
@@ -51,7 +51,7 @@ export class SongShareExportController {
 
   /** 另存为：把音频与缓存歌词写入用户选择的本地文件夹。 */
   async saveSongAs(song: Song): Promise<void> {
-    if (!this.host.isInitialized() || song.nasOnly) {
+    if (!this.host.isInitialized() || song.remoteOnly) {
       return;
     }
     if (!SongExportService.isSupported()) {

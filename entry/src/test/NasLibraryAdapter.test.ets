@@ -96,7 +96,7 @@ export default function nasLibraryAdapterTest() {
       expect(adapter.isDirectorySong(file)).assertFalse();
       expect(adapter.iconForSong(folder)).assertEqual('folder');
       expect(adapter.iconForSong(file)).assertEqual('');
-      expect(file.nasOnly).assertTrue();
+      expect(file.remoteOnly).assertTrue();
       expect(file.remoteConnectionId).assertEqual('a');
 
       const selected = adapter.entriesForSelectedIds([folder.id, file.id]);

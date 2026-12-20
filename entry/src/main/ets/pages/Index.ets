@@ -1067,7 +1067,7 @@ struct Index {
             canUpload: this.assembly.currentSongUploadable(),
             canUploadNas: this.assembly.currentSongNasUploadable(),
             showMenu: this.assembly.hasCurrent(),
-            nasOnly: this.vm.isNasPlayback(),
+            remoteOnly: this.vm.isNasPlayback(),
             onBack: () => {
               this.pageNav.toPage(0);
             },

@@ -219,7 +219,7 @@ export class IndexSheetRouter {
   /** 播放页点击歌名/歌手：打开“歌手与专辑”入口菜单。 */
   openSongMetaFromPlayer(): void {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined || song.nasOnly) {
+    if (song === undefined || song.remoteOnly) {
       return;
     }
     this.sheet.requestOpen(() => {
@@ -236,7 +236,7 @@ export class IndexSheetRouter {
 
   private preparePlayerMenuAction(): Song | undefined {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined || song.nasOnly) {
+    if (song === undefined || song.remoteOnly) {
       return undefined;
     }
     this.sheet.actionSong = song;
@@ -307,7 +307,7 @@ export class IndexSheetRouter {
   /** 播放页在线菜单：下载当前 NAS 歌曲并导入本地曲库。 */
   downloadPlayerMenuNasSong(): void {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined || !song.nasOnly) {
+    if (song === undefined || !song.remoteOnly) {
       return;
     }
     this.host.downloadNasSong(song);
@@ -316,7 +316,7 @@ export class IndexSheetRouter {
   /** 播放页在线菜单：打开在线歌曲信息（不经过本地歌曲动作菜单）。 */
   openPlayerMenuNasInfo(): void {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined || !song.nasOnly) {
+    if (song === undefined || !song.remoteOnly) {
       return;
     }
     this.sheet.requestOpen(() => {

@@ -5,6 +5,10 @@ import { TimerScheduler } from '../main/ets/common/TimerScheduler';
 import { SongSortMode } from '../main/ets/model/Song';
 import { MusicFolderService } from '../main/ets/service/MusicFolderService';
 import { MusicFolderAutoSyncHost, MusicFolderAutoSyncScheduler } from '../main/ets/viewmodel/controllers/MusicFolderAutoSyncScheduler';
+import {
+  LEGACY_AUTO_SYNC_FOLDER_KEYS_KEY,
+  MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY
+} from '../main/ets/common/LocalStorageNamingRules';
 import { LyricsUiSignalController, LyricsUiSignalHost } from '../main/ets/viewmodel/controllers/LyricsUiSignalController';
 import { StatsSortHost, StatsSortScheduler } from '../main/ets/viewmodel/controllers/StatsSortScheduler';
 
@@ -138,7 +142,7 @@ class MusicFolderAutoState {
   initialized: boolean = true;
   musicFolderSyncing: boolean = false;
   importing: boolean = false;
-  folderUris: string[] = ['uri://folder'];
+  musicFolderUris: string[] = ['uri://folder'];
   autoKeys: string[] = [];
   autoSyncingFlags: boolean[] = [];
   syncCalls: string[][] = [];
@@ -149,9 +153,9 @@ function makeFolderHost(state: MusicFolderAutoState): MusicFolderAutoSyncHost {
     isInitialized: (): boolean => state.initialized,
     isMusicFolderSyncing: (): boolean => state.musicFolderSyncing,
     isImporting: (): boolean => state.importing,
-    getFolderUris: (): string[] => state.folderUris,
-    getAutoSyncFolderKeys: (): string[] => state.autoKeys,
-    setAutoSyncFolderKeys: (keys: string[]): void => {
+    getMusicFolderUris: (): string[] => state.musicFolderUris,
+    getMusicFolderAutoSyncKeys: (): string[] => state.autoKeys,
+    setMusicFolderAutoSyncKeys: (keys: string[]): void => {
       state.autoKeys = keys;
     },
     setFolderAutoSyncing: (syncing: boolean): void => {
@@ -306,6 +310,36 @@ export default function schedulerTimersTest() {
       expect(timers.pending.size).assertEqual(1);
       timers.runLast();
       expect(state.syncCalls.length).assertEqual(1);
+    });
+
+    it('folder_auto_sync_keys_dual_read_and_write_new_key', 0, () => {
+      const timers: FakeTimerScheduler = new FakeTimerScheduler();
+      const state: MusicFolderAutoState = new MusicFolderAutoState();
+      const settings: FakeSettings = new FakeSettings();
+      const uri: string = 'uri://folder';
+      const legacyKey: string = MusicFolderService.dedupKey(uri);
+      settings.putString(LEGACY_AUTO_SYNC_FOLDER_KEYS_KEY, JSON.stringify([legacyKey]));
+      const scheduler: MusicFolderAutoSyncScheduler = new MusicFolderAutoSyncScheduler(
+        settings, makeFolderHost(state), timers, (): number => 20000);
+
+      const keys: string[] = scheduler.loadKeys();
+      expect(keys.length).assertEqual(1);
+      expect(keys[0]).assertEqual(legacyKey);
+      expect(settings.getString(MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY, ''))
+        .assertEqual(JSON.stringify([legacyKey]));
+
+      const otherKey: string = MusicFolderService.dedupKey('uri://other');
+      settings.putString(MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY, JSON.stringify([otherKey]));
+      const preferred: string[] = scheduler.loadKeys();
+      expect(preferred.length).assertEqual(1);
+      expect(preferred[0]).assertEqual(otherKey);
+
+      settings.putString(MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY, JSON.stringify([]));
+      scheduler.setEnabled(uri, true);
+      expect(settings.getString(MUSIC_FOLDER_AUTO_SYNC_KEYS_KEY, ''))
+        .assertEqual(JSON.stringify([legacyKey]));
+      expect(settings.getString(LEGACY_AUTO_SYNC_FOLDER_KEYS_KEY, ''))
+        .assertEqual(JSON.stringify([legacyKey]));
     });
   });
 }

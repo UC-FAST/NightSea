@@ -245,7 +245,7 @@ export class SongActionController {
   /** NAS 在线歌曲：关闭更多菜单后下载并导入到本地曲库。 */
   downloadNasImport(): void {
     const song: Song | undefined = this.host.getSong();
-    if (song === undefined || !song.nasOnly) {
+    if (song === undefined || !song.remoteOnly) {
       return;
     }
     this.host.setActiveSheet(SheetKind.NONE);

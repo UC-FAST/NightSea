@@ -1,6 +1,5 @@
 import { fileStem } from '../../common/FolderPath';
 import { remoteFolderName, remoteKey } from '../../common/NasPath';
-import { normalizeRemotePath } from '../../common/RemotePath';
 import { parseNasSourceValue, NasSourceRef, nasStableFileKey } from '../../common/NasDedup';
 import { ImportSource } from '../../model/ImportSource';
 import { Song } from '../../model/Song';
@@ -71,7 +70,7 @@ export function buildNasImportSource(connection: NasConnection, entry: NasEntry,
   source.uri = tempPath;
   source.identityKey = MusicFolderService.dedupKey(logicalSource);
   source.folderName = remoteFolderName(connection.rootPath, entry.path);
-  source.sourceFolder = `webdav://${connection.id}${normalizeRemotePath(connection.rootPath)}`;
+  source.sourceFolder = remoteKey(connection.id, connection.rootPath);
   source.size = entry.size;
   source.modifiedAt = entry.modifiedAt;
   source.logicalSourcePath = logicalSource;

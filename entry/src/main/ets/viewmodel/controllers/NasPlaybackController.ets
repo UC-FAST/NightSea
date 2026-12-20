@@ -77,7 +77,7 @@ export class NasPlaybackController {
     if (this.host.getPlayMode() === PlayModeType.SHUFFLE) {
       const playable: boolean[] = [];
       for (let i = 0; i < songs.length; i++) {
-        playable.push(songs[i].nasOnly);
+        playable.push(songs[i].remoteOnly);
       }
       const pick: number = pickShuffleStartIndex(playable, Math.random());
       if (pick >= 0) {

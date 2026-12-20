@@ -1,5 +1,11 @@
+import { common } from '@kit.AbilityKit';
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
+import { advanceMigrationTapCount, MigrationTapResult } from '../common/MigrationStatusRules';
+import {
+  collectDeviceMigrationStatus, DeviceMigrationStatus, formatDeviceMigrationStatus
+} from '../service/MigrationStatusService';
+import { NasConnection } from '../model/NasConnection';
 import { Icon } from '../common/Icons';
 import { copyPlainText } from '../common/Clipboard';
 import { songCopyText } from '../common/SongCopyText';
@@ -49,7 +55,7 @@ export struct SongInfoSheet {
   @Param playCount: number = 0;
   @Param cloudOnly: boolean = false;
   /** NAS 在线歌曲：只展示远端文件信息，不读取本地技术信息。 */
-  @Param nasOnly: boolean = false;
+  @Param remoteOnly: boolean = false;
   @Param dlnaConnection: boolean = false;
   @Param nasConnectionName: string = '';
   @Param loudnessGainDb: number = 0;
@@ -80,6 +86,9 @@ export struct SongInfoSheet {
   private loadToken: number = 0;
   private lastSongId: string = '';
   private presenter: SongInfoPresenter = new SongInfoPresenter();
+  private migrationTapCount: number = 0;
+  private migrationTapAt: number = 0;
+  private migrationStatusLoading: boolean = false;
 
   aboutToAppear(): void {
     this.lastSongId = this.songId;
@@ -90,6 +99,7 @@ export struct SongInfoSheet {
     this.loadToken++;
     this.coverRefreshToken++;
     this.copyRequestToken++;
+    this.resetMigrationTaps();
     this.stopCoverSpin();
   }
 
@@ -100,6 +110,7 @@ export struct SongInfoSheet {
     }
     this.lastSongId = this.songId;
     this.resetCopyState();
+    this.resetMigrationTaps();
     this.resetAndLoad();
   }
 
@@ -130,7 +141,7 @@ export struct SongInfoSheet {
     this.mimeType = '';
     this.coverSourceLabel = '';
     this.coverMissing = false;
-    if (this.nasOnly) {
+    if (this.remoteOnly) {
       this.loadToken++;
       return;
     }
@@ -216,6 +227,60 @@ export struct SongInfoSheet {
   private resetCopyState(): void {
     this.copyRequestToken++;
     this.copied = false;
+  }
+
+  private resetMigrationTaps(): void {
+    this.migrationTapCount = 0;
+    this.migrationTapAt = 0;
+  }
+
+  /** 连续点击歌曲名 5 次（相邻间隔 ≤1.5s）弹出只读迁移状态诊断。 */
+  private onSongTitleTap(): void {
+    if (this.migrationStatusLoading) {
+      return;
+    }
+    const now: number = Date.now();
+    const result: MigrationTapResult =
+      advanceMigrationTapCount(this.migrationTapCount, this.migrationTapAt, now);
+    this.migrationTapCount = result.count;
+    this.migrationTapAt = result.count > 0 ? now : 0;
+    if (!result.triggered) {
+      return;
+    }
+    this.showMigrationStatus();
+  }
+
+  private async showMigrationStatus(): Promise<void> {
+    if (this.migrationStatusLoading) {
+      return;
+    }
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      showAppToast(this.getUIContext(), I18n.t('migration_status_failed'));
+      return;
+    }
+    this.migrationStatusLoading = true;
+    try {
+      const ids: string[] = this.vm.nasTabController.connections.map(
+        (connection: NasConnection): string => connection.id);
+      const status: DeviceMigrationStatus = await collectDeviceMigrationStatus(context, ids);
+      const message: string = formatDeviceMigrationStatus(status);
+      this.getUIContext().showAlertDialog({
+        title: I18n.t('migration_status_title'),
+        message: message,
+        autoCancel: true,
+        buttons: [{
+          value: I18n.t('close'),
+          action: () => {
+          }
+        }]
+      });
+    } catch (err) {
+      showAppToast(this.getUIContext(), I18n.t('migration_status_failed'));
+    } finally {
+      this.migrationStatusLoading = false;
+    }
   }
 
   private loadLyricsSource(): void {
@@ -560,6 +625,9 @@ export struct SongInfoSheet {
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.MARQUEE })
             .marqueeOptions({ start: true, fadeout: true })
+            .onClick(() => {
+              this.onSongTitleTap();
+            })
           Text(`${I18n.displayArtist(this.artist)} · ${I18n.displayAlbum(this.album)}`)
             .width('100%')
             .fontSize(Theme.F_AUX)
@@ -576,7 +644,7 @@ export struct SongInfoSheet {
       .alignItems(VerticalAlign.Center)
       .margin({ bottom: SHEET_SECTION_GAP })
 
-      if (this.nasOnly) {
+      if (this.remoteOnly) {
         this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
         this.InfoRow(I18n.t('info_file_format'), this.fileFormat())
         this.InfoRow(I18n.t('info_duration'), this.durationText())

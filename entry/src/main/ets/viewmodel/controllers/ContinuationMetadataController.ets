@@ -81,7 +81,7 @@ export function cloneNasSong(song: Song): Song {
   copy.cloudOnly = song.cloudOnly;
   copy.cloudPath = song.cloudPath;
   copy.trackNo = song.trackNo;
-  copy.nasOnly = song.nasOnly;
+  copy.remoteOnly = song.remoteOnly;
   copy.remoteConnectionId = song.remoteConnectionId;
   return copy;
 }
@@ -120,7 +120,7 @@ export class ContinuationMetadataController {
 
   /** 接续恢复起播后请求补拉取；不等待结果。 */
   request(song: Song): void {
-    if (!song.nasOnly || song.remoteConnectionId.length === 0 || song.sourcePath.length === 0) {
+    if (!song.remoteOnly || song.remoteConnectionId.length === 0 || song.sourcePath.length === 0) {
       return;
     }
     this.fetcher.reset();

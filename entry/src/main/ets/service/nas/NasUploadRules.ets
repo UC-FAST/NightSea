@@ -14,7 +14,7 @@ const MAX_TEMP_SEED_LENGTH: number = 40;
 
 /** 本地可上传歌曲：排除 NAS 在线条目、仅云端歌曲与无本地文件路径的条目。 */
 export function isNasUploadableSong(song: Song): boolean {
-  return !song.nasOnly && !song.cloudOnly && song.filePath.length > 0;
+  return !song.remoteOnly && !song.cloudOnly && song.filePath.length > 0;
 }
 
 /** DLNA 媒体服务器只读，不可作为上传目标；WebDAV 与 SMB 可上传。 */

@@ -177,7 +177,7 @@ export class NasLibraryAdapter {
 
   /** 为可见行构造元数据请求；目录、已尝试或已缓存歌曲返回 undefined。 */
   metadataTarget(song: Song): NasStreamMetadataTarget | undefined {
-    if (!song.nasOnly || this.metadataAttempted.has(song.id)) {
+    if (!song.remoteOnly || this.metadataAttempted.has(song.id)) {
       return undefined;
     }
     const entry: NasEntry | undefined = this.entryBySongId.get(song.id);
@@ -308,7 +308,7 @@ export class NasLibraryAdapter {
       song.addedAt = entry.modifiedAt;
       song.sourcePath = entry.path;
       song.folder = currentPath;
-      song.nasOnly = true;
+      song.remoteOnly = true;
       song.remoteConnectionId = connectionId;
       const cached: NasCachedMetadata | undefined = this.metadataCache.get(song.id);
       if (cached !== undefined) {

@@ -41,7 +41,7 @@ export struct SongCard {
   @Param showFavorite: boolean = true;
   @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** NAS 在线歌曲：封面右下角显示外接盘来源徽标。 */
-  @Param nasOnly: boolean = false;
+  @Param remoteOnly: boolean = false;
   @Param downloading: boolean = false;
   /** NAS 当前歌曲下载进度 0..1；-1 表示非当前下载项。 */
   @Param nasDownloadProgress: number = -1;
@@ -100,7 +100,7 @@ export struct SongCard {
   }
 
   private accessibilityLabel(): string {
-    return songA11yLabel(this.title, this.subtitle(), this.cloudState, this.nasOnly);
+    return songA11yLabel(this.title, this.subtitle(), this.cloudState, this.remoteOnly);
   }
 
   @Builder
@@ -294,10 +294,10 @@ export struct SongCard {
 
         CloudStateBadge({
           state: this.cloudState,
-          overrideIconName: this.nasOnly
+          overrideIconName: this.remoteOnly
             ? (this.hasActiveNasDownload() ? 'download' : 'externaldrive-3')
             : '',
-          overrideAccessibilityText: this.nasOnly && this.hasActiveNasDownload()
+          overrideAccessibilityText: this.remoteOnly && this.hasActiveNasDownload()
             ? I18n.t('nas_downloading') : '',
           badgeSize: Theme.BADGE_SIZE_CARD,
           iconSize: Theme.BADGE_ICON_CARD,

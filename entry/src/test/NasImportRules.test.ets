@@ -118,10 +118,10 @@ export default function nasImportRulesTest() {
       expect(source.uri).assertEqual('/tmp/song.flac');
       expect(source.identityKey.length > 0).assertTrue();
       expect(source.folderName).assertEqual('album');
-      expect(source.sourceFolder).assertEqual('webdav://connection-1/library');
+      expect(source.sourceFolder).assertEqual('remote://connection-1/library');
       expect(source.size).assertEqual(12345);
       expect(source.modifiedAt).assertEqual(67890);
-      expect(source.logicalSourcePath).assertEqual('webdav://connection-1/album/Song.flac');
+      expect(source.logicalSourcePath).assertEqual('remote://connection-1/album/Song.flac');
       expect(source.title).assertEqual('Song');
       expect(source.useFolderImport).assertTrue();
     });

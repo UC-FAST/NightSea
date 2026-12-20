@@ -25,7 +25,9 @@ export class ContinuationSnapshot {
   playing: boolean = false;
   /** 源端播放倍速；旧快照可能没有该字段，目标端按默认 1.0x 处理。 */
   playbackSpeed: number = DEFAULT_PLAYBACK_SPEED;
-  /** true 表示源端为 NAS 在线播放，目标端走 NAS 连接匹配与在线流恢复。 */
+  /** true 表示源端为远端流在线播放（NAS 在线/后续远端源），目标端走远端连接匹配与流恢复。 */
+  remoteOnly: boolean = false;
+  /** 旧跨端兼容字段：与 remoteOnly 双写/双读，旧目标端仍读取该字段；待旧客户端退役后移除。 */
   onlineOnly: boolean = false;
   /** 源端 NAS 连接标识；两端云同步同一连接时可直接按 id 匹配。 */
   remoteConnectionId: string = '';
@@ -42,9 +44,12 @@ export class ContinuationSnapshot {
 
 /** 旧快照缺少 NAS 可选字段或字段类型异常时归一化为默认值（不改变 schemaVersion）。 */
 export function ensureContinuationSnapshotDefaults(snapshot: ContinuationSnapshot): ContinuationSnapshot {
-  if (typeof snapshot.onlineOnly !== 'boolean') {
-    snapshot.onlineOnly = false;
-  }
+  // 版本兼容保留（后续删除）：旧快照只有 onlineOnly，缺失 remoteOnly 时回退并同步两字段。
+  const legacyOnlineOnly: boolean = typeof snapshot.onlineOnly === 'boolean' ? snapshot.onlineOnly : false;
+  const nextRemoteOnly: boolean = typeof snapshot.remoteOnly === 'boolean'
+    ? snapshot.remoteOnly : legacyOnlineOnly;
+  snapshot.remoteOnly = nextRemoteOnly;
+  snapshot.onlineOnly = nextRemoteOnly;
   if (typeof snapshot.album !== 'string') {
     snapshot.album = '';
   }

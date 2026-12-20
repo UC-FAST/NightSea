@@ -79,5 +79,21 @@ export default function continuationMatcherTest() {
       const matcher: ContinuationMatcher = makeMatcher([], ['cloud-1']);
       expect(matcher.resolveIn(snapshot, [candidate]) === undefined).assertTrue();
     });
+
+    it('matches_source_path_across_legacy_and_remote_prefixes', 0, () => {
+      const migrated: Song = makeSong('', '', '', 0, 0);
+      migrated.sourcePath = 'remote://nas-1/Music/a.flac';
+      const legacySnapshot: ContinuationSnapshot = makeSnapshot('', '', 0, 0);
+      legacySnapshot.sourcePath = 'webdav://nas-1/Music/a.flac';
+      const matched: Song | undefined = makeMatcher([migrated]).resolve(legacySnapshot);
+      expect(matched === migrated).assertTrue();
+
+      const legacy: Song = makeSong('', '', '', 0, 0);
+      legacy.sourcePath = 'webdav://nas-2/Music/b.flac';
+      const remoteSnapshot: ContinuationSnapshot = makeSnapshot('', '', 0, 0);
+      remoteSnapshot.sourcePath = 'remote://nas-2/Music/b.flac';
+      const reverseMatched: Song | undefined = makeMatcher([legacy]).resolve(remoteSnapshot);
+      expect(reverseMatched === legacy).assertTrue();
+    });
   });
 }

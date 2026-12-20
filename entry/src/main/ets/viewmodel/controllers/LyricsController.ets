@@ -70,16 +70,16 @@ export class LyricsController {
   }
 
   private cachedLyrics(song: Song): string {
-    return song.nasOnly ? this.nasLyrics.get(song.id) : this.cache.loadLyrics(song.id);
+    return song.remoteOnly ? this.nasLyrics.get(song.id) : this.cache.loadLyrics(song.id);
   }
 
   private hasLyrics(song: Song): boolean {
-    return song.nasOnly ? this.nasLyrics.has(song.id) : this.cache.hasLyrics(song.id);
+    return song.remoteOnly ? this.nasLyrics.has(song.id) : this.cache.hasLyrics(song.id);
   }
 
   private rememberLyrics(song: Song, content: string, sourceType: string = '',
     sourceDetail: string = ''): boolean {
-    if (song.nasOnly) {
+    if (song.remoteOnly) {
       this.nasLyrics.remember(song.id, content, sourceDetail);
       return this.nasLyrics.has(song.id);
     }
@@ -87,11 +87,11 @@ export class LyricsController {
   }
 
   private isLyricsMissed(song: Song): boolean {
-    return song.nasOnly ? this.nasLyrics.isMiss(song.id) : this.cache.isLyricsMissed(song.id);
+    return song.remoteOnly ? this.nasLyrics.isMiss(song.id) : this.cache.isLyricsMissed(song.id);
   }
 
   private markLyricsMissed(song: Song): void {
-    if (song.nasOnly) {
+    if (song.remoteOnly) {
       this.nasLyrics.markMiss(song.id);
       return;
     }
@@ -99,7 +99,7 @@ export class LyricsController {
   }
 
   private isLyricsUserCleared(song: Song): boolean {
-    return song.nasOnly ? false : this.cache.isLyricsUserCleared(song.id);
+    return song.remoteOnly ? false : this.cache.isLyricsUserCleared(song.id);
   }
 
   refreshLyrics(): void {
@@ -123,7 +123,7 @@ export class LyricsController {
   /** 当前歌曲歌词内容：在线读会话内存，本地读歌词缓存。 */
   lyricsContent(songId: string): string {
     const current: Song | undefined = this.currentSong();
-    if (current !== undefined && current.nasOnly && current.id === songId) {
+    if (current !== undefined && current.remoteOnly && current.id === songId) {
       return this.nasLyrics.get(songId);
     }
     return this.cache.loadLyrics(songId);
@@ -137,7 +137,7 @@ export class LyricsController {
   /** 清除指定歌曲的歌词缓存；正在播放时同步清空歌词页。 */
   clearLyricsForSong(songId: string): void {
     const current: Song | undefined = this.host.getCurrentSong();
-    if (current !== undefined && current.nasOnly && current.id === songId) {
+    if (current !== undefined && current.remoteOnly && current.id === songId) {
       this.clearNasLyrics(songId);
       return;
     }
@@ -170,7 +170,7 @@ export class LyricsController {
     this.nasLyrics.forget(songId);
     this.nasLyrics.markMiss(songId);
     const current: Song | undefined = this.host.getCurrentSong();
-    if (current !== undefined && current.nasOnly && current.id === songId) {
+    if (current !== undefined && current.remoteOnly && current.id === songId) {
       this.session.token++;
       this.session.loadingToken = -1;
       this.presenter.clearRaw();
@@ -239,7 +239,7 @@ export class LyricsController {
         this.presenter.applyLyrics(cached, song);
         return;
       }
-      const fromCloud: boolean = song.nasOnly ? false : await this.cloud.loadLyricsFromCloud(song, token);
+      const fromCloud: boolean = song.remoteOnly ? false : await this.cloud.loadLyricsFromCloud(song, token);
       if (fromCloud || token !== this.session.token) {
         return;
       }
@@ -362,7 +362,7 @@ export class LyricsController {
   /** 查询指定歌曲云端歌词记录的来源分类；只读，用于来源菜单标注。 */
   async queryCloudLyricsRecordSource(song: Song): Promise<CloudLyricsRecordSource> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (context === undefined || song.nasOnly) {
+    if (context === undefined || song.remoteOnly) {
       return CloudLyricsRecordSource.NONE;
     }
     try {

@@ -143,9 +143,9 @@ export struct SheetHostView {
     return song !== undefined ? song.cloudOnly : false;
   }
 
-  private actionSongNasOnly(): boolean {
+  private actionSongRemoteOnly(): boolean {
     const song: Song | undefined = this.session.actionSong;
-    return song !== undefined ? song.nasOnly : false;
+    return song !== undefined ? song.remoteOnly : false;
   }
 
   private actionSongLocalOnlyUploadable(): boolean {
@@ -168,8 +168,8 @@ export struct SheetHostView {
     this.session.show(SheetKind.UPLOAD_TARGET, SheetKind.NONE);
   }
 
-  private infoSongNasOnly(): boolean {
-    return this.session.infoSong.nasOnly;
+  private infoSongRemoteOnly(): boolean {
+    return this.session.infoSong.remoteOnly;
   }
 
   private infoSongIsDlna(): boolean {
@@ -291,7 +291,7 @@ export struct SheetHostView {
       lyricsSourceLoading: this.session.lyricsSourceLoading,
       lyricsSourceSignature: this.vm.lyricsSourceSignature,
       cloudOnly: this.actionSongCloudOnly(),
-      nasOnly: this.actionSongNasOnly(),
+      remoteOnly: this.actionSongRemoteOnly(),
       cloudUploadAvailable: this.cloudUploadAvailable,
       nasUploadAvailable: this.nasUploadAvailable,
       cloudUploadLocalOnly: this.actionSongLocalOnlyUploadable(),
@@ -389,7 +389,7 @@ export struct SheetHostView {
       initialFileSize: this.session.infoSong.size,
       playCount: this.vm.playCount(this.session.infoSong.id),
       cloudOnly: this.session.infoSong.cloudOnly,
-      nasOnly: this.infoSongNasOnly(),
+      remoteOnly: this.infoSongRemoteOnly(),
       dlnaConnection: this.infoSongIsDlna(),
       nasConnectionName: this.infoSongConnectionName(),
       loudnessGainDb: this.session.infoSong.id === this.vm.currentLoudnessSongId

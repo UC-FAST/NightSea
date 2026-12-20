@@ -224,13 +224,13 @@ export struct SettingsFolderSheet {
     this.refreshFolderCounts();
   }
 
-  @Monitor('vm.libraryVersion', 'vm.folderUris')
+  @Monitor('vm.libraryVersion', 'vm.musicFolderUris')
   onFolderDataChanged(): void {
     this.refreshFolderCounts();
   }
 
   private refreshFolderCounts(): void {
-    this.folderCounts = countSongsByFolderKey(this.vm.songs, this.vm.folderUris);
+    this.folderCounts = countSongsByFolderKey(this.vm.songs, this.vm.musicFolderUris);
   }
 
   private folderCount(uri: string): number {
@@ -246,7 +246,7 @@ export struct SettingsFolderSheet {
   }
 
   private totalSongCount(): number {
-    const uris: string[] = this.folderUris();
+    const uris: string[] = this.musicFolderUris();
     let total: number = 0;
     for (let i = 0; i < uris.length; i++) {
       total += this.liveFolderCount(uris[i]);
@@ -255,13 +255,13 @@ export struct SettingsFolderSheet {
   }
 
   private folderSummary(): string {
-    const count: number = this.folderUris().length;
+    const count: number = this.musicFolderUris().length;
     return `${I18n.plural('folder_count', count)}${META_SEPARATOR}` +
       `${I18n.plural('song_count_short', this.totalSongCount())}`;
   }
 
-  private folderUris(): string[] {
-    return this.vm.folderUris;
+  private musicFolderUris(): string[] {
+    return this.vm.musicFolderUris;
   }
 
   private isMusicFolderSyncing(uri: string): boolean {
@@ -273,7 +273,7 @@ export struct SettingsFolderSheet {
   }
 
   private canSyncAll(): boolean {
-    return this.vm.folderUris.length > 0 && this.folderActionsEnabled();
+    return this.vm.musicFolderUris.length > 0 && this.folderActionsEnabled();
   }
 
   private syncProgressLabel(): string {
@@ -533,7 +533,7 @@ export struct SettingsFolderSheet {
 
   @Builder
   FolderContent() {
-    if (this.folderUris().length === 0) {
+    if (this.musicFolderUris().length === 0) {
       EmptyStateView({
         iconName: 'folder',
         title: I18n.t('no_music_folders'),
@@ -553,7 +553,7 @@ export struct SettingsFolderSheet {
         this.OverviewRow()
 
         List({ space: FOLDER_LIST_GAP }) {
-          ForEach(this.folderUris(), (uri: string) => {
+          ForEach(this.musicFolderUris(), (uri: string) => {
             ListItem() {
               this.FolderRow(uri)
             }
