@@ -112,11 +112,11 @@ export class NightSeaDatabase {
   private runMigrations(store: relationalStore.RdbStore, from: number): boolean {
     let ok: boolean = true;
     if (from < 1) {
-      if (!this.adoptLegacySchema(store)) {
+      if (!this.runV1BaselineMigrations(store)) {
         ok = false;
       }
     }
-    // v2 -> v3：local songs 增加线性峰值，用于正增益限幅；adoptLegacySchema 新建表时已包含该列。
+    // v2 -> v3：local songs 增加线性峰值，用于正增益限幅；runV1BaselineMigrations 新建表时已包含该列。
     if (from < 3) {
       try {
         store.executeSync('ALTER TABLE songs ADD COLUMN loudnessPeak REAL');
@@ -276,7 +276,7 @@ export class NightSeaDatabase {
   }
 
   /** 旧版本 songs 表结构不同，保留为 legacy 表并创建当前结构。 */
-  private migrateLegacySongsTable(store: relationalStore.RdbStore): boolean {
+  private archiveLegacySongsTable(store: relationalStore.RdbStore): boolean {
     if (this.songsTableHasFileColumn(store)) {
       return true;
     }
@@ -370,9 +370,9 @@ export class NightSeaDatabase {
   }
 
   /** v0 -> v1：保留现有迁移顺序；任一步失败都继续尝试其余步骤，但阻止写版本号。 */
-  private adoptLegacySchema(store: relationalStore.RdbStore): boolean {
+  private runV1BaselineMigrations(store: relationalStore.RdbStore): boolean {
     let ok: boolean = true;
-    if (!this.migrateLegacySongsTable(store)) {
+    if (!this.archiveLegacySongsTable(store)) {
       ok = false;
     }
     if (this.songsTableHasFileColumn(store)) {
@@ -442,14 +442,18 @@ export class NightSeaDatabase {
 
   /** 旧双表封面结构升级为每歌独立封面；保留行，缺失的 cloudPath/sizeBytes 用空值。 */
   private rebuildSongCoversIfNeeded(store: relationalStore.RdbStore): boolean {
+    this.dropLegacyCoversTable(store);
+    return this.rebuildTablePreservingRows(store, 'songcovers', 'songcovers_migrate',
+      CREATE_SONG_COVERS_MIGRATE_SQL, SONG_COVER_COLUMNS, 'songKey',
+      this.songCoverDefaults(), '');
+  }
+
+  private dropLegacyCoversTable(store: relationalStore.RdbStore): void {
     try {
       store.executeSync('DROP TABLE IF EXISTS covers');
     } catch (error) {
       Logger.warn('NightSeaDb', 'drop legacy covers table failed');
     }
-    return this.rebuildTablePreservingRows(store, 'songcovers', 'songcovers_migrate',
-      CREATE_SONG_COVERS_MIGRATE_SQL, SONG_COVER_COLUMNS, 'songKey',
-      this.songCoverDefaults(), '');
   }
 
   /** 旧表逐列复制到目标结构；行数不一致或缺少主键时回滚并保留旧表。 */

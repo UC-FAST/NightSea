@@ -535,10 +535,10 @@ export class PlayerViewModel {
       if (!stopped) {
         return;
       }
-      this.selectHighlightedSongIfNeeded();
+      this.selectFirstVisibleSongIfNeeded();
     }).catch((err: BusinessError) => {
       noteFailure('Player', 'stop online playback for removed NAS connection', err);
-      this.selectHighlightedSongIfNeeded();
+      this.selectFirstVisibleSongIfNeeded();
     });
   }
 
@@ -804,7 +804,7 @@ export class PlayerViewModel {
       currentSong: (): Song | undefined => this.currentSong(),
       indexOfId: (id: string): number => this.indexOfId(id),
       firstVisibleSongIndex: (): number => this.firstVisibleSongIndex(),
-      selectHighlightedSongIfNeeded: (): void => this.selectHighlightedSongIfNeeded(),
+      selectFirstVisibleSongIfNeeded: (): void => this.selectFirstVisibleSongIfNeeded(),
       rebuildSongIndex: (): void => {
         this.rebuildSongIndex();
       },
@@ -1086,7 +1086,7 @@ export class PlayerViewModel {
       bumpLibraryVersion: (): void => {
         this.bumpLibraryVersion();
       },
-      selectHighlightedSongIfNeeded: (): void => this.selectHighlightedSongIfNeeded(),
+      selectFirstVisibleSongIfNeeded: (): void => this.selectFirstVisibleSongIfNeeded(),
       bumpPlaylistVersion: (): void => {
         this.bumpPlaylistVersion();
       },
@@ -1263,7 +1263,7 @@ export class PlayerViewModel {
     this.context = context;
     this.initPlatformServices(context);
     try {
-      const songsOk: boolean = this.loadLibraryState(context);
+      const songsOk: boolean = this.initializeLibraryState(context);
       this.attachCloudListeners();
       this.restoreSortAndPlaybackSettings();
       this.initFolderAndSourceState();
@@ -1297,7 +1297,7 @@ export class PlayerViewModel {
   }
 
   /** 加载曲库与歌单并建立索引；返回歌曲是否读取成功。 */
-  private loadLibraryState(context: common.UIAbilityContext): boolean {
+  private initializeLibraryState(context: common.UIAbilityContext): boolean {
     this.cache.init(context);
     gripState.start();
     ShareService.cleanup(context);
@@ -1508,7 +1508,7 @@ export class PlayerViewModel {
   }
 
   private loadPlayStats(): void {
-    this.playStatsController.load();
+    this.playStatsController.loadAndMigrate();
   }
 
   /** 云端 playCount 与本地统计取较大值，避免跨设备次数回退。*/
@@ -1683,8 +1683,8 @@ export class PlayerViewModel {
       const song: Song = this.songs[this.currentIndex];
       if (song.cloudOnly) {
         const requestId: number = ++this.playRequestGeneration;
-        this.downloadCloudOnlySong(song, requestId).catch((err: BusinessError) => {
-          noteFailure('PlayerVM', 'downloadCloudOnlySong on play', err);
+        this.downloadCloudSongAndPlay(song, requestId).catch((err: BusinessError) => {
+          noteFailure('PlayerVM', 'downloadCloudSongAndPlay on play', err);
         });
         return;
       }
@@ -1720,8 +1720,8 @@ export class PlayerViewModel {
       const song: Song = this.songs[this.currentIndex];
       if (song.cloudOnly) {
         const requestId: number = ++this.playRequestGeneration;
-        this.downloadCloudOnlySong(song, requestId).catch((err: BusinessError) => {
-          noteFailure('PlayerVM', 'downloadCloudOnlySong on resume', err);
+        this.downloadCloudSongAndPlay(song, requestId).catch((err: BusinessError) => {
+          noteFailure('PlayerVM', 'downloadCloudSongAndPlay on resume', err);
         });
         return;
       }
@@ -1818,8 +1818,8 @@ export class PlayerViewModel {
         });
       }
       const requestId: number = ++this.playRequestGeneration;
-      this.downloadCloudOnlySong(target, requestId).catch((err: BusinessError) => {
-        noteFailure('PlayerVM', 'downloadCloudOnlySong on playIndex', err);
+      this.downloadCloudSongAndPlay(target, requestId).catch((err: BusinessError) => {
+        noteFailure('PlayerVM', 'downloadCloudSongAndPlay on playIndex', err);
       });
       return;
     }
@@ -2346,7 +2346,7 @@ export class PlayerViewModel {
     return PLAYER_CACHE_STATE.cachedAccountLoggedIn;
   }
 
-  private async downloadCloudOnlySong(song: Song, requestId: number): Promise<void> {
+  private async downloadCloudSongAndPlay(song: Song, requestId: number): Promise<void> {
     await backgroundTaskCoordinator.retainOnDemandTransfer();
     try {
       const success: boolean = await this.cloudAudio.ensureCloudSongDownloaded(song.id);
@@ -2556,7 +2556,7 @@ export class PlayerViewModel {
   }
 
   /** 关闭云同步时清理不可用的当前云歌曲；仅手动关闭路径调用，退出登录仍走 purge。*/
-  handleCloudSyncDisabled(): void {
+  clearCurrentCloudOnlySongOnSyncDisabled(): void {
     const song: Song | undefined = this.currentSong();
     if (song === undefined || !song.cloudOnly) {
       return;
@@ -2586,7 +2586,7 @@ export class PlayerViewModel {
   }
 
   /** 首次有歌且没有当前歌曲时，选中当前高亮（列表首行可见）歌曲；只设为当前，不自动播放。*/
-  private selectHighlightedSongIfNeeded(): void {
+  private selectFirstVisibleSongIfNeeded(): void {
     if (this.nasSong !== undefined) {
       return;
     }
@@ -2776,7 +2776,7 @@ export class PlayerViewModel {
   }
 
   /** 后台期间歌曲或封面变化时递增序号，回前台由可动画封面直接同步到静态底层。 */
-  private syncCoverAfterForeground(): void {
+  private detectBackgroundCoverChanges(): void {
     const songVersionBefore: number = this.backgroundCoverSongVersion;
     if (songVersionBefore < 0) {
       return;
@@ -2792,7 +2792,7 @@ export class PlayerViewModel {
   }
 
   onForeground(): void {
-    this.syncCoverAfterForeground();
+    this.detectBackgroundCoverChanges();
     // 先取走后台期间的歌词脏标记，再恢复前台状态：只有歌词真的变化过才重建列表。
     const rebuildNeeded: boolean = this.lyricsUiSignals.enterForeground();
     // 长锁屏后上一轮云同步可能卡死：先放弃无进展的旧同步，恢复 UI 与可重试状态。

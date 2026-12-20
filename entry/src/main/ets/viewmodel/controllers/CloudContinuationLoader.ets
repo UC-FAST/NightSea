@@ -57,7 +57,7 @@ export class CloudContinuationLoader {
   }
 
   /** 把接续匹配到的云端候选落为本地 cloudOnly 条目，按 SongKey 去重。 */
-  ensureContinuationSongEntry(candidate: Song): Song {
+  getOrInsertContinuationSongEntry(candidate: Song): Song {
     const candidateKey: string = SongKey.of(candidate);
     const songs: Song[] = this.host.getSongs();
     for (let i = 0; i < songs.length; i++) {

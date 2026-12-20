@@ -296,8 +296,8 @@ export class CloudLibraryController {
       await this.reloadCloudLibrary();
       await this.refreshCloudAudioUsage();
       // songfiles 已是刚同步的最新结果，此时才安全地恢复中断上传并清理历史孤儿。
-      await this.cloudAudio.recoverPendingUploads();
-      await this.cloudAudio.reconcileOrphanArtifacts();
+      await this.cloudAudio.cleanupAbandonedUploads();
+      await this.cloudAudio.deleteOrphanCloudArtifactsOnce();
       // 按“已发布音频”筛选补齐 songmeta/封面。
       this.pushSongMeta();
       this.cloudCovers.pushSongCovers();
@@ -736,7 +736,7 @@ export class CloudLibraryController {
       this.playlists.rebuildPlaylistSongIds();
       if (wasEmpty) {
         // 首次从云端拉回曲库：选中当前高亮（列表首行）歌曲，迷你播放器随 hasCurrent 出现。
-        this.host.selectHighlightedSongIfNeeded();
+        this.host.selectFirstVisibleSongIfNeeded();
       }
       Logger.info('CloudSync', `added ${added.length} cloud-only song(s)`);
       this.cloudCovers.enqueue(this.host.getSongs());
@@ -759,8 +759,8 @@ export class CloudLibraryController {
   }
 
   /** 把接续匹配到的云端候选落为本地 cloudOnly 条目，按 SongKey 去重。 */
-  ensureContinuationSongEntry(candidate: Song): Song {
-    return this.continuationLoader.ensureContinuationSongEntry(candidate);
+  getOrInsertContinuationSongEntry(candidate: Song): Song {
+    return this.continuationLoader.getOrInsertContinuationSongEntry(candidate);
   }
 
   /** 可写入云端 playlists 表的本地歌单；收藏固定歌单只保存在本机。 */

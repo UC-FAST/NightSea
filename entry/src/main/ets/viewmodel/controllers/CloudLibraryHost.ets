@@ -20,7 +20,7 @@ export interface CloudLibraryHost {
   setCloudAudioCount: (count: number) => void;
   setCloudAudioBytes: (bytes: number) => void;
   bumpLibraryVersion: () => void;
-  selectHighlightedSongIfNeeded: () => void;
+  selectFirstVisibleSongIfNeeded: () => void;
   bumpPlaylistVersion: () => void;
   songById: (id: string) => Song | undefined;
   rebuildSongIndex: () => void;

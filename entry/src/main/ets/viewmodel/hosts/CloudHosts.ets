@@ -27,7 +27,7 @@ export interface CloudHostContext {
   setCloudAudioCount: (count: number) => void;
   setCloudAudioBytes: (bytes: number) => void;
   bumpLibraryVersion: () => void;
-  selectHighlightedSongIfNeeded: () => void;
+  selectFirstVisibleSongIfNeeded: () => void;
   bumpPlaylistVersion: () => void;
   songById: (id: string) => Song | undefined;
   currentSong: () => Song | undefined;
@@ -105,7 +105,7 @@ export function buildCloudHosts(ctx: CloudHostContext, uiCtx: CloudUiHostContext
     setCloudAudioCount: (count: number): void => ctx.setCloudAudioCount(count),
     setCloudAudioBytes: (bytes: number): void => ctx.setCloudAudioBytes(bytes),
     bumpLibraryVersion: (): void => ctx.bumpLibraryVersion(),
-    selectHighlightedSongIfNeeded: (): void => ctx.selectHighlightedSongIfNeeded(),
+    selectFirstVisibleSongIfNeeded: (): void => ctx.selectFirstVisibleSongIfNeeded(),
     bumpPlaylistVersion: (): void => ctx.bumpPlaylistVersion(),
     songById: (id: string): Song | undefined => ctx.songById(id),
     rebuildSongIndex: (): void => ctx.rebuildSongIndex(),

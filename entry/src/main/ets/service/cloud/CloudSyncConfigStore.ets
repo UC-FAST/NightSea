@@ -53,7 +53,7 @@ export class CloudSyncConfigStore {
   private prefs: preferences.Preferences | undefined = undefined;
   private mirrorPrefs: preferences.Preferences | undefined = undefined;
 
-  load(context: common.UIAbilityContext): CloudSyncCachedConfig {
+  loadAndReconcileCache(context: common.UIAbilityContext): CloudSyncCachedConfig {
     const result: CloudSyncCachedConfig = new CloudSyncCachedConfig();
     let recovered: RecoveredSyncIntent | undefined = undefined;
     let hasIntentKey: boolean = false;

@@ -28,7 +28,7 @@ export class PlayStatsController {
     this.onChanged = onChanged;
   }
 
-  load(): void {
+  loadAndMigrate(): void {
     this.playStats.clear();
     const stats: PlayStat[] = this.stats.loadPlayStats();
     if (this.stats.didPlayStatsLoadFail()) {

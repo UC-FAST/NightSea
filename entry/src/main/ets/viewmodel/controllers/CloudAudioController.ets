@@ -295,7 +295,7 @@ export class CloudAudioController {
       if (selected.length === 0) {
         return CloudAudioActionResult.NOTHING_TO_TRANSFER;
       }
-      await this.recoverPendingUploads();
+      await this.cleanupAbandonedUploads();
       this.beginTransfer(CloudTransferKind.UPLOAD, selected.length);
       let success: boolean = false;
       let storageFull: boolean = false;
@@ -359,7 +359,7 @@ export class CloudAudioController {
           return CloudAudioActionResult.CLOUD_STORAGE_FULL;
         }
         if (outcome === CloudFileSyncOutcome.TIMEOUT) {
-          // 超时不代表上传失败：保留 PENDING_UPLOAD_KEY 与云文件，交给 recoverPendingUploads 判断清理。
+          // 超时不代表上传失败：保留 PENDING_UPLOAD_KEY 与云文件，交给 cleanupAbandonedUploads 判断清理。
           Logger.warn('CloudAudio', 'file sync timed out, keep pending for recovery');
           return CloudAudioActionResult.FAILED;
         }
@@ -580,13 +580,13 @@ export class CloudAudioController {
   }
 
   /** 上次上传中断后的恢复：没有 songfiles 行的 pending key 清理 meta/封面/音频。 */
-  recoverPendingUploads(): Promise<void> {
-    return this.journal.recoverPendingUploads();
+  cleanupAbandonedUploads(): Promise<void> {
+    return this.journal.cleanupAbandonedUploads();
   }
 
   /** 一次性清理没有 songfiles 行的 songcovers/songmeta 历史孤儿。 */
-  reconcileOrphanArtifacts(): Promise<void> {
-    return this.journal.reconcileOrphanArtifacts();
+  deleteOrphanCloudArtifactsOnce(): Promise<void> {
+    return this.journal.deleteOrphanCloudArtifactsOnce();
   }
 
   private async removeCloudAudioByKeys(keys: string[]): Promise<boolean> {

@@ -180,17 +180,17 @@ export default function cloudUploadJournalTest() {
       journal.savePendingUploads([fileRow('k1', 'cloud/k1.mp3')]);
 
       hostState.context = undefined;
-      await journal.recoverPendingUploads();
+      await journal.cleanupAbandonedUploads();
       expect(cloud.calls.length).assertEqual(0);
 
       hostState.context = new TestUploadContext();
       cloud.phaseValue = CloudSyncPhase.FAILED;
-      await journal.recoverPendingUploads();
+      await journal.cleanupAbandonedUploads();
       expect(cloud.calls.length).assertEqual(0);
 
       cloud.phaseValue = CloudSyncPhase.SUCCESS;
       cloud.hasTablesValue = false;
-      await journal.recoverPendingUploads();
+      await journal.cleanupAbandonedUploads();
       expect(cloud.calls.length).assertEqual(0);
       const stillPending: string = storeState.strings.get('cloudPendingUpload') ?? '';
       expect(stillPending.indexOf('k1') >= 0).assertTrue();
@@ -203,7 +203,7 @@ export default function cloudUploadJournalTest() {
         new CloudUploadJournal<TestUploadContext>(makeJournalStore(storeState), cloud,
           makeJournalHost(new JournalHostState()));
       journal.savePendingUploads([fileRow('k1', 'cloud/k1.mp3')]);
-      await journal.recoverPendingUploads();
+      await journal.cleanupAbandonedUploads();
       expect(cloud.calls.join('|')).assertEqual('cover:k1|meta:k1|files:k1|startFileSync|syncNow');
       expect(storeState.removedFiles.join('|')).assertEqual('cloud/k1.mp3');
       const pending: string = storeState.strings.get('cloudPendingUpload') ?? 'unset';
@@ -220,15 +220,15 @@ export default function cloudUploadJournalTest() {
         new CloudUploadJournal<TestUploadContext>(makeJournalStore(storeState), cloud,
           makeJournalHost(new JournalHostState()));
       cloud.lastSyncHasFiles = false;
-      await journal.reconcileOrphanArtifacts();
+      await journal.deleteOrphanCloudArtifactsOnce();
       expect(cloud.calls.length).assertEqual(0);
 
       cloud.lastSyncHasFiles = true;
-      await journal.reconcileOrphanArtifacts();
+      await journal.deleteOrphanCloudArtifactsOnce();
       expect(cloud.calls.join('|')).assertEqual('cover:dead-cover|meta:dead-cover|syncNow');
       expect(storeState.booleans.get('cloudOrphanCleanupDoneV1')).assertTrue();
 
-      await journal.reconcileOrphanArtifacts();
+      await journal.deleteOrphanCloudArtifactsOnce();
       expect(cloud.calls.length).assertEqual(3);
     });
   });

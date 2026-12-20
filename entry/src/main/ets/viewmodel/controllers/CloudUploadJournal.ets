@@ -119,7 +119,7 @@ export class CloudUploadJournal<TContext> {
   }
 
   /** 上次上传中断后的恢复：没有 songfiles 行的 pending key 清理 meta/封面/音频。 */
-  async recoverPendingUploads(): Promise<void> {
+  async cleanupAbandonedUploads(): Promise<void> {
     const context: TContext | undefined = this.host.getContext();
     if (context === undefined) {
       return;
@@ -159,7 +159,7 @@ export class CloudUploadJournal<TContext> {
   }
 
   /** 一次性清理没有 songfiles 行的 songcovers/songmeta 历史孤儿。 */
-  async reconcileOrphanArtifacts(): Promise<void> {
+  async deleteOrphanCloudArtifactsOnce(): Promise<void> {
     const context: TContext | undefined = this.host.getContext();
     if (context === undefined || this.store.getBoolean(ORPHAN_CLEANUP_KEY, false)) {
       return;

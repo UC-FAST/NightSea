@@ -244,7 +244,7 @@ export class ContinuationController {
       return undefined;
     }
     Logger.info('Continue', `resolved cloud candidate: ${cloudSong.title}`);
-    return this.cloudLibrary.ensureContinuationSongEntry(cloudSong);
+    return this.cloudLibrary.getOrInsertContinuationSongEntry(cloudSong);
   }
 
   private restoreAt(index: number, song: Song, snapshot: ContinuationSnapshot): void {

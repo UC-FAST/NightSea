@@ -70,7 +70,7 @@ export interface MusicFolderSyncHost extends MusicFolderSidecarLyricsHost {
   bumpLibraryVersion: () => void;
   bumpCoverVersion: () => void;
   indexOfId: (id: string) => number;
-  selectHighlightedSongIfNeeded: () => void;
+  selectFirstVisibleSongIfNeeded: () => void;
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
   audioStop: () => Promise<void>;
@@ -659,7 +659,7 @@ export class MusicFolderSyncController {
           this.host.setCurrentIndex(this.host.indexOfId(currentId));
         } else if (wasEmpty && run.added.length > 0) {
           // 首次同步：选中当前高亮（列表首行）歌曲，保证背景/迷你播放器与列表首行一致。
-          this.host.selectHighlightedSongIfNeeded();
+          this.host.selectFirstVisibleSongIfNeeded();
         }
         this.uploadFolderAdditions(run.added);
       } else if (run.hashesDirty) {

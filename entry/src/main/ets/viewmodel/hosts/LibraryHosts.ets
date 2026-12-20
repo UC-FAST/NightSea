@@ -34,7 +34,7 @@ export interface LibraryHostContext {
   currentSong: () => Song | undefined;
   indexOfId: (id: string) => number;
   firstVisibleSongIndex: () => number;
-  selectHighlightedSongIfNeeded: () => void;
+  selectFirstVisibleSongIfNeeded: () => void;
   rebuildSongIndex: () => void;
   setSongIndexEntry: (id: string, index: number) => void;
   notifyMissingSongs: (count: number) => void;
@@ -185,7 +185,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     rebuildShuffleOrder: (): void => ctx.rebuildShuffleOrder(),
     applySort: (persist: boolean): void => ctx.applySort(persist),
     bumpLibraryVersion: (): void => ctx.bumpLibraryVersion(),
-    selectHighlightedSongIfNeeded: (): void => ctx.selectHighlightedSongIfNeeded(),
+    selectFirstVisibleSongIfNeeded: (): void => ctx.selectFirstVisibleSongIfNeeded(),
     bumpCoverVersion: (): void => ctx.bumpCoverVersion(),
     indexOfId: (id: string): number => ctx.indexOfId(id),
     loadLyricsFromCache: (song: Song): void => ctx.loadLyricsFromCache(song),
@@ -245,7 +245,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     setDurationMs: (durationMs: number): void => ctx.setDurationMs(durationMs),
     applySort: (persist: boolean): void => ctx.applySort(persist),
     bumpLibraryVersion: (): void => ctx.bumpLibraryVersion(),
-    selectHighlightedSongIfNeeded: (): void => ctx.selectHighlightedSongIfNeeded(),
+    selectFirstVisibleSongIfNeeded: (): void => ctx.selectFirstVisibleSongIfNeeded(),
     indexOfId: (id: string): number => ctx.indexOfId(id),
     firstVisibleSongIndex: (): number => ctx.firstVisibleSongIndex(),
     loadLyricsFromCache: (song: Song): void => ctx.loadLyricsFromCache(song),

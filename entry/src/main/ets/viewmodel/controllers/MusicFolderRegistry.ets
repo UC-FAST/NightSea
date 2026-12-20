@@ -35,7 +35,7 @@ export class MusicFolderRegistry {
   }
 
   initialize(): void {
-    this.host.setFolderUris(this.loadMusicFolderUris());
+    this.host.setFolderUris(this.loadAndMigrateMusicFolderUris());
   }
 
   /** 当前设备是否支持系统文件夹选择（API 26 起手机支持）。 */
@@ -158,7 +158,7 @@ export class MusicFolderRegistry {
     }
   }
 
-  private loadMusicFolderUris(): string[] {
+  private loadAndMigrateMusicFolderUris(): string[] {
     const raw: string = this.cache.getString('folderUris', '');
     if (raw.length > 0) {
       try {

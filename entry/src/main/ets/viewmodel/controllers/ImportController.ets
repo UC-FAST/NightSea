@@ -80,7 +80,7 @@ export interface ImportLibraryHost {
   bumpLibraryVersion: () => void;
   indexOfId: (id: string) => number;
   firstVisibleSongIndex: () => number;
-  selectHighlightedSongIfNeeded: () => void;
+  selectFirstVisibleSongIfNeeded: () => void;
   loadLyricsFromCache: (song: Song) => void;
   saveProgress: () => void;
   playIndex: (index: number) => void;
@@ -535,7 +535,7 @@ export class ImportController {
             Logger.info('MiniPlayer',
               `first import added=${added.length} songs=${this.host.getSongs().length} ` +
                 `currentIndex=${this.host.getCurrentIndex()}`);
-            this.host.selectHighlightedSongIfNeeded();
+            this.host.selectFirstVisibleSongIfNeeded();
             Logger.info('MiniPlayer',
               `after first import select currentIndex=${this.host.getCurrentIndex()}`);
           }

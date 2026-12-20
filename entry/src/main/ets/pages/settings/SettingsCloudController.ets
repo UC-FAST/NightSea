@@ -173,7 +173,7 @@ export class SettingsCloudController {
     const vm: PlayerViewModel | undefined = this.vm;
     if (vm !== undefined) {
       vm.cloudLibrary.onCloudSyncDisabled();
-      vm.handleCloudSyncDisabled();
+      vm.clearCurrentCloudOnlySongOnSyncDisabled();
       vm.cloudLibrary.refreshSourceFilterAvailable();
     }
     this.showToastIfActive(I18n.t('cloud_sync_disabled'), TOAST_LONG_MS);
@@ -224,7 +224,7 @@ export class SettingsCloudController {
           this.clearSyncFailure();
         }
         this.vm.cloudLibrary.onCloudSyncDisabled();
-        this.vm.handleCloudSyncDisabled();
+        this.vm.clearCurrentCloudOnlySongOnSyncDisabled();
         this.vm.cloudLibrary.refreshSourceFilterAvailable();
         this.showToastIfActive(I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
         return;
@@ -235,7 +235,7 @@ export class SettingsCloudController {
       }
       if (!enabled) {
         this.vm.cloudLibrary.onCloudSyncDisabled();
-        this.vm.handleCloudSyncDisabled();
+        this.vm.clearCurrentCloudOnlySongOnSyncDisabled();
       }
       this.vm.cloudLibrary.refreshSourceFilterAvailable();
     } finally {

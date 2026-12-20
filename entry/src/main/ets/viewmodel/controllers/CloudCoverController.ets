@@ -212,7 +212,7 @@ export class CloudCoverController {
   }
 
   /** 构建待上传的封面行；发布后补封面要求音频已发布，发布前准备不要求。 */
-  private async buildCoverRows(context: common.UIAbilityContext, songs: Song[],
+  private async prepareCoverRowsAndFiles(context: common.UIAbilityContext, songs: Song[],
     requirePublishedAudio: boolean, force: boolean): Promise<CoverFileRow[]> {
     const existingRows: CoverFileRow[] = await cloudTableSyncService.tables.queryCoverFiles();
     const existingByKey: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
@@ -312,7 +312,7 @@ export class CloudCoverController {
 
   private async pushSongCoversAsync(context: common.UIAbilityContext, force: boolean): Promise<void> {
     const songs: Song[] = this.host.getSongs();
-    const rows: CoverFileRow[] = await this.buildCoverRows(context, songs, true, force);
+    const rows: CoverFileRow[] = await this.prepareCoverRowsAndFiles(context, songs, true, force);
     let hasLocalCover: boolean = false;
     for (let i = 0; i < songs.length; i++) {
       if (!songs[i].cloudOnly && songs[i].coverPath.length > 0) {
@@ -334,7 +334,7 @@ export class CloudCoverController {
     if (context === undefined) {
       return [];
     }
-    const rows: CoverFileRow[] = await this.buildCoverRows(context, songs, false, false);
+    const rows: CoverFileRow[] = await this.prepareCoverRowsAndFiles(context, songs, false, false);
     Logger.info('CloudCover', `pre-publish cover rows prepared: ${rows.length}`);
     return rows;
   }

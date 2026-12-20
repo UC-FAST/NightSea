@@ -311,7 +311,7 @@ export class CloudTableSyncService {
     if (previousAudit.length > 0) {
       Logger.info('CloudSync', `previous state audit:\n${previousAudit}`);
     }
-    const cached: CloudSyncCachedConfig = this.configStore.load(context);
+    const cached: CloudSyncCachedConfig = this.configStore.loadAndReconcileCache(context);
     if (!cached.loaded) {
       this.stateLoadDeferred = true;
       Logger.warn('CloudSync',
@@ -955,7 +955,7 @@ export class CloudTableSyncService {
           const failedTable: string | undefined =
             failedSyncTable(this.tableResults, this.code, this.total, this.failed);
           if (failedTable !== undefined) {
-            const repaired: number = this.repairStaleDeleteLogs(store, failedTable);
+            const repaired: number = this.deleteStaleDeleteLogRows(store, failedTable);
             if (repaired > 0) {
               Logger.warn('CloudSync',
                 `retrying sync after repairing ${repaired} stale ${failedTable} delete log(s)`);
@@ -1123,7 +1123,7 @@ export class CloudTableSyncService {
    * 删除目标可能反复 batchDelete 后返回 UNKNOWN_ERROR，导致对应表永久失败。
    * 仅在确认本轮只有单表一条操作失败后调用。
    */
-  private repairStaleDeleteLogs(store: relationalStore.RdbStore, table: string): number {
+  private deleteStaleDeleteLogRows(store: relationalStore.RdbStore, table: string): number {
     const logTable: string | undefined = cloudSyncLogTableName(table);
     if (logTable === undefined) {
       return 0;
@@ -1212,7 +1212,7 @@ export class CloudTableSyncService {
               return;
             }
             this.touchSyncActivity();
-            this.handleProgress(details, call);
+            this.onSyncProgress(details, call);
           });
         // cloudSync 的 Promise 可能早于 SYNC_FINISH 回调返回，等待完成回调（按最近进度空闲超时）。
         await this.waitForCallFinish(call);
@@ -1512,7 +1512,7 @@ export class CloudTableSyncService {
       this.code, this.lastSyncAt);
   }
 
-  private handleProgress(details: relationalStore.ProgressDetails, call: CloudSyncCall): void {
+  private onSyncProgress(details: relationalStore.ProgressDetails, call: CloudSyncCall): void {
     const tableNames: string[] = Object.keys(details.details);
     const detailsText: string[] = [];
     for (const tableName of tableNames) {
