@@ -23,7 +23,7 @@ export interface SmbNativeModule {
 
 let cachedNative: SmbNativeModule | undefined = undefined;
 
-/** 当前设备是否具备 arm64 原生库运行环境；非 arm64（如 x86_64 模拟器）禁用 SMB 且不加载 .so。 */
+/** 当前设备是否具备受支持的原生库运行环境（arm64-v8a 真机或 x86_64 模拟器）；其他 ABI 禁用 SMB 且不加载 .so。 */
 export function isSmbRuntimeSupported(): boolean {
   return isSmbAbiSupported(deviceInfo.abiList);
 }

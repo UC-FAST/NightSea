@@ -17,7 +17,7 @@
 | WebDAV | 无专用客户端 | `@ohos.net.http` 的 `customMethod`（API 23+）发送 PROPFIND；`requestInStream` 流式读取/下载 | 做（浏览/在线播放/下载/上传） |
 | FTP | 无 | `TCPSocket` 自行实现协议 | 不做 |
 | DLNA | 无浏览 API（AVSession 只有投播） | `MulticastSocket` + HTTP 自行实现 SSDP/ContentDirectory | 做（只读浏览/播放/下载） |
-| SMB | 无 | 集成 libsmb2 源码，经 OHOS NDK CMake 编译 `libsmb2.so` + NAPI `libnightsea_smb.so`（仅 arm64-v8a 真机）；播放走 `MediaSourceLoader`，元数据走直连 Range | 做（浏览/下载/上传/在线播放/在线元数据；模拟器不加载） |
+| SMB | 无 | 集成 libsmb2 源码，经 OHOS NDK CMake 编译 `libsmb2.so` + NAPI `libnightsea_smb.so`（arm64-v8a 真机与 x86_64 模拟器）；播放走 `MediaSourceLoader`，元数据走直连 Range | 做（浏览/下载/上传/在线播放/在线元数据；双 ABI 原生库） |
 | SFTP | 无 | 需移植 libssh2 | 不做 |
 | NFS | 无 | 需移植 libnfs | 不做 |
 
@@ -47,7 +47,7 @@
 - `entry/src/main/cpp/libsmb2.map`：libsmb2 导出符号白名单，仅导出 `smb_bridge.cpp` 使用的 25 个 API（`local: *;`）；SMB 服务端、共享枚举、notify/lock/echo/copychunk 等未使用 API 不再导出并被链接器回收。
 - `entry/src/main/cpp/types/libnightsea_smb/`：NAPI 类型声明与本地 ohpm 包描述。
 - `entry/src/main/ets/common/SmbRules.ets`：SMB 根路径（共享名/基准目录）、路径映射、目录项过滤排序、原生错误码映射与 ABI 能力判断 `isSmbAbiSupported`。
-- `entry/src/main/ets/service/smb/SmbNativeLoader.ets`：按 `deviceInfo.abiList` 判断运行环境，仅在支持 `arm64-v8a` 时通过 `loadNativeModule('libnightsea_smb.so')` 按需加载并缓存原生模块；非 arm64（x86_64 模拟器）直接返回 `SMB_RUNTIME_UNSUPPORTED`，不触发 `.so` 加载。
+- `entry/src/main/ets/service/smb/SmbNativeLoader.ets`：按 `deviceInfo.abiList` 判断运行环境，ABI 列表包含 `arm64-v8a` 或 `x86_64`（arm64 真机与 x86_64 模拟器）时通过 `loadNativeModule('libnightsea_smb.so')` 按需加载并缓存原生模块；其他 ABI 直接返回 `SMB_RUNTIME_UNSUPPORTED`，不触发 `.so` 加载。
 - `entry/src/main/ets/service/smb/SmbClient.ets`：SMB 客户端，负责共享内路径换算、256KB 分块上传/下载、进度/取消与临时文件清理；构造时不加载原生库，首次连接时经 loader 按需获取。
 - `entry/src/main/ets/service/smb/SmbDiscoveryRules.ets`、`SmbDiscoveryService.ets`：SMB 局域网发现（mDNS `_smb._tcp` + 同网段 IPv4 TCP 445 探测、候选合并、表单回填字段）。
 - `entry/src/main/ets/service/smb/SmbHttpBridge.ets`、`SmbClientPool.ets`、`SmbHttpRules.ets`：按随机 token 登记 SMB 流源；在线播放通过 `MediaSourceLoader` 回调分块读取，在线元数据通过 `NasStreamSource.readRange` 直连读取；已认证 `SmbClient` 按连接池复用，token 释放/删除连接时关闭文件句柄并归还或清理连接。
@@ -125,8 +125,8 @@
 27. 协议选择页「局域网设备」可同时出现 WebDAV、SMB、DLNA 候选；SMB 候选带 SMB 徽标，mDNS 广播设备显示设备名，仅 445 探测到的主机显示 IP。
 28. 点击 SMB 候选进入新建 SMB 表单：回填名称、主机与端口（445 不预填），根路径保持 `/` 并提示需填共享名；点「停止搜索」/「重新扫描」后旧候选清空且不卡顿。
 29. 真机（arm64-v8a）安装 HAP：SMB 协议卡片、发现、连接、浏览、下载导入、上传/新建文件夹/改名/删除均正常；日志无 `libnightsea_smb.so`/`libsmb2.so` 加载或未定义符号错误。
-30. x86_64 模拟器安装同一 HAP：应用正常启动且不加载 `libnightsea_smb.so`/`libsmb2.so`；协议选择页不显示 SMB 卡片、不启动 SMB 发现；打开已有 SMB 连接时提示「当前环境不支持 SMB」，不崩溃。
-31. 打包产物仅含 `libs/arm64-v8a/` 原生库，不再包含 `libs/x86_64/`；HAP 内 `libsmb2.so` 无 share_enum/echo/lock/notify/server 等未使用导出。
+30. x86_64 模拟器安装同一 HAP：安装成功（不再报 9568347）、应用正常启动；协议选择页显示 SMB 卡片，可按需加载 `libnightsea_smb.so`/`libsmb2.so` 并连接/浏览/播放 SMB（有可访问的 SMB 服务时）；日志无 native 加载或未定义符号错误。
+31. 打包产物同时包含 `libs/arm64-v8a/` 与 `libs/x86_64/` 原生库（各含 `libnightsea_smb.so`、`libsmb2.so`、`libc++_shared.so`），不含其他 ABI；HAP 内 `libsmb2.so` 无 share_enum/echo/lock/notify/server 等未使用导出。
 
 ## SMB 约定与实现要点
 
@@ -139,11 +139,11 @@
 - libsmb2 为 LGPL-2.1，源码与 `COPYING`/`LICENCE-2.1` 保留在 `entry/src/main/cpp/libsmb2/`，作为独立 `libsmb2.so` 打包以便替换。
 - SMB 局域网发现：mDNS 查询 `_smb._tcp`（发现广播服务名与地址）；同时取默认网络 IPv4 地址做 TCP 445 端口探测（并发 24、单次超时 500ms、总预算 6 秒、`/24` 以下限制为本地 `/24`、最多 254 个地址）。探测只建立 TCP 连接并立即关闭，不发送凭据或 SMB 报文。
 - 候选按 `host:port` 去重，mDNS 名称优先于 IP 字面量名称；发现阶段不枚举共享名，因此点击候选回填后根路径仍为 `/`，共享名与账号密码由用户填写。
-- ABI 与模拟器：`entry/build-profile.json5` 的 `abiFilters` 仅保留 `arm64-v8a`，HAP 只打包 arm64 原生库；`SmbNativeLoader` 依据 `deviceInfo.abiList` 判断是否支持 `arm64-v8a`，x86_64 模拟器等环境不调用 `loadNativeModule`，不会加载 `libnightsea_smb.so`/`libsmb2.so`。非支持环境隐藏 SMB 协议卡片并跳过 SMB 发现，已有 SMB 连接操作返回 `SMB_RUNTIME_UNSUPPORTED`（文案“当前环境不支持 SMB”）。
+- ABI 与模拟器：`entry/build-profile.json5` 的 `abiFilters` 为 `arm64-v8a` 与 `x86_64`，HAP 同时打包两套原生库（`libnightsea_smb.so`、`libsmb2.so`、`libc++_shared.so`）；`SmbNativeLoader` 依据 `deviceInfo.abiList` 判断是否包含 `arm64-v8a` 或 `x86_64`，其他 ABI 不调用 `loadNativeModule`，不会加载 `libnightsea_smb.so`/`libsmb2.so`。非支持环境隐藏 SMB 协议卡片并跳过 SMB 发现，已有 SMB 连接操作返回 `SMB_RUNTIME_UNSUPPORTED`（文案“当前环境不支持 SMB”）。x86_64 模拟器包含匹配 ABI 的原生库，不再触发安装器 9568347（install parse native so failed）。
 - 原生库裁剪：`libsmb2.map` 白名单只导出 bridge 使用的 25 个符号；CMake 对 `smb2`/`nightsea_smb` 启用 `-Os -ffunction-sections -fdata-sections` 与 `-Wl,--gc-sections -Wl,-s`，并从构建中排除当前配置下为空的 `quic.c`、`smbdirect.c`、`krb5-wrapper.c`。未删除 vendored 源码，保留独立 `libsmb2.so` 可替换性与 LGPL 对应源码。
 - SMB 在线播放：`SmbHttpBridge` 用随机 token 登记流源并生成仅承载 token 的 URL；`AudioService` 保留 `MediaSourceLoader` 与 `MediaSource` 引用并注册 loader delegate，播放器通过 open/read/close 回调按 64KB 分块 `respondData`，响应头 `content-length` 使用小写、仅在文件末尾 `finishLoading(SUCCESS)`；不依赖本机 HTTP 监听或系统代理绕过。
 - SMB 在线元数据与封面：`NasOnlineMetadataController` 检测到 `NasStreamSource.readRange` 后跳过 `AVMetadataExtractor` 与 `HttpRangeReader`，直接经 SMB 分块读取标签区；`SmbClientPool` 按连接复用已认证客户端（每连接最多 2 个空闲、120s TTL，连接删除或读取失败时清理），避免每首歌重新握手认证。
-- 体积基线（default debug HAP）：改造前 HAP 14,055,209 字节（arm64 `libsmb2.so` 443,688、`libnightsea_smb.so` 224,392；另有 x86_64 两份共 643,696）；改造后 HAP 11,703,242 字节（arm64 `libsmb2.so` 164,696、`libnightsea_smb.so` 104,560；无 x86_64 库）。
+- 体积基线（default debug HAP）：改造前 HAP 14,055,209 字节（arm64 `libsmb2.so` 443,688、`libnightsea_smb.so` 224,392；另有 x86_64 两份共 643,696）；裁剪后 HAP 11,703,242 字节（arm64 `libsmb2.so` 164,696、`libnightsea_smb.so` 104,560；无 x86_64 库）；恢复双 ABI 后 HAP 13,454,221 字节（arm64 `libnightsea_smb.so` 104,560、`libsmb2.so` 164,696；x86_64 `libnightsea_smb.so` 104,056、`libsmb2.so` 168,272；另 x86_64 `libc++_shared.so` 1,294,904）。
 
 ## 已知限制
 
@@ -151,7 +151,7 @@
 - SMB 仅支持 SMB2/SMB3（libsmb2 默认协商），不支持 SMB1、Kerberos、独立域名字段与共享列表枚举；不支持需要客户端未编译加密算法/OpenSSL 的服务器配置。
 - SMB 局域网发现不枚举共享名、不做 NetBIOS 名称查询与 IPv6 子网扫描；Windows 默认不广播 `_smb._tcp`，依赖 445 探测；若路由器开启 AP 隔离、防火墙拦截 445 或网络为 IPv6-only，可能发现不到，仍可手动填写连接。
 - 445 探测只证明端口开放，不验证服务是否为 SMB；发现阶段不会向主机发送任何账号密码，点击候选后仍需用户手动填写共享名并保存/测试连接。
-- SMB 仅支持 arm64-v8a 真机；x86_64 模拟器不再包含 SMB 原生库且不提供 SMB 功能（按 ABI 判断，不依赖未公开的模拟器标识；arm64 模拟器若 ABI 满足会正常加载）。
+- SMB 支持 arm64-v8a 真机与 x86_64 模拟器（HAP 同时打包两套原生库）；其他 ABI（如 armeabi-v7a）不提供 SMB（按 ABI 判断，不依赖未公开的模拟器标识）。
 - SMB 在线元数据仅解析 mp3/flac/ogg/oga/opus 标签，不调用系统 `AVMetadataExtractor`；其他扩展名不提供在线元数据/封面。SMB 在线播放依赖 API 18+ `MediaSourceLoader`。
 - 不做断点续传、失败自动重试。
 - 单目录条目较多时使用 ForEach 渲染；如遇超大目录再切换 LazyForEach。

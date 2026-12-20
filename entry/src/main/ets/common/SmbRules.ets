@@ -8,9 +8,9 @@ import {
   NasErrorKind
 } from '../model/NasConnection';
 
-export const SMB_SUPPORTED_ABI: string = 'arm64-v8a';
+export const SMB_SUPPORTED_ABIS: string[] = ['arm64-v8a', 'x86_64'];
 
-/** ABI 列表包含 arm64-v8a 时才允许加载 libnightsea_smb.so（x86_64 模拟器不加载）。 */
+/** ABI 列表包含 arm64-v8a 或 x86_64 时才允许加载 libnightsea_smb.so（arm64 真机与 x86_64 模拟器）。 */
 export function isSmbAbiSupported(abiList: string): boolean {
   const normalized: string = abiList.trim().toLowerCase();
   if (normalized.length === 0) {
@@ -18,8 +18,11 @@ export function isSmbAbiSupported(abiList: string): boolean {
   }
   const parts: string[] = normalized.replace(/,/g, ' ').split(' ');
   for (let i = 0; i < parts.length; i++) {
-    if (parts[i].trim() === SMB_SUPPORTED_ABI) {
-      return true;
+    const part: string = parts[i].trim();
+    for (let j = 0; j < SMB_SUPPORTED_ABIS.length; j++) {
+      if (part === SMB_SUPPORTED_ABIS[j]) {
+        return true;
+      }
     }
   }
   return false;

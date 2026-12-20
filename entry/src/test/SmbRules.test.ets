@@ -169,13 +169,15 @@ export default function smbRulesTest() {
       expect(isNasUploadConnection(dlna)).assertFalse();
     });
 
-    it('supports_smb_only_on_arm64_abi', 0, () => {
+    it('supports_smb_on_arm64_and_x86_64_abi', 0, () => {
       expect(isSmbAbiSupported('arm64-v8a')).assertTrue();
       expect(isSmbAbiSupported('ARM64-V8A')).assertTrue();
       expect(isSmbAbiSupported('arm64-v8a,armeabi-v7a')).assertTrue();
+      expect(isSmbAbiSupported('x86_64')).assertTrue();
+      expect(isSmbAbiSupported('X86_64')).assertTrue();
       expect(isSmbAbiSupported('x86_64, arm64-v8a')).assertTrue();
-      expect(isSmbAbiSupported('x86_64')).assertFalse();
-      expect(isSmbAbiSupported('x86_64,arm64')).assertFalse();
+      expect(isSmbAbiSupported('arm64')).assertFalse();
+      expect(isSmbAbiSupported('armeabi-v7a')).assertFalse();
       expect(isSmbAbiSupported('')).assertFalse();
       expect(isSmbAbiSupported('   ')).assertFalse();
     });
