@@ -68,7 +68,7 @@ export class IndexSheetRouter {
   closeSettingsAndRefreshLibrary(): void {
     this.sheet.close();
     this.settingsController.reset();
-    this.vm.nasBrowseController.refreshConnections();
+    this.vm.nasTabController.refreshConnections();
     this.host.ensureGroupDetailValid();
     this.host.syncSources();
     this.host.syncVisibleItemStates();
@@ -148,8 +148,8 @@ export class IndexSheetRouter {
       this.host.refreshSourcesAndVisibleItems();
     }
     if (result.closedKind === SheetKind.NAS_CONNECTIONS) {
-      this.vm.nasImportController.cancel();
-      this.vm.nasBrowseController.refreshConnections();
+      this.vm.nasLibraryController.cancel();
+      this.vm.nasTabController.refreshConnections();
       this.host.refreshNasTabsAfterConnectionsChanged();
     }
     if (result.closedKind === SheetKind.UPLOAD_TARGET) {

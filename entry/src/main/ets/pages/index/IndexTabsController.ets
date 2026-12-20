@@ -344,11 +344,11 @@ export class IndexTabsController {
   }
 
   hasNasConnections(): boolean {
-    return this.vm.nasBrowseController.connections.length > 0;
+    return this.vm.nasTabController.connections.length > 0;
   }
 
   private hasSoleNasConnection(): boolean {
-    return this.vm.nasBrowseController.connections.length === 1;
+    return this.vm.nasTabController.connections.length === 1;
   }
 
   private applyNasTabVisibility(): void {
@@ -385,7 +385,7 @@ export class IndexTabsController {
 
   private leaveNasForHiddenTabs(): void {
     this.selection.exit();
-    this.vm.nasBrowseController.closeBrowse();
+    this.vm.nasTabController.closeBrowse();
     this.host.clearNasDetailKey();
     this.search.clearSearchText();
     this.state.showSearchBar = false;
@@ -426,7 +426,7 @@ export class IndexTabsController {
       return;
     }
     const groups: SongGroup[] = this.nasAdapter.connectionGroups(
-      this.vm.nasBrowseController.connections, '', this.state.groupSortAscending[LibraryView.NAS]);
+      this.vm.nasTabController.connections, '', this.state.groupSortAscending[LibraryView.NAS]);
     if (groups.length === 1) {
       this.host.openNasConnection(groups[0]);
     }
@@ -438,7 +438,7 @@ export class IndexTabsController {
   }
 
   isSoleNasConnectionRoot(): boolean {
-    return this.isSoleNasDetail() && this.vm.nasBrowseController.currentPath === '/';
+    return this.isSoleNasDetail() && this.vm.nasTabController.currentPath === '/';
   }
 
   /** 标签拖动结束后提交顺序，并保持当前分类页不变。*/
@@ -523,7 +523,7 @@ export class IndexTabsController {
     this.search.clearSearchText();
     if (mode === LibraryView.NAS) {
       this.search.applyNasEntrySortMode();
-      this.vm.nasBrowseController.ensureOpen();
+      this.vm.nasTabController.ensureOpen();
       this.host.ensureGroupDetailValid();
       this.host.syncSources();
       this.host.syncVisibleItemStates();

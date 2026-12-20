@@ -319,7 +319,7 @@ export class IndexAssembly {
 
   /** 上传到 NAS 入口在存在可写 NAS（WebDAV）连接时可用；DLNA 只读。 */
   nasUploadAvailable(): boolean {
-    return filterNasUploadConnections(this.vm.nasBrowseController.connections).length > 0;
+    return filterNasUploadConnections(this.vm.nasTabController.connections).length > 0;
   }
 
   /** 点击处于 NAS 上传中的歌曲时弹出取消确认；返回 true 表示已消费本次点击。 */
@@ -340,7 +340,7 @@ export class IndexAssembly {
   }
 
   nasConnectionCount(): number {
-    return this.vm.nasBrowseController.connections.length;
+    return this.vm.nasTabController.connections.length;
   }
 
   /** 单曲「更多」菜单发起的 NAS 上传无法打开面板时，保持旧行为先关闭更多菜单。 */
@@ -577,7 +577,7 @@ export class IndexAssembly {
     const renderState: RootRenderState = new RootRenderState();
     if (mode === LibraryView.NAS) {
       const groupsEmpty: boolean = this.nasAdapter.connectionGroups(
-        this.vm.nasBrowseController.connections, this.state.appliedSearchText,
+        this.vm.nasTabController.connections, this.state.appliedSearchText,
         this.state.groupSortAscending[LibraryView.NAS]).length === 0;
       if (groupsEmpty) {
         renderState.kind = this.search.isSearching()
@@ -911,7 +911,7 @@ export class IndexAssembly {
         if (this.settingsController.panel !== SettingsPanel.NAS) {
           return false;
         }
-        return this.vm.nasImportController.handleBack();
+        return this.vm.nasLibraryController.handleBack();
       },
       closeSettingsPanel: (): void => {
         this.settingsController.back();
@@ -919,7 +919,7 @@ export class IndexAssembly {
       resetSettingsPanel: (): void => {
         this.settingsController.reset();
       },
-      handleNasConnectionsBack: (): boolean => this.vm.nasImportController.handleBack(),
+      handleNasConnectionsBack: (): boolean => this.vm.nasLibraryController.handleBack(),
       handleNasUploadBack: (): boolean => {
         if (this.sheet.parent === SheetKind.UPLOAD_TARGET &&
           canNasUploadBackToTargets(true, this.nasUpload.isUploading(),
@@ -948,7 +948,7 @@ export class IndexAssembly {
       getGroupSortAscending: (mode: number): boolean => this.state.groupSortAscending[mode],
       getCoverVersion: (): number => this.vm.coverVersion,
       getNasGroups: (): SongGroup[] => this.nasAdapter.connectionGroups(
-        this.vm.nasBrowseController.connections, this.state.appliedSearchText,
+        this.vm.nasTabController.connections, this.state.appliedSearchText,
         this.state.groupSortAscending[LibraryView.NAS]),
       isDetailView: (mode: number): boolean => this.isDetailView(mode),
       isGroupDetail: (mode: number): boolean => this.isGroupDetail(mode)
@@ -1196,7 +1196,7 @@ export class IndexAssembly {
         this.picker.openPlaylistNameSheet(false);
       },
       onAddConnection: (): void => {
-        this.vm.nasImportController.requestAddFormOnOpen();
+        this.vm.nasLibraryController.requestAddFormOnOpen();
         this.router.requestShowSheet(SheetKind.NAS_CONNECTIONS);
       },
       onPullRefresh: (): void => {
@@ -1310,7 +1310,7 @@ export class IndexAssembly {
       showManage: (): boolean => this.isDetailView()
         ? true
         : (this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS ||
-          (managesConnections(this.state) && this.vm.nasBrowseController.connections.length > 0)),
+          (managesConnections(this.state) && this.vm.nasTabController.connections.length > 0)),
       sortIconName: (): string => this.isDetailView() ? 'sort' : this.search.headerSortIconName(),
       sortAscending: (): boolean => this.search.headerSortAscending(),
       sourceFilter: (): number => this.state.sourceFilter,
@@ -1368,8 +1368,8 @@ export class IndexAssembly {
         ? 0 : this.state.sourceFilter,
       detailLoading: (mode: number): boolean => mode === LibraryView.NAS &&
         !this.state.listRefreshing &&
-        (this.vm.nasBrowseController.phase === NasImportPhase.CONNECTING ||
-          this.vm.nasBrowseController.phase === NasImportPhase.LISTING),
+        (this.vm.nasTabController.phase === NasImportPhase.CONNECTING ||
+          this.vm.nasTabController.phase === NasImportPhase.LISTING),
       detailEmptyTitle: (mode: number): string => mode === LibraryView.NAS
         ? I18n.t('webdav_empty_folder') : '',
       detailLeadingIcon: (mode: number, song: Song): string => mode === LibraryView.NAS
@@ -1380,7 +1380,7 @@ export class IndexAssembly {
         this.manage.downloadSelectedNasEntries();
       },
       canDownloadSelected: (): boolean => this.state.viewMode === LibraryView.NAS &&
-        this.vm.nasBrowseController.phase === NasImportPhase.IDLE &&
+        this.vm.nasTabController.phase === NasImportPhase.IDLE &&
         this.selection.selectedIds.length > 0,
       onTabsAppear: (): void => {
         this.tabs.onTabsAppear();
@@ -1412,7 +1412,7 @@ export class IndexAssembly {
       },
       onUploadNasSelected: (): void => {
         const uploadConnections: NasConnection[] =
-          filterNasUploadConnections(this.vm.nasBrowseController.connections);
+          filterNasUploadConnections(this.vm.nasTabController.connections);
         const connectionId: string = uploadConnections.length === 1
           ? uploadConnections[0].id : '';
         this.uploadActions.uploadNasForSelection(connectionId);

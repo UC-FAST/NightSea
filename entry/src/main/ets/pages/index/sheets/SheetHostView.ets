@@ -177,7 +177,7 @@ export struct SheetHostView {
     if (connectionId.length === 0) {
       return false;
     }
-    const connections = this.vm.nasBrowseController.connections;
+    const connections = this.vm.nasTabController.connections;
     for (let i = 0; i < connections.length; i++) {
       if (connections[i].id === connectionId) {
         return connections[i].protocol === PROTOCOL_DLNA;
@@ -191,9 +191,9 @@ export struct SheetHostView {
     if (connectionId.length === 0) {
       return '';
     }
-    for (let i = 0; i < this.vm.nasBrowseController.connections.length; i++) {
-      if (this.vm.nasBrowseController.connections[i].id === connectionId) {
-        return this.vm.nasBrowseController.connections[i].name;
+    for (let i = 0; i < this.vm.nasTabController.connections.length; i++) {
+      if (this.vm.nasTabController.connections[i].id === connectionId) {
+        return this.vm.nasTabController.connections[i].name;
       }
     }
     return '';
@@ -537,7 +537,7 @@ export struct SheetHostView {
       UploadTargetSheet({
         showCloud: this.cloudUploadAvailable,
         cloudEnabled: this.session.uploadTargetCloudEnabled,
-        nasConnections: this.vm.nasBrowseController.connections,
+        nasConnections: this.vm.nasTabController.connections,
         nasEnabled: this.session.uploadTargetNasEnabled,
         windowHeightVp: this.windowHeightVp,
         onClose: () => {
@@ -574,7 +574,7 @@ export struct SheetHostView {
     } else if (this.session.active === SheetKind.NAS_CONNECTIONS) {
       Column() {
         NasConnectionSheet({
-          controller: this.vm.nasImportController,
+          controller: this.vm.nasLibraryController,
           languageVersion: this.languageVersion,
           keyboardHeight: this.keyboardHeight,
           onClose: () => {

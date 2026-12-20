@@ -505,9 +505,9 @@ export class PlayerViewModel {
     this.storage.data.songs, this.storage.data.cover, this.storage, this.audio, this.hosts.cover);
   readonly importer: ImportController =
     new ImportController(this.storage.data.songs, this.storage.data.imports, this.hosts.importHost);
-  readonly nasImportController: NasImportController =
+  readonly nasLibraryController: NasImportController =
     new NasImportController(this.importer, this.hosts.nasImport);
-  @Trace readonly nasBrowseController: NasImportController =
+  @Trace readonly nasTabController: NasImportController =
     new NasImportController(this.importer, this.hosts.nasImport, 'webdav-tab', true);
   readonly folderSync: MusicFolderSyncController = new MusicFolderSyncController(
     this.storage.data.songs, this.storage.data.imports, this.storage.data.lyrics,
@@ -553,7 +553,7 @@ export class PlayerViewModel {
   private buildContinuationMetadataHost(): ContinuationMetadataHost {
     const host: ContinuationMetadataHost = {
       resolveSource: (connectionId: string, remotePath: string): Promise<NasStreamSource | undefined> =>
-        this.nasBrowseController.resolveStreamSource(connectionId, remotePath),
+        this.nasTabController.resolveStreamSource(connectionId, remotePath),
       saveCover: (songId: string, pixelMap: image.PixelMap): Promise<string> =>
         this.saveNasCover(songId, pixelMap),
       currentNasSong: (): Song | undefined => this.nasSong,
@@ -676,16 +676,16 @@ export class PlayerViewModel {
         this.saveProgress();
         this.continuationOpenPlayerRequestId = Date.now();
       },
-      nasConnections: (): NasConnection[] => this.nasBrowseController.connections,
+      nasConnections: (): NasConnection[] => this.nasTabController.connections,
       refreshNasBrowseConnections: (): NasConnection[] => {
-        this.nasBrowseController.refreshConnections();
-        return this.nasBrowseController.connections;
+        this.nasTabController.refreshConnections();
+        return this.nasTabController.connections;
       },
       probeNasConnection: (connectionId: string): Promise<NasProbeOutcome> =>
-        this.nasBrowseController.probeConnectionAccess(connectionId),
+        this.nasTabController.probeConnectionAccess(connectionId),
       saveNasCredential: (connection: NasConnection, username: string, password: string):
         Promise<NasConnection | undefined> =>
-        this.nasBrowseController.saveAuthCredential(connection, username, password),
+        this.nasTabController.saveAuthCredential(connection, username, password),
       restoreNasPlayback: (song: Song, positionMs: number, playing: boolean, speed: number): void => {
         this.playbackPrefs.applyContinuationPlaybackSpeed(speed);
         this.nasPlayback.restoreNasPlayback(song, positionMs, playing);
@@ -771,9 +771,9 @@ export class PlayerViewModel {
       bumpCoverVersionNow: (): void => {
         this.bumpRevision(RevisionDomain.COVER);
       },
-      isNasSelfSignedTls: (connectionId: string): boolean => this.nasBrowseController.isSelfSignedTls(connectionId),
+      isNasSelfSignedTls: (connectionId: string): boolean => this.nasTabController.isSelfSignedTls(connectionId),
       resolveNasStreamSource: (connectionId: string, remotePath: string): Promise<NasStreamSource | undefined> =>
-        this.nasBrowseController.resolveStreamSource(connectionId, remotePath),
+        this.nasTabController.resolveStreamSource(connectionId, remotePath),
       isNonWifiConnected: (): Promise<boolean> => NetworkState.isNonWifiConnected()
     };
     return ctx;
@@ -917,7 +917,7 @@ export class PlayerViewModel {
       localCloudPlaylists: (): Playlist[] => this.cloudLibrary.localCloudPlaylists(),
       reloadPlaylistsFromCloud: (): Promise<void> => this.cloudLibrary.reloadPlaylistsFromCloud(),
       forceUploadNasConnections: (): Promise<number> =>
-        this.nasImportController.forceUploadConnections(),
+        this.nasLibraryController.forceUploadConnections(),
       buildSongMetaRows: (): SongMetaRow[] => this.cloudLibrary.buildSongMetaRows(),
       markNasConnectionsPending: (ids: string[]): void => {
         this.cloudLibrary.markNasConnectionsPending(ids);
@@ -1007,11 +1007,11 @@ export class PlayerViewModel {
         this.lyrics.onCloudSyncCompleted();
       },
       refreshNasImportConnections: (): void => {
-        this.nasImportController.refreshConnections();
+        this.nasLibraryController.refreshConnections();
       },
-      getNasConnectionCount: (): number => this.nasBrowseController.connections.length,
+      getNasConnectionCount: (): number => this.nasTabController.connections.length,
       refreshNasBrowseConnections: (): void => {
-        this.nasBrowseController.refreshConnections();
+        this.nasTabController.refreshConnections();
       },
       bumpNasConnectionsSeq: (): void => {
         this.nasConnectionsSeq++;
@@ -1064,7 +1064,7 @@ export class PlayerViewModel {
       setPlaylists: (playlists: Playlist[]): void => {
         this.playlists = playlists;
       },
-      getNasConnectionIds: (): string[] => this.nasBrowseController.connections.map(
+      getNasConnectionIds: (): string[] => this.nasTabController.connections.map(
         (connection: NasConnection): string => connection.id),
       getCloudLibraryAvailable: (): boolean => this.cloudLibraryAvailable,
       setCloudLibraryAvailable: (available: boolean): void => {
@@ -1373,7 +1373,7 @@ export class PlayerViewModel {
   private initFolderAndSourceState(): void {
     this.musicFolders.initialize();
     if (this.context !== undefined) {
-      this.nasBrowseController.ensureOpen();
+      this.nasTabController.ensureOpen();
     }
     this.autoSyncFolderKeys = this.folderAutoSync.loadKeys();
     const directSongs: Song[] = this.songs.filter((song: Song): boolean =>

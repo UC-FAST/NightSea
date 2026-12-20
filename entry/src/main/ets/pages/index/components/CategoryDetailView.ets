@@ -103,7 +103,7 @@ export struct CategoryDetailView {
       confirmLabel: I18n.t('webdav_cancel_download'),
       cancelLabel: I18n.t('webdav_continue_download'),
       onConfirm: () => {
-        this.vm.nasBrowseController.cancelDownload();
+        this.vm.nasTabController.cancelDownload();
       }
     });
   }
@@ -131,10 +131,10 @@ export struct CategoryDetailView {
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
       nasOnly: this.showNasBadge(song),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
-      nasDownloadProgress: this.vm.nasBrowseController.downloadProgressForSong(song),
-      nasDownloadQueued: this.vm.nasBrowseController.isSongQueued(song),
-      nasDownloadImporting: this.vm.nasBrowseController.isSongImporting(song),
-      nasDownloadCompleted: this.vm.nasBrowseController.isSongCompleted(song),
+      nasDownloadProgress: this.vm.nasTabController.downloadProgressForSong(song),
+      nasDownloadQueued: this.vm.nasTabController.isSongQueued(song),
+      nasDownloadImporting: this.vm.nasTabController.isSongImporting(song),
+      nasDownloadCompleted: this.vm.nasTabController.isSongCompleted(song),
       selected: this.selection.isSelected(song.id),
       disabledRow: this.selection.manageMode && !this.isSongSelectable(song),
       onFavorite: () => {
@@ -155,7 +155,7 @@ export struct CategoryDetailView {
           }
           return;
         }
-        if (this.vm.nasBrowseController.downloadProgressForSong(song) >= 0) {
+        if (this.vm.nasTabController.downloadProgressForSong(song) >= 0) {
           this.confirmCancelDownload(song);
           return;
         }

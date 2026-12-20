@@ -104,7 +104,7 @@ export class IndexBrowseController {
     }
     const host: NasOnlineMetadataHost = {
       resolveSource: (connectionId: string, remotePath: string) =>
-        this.vm.nasBrowseController.resolveStreamSource(connectionId, remotePath),
+        this.vm.nasTabController.resolveStreamSource(connectionId, remotePath),
       saveCover: (songId: string, pixelMap: image.PixelMap): Promise<string> =>
         this.vm.saveNasCover(songId, pixelMap),
       onMetadata: (target: NasOnlineMetadataTarget,
@@ -237,12 +237,12 @@ export class IndexBrowseController {
   // ---------------- 二级页进入/返回 ----------------
 
   /** 登录重试成功后控制器切到 BROWSE：此时补做 NAS 二级页入场。 */
-  onNasImporterViewChanged(): void {
-    if (this.vm.nasBrowseController.view !== NasImportView.BROWSE) {
+  onNasBrowseViewChanged(): void {
+    if (this.vm.nasTabController.view !== NasImportView.BROWSE) {
       this.nasBrowseEntryHandledId = '';
       return;
     }
-    this.enterNasBrowseAfterConnect(this.vm.nasBrowseController.activeConnectionId);
+    this.enterNasBrowseAfterConnect(this.vm.nasTabController.activeConnectionId);
   }
 
   /** 打开分组二级页；与歌单详情保持同一套状态。*/
@@ -267,11 +267,11 @@ export class IndexBrowseController {
 
   openNasConnection(group: SongGroup): void {
     const connection: NasConnection | undefined =
-      this.nasAdapter.connectionForGroupKey(group.key, this.vm.nasBrowseController.connections);
+      this.nasAdapter.connectionForGroupKey(group.key, this.vm.nasTabController.connections);
     if (connection === undefined) {
       return;
     }
-    if (this.vm.nasBrowseController.connectingConnectionId === connection.id) {
+    if (this.vm.nasTabController.connectingConnectionId === connection.id) {
       return;
     }
     const token: number = ++this.nasOpenToken;
@@ -279,15 +279,15 @@ export class IndexBrowseController {
     if (this.selection.manageMode) {
       this.selection.exit();
     }
-    this.vm.nasBrowseController.connectAndBrowse(connection).then(() => {
+    this.vm.nasTabController.connectAndBrowse(connection).then(() => {
       if (token !== this.nasOpenToken) {
         return;
       }
       if (this.state.viewMode !== LibraryView.NAS ||
-        this.vm.nasBrowseController.activeConnectionId !== connection.id ||
-        this.vm.nasBrowseController.view !== NasImportView.BROWSE) {
+        this.vm.nasTabController.activeConnectionId !== connection.id ||
+        this.vm.nasTabController.view !== NasImportView.BROWSE) {
         this.clearNasDetailKey();
-        this.vm.nasBrowseController.closeBrowse();
+        this.vm.nasTabController.closeBrowse();
         this.host.syncSources();
         this.host.syncVisibleItemStates();
         return;
@@ -299,7 +299,7 @@ export class IndexBrowseController {
       }
       noteFailure('Index', 'openNasConnection', err);
       this.clearNasDetailKey();
-      this.vm.nasBrowseController.closeBrowse();
+      this.vm.nasTabController.closeBrowse();
       this.host.syncSources();
       this.host.syncVisibleItemStates();
     });
@@ -309,8 +309,8 @@ export class IndexBrowseController {
   private enterNasBrowseAfterConnect(connectionId: string): void {
     if (connectionId.length === 0 ||
       this.state.viewMode !== LibraryView.NAS ||
-      this.vm.nasBrowseController.activeConnectionId !== connectionId ||
-      this.vm.nasBrowseController.view !== NasImportView.BROWSE ||
+      this.vm.nasTabController.activeConnectionId !== connectionId ||
+      this.vm.nasTabController.view !== NasImportView.BROWSE ||
       this.nasBrowseEntryHandledId === connectionId) {
       return;
     }
@@ -344,12 +344,12 @@ export class IndexBrowseController {
   }
 
   private closeNasDetail(): void {
-    if (this.vm.nasBrowseController.currentPath !== '/') {
+    if (this.vm.nasTabController.currentPath !== '/') {
       this.search.clearSearchText();
       if (this.nasMetadata !== undefined) {
         this.nasMetadata.reset();
       }
-      this.vm.nasBrowseController.goParent().then(() => {
+      this.vm.nasTabController.goParent().then(() => {
         this.host.syncSources();
         this.host.syncVisibleItemStates();
       }).catch((err: BusinessError) => {
@@ -361,7 +361,7 @@ export class IndexBrowseController {
       this.host.exitApplication();
       return;
     }
-    this.vm.nasBrowseController.closeBrowse();
+    this.vm.nasTabController.closeBrowse();
     this.clearNasDetailKey();
     this.search.clearSearchText();
     this.scroll.setActiveLetter(LibraryView.NAS, '');
@@ -397,11 +397,11 @@ export class IndexBrowseController {
     }
     if (mode === LibraryView.NAS) {
       const key: string = this.state.selectedGroupKeys[LibraryView.NAS];
-      if (key.length === 0 || this.vm.nasBrowseController.activeConnectionId !== key) {
+      if (key.length === 0 || this.vm.nasTabController.activeConnectionId !== key) {
         return undefined;
       }
-      return this.nasAdapter.currentGroup(key, this.vm.nasBrowseController.activeConnectionName,
-        this.vm.nasBrowseController.currentPath, this.vm.nasBrowseController.entries);
+      return this.nasAdapter.currentGroup(key, this.vm.nasTabController.activeConnectionName,
+        this.vm.nasTabController.currentPath, this.vm.nasTabController.entries);
     }
     const groups: SongGroup[] = this.listPresenter.buildGroups(mode, false);
     for (let i = 0; i < groups.length; i++) {
@@ -443,12 +443,12 @@ export class IndexBrowseController {
         continue;
       }
       if (mode === LibraryView.NAS) {
-        const active: boolean = this.vm.nasBrowseController.activeConnectionId === next[mode] &&
-          this.vm.nasBrowseController.view === NasImportView.BROWSE;
+        const active: boolean = this.vm.nasTabController.activeConnectionId === next[mode] &&
+          this.vm.nasTabController.view === NasImportView.BROWSE;
         if (!this.groupExists(mode, next[mode]) || !active) {
           next[mode] = '';
           changed = true;
-          this.vm.nasBrowseController.closeBrowse();
+          this.vm.nasTabController.closeBrowse();
           this.nasAdapter.resetBrowsing();
         }
         continue;
@@ -465,8 +465,8 @@ export class IndexBrowseController {
 
   private groupExists(mode: number, key: string): boolean {
     if (mode === LibraryView.NAS) {
-      for (let i = 0; i < this.vm.nasBrowseController.connections.length; i++) {
-        if (this.vm.nasBrowseController.connections[i].id === key) {
+      for (let i = 0; i < this.vm.nasTabController.connections.length; i++) {
+        if (this.vm.nasTabController.connections[i].id === key) {
           return true;
         }
       }
@@ -550,7 +550,7 @@ export class IndexBrowseController {
     if (this.nasMetadata !== undefined) {
       this.nasMetadata.reset();
     }
-    this.vm.nasBrowseController.enter(entry).then(() => {
+    this.vm.nasTabController.enter(entry).then(() => {
       this.host.syncSources();
       this.host.syncVisibleItemStates();
       this.ensureNasMetadataForVisibleDetail();
@@ -623,7 +623,7 @@ export class IndexBrowseController {
         this.nasMetadata.reset();
       }
       if (this.isDetailView()) {
-        this.vm.nasBrowseController.refreshCurrentPath().then(() => {
+        this.vm.nasTabController.refreshCurrentPath().then(() => {
           this.host.syncSources();
           this.host.syncVisibleItemStates();
           this.ensureNasMetadataForVisibleDetail();
@@ -633,7 +633,7 @@ export class IndexBrowseController {
           this.finishNasRefresh();
         });
       } else {
-        this.vm.nasBrowseController.refreshConnections();
+        this.vm.nasTabController.refreshConnections();
         this.host.syncSources();
         this.host.syncVisibleItemStates();
         this.host.refreshNasTabsAfterConnectionsChanged();
@@ -659,14 +659,14 @@ export class IndexBrowseController {
     if (this.state.viewMode !== LibraryView.NAS || !this.isDetailView()) {
       return;
     }
-    if (this.vm.nasBrowseController.activeConnectionId !== connectionId ||
-      this.vm.nasBrowseController.currentPath !== normalizeRemotePath(remotePath)) {
+    if (this.vm.nasTabController.activeConnectionId !== connectionId ||
+      this.vm.nasTabController.currentPath !== normalizeRemotePath(remotePath)) {
       return;
     }
     if (this.nasMetadata !== undefined) {
       this.nasMetadata.reset();
     }
-    this.vm.nasBrowseController.refreshCurrentPath().then(() => {
+    this.vm.nasTabController.refreshCurrentPath().then(() => {
       this.host.syncSources();
       this.host.syncVisibleItemStates();
       this.ensureNasMetadataForVisibleDetail();

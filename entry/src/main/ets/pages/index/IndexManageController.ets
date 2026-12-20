@@ -172,7 +172,7 @@ export class IndexManageController {
 
   nasConnectionIds(): string[] {
     const groups: SongGroup[] = this.nasAdapter.connectionGroups(
-      this.vm.nasBrowseController.connections, this.state.appliedSearchText,
+      this.vm.nasTabController.connections, this.state.appliedSearchText,
       this.state.groupSortAscending[LibraryView.NAS]);
     const ids: string[] = [];
     for (let i = 0; i < groups.length; i++) {
@@ -201,7 +201,7 @@ export class IndexManageController {
     if (exitManage) {
       this.selection.exit();
     }
-    this.vm.nasBrowseController.downloadEntries(entries).catch((err: BusinessError) => {
+    this.vm.nasTabController.downloadEntries(entries).catch((err: BusinessError) => {
       noteFailure('Index', 'downloadNasEntries', err);
     });
   }
@@ -209,8 +209,8 @@ export class IndexManageController {
   async deleteNasConnections(ids: string[]): Promise<void> {
     const targets: NasConnection[] = [];
     for (let i = 0; i < ids.length; i++) {
-      for (let j = 0; j < this.vm.nasBrowseController.connections.length; j++) {
-        const connection: NasConnection = this.vm.nasBrowseController.connections[j];
+      for (let j = 0; j < this.vm.nasTabController.connections.length; j++) {
+        const connection: NasConnection = this.vm.nasTabController.connections[j];
         if (connection.id === ids[i]) {
           targets.push(connection);
           break;
@@ -221,7 +221,7 @@ export class IndexManageController {
     try {
       for (let i = 0; i < targets.length; i++) {
         try {
-          await this.vm.nasBrowseController.deleteConnection(targets[i]);
+          await this.vm.nasTabController.deleteConnection(targets[i]);
         } catch (err) {
           noteFailure('Index', 'deleteNasConnection', err);
         }

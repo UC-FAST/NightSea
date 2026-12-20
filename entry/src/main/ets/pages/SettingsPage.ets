@@ -394,7 +394,7 @@ export struct SettingsPage {
       })
     } else if (this.panelLayer === SettingsPanel.NAS) {
       SettingsNasSheet({
-        controller: this.vm.nasImportController,
+        controller: this.vm.nasLibraryController,
         safeBottom: this.safeBottom,
         keyboardHeight: this.keyboardHeight,
         languageVersion: this.languageVersion,

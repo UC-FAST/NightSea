@@ -568,7 +568,7 @@ export struct StorageSection {
   }
 
   private nasSummary(): string {
-    const count: number = this.vm.nasBrowseController.connections.length;
+    const count: number = this.vm.nasTabController.connections.length;
     return count > 0 ? I18n.plural('nas_connection_count', count) : I18n.t('nas_no_connection');
   }
 

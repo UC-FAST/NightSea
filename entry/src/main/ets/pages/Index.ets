@@ -406,13 +406,13 @@ struct Index {
       this.assembly.nasUpload.cancelAuthPrompt();
       return true;
     }
-    if (this.vm.nasBrowseController.authPromptVisible) {
+    if (this.vm.nasTabController.authPromptVisible) {
       // 键盘弹起时第一次返回只收键盘，保留登录框；再次返回才关闭。
-      if (this.vm.nasBrowseController.authPromptEditing || this.keyboardHeight > 0) {
+      if (this.vm.nasTabController.authPromptEditing || this.keyboardHeight > 0) {
         this.getUIContext().getFocusController().clearFocus();
         return true;
       }
-      this.vm.nasBrowseController.cancelAuthPrompt();
+      this.vm.nasTabController.cancelAuthPrompt();
       return true;
     }
     if (this.vm.continuationAuthPrompt.authPromptVisible) {
@@ -493,9 +493,9 @@ struct Index {
   }
 
   /** 登录重试成功后控制器切到 BROWSE：此时补做 NAS 二级页入场。 */
-  @Monitor('vm.nasBrowseController.view')
-  onNasImporterViewChanged(mon?: IMonitor): void {
-    this.assembly.browse.onNasImporterViewChanged();
+  @Monitor('vm.nasTabController.view')
+  onNasBrowseViewChanged(mon?: IMonitor): void {
+    this.assembly.browse.onNasBrowseViewChanged();
   }
 
   /** 来源变化：持久化并让所有列表缓存失效后重建当前页。*/
@@ -572,7 +572,7 @@ struct Index {
   onLibraryVisibilityChanged(mon?: IMonitor): void {
     this.vm.setLibraryListVisible(this.pageIndex === 0 && this.sheet.active !== SheetKind.SETTINGS);
     if (this.sheet.active === SheetKind.NONE && this.state.viewMode === LibraryView.NAS) {
-      this.vm.nasBrowseController.refreshConnections();
+      this.vm.nasTabController.refreshConnections();
       this.assembly.browse.ensureGroupDetailValid();
       this.assembly.syncSources();
       this.assembly.syncVisibleItemStates();
@@ -841,9 +841,9 @@ struct Index {
     Stack() {
       this.RootContent()
 
-      if (this.vm.nasBrowseController.authPromptVisible) {
+      if (this.vm.nasTabController.authPromptVisible) {
         NasLoginPrompt({
-          controller: this.vm.nasBrowseController,
+          controller: this.vm.nasTabController,
           keyboardHeight: this.keyboardHeight
         })
           .zIndex(20)

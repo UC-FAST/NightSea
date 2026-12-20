@@ -114,12 +114,12 @@ export struct SongListView {
         coverVersion: this.coverVersionForUi(),
         iconName: group.iconName,
         loading: mode === LibraryView.NAS &&
-          this.vm.nasBrowseController.connectingConnectionId === group.key,
+          this.vm.nasTabController.connectingConnectionId === group.key,
         cloudState: mode === LibraryView.NAS
           ? this.vm.cloudLibrary.nasConnectionCloudBadgeState(group.key, this.vm.cloudBadge)
           : CloudSyncBadgeState.HIDDEN,
         nasDownloading: mode === LibraryView.NAS &&
-          this.vm.nasBrowseController.isConnectionDownloading(group.key),
+          this.vm.nasTabController.isConnectionDownloading(group.key),
         selectable: mode === LibraryView.NAS && this.selection.manageMode,
         selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,
@@ -146,12 +146,12 @@ export struct SongListView {
         coverSize: this.layout.coverSize,
         iconName: group.iconName,
         loading: mode === LibraryView.NAS &&
-          this.vm.nasBrowseController.connectingConnectionId === group.key,
+          this.vm.nasTabController.connectingConnectionId === group.key,
         cloudState: mode === LibraryView.NAS
           ? this.vm.cloudLibrary.nasConnectionCloudBadgeState(group.key, this.vm.cloudBadge)
           : CloudSyncBadgeState.HIDDEN,
         nasDownloading: mode === LibraryView.NAS &&
-          this.vm.nasBrowseController.isConnectionDownloading(group.key),
+          this.vm.nasTabController.isConnectionDownloading(group.key),
         selectable: mode === LibraryView.NAS && this.selection.manageMode,
         selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,

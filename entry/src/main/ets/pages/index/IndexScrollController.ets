@@ -522,7 +522,7 @@ export class IndexScrollController {
       return this.state.viewMode === LibraryView.NAS &&
         isDetailViewIn(this.state, LibraryView.NAS) &&
         song !== undefined && song.nasOnly &&
-        song.remoteConnectionId === this.vm.nasBrowseController.activeConnectionId;
+        song.remoteConnectionId === this.vm.nasTabController.activeConnectionId;
     }
     return this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS ||
       this.state.viewMode === LibraryView.FOLDERS || this.state.viewMode === LibraryView.ARTISTS ||
