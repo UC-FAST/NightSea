@@ -412,17 +412,3 @@ export function parseQqMusicuLyrics(json: string, onParseError?: (detail: string
   }
 }
 
-/** 解析 QQ 歌词接口返回，取出 LRC 文本；无歌词返回空串。 */
-export function parseQqLyricText(json: string, onParseError?: (detail: string) => void): string {
-  return parseQqLyricBundle(json, onParseError).lyric;
-}
-
-/** 解析 QQ 歌词接口返回，取出译文 LRC（trans）；无译文返回空串。 */
-export function parseQqLyricTranslation(json: string, onParseError?: (detail: string) => void): string {
-  return parseQqLyricBundle(json, onParseError).trans;
-}
-
-/** 解析 QQ 歌词接口返回，取出罗马音 LRC（roma）；无罗马音返回空串。 */
-export function parseQqLyricRomaji(json: string, onParseError?: (detail: string) => void): string {
-  return parseQqLyricBundle(json, onParseError).roma;
-}

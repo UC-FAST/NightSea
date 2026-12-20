@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { LyricsLine } from '../../model/Lyrics';
 import { Song } from '../../model/Song';
-import { LyricsHost } from '../controllers/LyricsController';
+import { LyricsHost } from '../controllers/LyricsHost';
 import { LyricsUiSignalHost } from '../controllers/LyricsUiSignalController';
 
 /** 歌词与歌词 UI 信号相关 Host 需要的最小宿主状态读写口。 */

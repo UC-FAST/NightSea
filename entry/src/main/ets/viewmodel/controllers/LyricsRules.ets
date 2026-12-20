@@ -1,5 +1,5 @@
 import { MS_PER_SECOND, SECONDS_PER_MINUTE } from '../../common/Constants';
-import { hasTimedLyrics, LyricsLine, readLrcOffset } from '../../model/Lyrics';
+import { hasTimedLyrics, LyricsLine } from '../../model/Lyrics';
 
 /** 云不可用时同一首歌自动补拉歌词的最小间隔。 */
 export const LYRICS_AUTO_LOAD_THROTTLE_MS: number = 1000;
@@ -135,11 +135,6 @@ export function resolveTimelineDuration(playerDurationMs: number, songDurationMs
 /** 偏移只对带时间码的歌词有意义。 */
 export function canAdjustLyricsOffset(content: string): boolean {
   return content.length > 0 && hasTimedLyrics(content);
-}
-
-/** 歌词文件级偏移；无歌词返回 0。 */
-export function lyricsOffsetOf(content: string): number {
-  return content.length > 0 ? readLrcOffset(content) : 0;
 }
 
 /** 手动偏好源结果是否直接采用：被取消或已命中时不再回退多源搜索。 */

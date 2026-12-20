@@ -18,7 +18,7 @@ import { SongRemovalOptions, SongRemovalReason, songRemovalOptions } from '../..
 import { MusicFolderSyncResult, MusicFolderSyncSnapshot } from '../../common/MusicFolderSyncResult';
 import { shouldKeepEmptyScan, shouldKeepPartialScan } from '../../common/MusicFolderSyncGuard';
 import { SettingsAccess } from '../../common/SettingsAccess';
-import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { generateSongId } from '../../common/IdUtil';
 import { AudioImportAccess } from '../../service/storage/AudioImportAccess';
 import { CloudAudioFileAccess } from '../../service/storage/CloudAudioFileAccess';
 import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
@@ -615,7 +615,7 @@ export class MusicFolderSyncController {
         if (!this.isFolderSyncSessionActive(session)) {
           return result;
         }
-        const songId: string = LibraryStorageService.newSongId();
+        const songId: string = generateSongId();
         const direct: boolean = DIRECT_SOURCE_IMPORT_ENABLED && activated;
         let song: Song | undefined = await this.imports.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, !direct);
         if (song === undefined && direct) {

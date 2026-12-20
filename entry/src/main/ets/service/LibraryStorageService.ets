@@ -25,17 +25,12 @@ import { AudioImporter } from './storage/AudioImporter';
 import { CoverCacheStore } from './storage/CoverCacheStore';
 import { CoverMetadataStore } from './storage/CoverMetadataStore';
 import { CoverFileStore } from './storage/CoverFileStore';
-import { LyricsSource } from './storage/LyricsSource';
 import { SettingsAccess } from '../common/SettingsAccess';
-import { generateSongId, generateUuid, isUuidFormat } from '../common/IdUtil';
 import { LibraryDataAccess, LibraryStorageLifecycle } from './storage/LibraryDataAccess';
 import { LibraryStorageAccess } from './storage/LibraryStorageAccess';
 import { LyricsCacheAccessImpl } from './storage/LyricsCacheAccessImpl';
 import { CoverCacheAccessImpl } from './storage/CoverCacheAccessImpl';
 import { AudioFileAccess } from './storage/AudioFileAccess';
-
-/** 歌词来源类型已移至 storage/LyricsSource；此处重新导出以保持既有导入路径。 */
-export { LyricsSource };
 
 /**
  * 本地持久化与文件缓存。
@@ -434,21 +429,6 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
 
   clearLyricsAndCoverCaches(): number {
     return this.data.lyrics.clearLyrics() + this.data.cover.clearCovers();
-  }
-
-  /** 生成新的 UUID 主键（歌曲、歌单、设备标识等）。 */
-  static newUuid(): string {
-    return generateUuid();
-  }
-
-  /** 判断 ID 是否为 UUID 格式；旧版歌曲 ID 为路径哈希，不含连字符。 */
-  static isUuid(id: string): boolean {
-    return isUuidFormat(id);
-  }
-
-  /** 生成新的歌曲主键：仅本机使用；跨设备匹配请使用 contentHash。 */
-  static newSongId(): string {
-    return generateSongId();
   }
 
   /** 同步刷新 Preferences，迁移等一次性写入后调用，降低中断丢写风险。 */

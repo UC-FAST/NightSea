@@ -21,7 +21,7 @@ import {
 } from '../../common/library/LibraryConstants';
 
 /** 扁平化选歌行：分组标题与歌曲共用同一个 LazyForEach 数据源。 */
-class NightSeaPickerRow {
+class PlaylistPickerRow {
   header: boolean = false;
   key: string = '';
   song: Song = new Song();
@@ -41,8 +41,8 @@ export struct PlaylistSongEditor {
   private indexTouching: boolean = false;
   private appliedQuery: string = '';
   private searchDebouncer: Debouncer = new Debouncer(SEARCH_DEBOUNCE_MS);
-  @Local private rows: NightSeaPickerRow[] = [];
-  private rowSource: ArrayDataSource<NightSeaPickerRow> = new ArrayDataSource<NightSeaPickerRow>();
+  @Local private rows: PlaylistPickerRow[] = [];
+  private rowSource: ArrayDataSource<PlaylistPickerRow> = new ArrayDataSource<PlaylistPickerRow>();
   private rowKeys: string[] = [];
   @Local private letters: string[] = [];
   private groupRowIndex: Map<string, number> = new Map<string, number>();
@@ -117,7 +117,7 @@ export struct PlaylistSongEditor {
     const filtered: Song[] = filterPickerSongs(
       this.vm.songs, this.appliedQuery, this.vm.blockedIds, cloudHidden);
     const groups = groupSongs(filtered, LibraryView.SONGS, SongSortMode.TITLE, true);
-    const rows: NightSeaPickerRow[] = [];
+    const rows: PlaylistPickerRow[] = [];
     const keys: string[] = [];
     const letters: string[] = [];
     const groupRowIndex: Map<string, number> = new Map<string, number>();
@@ -131,7 +131,7 @@ export struct PlaylistSongEditor {
       if (letters.indexOf(letter) < 0) {
         letters.push(letter);
       }
-      const header: NightSeaPickerRow = new NightSeaPickerRow();
+      const header: PlaylistPickerRow = new PlaylistPickerRow();
       header.header = true;
       header.key = letter;
       groupRowIndex.set(letter, rows.length);
@@ -139,7 +139,7 @@ export struct PlaylistSongEditor {
       keys.push(`h-${letter}-${this.languageVersion}`);
       rowLetters.push(letter);
       for (let j = 0; j < group.songs.length; j++) {
-        const row: NightSeaPickerRow = new NightSeaPickerRow();
+        const row: PlaylistPickerRow = new PlaylistPickerRow();
         row.header = false;
         row.key = letter;
         row.song = group.songs[j];
@@ -243,7 +243,7 @@ export struct PlaylistSongEditor {
               })
             }
           } else {
-            LazyForEach(this.rowSource, (row: NightSeaPickerRow) => {
+            LazyForEach(this.rowSource, (row: PlaylistPickerRow) => {
               ListItem() {
                 if (row.header) {
                   this.GroupHeader(row.key)
@@ -263,7 +263,7 @@ export struct PlaylistSongEditor {
                   })
                 }
               }
-            }, (row: NightSeaPickerRow) => `${row.header ? 'h' : 's'}-${row.key}-${row.song.id}-${this.languageVersion}`)
+            }, (row: PlaylistPickerRow) => `${row.header ? 'h' : 's'}-${row.key}-${row.song.id}-${this.languageVersion}`)
           }
         }
 

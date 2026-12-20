@@ -11,7 +11,7 @@ import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { SettingsAccess } from '../../common/SettingsAccess';
-import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { generateUuid, isUuidFormat } from '../../common/IdUtil';
 import { LibraryStorageLifecycle, LibraryStatusAccess } from '../../service/storage/LibraryDataAccess';
 import { LibraryLoadStatus } from '../../service/storage/LibraryLoadStatus';
 import { PlaylistStore } from '../../service/storage/PlaylistStore';
@@ -159,7 +159,7 @@ export class PlaylistController {
     this.playlistMembers.forEach((row: PlaylistMemberRow) => {
       rows.push(row);
     });
-    await cloudTableSyncService.tables.uploadPlaylistMembersNow(context, rows);
+    await cloudTableSyncService.tables.applyPlaylistMembers(context, rows);
   }
 
   async mergePlaylistMemberships(cloudRows: PlaylistMemberRow[]): Promise<void> {
@@ -302,7 +302,7 @@ export class PlaylistController {
       }
     }
     const playlist: Playlist = new Playlist();
-    playlist.id = LibraryStorageService.newUuid();
+    playlist.id = generateUuid();
     const now: number = Date.now();
     playlist.createdAt = now;
     playlist.updatedAt = now;
@@ -450,8 +450,8 @@ export class PlaylistController {
     const count: number = playlists.length;
     for (let i = 0; i < playlists.length; i++) {
       const playlist: Playlist = playlists[i];
-      if (playlist.id !== FAVORITE_PLAYLIST_ID && !LibraryStorageService.isUuid(playlist.id)) {
-        playlist.id = LibraryStorageService.newUuid();
+      if (playlist.id !== FAVORITE_PLAYLIST_ID && !isUuidFormat(playlist.id)) {
+        playlist.id = generateUuid();
       }
       if (playlist.createdAt <= 0) {
         playlist.createdAt = now - (count - i) * 1000;

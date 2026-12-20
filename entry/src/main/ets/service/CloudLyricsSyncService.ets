@@ -7,7 +7,7 @@ import { SongKey } from '../common/SongKey';
 import { Song } from '../model/Song';
 import { SongLyricRow } from '../model/SongLyricRow';
 import { AccountService } from './AccountService';
-import { LyricsSource } from './LibraryStorageService';
+import { LyricsSource } from './storage/LyricsSource';
 import { LyricsCacheAccess } from './storage/LyricsCacheAccess';
 import { cloudTableSyncService } from './CloudTableSyncService';
 

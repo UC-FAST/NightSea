@@ -182,10 +182,6 @@ export function extractSoapErrorDetail(xml: string): string {
   return description.length > 0 ? `UPnP ${code} ${description}`.trim() : `UPnP ${code}`;
 }
 
-export function dlnaControlUrlValid(url: string): boolean {
-  return isValidDlnaDescriptionUrl(url);
-}
-
 /** 资源 URL 是否在允许的 HTTP(S) 范围，避免把 file:// 等地址交给播放器。 */
 export function isPlayableDlnaResourceUrl(url: string): boolean {
   const lower: string = url.trim().toLowerCase();

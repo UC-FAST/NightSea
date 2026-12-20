@@ -13,7 +13,7 @@ import { MusicFolderRegistryHost } from '../controllers/MusicFolderRegistry';
 import { MusicFolderSyncHost } from '../controllers/MusicFolderSyncController';
 import { PlaylistHost } from '../controllers/PlaylistController';
 import { SongShareExportHost } from '../controllers/SongShareExportController';
-import { NasImportHost } from '../../service/nas/NasImportController';
+import { NasImportHost } from '../../service/nas/NasImportCore';
 
 /** 曲库/歌单/文件夹/导入/封面/分享相关 Host 需要的最小宿主状态读写口。 */
 export interface LibraryHostContext {

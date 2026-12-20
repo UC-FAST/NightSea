@@ -3,7 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 
 export function closeResultSet(resultSet: relationalStore.ResultSet | undefined,
-  tag: string = 'Cache', detail: boolean = false): void {
+  tag: string = 'Storage', detail: boolean = false): void {
   if (resultSet === undefined) {
     return;
   }
@@ -19,7 +19,7 @@ export function closeResultSet(resultSet: relationalStore.ResultSet | undefined,
   }
 }
 
-export function safeRollback(store: relationalStore.RdbStore, tag: string = 'Cache'): void {
+export function safeRollback(store: relationalStore.RdbStore, tag: string = 'Storage'): void {
   try {
     store.rollBack();
   } catch (error) {
@@ -35,7 +35,7 @@ export class RdbRowUpdate {
 
 /** 同步事务包装：失败时回滚并记录日志。 */
 export function runInTransaction(store: relationalStore.RdbStore, action: () => void,
-  tag: string = 'Cache', detail: string = 'transaction failed'): boolean {
+  tag: string = 'Storage', detail: string = 'transaction failed'): boolean {
   try {
     store.beginTransaction();
     action();
@@ -51,7 +51,7 @@ export function runInTransaction(store: relationalStore.RdbStore, action: () => 
 
 /** 按主键批量更新同一张表；任何一行失败都会回滚。 */
 export function updateRowsById(store: relationalStore.RdbStore, table: string, idField: string,
-  updates: RdbRowUpdate[], tag: string = 'Cache'): boolean {
+  updates: RdbRowUpdate[], tag: string = 'Storage'): boolean {
   if (updates.length === 0) {
     return true;
   }

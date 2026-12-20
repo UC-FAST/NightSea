@@ -130,7 +130,7 @@ export class PlaylistRepository {
       Logger.warn('Storage', `RDB loadPlaylists failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Cache', true);
+      closeResultSet(resultSet, 'Storage', true);
     }
   }
 
@@ -160,7 +160,7 @@ export class PlaylistRepository {
         }
         store.batchInsertSync('library_playlists', rows);
       }
-    }, 'Cache', 'RDB savePlaylists failed');
+    }, 'Storage', 'RDB savePlaylists failed');
     if (!ok) {
       this.saveToPrefs(playlists);
     }
@@ -202,7 +202,7 @@ export class PlaylistRepository {
       Logger.warn('Storage', `load playlistmembers failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Cache', true);
+      closeResultSet(resultSet, 'Storage', true);
     }
   }
 
@@ -226,7 +226,7 @@ export class PlaylistRepository {
         store.insertSync('playlistmembers', values,
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }
-    }, 'Cache', 'save playlistmembers failed');
+    }, 'Storage', 'save playlistmembers failed');
   }
 
   deleteMemberships(playlistId: string): void {

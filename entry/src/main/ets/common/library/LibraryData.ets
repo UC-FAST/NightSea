@@ -193,7 +193,7 @@ export function comparePinyinAsc(a: string, b: string): number {
 }
 
 /** 分组排序键：先一次性生成拼音，避免比较器内重复转换。 */
-class NightSeaSongGroupSortEntry {
+class SongGroupSortEntry {
   group: SongGroup;
   initial: string;
   latin: string;
@@ -223,13 +223,13 @@ function sortGroups(groups: SongGroup[], mode: number, ascending: boolean): void
     return;
   }
   // 歌手/专辑/文件夹按显示名拼音排序；# 组始终保持最后。
-  const entries: NightSeaSongGroupSortEntry[] = [];
+  const entries: SongGroupSortEntry[] = [];
   for (let i = 0; i < groups.length; i++) {
     const title: string = groups[i].title;
-    entries.push(new NightSeaSongGroupSortEntry(groups[i], PinyinHelper.initial(title),
+    entries.push(new SongGroupSortEntry(groups[i], PinyinHelper.initial(title),
       PinyinHelper.latin(title), title));
   }
-  entries.sort((a: NightSeaSongGroupSortEntry, b: NightSeaSongGroupSortEntry) => {
+  entries.sort((a: SongGroupSortEntry, b: SongGroupSortEntry) => {
     const hashOrder: number = hashLastOrder(a.initial, b.initial);
     if (hashOrder !== 0) {
       return hashOrder;

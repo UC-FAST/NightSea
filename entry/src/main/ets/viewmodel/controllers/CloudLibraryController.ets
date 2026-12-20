@@ -19,7 +19,7 @@ import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { PlayStat } from '../../model/PlayStat';
 import { SettingsAccess } from '../../common/SettingsAccess';
 import { AccountService } from '../../service/AccountService';
-import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { generateSongId } from '../../common/IdUtil';
 import { CoverCacheAccess } from '../../service/storage/CoverCacheAccess';
 import { PlaylistStore } from '../../service/storage/PlaylistStore';
 import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
@@ -46,8 +46,6 @@ import { CloudContinuationLoader } from './CloudContinuationLoader';
 
 const SONG_META_PUSH_DEBOUNCE_MS: number = 5000;
 const CLOUD_SYNC_RELOAD_DEBOUNCE_MS: number = 250;
-
-export { CloudLibraryHost } from './CloudLibraryHost';
 
 /** 云同步编排：账号事件、同步通知、云曲库重载、歌单拉取合并、删除对齐。 */
 export class CloudLibraryController {
@@ -721,7 +719,7 @@ export class CloudLibraryController {
           continue;
         }
         const song: Song = buildCloudOnlySong(meta, row, Date.now());
-        song.id = LibraryStorageService.newSongId();
+        song.id = generateSongId();
         if (!this.cloudCovers.hasCoverForSongKey(row.songKey)) {
           addedWithoutCloudCover.push(song);
         }

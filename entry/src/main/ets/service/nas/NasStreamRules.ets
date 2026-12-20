@@ -1,5 +1,4 @@
 import { isSelfSignedTlsConnection, NasConnection } from '../../model/NasConnection';
-import { isSmbConnection } from '../../common/SmbRules';
 import { findNasConnection } from './NasImportRules';
 
 const NO_RETIRED_CONNECTIONS: Map<string, NasConnection> = new Map<string, NasConnection>();
@@ -16,12 +15,4 @@ export function isSelfSignedTlsFor(connectionId: string, connections: NasConnect
   const connection: NasConnection | undefined =
     findNasConnection(connectionId, connections, retiredConnections);
   return connection !== undefined && isSelfSignedTlsConnection(connection);
-}
-
-/** 连接是否为 SMB（含本次运行删除过的连接）；找不到连接时视为否。 */
-export function isSmbConnectionFor(connectionId: string, connections: NasConnection[],
-  retiredConnections: Map<string, NasConnection>): boolean {
-  const connection: NasConnection | undefined =
-    findNasConnection(connectionId, connections, retiredConnections);
-  return connection !== undefined && isSmbConnection(connection);
 }

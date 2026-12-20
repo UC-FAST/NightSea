@@ -21,7 +21,7 @@ import {
 } from '../../common/ImportConstants';
 import { ImportSource } from '../../model/ImportSource';
 import { Song } from '../../model/Song';
-import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { generateSongId } from '../../common/IdUtil';
 import { AudioImportAccess } from '../../service/storage/AudioImportAccess';
 import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
@@ -454,7 +454,7 @@ export class ImportController {
             continue;
           }
         }
-        const songId: string = LibraryStorageService.newSongId();
+        const songId: string = generateSongId();
         let song: Song | undefined = undefined;
         if (source.useFolderImport) {
           const attempt: ImportAttemptResult = await this.awaitImportAttempt(

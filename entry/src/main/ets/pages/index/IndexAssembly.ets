@@ -22,7 +22,7 @@ import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
 import { cloudSyncBadgeHasCloudData } from '../../model/CloudSyncBadgeState';
 import { cloudTableSyncService } from '../../service/CloudTableSyncService';
-import { NasImportPhase } from '../../service/nas/NasImportController';
+import { NasImportPhase } from '../../service/nas/NasImportCore';
 import {
   NasUploadController,
   NasUploadHost,

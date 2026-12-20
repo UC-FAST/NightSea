@@ -96,7 +96,7 @@ export class SongFileInfoService {
       }
     } catch (error) {
       metadataOk = false;
-      Logger.warn('SongInfo', `metadata failed: ${(error as BusinessError).message}`);
+      Logger.warn('SongFileInfo', `metadata failed: ${(error as BusinessError).message}`);
     }
     if (metadataOk) {
       SongFileInfoService.cache.set(filePath, info);

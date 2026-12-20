@@ -19,8 +19,6 @@ import { isAutoLoadThrottled } from './LyricsRules';
 import { LyricsPlaybackOutput, LyricsTimelinePresenter } from './LyricsTimelinePresenter';
 import { NasLyricsMemory } from './NasLyricsMemory';
 
-export { LyricsHost } from './LyricsHost';
-
 /**
  * 歌词缓存/状态与加载编排。
  * 在线检索、云同步、本地 .lrc/偏移、解析与播控输出分别委托给子模块；

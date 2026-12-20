@@ -5,8 +5,7 @@ import {
 } from '../main/ets/common/LyricsApi';
 import {
   buildQqMusicuBody, decodeQqLyricField, decodeQqRomaField, parseQqAlbumMid, parseQqLyricBundle,
-  parseQqLyricRomaji, parseQqLyricText, parseQqLyricTranslation, parseQqMusicuLyrics, parseQqSongMid,
-  QqLyricBundle
+  parseQqMusicuLyrics, parseQqSongMid, QqLyricBundle
 } from '../main/ets/common/QqLyricsApi';
 import {
   hexToBytes, isQqQrcHex, parseQqQrcRomaXml, qrcTripleDesDecryptBytes
@@ -27,7 +26,7 @@ export default function apiParseTest() {
       expect(parseSongCoverUrl('not json', onError)).assertEqual('');
       expect(parseQqSongMid('not json', 'Night Song', 'Night Artist', 200, onError)).assertEqual('');
       expect(parseQqAlbumMid('not json', 'Night Song', 'Night Artist', 200, onError)).assertEqual('');
-      expect(parseQqLyricText('not json', onError)).assertEqual('');
+      expect(parseQqLyricBundle('not json', onError).lyric).assertEqual('');
       expect(parseLrclibLyrics('not json', 'Night Song', 'Night Artist', 200, onError)).assertEqual('');
       expect(parseItunesCoverUrl('not json', 'Night Song', 'Night Artist', 200, onError)).assertEqual('');
       expect(errors).assertEqual(9);
@@ -58,7 +57,7 @@ export default function apiParseTest() {
         '"songname":"Night Song","interval":200,"singer":[{"name":"Night Artist"}]}]}}})';
       expect(parseQqSongMid(search, 'Night Song', 'Night Artist', 200)).assertEqual('abc');
       expect(parseQqAlbumMid(search, 'Night Song', 'Night Artist', 200)).assertEqual('album-mid');
-      expect(parseQqLyricText('callback({"lyric":"[00:01.00]&#58; hi"})')).assertEqual('[00:01.00]: hi');
+      expect(parseQqLyricBundle('callback({"lyric":"[00:01.00]&#58; hi"})').lyric).assertEqual('[00:01.00]: hi');
     });
 
     it('lrclib_prefers_synced_lyrics', 0, () => {
@@ -91,11 +90,11 @@ export default function apiParseTest() {
     });
 
     it('qq_lyric_translation_parse', 0, () => {
-      expect(parseQqLyricTranslation('callback({"lyric":"[00:01.00]hi",' +
-        '"trans":"[00:01.00]&#58; &#10;你好"})')).assertEqual('[00:01.00]: \n你好');
-      expect(parseQqLyricTranslation('{"lyric":"[00:01.00]hi"}')).assertEqual('');
-      expect(parseQqLyricTranslation('{"lyric":"[00:01.00]hi","trans":"   "}')).assertEqual('');
-      expect(parseQqLyricTranslation('not json')).assertEqual('');
+      expect(parseQqLyricBundle('callback({"lyric":"[00:01.00]hi",' +
+        '"trans":"[00:01.00]&#58; &#10;你好"})').trans).assertEqual('[00:01.00]: \n你好');
+      expect(parseQqLyricBundle('{"lyric":"[00:01.00]hi"}').trans).assertEqual('');
+      expect(parseQqLyricBundle('{"lyric":"[00:01.00]hi","trans":"   "}').trans).assertEqual('');
+      expect(parseQqLyricBundle('not json').trans).assertEqual('');
     });
 
     it('netease_lyric_romaji_parse', 0, () => {
@@ -107,11 +106,11 @@ export default function apiParseTest() {
     });
 
     it('qq_lyric_romaji_parse', 0, () => {
-      expect(parseQqLyricRomaji('callback({"lyric":"[00:01.00]hi",' +
-        '"roma":"[00:01.00]&#58; konnichiwa"})')).assertEqual('[00:01.00]: konnichiwa');
-      expect(parseQqLyricRomaji('{"lyric":"[00:01.00]hi"}')).assertEqual('');
-      expect(parseQqLyricRomaji('{"lyric":"[00:01.00]hi","roma":"   "}')).assertEqual('');
-      expect(parseQqLyricRomaji('not json')).assertEqual('');
+      expect(parseQqLyricBundle('callback({"lyric":"[00:01.00]hi",' +
+        '"roma":"[00:01.00]&#58; konnichiwa"})').roma).assertEqual('[00:01.00]: konnichiwa');
+      expect(parseQqLyricBundle('{"lyric":"[00:01.00]hi"}').roma).assertEqual('');
+      expect(parseQqLyricBundle('{"lyric":"[00:01.00]hi","roma":"   "}').roma).assertEqual('');
+      expect(parseQqLyricBundle('not json').roma).assertEqual('');
     });
 
     it('qq_field_decode_handles_entities_and_base64', 0, () => {

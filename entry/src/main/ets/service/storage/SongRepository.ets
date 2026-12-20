@@ -134,7 +134,7 @@ export class SongRepository {
       Logger.warn('Storage', `RDB loadSongs failed: ${err.code} ${err.message}`);
       return this.loadFromPrefs();
     } finally {
-      closeResultSet(resultSet, 'Cache', true);
+      closeResultSet(resultSet, 'Storage', true);
     }
   }
 
@@ -158,7 +158,7 @@ export class SongRepository {
         }
         store.batchInsertSync('songs', rows);
       }
-    }, 'Cache', 'RDB saveSongs failed');
+    }, 'Storage', 'RDB saveSongs failed');
     if (!ok) {
       this.saveToPrefs(songs);
       return;
@@ -270,7 +270,7 @@ export class SongRepository {
       };
       rows.push(row);
     }
-    return updateRowsById(store, 'songs', 'id', rows, 'Cache');
+    return updateRowsById(store, 'songs', 'id', rows, 'Storage');
   }
 
   /**
@@ -297,7 +297,7 @@ export class SongRepository {
       };
       rows.push(row);
     }
-    return updateRowsById(store, 'songs', 'id', rows, 'Cache');
+    return updateRowsById(store, 'songs', 'id', rows, 'Storage');
   }
 
   /**

@@ -11,7 +11,7 @@ import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Song } from '../../model/Song';
 import { Playlist } from '../../model/Playlist';
 import { NasConnection, NasEntry } from '../../model/NasConnection';
-import { NasImportView } from '../../service/nas/NasImportController';
+import { NasImportView } from '../../service/nas/NasImportCore';
 import {
   NasOnlineMetadataController, NasOnlineMetadataHost, NasOnlineMetadataResult,
   NasOnlineMetadataTarget

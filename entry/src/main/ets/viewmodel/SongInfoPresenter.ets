@@ -1,7 +1,8 @@
 import { I18n } from '../common/I18n';
 import { decodeUriComponentSafe } from '../common/FolderPath';
-import { LibraryStorageService, LyricsSource } from '../service/LibraryStorageService';
+import { LibraryStorageService } from '../service/LibraryStorageService';
 import { LibraryDataAccess } from '../service/storage/LibraryDataAccess';
+import { LyricsSource } from '../service/storage/LyricsSource';
 import { CoverSource } from '../service/storage/CoverMetadataStore';
 import { MusicFolderService } from '../service/MusicFolderService';
 import { SongFileInfoService, SongFileTechnicalInfo } from '../service/SongFileInfoService';

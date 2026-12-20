@@ -13,14 +13,11 @@ import {
   Lyrics,
   LyricsLine,
   lyricLineWithAux,
-  lyricLineWithTranslation,
   mergeLyricsRomaji,
   mergeLyricsTranslation,
   parseLrc,
   readLrcOffset,
   stripLyricsAuxSections,
-  stripLyricsRomaji,
-  stripLyricsTranslation,
   writeLrcOffset
 } from '../main/ets/model/Lyrics';
 
@@ -278,11 +275,11 @@ export default function lyricsParseTest() {
 
     it('strips_translation_section_back_to_original', 0, () => {
       const merged: string = mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC);
-      const stripped: string = stripLyricsTranslation(merged);
+      const stripped: string = stripLyricsAuxSections(merged);
       expect(stripped.trim()).assertEqual(SOURCE_LRC.trim());
       expect(stripped.indexOf('[translation]')).assertEqual(-1);
       expect(hasLyricsTranslation(stripped)).assertFalse();
-      expect(stripLyricsTranslation(SOURCE_LRC)).assertEqual(SOURCE_LRC);
+      expect(stripLyricsAuxSections(SOURCE_LRC)).assertEqual(SOURCE_LRC);
     });
 
     it('keeps_translation_pairing_after_offset', 0, () => {
@@ -313,8 +310,8 @@ export default function lyricsParseTest() {
     });
 
     it('joins_original_and_translation_for_single_line_output', 0, () => {
-      expect(lyricLineWithTranslation('hello', ' 你好 ')).assertEqual('hello\n你好');
-      expect(lyricLineWithTranslation('hello', '   ')).assertEqual('hello');
+      expect(lyricLineWithAux('hello', '', ' 你好 ')).assertEqual('hello\n你好');
+      expect(lyricLineWithAux('hello', '', '   ')).assertEqual('hello');
     });
   });
 
@@ -371,20 +368,8 @@ export default function lyricsParseTest() {
       expect(updatedLyrics.lines[0].romaji).assertEqual('konnichiwa');
     });
 
-    it('strips_sections_independently_and_all_aux_sections', 0, () => {
+    it('strips_all_aux_sections', 0, () => {
       const both: string = mergeLyricsRomaji(mergeLyricsTranslation(SOURCE_LRC, TRANS_LRC), ROMAJI_LRC);
-      const withoutRomaji: string = stripLyricsRomaji(both);
-      const noRomajiLyrics: Lyrics = parseLrc(withoutRomaji);
-      expect(noRomajiLyrics.hasRomaji).assertFalse();
-      expect(noRomajiLyrics.hasTranslation).assertTrue();
-      expect(noRomajiLyrics.lines[0].translation).assertEqual('你好');
-
-      const withoutTranslation: string = stripLyricsTranslation(both);
-      const noTranslationLyrics: Lyrics = parseLrc(withoutTranslation);
-      expect(noTranslationLyrics.hasTranslation).assertFalse();
-      expect(noTranslationLyrics.hasRomaji).assertTrue();
-      expect(noTranslationLyrics.lines[0].romaji).assertEqual('konnichiwa');
-
       const originalOnly: string = stripLyricsAuxSections(both);
       expect(originalOnly.trim()).assertEqual(SOURCE_LRC.trim());
       expect(hasLyricsTranslation(originalOnly)).assertFalse();

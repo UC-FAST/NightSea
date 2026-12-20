@@ -6,7 +6,7 @@ import { Song } from '../../model/Song';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { SongFileRow } from '../../model/SongFileRow';
 import { AccountService } from '../../service/AccountService';
-import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { generateSongId } from '../../common/IdUtil';
 import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { CloudLibraryHost } from './CloudLibraryHost';
@@ -73,7 +73,7 @@ export class CloudContinuationLoader {
       }
       return song;
     }
-    candidate.id = LibraryStorageService.newSongId();
+    candidate.id = generateSongId();
     this.host.setSongs(songs.concat([candidate]));
     this.cache.saveSongs(this.host.getSongs());
     this.host.bumpLibraryVersion();

@@ -12,10 +12,9 @@ import {
   CREATE_SONG_FILES_SQL,
   CREATE_SONG_LYRICS_SQL,
   CREATE_SONG_META_SQL,
-  PLAYLIST_COLUMNS,
-  TABLE_PLAYLISTS,
-  TABLE_SONG_META
-} from './CloudTableDefinitions';
+  PLAYLIST_COLUMNS
+} from '../SchemaSql';
+import { TABLE_PLAYLISTS, TABLE_SONG_META } from './CloudTableDefinitions';
 
 /** 云同步表建表、结构迁移与分布式表注册。 */
 export class CloudTableRegistry {

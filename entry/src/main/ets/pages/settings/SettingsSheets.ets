@@ -15,10 +15,8 @@ import { SongActionRow } from '../../components/SongActionRow';
 import { EmptyStateView } from '../../components/EmptyStateView';
 import { CloudAudioSheet } from '../index/sheets/CloudAudioSheet';
 import { MusicFolderService } from '../../service/MusicFolderService';
-import {
-  NasImportController,
-  NasImportView
-} from '../../service/nas/NasImportController';
+import { NasImportController } from '../../service/nas/NasImportController';
+import { NasImportView } from '../../service/nas/NasImportCore';
 import { NasConnectionManagerView } from '../index/sheets/nas/NasConnectionManagerView';
 import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING

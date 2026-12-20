@@ -20,7 +20,8 @@ import {
   isValidNasConnection,
   isValidNasPort,
   normalizeNasConnection,
-  resolveWebDavPort,
+  PROTOCOL_WEBDAV,
+  resolveConnectionPort,
   NasConnection
 } from '../main/ets/model/NasConnection';
 
@@ -151,9 +152,9 @@ export default function nasPathTest() {
       expect(isValidNasPort(0)).assertFalse();
       expect(isValidNasPort(65536)).assertFalse();
       expect(isValidNasPort(Number.NaN)).assertFalse();
-      expect(resolveWebDavPort(5005.9, false)).assertEqual(5005);
-      expect(resolveWebDavPort(0, false)).assertEqual(DEFAULT_WEBDAV_HTTP_PORT);
-      expect(resolveWebDavPort(70000, true)).assertEqual(DEFAULT_WEBDAV_HTTPS_PORT);
+      expect(resolveConnectionPort(5005.9, PROTOCOL_WEBDAV, false)).assertEqual(5005);
+      expect(resolveConnectionPort(0, PROTOCOL_WEBDAV, false)).assertEqual(DEFAULT_WEBDAV_HTTP_PORT);
+      expect(resolveConnectionPort(70000, PROTOCOL_WEBDAV, true)).assertEqual(DEFAULT_WEBDAV_HTTPS_PORT);
     });
   });
 }

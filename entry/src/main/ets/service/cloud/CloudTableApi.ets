@@ -134,10 +134,6 @@ export class CloudTableApi {
     return this.deleteStore.deletePlaylistMembers(context, playlistId);
   }
 
-  uploadPlaylistMembersNow(context: common.UIAbilityContext, rows: PlaylistMemberRow[]): Promise<boolean> {
-    return this.memberCoverStore.uploadPlaylistMembersNow(context, rows);
-  }
-
   /** 防抖上传队列落盘入口（CloudUploadQueue.applyPlaylistMembers）。 */
   applyPlaylistMembers(context: common.UIAbilityContext, rows: PlaylistMemberRow[]): Promise<boolean> {
     return this.memberCoverStore.applyPlaylistMembers(context, rows);

@@ -39,10 +39,6 @@ export class SmbRawEntry {
   modifiedAtSec: number = 0;
 }
 
-export function isSmbProtocol(protocol: string): boolean {
-  return protocol === PROTOCOL_SMB;
-}
-
 export function isSmbConnection(connection: NasConnection): boolean {
   return connection.protocol === PROTOCOL_SMB;
 }

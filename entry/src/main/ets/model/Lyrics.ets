@@ -469,16 +469,6 @@ export function mergeLyricsRomaji(content: string, romaji: string): string {
   return mergeLyricsSection(content, LYRICS_ROMAJI_TAG, romaji);
 }
 
-/** 去掉 `[translation]` 分节，保留原文与可能的 `[romaji]` 分节。 */
-export function stripLyricsTranslation(content: string): string {
-  return stripLyricsSection(content, LYRICS_TRANSLATION_TAG);
-}
-
-/** 去掉 `[romaji]` 分节，保留原文与可能的 `[translation]` 分节。 */
-export function stripLyricsRomaji(content: string): string {
-  return stripLyricsSection(content, LYRICS_ROMAJI_TAG);
-}
-
 /** 去掉全部附加分节（译文与罗马音），仅保留原文 LRC；无附加分节时原样返回。 */
 export function stripLyricsAuxSections(content: string): string {
   if (content.length === 0 ||
@@ -502,15 +492,6 @@ export function hasLyricsRomaji(content: string): boolean {
     return false;
   }
   return parseLrc(content).hasRomaji;
-}
-
-/** 当前行展示文本：有译文时拼成「原文\n译文」，供桌面歌词/播控中心当前行使用。 */
-export function lyricLineWithTranslation(original: string, translation: string): string {
-  const trimmed: string = translation.trim();
-  if (trimmed.length === 0) {
-    return original;
-  }
-  return `${original}\n${trimmed}`;
 }
 
 /** 当前行展示文本：按原文 → 罗马音 → 译文顺序拼接非空附加行。 */

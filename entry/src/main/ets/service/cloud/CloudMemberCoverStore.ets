@@ -31,11 +31,6 @@ export class CloudMemberCoverStore {
     this.ensureCoverTableFn = ensureCoverTableFn;
   }
 
-  async uploadPlaylistMembersNow(context: common.UIAbilityContext,
-    rows: PlaylistMemberRow[]): Promise<boolean> {
-    return await this.applyPlaylistMembers(context, rows);
-  }
-
   async applyPlaylistMembers(context: common.UIAbilityContext,
     rows: PlaylistMemberRow[]): Promise<boolean> {
     const ok: boolean = await this.initFn(context);

@@ -13,11 +13,6 @@ export function isValidNasPort(port: number): boolean {
   return Number.isFinite(port) && port > 0 && port <= 65535;
 }
 
-/** 合法端口向下取整，缺失/非法时回退当前协议的默认端口。 */
-export function resolveWebDavPort(port: number, useTls: boolean): number {
-  return isValidNasPort(port) ? Math.floor(port) : defaultWebDavPort(useTls);
-}
-
 /** 按协议取默认端口：SMB 固定 445，WebDAV 按 TLS 取 80/443。 */
 export function defaultConnectionPort(protocol: string, useTls: boolean): number {
   return protocol === PROTOCOL_SMB ? DEFAULT_SMB_PORT : defaultWebDavPort(useTls);

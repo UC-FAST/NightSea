@@ -7,7 +7,7 @@ import { SongFileRow } from '../../model/SongFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudAudioHost } from '../controllers/CloudAudioController';
 import { CloudCoverHost } from '../controllers/CloudCoverController';
-import { CloudLibraryHost } from '../controllers/CloudLibraryController';
+import { CloudLibraryHost } from '../controllers/CloudLibraryHost';
 import { CloudUiBridgeHost } from '../controllers/CloudUiBridgeController';
 
 /** 云同步/云音频/云封面相关 Host 需要的最小宿主状态读写口。 */

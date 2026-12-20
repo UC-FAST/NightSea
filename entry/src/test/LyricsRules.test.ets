@@ -8,7 +8,6 @@ import {
   isAutoLoadThrottled,
   isPreferredSourceFinal,
   LYRICS_AUTO_LOAD_THROTTLE_MS,
-  lyricsOffsetOf,
   lyricTextAt,
   nextDistinctLyricText,
   resolveTimelineDuration,
@@ -70,8 +69,6 @@ export default function lyricsRulesTest() {
       expect(canAdjustLyricsOffset('')).assertFalse();
       expect(canAdjustLyricsOffset('plain text only')).assertFalse();
       expect(canAdjustLyricsOffset('[00:01.00]hello')).assertTrue();
-      expect(lyricsOffsetOf('')).assertEqual(0);
-      expect(lyricsOffsetOf('[offset:250]\n[00:01.00]hello')).assertEqual(250);
     });
 
     it('preferred_source_final_when_cancelled_or_hit', 0, () => {

@@ -88,7 +88,7 @@ export class BlockedRepository {
       Logger.warn('Storage', `RDB loadBlockedStates failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Cache', true);
+      closeResultSet(resultSet, 'Storage', true);
     }
   }
 
@@ -120,7 +120,7 @@ export class BlockedRepository {
         }
         store.batchInsertSync('blocked_states', rows);
       }
-    }, 'Cache', 'RDB saveBlockedStates failed');
+    }, 'Storage', 'RDB saveBlockedStates failed');
     if (!ok) {
       this.saveStatesToPrefs(states);
     }
@@ -154,7 +154,7 @@ export class BlockedRepository {
       Logger.warn('Storage', `RDB loadBlockedIds failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Cache', true);
+      closeResultSet(resultSet, 'Storage', true);
     }
   }
 
@@ -178,7 +178,7 @@ export class BlockedRepository {
         }
         store.batchInsertSync('blocked_ids', rows);
       }
-    }, 'Cache', 'RDB saveBlockedIds failed');
+    }, 'Storage', 'RDB saveBlockedIds failed');
     if (!ok) {
       this.saveIdsToPrefs(ids);
     }

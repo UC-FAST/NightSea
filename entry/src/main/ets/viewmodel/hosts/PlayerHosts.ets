@@ -1,7 +1,7 @@
 import { BlocklistHost } from '../controllers/BlocklistController';
 import { CloudAudioHost } from '../controllers/CloudAudioController';
 import { CloudCoverHost } from '../controllers/CloudCoverController';
-import { CloudLibraryHost } from '../controllers/CloudLibraryController';
+import { CloudLibraryHost } from '../controllers/CloudLibraryHost';
 import { CloudUiBridgeHost } from '../controllers/CloudUiBridgeController';
 import { ContinuationHost } from '../controllers/ContinuationController';
 import { CoverHost } from '../controllers/CoverController';
@@ -10,7 +10,7 @@ import { MusicFolderSyncHost } from '../controllers/MusicFolderSyncController';
 import { MusicFolderRegistryHost } from '../controllers/MusicFolderRegistry';
 import { ImportHost } from '../controllers/ImportController';
 import { LibraryMutationHost } from '../controllers/LibraryMutationController';
-import { LyricsHost } from '../controllers/LyricsController';
+import { LyricsHost } from '../controllers/LyricsHost';
 import { LyricsUiSignalHost } from '../controllers/LyricsUiSignalController';
 import { NasPlaybackHost } from '../controllers/NasPlaybackController';
 import { PlaybackNavigatorHost } from '../controllers/PlaybackNavigator';
@@ -18,7 +18,7 @@ import { PlaybackPreferencesHost } from '../controllers/PlaybackPreferencesContr
 import { PlaylistHost } from '../controllers/PlaylistController';
 import { SongShareExportHost } from '../controllers/SongShareExportController';
 import { StatsSortHost } from '../controllers/StatsSortScheduler';
-import { NasImportHost } from '../../service/nas/NasImportController';
+import { NasImportHost } from '../../service/nas/NasImportCore';
 import { buildCloudHosts, CloudHostContext, CloudUiHostContext } from './CloudHosts';
 import { buildLibraryHosts, LibraryHostContext } from './LibraryHosts';
 import { buildLyricsHosts, LyricsHostContext } from './LyricsHosts';

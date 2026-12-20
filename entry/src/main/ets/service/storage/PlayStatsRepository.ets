@@ -60,7 +60,7 @@ export class PlayStatsRepository {
       Logger.warn('Storage', `RDB loadPlayStats failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Cache', true);
+      closeResultSet(resultSet, 'Storage', true);
     }
   }
 
@@ -126,7 +126,7 @@ export class PlayStatsRepository {
         }
         store.batchInsertSync('play_stats', rows);
       }
-    }, 'Cache', 'RDB savePlayStats failed');
+    }, 'Storage', 'RDB savePlayStats failed');
     if (!ok) {
       this.saveToPrefs(stats);
     }
