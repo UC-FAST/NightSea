@@ -8,7 +8,7 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
 import { CloudSyncBadgeState } from '../../model/CloudSyncBadgeState';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
-import { cloudSyncService } from '../../service/CloudSyncService';
+import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { CloudAudioController } from './CloudAudioController';
 import { CloudLibraryHost } from './CloudLibraryHost';
 import {
@@ -52,7 +52,7 @@ export class CloudBadgeSnapshot {
   /** 封面右下角云端角标状态；未开启音频同步或未登录时隐藏。 */
   cloudSyncBadgeState(song: Song, badge: CloudBadgeUiState): number {
     // NAS 在线条目不属于本地曲库，不参与云同步角标计算。
-    if (song.onlineOnly) {
+    if (song.nasOnly) {
       return CloudSyncBadgeState.HIDDEN;
     }
     if (!this.host.cloudAccountLoggedIn()) {
@@ -183,13 +183,13 @@ export class CloudBadgeSnapshot {
     if (context === undefined) {
       return;
     }
-    const ready: boolean = await cloudSyncService.init(context);
+    const ready: boolean = await cloudTableSyncService.init(context);
     if (!ready) {
       return;
     }
-    const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
-    const coverRows: CoverFileRow[] = await cloudSyncService.tables.queryCoverFiles();
-    const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
+    const rows: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
+    const coverRows: CoverFileRow[] = await cloudTableSyncService.tables.queryCoverFiles();
+    const metas: SongMetaRow[] = await cloudTableSyncService.tables.querySongMeta();
     const deletedKeys: Set<string> = collectDeletedMetaKeys(metas);
     this.refreshCloudFileKeys(rows, coverRows, deletedKeys);
   }
@@ -200,8 +200,8 @@ export class CloudBadgeSnapshot {
 
   /** 同步开始/结束时更新快照中的 syncing。 */
   updateSyncBadge(): void {
-    const syncing: boolean = cloudSyncService.syncing ||
-      cloudSyncService.phase === CloudSyncPhase.SYNCING;
+    const syncing: boolean = cloudTableSyncService.syncing ||
+      cloudTableSyncService.phase === CloudSyncPhase.SYNCING;
     if (this.badge().syncing === syncing) {
       return;
     }

@@ -108,7 +108,7 @@ export struct LyricsPage {
   @Local private lyricLines: LyricsLine[] = [];
   /** 当前歌词是否包含翻译；罗马音不声明著作权，不参与版权说明判断。 */
   @Local private lyricHasTranslation: boolean = false;
-  private lyricsSource: ArrayDataSource<LyricsLine> = new ArrayDataSource<LyricsLine>();
+  private lyricsDataSource: ArrayDataSource<LyricsLine> = new ArrayDataSource<LyricsLine>();
   /** List 是否挂载：仅后台切歌后卸载重挂；普通回前台保持挂载，避免闪烁。 */
   @Local private listVisible: boolean = true;
   /** 顶部歌曲信息（封面 + 歌名/歌手）的底部，用于延长顶部渐隐。 */
@@ -489,7 +489,7 @@ export struct LyricsPage {
   private refreshLyricLines(): void {
     this.lyricLines = this.vm.lyricsLines.slice();
     this.lyricHasTranslation = hasLyricsTranslationContent(this.lyricLines);
-    this.lyricsSource.setItemsIfChanged(this.lyricLines);
+    this.lyricsDataSource.setItemsIfChanged(this.lyricLines);
   }
 
   @Monitor('vm.currentLyricIndex')
@@ -764,7 +764,7 @@ export struct LyricsPage {
           ListItem() {
             this.CopyrightNotice()
           }
-          LazyForEach(this.lyricsSource, (line: LyricsLine, index: number) => {
+          LazyForEach(this.lyricsDataSource, (line: LyricsLine, index: number) => {
             ListItem() {
               LyricLineView({
                 vm: this.vm,
@@ -997,7 +997,7 @@ export struct LyricsPage {
               )
             )
 
-            if (this.songId.length > 0 && !this.vm.isOnlinePlayback()) {
+            if (this.songId.length > 0 && !this.vm.isNasPlayback()) {
               TapButton({
                 iconName: this.isFavorite() ? 'heart-fill' : 'heart',
                 hitSize: Theme.HIT_SIZE_LARGE,

@@ -4,7 +4,8 @@
 > 扫描范围：`entry/src/main/ets`（pages / components / viewmodel / service / common / pages/index 控制器 / sheets / settings；widget 仅作代表项）
 > 方式：静态代码审查（调用链、复杂度、触发频率分析），未做真机或模拟器 Profiler 采集。行号基于上述基线，后续改动后可能漂移。
 > 性质：本报告只记录发现与建议，**本次未修改任何业务代码**。
-> 相关文档：`docs/god-object-audit.md`（对象体量与职责拆分）、`老版本兼容代码清单.md`（历史兼容代码）、`refactor/ARCHITECTURE-RULES.md`（V2 状态与派生约束）。
+> 命名更新（2026-12-20 全代码库命名清理）：本文以下为历史审计记录，部分文件/类名已重命名（例如 `service/cache/`→`service/storage/`、`viewmodel/OnlinePlaybackQueue.ets`→`viewmodel/NasPlaybackQueue.ets`、`LoudnessTagService`→`AudioTagService`、`AudioMetadataWriter`→`AvSessionMetadataWriter`、`SongSaveService`→`SongExportService`、`CreatePlaylistSheet.ets`→`PlaylistNameSheet.ets`、`service/webdav/`→`service/nas/` 且 `WebDavClient`→`NasClient` 等；完整旧→新映射与保留值见 `docs/naming-compatibility.md`）。行号基于 master 基线，已漂移。
+> 相关文档：`docs/god-object-audit.md`（对象体量与职责拆分）、`refactor/ARCHITECTURE-RULES.md`（V2 状态与派生约束）。
 
 ## 摘要
 

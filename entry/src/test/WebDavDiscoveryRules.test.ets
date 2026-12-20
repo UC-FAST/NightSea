@@ -16,7 +16,7 @@ import {
   WebDavDiscoveryCandidate,
   WebDavDiscoveryPrefill,
   WebDavDiscoveryRecord
-} from '../main/ets/service/webdav/WebDavDiscoveryRules';
+} from '../main/ets/service/nas/WebDavDiscoveryRules';
 
 function makeDiscoveryAttribute(key: string, value: string): WebDavDiscoveryAttribute {
   const attribute: WebDavDiscoveryAttribute = new WebDavDiscoveryAttribute();

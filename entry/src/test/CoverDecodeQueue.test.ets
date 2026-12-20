@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
   CoverDecodeCandidate, CoverDecodeQueue, CoverOwnerLedger, CoverRequestOwners
-} from '../main/ets/service/cache/CoverDecodeQueue';
+} from '../main/ets/service/storage/CoverDecodeQueue';
 
 function makeCandidate(key: string, priority: number, seq: number): CoverDecodeCandidate {
   const candidate: CoverDecodeCandidate = new CoverDecodeCandidate();

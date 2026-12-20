@@ -59,8 +59,8 @@ export struct QueueSheet {
     }
   }
 
-  @Monitor('vm.queueIds', 'vm.onlineQueueVersion', 'vm.libraryVersion', 'vm.blockedIds', 'vm.cloudBadge',
-    'vm.cloudAudioDownloadingIds', 'vm.cloudSourceFilterAvailable')
+  @Monitor('vm.queueIds', 'vm.nasQueueVersion', 'vm.libraryVersion', 'vm.blockedIds', 'vm.cloudBadge',
+    'vm.cloudAudioDownloadingIds', 'vm.cloudLibraryAvailable')
   onQueueVersionChanged(mon?: IMonitor): void {
     const songs: Song[] = this.vm.currentQueueSongs();
     this.queueCountValue = songs.length;
@@ -70,7 +70,7 @@ export struct QueueSheet {
   /** 空态与计数读取镜像值，同时建立队列版本依赖。 */
   private queueCount(): number {
     this.vm.queueIds;
-    this.vm.onlineQueueVersion;
+    this.vm.nasQueueVersion;
     return this.queueCountValue;
   }
 
@@ -187,7 +187,7 @@ export struct QueueSheet {
   @Builder
   FloatingActionsLayer() {
     Row({ space: QUEUE_FLOATING_ACTION_GAP }) {
-      if (!this.vm.isOnlinePlayback() && this.queueCount() > 0) {
+      if (!this.vm.isNasPlayback() && this.queueCount() > 0) {
         this.SaveAction()
       }
       this.ClearAction()

@@ -14,16 +14,16 @@ import { CoverFileRow } from '../../model/CoverFileRow';
 import { CloudAudioEntry } from '../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../model/CloudAudioActionResult';
 import { SettingsAccess } from '../../common/SettingsAccess';
-import { CloudAudioFileStore } from '../../service/cache/CloudAudioFileStore';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
-import { CloudAudioFile, CloudAudioRestoreResult } from '../../service/cache/CloudAudioStore';
+import { CloudAudioFileAccess } from '../../service/storage/CloudAudioFileAccess';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
+import { CloudAudioUploadFile, CloudAudioRestoreResult } from '../../service/storage/CloudAudioStore';
 import { cloudFileSyncService, CloudFileSyncOutcome } from '../../service/CloudFileSyncService';
-import { cloudSyncService } from '../../service/CloudSyncService';
+import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { isDeletedSongMeta } from '../../service/cloud/CloudSongTombstone';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
 import { SongSourceService } from '../../service/SongSourceService';
 import { appUiState } from '../AppUiState';
-import { LoudnessTagService } from '../../service/LoudnessTagService';
+import { AudioTagService } from '../../service/AudioTagService';
 import {
   CloudTransferKind,
   cloudTransferNotificationService
@@ -32,7 +32,7 @@ import { CloudTransferGate, CloudTransferGateHost } from './CloudTransferGate';
 import {
   CloudUploadJournal, CloudUploadJournalHost, CloudUploadJournalStore
 } from './CloudUploadJournal';
-import { CloudUploadJournalCloudService } from './CloudUploadJournalCloudService';
+import { CloudUploadJournalCloudAdapter } from './CloudUploadJournalCloudAdapter';
 
 const UPLOAD_FILE_SYNC_TIMEOUT_MS: number = 120000;
 const DOWNLOAD_RETRY_ATTEMPTS: number = 60;
@@ -75,7 +75,7 @@ export interface CloudAudioHost {
 /** 云端音频上传/下载/删除/占用/纯云播放。 */
 export class CloudAudioController {
   private songs: SongLibraryStore;
-  private cloudFiles: CloudAudioFileStore;
+  private cloudFiles: CloudAudioFileAccess;
   private host: CloudAudioHost;
   private cloudDownloadTasks: Map<string, Promise<CloudDownloadOutcome>> =
     new Map<string, Promise<CloudDownloadOutcome>>();
@@ -86,7 +86,7 @@ export class CloudAudioController {
   private gate: CloudTransferGate;
   private journal: CloudUploadJournal<common.UIAbilityContext>;
 
-  constructor(songs: SongLibraryStore, cloudFiles: CloudAudioFileStore,
+  constructor(songs: SongLibraryStore, cloudFiles: CloudAudioFileAccess,
     settings: SettingsAccess, host: CloudAudioHost) {
     this.songs = songs;
     this.cloudFiles = cloudFiles;
@@ -109,7 +109,7 @@ export class CloudAudioController {
         cloudFiles.removeCloudFile(context, cloudPath)
     };
     this.journal = new CloudUploadJournal<common.UIAbilityContext>(journalStore,
-      new CloudUploadJournalCloudService(), journalHost);
+      new CloudUploadJournalCloudAdapter(), journalHost);
   }
 
   private beginTransfer(kind: CloudTransferKind, total: number): void {
@@ -161,7 +161,7 @@ export class CloudAudioController {
       return;
     }
     this.host.setAudioWifiOnlyEnabled(enabled);
-    cloudSyncService.setAudioWifiOnlyEnabled(context, enabled);
+    cloudTableSyncService.setAudioWifiOnlyEnabled(context, enabled);
   }
 
   setAutoUploadImportedEnabled(enabled: boolean): void {
@@ -170,7 +170,7 @@ export class CloudAudioController {
       return;
     }
     this.host.setAutoUploadImportedEnabled(enabled);
-    cloudSyncService.setAutoUploadImportedEnabled(context, enabled);
+    cloudTableSyncService.setAutoUploadImportedEnabled(context, enabled);
   }
 
   /** 导入新增歌曲后按偏好自动上传；失败不阻塞导入流程。 */
@@ -200,7 +200,7 @@ export class CloudAudioController {
       if (songIds.length === 0) {
         return CloudAudioActionResult.NOTHING_TO_TRANSFER;
       }
-      if (!cloudSyncService.isEnabled()) {
+      if (!cloudTableSyncService.isEnabled()) {
         this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
         return CloudAudioActionResult.FAILED;
       }
@@ -326,7 +326,7 @@ export class CloudAudioController {
           return CloudAudioActionResult.NOTHING_TO_TRANSFER;
         }
         uploadedRows = rows;
-        const existingRows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+        const existingRows: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
         const existingKeys: Set<string> = new Set<string>();
         for (let i = 0; i < existingRows.length; i++) {
           if (existingRows[i].songKey.length > 0) {
@@ -370,7 +370,7 @@ export class CloudAudioController {
           return CloudAudioActionResult.FAILED;
         }
         const metaRows: SongMetaRow[] = this.host.buildSongMetaRowsForSongs(metaSongs);
-        const metaReady: boolean = await cloudSyncService.tables.forceUploadSongMeta(context, metaRows);
+        const metaReady: boolean = await cloudTableSyncService.tables.forceUploadSongMeta(context, metaRows);
         if (!metaReady) {
           Logger.warn('CloudAudio', 'songmeta upload after audio failed');
           this.removePreparedCoverFiles(context, preparedCoverRows);
@@ -382,13 +382,13 @@ export class CloudAudioController {
         if (!coverSynced) {
           Logger.warn('CloudAudio', 'cover before publish not confirmed, continue publishing');
         }
-        const changed: boolean = await cloudSyncService.tables.uploadSongFilesNow(context, rows);
+        const changed: boolean = await cloudTableSyncService.tables.uploadSongFilesNow(context, rows);
         if (!changed) {
           await this.journal.rollbackNewUploads(context, uploadedRows, newKeys);
           return CloudAudioActionResult.FAILED;
         }
         published = true;
-        await cloudSyncService.syncNow(context);
+        await cloudTableSyncService.syncNow(context);
         await this.host.refreshCloudFileStatusFromDb();
         success = true;
         this.journal.removePendingKeys(newKeys);
@@ -437,8 +437,8 @@ export class CloudAudioController {
   }
 
   async getCloudAudioEntries(): Promise<CloudAudioEntry[]> {
-    const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
-    const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
+    const rows: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
+    const metas: SongMetaRow[] = await cloudTableSyncService.tables.querySongMeta();
     const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
     const deletedKeys: Set<string> = new Set<string>();
     for (const meta of metas) {
@@ -459,7 +459,7 @@ export class CloudAudioController {
     }
     const entries: CloudAudioEntry[] = [];
     const seenKeys: Set<string> = new Set<string>();
-    const coverRows: CoverFileRow[] = await cloudSyncService.tables.queryCoverFiles();
+    const coverRows: CoverFileRow[] = await cloudTableSyncService.tables.queryCoverFiles();
     const coverSizes: Map<string, number> = new Map<string, number>();
     for (const cover of coverRows) {
       if (cover.songKey.length > 0) {
@@ -541,7 +541,7 @@ export class CloudAudioController {
       return CloudDownloadOutcome.OK;
     }
     // 云同步关闭/账号不可用时，cloudOnly 不可下载；快速失败并提示，避免底层文件同步重试。
-    if (!cloudSyncService.isEnabled() || !this.host.cloudAccountLoggedIn()) {
+    if (!cloudTableSyncService.isEnabled() || !this.host.cloudAccountLoggedIn()) {
       this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
       return CloudDownloadOutcome.FAILED;
     }
@@ -596,7 +596,7 @@ export class CloudAudioController {
     }
     this.host.setCloudAudioBusy(true);
     try {
-      const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+      const rows: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
       const wanted: Set<string> = new Set<string>();
       for (const row of rows) {
         if (keys.indexOf(row.songKey) >= 0) {
@@ -611,10 +611,10 @@ export class CloudAudioController {
       wanted.forEach((key: string) => {
         removeKeys.push(key);
       });
-      await cloudSyncService.tables.deleteCoverFiles(context, removeKeys);
-      await cloudSyncService.tables.deleteSongMetaRows(context, removeKeys);
-      await cloudSyncService.tables.deleteSongFiles(context, removeKeys);
-      await cloudSyncService.syncNow(context);
+      await cloudTableSyncService.tables.deleteCoverFiles(context, removeKeys);
+      await cloudTableSyncService.tables.deleteSongMetaRows(context, removeKeys);
+      await cloudTableSyncService.tables.deleteSongFiles(context, removeKeys);
+      await cloudTableSyncService.syncNow(context);
       cloudFileSyncService.start().catch((err: BusinessError) => {
         noteFailure('CloudAudio', 'startCloudFileSync after removal', err);
       });
@@ -671,7 +671,7 @@ export class CloudAudioController {
         await SongSourceService.ensureAccess(song);
       }
       this.host.setCloudAudioUploadingSongId(song.id);
-      const file: CloudAudioFile | undefined = await this.cloudFiles.prepareCloudAudioFile(context, song);
+      const file: CloudAudioUploadFile | undefined = await this.cloudFiles.prepareCloudAudioFile(context, song);
       if (file === undefined) {
         continue;
       }
@@ -758,7 +758,7 @@ export class CloudAudioController {
       song.filePath = audioPath;
       song.cloudOnly = false;
       if (song.trackNo <= 0) {
-        const trackNo: number = await LoudnessTagService.readTrackNumber(audioPath);
+        const trackNo: number = await AudioTagService.readTrackNumber(audioPath);
         if (trackNo > 0) {
           song.trackNo = trackNo;
         }

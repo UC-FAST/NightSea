@@ -1,10 +1,10 @@
-import { normalizeRemotePath } from '../../common/WebDavPath';
-import { WebDavEntry } from '../../model/WebDavConnection';
+import { normalizeRemotePath } from '../../common/NasPath';
+import { NasEntry } from '../../model/NasConnection';
 
 const MAX_CACHED_ENTRIES: number = 2000;
 const KEY_SEPARATOR: string = '\u0000';
 
-const entryCache: Map<string, WebDavEntry> = new Map<string, WebDavEntry>();
+const entryCache: Map<string, NasEntry> = new Map<string, NasEntry>();
 
 function cacheKey(connectionId: string, path: string): string {
   return `${connectionId}${KEY_SEPARATOR}${normalizeRemotePath(path)}`;
@@ -21,19 +21,19 @@ function trimCache(): void {
 }
 
 /** 列目录后缓存条目，供在线播放解析资源地址与目录标题回显。 */
-export function cacheDlnaEntries(connectionId: string, entries: WebDavEntry[]): void {
+export function cacheDlnaEntries(connectionId: string, entries: NasEntry[]): void {
   if (connectionId.length === 0) {
     return;
   }
   for (let i = 0; i < entries.length; i++) {
-    const entry: WebDavEntry = entries[i];
+    const entry: NasEntry = entries[i];
     entryCache.delete(cacheKey(connectionId, entry.path));
     entryCache.set(cacheKey(connectionId, entry.path), entry);
   }
   trimCache();
 }
 
-export function cacheDlnaEntry(connectionId: string, entry: WebDavEntry): void {
+export function cacheDlnaEntry(connectionId: string, entry: NasEntry): void {
   if (connectionId.length === 0) {
     return;
   }
@@ -42,7 +42,7 @@ export function cacheDlnaEntry(connectionId: string, entry: WebDavEntry): void {
   trimCache();
 }
 
-export function lookupDlnaEntry(connectionId: string, path: string): WebDavEntry | undefined {
+export function lookupDlnaEntry(connectionId: string, path: string): NasEntry | undefined {
   return entryCache.get(cacheKey(connectionId, path));
 }
 
@@ -52,7 +52,7 @@ export function dlnaFolderDisplayName(connectionId: string, path: string): strin
   if (normalized === '/') {
     return '';
   }
-  const entry: WebDavEntry | undefined = entryCache.get(cacheKey(connectionId, normalized));
+  const entry: NasEntry | undefined = entryCache.get(cacheKey(connectionId, normalized));
   if (entry === undefined || !entry.isDirectory) {
     return '';
   }
@@ -62,7 +62,7 @@ export function dlnaFolderDisplayName(connectionId: string, path: string): strin
 export function clearDlnaCacheForConnection(connectionId: string): void {
   const prefix: string = `${connectionId}${KEY_SEPARATOR}`;
   const keys: string[] = [];
-  entryCache.forEach((_value: WebDavEntry, key: string): void => {
+  entryCache.forEach((_value: NasEntry, key: string): void => {
     if (key.startsWith(prefix)) {
       keys.push(key);
     }

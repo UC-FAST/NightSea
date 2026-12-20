@@ -37,10 +37,10 @@ export class PlaylistPickerController {
   @Trace pickerRemovedSet: Set<string> = new Set<string>();
   @Trace pickerSearch: string = '';
   @Trace pickerActiveLetter: string = '';
-  @Trace createName: string = '';
+  @Trace playlistNameDraft: string = '';
   @Trace renamingPlaylistId: string = '';
   @Trace pendingAddSongs: boolean = false;
-  @Trace createParent: SheetKind = SheetKind.NONE;
+  @Trace playlistNameParent: SheetKind = SheetKind.NONE;
   @Trace pickerPendingLetter: string = '';
 
   private host: PlaylistPickerHost;
@@ -53,20 +53,20 @@ export class PlaylistPickerController {
     this.selection = selection;
   }
 
-  openPlaylistNameSheet(renamingId: string, addSongs: boolean, initialName: string): void {
+  private showPlaylistNameSheet(renamingId: string, addSongs: boolean, initialName: string): void {
     this.host.requestSheetAction(() => {
       this.renamingPlaylistId = renamingId;
       this.pendingAddSongs = addSongs;
-      this.createName = initialName;
-      this.createParent = this.host.getActiveSheet() === SheetKind.PLAYLIST_PICKER
+      this.playlistNameDraft = initialName;
+      this.playlistNameParent = this.host.getActiveSheet() === SheetKind.PLAYLIST_PICKER
         ? SheetKind.PLAYLIST_PICKER : SheetKind.NONE;
-      this.host.setActiveSheet(SheetKind.CREATE);
+      this.host.setActiveSheet(SheetKind.PLAYLIST_NAME);
       this.host.setKeyboardAvoidMode(KeyboardAvoidMode.NONE);
     });
   }
 
-  openCreateSheet(addSongs: boolean): void {
-    this.openPlaylistNameSheet('', addSongs, '');
+  openPlaylistNameSheet(addSongs: boolean): void {
+    this.showPlaylistNameSheet('', addSongs, '');
   }
 
   canRenamePlaylist(): boolean {
@@ -74,35 +74,35 @@ export class PlaylistPickerController {
     return playlist !== undefined && playlist.id !== FAVORITE_PLAYLIST_ID;
   }
 
-  openRenameSheet(): void {
+  openRenamePlaylistSheet(): void {
     const playlist: Playlist | undefined = this.host.currentPlaylist();
     if (playlist === undefined || playlist.id === FAVORITE_PLAYLIST_ID) {
       return;
     }
-    this.openPlaylistNameSheet(playlist.id, false, I18n.displayPlaylistName(playlist));
+    this.showPlaylistNameSheet(playlist.id, false, I18n.displayPlaylistName(playlist));
   }
 
-  closeCreateSheet(): void {
+  closePlaylistNameSheet(): void {
     this.host.setActiveSheet(SheetKind.NONE);
     this.renamingPlaylistId = '';
-    this.createParent = SheetKind.NONE;
+    this.playlistNameParent = SheetKind.NONE;
     this.pendingAddSongs = false;
-    this.createName = '';
+    this.playlistNameDraft = '';
     this.host.setKeyboardAvoidMode(KeyboardAvoidMode.OFFSET);
   }
 
-  cancelCreateSheet(): void {
-    const parent: SheetKind = this.createParent;
+  cancelPlaylistNameSheet(): void {
+    const parent: SheetKind = this.playlistNameParent;
     this.renamingPlaylistId = '';
-    this.createParent = SheetKind.NONE;
+    this.playlistNameParent = SheetKind.NONE;
     this.pendingAddSongs = false;
-    this.createName = '';
+    this.playlistNameDraft = '';
     this.host.setKeyboardAvoidMode(KeyboardAvoidMode.OFFSET);
     this.host.setActiveSheet(parent);
   }
 
-  confirmCreatePlaylist(): void {
-    const newName: string = this.createName.trim();
+  confirmPlaylistName(): void {
+    const newName: string = this.playlistNameDraft.trim();
     if (newName.length === 0) {
       this.host.toast(I18n.t('playlist_name_required'), TOAST_NORMAL_MS);
       return;
@@ -111,15 +111,15 @@ export class PlaylistPickerController {
       const targetId: string = this.renamingPlaylistId;
       const current: Playlist | undefined = this.playlists.getPlaylist(targetId);
       if (current !== undefined && current.name === newName) {
-        this.closeCreateSheet();
+        this.closePlaylistNameSheet();
         return;
       }
       if (!this.playlists.renamePlaylist(targetId, newName)) {
         this.host.toast(I18n.t('playlist_name_exists'), TOAST_NORMAL_MS);
         return;
       }
-      this.createName = '';
-      this.closeCreateSheet();
+      this.playlistNameDraft = '';
+      this.closePlaylistNameSheet();
       this.host.toast(I18n.t('renamed_playlist', newName), TOAST_NORMAL_MS);
       return;
     }
@@ -134,8 +134,8 @@ export class PlaylistPickerController {
     this.pendingAddSongs = false;
     this.pickerSongIds = [];
     this.selection.exit();
-    this.createName = '';
-    this.closeCreateSheet();
+    this.playlistNameDraft = '';
+    this.closePlaylistNameSheet();
     this.host.toast(I18n.t('created_playlist', playlist.name), TOAST_NORMAL_MS);
   }
 

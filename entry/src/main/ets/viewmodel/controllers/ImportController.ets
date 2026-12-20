@@ -21,12 +21,12 @@ import {
 } from '../../common/ImportConstants';
 import { ImportSource } from '../../model/ImportSource';
 import { Song } from '../../model/Song';
-import { CacheService } from '../../service/CacheService';
-import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
+import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { AudioImportAccess } from '../../service/storage/AudioImportAccess';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
-import { importNotificationService } from '../../service/ImportNotificationService';
-import { AudioFingerprint, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
+import { importSyncNotificationService } from '../../service/ImportSyncNotificationService';
+import { ContentFingerprint, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
 import { SongSourceService } from '../../service/SongSourceService';
 
 function importNoNewReasonText(blockedDuplicate: boolean, hasExisting: boolean,
@@ -233,7 +233,7 @@ export class ImportController {
   async updateSongContentHash(previous: Song, refreshed: Song, sourceUri: string,
     existingByHash: Map<string, Song>): Promise<boolean> {
     const oldHash: string = previous.contentHash;
-    const fingerprint: AudioFingerprint = await MusicFolderService.fingerprint(sourceUri);
+    const fingerprint: ContentFingerprint = await MusicFolderService.computeFingerprint(sourceUri);
     refreshed.contentHash = fingerprint.key;
     if (oldHash.length > 0 && oldHash !== fingerprint.key) {
       const stale: Song | undefined = existingByHash.get(oldHash);
@@ -380,7 +380,7 @@ export class ImportController {
         Logger.warn('Import', `background task setup skipped: ${(err as Error).message}`);
       }
       void this.host.ensureNotificationPermission();
-      void importNotificationService.start(sources.length);
+      void importSyncNotificationService.start(sources.length);
       this.touchImportProgress();
       if (!this.isImportSessionActive(session)) {
         return false;
@@ -410,7 +410,7 @@ export class ImportController {
           return false;
         }
         this.touchImportProgress();
-        importNotificationService.update(i, sources.length);
+        importSyncNotificationService.update(i, sources.length);
         const source: ImportSource = sources[i];
         const uri: string = source.uri;
         if (uri.length === 0) {
@@ -429,9 +429,9 @@ export class ImportController {
           }
         }
         // 路径未命中时按内容指纹判重：同内容不同路径不再复制第二份。
-        let fingerprint: AudioFingerprint = new AudioFingerprint();
+        let fingerprint: ContentFingerprint = new ContentFingerprint();
         try {
-          fingerprint = await withTimeout(MusicFolderService.fingerprint(uri),
+          fingerprint = await withTimeout(MusicFolderService.computeFingerprint(uri),
             IMPORT_FILE_TIMEOUT_MS, `fingerprint ${i}`);
         } catch (err) {
           Logger.warn('Import', `fingerprint ${i} failed: ${(err as Error).message}`);
@@ -454,7 +454,7 @@ export class ImportController {
             continue;
           }
         }
-        const songId: string = CacheService.newSongId();
+        const songId: string = LibraryStorageService.newSongId();
         let song: Song | undefined = undefined;
         if (source.useFolderImport) {
           const attempt: ImportAttemptResult = await this.awaitImportAttempt(
@@ -532,11 +532,11 @@ export class ImportController {
             }
           } else if (wasEmpty) {
             // 首次导入：选中当前高亮（列表首行）歌曲，保证背景/迷你播放器与列表首行一致。
-            Logger.info('MINI_DEBUG',
+            Logger.info('MiniPlayer',
               `first import added=${added.length} songs=${this.host.getSongs().length} ` +
                 `currentIndex=${this.host.getCurrentIndex()}`);
             this.host.selectHighlightedSongIfNeeded();
-            Logger.info('MINI_DEBUG',
+            Logger.info('MiniPlayer',
               `after first import select currentIndex=${this.host.getCurrentIndex()}`);
           }
         }
@@ -582,9 +582,9 @@ export class ImportController {
         this.importProgressAt = 0;
         this.stopImportWatchdog();
         if (importSucceeded) {
-          void importNotificationService.finish(addedCount, importNoNewReason);
+          void importSyncNotificationService.finish(addedCount, importNoNewReason);
         } else {
-          void importNotificationService.fail();
+          void importSyncNotificationService.fail();
         }
         void backgroundTaskCoordinator.setImportActive(false);
         if (importSucceeded) {
@@ -649,7 +649,7 @@ export class ImportController {
       this.externalImportRetryTimer = -1;
     }
     this.externalImportRetries = 0;
-    void importNotificationService.fail();
+    void importSyncNotificationService.fail();
     void backgroundTaskCoordinator.setImportActive(false);
   }
 
@@ -704,9 +704,9 @@ export class ImportController {
     if (source.length === 0) {
       return false;
     }
-    let fingerprint: AudioFingerprint = new AudioFingerprint();
+    let fingerprint: ContentFingerprint = new ContentFingerprint();
     try {
-      fingerprint = await withTimeout(MusicFolderService.fingerprint(source),
+      fingerprint = await withTimeout(MusicFolderService.computeFingerprint(source),
         IMPORT_FILE_TIMEOUT_MS, 'fingerprint existing');
     } catch (err) {
       Logger.warn('Import', `existing fingerprint failed: ${(err as Error).message}`);

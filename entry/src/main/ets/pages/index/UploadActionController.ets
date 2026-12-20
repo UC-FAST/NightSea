@@ -9,7 +9,7 @@ import {
 } from '../../model/CloudAudioActionResult';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
 import { Song } from '../../model/Song';
-import { filterNasUploadableIdsByLookup } from '../../service/webdav/WebDavUploadRules';
+import { filterNasUploadableIdsByLookup } from '../../service/nas/NasUploadRules';
 
 export interface UploadActionHost {
   getSong: (id: string) => Song | undefined;

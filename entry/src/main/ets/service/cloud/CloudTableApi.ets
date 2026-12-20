@@ -21,8 +21,8 @@ import { CloudLyricStore } from './CloudLyricStore';
 import { TABLE_BLOCKED_STATES } from './CloudTableDefinitions';
 
 /**
- * CloudSyncService 向逐表 API 暴露的窄接口：同步库句柄、懒初始化、表注册与调度触发。
- * 状态仍由 CloudSyncService 持有，这里只读/转调，不复制。
+ * CloudTableSyncService 向逐表 API 暴露的窄接口：同步库句柄、懒初始化、表注册与调度触发。
+ * 状态仍由 CloudTableSyncService 持有，这里只读/转调，不复制。
  */
 export interface CloudTableApiHost {
   init: (context: common.UIAbilityContext) => Promise<boolean>;
@@ -44,7 +44,7 @@ export interface CloudTableApiHost {
 
 /**
  * 逐表读写 / 强制上传 / 查询门面：按表族（歌单、歌曲元数据与音频、封面、歌词、屏蔽名单、查询）
- * 归并各 store 的入口。调度、重试、看门狗与表注册仍在 CloudSyncService。
+ * 归并各 store 的入口。调度、重试、看门狗与表注册仍在 CloudTableSyncService。
  */
 export class CloudTableApi {
   private host: CloudTableApiHost;

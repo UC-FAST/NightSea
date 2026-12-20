@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { WebDavErrorKind } from '../main/ets/model/WebDavConnection';
+import { NasErrorKind } from '../main/ets/model/NasConnection';
 import {
   CLEANUP_CONFIRM_DELAY_MS,
   cleanupDeleteDelayMs,
@@ -7,20 +7,22 @@ import {
   MAX_CLEANUP_DELETE_ATTEMPTS,
   shouldCleanupPut,
   WebDavCleanupOutcome
-} from '../main/ets/service/webdav/WebDavUploadCleanupRules';
+} from '../main/ets/service/nas/WebDavUploadCleanupRules';
+import {
+  isRetryableNasUploadErrorKind,
+  shouldRetryNasUpload,
+  nasUploadRetryDelayMs
+} from '../main/ets/service/nas/NasUploadRetryRules';
 import {
   isRetryableWebDavMoveStatus,
-  isRetryableWebDavUploadKind,
   MAX_WEBDAV_MOVE_RETRIES,
-  shouldRetryWebDavUpload,
-  webDavMoveRetryDelayMs,
-  webDavUploadRetryDelayMs
-} from '../main/ets/service/webdav/WebDavRetryRules';
+  webDavMoveRetryDelayMs
+} from '../main/ets/service/nas/WebDavMoveRetryRules';
 import {
   isFollowablePutRedirect,
   MAX_WEBDAV_PUT_REDIRECTS,
   resolveSameOriginRedirect
-} from '../main/ets/service/webdav/WebDavRedirectRules';
+} from '../main/ets/service/nas/WebDavRedirectRules';
 
 export default function webDavUploadResilienceRulesTest() {
   describe('webdav_upload_resilience_rules', () => {
@@ -75,19 +77,19 @@ export default function webDavUploadResilienceRulesTest() {
     });
 
     it('retries_only_transient_errors_with_limited_attempts', 0, () => {
-      expect(isRetryableWebDavUploadKind(WebDavErrorKind.NETWORK)).assertTrue();
-      expect(isRetryableWebDavUploadKind(WebDavErrorKind.TIMEOUT)).assertTrue();
-      expect(isRetryableWebDavUploadKind(WebDavErrorKind.AUTH)).assertFalse();
-      expect(isRetryableWebDavUploadKind(WebDavErrorKind.TLS)).assertFalse();
-      expect(isRetryableWebDavUploadKind(WebDavErrorKind.CANCELLED)).assertFalse();
-      expect(isRetryableWebDavUploadKind(WebDavErrorKind.PROTOCOL)).assertFalse();
-      expect(shouldRetryWebDavUpload(WebDavErrorKind.NETWORK, 0, 2)).assertTrue();
-      expect(shouldRetryWebDavUpload(WebDavErrorKind.NETWORK, 1, 2)).assertTrue();
-      expect(shouldRetryWebDavUpload(WebDavErrorKind.NETWORK, 2, 2)).assertFalse();
-      expect(shouldRetryWebDavUpload(WebDavErrorKind.AUTH, 0, 2)).assertFalse();
-      expect(webDavUploadRetryDelayMs(0)).assertEqual(500);
-      expect(webDavUploadRetryDelayMs(1)).assertEqual(1500);
-      expect(webDavUploadRetryDelayMs(2)).assertEqual(1500);
+      expect(isRetryableNasUploadErrorKind(NasErrorKind.NETWORK)).assertTrue();
+      expect(isRetryableNasUploadErrorKind(NasErrorKind.TIMEOUT)).assertTrue();
+      expect(isRetryableNasUploadErrorKind(NasErrorKind.AUTH)).assertFalse();
+      expect(isRetryableNasUploadErrorKind(NasErrorKind.TLS)).assertFalse();
+      expect(isRetryableNasUploadErrorKind(NasErrorKind.CANCELLED)).assertFalse();
+      expect(isRetryableNasUploadErrorKind(NasErrorKind.PROTOCOL)).assertFalse();
+      expect(shouldRetryNasUpload(NasErrorKind.NETWORK, 0, 2)).assertTrue();
+      expect(shouldRetryNasUpload(NasErrorKind.NETWORK, 1, 2)).assertTrue();
+      expect(shouldRetryNasUpload(NasErrorKind.NETWORK, 2, 2)).assertFalse();
+      expect(shouldRetryNasUpload(NasErrorKind.AUTH, 0, 2)).assertFalse();
+      expect(nasUploadRetryDelayMs(0)).assertEqual(500);
+      expect(nasUploadRetryDelayMs(1)).assertEqual(1500);
+      expect(nasUploadRetryDelayMs(2)).assertEqual(1500);
     });
 
     it('follows_only_same_origin_307_308_redirects', 0, () => {

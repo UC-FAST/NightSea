@@ -50,11 +50,11 @@ export class SheetSession {
   @Trace uploadSongIds: string[] = [];
   /** 上传到 NAS 面板打开后自动连接的目标连接 ID；空串表示先显示连接列表。 */
   @Trace uploadTargetConnectionId: string = '';
-  /** 管理栏上传菜单打开时快照的云端/NAS 选中项可用状态。 */
-  @Trace uploadMenuCloudEnabled: boolean = false;
-  @Trace uploadMenuNasEnabled: boolean = false;
-  /** 上传目标菜单来源歌曲 ID；非空表示来自歌曲更多菜单，空串表示管理栏多选。 */
-  @Trace uploadMenuSongId: string = '';
+  /** 上传目标页打开时快照的云端/NAS 选中项可用状态。 */
+  @Trace uploadTargetCloudEnabled: boolean = false;
+  @Trace uploadTargetNasEnabled: boolean = false;
+  /** 上传目标页来源歌曲 ID；非空表示来自歌曲更多菜单，空串表示管理栏多选。 */
+  @Trace uploadTargetSongId: string = '';
 
   private phase: SheetPhase = SheetPhase.CLOSED;
   private dismissingKind: SheetKind = SheetKind.NONE;
@@ -146,8 +146,8 @@ export class SheetSession {
     this.actionPlaylistId = '';
     this.lyricsApplyUri = '';
     this.lyricsApplyFileName = '';
-    this.uploadMenuCloudEnabled = false;
-    this.uploadMenuNasEnabled = false;
+    this.uploadTargetCloudEnabled = false;
+    this.uploadTargetNasEnabled = false;
     this.dismissingKind = SheetKind.NONE;
     this.resetMeta();
   }
@@ -180,7 +180,7 @@ export class SheetSession {
 
   /** 上传到 NAS 根目录返回“上传”目标页：清理 NAS 面板上下文并恢复父面板，保留目标页歌曲/选项。 */
   backToUploadTargets(): void {
-    if (this.parent !== SheetKind.UPLOAD_OPTIONS) {
+    if (this.parent !== SheetKind.UPLOAD_TARGET) {
       return;
     }
     this.uploadSongIds = [];

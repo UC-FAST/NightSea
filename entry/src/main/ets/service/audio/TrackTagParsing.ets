@@ -1,7 +1,7 @@
 /**
  * 音轨号标签解析纯函数。
  *
- * 与 LoudnessTagService 的 ReplayGain 扫描思路一致：在文件头部/尾部字节中
+ * 与 AudioTagService 的 ReplayGain 扫描思路一致：在文件头部/尾部字节中
  * 查找常见音轨号键，再在有限窗口内取第一个正整数。这里不做完整 ID3 帧树解码，
  * 覆盖 ID3v2.2/2.3/2.4、Vorbis Comment、APE 与 MP4 ilst `trkn` 的常见布局。
  */

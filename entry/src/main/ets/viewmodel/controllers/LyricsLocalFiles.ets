@@ -6,14 +6,14 @@ import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import { writeLrcOffset } from '../../model/Lyrics';
-import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
-import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
-import { LyricsSource } from '../../service/cache/LyricsSource';
+import { AudioImportAccess } from '../../service/storage/AudioImportAccess';
+import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
+import { LyricsSource } from '../../service/storage/LyricsSource';
 import { MusicFolderService } from '../../service/MusicFolderService';
 import { LyricsCloudSyncBridge } from './LyricsCloudSyncBridge';
 import { LyricsHost } from './LyricsHost';
 import { canAdjustLyricsOffset } from './LyricsRules';
-import { OnlineLyricsMemory } from './OnlineLyricsMemory';
+import { NasLyricsMemory } from './NasLyricsMemory';
 
 /** 本地 .lrc/偏移操作回调到 LyricsController 的读写口。 */
 export interface LyricsLocalFilesOps {
@@ -26,17 +26,17 @@ export class LyricsLocalFiles {
   private cache: LyricsCacheAccess;
   private imports: AudioImportAccess;
   private host: LyricsHost;
-  private onlineLyrics: OnlineLyricsMemory;
+  private nasLyrics: NasLyricsMemory;
   private cloud: LyricsCloudSyncBridge<common.UIAbilityContext>;
   private ops: LyricsLocalFilesOps;
 
   constructor(cache: LyricsCacheAccess, imports: AudioImportAccess, host: LyricsHost,
-    onlineLyrics: OnlineLyricsMemory, cloud: LyricsCloudSyncBridge<common.UIAbilityContext>,
+    nasLyrics: NasLyricsMemory, cloud: LyricsCloudSyncBridge<common.UIAbilityContext>,
     ops: LyricsLocalFilesOps) {
     this.cache = cache;
     this.imports = imports;
     this.host = host;
-    this.onlineLyrics = onlineLyrics;
+    this.nasLyrics = nasLyrics;
     this.cloud = cloud;
     this.ops = ops;
   }
@@ -47,14 +47,14 @@ export class LyricsLocalFiles {
    */
   setLyricsOffset(songId: string, offsetMs: number): boolean {
     const current: Song | undefined = this.host.getCurrentSong();
-    if (current !== undefined && current.onlineOnly && current.id === songId) {
-      const onlineContent: string = this.onlineLyrics.get(songId);
+    if (current !== undefined && current.nasOnly && current.id === songId) {
+      const onlineContent: string = this.nasLyrics.get(songId);
       if (!canAdjustLyricsOffset(onlineContent)) {
         this.host.showToast(I18n.t('lyrics_offset_unavailable'), TOAST_DEFAULT_MS);
         return false;
       }
       const updated: string = writeLrcOffset(onlineContent, offsetMs);
-      this.onlineLyrics.remember(songId, updated, this.onlineLyrics.getSource(songId));
+      this.nasLyrics.remember(songId, updated, this.nasLyrics.getSource(songId));
       this.ops.loadLyricsFromCache(current);
       return true;
     }
@@ -129,7 +129,7 @@ export class LyricsLocalFiles {
       this.host.clearCloudLyricsApplied(song.id);
       this.cloud.saveLyricsToCloud(song, imported, importedSource.type, importedSource.detail);
     }
-    this.host.bumpLyricsSourceVersion();
+    this.host.recomputeLyricsSourceSignature();
     const currentIndex: number = this.host.getCurrentIndex();
     const songs: Song[] = this.host.getSongs();
     if (currentIndex >= 0 && currentIndex < songs.length && songs[currentIndex].id === song.id) {

@@ -1,7 +1,7 @@
 import { SettingsAccess } from '../../common/SettingsAccess';
 import { LIBRARY_TAB_ORDER_KEY } from '../../common/library/LibraryConstants';
 import { DEFAULT_TAB_ORDER, VIEW_TABS } from '../../common/library/LibraryTypes';
-import { normalizeTabOrder } from './LibraryTabs';
+import { normalizeTabOrder } from './LibraryTabOrder';
 
 export function loadTabOrder(cache: SettingsAccess): number[] {
   const raw: string = cache.getString(LIBRARY_TAB_ORDER_KEY, '');

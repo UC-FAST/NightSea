@@ -11,7 +11,7 @@ export interface LyricsCloudBridgeHost<TContext> {
   setLyricsLoading: (loading: boolean) => void;
   setLyricsFailed: (failed: boolean) => void;
   setLyricsCleared: (cleared: boolean) => void;
-  bumpLyricsSourceVersion: () => void;
+  recomputeLyricsSourceSignature: () => void;
   markCloudLyricsApplied: (songId: string) => void;
   clearCloudLyricsApplied: (songId: string) => void;
   isCloudLyricsApplied: (songId: string) => boolean;

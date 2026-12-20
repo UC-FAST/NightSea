@@ -3,9 +3,9 @@ import { Theme } from '../../../common/Theme';
 import { Playlist } from '../../../model/Playlist';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
-import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
+import { AddEntryTile } from '../../../components/library/AddEntryTile';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
-import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
+import { PlaylistSummary } from '../PlaylistSummary';
 import { LibraryRootGrid } from './LibraryRootGrid';
 import { PlaylistsViewItem } from './PlaylistsViewItem';
 import { LibraryGridLayout } from '../GridMetrics';
@@ -26,8 +26,8 @@ export struct PlaylistsView {
   @Param searching: boolean = false;
   @Param selectedLetter: string = '';
   /** 歌单摘要派生回调：由宿主即时计算歌曲数与首曲封面。 */
-  @Event getSummary: (playlist: Playlist) => NightSeaPlaylistSummary =
-    (playlist: Playlist): NightSeaPlaylistSummary => new NightSeaPlaylistSummary();
+  @Event getSummary: (playlist: Playlist) => PlaylistSummary =
+    (playlist: Playlist): PlaylistSummary => new PlaylistSummary();
   @Event onNewPlaylist: () => void = () => {
   };
   @Event onRefresh: () => void = () => {
@@ -92,7 +92,7 @@ export struct PlaylistsView {
 
       if (!this.selection.manageMode && !this.searching) {
         GridItem() {
-          AddPlaylistTile({
+          AddEntryTile({
             grid: !this.listRowsLayout,
             coverSize: this.layout.coverSize,
             trailingInset: Theme.PAGE_PADDING,

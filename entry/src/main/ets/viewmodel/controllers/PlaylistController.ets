@@ -11,11 +11,11 @@ import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
 import { SettingsAccess } from '../../common/SettingsAccess';
-import { CacheService } from '../../service/CacheService';
-import { CacheLifecycleAccess, LibraryStatusAccess } from '../../service/cache/CacheAccess';
-import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
-import { PlaylistStore } from '../../service/cache/PlaylistStore';
-import { cloudSyncService } from '../../service/CloudSyncService';
+import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { LibraryStorageLifecycle, LibraryStatusAccess } from '../../service/storage/LibraryDataAccess';
+import { LibraryLoadStatus } from '../../service/storage/LibraryLoadStatus';
+import { PlaylistStore } from '../../service/storage/PlaylistStore';
+import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { forceUploadTables } from '../../service/cloud/ForceSyncTables';
 import { collectAddableSongIds, partitionSongIds, SongIdPartition } from './PlaylistBatchRules';
 
@@ -49,7 +49,7 @@ export class PlaylistController {
   private playlists: PlaylistStore;
   private status: LibraryStatusAccess;
   private settings: SettingsAccess;
-  private lifecycle: CacheLifecycleAccess;
+  private lifecycle: LibraryStorageLifecycle;
   private host: PlaylistHost;
   private playlistMembers: Map<string, PlaylistMemberRow> = new Map<string, PlaylistMemberRow>();
   private playlistIndex: Map<string, Playlist> = new Map<string, Playlist>();
@@ -57,7 +57,7 @@ export class PlaylistController {
   private playlistVersionAtCache: number = -1;
 
   constructor(playlists: PlaylistStore, status: LibraryStatusAccess, settings: SettingsAccess,
-    lifecycle: CacheLifecycleAccess, host: PlaylistHost) {
+    lifecycle: LibraryStorageLifecycle, host: PlaylistHost) {
     this.playlists = playlists;
     this.status = status;
     this.settings = settings;
@@ -69,7 +69,7 @@ export class PlaylistController {
     const loaded: PlaylistMemberRow[] = this.playlists.loadPlaylistMemberships();
     const status: LibraryLoadStatus = this.status.getLoadStatus();
     if (status.membershipsFailed) {
-      Logger.warn('Cache', 'playlist memberships load failed; keep current state');
+      Logger.warn('Storage', 'playlist memberships load failed; keep current state');
       return;
     }
     this.playlistMembers.clear();
@@ -128,22 +128,22 @@ export class PlaylistController {
     this.playlistMembers.forEach((row: PlaylistMemberRow) => {
       members.push(row);
     });
-    const listsOk: boolean = await cloudSyncService.tables.forceUploadPlaylists(context, locals);
+    const listsOk: boolean = await cloudTableSyncService.tables.forceUploadPlaylists(context, locals);
     if (!listsOk) {
       return -1;
     }
-    const membersOk: boolean = await cloudSyncService.tables.forceUploadPlaylistMembers(context, members);
+    const membersOk: boolean = await cloudTableSyncService.tables.forceUploadPlaylistMembers(context, members);
     if (!membersOk) {
       return -1;
     }
-    const metaOk: boolean = await cloudSyncService.tables.forceUploadSongMeta(context, metaRows);
+    const metaOk: boolean = await cloudTableSyncService.tables.forceUploadSongMeta(context, metaRows);
     if (!metaOk) {
       return -1;
     }
     const tables: string[] = forceUploadTables();
-    await cloudSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST, tables);
-    if (cloudSyncService.phase !== CloudSyncPhase.SUCCESS ||
-      cloudSyncService.lastSyncAt < startedAt) {
+    await cloudTableSyncService.syncNow(context, relationalStore.SyncMode.SYNC_MODE_TIME_FIRST, tables);
+    if (cloudTableSyncService.phase !== CloudSyncPhase.SUCCESS ||
+      cloudTableSyncService.lastSyncAt < startedAt) {
       return -1;
     }
     await this.host.reloadPlaylistsFromCloud();
@@ -159,7 +159,7 @@ export class PlaylistController {
     this.playlistMembers.forEach((row: PlaylistMemberRow) => {
       rows.push(row);
     });
-    await cloudSyncService.tables.uploadPlaylistMembersNow(context, rows);
+    await cloudTableSyncService.tables.uploadPlaylistMembersNow(context, rows);
   }
 
   async mergePlaylistMemberships(cloudRows: PlaylistMemberRow[]): Promise<void> {
@@ -193,7 +193,7 @@ export class PlaylistController {
       pendingPlaylists.forEach((playlistId: string) => {
         this.host.markPlaylistMembershipPending(playlistId);
       });
-      cloudSyncService.queuePlaylistMemberUpload(context, toPush);
+      cloudTableSyncService.queuePlaylistMemberUpload(context, toPush);
     }
   }
 
@@ -302,7 +302,7 @@ export class PlaylistController {
       }
     }
     const playlist: Playlist = new Playlist();
-    playlist.id = CacheService.newUuid();
+    playlist.id = LibraryStorageService.newUuid();
     const now: number = Date.now();
     playlist.createdAt = now;
     playlist.updatedAt = now;
@@ -377,7 +377,7 @@ export class PlaylistController {
         // 同步关闭或未登录：先记录待删除，避免重新开启同步时被云端拉回。
         const context: common.UIAbilityContext | undefined = this.host.getContext();
         if (context !== undefined) {
-          cloudSyncService.tables.queuePlaylistDelete(context, id);
+          cloudTableSyncService.tables.queuePlaylistDelete(context, id);
         }
       }
     }
@@ -450,8 +450,8 @@ export class PlaylistController {
     const count: number = playlists.length;
     for (let i = 0; i < playlists.length; i++) {
       const playlist: Playlist = playlists[i];
-      if (playlist.id !== FAVORITE_PLAYLIST_ID && !CacheService.isUuid(playlist.id)) {
-        playlist.id = CacheService.newUuid();
+      if (playlist.id !== FAVORITE_PLAYLIST_ID && !LibraryStorageService.isUuid(playlist.id)) {
+        playlist.id = LibraryStorageService.newUuid();
       }
       if (playlist.createdAt <= 0) {
         playlist.createdAt = now - (count - i) * 1000;
@@ -644,6 +644,6 @@ export class PlaylistController {
     if (context === undefined || !this.host.cloudAccountLoggedIn()) {
       return;
     }
-    cloudSyncService.queuePlaylistMemberUpload(context, rows);
+    cloudTableSyncService.queuePlaylistMemberUpload(context, rows);
   }
 }

@@ -1,5 +1,5 @@
 import { Song } from '../../model/Song';
-import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
+import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
 
 /** 歌词云同步桥依赖的最小云端能力，供实现注入与单测替换。 */
 export interface LyricsCloudGateway<TContext> {

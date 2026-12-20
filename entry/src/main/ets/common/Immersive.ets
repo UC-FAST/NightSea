@@ -64,8 +64,11 @@ export class Immersive {
     return Immersive.cardMaterial;
   }
 
-  /** 底部弹层：超厚材质，保证大面板上的文字对比度。 */
-  static sheet(): uiMaterial.Material | undefined {
+  /** 底部弹层：超厚材质，保证大面板上的文字对比度；disabled 时显式使用空材质关闭沉浸光感。 */
+  static sheet(disabled: boolean = false): uiMaterial.Material | undefined {
+    if (disabled) {
+      return uiMaterial.Material.empty;
+    }
     if (!Immersive.isAvailable()) {
       return undefined;
     }

@@ -13,8 +13,8 @@ import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SettingsAccess } from '../../common/SettingsAccess';
 import { AudioService } from '../../service/AudioService';
-import { CloudAudioFileStore } from '../../service/cache/CloudAudioFileStore';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
+import { CloudAudioFileAccess } from '../../service/storage/CloudAudioFileAccess';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import {
   cleanupCloudRemovedSongs, cleanupLocalRemovedSongs, SongCleanupCloudResult
 } from '../../service/SongCleanupService';
@@ -56,12 +56,12 @@ export interface LibraryMutationHost {
 /** 导入发布与歌曲删除：集中处理 songs/currentIndex/队列/歌词的跨域联动。 */
 export class LibraryMutationController {
   private songs: SongLibraryStore;
-  private cloudFiles: CloudAudioFileStore;
+  private cloudFiles: CloudAudioFileAccess;
   private settings: SettingsAccess;
   private audio: AudioService;
   private host: LibraryMutationHost;
 
-  constructor(songs: SongLibraryStore, cloudFiles: CloudAudioFileStore, settings: SettingsAccess,
+  constructor(songs: SongLibraryStore, cloudFiles: CloudAudioFileAccess, settings: SettingsAccess,
     audio: AudioService, host: LibraryMutationHost) {
     this.songs = songs;
     this.cloudFiles = cloudFiles;

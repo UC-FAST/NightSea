@@ -1,7 +1,7 @@
 import { Song } from '../../../model/Song';
 import { Playlist } from '../../../model/Playlist';
 import { filterLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
-import { filterNasUploadableIdsByLookup } from '../../../service/webdav/WebDavUploadRules';
+import { filterNasUploadableIdsByLookup } from '../../../service/nas/NasUploadRules';
 import { LibraryView, SongGroup, songRootActionsDisabled } from '../../../common/library/LibraryTypes';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { Theme } from '../../../common/Theme';
@@ -10,7 +10,7 @@ import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../../../viewmodel/controllers/PlaylistPickerController';
 import { LibraryViewState } from '../../../viewmodel/LibraryViewState';
 import { ManageBar } from '../../../components/library/ManageBar';
-import { PlayAllHeader } from '../../../components/PlayAllHeader';
+import { LibraryActionRow } from '../../../components/LibraryActionRow';
 import { LibraryRootView, LibraryRootViewHost } from './LibraryRootView';
 import { LibraryHeaderHost, LibraryHeaderView } from './LibraryHeaderView';
 import { CategoryDetailView } from './CategoryDetailView';
@@ -49,7 +49,7 @@ export interface LibraryDetailHost {
   isPlaylistDetail: (mode: number) => boolean;
   detailRestoreIndex: (mode: number) => number;
   detailViewData: (mode: number) => DetailViewData;
-  detailCloudSourceAvailable: (mode: number) => boolean;
+  detailCloudLibraryAvailable: (mode: number) => boolean;
   detailSourceFilter: (mode: number) => number;
   detailLoading: (mode: number) => boolean;
   detailEmptyTitle: (mode: number) => string;
@@ -65,7 +65,7 @@ export interface LibrarySelectionHost {
   canDownloadSelected: () => boolean;
   onAddSelectedToPlaylist: () => void;
   onRemoveSelectedFromPlaylist: () => void;
-  onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => void;
+  onOpenUploadTargets: (cloudEnabled: boolean, nasEnabled: boolean) => void;
   onUploadCloudSelected: () => void;
   onUploadNasSelected: () => void;
   onLike: () => void;
@@ -144,7 +144,7 @@ export struct LibraryPageView {
 
   @Builder
   ActionRow() {
-    PlayAllHeader({
+    LibraryActionRow({
       playAllCount: this.actionRowHost.playAllCount(),
       playAllTitleOnly: this.actionRowHost.playAllTitleOnly(),
       manageMode: this.selection.manageMode,
@@ -254,7 +254,7 @@ export struct LibraryPageView {
               layoutEpoch: this.state.layoutEpoch,
               loading: this.host.detailLoading(mode),
               sourceFilter: this.host.detailSourceFilter(mode),
-              cloudSourceFilterAvailable: this.host.detailCloudSourceAvailable(mode),
+              cloudLibraryAvailable: this.host.detailCloudLibraryAvailable(mode),
               emptyTitle: this.host.detailEmptyTitle(mode),
               showFavoriteActions: mode !== LibraryView.NAS,
               searching: this.host.isSearching(),
@@ -398,8 +398,8 @@ export struct LibraryPageView {
           onFavorite: () => {
             this.host.onLike();
           },
-          onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => {
-            this.host.onOpenUploadMenu(cloudEnabled, nasEnabled);
+          onOpenUploadTargets: (cloudEnabled: boolean, nasEnabled: boolean) => {
+            this.host.onOpenUploadTargets(cloudEnabled, nasEnabled);
           },
           onUploadCloud: () => {
             this.host.onUploadCloudSelected();

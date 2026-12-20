@@ -16,10 +16,10 @@ import { EmptyStateView } from '../../components/EmptyStateView';
 import { CloudAudioSheet } from '../index/sheets/CloudAudioSheet';
 import { MusicFolderService } from '../../service/MusicFolderService';
 import {
-  WebDavImportController,
-  WebDavImportView
-} from '../../service/webdav/WebDavImportController';
-import { WebDavContentView } from '../index/sheets/webdav/WebDavContentView';
+  NasImportController,
+  NasImportView
+} from '../../service/nas/NasImportController';
+import { NasConnectionManagerView } from '../index/sheets/nas/NasConnectionManagerView';
 import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING
 } from '../../common/LayoutConstants';
@@ -622,7 +622,7 @@ export struct SettingsFolderSheet {
 /** NAS（WebDAV）连接管理面板：悬浮半透明页头下切换连接列表、协议选择与新增/编辑表单。 */
 @ComponentV2
 export struct SettingsNasSheet {
-  @Require @Param controller: WebDavImportController;
+  @Require @Param controller: NasImportController;
   @Param safeBottom: number = 0;
   @Param keyboardHeight: number = 0;
   @Param languageVersion: number = 0;
@@ -645,20 +645,20 @@ export struct SettingsNasSheet {
   }
 
   private title(): ResourceStr {
-    if (this.controller.view === WebDavImportView.FORM) {
+    if (this.controller.view === NasImportView.FORM) {
       return this.controller.editingConnection !== undefined &&
         this.controller.editingConnection.id.length > 0
         ? $r('app.string.webdav_edit_connection')
         : $r('app.string.webdav_add_connection');
     }
-    if (this.controller.view === WebDavImportView.CHOOSE_PROTOCOL) {
+    if (this.controller.view === NasImportView.CHOOSE_PROTOCOL) {
       return $r('app.string.webdav_add_connection');
     }
     return $r('app.string.nas_management');
   }
 
   private isFormView(): boolean {
-    return this.controller.view === WebDavImportView.FORM;
+    return this.controller.view === NasImportView.FORM;
   }
 
   private headerBottomGap(): number {
@@ -714,7 +714,7 @@ export struct SettingsNasSheet {
   @Builder
   ContentLayer() {
     Column() {
-      WebDavContentView({
+      NasConnectionManagerView({
         controller: this.controller,
         languageVersion: this.languageVersion,
         topInset: this.headerOverlayHeight(),

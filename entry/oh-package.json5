@@ -5,6 +5,8 @@
   "main": "",
   "author": "",
   "license": "",
-  "dependencies": {}
+  "dependencies": {
+    "libnightsea_smb.so": "file:./src/main/cpp/types/libnightsea_smb"
+  }
 }
 

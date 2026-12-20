@@ -21,7 +21,7 @@ export function orderNasNameResults(songs: Song[], ascending: boolean,
 }
 
 /**
- * 远端文件顺序：升序保持 WebDAV 返回的条目顺序，降序整体反向。
+ * 远端文件顺序：升序保持 NAS 返回的条目顺序，降序整体反向。
  */
 export function orderNasRemoteResults(songs: Song[], ascending: boolean): Song[] {
   return ascending ? songs.slice() : songs.slice().reverse();

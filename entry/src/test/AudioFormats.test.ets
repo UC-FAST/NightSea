@@ -2,7 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import {
   extensionWithDotFromMime,
   guessAudioExtension,
-  isTagWritableAudioFile,
+  isHeaderOnlyLoudnessTagFormat,
   mimeFromAudioExtension
 } from '../main/ets/common/AudioFormats';
 
@@ -34,10 +34,10 @@ export default function audioFormatsTest() {
     });
 
     it('recognizes_tag_writable_audio_paths', 0, () => {
-      expect(isTagWritableAudioFile('/music/a.flac')).assertTrue();
-      expect(isTagWritableAudioFile('/music/a.OPUS')).assertTrue();
-      expect(isTagWritableAudioFile('/music/a.mp3')).assertFalse();
-      expect(isTagWritableAudioFile('/music/a')).assertFalse();
+      expect(isHeaderOnlyLoudnessTagFormat('/music/a.flac')).assertTrue();
+      expect(isHeaderOnlyLoudnessTagFormat('/music/a.OPUS')).assertTrue();
+      expect(isHeaderOnlyLoudnessTagFormat('/music/a.mp3')).assertFalse();
+      expect(isHeaderOnlyLoudnessTagFormat('/music/a')).assertFalse();
     });
   });
 }

@@ -9,7 +9,7 @@ import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { LibraryView, SongGroup } from '../../../common/library/LibraryTypes';
 import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
 import { LibraryRootGrid } from './LibraryRootGrid';
-import { AddPlaylistTile } from '../../../components/library/AddPlaylistTile';
+import { AddEntryTile } from '../../../components/library/AddEntryTile';
 import { LibraryGridLayout } from '../GridMetrics';
 
 @ComponentV2
@@ -114,12 +114,12 @@ export struct SongListView {
         coverVersion: this.coverVersionForUi(),
         iconName: group.iconName,
         loading: mode === LibraryView.NAS &&
-          this.vm.nasImporter.connectingConnectionId === group.key,
+          this.vm.nasBrowseController.connectingConnectionId === group.key,
         cloudState: mode === LibraryView.NAS
           ? this.vm.cloudLibrary.nasConnectionCloudBadgeState(group.key, this.vm.cloudBadge)
           : CloudSyncBadgeState.HIDDEN,
         nasDownloading: mode === LibraryView.NAS &&
-          this.vm.nasImporter.isConnectionDownloading(group.key),
+          this.vm.nasBrowseController.isConnectionDownloading(group.key),
         selectable: mode === LibraryView.NAS && this.selection.manageMode,
         selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,
@@ -146,12 +146,12 @@ export struct SongListView {
         coverSize: this.layout.coverSize,
         iconName: group.iconName,
         loading: mode === LibraryView.NAS &&
-          this.vm.nasImporter.connectingConnectionId === group.key,
+          this.vm.nasBrowseController.connectingConnectionId === group.key,
         cloudState: mode === LibraryView.NAS
           ? this.vm.cloudLibrary.nasConnectionCloudBadgeState(group.key, this.vm.cloudBadge)
           : CloudSyncBadgeState.HIDDEN,
         nasDownloading: mode === LibraryView.NAS &&
-          this.vm.nasImporter.isConnectionDownloading(group.key),
+          this.vm.nasBrowseController.isConnectionDownloading(group.key),
         selectable: mode === LibraryView.NAS && this.selection.manageMode,
         selected: mode === LibraryView.NAS && this.selection.isSelected(group.key),
         revealAnimation: false,
@@ -221,7 +221,7 @@ export struct SongListView {
       }
       if (this.addTileLabel.length > 0) {
         GridItem() {
-          AddPlaylistTile({
+          AddEntryTile({
             grid: !this.listRowsLayout,
             coverSize: this.layout.coverSize,
             label: this.addTileLabel,

@@ -517,12 +517,12 @@ export class IndexScrollController {
     if (!this.hasCurrent() || this.selection.manageMode) {
       return false;
     }
-    if (this.vm.isOnlinePlayback()) {
+    if (this.vm.isNasPlayback()) {
       const song: Song | undefined = this.vm.currentSong();
       return this.state.viewMode === LibraryView.NAS &&
         isDetailViewIn(this.state, LibraryView.NAS) &&
-        song !== undefined && song.onlineOnly &&
-        song.remoteConnectionId === this.vm.nasImporter.activeConnectionId;
+        song !== undefined && song.nasOnly &&
+        song.remoteConnectionId === this.vm.nasBrowseController.activeConnectionId;
     }
     return this.state.viewMode === LibraryView.SONGS || this.state.viewMode === LibraryView.PLAYLISTS ||
       this.state.viewMode === LibraryView.FOLDERS || this.state.viewMode === LibraryView.ARTISTS ||

@@ -10,9 +10,9 @@ import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { AudioService } from '../../service/AudioService';
 import { SettingsAccess } from '../../common/SettingsAccess';
-import { CoverCacheAccess } from '../../service/cache/CoverCacheAccess';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
-import { CoverResult, CoverService } from '../../service/CoverService';
+import { CoverCacheAccess } from '../../service/storage/CoverCacheAccess';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
+import { OnlineCoverResult, OnlineCoverService } from '../../service/OnlineCoverService';
 import { cloudFileSyncService } from '../../service/CloudFileSyncService';
 import { SongSourceService } from '../../service/SongSourceService';
 
@@ -128,8 +128,8 @@ export class CoverController {
         const itemStartedAt: number = Date.now();
         await this.ensureCover(list[i]);
         const itemElapsed: number = Date.now() - itemStartedAt;
-        const coverService: CoverService = CoverService.getInstance();
-        if (this.cover.resolveCoverPath(list[i]).length === 0 && coverService.wasRateLimited()) {
+        const onlineCoverService: OnlineCoverService = OnlineCoverService.getInstance();
+        if (this.cover.resolveCoverPath(list[i]).length === 0 && onlineCoverService.wasRateLimited()) {
           consecutiveRateLimits++;
           Logger.warn('Cover', `rate limited, pause 5s (${consecutiveRateLimits})`);
           await delay(COVER_RATE_LIMIT_PAUSE_MS);
@@ -187,7 +187,7 @@ export class CoverController {
     this.coverBatchRunning = false;
     this.pendingCoverSongs.clear();
     this.coverFetching.clear();
-    CoverService.getInstance().clearMemoryCaches();
+    OnlineCoverService.getInstance().clearMemoryCaches();
   }
 
   /** 清缓存专用：取消在途任务并忘记内嵌封面探测记录，确保重新提取。 */
@@ -366,7 +366,7 @@ export class CoverController {
       return true;
     }
     // NAS 在线歌曲只使用音频流内嵌封面，不进行联网封面搜索。
-    if (song.onlineOnly) {
+    if (song.nasOnly) {
       return false;
     }
     const coverMissed: boolean = this.cover.isCoverMissed(song.id);
@@ -419,7 +419,7 @@ export class CoverController {
         Logger.info('Cover', `skip online cover (missed): ${song.title}`);
         return false;
       }
-      const fetched: CoverResult | undefined = await CoverService.getInstance()
+      const fetched: OnlineCoverResult | undefined = await OnlineCoverService.getInstance()
         .fetchCover(song.title, song.artist, song.durationMs, this.coverCollectionName(song));
       if (!this.host.isInitialized() || generation !== this.coverGeneration) {
         return false;

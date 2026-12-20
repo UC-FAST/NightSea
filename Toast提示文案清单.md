@@ -3,7 +3,7 @@
 > 统计范围：仅包含通过 `showAppToast` / `showToast` / `toast` 包装器触发的 `PromptAction.showToast` 提示。
 > 不包含通知栏、`AlertDialog`、`PromptAction.showDialog`、页面空状态和无障碍文案。
 > 数据来源：`entry/src/main/resources/base/element/string.json`、`entry/src/main/resources/base/element/plural.json`。
-> 共 **115 个唯一 Toast 文案 key**，按功能分为 11 组。
+> 共 **117 个唯一 Toast 文案 key**，按功能分为 11 组。
 > 生成日期：2026-11-27。
 
 ## 1. Toast 时长约定
@@ -18,7 +18,7 @@
 
 统一入口为 `common/Toast.ets` 的 `showAppToast(ui, message, duration)`；没有 `UIContext` 时静默忽略。
 
-## 2. 播放与队列（16）
+## 2. 播放与队列（18）
 
 | Key | 中文（base） | 触发场景 | 时长 | 代码位置 |
 |---|---|---|---|---|
@@ -38,6 +38,8 @@
 | `cleared_queue` | 已清空播放列表 | 播放队列面板点击“清空播放列表” | 1.5s (SHORT) | `SheetHostView.ets › QueueSheet.onClear` |
 | `missing_song_count` | 已移除 %d 首文件缺失的歌曲 | 启动/刷新时清理文件缺失的歌曲 | 2.5s (LONG) | `PlayerViewModel.ets › notifyMissingSongs()` |
 | `continue_song_missing` | 未找到《%s》 | 应用接续时目标设备无法匹配歌曲 | 2.5s (LONG) | `PlayerViewModel.ets › applyContinuation()` / `flushContinueToast()` |
+| `continue_nas_connection_missing` | 无法接续：本机未配置该 NAS 连接 | NAS 应用接续目标端找不到匹配的 NAS 连接 | 2.5s (LONG) | `NasContinuationRestorer.ets › startRestore()` |
+| `continue_nas_unavailable` | 无法接续：NAS 无法访问或文件不存在 | NAS 应用接续目标端远端路径为空、连接预检不可用或不可达 | 2.5s (LONG) | `NasContinuationRestorer.ets › startRestore()` |
 
 ## 3. 曲库浏览、定位与来源筛选（5）
 

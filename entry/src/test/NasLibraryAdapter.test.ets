@@ -1,14 +1,14 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { NasLibraryAdapter } from '../main/ets/pages/index/NasLibraryAdapter';
-import { WebDavBrowserItem } from '../main/ets/model/WebDavBrowserItem';
-import { PROTOCOL_DLNA, WebDavConnection, WebDavEntry } from '../main/ets/model/WebDavConnection';
+import { NasBrowserItem } from '../main/ets/model/NasBrowserItem';
+import { PROTOCOL_DLNA, NasConnection, NasEntry } from '../main/ets/model/NasConnection';
 import { Song } from '../main/ets/model/Song';
 import {
-  WebDavOnlineMetadataResult, WebDavOnlineMetadataTarget
-} from '../main/ets/service/webdav/WebDavOnlineMetadataController';
+  NasOnlineMetadataResult, NasOnlineMetadataTarget
+} from '../main/ets/service/nas/NasOnlineMetadataController';
 
-function makeConnection(id: string, name: string): WebDavConnection {
-  const connection: WebDavConnection = new WebDavConnection();
+function makeConnection(id: string, name: string): NasConnection {
+  const connection: NasConnection = new NasConnection();
   connection.id = id;
   connection.name = name;
   connection.host = '192.168.1.10';
@@ -17,21 +17,21 @@ function makeConnection(id: string, name: string): WebDavConnection {
   return connection;
 }
 
-function makeItem(name: string, path: string, isDirectory: boolean, size: number): WebDavBrowserItem {
-  const entry: WebDavEntry = new WebDavEntry();
+function makeItem(name: string, path: string, isDirectory: boolean, size: number): NasBrowserItem {
+  const entry: NasEntry = new NasEntry();
   entry.name = name;
   entry.path = path;
   entry.isDirectory = isDirectory;
   entry.size = size;
   entry.modifiedAt = 1700000000000;
-  return new WebDavBrowserItem(entry);
+  return new NasBrowserItem(entry);
 }
 
 export default function nasLibraryAdapterTest() {
   describe('nas_library_adapter', () => {
     it('maps_connections_to_searchable_groups', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const connections: WebDavConnection[] = [
+      const connections: NasConnection[] = [
         makeConnection('b', 'Beta NAS'),
         makeConnection('a', 'Alpha NAS')
       ];
@@ -53,15 +53,15 @@ export default function nasLibraryAdapterTest() {
 
     it('shows_protocol_prefix_in_connection_group_subtitles', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const webdav: WebDavConnection = makeConnection('w', 'Alpha NAS');
-      const dlna: WebDavConnection = new WebDavConnection();
+      const webdav: NasConnection = makeConnection('w', 'Alpha NAS');
+      const dlna: NasConnection = new NasConnection();
       dlna.id = 'd';
       dlna.name = 'Living Room';
       dlna.protocol = PROTOCOL_DLNA;
       dlna.host = '192.168.3.14';
       dlna.port = 8200;
       dlna.protocolConfig = '{"controlUrl":"http://192.168.3.14:8200/ctl"}';
-      const connections: WebDavConnection[] = [webdav, dlna];
+      const connections: NasConnection[] = [webdav, dlna];
       const groups = adapter.connectionGroups(connections, '', true);
       expect(groups.length).assertEqual(2);
       expect(groups[0].key).assertEqual('w');
@@ -79,7 +79,7 @@ export default function nasLibraryAdapterTest() {
 
     it('maps_entries_and_selection_back_to_remote_entries', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const entries: WebDavBrowserItem[] = [
+      const entries: NasBrowserItem[] = [
         makeItem('Album', '/Music/Album', true, 0),
         makeItem('song.mp3', '/Music/song.mp3', false, 2048)
       ];
@@ -96,7 +96,7 @@ export default function nasLibraryAdapterTest() {
       expect(adapter.isDirectorySong(file)).assertFalse();
       expect(adapter.iconForSong(folder)).assertEqual('folder');
       expect(adapter.iconForSong(file)).assertEqual('');
-      expect(file.onlineOnly).assertTrue();
+      expect(file.nasOnly).assertTrue();
       expect(file.remoteConnectionId).assertEqual('a');
 
       const selected = adapter.entriesForSelectedIds([folder.id, file.id]);
@@ -106,7 +106,7 @@ export default function nasLibraryAdapterTest() {
 
     it('filters_directory_entries_for_play_all', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const entries: WebDavBrowserItem[] = [
+      const entries: NasBrowserItem[] = [
         makeItem('Album', '/Music/Album', true, 0),
         makeItem('first.mp3', '/Music/first.mp3', false, 1),
         makeItem('second.flac', '/Music/second.flac', false, 2)
@@ -120,7 +120,7 @@ export default function nasLibraryAdapterTest() {
 
     it('reuses_current_group_until_entries_change', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const entries: WebDavBrowserItem[] = [makeItem('song.mp3', '/song.mp3', false, 1)];
+      const entries: NasBrowserItem[] = [makeItem('song.mp3', '/song.mp3', false, 1)];
       const first = adapter.currentGroup('a', 'Alpha NAS', '/', entries);
       const second = adapter.currentGroup('a', 'Alpha NAS', '/', entries);
       expect(first === second).assertTrue();
@@ -133,7 +133,7 @@ export default function nasLibraryAdapterTest() {
 
     it('builds_and_applies_online_metadata_only_once', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const entries: WebDavBrowserItem[] = [
+      const entries: NasBrowserItem[] = [
         makeItem('Album', '/Music/Album', true, 0),
         makeItem('song.mp3', '/Music/song.mp3', false, 2048)
       ];
@@ -142,7 +142,7 @@ export default function nasLibraryAdapterTest() {
       const file: Song = group.songs[1];
       expect(adapter.metadataTarget(folder) === undefined).assertTrue();
 
-      const target: WebDavOnlineMetadataTarget | undefined = adapter.metadataTarget(file);
+      const target: NasOnlineMetadataTarget | undefined = adapter.metadataTarget(file);
       expect(target !== undefined).assertTrue();
       if (target === undefined) {
         return;
@@ -152,7 +152,7 @@ export default function nasLibraryAdapterTest() {
       expect(target.size).assertEqual(2048);
       expect(target.fallbackTitle).assertEqual('song.mp3');
 
-      const result: WebDavOnlineMetadataResult = new WebDavOnlineMetadataResult();
+      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
       result.title = 'Neon Nocturne';
       result.artist = 'webdav';
       result.album = 'Demo Album';
@@ -169,21 +169,21 @@ export default function nasLibraryAdapterTest() {
 
     it('reapplies_cached_metadata_after_directory_rebuild', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const entries: WebDavBrowserItem[] = [
+      const entries: NasBrowserItem[] = [
         makeItem('song.mp3', '/Music/song.mp3', false, 2048)
       ];
       const group = adapter.currentGroup('a', 'Alpha NAS', '/Music', entries);
-      const target: WebDavOnlineMetadataTarget | undefined = adapter.metadataTarget(group.songs[0]);
+      const target: NasOnlineMetadataTarget | undefined = adapter.metadataTarget(group.songs[0]);
       expect(target !== undefined).assertTrue();
       if (target === undefined) {
         return;
       }
-      const result: WebDavOnlineMetadataResult = new WebDavOnlineMetadataResult();
+      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
       result.title = 'Cached Title';
       result.coverPath = '/cache/cached.png';
       expect(adapter.applyMetadata(target, result)).assertTrue();
 
-      const refreshedEntries: WebDavBrowserItem[] = [
+      const refreshedEntries: NasBrowserItem[] = [
         makeItem('song.mp3', '/Music/song.mp3', false, 2048)
       ];
       const rebuilt = adapter.currentGroup('a', 'Alpha NAS', '/Music', refreshedEntries);
@@ -194,7 +194,7 @@ export default function nasLibraryAdapterTest() {
 
     it('requests_metadata_for_dlna_entries_with_didl_metadata', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const entry: WebDavEntry = new WebDavEntry();
+      const entry: NasEntry = new NasEntry();
       entry.name = 'DLNA Song';
       entry.path = '/oid/item%201';
       entry.isDirectory = false;
@@ -204,14 +204,14 @@ export default function nasLibraryAdapterTest() {
       entry.durationMs = 180000;
       entry.size = 0;
       entry.modifiedAt = 0;
-      const entries: WebDavBrowserItem[] = [new WebDavBrowserItem(entry)];
+      const entries: NasBrowserItem[] = [new NasBrowserItem(entry)];
       const group = adapter.currentGroup('d', 'LENOVO-P3-DLNA', '/oid/root', entries);
       const song: Song = group.songs[0];
       expect(song.title).assertEqual('DLNA Song');
       expect(song.artist).assertEqual('DLNA Artist');
       expect(song.album).assertEqual('DLNA Album');
 
-      const target: WebDavOnlineMetadataTarget | undefined = adapter.metadataTarget(song);
+      const target: NasOnlineMetadataTarget | undefined = adapter.metadataTarget(song);
       expect(target !== undefined).assertTrue();
       if (target === undefined) {
         return;
@@ -222,7 +222,7 @@ export default function nasLibraryAdapterTest() {
       expect(target.fallbackArtist).assertEqual('DLNA Artist');
       expect(target.fallbackAlbum).assertEqual('DLNA Album');
 
-      const result: WebDavOnlineMetadataResult = new WebDavOnlineMetadataResult();
+      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
       result.coverPath = '/cache/dlna-cover.png';
       result.durationMs = 181000;
       expect(adapter.applyMetadata(target, result)).assertTrue();
@@ -233,22 +233,22 @@ export default function nasLibraryAdapterTest() {
 
     it('rejects_metadata_for_changed_remote_entry', 0, () => {
       const adapter: NasLibraryAdapter = new NasLibraryAdapter();
-      const oldEntries: WebDavBrowserItem[] = [
+      const oldEntries: NasBrowserItem[] = [
         makeItem('song.mp3', '/Music/song.mp3', false, 2048)
       ];
       adapter.currentGroup('a', 'Alpha NAS', '/Music', oldEntries);
-      const target: WebDavOnlineMetadataTarget | undefined =
+      const target: NasOnlineMetadataTarget | undefined =
         adapter.metadataTarget(adapter.currentGroup('a', 'Alpha NAS', '/Music', oldEntries).songs[0]);
       expect(target !== undefined).assertTrue();
       if (target === undefined) {
         return;
       }
 
-      const nextEntries: WebDavBrowserItem[] = [
+      const nextEntries: NasBrowserItem[] = [
         makeItem('song.mp3', '/Music/song.mp3', false, 4096)
       ];
       const nextGroup = adapter.currentGroup('a', 'Alpha NAS', '/Music', nextEntries);
-      const result: WebDavOnlineMetadataResult = new WebDavOnlineMetadataResult();
+      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
       result.title = 'Stale Title';
       expect(adapter.applyMetadata(target, result)).assertFalse();
       expect(nextGroup.songs[0].title).assertEqual('song.mp3');

@@ -90,7 +90,7 @@ export struct LibraryHeaderView {
           this.picker.openSongPicker();
         },
         onOpenRenameSheet: () => {
-          this.picker.openRenameSheet();
+          this.picker.openRenamePlaylistSheet();
         },
         onToggleSearch: () => {
           this.onToggleSearch();

@@ -27,7 +27,7 @@ interface SongActionHost {
   removeSongsFromPlaylist: (playlistId: string, songIds: string[]) => number;
   setInfoSong: (song: Song) => void;
   downloadSong: (songId: string) => Promise<boolean>;
-  downloadOnlineSong: (song: Song) => void;
+  downloadNasSong: (song: Song) => void;
   playNext: (songId: string) => void;
   isInQueue: (songId: string) => boolean;
   addToQueueEnd: (songId: string) => boolean;
@@ -72,7 +72,7 @@ export class SongActionController {
     setInfoSong: (song: Song): void => {
     },
     downloadSong: (songId: string): Promise<boolean> => Promise.resolve(false),
-    downloadOnlineSong: (song: Song): void => {
+    downloadNasSong: (song: Song): void => {
     },
     playNext: (songId: string): void => {
     },
@@ -248,13 +248,13 @@ export class SongActionController {
   }
 
   /** NAS 在线歌曲：关闭更多菜单后下载并导入到本地曲库。 */
-  downloadOnlineImport(): void {
+  downloadNasImport(): void {
     const song: Song | undefined = this.host.getSong();
-    if (song === undefined || !song.onlineOnly) {
+    if (song === undefined || !song.nasOnly) {
       return;
     }
     this.host.setActiveSheet(SheetKind.NONE);
-    this.host.downloadOnlineSong(song);
+    this.host.downloadNasSong(song);
   }
 
   pickLocalLyrics(): void {

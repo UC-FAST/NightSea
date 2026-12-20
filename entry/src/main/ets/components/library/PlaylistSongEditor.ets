@@ -76,7 +76,7 @@ export struct PlaylistSongEditor {
 
   /** 曲库/屏蔽/排序/云端可用性/语言变化：直接重建分组行，不再维护字符串缓存键。 */
   @Monitor('vm.libraryVersion', 'vm.blockedIds', 'vm.sortMode', 'vm.sortAscending',
-    'vm.cloudSourceFilterAvailable', 'languageVersion')
+    'vm.cloudLibraryAvailable', 'languageVersion')
   onRowsInputChanged(mon?: IMonitor): void {
     this.rebuildRows();
   }

@@ -118,7 +118,7 @@ export enum SheetKind {
   SORT = 1,
   QUEUE = 2,
   IMPORT = 3,
-  CREATE = 4,
+  PLAYLIST_NAME = 4,
   PLAYLIST_PICKER = 5,
   SONG_ACTIONS = 6,
   SONG_INFO = 7,
@@ -129,10 +129,10 @@ export enum SheetKind {
   GROUP_SONGS = 12,
   LYRICS_APPLY = 13,
   EDIT_PLAYLIST = 14,
-  WEBDAV_IMPORT = 15,
+  NAS_CONNECTIONS = 15,
   SYNC_FOLDERS = 16,
   NAS_UPLOAD = 17,
-  UPLOAD_OPTIONS = 18
+  UPLOAD_TARGET = 18
 }
 
 /** 歌词菜单内部子页；歌词源与偏移只在 SONG_ACTIONS 的歌词模式内切换。 */

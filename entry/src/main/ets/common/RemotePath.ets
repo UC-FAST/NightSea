@@ -19,7 +19,7 @@ export function normalizeRemotePath(path: string): string {
   return stack.length === 0 ? '/' : `/${stack.join('/')}`;
 }
 
-/** WebDAV 连接根路径归一化：补前导 /、折叠重复 / 并去尾部 /（保持既有持久化语义）。 */
+/** NAS 连接根路径归一化：补前导 /、折叠重复 / 并去尾部 /（保持既有持久化语义）。 */
 export function normalizeRemoteRootPath(raw: string): string {
   let path: string = raw.trim();
   if (path.length === 0) {

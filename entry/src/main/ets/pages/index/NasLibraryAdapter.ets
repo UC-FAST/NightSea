@@ -1,41 +1,41 @@
 import { PinyinHelper } from '../../common/PinyinHelper';
 import { SongGroup } from '../../common/library/LibraryTypes';
-import { webDavConnectionSubtitle } from '../../common/WebDavPath';
+import { nasConnectionSubtitle } from '../../common/NasPath';
 import { formatBytes, Song } from '../../model/Song';
-import { WebDavBrowserItem } from '../../model/WebDavBrowserItem';
-import { WebDavConnection, WebDavEntry } from '../../model/WebDavConnection';
+import { NasBrowserItem } from '../../model/NasBrowserItem';
+import { NasConnection, NasEntry } from '../../model/NasConnection';
 import {
-  WebDavOnlineMetadataResult, WebDavOnlineMetadataTarget
-} from '../../service/webdav/WebDavOnlineMetadataController';
+  NasOnlineMetadataResult, NasOnlineMetadataTarget
+} from '../../service/nas/NasOnlineMetadataController';
 import { dlnaFolderDisplayName } from '../../service/dlna/DlnaCatalogCache';
 
 class NasCachedMetadata {
   size: number = 0;
   modifiedAt: number = 0;
-  result: WebDavOnlineMetadataResult = new WebDavOnlineMetadataResult();
+  result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
 }
 
 /** 把 WebDAV 连接与远端目录映射为曲库标准分组/歌曲模型，供根列表与二级页复用。 */
 export class NasLibraryAdapter {
   private groupCache: Map<string, SongGroup> = new Map<string, SongGroup>();
   private groups: SongGroup[] = [];
-  private lastConnections: WebDavConnection[] | undefined = undefined;
+  private lastConnections: NasConnection[] | undefined = undefined;
   private lastSearchText: string = '';
   private lastGroupAscending: boolean = true;
   private currentGroupCache: SongGroup | undefined = undefined;
   private songs: Song[] = [];
   private songById: Map<string, Song> = new Map<string, Song>();
-  private entryBySongId: Map<string, WebDavEntry> = new Map<string, WebDavEntry>();
+  private entryBySongId: Map<string, NasEntry> = new Map<string, NasEntry>();
   private metadataAttempted: Set<string> = new Set<string>();
   private metadataCache: Map<string, NasCachedMetadata> = new Map<string, NasCachedMetadata>();
   private metadataPath: string = '';
-  private lastEntries: WebDavBrowserItem[] | undefined = undefined;
+  private lastEntries: NasBrowserItem[] | undefined = undefined;
   private lastConnectionId: string = '';
   private lastConnectionName: string = '';
   private lastPath: string = '';
 
   /** 连接根列表：名称/地址搜索，按名称拼音排序；不加载远端目录。 */
-  connectionGroups(connections: WebDavConnection[], searchText: string, ascending: boolean): SongGroup[] {
+  connectionGroups(connections: NasConnection[], searchText: string, ascending: boolean): SongGroup[] {
     if (this.lastConnections === connections && this.lastSearchText === searchText &&
       this.lastGroupAscending === ascending) {
       return this.groups;
@@ -44,16 +44,16 @@ export class NasLibraryAdapter {
     this.lastSearchText = searchText;
     this.lastGroupAscending = ascending;
     const query: string = searchText.trim();
-    const visible: WebDavConnection[] = [];
+    const visible: NasConnection[] = [];
     for (let i = 0; i < connections.length; i++) {
-      const connection: WebDavConnection = connections[i];
+      const connection: NasConnection = connections[i];
       if (query.length > 0 && !PinyinHelper.matches(connection.name, query) &&
-        !PinyinHelper.matches(webDavConnectionSubtitle(connection), query)) {
+        !PinyinHelper.matches(nasConnectionSubtitle(connection), query)) {
         continue;
       }
       visible.push(connection);
     }
-    visible.sort((left: WebDavConnection, right: WebDavConnection): number => {
+    visible.sort((left: NasConnection, right: NasConnection): number => {
       const result: number = left.name.localeCompare(right.name, 'zh-Hans-CN');
       return result !== 0 ? result : left.id.localeCompare(right.id);
     });
@@ -63,14 +63,14 @@ export class NasLibraryAdapter {
     const next: SongGroup[] = [];
     const nextCache: Map<string, SongGroup> = new Map<string, SongGroup>();
     for (let i = 0; i < visible.length; i++) {
-      const connection: WebDavConnection = visible[i];
+      const connection: NasConnection = visible[i];
       let group: SongGroup | undefined = this.groupCache.get(connection.id);
       if (group === undefined) {
         group = new SongGroup();
       }
       group.key = connection.id;
       group.title = connection.name;
-      group.subtitle = webDavConnectionSubtitle(connection);
+      group.subtitle = nasConnectionSubtitle(connection);
       group.coverPath = '';
       group.songs = [];
       group.countText = '';
@@ -86,7 +86,7 @@ export class NasLibraryAdapter {
 
   /** 当前远端目录组：标题为连接名或当前文件夹名，songs 为当前目录条目。 */
   currentGroup(connectionId: string, connectionName: string, currentPath: string,
-    entries: WebDavBrowserItem[]): SongGroup {
+    entries: NasBrowserItem[]): SongGroup {
     if (this.currentGroupCache !== undefined && this.lastEntries === entries &&
       this.lastConnectionId === connectionId && this.lastConnectionName === connectionName &&
       this.lastPath === currentPath) {
@@ -111,10 +111,10 @@ export class NasLibraryAdapter {
   }
 
   /** 选中 ID 转回远端条目；只返回音频文件，文件夹不参与下载。 */
-  entriesForSelectedIds(ids: string[]): WebDavEntry[] {
-    const result: WebDavEntry[] = [];
+  entriesForSelectedIds(ids: string[]): NasEntry[] {
+    const result: NasEntry[] = [];
     for (let i = 0; i < ids.length; i++) {
-      const entry: WebDavEntry | undefined = this.entryBySongId.get(ids[i]);
+      const entry: NasEntry | undefined = this.entryBySongId.get(ids[i]);
       if (entry !== undefined && !entry.isDirectory) {
         result.push(entry);
       }
@@ -122,7 +122,7 @@ export class NasLibraryAdapter {
     return result;
   }
 
-  entryForSong(song: Song): WebDavEntry | undefined {
+  entryForSong(song: Song): NasEntry | undefined {
     return this.entryBySongId.get(song.id);
   }
 
@@ -143,7 +143,7 @@ export class NasLibraryAdapter {
   }
 
   isDirectorySong(song: Song): boolean {
-    const entry: WebDavEntry | undefined = this.entryBySongId.get(song.id);
+    const entry: NasEntry | undefined = this.entryBySongId.get(song.id);
     return entry !== undefined && entry.isDirectory;
   }
 
@@ -151,7 +151,7 @@ export class NasLibraryAdapter {
     return this.isDirectorySong(song) ? 'folder' : '';
   }
 
-  connectionForGroupKey(key: string, connections: WebDavConnection[]): WebDavConnection | undefined {
+  connectionForGroupKey(key: string, connections: NasConnection[]): NasConnection | undefined {
     for (let i = 0; i < connections.length; i++) {
       if (connections[i].id === key) {
         return connections[i];
@@ -169,18 +169,18 @@ export class NasLibraryAdapter {
     this.lastPath = '';
     this.songs = [];
     this.songById = new Map<string, Song>();
-    this.entryBySongId = new Map<string, WebDavEntry>();
+    this.entryBySongId = new Map<string, NasEntry>();
     this.metadataAttempted = new Set<string>();
     this.metadataCache = new Map<string, NasCachedMetadata>();
     this.metadataPath = '';
   }
 
   /** 为可见行构造元数据请求；目录、已尝试或已缓存歌曲返回 undefined。 */
-  metadataTarget(song: Song): WebDavOnlineMetadataTarget | undefined {
-    if (!song.onlineOnly || this.metadataAttempted.has(song.id)) {
+  metadataTarget(song: Song): NasOnlineMetadataTarget | undefined {
+    if (!song.nasOnly || this.metadataAttempted.has(song.id)) {
       return undefined;
     }
-    const entry: WebDavEntry | undefined = this.entryBySongId.get(song.id);
+    const entry: NasEntry | undefined = this.entryBySongId.get(song.id);
     if (entry === undefined || entry.isDirectory || entry.path.length === 0) {
       return undefined;
     }
@@ -189,7 +189,7 @@ export class NasLibraryAdapter {
       cached.modifiedAt === entry.modifiedAt) {
       return undefined;
     }
-    const target: WebDavOnlineMetadataTarget = new WebDavOnlineMetadataTarget();
+    const target: NasOnlineMetadataTarget = new NasOnlineMetadataTarget();
     target.songId = song.id;
     target.connectionId = song.remoteConnectionId;
     target.remotePath = entry.path;
@@ -207,8 +207,8 @@ export class NasLibraryAdapter {
   }
 
   /** 应用异步元数据；结果按 size/modifiedAt 缓存，刷新目录后可直接回填。 */
-  applyMetadata(target: WebDavOnlineMetadataTarget, result: WebDavOnlineMetadataResult): boolean {
-    const entry: WebDavEntry | undefined = this.entryBySongId.get(target.songId);
+  applyMetadata(target: NasOnlineMetadataTarget, result: NasOnlineMetadataResult): boolean {
+    const entry: NasEntry | undefined = this.entryBySongId.get(target.songId);
     if (entry === undefined || entry.isDirectory || entry.size !== target.size ||
       entry.modifiedAt !== target.modifiedAt) {
       return false;
@@ -245,7 +245,7 @@ export class NasLibraryAdapter {
     return true;
   }
 
-  private applyCachedToSong(song: Song, entry: WebDavEntry, cached: NasCachedMetadata): void {
+  private applyCachedToSong(song: Song, entry: NasEntry, cached: NasCachedMetadata): void {
     if (cached.size !== entry.size || cached.modifiedAt !== entry.modifiedAt) {
       return;
     }
@@ -280,10 +280,10 @@ export class NasLibraryAdapter {
     return name.length > 0 ? name : connectionName;
   }
 
-  private rebuildSongs(connectionId: string, currentPath: string, entries: WebDavBrowserItem[]): void {
+  private rebuildSongs(connectionId: string, currentPath: string, entries: NasBrowserItem[]): void {
     const songs: Song[] = [];
     const songById: Map<string, Song> = new Map<string, Song>();
-    const entryBySongId: Map<string, WebDavEntry> = new Map<string, WebDavEntry>();
+    const entryBySongId: Map<string, NasEntry> = new Map<string, NasEntry>();
     this.metadataAttempted = new Set<string>();
     const metadataKey: string = `${connectionId}|${currentPath}`;
     if (this.metadataPath !== metadataKey) {
@@ -293,7 +293,7 @@ export class NasLibraryAdapter {
     const dlnaFolderName: string = dlnaFolderDisplayName(connectionId, currentPath);
     const folderLabel: string = dlnaFolderName.length > 0 ? dlnaFolderName : currentPath;
     for (let i = 0; i < entries.length; i++) {
-      const entry: WebDavEntry = entries[i].entry;
+      const entry: NasEntry = entries[i].entry;
       const song: Song = new Song();
       song.id = `nas:${connectionId}:${entry.path}`;
       song.title = entry.title.length > 0 ? entry.title : entry.name;
@@ -308,7 +308,7 @@ export class NasLibraryAdapter {
       song.addedAt = entry.modifiedAt;
       song.sourcePath = entry.path;
       song.folder = currentPath;
-      song.onlineOnly = true;
+      song.nasOnly = true;
       song.remoteConnectionId = connectionId;
       const cached: NasCachedMetadata | undefined = this.metadataCache.get(song.id);
       if (cached !== undefined) {

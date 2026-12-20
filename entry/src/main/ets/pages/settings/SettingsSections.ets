@@ -9,7 +9,7 @@ import { loudnessModeIndex } from '../../model/LoudnessTarget';
 import { GlassCard } from '../../components/GlassCard';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { AppUiState } from '../../viewmodel/AppUiState';
-import { SettingsCloudController } from '../SettingsCloudController';
+import { SettingsCloudController } from './SettingsCloudController';
 import { GripMode, gripIndexFromMode, gripModeFromIndex } from '../../common/GripMode';
 import { GripState, gripState } from '../../viewmodel/GripState';
 import { SettingsRow, SettingsRowHeight, SettingsRowTrailing } from './SettingsRow';
@@ -568,7 +568,7 @@ export struct StorageSection {
   }
 
   private nasSummary(): string {
-    const count: number = this.vm.nasImporter.connections.length;
+    const count: number = this.vm.nasBrowseController.connections.length;
     return count > 0 ? I18n.plural('nas_connection_count', count) : I18n.t('nas_no_connection');
   }
 

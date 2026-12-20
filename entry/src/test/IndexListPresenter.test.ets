@@ -44,7 +44,7 @@ function buildHost(state: ListPresenterState): IndexListHost {
     getAppliedSearchText: (): string => state.searchText,
     getViewMode: (): number => state.viewMode,
     getSourceFilter: (): number => state.sourceFilter,
-    isCloudSourceFilterAvailable: (): boolean => state.cloudAvailable,
+    isCloudLibraryAvailable: (): boolean => state.cloudAvailable,
     getSortMode: (): SongSortMode => state.sortMode,
     getSortAscending: (): boolean => state.sortAscending,
     getGroupSortAscending: (): boolean => state.groupSortAscending,

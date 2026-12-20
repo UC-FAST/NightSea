@@ -17,7 +17,7 @@ export struct PlayerMenu {
   /** 存在已保存 NAS 连接且当前为本地可上传歌曲时显示「上传到 NAS」。 */
   @Param canUploadNas: boolean = false;
   /** 在线播放仅支持下载导入与歌曲信息，隐藏本地专属菜单项。 */
-  @Param onlineOnly: boolean = false;
+  @Param nasOnly: boolean = false;
   @Event onAddToPlaylist: () => void = () => {
   };
   @Event onShare: () => void = () => {
@@ -34,7 +34,7 @@ export struct PlayerMenu {
   };
 
   private uploadTargetKind(): UploadTargetKind {
-    if (this.onlineOnly) {
+    if (this.nasOnly) {
       return UploadTargetKind.NONE;
     }
     return resolveUploadTargetKind(this.canUpload, this.canUploadNas);
@@ -91,7 +91,7 @@ export struct PlayerMenu {
 
   build() {
     Row({ space: ICON_GAP }) {
-      if (this.onlineOnly) {
+      if (this.nasOnly) {
         this.MenuIcon('download', $r('app.string.webdav_download_import'), () => {
           this.onDownloadImport();
         })

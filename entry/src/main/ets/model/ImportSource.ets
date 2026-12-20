@@ -1,8 +1,8 @@
-/** 一次导入的来源描述；Picker/分享来源与 WebDAV 下载来源共用同一套导入循环。 */
+/** 一次导入的来源描述；Picker/分享来源与 NAS 下载来源共用同一套导入循环。 */
 export class ImportSource {
   /** 本地可读文件路径或 URI。 */
   uri: string = '';
-  /** 去重键：Picker 为 dedupKey(uri)，WebDAV 为 dedupKey(webdav://...)。 */
+  /** 去重键：Picker 为 dedupKey(uri)，NAS 远端来源为 dedupKey(webdav://...)。 */
   identityKey: string = '';
   /** 曲库文件夹分类；useFolderImport 为 true 时生效。 */
   folderName: string = '';

@@ -1,0 +1,6 @@
+{
+  "name": "libnightsea_smb.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "NightSea SMB native bridge"
+}

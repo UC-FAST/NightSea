@@ -6,7 +6,7 @@ import { I18n } from '../../common/I18n';
 import { Song } from '../../model/Song';
 import { lyricLineWithAux } from '../../model/Lyrics';
 import { FormCardService } from '../FormCardService';
-import { AudioMetadataWriter } from './AudioMetadataWriter';
+import { AvSessionMetadataWriter } from './AvSessionMetadataWriter';
 import { cardLyricDelay, isCardPlaying } from './PlaybackSessionRules';
 
 const STATE_UPDATE_THROTTLE_MS: number = 1000;
@@ -64,11 +64,11 @@ export class PlaybackSessionBinder {
   private cardLyricTimer: number = -1;
   private lastCardLyricPushAt: number = 0;
   private currentFavorite: boolean = false;
-  readonly metadataWriter: AudioMetadataWriter;
+  readonly avSessionMetadataWriter: AvSessionMetadataWriter;
 
   constructor(host: PlaybackSessionHost) {
     this.host = host;
-    this.metadataWriter = new AudioMetadataWriter(
+    this.avSessionMetadataWriter = new AvSessionMetadataWriter(
       () => this.session,
       () => this.host.getSong(),
       () => this.host.getDuration(),
@@ -190,13 +190,13 @@ export class PlaybackSessionBinder {
         const err = error as BusinessError;
         Logger.warn('Cast', `declare cast ability failed: ${err.code} ${err.message}`);
       }
-      await this.metadataWriter.prepareEmptyArtwork();
+      await this.avSessionMetadataWriter.prepareEmptyArtwork();
       if (token !== this.sessionToken) {
         await session.destroy();
         return;
       }
       this.sessionReady = true;
-      this.metadataWriter.updateMetadata();
+      this.avSessionMetadataWriter.updateMetadata();
       this.updateSessionState();
       this.host.onSessionReady(session);
     } catch (err) {
@@ -259,7 +259,7 @@ export class PlaybackSessionBinder {
 
   /** 封面异步补齐后刷新播控中心/卡片元数据。 */
   refreshMetadata(): void {
-    this.metadataWriter.updateMetadata();
+    this.avSessionMetadataWriter.updateMetadata();
   }
 
   private resolveDesktopLyric(desktopText: string, singleLine: string, romaji: string,
@@ -275,7 +275,7 @@ export class PlaybackSessionBinder {
     this.currentTranslation = translation;
     this.currentRomaji = romaji;
     this.currentDesktopLyric = this.resolveDesktopLyric(desktopText, singleLine, romaji, translation);
-    this.metadataWriter.setLyrics(lyric, this.currentDesktopLyric);
+    this.avSessionMetadataWriter.setLyrics(lyric, this.currentDesktopLyric);
     this.scheduleCardLyricSync(true);
   }
 
@@ -293,7 +293,7 @@ export class PlaybackSessionBinder {
     this.currentTranslation = translation;
     this.currentRomaji = romaji;
     this.currentDesktopLyric = desktopLyric;
-    this.metadataWriter.updateLyricLine(this.currentDesktopLyric);
+    this.avSessionMetadataWriter.updateLyricLine(this.currentDesktopLyric);
     this.scheduleCardLyricSync(false);
   }
 
@@ -328,7 +328,7 @@ export class PlaybackSessionBinder {
 
   /** 切后台再回前台时重新对齐播控中心状态（投播状态由 AudioService 随后补查）。 */
   syncState(): void {
-    this.metadataWriter.updateMetadata();
+    this.avSessionMetadataWriter.updateMetadata();
     this.updateSessionState();
   }
 

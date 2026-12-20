@@ -22,7 +22,7 @@ export class LibraryViewState {
   /** 二级页各自的局部排序方式（-1 = 沿用曲库排序）与方向。 */
   @Trace detailSortModes: number[] = [-1, -1, -1, -1, -1, -1];
   @Trace detailSortAscending: boolean[] = [true, true, true, true, true, true];
-  /** 仅用于下拉时展示统计信息的 Refresh 状态，不触发真实刷新。 */
+  /** 下拉刷新指示器状态：NAS 刷新或云表重载期间为 true，同时阻止重复下拉刷新。 */
   @Trace listRefreshing: boolean = false;
   /** 搜索输入框即时文本：只负责显示，不直接驱动全库筛选。 */
   @Trace searchText: string = '';

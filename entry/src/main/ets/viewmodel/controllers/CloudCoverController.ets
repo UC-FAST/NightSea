@@ -7,16 +7,16 @@ import { SongKey } from '../../common/SongKey';
 import { Song } from '../../model/Song';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { SongFileRow } from '../../model/SongFileRow';
-import { CloudCoverFile } from '../../service/cache/CoverFileStore';
-import { CoverSource } from '../../service/cache/CoverMetadataStore';
-import { CoverCacheAccess } from '../../service/cache/CoverCacheAccess';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
+import { CloudCoverFile } from '../../service/storage/CoverFileStore';
+import { CoverSource } from '../../service/storage/CoverMetadataStore';
+import { CoverCacheAccess } from '../../service/storage/CoverCacheAccess';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { AudioService } from '../../service/AudioService';
 import { cloudFileSyncService } from '../../service/CloudFileSyncService';
-import { cloudSyncService } from '../../service/CloudSyncService';
+import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { CloudCoverRestoreItem, CloudCoverRestoreQueue } from '../../service/CloudCoverRestoreQueue';
 import { TABLE_SONG_COVERS } from '../../service/cloud/CloudTableDefinitions';
-import { SongCoverPathUpdate } from '../../service/cache/SongRepository';
+import { SongCoverPathUpdate } from '../../service/storage/SongRepository';
 import { CoverController } from './CoverController';
 
 const CLOUD_COVER_PERSIST_DEBOUNCE_MS: number = 300;
@@ -214,7 +214,7 @@ export class CloudCoverController {
   /** 构建待上传的封面行；发布后补封面要求音频已发布，发布前准备不要求。 */
   private async buildCoverRows(context: common.UIAbilityContext, songs: Song[],
     requirePublishedAudio: boolean, force: boolean): Promise<CoverFileRow[]> {
-    const existingRows: CoverFileRow[] = await cloudSyncService.tables.queryCoverFiles();
+    const existingRows: CoverFileRow[] = await cloudTableSyncService.tables.queryCoverFiles();
     const existingByKey: Map<string, CoverFileRow> = new Map<string, CoverFileRow>();
     for (let i = 0; i < existingRows.length; i++) {
       if (existingRows[i].songKey.length > 0) {
@@ -223,7 +223,7 @@ export class CloudCoverController {
     }
     const audioKeys: Set<string> = new Set<string>();
     if (requirePublishedAudio) {
-      const fileRows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+      const fileRows: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
       for (let i = 0; i < fileRows.length; i++) {
         if (fileRows[i].songKey.length > 0) {
           audioKeys.add(fileRows[i].songKey);
@@ -320,7 +320,7 @@ export class CloudCoverController {
         break;
       }
     }
-    cloudSyncService.queueCoverFileUpload(context, rows);
+    cloudTableSyncService.queueCoverFileUpload(context, rows);
     if (hasLocalCover) {
       cloudFileSyncService.start().catch((err: BusinessError) => {
         noteFailure('CloudCover', 'startCloudFileSync after cover upload', err);
@@ -348,11 +348,11 @@ export class CloudCoverController {
     if (context === undefined) {
       return false;
     }
-    const written: boolean = await cloudSyncService.tables.uploadCoverFilesNow(context, rows);
+    const written: boolean = await cloudTableSyncService.tables.uploadCoverFilesNow(context, rows);
     if (!written) {
       Logger.warn('CloudCover', 'pre-publish cover rows write returned false');
     }
-    const synced: boolean = await cloudSyncService.syncTablesNowAndWait(
+    const synced: boolean = await cloudTableSyncService.syncTablesNowAndWait(
       context, [TABLE_SONG_COVERS], COVER_PUBLISH_SYNC_WAIT_MS);
     if (!synced) {
       Logger.warn('CloudCover', 'pre-publish cover table sync timed out');

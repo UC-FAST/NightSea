@@ -4,7 +4,7 @@ import { AUTO_FOLDER_SYNC_MIN_INTERVAL_MS } from '../main/ets/common/Timing';
 import { TimerScheduler } from '../main/ets/common/TimerScheduler';
 import { SongSortMode } from '../main/ets/model/Song';
 import { MusicFolderService } from '../main/ets/service/MusicFolderService';
-import { FolderAutoSyncHost, FolderAutoSyncScheduler } from '../main/ets/viewmodel/controllers/FolderAutoSyncScheduler';
+import { MusicFolderAutoSyncHost, MusicFolderAutoSyncScheduler } from '../main/ets/viewmodel/controllers/MusicFolderAutoSyncScheduler';
 import { LyricsUiSignalController, LyricsUiSignalHost } from '../main/ets/viewmodel/controllers/LyricsUiSignalController';
 import { StatsSortHost, StatsSortScheduler } from '../main/ets/viewmodel/controllers/StatsSortScheduler';
 
@@ -134,7 +134,7 @@ function makeLyricsSignalHost(state: LyricsSignalState): LyricsUiSignalHost {
   return host;
 }
 
-class FolderAutoState {
+class MusicFolderAutoState {
   initialized: boolean = true;
   folderSyncing: boolean = false;
   importing: boolean = false;
@@ -144,8 +144,8 @@ class FolderAutoState {
   syncCalls: string[][] = [];
 }
 
-function makeFolderHost(state: FolderAutoState): FolderAutoSyncHost {
-  const host: FolderAutoSyncHost = {
+function makeFolderHost(state: MusicFolderAutoState): MusicFolderAutoSyncHost {
+  const host: MusicFolderAutoSyncHost = {
     isInitialized: (): boolean => state.initialized,
     isFolderSyncing: (): boolean => state.folderSyncing,
     isImporting: (): boolean => state.importing,
@@ -247,11 +247,11 @@ export default function schedulerTimersTest() {
 
     it('folder_auto_sync_schedule_runs_and_reset_cancels', 0, () => {
       const timers: FakeTimerScheduler = new FakeTimerScheduler();
-      const state: FolderAutoState = new FolderAutoState();
+      const state: MusicFolderAutoState = new MusicFolderAutoState();
       const uri: string = 'uri://folder';
       state.autoKeys = [MusicFolderService.dedupKey(uri)];
-      const scheduler: FolderAutoSyncScheduler =
-        new FolderAutoSyncScheduler(new FakeSettings(), makeFolderHost(state), timers, (): number => 20000);
+      const scheduler: MusicFolderAutoSyncScheduler =
+        new MusicFolderAutoSyncScheduler(new FakeSettings(), makeFolderHost(state), timers, (): number => 20000);
       scheduler.schedule();
       expect(timers.pending.size).assertEqual(1);
       scheduler.reset();
@@ -266,11 +266,11 @@ export default function schedulerTimersTest() {
 
     it('folder_auto_sync_throttles_and_skips_busy_states', 0, () => {
       const timers: FakeTimerScheduler = new FakeTimerScheduler();
-      const state: FolderAutoState = new FolderAutoState();
+      const state: MusicFolderAutoState = new MusicFolderAutoState();
       const uri: string = 'uri://folder';
       state.autoKeys = [MusicFolderService.dedupKey(uri)];
       let now: number = 20000;
-      const scheduler: FolderAutoSyncScheduler = new FolderAutoSyncScheduler(new FakeSettings(),
+      const scheduler: MusicFolderAutoSyncScheduler = new MusicFolderAutoSyncScheduler(new FakeSettings(),
         makeFolderHost(state), timers, (): number => now);
 
       state.importing = true;
@@ -295,11 +295,11 @@ export default function schedulerTimersTest() {
 
     it('folder_auto_sync_defers_until_initialized', 0, () => {
       const timers: FakeTimerScheduler = new FakeTimerScheduler();
-      const state: FolderAutoState = new FolderAutoState();
+      const state: MusicFolderAutoState = new MusicFolderAutoState();
       const uri: string = 'uri://folder';
       state.autoKeys = [MusicFolderService.dedupKey(uri)];
-      const scheduler: FolderAutoSyncScheduler =
-        new FolderAutoSyncScheduler(new FakeSettings(), makeFolderHost(state), timers, (): number => 20000);
+      const scheduler: MusicFolderAutoSyncScheduler =
+        new MusicFolderAutoSyncScheduler(new FakeSettings(), makeFolderHost(state), timers, (): number => 20000);
       scheduler.deferUntilInitialized();
       expect(timers.pending.size).assertEqual(0);
       scheduler.flushPendingAfterInit();

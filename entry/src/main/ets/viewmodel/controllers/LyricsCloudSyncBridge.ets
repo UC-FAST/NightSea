@@ -3,7 +3,7 @@ import { Logger } from '../../common/Logger';
 import { I18n } from '../../common/I18n';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
-import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
+import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
 import { TABLE_SONG_LYRICS } from '../../service/cloud/CloudTableDefinitions';
 import { LyricsCloudBridgeHost, LyricsRequestSession } from './LyricsHost';
 import { LyricsCloudGateway } from './LyricsCloudGateway';
@@ -101,7 +101,7 @@ export class LyricsCloudSyncBridge<TContext> {
       nowSongs[nowIndex].id !== song.id || !this.host.isCloudLyricsApplied(song.id)) {
       return;
     }
-    this.host.bumpLyricsSourceVersion();
+    this.host.recomputeLyricsSourceSignature();
     this.host.markCloudLyricsApplied(song.id);
     this.reloadFromCache(nowSongs[nowIndex]);
   }
@@ -139,7 +139,7 @@ export class LyricsCloudSyncBridge<TContext> {
 
   /** 本地无歌词时按需查云端行；返回是否由云端处理。 */
   async loadLyricsFromCloud(song: Song, token: number): Promise<boolean> {
-    if (song.onlineOnly) {
+    if (song.nasOnly) {
       return false;
     }
     const context: TContext | undefined = this.host.getContext();
@@ -162,7 +162,7 @@ export class LyricsCloudSyncBridge<TContext> {
         this.host.setLyricsCleared(true);
         this.host.clearCloudLyricsApplied(song.id);
       }
-      this.host.bumpLyricsSourceVersion();
+      this.host.recomputeLyricsSourceSignature();
       return true;
     } catch (error) {
       const err = error as BusinessError;
@@ -173,7 +173,7 @@ export class LyricsCloudSyncBridge<TContext> {
 
   saveLyricsToCloud(song: Song, content: string, sourceType: string,
     sourceDetail: string): void {
-    if (song.onlineOnly) {
+    if (song.nasOnly) {
       return;
     }
     this.gateway.queueSave(this.host.getContext(), song, content, sourceType, sourceDetail);
@@ -218,10 +218,10 @@ export class LyricsCloudSyncBridge<TContext> {
       this.session.loadingToken = -1;
       if (handled) {
         this.reloadFromCache(song);
-        this.host.bumpLyricsSourceVersion();
+        this.host.recomputeLyricsSourceSignature();
       }
     } else if (handled) {
-      this.host.bumpLyricsSourceVersion();
+      this.host.recomputeLyricsSourceSignature();
     }
     if (handled) {
       const cleared: boolean = this.cache.isLyricsUserCleared(song.id);

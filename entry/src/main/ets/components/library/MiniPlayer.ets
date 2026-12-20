@@ -65,7 +65,7 @@ export struct MiniPlayer {
 
   aboutToAppear(): void {
     const song: Song | undefined = this.vm.currentSong();
-    Logger.info('MINI_DEBUG', `mini player appeared song=${song !== undefined ? song.id : ''}`);
+    Logger.info('MiniPlayer', `mini player appeared song=${song !== undefined ? song.id : ''}`);
     this.preloadAdjacentCovers();
   }
 

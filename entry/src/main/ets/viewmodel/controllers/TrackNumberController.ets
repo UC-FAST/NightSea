@@ -2,9 +2,9 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
 import { Song } from '../../model/Song';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
-import { SongTrackNumberUpdate } from '../../service/cache/SongRepository';
-import { LoudnessTagService } from '../../service/LoudnessTagService';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
+import { SongTrackNumberUpdate } from '../../service/storage/SongRepository';
+import { AudioTagService } from '../../service/AudioTagService';
 
 /** 每处理若干首让出主线程，避免回填阻塞列表滚动。 */
 const YIELD_EVERY_SONGS: number = 4;
@@ -72,7 +72,7 @@ export class TrackNumberController {
         if (song.trackNo > 0 || song.cloudOnly || song.filePath.length === 0) {
           continue;
         }
-        const trackNo: number = await LoudnessTagService.readTrackNumber(song.filePath);
+        const trackNo: number = await AudioTagService.readTrackNumber(song.filePath);
         if (trackNo > 0) {
           song.trackNo = trackNo;
           const update: SongTrackNumberUpdate = new SongTrackNumberUpdate();

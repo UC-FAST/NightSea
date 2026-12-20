@@ -4,6 +4,8 @@
 > 判定维度：对象跨度行数、方法数、字段数、import 数、职责域跨度、跨层依赖。
 > 方法/字段数为静态近似统计（成员层缩进 + 签名匹配，跨行签名计 1 次）；行号基于当前工作区。
 
+> 命名更新（2026-12-20 全代码库命名清理）：本文以下为历史审计记录，部分文件/类名已重命名（例如 `service/CacheService.ets`→`service/LibraryStorageService.ets`、`service/webdav/WebDavImportController.ets`→`service/nas/NasImportController.ets`、`CloudSyncService`→`CloudTableSyncService`、`WebDavOnlineMetadataController`→`NasOnlineMetadataController`；完整旧→新映射与保留值见 `docs/naming-compatibility.md`）。行号基于审计时工作区，可能已漂移。
+
 ## 2026-12 更新（质量收口后实测）
 
 > 行数按 node `split(/\r?\n/).length` 实测（2026-12-15）。以下「原规模」取自本文件历史审计；下文各节保留为历史记录。

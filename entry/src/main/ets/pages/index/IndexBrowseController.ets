@@ -6,16 +6,16 @@ import { I18n } from '../../common/I18n';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
 import { Debouncer } from '../../common/Debouncer';
 import { REFRESH_INDICATOR_MIN_MS, TOAST_SHORT_MS } from '../../common/Timing';
-import { normalizeRemotePath } from '../../common/WebDavPath';
+import { normalizeRemotePath } from '../../common/NasPath';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Song } from '../../model/Song';
 import { Playlist } from '../../model/Playlist';
-import { WebDavConnection, WebDavEntry } from '../../model/WebDavConnection';
-import { WebDavImportView } from '../../service/webdav/WebDavImportController';
+import { NasConnection, NasEntry } from '../../model/NasConnection';
+import { NasImportView } from '../../service/nas/NasImportController';
 import {
-  WebDavOnlineMetadataController, WebDavOnlineMetadataHost, WebDavOnlineMetadataResult,
-  WebDavOnlineMetadataTarget
-} from '../../service/webdav/WebDavOnlineMetadataController';
+  NasOnlineMetadataController, NasOnlineMetadataHost, NasOnlineMetadataResult,
+  NasOnlineMetadataTarget
+} from '../../service/nas/NasOnlineMetadataController';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
 import { LibraryViewState } from '../../viewmodel/LibraryViewState';
@@ -45,7 +45,7 @@ export interface IndexBrowseHost {
  * 列表点歌/全部播放入口与下拉刷新。
  */
 export class IndexBrowseController {
-  private nasMetadata: WebDavOnlineMetadataController | undefined = undefined;
+  private nasMetadata: NasOnlineMetadataController | undefined = undefined;
   /** 当前 NAS 打开请求令牌：切换连接时旧请求完成结果丢弃。 */
   private nasOpenToken: number = 0;
   /** 已进入二级页的连接：登录重试与打开流程都会触发入场，只执行一次。 */
@@ -102,13 +102,13 @@ export class IndexBrowseController {
     if (this.nasMetadata !== undefined) {
       return;
     }
-    const host: WebDavOnlineMetadataHost = {
+    const host: NasOnlineMetadataHost = {
       resolveSource: (connectionId: string, remotePath: string) =>
-        this.vm.nasImporter.resolveStreamSource(connectionId, remotePath),
+        this.vm.nasBrowseController.resolveStreamSource(connectionId, remotePath),
       saveCover: (songId: string, pixelMap: image.PixelMap): Promise<string> =>
-        this.vm.saveOnlineCover(songId, pixelMap),
-      onMetadata: (target: WebDavOnlineMetadataTarget,
-        result: WebDavOnlineMetadataResult): void => {
+        this.vm.saveNasCover(songId, pixelMap),
+      onMetadata: (target: NasOnlineMetadataTarget,
+        result: NasOnlineMetadataResult): void => {
         if (!this.nasAdapter.applyMetadata(target, result)) {
           return;
         }
@@ -116,11 +116,11 @@ export class IndexBrowseController {
         const current: Song | undefined = this.vm.currentSong();
         const isCurrent: boolean = current !== undefined && current.id === target.songId;
         if (result.coverPath.length > 0 && isCurrent) {
-          this.vm.notifyOnlineCoverChanged();
+          this.vm.notifyNasCoverChanged();
         }
-        if (this.vm.isOnlinePlayback() && isCurrent && current !== undefined &&
+        if (this.vm.isNasPlayback() && isCurrent && current !== undefined &&
           this.vm.lyricsLines.length === 0 && !this.vm.lyricsLoading) {
-          this.vm.lyrics.clearOnlineLyricsMiss(target.songId);
+          this.vm.lyrics.clearNasLyricsMiss(target.songId);
           this.vm.lyrics.ensureLyricsForCurrent();
         }
         if (this.state.viewMode === LibraryView.NAS && this.isDetailView()) {
@@ -128,11 +128,11 @@ export class IndexBrowseController {
           this.notifyNasMetadataRow(target.songId);
         }
       },
-      onFailed: (target: WebDavOnlineMetadataTarget): void => {
+      onFailed: (target: NasOnlineMetadataTarget): void => {
         this.nasAdapter.markMetadataAttempted(target.songId);
       }
     };
-    this.nasMetadata = new WebDavOnlineMetadataController(host);
+    this.nasMetadata = new NasOnlineMetadataController(host);
   }
 
   ensureNasMetadataForRange(first: number, last: number): void {
@@ -145,9 +145,9 @@ export class IndexBrowseController {
     }
     const start: number = Math.max(0, first);
     const end: number = Math.min(songs.length - 1, last + 4);
-    const targets: WebDavOnlineMetadataTarget[] = [];
+    const targets: NasOnlineMetadataTarget[] = [];
     for (let i = start; i <= end; i++) {
-      const target: WebDavOnlineMetadataTarget | undefined = this.nasAdapter.metadataTarget(songs[i]);
+      const target: NasOnlineMetadataTarget | undefined = this.nasAdapter.metadataTarget(songs[i]);
       if (target !== undefined) {
         targets.push(target);
       }
@@ -238,11 +238,11 @@ export class IndexBrowseController {
 
   /** 登录重试成功后控制器切到 BROWSE：此时补做 NAS 二级页入场。 */
   onNasImporterViewChanged(): void {
-    if (this.vm.nasImporter.view !== WebDavImportView.BROWSE) {
+    if (this.vm.nasBrowseController.view !== NasImportView.BROWSE) {
       this.nasBrowseEntryHandledId = '';
       return;
     }
-    this.enterNasBrowseAfterConnect(this.vm.nasImporter.activeConnectionId);
+    this.enterNasBrowseAfterConnect(this.vm.nasBrowseController.activeConnectionId);
   }
 
   /** 打开分组二级页；与歌单详情保持同一套状态。*/
@@ -266,12 +266,12 @@ export class IndexBrowseController {
   }
 
   openNasConnection(group: SongGroup): void {
-    const connection: WebDavConnection | undefined =
-      this.nasAdapter.connectionForGroupKey(group.key, this.vm.nasImporter.connections);
+    const connection: NasConnection | undefined =
+      this.nasAdapter.connectionForGroupKey(group.key, this.vm.nasBrowseController.connections);
     if (connection === undefined) {
       return;
     }
-    if (this.vm.nasImporter.connectingConnectionId === connection.id) {
+    if (this.vm.nasBrowseController.connectingConnectionId === connection.id) {
       return;
     }
     const token: number = ++this.nasOpenToken;
@@ -279,15 +279,15 @@ export class IndexBrowseController {
     if (this.selection.manageMode) {
       this.selection.exit();
     }
-    this.vm.nasImporter.connectAndBrowse(connection).then(() => {
+    this.vm.nasBrowseController.connectAndBrowse(connection).then(() => {
       if (token !== this.nasOpenToken) {
         return;
       }
       if (this.state.viewMode !== LibraryView.NAS ||
-        this.vm.nasImporter.activeConnectionId !== connection.id ||
-        this.vm.nasImporter.view !== WebDavImportView.BROWSE) {
+        this.vm.nasBrowseController.activeConnectionId !== connection.id ||
+        this.vm.nasBrowseController.view !== NasImportView.BROWSE) {
         this.clearNasDetailKey();
-        this.vm.nasImporter.closeBrowse();
+        this.vm.nasBrowseController.closeBrowse();
         this.host.syncSources();
         this.host.syncVisibleItemStates();
         return;
@@ -299,7 +299,7 @@ export class IndexBrowseController {
       }
       noteFailure('Index', 'openNasConnection', err);
       this.clearNasDetailKey();
-      this.vm.nasImporter.closeBrowse();
+      this.vm.nasBrowseController.closeBrowse();
       this.host.syncSources();
       this.host.syncVisibleItemStates();
     });
@@ -309,8 +309,8 @@ export class IndexBrowseController {
   private enterNasBrowseAfterConnect(connectionId: string): void {
     if (connectionId.length === 0 ||
       this.state.viewMode !== LibraryView.NAS ||
-      this.vm.nasImporter.activeConnectionId !== connectionId ||
-      this.vm.nasImporter.view !== WebDavImportView.BROWSE ||
+      this.vm.nasBrowseController.activeConnectionId !== connectionId ||
+      this.vm.nasBrowseController.view !== NasImportView.BROWSE ||
       this.nasBrowseEntryHandledId === connectionId) {
       return;
     }
@@ -344,12 +344,12 @@ export class IndexBrowseController {
   }
 
   private closeNasDetail(): void {
-    if (this.vm.nasImporter.currentPath !== '/') {
+    if (this.vm.nasBrowseController.currentPath !== '/') {
       this.search.clearSearchText();
       if (this.nasMetadata !== undefined) {
         this.nasMetadata.reset();
       }
-      this.vm.nasImporter.goParent().then(() => {
+      this.vm.nasBrowseController.goParent().then(() => {
         this.host.syncSources();
         this.host.syncVisibleItemStates();
       }).catch((err: BusinessError) => {
@@ -361,7 +361,7 @@ export class IndexBrowseController {
       this.host.exitApplication();
       return;
     }
-    this.vm.nasImporter.closeBrowse();
+    this.vm.nasBrowseController.closeBrowse();
     this.clearNasDetailKey();
     this.search.clearSearchText();
     this.scroll.setActiveLetter(LibraryView.NAS, '');
@@ -397,11 +397,11 @@ export class IndexBrowseController {
     }
     if (mode === LibraryView.NAS) {
       const key: string = this.state.selectedGroupKeys[LibraryView.NAS];
-      if (key.length === 0 || this.vm.nasImporter.activeConnectionId !== key) {
+      if (key.length === 0 || this.vm.nasBrowseController.activeConnectionId !== key) {
         return undefined;
       }
-      return this.nasAdapter.currentGroup(key, this.vm.nasImporter.activeConnectionName,
-        this.vm.nasImporter.currentPath, this.vm.nasImporter.entries);
+      return this.nasAdapter.currentGroup(key, this.vm.nasBrowseController.activeConnectionName,
+        this.vm.nasBrowseController.currentPath, this.vm.nasBrowseController.entries);
     }
     const groups: SongGroup[] = this.listPresenter.buildGroups(mode, false);
     for (let i = 0; i < groups.length; i++) {
@@ -413,7 +413,7 @@ export class IndexBrowseController {
   }
 
   currentPlaylist(): Playlist | undefined {
-    return this.vm.playlistManager.getPlaylist(this.state.selectedPlaylistId);
+    return this.vm.playlistController.getPlaylist(this.state.selectedPlaylistId);
   }
 
   openPlaylist(id: string): void {
@@ -443,12 +443,12 @@ export class IndexBrowseController {
         continue;
       }
       if (mode === LibraryView.NAS) {
-        const active: boolean = this.vm.nasImporter.activeConnectionId === next[mode] &&
-          this.vm.nasImporter.view === WebDavImportView.BROWSE;
+        const active: boolean = this.vm.nasBrowseController.activeConnectionId === next[mode] &&
+          this.vm.nasBrowseController.view === NasImportView.BROWSE;
         if (!this.groupExists(mode, next[mode]) || !active) {
           next[mode] = '';
           changed = true;
-          this.vm.nasImporter.closeBrowse();
+          this.vm.nasBrowseController.closeBrowse();
           this.nasAdapter.resetBrowsing();
         }
         continue;
@@ -465,8 +465,8 @@ export class IndexBrowseController {
 
   private groupExists(mode: number, key: string): boolean {
     if (mode === LibraryView.NAS) {
-      for (let i = 0; i < this.vm.nasImporter.connections.length; i++) {
-        if (this.vm.nasImporter.connections[i].id === key) {
+      for (let i = 0; i < this.vm.nasBrowseController.connections.length; i++) {
+        if (this.vm.nasBrowseController.connections[i].id === key) {
           return true;
         }
       }
@@ -527,7 +527,7 @@ export class IndexBrowseController {
       this.playFromDetail(song);
       return;
     }
-    const entry: WebDavEntry | undefined = this.nasAdapter.entryForSong(song);
+    const entry: NasEntry | undefined = this.nasAdapter.entryForSong(song);
     if (entry === undefined) {
       return;
     }
@@ -550,7 +550,7 @@ export class IndexBrowseController {
     if (this.nasMetadata !== undefined) {
       this.nasMetadata.reset();
     }
-    this.vm.nasImporter.enter(entry).then(() => {
+    this.vm.nasBrowseController.enter(entry).then(() => {
       this.host.syncSources();
       this.host.syncVisibleItemStates();
       this.ensureNasMetadataForVisibleDetail();
@@ -623,7 +623,7 @@ export class IndexBrowseController {
         this.nasMetadata.reset();
       }
       if (this.isDetailView()) {
-        this.vm.nasImporter.refreshCurrentPath().then(() => {
+        this.vm.nasBrowseController.refreshCurrentPath().then(() => {
           this.host.syncSources();
           this.host.syncVisibleItemStates();
           this.ensureNasMetadataForVisibleDetail();
@@ -633,7 +633,7 @@ export class IndexBrowseController {
           this.finishNasRefresh();
         });
       } else {
-        this.vm.nasImporter.refreshConnections();
+        this.vm.nasBrowseController.refreshConnections();
         this.host.syncSources();
         this.host.syncVisibleItemStates();
         this.host.refreshNasTabsAfterConnectionsChanged();
@@ -659,14 +659,14 @@ export class IndexBrowseController {
     if (this.state.viewMode !== LibraryView.NAS || !this.isDetailView()) {
       return;
     }
-    if (this.vm.nasImporter.activeConnectionId !== connectionId ||
-      this.vm.nasImporter.currentPath !== normalizeRemotePath(remotePath)) {
+    if (this.vm.nasBrowseController.activeConnectionId !== connectionId ||
+      this.vm.nasBrowseController.currentPath !== normalizeRemotePath(remotePath)) {
       return;
     }
     if (this.nasMetadata !== undefined) {
       this.nasMetadata.reset();
     }
-    this.vm.nasImporter.refreshCurrentPath().then(() => {
+    this.vm.nasBrowseController.refreshCurrentPath().then(() => {
       this.host.syncSources();
       this.host.syncVisibleItemStates();
       this.ensureNasMetadataForVisibleDetail();

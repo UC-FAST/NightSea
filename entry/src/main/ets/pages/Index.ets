@@ -15,14 +15,14 @@ import { CoverSwipeTarget } from '../model/CoverSwipeTarget';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { coverSlideState } from '../viewmodel/CoverSlideState';
 import { gripState } from '../viewmodel/GripState';
-import { CacheService } from '../service/CacheService';
+import { LibraryStorageService } from '../service/LibraryStorageService';
 import { COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { Background } from '../components/Background';
 import {
   PlayerDock, PLAYER_DOCK_TOP_PADDING, PLAYER_SPEED_ENTRY_HEIGHT, playerDockBodyHeightVp, playerDockHeightVp
 } from '../components/PlayerDock';
-import { PlayerSpeedEntryBar } from '../components/PlayerSpeedEntryBar';
+import { PlaybackSpeedEntryBar } from '../components/PlaybackSpeedEntryBar';
 import { PlayerTopBar } from '../components/PlayerTopBar';
 import { EDGE_FADE_TOP_BASE, EDGE_FADE_INFO_TAIL } from '../components/PageEdgeFade';
 import { I18n } from '../common/I18n';
@@ -41,7 +41,7 @@ import { heroCoverRadius, heroLerp } from './index/CoverMorphGeometry';
 import { LibraryPageView } from './index/components/LibraryPageView';
 import { SettingsPage } from './SettingsPage';
 import { SettingsPageController } from './settings/SettingsPageController';
-import { WebDavLoginPrompt } from './index/sheets/webdav/WebDavLoginPrompt';
+import { NasLoginPrompt } from './index/sheets/nas/NasLoginPrompt';
 import { LibrarySelection } from '../viewmodel/LibrarySelection';
 import { PlaylistPickerController } from '../viewmodel/controllers/PlaylistPickerController';
 import { SheetHostView } from './index/sheets/SheetHostView';
@@ -108,7 +108,7 @@ struct Index {
     this.buildPageOps());
   @Local private picker: PlaylistPickerController = this.assembly.picker;
   /** 接续成功后请求打开播放页：已处理的序号，用于去重多次接续请求。*/
-  private handledPlayerOpenSeq: number = 0;
+  private handledPlayerOpenRequestId: number = 0;
   /** 当前 Tabs 位置：作为 index 参数传给 Tabs，切换标签后保持当前分类。*/
   @Local private initialTabsIndex: number = 0;
   /** 标签重排导致当前页位置变化时临时关闭翻页动画。*/
@@ -259,14 +259,14 @@ struct Index {
     this.vm.init(host);
     coverSlideState.syncCurrentSong(this.assembly.currentSongId());
     this.assembly.browse.ensureNasMetadataController();
-    CacheService.getInstance().data.cover.loadDefaultArtwork().catch((err: BusinessError) => {
+    LibraryStorageService.getInstance().data.cover.loadDefaultArtwork().catch((err: BusinessError) => {
       noteFailure('Index', 'loadDefaultArtwork', err);
     });
     // 卡片冷启动可能在无 UI 时先完成 init，这里把音频回调重新绑定到 @Local 代理。
     this.vm.attachUI(this.getUIContext());
     this.assembly.search.loadPersisted();
     this.onListInputChanged();
-    this.state.listRowsLayout = CacheService.getInstance().getBoolean(LIST_ROWS_LAYOUT_KEY, true);
+    this.state.listRowsLayout = LibraryStorageService.getInstance().getBoolean(LIST_ROWS_LAYOUT_KEY, true);
     this.assembly.tabs.restore();
     this.initSafeTop();
     this.initKeyboardWatcher();
@@ -293,13 +293,13 @@ struct Index {
   }
 
   /** 目标设备接续后自动进入播放页；冷启动时值先于组件创建写入，@Monitor 不会触发，这里补一次。*/
-  @Monitor('vm.playerOpenSeq')
+  @Monitor('vm.continuationOpenPlayerRequestId')
   onPlayerOpenRequest(mon?: IMonitor): void {
-    const seq: number = this.vm.playerOpenSeq;
-    if (seq <= 0 || seq === this.handledPlayerOpenSeq) {
+    const seq: number = this.vm.continuationOpenPlayerRequestId;
+    if (seq <= 0 || seq === this.handledPlayerOpenRequestId) {
       return;
     }
-    this.handledPlayerOpenSeq = seq;
+    this.handledPlayerOpenRequestId = seq;
     // 接续可从后台触发：设置页/底部面板可能仍处于打开状态，先收起再进播放页。
     // 否则播放页与播控会被覆盖层挡住。
     this.assembly.router.dismissOverlaysForPlayerOpen();
@@ -321,7 +321,7 @@ struct Index {
     // 切换期间保留 songsVisibleFirst，GridSurface 会按它恢复顶部位置。
     this.layoutSwitching = true;
     this.state.listRowsLayout = listRows;
-    CacheService.getInstance().putBoolean(LIST_ROWS_LAYOUT_KEY, listRows);
+    LibraryStorageService.getInstance().putBoolean(LIST_ROWS_LAYOUT_KEY, listRows);
     if (this.layoutSwitchTimer >= 0) {
       clearTimeout(this.layoutSwitchTimer);
     }
@@ -406,13 +406,21 @@ struct Index {
       this.assembly.nasUpload.cancelAuthPrompt();
       return true;
     }
-    if (this.vm.nasImporter.authPromptVisible) {
+    if (this.vm.nasBrowseController.authPromptVisible) {
       // 键盘弹起时第一次返回只收键盘，保留登录框；再次返回才关闭。
-      if (this.vm.nasImporter.authPromptEditing || this.keyboardHeight > 0) {
+      if (this.vm.nasBrowseController.authPromptEditing || this.keyboardHeight > 0) {
         this.getUIContext().getFocusController().clearFocus();
         return true;
       }
-      this.vm.nasImporter.cancelAuthPrompt();
+      this.vm.nasBrowseController.cancelAuthPrompt();
+      return true;
+    }
+    if (this.vm.continuationAuthPrompt.authPromptVisible) {
+      if (this.vm.continuationAuthPrompt.authPromptEditing || this.keyboardHeight > 0) {
+        this.getUIContext().getFocusController().clearFocus();
+        return true;
+      }
+      this.vm.continuationAuthPrompt.cancelAuthPrompt();
       return true;
     }
     if (this.assembly.router.handleBack()) {
@@ -485,7 +493,7 @@ struct Index {
   }
 
   /** 登录重试成功后控制器切到 BROWSE：此时补做 NAS 二级页入场。 */
-  @Monitor('vm.nasImporter.view')
+  @Monitor('vm.nasBrowseController.view')
   onNasImporterViewChanged(mon?: IMonitor): void {
     this.assembly.browse.onNasImporterViewChanged();
   }
@@ -494,14 +502,14 @@ struct Index {
   @Monitor('state.sourceFilter')
   onSourceFilterChanged(mon?: IMonitor): void {
     this.assembly.search.persistSourceFilter();
-    this.assembly.invalidateBlockedListCaches();
+    this.assembly.invalidateVisibleItemKeys();
     this.onListInputChanged();
   }
 
   /** 云端可用性变化：重算来源过滤，立即显示/隐藏入口并刷新当前列表。 */
-  @Monitor('vm.cloudSourceFilterAvailable')
-  onCloudSourceFilterAvailableChanged(mon?: IMonitor): void {
-    this.assembly.invalidateBlockedListCaches();
+  @Monitor('vm.cloudLibraryAvailable')
+  onCloudLibraryAvailableChanged(mon?: IMonitor): void {
+    this.assembly.invalidateVisibleItemKeys();
     this.onListInputChanged();
     this.assembly.router.refreshMetaSongReference();
   }
@@ -509,7 +517,7 @@ struct Index {
   @Monitor('vm.libraryVersion')
   onLibraryChanged(mon?: IMonitor): void {
     this.assembly.router.refreshSongReferences();
-    this.assembly.invalidateBlockedListCaches();
+    this.assembly.invalidateVisibleItemKeys();
     this.onListInputChanged();
   }
 
@@ -530,10 +538,9 @@ struct Index {
   @Monitor('vm.blockedIds')
   onBlockedIdsReplaced(mon?: IMonitor): void {
     this.assembly.router.refreshMetaSongReference();
-    this.assembly.refreshBlockedSources();
+    this.assembly.refreshSourcesAndVisibleItems();
   }
 
-  /** 云端封面分批恢复：只通知可见行刷新，避免整表重建导致滚动/切标签卡顿。*/
   /** 当前歌曲身份变化时更新封面推拉方向：显式操作方向优先，否则按新旧曲相邻关系推断。 */
   @Monitor('vm.backgroundSongVersion')
   onCoverSongChanged(mon?: IMonitor): void {
@@ -565,7 +572,7 @@ struct Index {
   onLibraryVisibilityChanged(mon?: IMonitor): void {
     this.vm.setLibraryListVisible(this.pageIndex === 0 && this.sheet.active !== SheetKind.SETTINGS);
     if (this.sheet.active === SheetKind.NONE && this.state.viewMode === LibraryView.NAS) {
-      this.vm.nasImporter.refreshConnections();
+      this.vm.nasBrowseController.refreshConnections();
       this.assembly.browse.ensureGroupDetailValid();
       this.assembly.syncSources();
       this.assembly.syncVisibleItemStates();
@@ -834,9 +841,9 @@ struct Index {
     Stack() {
       this.RootContent()
 
-      if (this.vm.nasImporter.authPromptVisible) {
-        WebDavLoginPrompt({
-          controller: this.vm.nasImporter,
+      if (this.vm.nasBrowseController.authPromptVisible) {
+        NasLoginPrompt({
+          controller: this.vm.nasBrowseController,
           keyboardHeight: this.keyboardHeight
         })
           .zIndex(20)
@@ -846,8 +853,18 @@ struct Index {
             curve: Theme.EASE
           }))
       } else if (this.assembly.nasUpload.authPromptVisible) {
-        WebDavLoginPrompt({
+        NasLoginPrompt({
           controller: this.assembly.nasUpload,
+          keyboardHeight: this.keyboardHeight
+        })
+          .zIndex(20)
+          .transition(TransitionEffect.OPACITY.animation({
+            duration: NAS_LOGIN_FADE_MS,
+            curve: Theme.EASE
+          }))
+      } else if (this.vm.continuationAuthPrompt.authPromptVisible) {
+        NasLoginPrompt({
+          controller: this.vm.continuationAuthPrompt,
           keyboardHeight: this.keyboardHeight
         })
           .zIndex(20)
@@ -1049,7 +1066,7 @@ struct Index {
             canUpload: this.assembly.currentSongUploadable(),
             canUploadNas: this.assembly.currentSongNasUploadable(),
             showMenu: this.assembly.hasCurrent(),
-            onlineOnly: this.vm.isOnlinePlayback(),
+            nasOnly: this.vm.isNasPlayback(),
             onBack: () => {
               this.pageNav.toPage(0);
             },
@@ -1069,11 +1086,11 @@ struct Index {
               this.assembly.router.uploadPlayerMenuTargets(cloudEnabled, nasEnabled);
             },
             onMenuDownloadImport: () => {
-              this.assembly.router.downloadPlayerMenuOnlineSong();
+              this.assembly.router.downloadPlayerMenuNasSong();
             },
             onMenuInfo: () => {
-              if (this.vm.isOnlinePlayback()) {
-                this.assembly.router.openPlayerMenuOnlineInfo();
+              if (this.vm.isNasPlayback()) {
+                this.assembly.router.openPlayerMenuNasInfo();
               } else {
                 this.assembly.router.openPlayerMenuInfo();
               }
@@ -1127,7 +1144,7 @@ struct Index {
 
       // 倍速入口行独立为透明顶层：空白区域手势透传给下层 Swiper/PlayerPage/LyricsPage 列表。
       if (!this.sideBySide() && !this.isCompactScreen) {
-        PlayerSpeedEntryBar({
+        PlaybackSpeedEntryBar({
           vm: this.vm,
           windowWidthVp: this.layoutWidthVp(),
           morph: this.morphState,
@@ -1247,8 +1264,10 @@ struct Index {
       keyboardAvoidMode: this.assembly.sheetPresenter.sheetKeyboardAvoidMode(),
       dragBar: true,
       showClose: false,
-      backgroundColor: Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV,
-      systemMaterial: Immersive.sheet(),
+      backgroundColor: this.sheet.active === SheetKind.QUEUE
+        ? Theme.QUEUE_SHEET_BG
+        : (Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV),
+      systemMaterial: Immersive.sheet(this.sheet.active === SheetKind.QUEUE),
       onWillDismiss: (action: DismissSheetAction) => {
         this.assembly.sheetPresenter.handleWillDismiss(action);
       },

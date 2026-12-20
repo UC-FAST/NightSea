@@ -1,6 +1,6 @@
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
 import { CloudBadgeUiState } from '../../model/CloudBadgeUiState';
-import { PlaylistStore } from '../../service/cache/PlaylistStore';
+import { PlaylistStore } from '../../service/storage/PlaylistStore';
 import { mergeCloudPlaylists, PlaylistMergeResult } from '../../service/cloud/CloudLibraryMerge';
 import { CloudBadgeSnapshot } from './CloudBadgeSnapshot';
 import { CloudLibraryHost } from './CloudLibraryHost';

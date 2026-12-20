@@ -2,7 +2,7 @@
  * 应用级 UI 状态（V2）。
  *
  * 取代原来散落在 AppStorage 里的跨页面标志位。
- * 使用 @ObservedV2 单例而不是 AppStorageV2：服务层（CloudSyncService / 文件夹同步 /
+ * 使用 @ObservedV2 单例而不是 AppStorageV2：服务层（CloudTableSyncService / 文件夹同步 /
  * EntryAbility）不是组件，需要直接写这些字段；@ObservedV2 的观测挂在对象自身。
  *
  * 所有跨页面读取方直接读取本单例，不再向 AppStorage 投影。
@@ -26,7 +26,7 @@ export class AppUiState {
   @Trace cloudSyncEnabled: boolean = false;
   @Trace cloudSyncStateLoaded: boolean = false;
   @Trace cloudLastSyncAt: number = 0;
-  @Trace cloudSourceFilterAvailable: boolean = false;
+  @Trace cloudLibraryAvailable: boolean = false;
   @Trace cloudAudioCount: number = 0;
   @Trace cloudAudioBytes: number = 0;
   @Trace cloudAudioDownloadingIds: string[] = [];

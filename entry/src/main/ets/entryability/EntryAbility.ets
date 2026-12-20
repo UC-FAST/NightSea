@@ -12,7 +12,7 @@ import { isLrcOpenUri, lrcFileName } from '../common/LrcImport';
 import { i18n } from '@kit.LocalizationKit';
 import {
   ContinuationSnapshot, CONTINUE_SCHEMA_VERSION, CONTINUE_SNAPSHOT_KEY,
-  normalizeContinuationPlaybackSpeed
+  ensureContinuationSnapshotDefaults, normalizeContinuationPlaybackSpeed
 } from '../model/ContinuationSnapshot';
 import { DEFAULT_PLAYBACK_SPEED } from '../model/PlaybackSpeed';
 
@@ -138,12 +138,14 @@ export default class EntryAbility extends UIAbility {
       } else {
         snapshot.playbackSpeed = normalizeContinuationPlaybackSpeed(snapshot.playbackSpeed);
       }
+      ensureContinuationSnapshotDefaults(snapshot);
       const vm: PlayerViewModel = PlayerViewModel.getInstance();
       vm.init(this.context);
       vm.applyContinuation(snapshot);
       hilog.info(DOMAIN, 'NightSea',
-        'continue snapshot applied: song=%{public}s position=%{public}d speed=%{public}s',
-        snapshot.songId, snapshot.positionMs, `${snapshot.playbackSpeed}`);
+        'continue snapshot applied: song=%{public}s online=%{public}s position=%{public}d speed=%{public}s',
+        snapshot.songId, snapshot.onlineOnly ? 'true' : 'false', snapshot.positionMs,
+        `${snapshot.playbackSpeed}`);
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'continue snapshot parse failed: %{public}s',
         (err as BusinessError).message);

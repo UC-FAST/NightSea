@@ -10,7 +10,7 @@ import { SettingsAccess } from '../../common/SettingsAccess';
 import { MusicFolderService } from '../../service/MusicFolderService';
 
 /** 文件夹注册表需要宿主提供的观察状态与同步口。 */
-export interface FolderRegistryHost {
+export interface MusicFolderRegistryHost {
   getContext: () => common.UIAbilityContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
   isImporting: () => boolean;
@@ -25,11 +25,11 @@ export interface FolderRegistryHost {
 /** 文件夹列表持久化/去重/父子重叠校验/权限/计数。 */
 export class MusicFolderRegistry {
   private cache: SettingsAccess;
-  private host: FolderRegistryHost;
+  private host: MusicFolderRegistryHost;
   private folderAdding: boolean = false;
   private folderAddingStartedAt: number = 0;
 
-  constructor(cache: SettingsAccess, host: FolderRegistryHost) {
+  constructor(cache: SettingsAccess, host: MusicFolderRegistryHost) {
     this.cache = cache;
     this.host = host;
   }

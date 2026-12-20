@@ -20,8 +20,8 @@ export interface CloudHostContext {
   getPlaylists: () => Playlist[];
   setPlaylists: (playlists: Playlist[]) => void;
   getNasConnectionIds: () => string[];
-  getCloudSourceFilterAvailable: () => boolean;
-  setCloudSourceFilterAvailable: (available: boolean) => void;
+  getCloudLibraryAvailable: () => boolean;
+  setCloudLibraryAvailable: (available: boolean) => void;
   getCloudBadge: () => CloudBadgeUiState;
   setCloudBadge: (state: CloudBadgeUiState) => void;
   setCloudAudioCount: (count: number) => void;
@@ -59,9 +59,9 @@ export interface CloudHostContext {
 export interface CloudUiHostContext {
   scheduleCloudSyncChanged: () => void;
   onCloudSyncCompleted: () => void;
-  refreshWebDavConnections: () => void;
+  refreshNasImportConnections: () => void;
   getNasConnectionCount: () => number;
-  refreshNasConnections: () => void;
+  refreshNasBrowseConnections: () => void;
   bumpNasConnectionsSeq: () => void;
   onCloudSyncSucceeded: (syncedTables: string[]) => void;
   onCloudSyncFailed: (failedTables: string[]) => void;
@@ -98,8 +98,8 @@ export function buildCloudHosts(ctx: CloudHostContext, uiCtx: CloudUiHostContext
     getPlaylists: (): Playlist[] => ctx.getPlaylists(),
     setPlaylists: (playlists: Playlist[]): void => ctx.setPlaylists(playlists),
     getNasConnectionIds: (): string[] => ctx.getNasConnectionIds(),
-    getCloudSourceFilterAvailable: (): boolean => ctx.getCloudSourceFilterAvailable(),
-    setCloudSourceFilterAvailable: (available: boolean): void => ctx.setCloudSourceFilterAvailable(available),
+    getCloudLibraryAvailable: (): boolean => ctx.getCloudLibraryAvailable(),
+    setCloudLibraryAvailable: (available: boolean): void => ctx.setCloudLibraryAvailable(available),
     getCloudBadge: (): CloudBadgeUiState => ctx.getCloudBadge(),
     setCloudBadge: (state: CloudBadgeUiState): void => ctx.setCloudBadge(state),
     setCloudAudioCount: (count: number): void => ctx.setCloudAudioCount(count),
@@ -161,12 +161,12 @@ export function buildCloudHosts(ctx: CloudHostContext, uiCtx: CloudUiHostContext
     onCloudSyncCompleted: (): void => {
       uiCtx.onCloudSyncCompleted();
     },
-    refreshWebDavConnections: (): void => {
-      uiCtx.refreshWebDavConnections();
+    refreshNasImportConnections: (): void => {
+      uiCtx.refreshNasImportConnections();
     },
     getNasConnectionCount: (): number => uiCtx.getNasConnectionCount(),
-    refreshNasConnections: (): void => {
-      uiCtx.refreshNasConnections();
+    refreshNasBrowseConnections: (): void => {
+      uiCtx.refreshNasBrowseConnections();
     },
     bumpNasConnectionsSeq: (): void => {
       uiCtx.bumpNasConnectionsSeq();

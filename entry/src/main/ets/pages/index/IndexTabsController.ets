@@ -8,7 +8,7 @@ import {
 } from '../../common/Timing';
 import { DEFAULT_TAB_ORDER, LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Playlist } from '../../model/Playlist';
-import { CacheService } from '../../service/CacheService';
+import { LibraryStorageService } from '../../service/LibraryStorageService';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
 import { LibraryViewState } from '../../viewmodel/LibraryViewState';
@@ -21,7 +21,7 @@ import { IndexScrollController } from './IndexScrollController';
 import {
   adjacentIndexForSwipeOffset, adjacentTabIndices, mergeHiddenTabOrder, modeAtTabIndex,
   normalizeVisibleTabOrder, tabIndexForMode, visibleTabOrder
-} from './LibraryTabs';
+} from './LibraryTabOrder';
 import { loadTabOrder, saveTabOrder } from './LibraryTabStorage';
 import { firstNonNasMode, isGroupDetailIn, isPlaylistDetailIn, sameTabOrder } from './IndexViewQueries';
 
@@ -114,7 +114,7 @@ export class IndexTabsController {
 
   /** 启动时恢复标签顺序并定位到第一个可见标签。 */
   restore(): void {
-    this.fullTabOrder = loadTabOrder(CacheService.getInstance());
+    this.fullTabOrder = loadTabOrder(LibraryStorageService.getInstance());
     this.applyNasTabVisibility();
     this.state.viewMode = this.state.tabOrder.length > 0 ? this.state.tabOrder[0] : LibraryView.SONGS;
     this.host.setInitialTabsIndex(0);
@@ -344,11 +344,11 @@ export class IndexTabsController {
   }
 
   hasNasConnections(): boolean {
-    return this.vm.nasImporter.connections.length > 0;
+    return this.vm.nasBrowseController.connections.length > 0;
   }
 
   private hasSoleNasConnection(): boolean {
-    return this.vm.nasImporter.connections.length === 1;
+    return this.vm.nasBrowseController.connections.length === 1;
   }
 
   private applyNasTabVisibility(): void {
@@ -385,7 +385,7 @@ export class IndexTabsController {
 
   private leaveNasForHiddenTabs(): void {
     this.selection.exit();
-    this.vm.nasImporter.closeBrowse();
+    this.vm.nasBrowseController.closeBrowse();
     this.host.clearNasDetailKey();
     this.search.clearSearchText();
     this.state.showSearchBar = false;
@@ -426,7 +426,7 @@ export class IndexTabsController {
       return;
     }
     const groups: SongGroup[] = this.nasAdapter.connectionGroups(
-      this.vm.nasImporter.connections, '', this.state.groupSortAscending[LibraryView.NAS]);
+      this.vm.nasBrowseController.connections, '', this.state.groupSortAscending[LibraryView.NAS]);
     if (groups.length === 1) {
       this.host.openNasConnection(groups[0]);
     }
@@ -438,7 +438,7 @@ export class IndexTabsController {
   }
 
   isSoleNasConnectionRoot(): boolean {
-    return this.isSoleNasDetail() && this.vm.nasImporter.currentPath === '/';
+    return this.isSoleNasDetail() && this.vm.nasBrowseController.currentPath === '/';
   }
 
   /** 标签拖动结束后提交顺序，并保持当前分类页不变。*/
@@ -462,7 +462,7 @@ export class IndexTabsController {
     this.fullTabOrder = nextFull;
     this.state.tabOrder = nextStateOrder;
     this.host.setInitialTabsIndex(position >= 0 ? position : 0);
-    saveTabOrder(CacheService.getInstance(), this.fullTabOrder);
+    saveTabOrder(LibraryStorageService.getInstance(), this.fullTabOrder);
     // ForEach 重排时 Tabs 可能短暂按旧位置渲染，下一帧把当前分类页拉回正确位置。
     this.delayedUiTasks.schedule(() => {
       try {
@@ -523,7 +523,7 @@ export class IndexTabsController {
     this.search.clearSearchText();
     if (mode === LibraryView.NAS) {
       this.search.applyNasEntrySortMode();
-      this.vm.nasImporter.ensureOpen();
+      this.vm.nasBrowseController.ensureOpen();
       this.host.ensureGroupDetailValid();
       this.host.syncSources();
       this.host.syncVisibleItemStates();

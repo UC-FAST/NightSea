@@ -2,14 +2,14 @@ import { http } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import {
-  WebDavConnection,
-  WebDavEntry,
-  WebDavError,
-  WebDavErrorKind
-} from '../../model/WebDavConnection';
-import { HttpDownloader } from '../webdav/HttpDownloader';
-import { webDavErrorKindForCode, webDavErrorKindForHttpStatus } from '../webdav/WebDavErrorMapping';
-import { WebDavStreamSource } from '../webdav/WebDavStreamSource';
+  NasConnection,
+  NasEntry,
+  NasError,
+  NasErrorKind
+} from '../../model/NasConnection';
+import { HttpDownloader } from '../nas/HttpDownloader';
+import { nasErrorKindForCode, nasErrorKindForHttpStatus } from '../nas/NasErrorMapping';
+import { NasStreamSource } from '../nas/NasStreamSource';
 import {
   cacheDlnaEntries,
   cacheDlnaEntry,
@@ -41,12 +41,12 @@ const MAX_BROWSE_PAGES: number = 100;
 
 /** DLNA/UPnP ContentDirectory 只读客户端：SOAP Browse 列目录、解析 DIDL-Lite、解析资源地址。 */
 export class DlnaClient {
-  private readonly connection: WebDavConnection;
+  private readonly connection: NasConnection;
   private readonly config: DlnaConnectionConfig;
   private activeRequest: http.HttpRequest | undefined = undefined;
   private closed: boolean = false;
 
-  constructor(connection: WebDavConnection) {
+  constructor(connection: NasConnection) {
     this.connection = connection;
     this.config = parseDlnaConnectionConfig(connection.protocolConfig);
   }
@@ -57,10 +57,10 @@ export class DlnaClient {
 
   private requireControlUrl(): string {
     if (this.closed) {
-      throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+      throw new NasError(NasErrorKind.CANCELLED, 'client closed');
     }
     if (this.config.controlUrl.length === 0 || this.config.serviceType.length === 0) {
-      throw new WebDavError(WebDavErrorKind.PROTOCOL, 'invalid dlna config');
+      throw new NasError(NasErrorKind.PROTOCOL, 'invalid dlna config');
     }
     return this.config.controlUrl;
   }
@@ -90,35 +90,35 @@ export class DlnaClient {
       }
       const response: http.HttpResponse = await request.request(controlUrl, options);
       if (this.closed) {
-        throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+        throw new NasError(NasErrorKind.CANCELLED, 'client closed');
       }
       const status: number = response.responseCode;
       const text: string = typeof response.result === 'string' ? response.result as string : '';
       if (status < 200 || status >= 300) {
         const fault: string = extractSoapErrorDetail(text);
         const detail: string = fault.length > 0 ? fault : `http ${status}`;
-        throw new WebDavError(webDavErrorKindForHttpStatus(status), detail);
+        throw new NasError(nasErrorKindForHttpStatus(status), detail);
       }
       if (text.length === 0) {
-        throw new WebDavError(WebDavErrorKind.PROTOCOL, 'empty soap response');
+        throw new NasError(NasErrorKind.PROTOCOL, 'empty soap response');
       }
       const parsed: DlnaBrowseResponse | undefined = parseDlnaBrowseSoapResponse(text);
       if (parsed === undefined) {
         const fault: string = extractSoapErrorDetail(text);
-        throw new WebDavError(WebDavErrorKind.PROTOCOL,
+        throw new NasError(NasErrorKind.PROTOCOL,
           fault.length > 0 ? fault : 'invalid browse response');
       }
       return parsed;
     } catch (err) {
       if (this.closed) {
-        throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+        throw new NasError(NasErrorKind.CANCELLED, 'client closed');
       }
-      if (err instanceof WebDavError) {
+      if (err instanceof NasError) {
         throw err;
       }
       const error: BusinessError = err as BusinessError;
       Logger.warn('Dlna', `browse failed: ${error.code} ${error.message}`);
-      throw new WebDavError(webDavErrorKindForCode(error.code), error.message);
+      throw new NasError(nasErrorKindForCode(error.code), error.message);
     } finally {
       if (this.activeRequest === request) {
         this.activeRequest = undefined;
@@ -131,24 +131,24 @@ export class DlnaClient {
   async connect(): Promise<void> {
     this.requireControlUrl();
     if (this.config.udn.length === 0) {
-      throw new WebDavError(WebDavErrorKind.PROTOCOL, 'missing udn');
+      throw new NasError(NasErrorKind.PROTOCOL, 'missing udn');
     }
     await this.soapBrowse('0', DLNA_BROWSE_DIRECT_CHILDREN, 0, 1);
   }
 
-  private async collectChildren(objectId: string): Promise<WebDavEntry[]> {
+  private async collectChildren(objectId: string): Promise<NasEntry[]> {
     if (this.closed) {
-      throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+      throw new NasError(NasErrorKind.CANCELLED, 'client closed');
     }
-    const collected: WebDavEntry[] = [];
+    const collected: NasEntry[] = [];
     const seenPaths: Set<string> = new Set<string>();
     let startIndex: number = 0;
     for (let page = 0; page < MAX_BROWSE_PAGES; page++) {
       const response: DlnaBrowseResponse = await this.soapBrowse(objectId,
         DLNA_BROWSE_DIRECT_CHILDREN, startIndex, BROWSE_PAGE_SIZE);
-      const pageEntries: WebDavEntry[] = parseDidlXml(response.resultXml, this.baseUrl(), objectId);
+      const pageEntries: NasEntry[] = parseDidlXml(response.resultXml, this.baseUrl(), objectId);
       for (let i = 0; i < pageEntries.length; i++) {
-        const entry: WebDavEntry = pageEntries[i];
+        const entry: NasEntry = pageEntries[i];
         if (entry.path.length === 0 || seenPaths.has(entry.path)) {
           continue;
         }
@@ -174,19 +174,19 @@ export class DlnaClient {
     return collected;
   }
 
-  async list(path: string): Promise<WebDavEntry[]> {
+  async list(path: string): Promise<NasEntry[]> {
     const objectId: string = objectIdForPath(path);
     if (objectId.length === 0) {
-      throw new WebDavError(WebDavErrorKind.NOT_FOUND, 'invalid dlna path');
+      throw new NasError(NasErrorKind.NOT_FOUND, 'invalid dlna path');
     }
-    const entries: WebDavEntry[] = await this.collectChildren(objectId);
+    const entries: NasEntry[] = await this.collectChildren(objectId);
     cacheDlnaEntries(this.connection.id, entries);
     return entries;
   }
 
-  private async browseMetadata(objectId: string): Promise<WebDavEntry | undefined> {
+  private async browseMetadata(objectId: string): Promise<NasEntry | undefined> {
     const response: DlnaBrowseResponse = await this.soapBrowse(objectId, DLNA_BROWSE_METADATA, 0, 1);
-    const entries: WebDavEntry[] = parseDidlXml(response.resultXml, this.baseUrl(), '');
+    const entries: NasEntry[] = parseDidlXml(response.resultXml, this.baseUrl(), '');
     for (let i = 0; i < entries.length; i++) {
       if (entries[i].objectId === objectId && !entries[i].isDirectory) {
         return entries[i];
@@ -200,33 +200,33 @@ export class DlnaClient {
     return undefined;
   }
 
-  private async resolvePlayableEntry(path: string, known: WebDavEntry | undefined): Promise<WebDavEntry> {
+  private async resolvePlayableEntry(path: string, known: NasEntry | undefined): Promise<NasEntry> {
     if (known !== undefined && isPlayableDlnaResourceUrl(known.resourceUrl)) {
       return known;
     }
-    const cached: WebDavEntry | undefined = lookupDlnaEntry(this.connection.id, path);
+    const cached: NasEntry | undefined = lookupDlnaEntry(this.connection.id, path);
     if (cached !== undefined && isPlayableDlnaResourceUrl(cached.resourceUrl)) {
       return cached;
     }
     const objectId: string = objectIdForPath(path);
     if (objectId.length === 0 || objectId === '0') {
-      throw new WebDavError(WebDavErrorKind.NOT_FOUND, 'invalid dlna resource path');
+      throw new NasError(NasErrorKind.NOT_FOUND, 'invalid dlna resource path');
     }
-    const metadata: WebDavEntry | undefined = await this.browseMetadata(objectId);
+    const metadata: NasEntry | undefined = await this.browseMetadata(objectId);
     if (metadata === undefined || !isPlayableDlnaResourceUrl(metadata.resourceUrl)) {
-      throw new WebDavError(WebDavErrorKind.NOT_FOUND, 'dlna resource not found');
+      throw new NasError(NasErrorKind.NOT_FOUND, 'dlna resource not found');
     }
     cacheDlnaEntry(this.connection.id, metadata);
     return metadata;
   }
 
-  async download(entry: WebDavEntry, destPath: string,
+  async download(entry: NasEntry, destPath: string,
     onProgress: (received: number, total: number) => void,
     isCancelled: () => boolean): Promise<number> {
     if (this.closed || isCancelled()) {
-      throw new WebDavError(WebDavErrorKind.CANCELLED, 'dlna download cancelled');
+      throw new NasError(NasErrorKind.CANCELLED, 'dlna download cancelled');
     }
-    const resolved: WebDavEntry = await this.resolvePlayableEntry(entry.path,
+    const resolved: NasEntry = await this.resolvePlayableEntry(entry.path,
       entry.resourceUrl.length > 0 ? entry : undefined);
     const headers: Record<string, string> = {};
     return HttpDownloader.download(resolved.resourceUrl, destPath, headers,
@@ -237,12 +237,12 @@ export class DlnaClient {
   }
 
   /** 解析在线播放地址；浏览时已缓存的条目直接使用，缺失时 BrowseMetadata 查询。 */
-  async streamSource(remotePath: string): Promise<WebDavStreamSource> {
+  async streamSource(remotePath: string): Promise<NasStreamSource> {
     if (this.closed) {
-      throw new WebDavError(WebDavErrorKind.CANCELLED, 'client closed');
+      throw new NasError(NasErrorKind.CANCELLED, 'client closed');
     }
-    const entry: WebDavEntry = await this.resolvePlayableEntry(remotePath, undefined);
-    const source: WebDavStreamSource = new WebDavStreamSource();
+    const entry: NasEntry = await this.resolvePlayableEntry(remotePath, undefined);
+    const source: NasStreamSource = new NasStreamSource();
     source.url = entry.resourceUrl;
     source.allowSelfSigned = this.connection.allowSelfSigned;
     return source;

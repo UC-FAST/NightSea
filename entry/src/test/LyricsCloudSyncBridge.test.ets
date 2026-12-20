@@ -5,8 +5,8 @@ import { Song } from '../main/ets/model/Song';
 import {
   LyricsCloudBridgeHost, LyricsHost, LyricsRequestSession
 } from '../main/ets/viewmodel/controllers/LyricsHost';
-import { LyricsCacheAccess } from '../main/ets/service/cache/LyricsCacheAccess';
-import { LyricsSource } from '../main/ets/service/cache/LyricsSource';
+import { LyricsCacheAccess } from '../main/ets/service/storage/LyricsCacheAccess';
+import { LyricsSource } from '../main/ets/service/storage/LyricsSource';
 import { LyricsCloudGateway } from '../main/ets/viewmodel/controllers/LyricsCloudGateway';
 import { LyricsCloudSyncBridge } from '../main/ets/viewmodel/controllers/LyricsCloudSyncBridge';
 import {
@@ -185,7 +185,7 @@ function makeLyricsHost(state: LyricsBridgeHostState): LyricsHost {
     },
     setSaveAsPreparingLyrics: (value: boolean): void => {
     },
-    bumpLyricsSourceVersion: (): void => {
+    recomputeLyricsSourceSignature: (): void => {
       state.sourceVersionBumps++;
     },
     markCloudLyricsApplied: (songId: string): void => {
@@ -224,7 +224,7 @@ function makeBridgeHost(state: LyricsBridgeHostState): LyricsCloudBridgeHost<Tes
     setLyricsCleared: (cleared: boolean): void => {
       state.cleared = cleared;
     },
-    bumpLyricsSourceVersion: (): void => {
+    recomputeLyricsSourceSignature: (): void => {
       state.sourceVersionBumps++;
     },
     markCloudLyricsApplied: (songId: string): void => {

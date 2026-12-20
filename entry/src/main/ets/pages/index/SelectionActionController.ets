@@ -24,7 +24,7 @@ export interface SelectionActionHost {
   nasConnectionIds: () => string[];
   visiblePlaylists: () => Playlist[];
   blockSongs: (ids: string[]) => number;
-  refreshBlockedSources: () => void;
+  refreshSourcesAndVisibleItems: () => void;
   ensureGroupDetailValid: () => void;
   removeSongs: (ids: string[]) => Promise<void>;
   /** 选中歌曲中已同步/正在同步云端的数量，用于删除确认文案。 */
@@ -161,7 +161,7 @@ export class SelectionActionController {
   private blockSelected(): void {
     const count: number = this.host.blockSongs(this.host.getSelectedIds().slice());
     this.host.exitSelection();
-    this.host.refreshBlockedSources();
+    this.host.refreshSourcesAndVisibleItems();
     this.host.ensureGroupDetailValid();
     this.host.toast(count > 0 ? I18n.plural('blocked_count', count)
       : I18n.t('all_blocked'), TOAST_DEFAULT_MS);

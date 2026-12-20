@@ -1,5 +1,5 @@
 import { shouldShowNotificationManagement } from '../common/NotificationSettingsRules';
-import { importNotificationService } from '../service/ImportNotificationService';
+import { importSyncNotificationService } from '../service/ImportSyncNotificationService';
 
 /** 应用级通知开关状态：设置页据此在系统通知已开启时隐藏「通知管理」入口。 */
 @ObservedV2
@@ -17,7 +17,7 @@ export class NotificationSettingsState {
 
   /** 同步刷新系统通知开关；读取失败按未开启处理，保留设置入口。 */
   refresh(): void {
-    this.enabled = importNotificationService.readEnabledSync();
+    this.enabled = importSyncNotificationService.readEnabledSync();
   }
 
   showManagement(): boolean {

@@ -2,10 +2,10 @@ import { I18n } from '../../../common/I18n';
 import { Debouncer } from '../../../common/Debouncer';
 import { Theme } from '../../../common/Theme';
 import { isLocalOnlyUploadable } from '../../../common/CloudUploadEligibility';
-import { isNasUploadableSong } from '../../../service/webdav/WebDavUploadRules';
+import { isNasUploadableSong } from '../../../service/nas/NasUploadRules';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../../common/Timing';
 import { Song, SongSortMode } from '../../../model/Song';
-import { PROTOCOL_DLNA } from '../../../model/WebDavConnection';
+import { PROTOCOL_DLNA } from '../../../model/NasConnection';
 import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { SongInfoSheet } from '../../../components/SongInfoSheet';
@@ -14,11 +14,11 @@ import { PlaylistSortSheet } from './PlaylistSortSheet';
 import { QueueSheet } from './QueueSheet';
 import { PlaybackSpeedSheet } from './PlaybackSpeedSheet';
 import { ImportSheet } from './ImportSheet';
-import { WebDavImportSheet } from './webdav/WebDavImportSheet';
-import { NasUploadSheet } from './webdav/NasUploadSheet';
+import { NasConnectionSheet } from './nas/NasConnectionSheet';
+import { NasUploadSheet } from './nas/NasUploadSheet';
 import { UploadTargetSheet } from './UploadTargetSheet';
-import { WebDavUploadController } from '../../../service/webdav/WebDavUploadController';
-import { CreatePlaylistSheet } from './CreatePlaylistSheet';
+import { NasUploadController } from '../../../service/nas/NasUploadController';
+import { PlaylistNameSheet } from './PlaylistNameSheet';
 import { PlaylistPickerSheet } from './PlaylistPickerSheet';
 import { SongActionSheet } from './SongActionSheet';
 import { SongMetaSheet } from './SongMetaSheet';
@@ -54,7 +54,7 @@ export struct SheetHostView {
   @Param cloudUploadAvailable: boolean = false;
   /** 上传到 NAS：已保存连接存在时显示入口，并共享上传面板控制器。 */
   @Param nasUploadAvailable: boolean = false;
-  @Require @Param nasUpload: WebDavUploadController;
+  @Require @Param nasUpload: NasUploadController;
   @Require @Param uploadActions: UploadActionController;
   @Param currentSongId: string = '';
   @Param metaGroupSongs: Song[] = [];
@@ -143,9 +143,9 @@ export struct SheetHostView {
     return song !== undefined ? song.cloudOnly : false;
   }
 
-  private actionSongOnlineOnly(): boolean {
+  private actionSongNasOnly(): boolean {
     const song: Song | undefined = this.session.actionSong;
-    return song !== undefined ? song.onlineOnly : false;
+    return song !== undefined ? song.nasOnly : false;
   }
 
   private actionSongLocalOnlyUploadable(): boolean {
@@ -162,14 +162,14 @@ export struct SheetHostView {
     if (song === undefined || song.id.length === 0) {
       return;
     }
-    this.session.uploadMenuCloudEnabled = true;
-    this.session.uploadMenuNasEnabled = true;
-    this.session.uploadMenuSongId = song.id;
-    this.session.show(SheetKind.UPLOAD_OPTIONS, SheetKind.NONE);
+    this.session.uploadTargetCloudEnabled = true;
+    this.session.uploadTargetNasEnabled = true;
+    this.session.uploadTargetSongId = song.id;
+    this.session.show(SheetKind.UPLOAD_TARGET, SheetKind.NONE);
   }
 
-  private infoSongOnlineOnly(): boolean {
-    return this.session.infoSong.onlineOnly;
+  private infoSongNasOnly(): boolean {
+    return this.session.infoSong.nasOnly;
   }
 
   private infoSongIsDlna(): boolean {
@@ -177,7 +177,7 @@ export struct SheetHostView {
     if (connectionId.length === 0) {
       return false;
     }
-    const connections = this.vm.nasImporter.connections;
+    const connections = this.vm.nasBrowseController.connections;
     for (let i = 0; i < connections.length; i++) {
       if (connections[i].id === connectionId) {
         return connections[i].protocol === PROTOCOL_DLNA;
@@ -191,9 +191,9 @@ export struct SheetHostView {
     if (connectionId.length === 0) {
       return '';
     }
-    for (let i = 0; i < this.vm.nasImporter.connections.length; i++) {
-      if (this.vm.nasImporter.connections[i].id === connectionId) {
-        return this.vm.nasImporter.connections[i].name;
+    for (let i = 0; i < this.vm.nasBrowseController.connections.length; i++) {
+      if (this.vm.nasBrowseController.connections[i].id === connectionId) {
+        return this.vm.nasBrowseController.connections[i].name;
       }
     }
     return '';
@@ -291,7 +291,7 @@ export struct SheetHostView {
       lyricsSourceLoading: this.session.lyricsSourceLoading,
       lyricsSourceSignature: this.vm.lyricsSourceSignature,
       cloudOnly: this.actionSongCloudOnly(),
-      onlineOnly: this.actionSongOnlineOnly(),
+      nasOnly: this.actionSongNasOnly(),
       cloudUploadAvailable: this.cloudUploadAvailable,
       nasUploadAvailable: this.nasUploadAvailable,
       cloudUploadLocalOnly: this.actionSongLocalOnlyUploadable(),
@@ -335,7 +335,7 @@ export struct SheetHostView {
         this.songActions.downloadCloud();
       },
       onDownloadImport: () => {
-        this.songActions.downloadOnlineImport();
+        this.songActions.downloadNasImport();
       },
       onOpenInfo: () => {
         this.songActions.info();
@@ -389,9 +389,9 @@ export struct SheetHostView {
       initialFileSize: this.session.infoSong.size,
       playCount: this.vm.playCount(this.session.infoSong.id),
       cloudOnly: this.session.infoSong.cloudOnly,
-      onlineOnly: this.infoSongOnlineOnly(),
+      nasOnly: this.infoSongNasOnly(),
       dlnaConnection: this.infoSongIsDlna(),
-      onlineConnectionName: this.infoSongConnectionName(),
+      nasConnectionName: this.infoSongConnectionName(),
       loudnessGainDb: this.session.infoSong.id === this.vm.currentLoudnessSongId
         ? this.vm.currentLoudnessGainDb : this.session.infoSong.loudnessGainDb,
       loudnessPeak: this.session.infoSong.id === this.vm.currentLoudnessSongId
@@ -454,8 +454,8 @@ export struct SheetHostView {
           this.session.close();
         },
         onClear: () => {
-          if (this.vm.isOnlinePlayback()) {
-            this.vm.clearOnlineQueueByUser();
+          if (this.vm.isNasPlayback()) {
+            this.vm.clearNasQueueByUser();
           } else {
             this.vm.clearPlayQueueByUser();
           }
@@ -508,13 +508,13 @@ export struct SheetHostView {
             this.session.close();
             this.vm.musicFolders.addMusicFolder();
           },
-          onImportWebDav: () => {
+          onOpenNasConnections: () => {
             if (this.vm.isImporting || this.vm.folderSyncing) {
               this.onToast(I18n.t('import_in_progress'), TOAST_DEFAULT_MS);
               return;
             }
             this.beginImportSubEntry();
-            this.session.show(SheetKind.WEBDAV_IMPORT, SheetKind.NONE);
+            this.session.show(SheetKind.NAS_CONNECTIONS, SheetKind.NONE);
           },
           onSyncFolder: () => {
             if (this.vm.isImporting || this.vm.folderSyncing) {
@@ -533,23 +533,23 @@ export struct SheetHostView {
           curve: Theme.EASE
         })
         : TransitionEffect.IDENTITY)
-    } else if (this.session.active === SheetKind.UPLOAD_OPTIONS) {
+    } else if (this.session.active === SheetKind.UPLOAD_TARGET) {
       UploadTargetSheet({
         showCloud: this.cloudUploadAvailable,
-        cloudEnabled: this.session.uploadMenuCloudEnabled,
-        nasConnections: this.vm.nasImporter.connections,
-        nasEnabled: this.session.uploadMenuNasEnabled,
+        cloudEnabled: this.session.uploadTargetCloudEnabled,
+        nasConnections: this.vm.nasBrowseController.connections,
+        nasEnabled: this.session.uploadTargetNasEnabled,
         windowHeightVp: this.windowHeightVp,
         onClose: () => {
           this.session.close();
         },
         onPickCloud: () => {
-          const songId: string = this.session.uploadMenuSongId;
+          const songId: string = this.session.uploadTargetSongId;
           this.session.close();
           this.uploadActions.uploadMenuCloud(songId);
         },
         onPickNas: (connectionId: string) => {
-          const songId: string = this.session.uploadMenuSongId;
+          const songId: string = this.session.uploadTargetSongId;
           this.uploadActions.uploadMenuNas(songId, connectionId);
         },
         onToast: (message: string) => {
@@ -561,7 +561,7 @@ export struct SheetHostView {
         controller: this.nasUpload,
         songIds: this.session.uploadSongIds,
         targetConnectionId: this.session.uploadTargetConnectionId,
-        returnToUploadTargets: this.session.parent === SheetKind.UPLOAD_OPTIONS,
+        returnToUploadTargets: this.session.parent === SheetKind.UPLOAD_TARGET,
         keyboardHeight: this.keyboardHeight,
         windowHeightVp: this.windowHeightVp,
         onBackToUploadTargets: () => {
@@ -571,10 +571,10 @@ export struct SheetHostView {
           this.session.close();
         }
       })
-    } else if (this.session.active === SheetKind.WEBDAV_IMPORT) {
+    } else if (this.session.active === SheetKind.NAS_CONNECTIONS) {
       Column() {
-        WebDavImportSheet({
-          controller: this.vm.webdavImporter,
+        NasConnectionSheet({
+          controller: this.vm.nasImportController,
           languageVersion: this.languageVersion,
           keyboardHeight: this.keyboardHeight,
           onClose: () => {
@@ -614,18 +614,18 @@ export struct SheetHostView {
           this.importSubEntryOffset = '0%';
         });
       })
-    } else if (this.session.active === SheetKind.CREATE) {
-      CreatePlaylistSheet({
+    } else if (this.session.active === SheetKind.PLAYLIST_NAME) {
+      PlaylistNameSheet({
         picker: this.picker,
         renaming: this.picker.renamingPlaylistId.length > 0,
         subtitle: this.picker.pendingAddSongs
           ? I18n.plural('new_playlist_selection', this.picker.pickerSongIds.length) : '',
         keyboardHeight: this.keyboardHeight,
         onCancel: () => {
-          this.picker.cancelCreateSheet();
+          this.picker.cancelPlaylistNameSheet();
         },
         onConfirm: () => {
-          this.picker.confirmCreatePlaylist();
+          this.picker.confirmPlaylistName();
         }
       })
     } else if (this.session.active === SheetKind.PLAYLIST_PICKER) {
@@ -647,7 +647,7 @@ export struct SheetHostView {
           this.session.close();
         },
         onNewPlaylist: () => {
-          this.picker.openCreateSheet(true);
+          this.picker.openPlaylistNameSheet(true);
         },
         onPick: (playlistId: string) => {
           this.picker.addSelectedToPlaylist(playlistId);

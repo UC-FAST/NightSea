@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
-  exceedsRangeLimit, isRangeStatusAccepted, rangeLength
-} from '../main/ets/service/webdav/RangeReadPolicy';
+  exceedsRangeLimit, isRangeStatusAccepted, nextTagProbeSize, rangeLength
+} from '../main/ets/service/nas/RangeReadPolicy';
 
 export default function rangeReadPolicyTest() {
   describe('range_read_policy', () => {
@@ -23,6 +23,16 @@ export default function rangeReadPolicyTest() {
       expect(exceedsRangeLimit(100, 100, 200)).assertFalse();
       expect(exceedsRangeLimit(101, 100, 200)).assertTrue();
       expect(exceedsRangeLimit(0, 1, 0)).assertTrue();
+    });
+
+    it('computes_next_tag_probe_size', 0, () => {
+      expect(nextTagProbeSize(65536, 123456, 8388608)).assertEqual(123456);
+      expect(nextTagProbeSize(65536, 0, 8388608)).assertEqual(131072);
+      expect(nextTagProbeSize(65536, 1000, 8388608)).assertEqual(131072);
+      expect(nextTagProbeSize(65536, 9999999, 8388608)).assertEqual(8388608);
+      expect(nextTagProbeSize(8388608, 9000000, 8388608)).assertEqual(0);
+      expect(nextTagProbeSize(0, 0, 8388608)).assertEqual(1);
+      expect(nextTagProbeSize(100, 100, 0)).assertEqual(0);
     });
   });
 }

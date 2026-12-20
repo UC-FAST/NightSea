@@ -4,7 +4,7 @@ import { VisualLevel } from '../common/VisualLevel';
 import { Song } from '../model/Song';
 import { getCoverAccess } from '../common/CoverAccess';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
-import { CoverLoader } from '../common/CoverLoader';
+import { CoverLoadGuard } from '../common/CoverLoadGuard';
 
 const COVER_BLUR_SCALE: number = 1.18;
 /** 无封面歌曲使用默认封面作为背景时的缓存标识，避免与真实封面路径冲突。 */
@@ -50,7 +50,7 @@ export struct Background {
   private activeLayer: number = 0;
   private currentPath: string = '';
   private nextPath: string = '';
-  private coverLoader: CoverLoader = new CoverLoader();
+  private coverLoadGuard: CoverLoadGuard = new CoverLoadGuard();
   private fadeToken: number = 0;
   private startTimer: number = -1;
   private fadeTimer: number = -1;
@@ -61,7 +61,7 @@ export struct Background {
 
   aboutToDisappear(): void {
     this.cancelTransition();
-    this.coverLoader.begin();
+    this.coverLoadGuard.begin();
   }
 
   @Monitor('songId')
@@ -85,7 +85,7 @@ export struct Background {
     if (!Theme.isDark) {
       return;
     }
-    const token: number = this.coverLoader.begin();
+    const token: number = this.coverLoadGuard.begin();
     const song: Song | undefined = this.findSong();
     if (song === undefined) {
       if (songChanged) {
@@ -109,7 +109,7 @@ export struct Background {
     if (access !== undefined) {
       pixelMap = useDefaultArtwork ? await access.loadDefaultArtwork() : await access.loadCover(path);
     }
-    if (!this.coverLoader.isCurrent(token) || this.songId !== song.id) {
+    if (!this.coverLoadGuard.isCurrent(token) || this.songId !== song.id) {
       return;
     }
     if (pixelMap === undefined) {
@@ -277,7 +277,7 @@ export struct Background {
     this.currentPath = '';
     this.nextPath = '';
     this.fading = false;
-    this.coverLoader.begin();
+    this.coverLoadGuard.begin();
   }
 
   private findSong(): Song | undefined {

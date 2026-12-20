@@ -8,10 +8,10 @@ import { Song } from '../../model/Song';
 import { BlockedState } from '../../model/BlockedState';
 import { SettingsAccess } from '../../common/SettingsAccess';
 import { AudioService } from '../../service/AudioService';
-import { BlockedSongsStore } from '../../service/cache/BlockedSongsStore';
-import { LibraryStatusAccess } from '../../service/cache/CacheAccess';
-import { LibraryLoadStatus } from '../../service/cache/LoadStatus';
-import { cloudSyncService } from '../../service/CloudSyncService';
+import { BlockedSongsStore } from '../../service/storage/BlockedSongsStore';
+import { LibraryStatusAccess } from '../../service/storage/LibraryDataAccess';
+import { LibraryLoadStatus } from '../../service/storage/LibraryLoadStatus';
+import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { collectNewBlockedIds } from './BlocklistBatchRules';
 
 /** 屏蔽名单控制器需要宿主提供的观察状态与播放联动口。 */
@@ -78,7 +78,7 @@ export class BlocklistController {
     const statesOk: boolean = !status.blockedStatesFailed;
     const idsOk: boolean = !status.blockedIdsFailed;
     if (!statesOk) {
-      Logger.warn('Cache', 'blocked states load failed; keep current state');
+      Logger.warn('Storage', 'blocked states load failed; keep current state');
       return;
     }
     this.blockedStates.clear();
@@ -108,7 +108,7 @@ export class BlocklistController {
     }
     this.rebuildBlockedStateIndex();
     if (!idsOk) {
-      Logger.warn('Cache', 'blocked ids load failed; skip id rebuild');
+      Logger.warn('Storage', 'blocked ids load failed; skip id rebuild');
       return;
     }
     const idsChanged: boolean = this.rebuildBlockedIdsFromStates();
@@ -130,7 +130,7 @@ export class BlocklistController {
     if (!syncCloud || context === undefined || !this.host.cloudAccountLoggedIn()) {
       return;
     }
-    cloudSyncService.tables.upsertBlockedStates(context, states).catch((err: BusinessError) => {
+    cloudTableSyncService.tables.upsertBlockedStates(context, states).catch((err: BusinessError) => {
       noteFailure('Blocklist', 'upsertBlockedStates', err);
     });
   }
@@ -139,11 +139,11 @@ export class BlocklistController {
   async reloadBlockedStatesFromCloud(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn() ||
-      !cloudSyncService.hasBlockedStateTable()) {
+      !cloudTableSyncService.hasBlockedStateTable()) {
       return;
     }
     try {
-      const cloudRows: BlockedState[] = await cloudSyncService.tables.queryBlockedStates();
+      const cloudRows: BlockedState[] = await cloudTableSyncService.tables.queryBlockedStates();
       const current: Song | undefined = this.host.getCurrentSong();
       const wasBlocked: boolean = current !== undefined && this.isBlocked(current.id);
       let localChanged: boolean = false;
@@ -177,7 +177,7 @@ export class BlocklistController {
         Logger.info('CloudSync', `blockedstates merged from cloud: ${cloudRows.length}`);
       }
       if (toPush.length > 0) {
-        cloudSyncService.tables.upsertBlockedStates(context, toPush).catch((err: BusinessError) => {
+        cloudTableSyncService.tables.upsertBlockedStates(context, toPush).catch((err: BusinessError) => {
           noteFailure('Blocklist', 'pushMergedBlockedStates', err);
         });
       }

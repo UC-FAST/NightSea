@@ -1,4 +1,4 @@
-import { WebDavEntry } from '../../model/WebDavConnection';
+import { NasEntry } from '../../model/NasConnection';
 import {
   isValidDlnaDescriptionUrl,
   resolveDlnaUrl
@@ -35,9 +35,9 @@ function looksLikeAudio(node: DlnaXmlNode, mimeFromRes: string): boolean {
   return mimeFromRes.startsWith('audio/');
 }
 
-/** 把 DIDL-Lite 的 container/item 转为 WebDavEntry（仅含目录与音频文件）。 */
-export function parseDidlXml(didlXml: string, baseUrl: string, parentObjectId: string): WebDavEntry[] {
-  const result: WebDavEntry[] = [];
+/** 把 DIDL-Lite 的 container/item 转为 NasEntry（仅含目录与音频文件）。 */
+export function parseDidlXml(didlXml: string, baseUrl: string, parentObjectId: string): NasEntry[] {
+  const result: NasEntry[] = [];
   if (typeof didlXml !== 'string' || didlXml.trim().length === 0) {
     return result;
   }
@@ -48,12 +48,12 @@ export function parseDidlXml(didlXml: string, baseUrl: string, parentObjectId: s
   for (let i = 0; i < root.children.length; i++) {
     const child: DlnaXmlNode = root.children[i];
     if (child.name === 'container') {
-      const entry: WebDavEntry | undefined = parseContainerNode(child, parentObjectId);
+      const entry: NasEntry | undefined = parseContainerNode(child, parentObjectId);
       if (entry !== undefined) {
         result.push(entry);
       }
     } else if (child.name === 'item') {
-      const entry: WebDavEntry | undefined = parseItemNode(child, baseUrl, parentObjectId);
+      const entry: NasEntry | undefined = parseItemNode(child, baseUrl, parentObjectId);
       if (entry !== undefined) {
         result.push(entry);
       }
@@ -62,13 +62,13 @@ export function parseDidlXml(didlXml: string, baseUrl: string, parentObjectId: s
   return result;
 }
 
-function parseContainerNode(node: DlnaXmlNode, parentObjectId: string): WebDavEntry | undefined {
+function parseContainerNode(node: DlnaXmlNode, parentObjectId: string): NasEntry | undefined {
   const objectId: string = node.attr('id').trim();
   if (objectId.length === 0 || objectId === '0' || objectId === parentObjectId) {
     return undefined;
   }
   const title: string = node.textOf('title');
-  const entry: WebDavEntry = new WebDavEntry();
+  const entry: NasEntry = new NasEntry();
   entry.objectId = objectId;
   entry.path = pathForObjectId(objectId);
   entry.name = title.length > 0 ? title : objectId;
@@ -77,7 +77,7 @@ function parseContainerNode(node: DlnaXmlNode, parentObjectId: string): WebDavEn
   return entry;
 }
 
-function parseItemNode(node: DlnaXmlNode, baseUrl: string, parentObjectId: string): WebDavEntry | undefined {
+function parseItemNode(node: DlnaXmlNode, baseUrl: string, parentObjectId: string): NasEntry | undefined {
   const objectId: string = node.attr('id').trim();
   if (objectId.length === 0 || objectId === parentObjectId) {
     return undefined;
@@ -111,7 +111,7 @@ function parseItemNode(node: DlnaXmlNode, baseUrl: string, parentObjectId: strin
   }
   const title: string = node.textOf('title');
   const fallbackName: string = dlnaFileNameFromUrl(chosenUrl);
-  const entry: WebDavEntry = new WebDavEntry();
+  const entry: NasEntry = new NasEntry();
   entry.objectId = objectId;
   entry.path = pathForObjectId(objectId);
   entry.isDirectory = false;

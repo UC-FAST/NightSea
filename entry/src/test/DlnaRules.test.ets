@@ -1,12 +1,12 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
   PROTOCOL_DLNA,
-  WebDavConnection,
-  WebDavEntry,
-  WebDavError,
-  WebDavErrorKind
-} from '../main/ets/model/WebDavConnection';
-import { webDavStableFileKey } from '../main/ets/common/WebDavDedup';
+  NasConnection,
+  NasEntry,
+  NasError,
+  NasErrorKind
+} from '../main/ets/model/NasConnection';
+import { nasStableFileKey } from '../main/ets/common/NasDedup';
 import {
   buildDlnaConnection,
   buildDlnaDraftConnection,
@@ -56,11 +56,11 @@ import {
 } from '../main/ets/service/dlna/DlnaSoapRules';
 import { decodeXmlEntities, escapeXmlText, parseDlnaXml } from '../main/ets/service/dlna/DlnaXml';
 import {
-  filterWebDavUploadConnections,
-  isWebDavUploadConnection
-} from '../main/ets/service/webdav/WebDavUploadRules';
-import { sameWebDavEndpoint } from '../main/ets/service/webdav/WebDavImportRules';
-import { WebDavClient } from '../main/ets/service/webdav/WebDavClient';
+  filterNasUploadConnections,
+  isNasUploadConnection
+} from '../main/ets/service/nas/NasUploadRules';
+import { sameNasEndpoint } from '../main/ets/service/nas/NasImportRules';
+import { NasClient } from '../main/ets/service/nas/NasClient';
 
 const DESCRIPTION_XML: string =
   '<?xml version="1.0" encoding="utf-8"?>' +
@@ -114,7 +114,7 @@ const DIDL_XML: string =
   '</item>' +
   '</DIDL-Lite>';
 
-function buildDescriptionConnection(): WebDavConnection {
+function buildDescriptionConnection(): NasConnection {
   const parsed = parseDlnaDeviceDescription(DESCRIPTION_XML,
     'http://192.168.3.14:8200/desc/device.xml');
   return buildDlnaConnection(parsed.config, 'dlna-1', '');
@@ -167,7 +167,7 @@ export default function dlnaRulesTest() {
       expect(parsed.config.serviceType)
         .assertEqual('urn:schemas-upnp-org:service:ContentDirectory:1');
 
-      const connection: WebDavConnection = buildDlnaConnection(parsed.config, 'dlna-1', '');
+      const connection: NasConnection = buildDlnaConnection(parsed.config, 'dlna-1', '');
       expect(connection.protocol).assertEqual(PROTOCOL_DLNA);
       expect(connection.name).assertEqual('Mock & Media Server');
       expect(connection.host).assertEqual('192.168.3.14');
@@ -192,7 +192,7 @@ export default function dlnaRulesTest() {
     });
 
     it('validates_and_serializes_dlna_draft', 0, () => {
-      const draft: WebDavConnection = buildDlnaDraftConnection(
+      const draft: NasConnection = buildDlnaDraftConnection(
         'http://192.168.3.14:8200/desc.xml', 'Living Room', '');
       expect(descriptionUrlForDlnaDraft(draft)).assertEqual('http://192.168.3.14:8200/desc.xml');
       expect(isValidDlnaDescriptionUrl('http://192.168.3.14:8200/desc.xml')).assertTrue();
@@ -271,7 +271,7 @@ export default function dlnaRulesTest() {
       expect(response?.numberReturned).assertEqual(3);
       expect(response?.totalMatches).assertEqual(5);
       expect(response?.updateId).assertEqual(7);
-      const entries: WebDavEntry[] = parseDidlXml(response?.resultXml ?? '',
+      const entries: NasEntry[] = parseDidlXml(response?.resultXml ?? '',
         'http://192.168.3.14:8200/desc/device.xml', '0');
       expect(entries.length).assertEqual(3);
       expect(entries[0].isDirectory).assertTrue();
@@ -297,7 +297,7 @@ export default function dlnaRulesTest() {
     });
 
     it('filters_non_audio_items_and_parses_soap_fault', 0, () => {
-      const entries: WebDavEntry[] = parseDidlXml(DIDL_XML,
+      const entries: NasEntry[] = parseDidlXml(DIDL_XML,
         'http://192.168.3.14:8200/desc/device.xml', '0');
       for (let i = 0; i < entries.length; i++) {
         expect(entries[i].name !== 'Video Clip').assertTrue();
@@ -353,15 +353,15 @@ export default function dlnaRulesTest() {
     });
 
     it('caches_dlna_entries_and_resolves_webdav_client_dispatch', 0, () => {
-      const connection: WebDavConnection = buildDescriptionConnection();
+      const connection: NasConnection = buildDescriptionConnection();
       clearDlnaCacheForConnection(connection.id);
-      const entries: WebDavEntry[] = parseDidlXml(DIDL_XML,
+      const entries: NasEntry[] = parseDidlXml(DIDL_XML,
         'http://192.168.3.14:8200/desc/device.xml', '0');
       cacheDlnaEntries(connection.id, entries);
       expect(dlnaFolderDisplayName(connection.id, entries[0].path)).assertEqual('Albums & More');
       expect(lookupDlnaEntry(connection.id, entries[1].path)?.resourceUrl)
         .assertEqual('http://192.168.3.14:8200/media/song1.flac');
-      const client: WebDavClient = new WebDavClient(connection, '');
+      const client: NasClient = new NasClient(connection, '');
       const source = client.streamSource(entries[1].path);
       expect(source.url).assertEqual('http://192.168.3.14:8200/media/song1.flac');
       expect(source.headers.Authorization === undefined).assertTrue();
@@ -370,11 +370,11 @@ export default function dlnaRulesTest() {
       try {
         client.streamSource('/oid/unknown');
       } catch (err) {
-        uncachedFailed = err instanceof WebDavError && err.kind === WebDavErrorKind.PROTOCOL;
+        uncachedFailed = err instanceof NasError && err.kind === NasErrorKind.PROTOCOL;
       }
       expect(uncachedFailed).assertTrue();
 
-      const extra: WebDavEntry = new WebDavEntry();
+      const extra: NasEntry = new NasEntry();
       extra.path = '/oid/extra';
       extra.isDirectory = true;
       extra.name = 'Extra';
@@ -385,27 +385,27 @@ export default function dlnaRulesTest() {
     });
 
     it('filters_dlna_from_upload_targets_and_dedups_by_udn', 0, () => {
-      const dlna: WebDavConnection = buildDescriptionConnection();
-      const webdav: WebDavConnection = new WebDavConnection();
+      const dlna: NasConnection = buildDescriptionConnection();
+      const webdav: NasConnection = new NasConnection();
       webdav.id = 'w1';
       webdav.host = '192.168.3.14';
       webdav.port = 8080;
-      expect(isWebDavUploadConnection(dlna)).assertFalse();
-      expect(isWebDavUploadConnection(webdav)).assertTrue();
-      const filtered: WebDavConnection[] = filterWebDavUploadConnections([dlna, webdav]);
+      expect(isNasUploadConnection(dlna)).assertFalse();
+      expect(isNasUploadConnection(webdav)).assertTrue();
+      const filtered: NasConnection[] = filterNasUploadConnections([dlna, webdav]);
       expect(filtered.length).assertEqual(1);
       expect(filtered[0].id).assertEqual('w1');
 
-      const dlnaOtherId: WebDavConnection = buildDescriptionConnection();
+      const dlnaOtherId: NasConnection = buildDescriptionConnection();
       dlnaOtherId.id = 'dlna-2';
       dlnaOtherId.host = '10.0.2.2';
-      expect(webDavStableFileKey(dlna, '/', '/oid/64$2'))
-        .assertEqual(webDavStableFileKey(dlnaOtherId, '/', '/oid/64$2'));
-      const webdavKey: string = webDavStableFileKey(webdav, '/', '/a.mp3');
+      expect(nasStableFileKey(dlna, '/', '/oid/64$2'))
+        .assertEqual(nasStableFileKey(dlnaOtherId, '/', '/oid/64$2'));
+      const webdavKey: string = nasStableFileKey(webdav, '/', '/a.mp3');
       expect(webdavKey.indexOf('webdav-like') < 0).assertTrue();
-      expect(sameWebDavEndpoint(dlna, dlnaOtherId)).assertTrue();
+      expect(sameNasEndpoint(dlna, dlnaOtherId)).assertTrue();
       dlnaOtherId.name = 'Renamed';
-      expect(sameWebDavEndpoint(dlna, dlnaOtherId)).assertFalse();
+      expect(sameNasEndpoint(dlna, dlnaOtherId)).assertFalse();
     });
   });
 }

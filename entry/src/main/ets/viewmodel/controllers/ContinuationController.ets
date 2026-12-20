@@ -4,8 +4,13 @@ import { I18n } from '../../common/I18n';
 import { PROGRESS_RESTORE_GUARD_MS, TOAST_LONG_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import { ContinuationSnapshot, normalizeContinuationPlaybackSpeed } from '../../model/ContinuationSnapshot';
+import { NasConnection } from '../../model/NasConnection';
 import { AccountService } from '../../service/AccountService';
+import { NasProbeOutcome } from '../../service/nas/NasConnectionProbe';
+import { ContinuationAuthPromptState } from '../ContinuationAuthPromptState';
 import { ContinuationMatcher } from './ContinuationMatcher';
+import { fillNasSnapshotFields } from './ContinuationNasRules';
+import { NasContinuationRestorer } from './NasContinuationRestorer';
 import { BlocklistController } from './BlocklistController';
 import { CloudAudioController } from './CloudAudioController';
 import { CloudLibraryController } from './CloudLibraryController';
@@ -24,6 +29,12 @@ export interface ContinuationHost {
     speed: number) => void;
   hasUiContext: () => boolean;
   showToast: (message: string, durationMs: number) => void;
+  nasConnections: () => NasConnection[];
+  refreshNasBrowseConnections: () => NasConnection[];
+  probeNasConnection: (connectionId: string) => Promise<NasProbeOutcome>;
+  saveNasCredential: (connection: NasConnection, username: string,
+    password: string) => Promise<NasConnection | undefined>;
+  restoreNasPlayback: (song: Song, positionMs: number, playing: boolean, speed: number) => void;
 }
 
 /** 应用接续：生成/恢复快照，处理云端下载与失败提示。 */
@@ -35,19 +46,37 @@ export class ContinuationController {
   private cloudLibrary: CloudLibraryController;
   private pending: ContinuationSnapshot | undefined = undefined;
   private pendingToast: string = '';
+  private pendingToastDuration: number = TOAST_LONG_MS;
   private restoreToken: number = 0;
+  private nasRestorer: NasContinuationRestorer;
 
   constructor(host: ContinuationHost, matcher: ContinuationMatcher,
     blocklist: BlocklistController, cloudAudio: CloudAudioController,
-    cloudLibrary: CloudLibraryController) {
+    cloudLibrary: CloudLibraryController, authPrompt: ContinuationAuthPromptState) {
     this.host = host;
     this.matcher = matcher;
     this.blocklist = blocklist;
     this.cloudAudio = cloudAudio;
     this.cloudLibrary = cloudLibrary;
+    this.nasRestorer = new NasContinuationRestorer({
+      isInitialized: (): boolean => this.host.isInitialized(),
+      nasConnections: (): NasConnection[] => this.host.nasConnections(),
+      refreshNasBrowseConnections: (): NasConnection[] => this.host.refreshNasBrowseConnections(),
+      probeNasConnection: (connectionId: string): Promise<NasProbeOutcome> =>
+        this.host.probeNasConnection(connectionId),
+      saveNasCredential: (connection: NasConnection, username: string, password: string):
+        Promise<NasConnection | undefined> =>
+        this.host.saveNasCredential(connection, username, password),
+      restoreNasPlayback: (song: Song, positionMs: number, playing: boolean, speed: number): void => {
+        this.host.restoreNasPlayback(song, positionMs, playing, speed);
+      },
+      notify: (message: string): void => {
+        this.queueToast(message, TOAST_LONG_MS);
+      }
+    }, authPrompt);
   }
 
-  /** 源端生成接续快照；无当前歌曲或尚未初始化时返回 undefined。 */
+  /** 源端生成接续快照；无当前歌曲、尚未初始化或在线连接不可接续时返回 undefined。 */
   createSnapshot(): ContinuationSnapshot | undefined {
     const song: Song | undefined = this.host.currentSong();
     if (!this.host.isInitialized() || song === undefined) {
@@ -59,8 +88,16 @@ export class ContinuationController {
     snapshot.sourcePath = song.sourcePath;
     snapshot.title = song.title;
     snapshot.artist = song.artist;
+    snapshot.album = song.album;
     snapshot.durationMs = song.durationMs;
     snapshot.size = song.size;
+    if (song.nasOnly) {
+      const connection: NasConnection | undefined =
+        this.findNasConnectionById(song.remoteConnectionId);
+      if (connection === undefined || !fillNasSnapshotFields(snapshot, song, connection)) {
+        return undefined;
+      }
+    }
     let position: number = Math.max(0, this.host.getPositionMs());
     if (snapshot.durationMs > 0) {
       position = Math.min(position, snapshot.durationMs);
@@ -85,17 +122,36 @@ export class ContinuationController {
   }
 
   /**
-   * 目标端恢复接续：本地命中直接恢复；cloudOnly 下载后恢复；
-   * 本地无条目且账号已登录时，从云端候选回退匹配。
+   * 目标端恢复接续：NAS 在线播放走连接匹配与在线流恢复；本地命中直接恢复；
+   * cloudOnly 下载后恢复；本地无条目且账号已登录时，从云端候选回退匹配。
    */
   apply(snapshot: ContinuationSnapshot): void {
     if (!this.host.isInitialized()) {
       this.pending = snapshot;
       return;
     }
+    if (snapshot.onlineOnly) {
+      this.restoreToken++;
+      this.nasRestorer.apply(snapshot);
+      return;
+    }
+    this.nasRestorer.cancel();
     this.startRestore(snapshot).catch((err: BusinessError) => {
       Logger.warn('Continue', `restore failed: ${err.message}`);
     });
+  }
+
+  private findNasConnectionById(connectionId: string): NasConnection | undefined {
+    if (connectionId.length === 0) {
+      return undefined;
+    }
+    const connections: NasConnection[] = this.host.nasConnections();
+    for (let i = 0; i < connections.length; i++) {
+      if (connections[i].id === connectionId) {
+        return connections[i];
+      }
+    }
+    return undefined;
   }
 
   flushPending(): void {
@@ -107,13 +163,25 @@ export class ContinuationController {
     this.apply(pending);
   }
 
+  /** 无 UI 上下文时暂存 Toast，UI 就绪后按原时长补显；有 UI 上下文时立即显示。 */
+  queueToast(message: string, durationMs: number): void {
+    if (message.length === 0) {
+      return;
+    }
+    this.pendingToast = message;
+    this.pendingToastDuration = durationMs;
+    this.flushToast();
+  }
+
   flushToast(): void {
     if (this.pendingToast.length === 0 || !this.host.hasUiContext()) {
       return;
     }
     const message: string = this.pendingToast;
+    const duration: number = this.pendingToastDuration;
     this.pendingToast = '';
-    this.host.showToast(message, TOAST_LONG_MS);
+    this.pendingToastDuration = TOAST_LONG_MS;
+    this.host.showToast(message, duration);
   }
 
   private async startRestore(snapshot: ContinuationSnapshot): Promise<void> {
@@ -200,7 +268,7 @@ export class ContinuationController {
   private notifyMissing(snapshot: ContinuationSnapshot): void {
     Logger.warn('Continue', `song not found: id=${snapshot.songId} size=${snapshot.size} ` +
       `duration=${snapshot.durationMs} title=${snapshot.title}`);
-    this.pendingToast = I18n.t('continue_song_missing', I18n.displaySongTitle(snapshot.title));
-    this.flushToast();
+    this.queueToast(I18n.t('continue_song_missing', I18n.displaySongTitle(snapshot.title)),
+      TOAST_LONG_MS);
   }
 }

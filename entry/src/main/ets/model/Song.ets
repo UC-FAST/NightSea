@@ -39,8 +39,8 @@ export class Song {
   cloudPath: string = '';
   /** 内嵌标签中的音轨号；0 表示未知，排序时始终排在最后。 */
   trackNo: number = 0;
-  /** 仅内存：WebDAV 远端在线播放条目，不写入本地曲库。 */
-  onlineOnly: boolean = false;
+  /** 仅内存：NAS 远端在线播放条目，不写入本地曲库。 */
+  nasOnly: boolean = false;
   /** 仅内存：在线条目的连接 ID，用于解析流地址。 */
   remoteConnectionId: string = '';
 }
@@ -52,7 +52,7 @@ export enum SongSortMode {
   RECENT = 6,
   PLAY_COUNT = 7,
   TRACK_NO = 8,
-  /** NAS 专用：保持 WebDAV 返回的远端条目顺序。 */
+  /** NAS 专用：保持 NAS 返回的远端条目顺序。 */
   REMOTE_ORDER = 9
 }
 

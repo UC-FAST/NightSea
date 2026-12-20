@@ -7,7 +7,7 @@ const PLAY_TICK_MAX_DELTA_MS: number = 1500;
 
 /** 播放进度持久化与播放计数所需的宿主状态读写口。 */
 export interface PlaybackProgressHost {
-  isOnlinePlayback: () => boolean;
+  isNasPlayback: () => boolean;
   currentLocalSong: () => Song | undefined;
   isPlaying: () => boolean;
   getPositionMs: () => number;
@@ -37,7 +37,7 @@ export class PlaybackProgressController {
 
   /** 写入上次播放歌曲与进度；在线播放不写入。 */
   saveProgress(): void {
-    if (this.host.isOnlinePlayback()) {
+    if (this.host.isNasPlayback()) {
       return;
     }
     const song: Song | undefined = this.host.currentLocalSong();
@@ -58,7 +58,7 @@ export class PlaybackProgressController {
 
   /** 自然播完：界面停留在末尾，但记住下次从头开始。 */
   saveProgressAtStart(): void {
-    if (this.host.isOnlinePlayback()) {
+    if (this.host.isNasPlayback()) {
       return;
     }
     const song: Song | undefined = this.host.currentLocalSong();
@@ -112,7 +112,7 @@ export class PlaybackProgressController {
 
   /** 自然播放结束时兜底判定，避免最后一次 timeUpdate 未达到阈值。 */
   finalize(): void {
-    if (this.host.isOnlinePlayback()) {
+    if (this.host.isNasPlayback()) {
       return;
     }
     const song: Song | undefined = this.host.currentLocalSong();

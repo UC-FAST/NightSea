@@ -6,10 +6,10 @@ import { CloudLyricsRecordSource } from '../../common/CloudLyricsSourceRules';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
 import { stripLyricsAuxSections } from '../../model/Lyrics';
-import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
-import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
-import { LyricsResult, LyricsService } from '../../service/LyricsService';
-import { lyricsCloudSyncService } from '../../service/LyricsCloudSyncService';
+import { AudioImportAccess } from '../../service/storage/AudioImportAccess';
+import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
+import { OnlineLyricsResult, OnlineLyricsService } from '../../service/OnlineLyricsService';
+import { cloudLyricsSyncService } from '../../service/CloudLyricsSyncService';
 import { LyricsCloudGatewayImpl } from './LyricsCloudGatewayImpl';
 import { LyricsCloudSyncBridge } from './LyricsCloudSyncBridge';
 import { LyricsHost, LyricsRequestSession } from './LyricsHost';
@@ -17,7 +17,7 @@ import { LyricsLocalFiles, LyricsLocalFilesOps } from './LyricsLocalFiles';
 import { LyricsOnlineSearch } from './LyricsOnlineSearch';
 import { isAutoLoadThrottled } from './LyricsRules';
 import { LyricsPlaybackOutput, LyricsTimelinePresenter } from './LyricsTimelinePresenter';
-import { OnlineLyricsMemory } from './OnlineLyricsMemory';
+import { NasLyricsMemory } from './NasLyricsMemory';
 
 export { LyricsHost } from './LyricsHost';
 
@@ -28,7 +28,7 @@ export { LyricsHost } from './LyricsHost';
  */
 export class LyricsController {
   private cache: LyricsCacheAccess;
-  private service: LyricsService;
+  private service: OnlineLyricsService;
   private host: LyricsHost;
   /** 请求代际：与在线检索/云同步子模块共享。 */
   private session: LyricsRequestSession = new LyricsRequestSession();
@@ -41,10 +41,10 @@ export class LyricsController {
   private cloud: LyricsCloudSyncBridge<common.UIAbilityContext>;
   private online: LyricsOnlineSearch;
   private localFiles: LyricsLocalFiles;
-  /** 在线歌词仅会话内缓存；实例由 LyricsOnlineSearch 持有。 */
-  private onlineLyrics: OnlineLyricsMemory;
+  /** NAS 歌曲歌词仅会话内缓存；实例由 LyricsOnlineSearch 持有。 */
+  private nasLyrics: NasLyricsMemory;
 
-  constructor(cache: LyricsCacheAccess, imports: AudioImportAccess, service: LyricsService,
+  constructor(cache: LyricsCacheAccess, imports: AudioImportAccess, service: OnlineLyricsService,
     audio: LyricsPlaybackOutput, host: LyricsHost) {
     this.cache = cache;
     this.service = service;
@@ -53,12 +53,12 @@ export class LyricsController {
     this.cloud = new LyricsCloudSyncBridge<common.UIAbilityContext>(cache, host, this.session,
       this.presenter, (song: Song): void => this.loadLyricsFromCache(song), new LyricsCloudGatewayImpl());
     this.online = new LyricsOnlineSearch(cache, service, host, this.session, this.presenter, this.cloud);
-    this.onlineLyrics = this.online.memory;
+    this.nasLyrics = this.online.memory;
     const localOps: LyricsLocalFilesOps = {
       lyricsContent: (songId: string): string => this.lyricsContent(songId),
       loadLyricsFromCache: (song: Song): void => this.loadLyricsFromCache(song)
     };
-    this.localFiles = new LyricsLocalFiles(cache, imports, host, this.onlineLyrics, this.cloud, localOps);
+    this.localFiles = new LyricsLocalFiles(cache, imports, host, this.nasLyrics, this.cloud, localOps);
   }
 
   private currentSong(): Song | undefined {
@@ -72,36 +72,36 @@ export class LyricsController {
   }
 
   private cachedLyrics(song: Song): string {
-    return song.onlineOnly ? this.onlineLyrics.get(song.id) : this.cache.loadLyrics(song.id);
+    return song.nasOnly ? this.nasLyrics.get(song.id) : this.cache.loadLyrics(song.id);
   }
 
   private hasLyrics(song: Song): boolean {
-    return song.onlineOnly ? this.onlineLyrics.has(song.id) : this.cache.hasLyrics(song.id);
+    return song.nasOnly ? this.nasLyrics.has(song.id) : this.cache.hasLyrics(song.id);
   }
 
   private rememberLyrics(song: Song, content: string, sourceType: string = '',
     sourceDetail: string = ''): boolean {
-    if (song.onlineOnly) {
-      this.onlineLyrics.remember(song.id, content, sourceDetail);
-      return this.onlineLyrics.has(song.id);
+    if (song.nasOnly) {
+      this.nasLyrics.remember(song.id, content, sourceDetail);
+      return this.nasLyrics.has(song.id);
     }
     return this.cache.saveLyrics(song.id, content, sourceType, sourceDetail);
   }
 
   private isLyricsMissed(song: Song): boolean {
-    return song.onlineOnly ? this.onlineLyrics.isMiss(song.id) : this.cache.isLyricsMissed(song.id);
+    return song.nasOnly ? this.nasLyrics.isMiss(song.id) : this.cache.isLyricsMissed(song.id);
   }
 
   private markLyricsMissed(song: Song): void {
-    if (song.onlineOnly) {
-      this.onlineLyrics.markMiss(song.id);
+    if (song.nasOnly) {
+      this.nasLyrics.markMiss(song.id);
       return;
     }
     this.cache.markLyricsMissed(song.id);
   }
 
   private isLyricsUserCleared(song: Song): boolean {
-    return song.onlineOnly ? false : this.cache.isLyricsUserCleared(song.id);
+    return song.nasOnly ? false : this.cache.isLyricsUserCleared(song.id);
   }
 
   refreshLyrics(): void {
@@ -109,24 +109,24 @@ export class LyricsController {
     if (song === undefined) {
       return;
     }
-    this.onlineLyrics.clearMiss(song.id);
+    this.nasLyrics.clearMiss(song.id);
     this.loadLyrics(song, true);
   }
 
   /** NAS 元数据晚到时清除该在线歌曲的会话内 miss，允许使用新标题重新检索。 */
-  clearOnlineLyricsMiss(songId: string): void {
-    this.onlineLyrics.clearMiss(songId);
+  clearNasLyricsMiss(songId: string): void {
+    this.nasLyrics.clearMiss(songId);
   }
 
-  onlineLyricsSource(songId: string): string {
-    return this.online.onlineLyricsSource(songId);
+  nasLyricsSource(songId: string): string {
+    return this.online.nasLyricsSource(songId);
   }
 
   /** 当前歌曲歌词内容：在线读会话内存，本地读歌词缓存。 */
   lyricsContent(songId: string): string {
     const current: Song | undefined = this.currentSong();
-    if (current !== undefined && current.onlineOnly && current.id === songId) {
-      return this.onlineLyrics.get(songId);
+    if (current !== undefined && current.nasOnly && current.id === songId) {
+      return this.nasLyrics.get(songId);
     }
     return this.cache.loadLyrics(songId);
   }
@@ -139,8 +139,8 @@ export class LyricsController {
   /** 清除指定歌曲的歌词缓存；正在播放时同步清空歌词页。 */
   clearLyricsForSong(songId: string): void {
     const current: Song | undefined = this.host.getCurrentSong();
-    if (current !== undefined && current.onlineOnly && current.id === songId) {
-      this.clearOnlineLyrics(songId);
+    if (current !== undefined && current.nasOnly && current.id === songId) {
+      this.clearNasLyrics(songId);
       return;
     }
     const index: number = this.host.indexOfId(songId);
@@ -149,9 +149,9 @@ export class LyricsController {
     // 先删缓存再打标：deleteForSong 会清掉旧清除态。
     this.cache.markLyricsUserCleared(songId);
     if (index >= 0) {
-      lyricsCloudSyncService.queueClear(this.host.getContext(), this.host.getSongs()[index]);
+      cloudLyricsSyncService.queueClear(this.host.getContext(), this.host.getSongs()[index]);
     }
-    this.host.bumpLyricsSourceVersion();
+    this.host.recomputeLyricsSourceSignature();
     if (index >= 0 && index === this.host.getCurrentIndex()) {
       this.session.token++;
       this.session.loadingToken = -1;
@@ -167,12 +167,12 @@ export class LyricsController {
     this.host.showToast(I18n.t('lyrics_cleared'), TOAST_DEFAULT_MS);
   }
 
-  /** 在线歌词只清会话内存；标记 miss，保留“重新搜索”入口。 */
-  private clearOnlineLyrics(songId: string): void {
-    this.onlineLyrics.forget(songId);
-    this.onlineLyrics.markMiss(songId);
+  /** NAS 歌词只清会话内存；标记 miss，保留“重新搜索”入口。 */
+  private clearNasLyrics(songId: string): void {
+    this.nasLyrics.forget(songId);
+    this.nasLyrics.markMiss(songId);
     const current: Song | undefined = this.host.getCurrentSong();
-    if (current !== undefined && current.onlineOnly && current.id === songId) {
+    if (current !== undefined && current.nasOnly && current.id === songId) {
       this.session.token++;
       this.session.loadingToken = -1;
       this.presenter.clearRaw();
@@ -184,7 +184,7 @@ export class LyricsController {
       this.host.setLyricsNoTimeline(false);
       this.presenter.clearAudio();
     }
-    this.host.bumpLyricsSourceVersion();
+    this.host.recomputeLyricsSourceSignature();
     this.host.showToast(I18n.t('lyrics_cleared'), TOAST_DEFAULT_MS);
   }
 
@@ -241,7 +241,7 @@ export class LyricsController {
         this.presenter.applyLyrics(cached, song);
         return;
       }
-      const fromCloud: boolean = song.onlineOnly ? false : await this.cloud.loadLyricsFromCloud(song, token);
+      const fromCloud: boolean = song.nasOnly ? false : await this.cloud.loadLyricsFromCloud(song, token);
       if (fromCloud || token !== this.session.token) {
         return;
       }
@@ -259,11 +259,11 @@ export class LyricsController {
 
     this.host.setLyricsLoading(true);
     this.session.loadingToken = token;
-    let result: LyricsResult = new LyricsResult('', false);
+    let result: OnlineLyricsResult = new OnlineLyricsResult('', false);
     try {
       result = await this.online.searchLyricsForSong(song);
     } catch (err) {
-      result = new LyricsResult('', true);
+      result = new OnlineLyricsResult('', true);
       Logger.warn('Lyrics', `search failed: ${(err as BusinessError).message}`);
     } finally {
       if (this.session.loadingToken === token) {
@@ -280,14 +280,14 @@ export class LyricsController {
       if (!result.networkFailed) {
         this.markLyricsMissed(song);
       }
-      this.host.bumpLyricsSourceVersion();
+      this.host.recomputeLyricsSourceSignature();
       Logger.info('Lyrics', `${song.title}: miss, networkFailed=${result.networkFailed}`);
       return;
     }
     Logger.info('Lyrics', `${song.title}: hit from ${result.source.length > 0 ? result.source : 'unknown'}`);
     if (this.rememberLyrics(song, result.content, 'api', result.source)) {
       this.host.clearCloudLyricsApplied(song.id);
-      this.host.bumpLyricsSourceVersion();
+      this.host.recomputeLyricsSourceSignature();
       this.cloud.saveLyricsToCloud(song, result.content, 'api', result.source);
     }
     this.presenter.applyLyrics(result.content, song);
@@ -301,7 +301,7 @@ export class LyricsController {
     }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context !== undefined) {
-      const fromCloud: boolean = await lyricsCloudSyncService.pull(context, song, this.cache);
+      const fromCloud: boolean = await cloudLyricsSyncService.pull(context, song, this.cache);
       if (fromCloud) {
         const cloudContent: string = this.cache.loadLyrics(song.id);
         if (cloudContent.length > 0) {
@@ -319,14 +319,14 @@ export class LyricsController {
     }
     this.host.setSaveAsPreparingLyrics(true);
     try {
-      const result: LyricsResult = await this.online.searchLyricsForSave(song);
+      const result: OnlineLyricsResult = await this.online.searchLyricsForSave(song);
       if (result.cancelled || result.content.length === 0) {
         return '';
       }
       Logger.info('Save', `fetched lyrics before save: ${song.title}`);
       if (this.cache.saveLyrics(song.id, result.content, 'api', result.source)) {
         this.host.clearCloudLyricsApplied(song.id);
-        this.host.bumpLyricsSourceVersion();
+        this.host.recomputeLyricsSourceSignature();
         this.cloud.saveLyricsToCloud(song, result.content, 'api', result.source);
       }
       const songs: Song[] = this.host.getSongs();
@@ -364,11 +364,11 @@ export class LyricsController {
   /** 查询指定歌曲云端歌词记录的来源分类；只读，用于来源菜单标注。 */
   async queryCloudLyricsRecordSource(song: Song): Promise<CloudLyricsRecordSource> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (context === undefined || song.onlineOnly) {
+    if (context === undefined || song.nasOnly) {
       return CloudLyricsRecordSource.NONE;
     }
     try {
-      return await lyricsCloudSyncService.queryRecordSource(context, song);
+      return await cloudLyricsSyncService.queryRecordSource(context, song);
     } catch (error) {
       const err = error as BusinessError;
       Logger.warn('LyricsCloud',
@@ -448,7 +448,7 @@ export class LyricsController {
     }
   }
 
-  /** 清缓存专用：先中止在途请求，再清空状态并推进来源版本。 */
+  /** 清缓存专用：先中止在途请求，再清空状态并重算歌词来源签名。 */
   resetForCacheClear(): void {
     this.service.cancel();
     this.online.cancelSaveSearch();
@@ -461,7 +461,7 @@ export class LyricsController {
     this.host.setLyricsFailed(false);
     this.host.setLyricsNoTimeline(false);
     this.presenter.clearAudio();
-    this.host.bumpLyricsSourceVersion();
+    this.host.recomputeLyricsSourceSignature();
   }
 
   currentLyricText(): string {

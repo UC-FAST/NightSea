@@ -1,15 +1,15 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { noteFailure } from '../../common/SafeTask';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
-import { cloudSyncService } from '../../service/CloudSyncService';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
+import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 
 /** 云同步监听桥接需要的宿主能力；可观察字段与控制器实例仍归 PlayerViewModel 持有。 */
 export interface CloudUiBridgeHost {
   scheduleCloudSyncChanged: () => void;
   onCloudSyncCompleted: () => void;
-  refreshWebDavConnections: () => void;
+  refreshNasImportConnections: () => void;
   getNasConnectionCount: () => number;
-  refreshNasConnections: () => void;
+  refreshNasBrowseConnections: () => void;
   bumpNasConnectionsSeq: () => void;
   onCloudSyncSucceeded: (syncedTables: string[]) => void;
   onCloudSyncFailed: (failedTables: string[]) => void;
@@ -41,7 +41,7 @@ export class CloudUiBridgeController {
 
   /** 注册云同步/状态/曲库变更监听，并触发启动时的云端拉取与封面推送。 */
   attachListeners(): void {
-    cloudSyncService.setSyncListener((succeededTables: string[], failedTables: string[]): void => {
+    cloudTableSyncService.setSyncListener((succeededTables: string[], failedTables: string[]): void => {
       if (failedTables.length > 0) {
         this.host.onCloudSyncFailed(failedTables);
       }
@@ -50,21 +50,21 @@ export class CloudUiBridgeController {
       }
       this.host.scheduleCloudSyncChanged();
       this.host.onCloudSyncCompleted();
-      this.host.refreshWebDavConnections();
+      this.host.refreshNasImportConnections();
       const previousNasCount: number = this.host.getNasConnectionCount();
-      this.host.refreshNasConnections();
+      this.host.refreshNasBrowseConnections();
       if (this.host.getNasConnectionCount() !== previousNasCount) {
         this.host.bumpNasConnectionsSeq();
       }
       // 在同步完成回调内按本轮成功表快照立即判定，避免防抖后被后续单表同步覆盖全局状态。
       this.host.onCloudSyncSucceeded(succeededTables);
     });
-    cloudSyncService.setSyncStatusListener((): void => {
+    cloudTableSyncService.setSyncStatusListener((): void => {
       this.host.updateSyncBadge();
     });
-    cloudSyncService.setStateListener((recovered: boolean): void => {
-      this.host.setAudioWifiOnlyEnabled(cloudSyncService.audioWifiOnlyEnabled);
-      this.host.setAutoUploadImportedEnabled(cloudSyncService.autoUploadImportedEnabled);
+    cloudTableSyncService.setStateListener((recovered: boolean): void => {
+      this.host.setAudioWifiOnlyEnabled(cloudTableSyncService.audioWifiOnlyEnabled);
+      this.host.setAutoUploadImportedEnabled(cloudTableSyncService.autoUploadImportedEnabled);
       this.host.refreshSourceFilterAvailable();
       if (recovered) {
         // 首轮读取失败后重试成功：补跑启动云同步，避免开关恢复但本轮不拉取。
@@ -75,8 +75,8 @@ export class CloudUiBridgeController {
           });
       }
     });
-    this.host.setAudioWifiOnlyEnabled(cloudSyncService.audioWifiOnlyEnabled);
-    this.host.setAutoUploadImportedEnabled(cloudSyncService.autoUploadImportedEnabled);
+    this.host.setAudioWifiOnlyEnabled(cloudTableSyncService.audioWifiOnlyEnabled);
+    this.host.setAutoUploadImportedEnabled(cloudTableSyncService.autoUploadImportedEnabled);
     this.host.refreshSourceFilterAvailable();
     if (this.host.cloudAccountLoggedIn()) {
       this.host.refreshCloudFileStatusFromDb().catch((err: BusinessError) => {

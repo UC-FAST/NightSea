@@ -4,8 +4,8 @@ import { Song } from '../../model/Song';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { SongFileRow } from '../../model/SongFileRow';
 import { CloudSyncPhase } from '../../model/CloudSyncState';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
-import { cloudSyncService } from '../../service/CloudSyncService';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
+import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { TABLE_SONG_FILES, TABLE_SONG_META } from '../../service/cloud/CloudTableDefinitions';
 import { CloudAudioController } from './CloudAudioController';
 import { LibraryMutationController } from './LibraryMutationController';
@@ -21,36 +21,36 @@ export class CloudLibraryReconciler {
   private cache: SongLibraryStore;
   private host: CloudLibraryHost;
   private cloudAudio: CloudAudioController;
-  private libraryOps: LibraryMutationController;
+  private libraryMutation: LibraryMutationController;
   private reconcilingDeletedSongs: boolean = false;
 
   constructor(cache: SongLibraryStore, host: CloudLibraryHost, cloudAudio: CloudAudioController,
-    libraryOps: LibraryMutationController) {
+    libraryMutation: LibraryMutationController) {
     this.cache = cache;
     this.host = host;
     this.cloudAudio = cloudAudio;
-    this.libraryOps = libraryOps;
+    this.libraryMutation = libraryMutation;
   }
 
   async reconcileDeletedSongsFromCloud(): Promise<void> {
     if (this.reconcilingDeletedSongs) {
       return;
     }
-    if (!this.host.cloudAccountLoggedIn() || !cloudSyncService.hasTables()) {
+    if (!this.host.cloudAccountLoggedIn() || !cloudTableSyncService.hasTables()) {
       return;
     }
-    if (cloudSyncService.phase !== CloudSyncPhase.SUCCESS || cloudSyncService.lastSyncAt <= 0) {
+    if (cloudTableSyncService.phase !== CloudSyncPhase.SUCCESS || cloudTableSyncService.lastSyncAt <= 0) {
       return;
     }
     // 只有本次同步实际包含 songmeta + songfiles 时，缺失才代表云端确实没有该歌曲；
     // 表级同步（如 blockedstates）不能触发全库删除对齐。
-    if (!cloudSyncService.didLastSyncInclude(TABLE_SONG_META) ||
-      !cloudSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
+    if (!cloudTableSyncService.didLastSyncInclude(TABLE_SONG_META) ||
+      !cloudTableSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
       return;
     }
     this.reconcilingDeletedSongs = true;
     try {
-      const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
+      const metas: SongMetaRow[] = await cloudTableSyncService.tables.querySongMeta();
       const metaKeys: CloudMetaKeySets = partitionSongMetaKeys(metas);
       const cloudKeys: Set<string> = metaKeys.liveKeys;
       const deletedKeys: Set<string> = metaKeys.deletedKeys;
@@ -68,7 +68,7 @@ export class CloudLibraryReconciler {
         Logger.info('CloudSync',
           `reconcile deleted songs: tombstone=${deletedKeys.size} keptLocal=${keptLocalCount} ` +
             `removed=${staleIds.length}`);
-        await this.libraryOps.removeRemoteSongs(staleIds);
+        await this.libraryMutation.removeRemoteSongs(staleIds);
       }
       if (changed) {
         this.cache.saveSongs(this.host.getSongs());
@@ -77,11 +77,11 @@ export class CloudLibraryReconciler {
       }
       const context: common.UIAbilityContext | undefined = this.host.getContext();
       if (context !== undefined) {
-        const files: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+        const files: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
         const fileKeys: Set<string> = collectSongFileKeys(files);
         const cleanupKeys: string[] = collectCloudFileCleanupKeys(staleKeys, deletedKeys, fileKeys);
         if (cleanupKeys.length > 0) {
-          await cloudSyncService.tables.deleteSongFiles(context, cleanupKeys);
+          await cloudTableSyncService.tables.deleteSongFiles(context, cleanupKeys);
         }
       }
     } finally {
@@ -97,22 +97,22 @@ export class CloudLibraryReconciler {
    * - 本次未同步 songmeta 时保留 cloudPath，等待完整同步后再判断。
    */
   async reconcileCloudAudioEntriesFromCloud(): Promise<void> {
-    if (this.cloudAudio.isBusy() || !this.host.cloudAccountLoggedIn() || !cloudSyncService.hasTables()) {
+    if (this.cloudAudio.isBusy() || !this.host.cloudAccountLoggedIn() || !cloudTableSyncService.hasTables()) {
       return;
     }
-    if (cloudSyncService.phase !== CloudSyncPhase.SUCCESS || cloudSyncService.lastSyncAt <= 0) {
+    if (cloudTableSyncService.phase !== CloudSyncPhase.SUCCESS || cloudTableSyncService.lastSyncAt <= 0) {
       return;
     }
-    if (!cloudSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
+    if (!cloudTableSyncService.didLastSyncInclude(TABLE_SONG_FILES)) {
       return;
     }
-    const files: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+    const files: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
     const fileKeys: Set<string> = collectSongFileKeys(files);
-    const metaSynced: boolean = cloudSyncService.didLastSyncInclude(TABLE_SONG_META);
+    const metaSynced: boolean = cloudTableSyncService.didLastSyncInclude(TABLE_SONG_META);
     let metaKeys: Set<string> = new Set<string>();
     let deletedKeys: Set<string> = new Set<string>();
     if (metaSynced) {
-      const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
+      const metas: SongMetaRow[] = await cloudTableSyncService.tables.querySongMeta();
       const sets: CloudMetaKeySets = partitionSongMetaKeys(metas);
       metaKeys = sets.liveKeys;
       deletedKeys = sets.deletedKeys;

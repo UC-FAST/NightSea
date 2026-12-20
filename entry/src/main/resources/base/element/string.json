@@ -674,7 +674,7 @@
                     },
                     {
                         "name":  "import_from_webdav_hint",
-                        "value":  "NAS / WebDAV"
+                        "value":  "NAS / WebDAV / SMB"
                     },
                     {
                         "name":  "webdav_title",
@@ -755,6 +755,22 @@
                     {
                         "name":  "webdav_path_placeholder",
                         "value":  "例如/music"
+                    },
+                    {
+                        "name":  "smb_path",
+                        "value":  "共享名/路径"
+                    },
+                    {
+                        "name":  "smb_path_placeholder",
+                        "value":  "例如 /music 或 /music/子目录"
+                    },
+                    {
+                        "name":  "smb_form_hint",
+                        "value":  "根路径首段为共享名，例如 /music 或 /music/子目录；SMB 暂不支持在线播放"
+                    },
+                    {
+                        "name":  "smb_invalid_share_path",
+                        "value":  "请输入包含共享名的根路径（如 /music）"
                     },
                     {
                         "name":  "webdav_url_preview",
@@ -845,9 +861,17 @@
                        "value":  "支持浏览、在线播放、下载与上传"
                    },
                    {
-                       "name":  "nas_protocol_dlna_title",
-                       "value":  "DLNA 媒体服务器"
-                   },
+                        "name":  "nas_protocol_smb_title",
+                        "value":  "SMB / Samba"
+                    },
+                    {
+                       "name":  "nas_protocol_smb_desc",
+                       "value":  "支持浏览、在线播放、下载与上传"
+                    },
+                   {
+                        "name":  "nas_protocol_dlna_title",
+                        "value":  "DLNA 媒体服务器"
+                    },
                    {
                        "name":  "nas_protocol_dlna_desc",
                        "value":  "支持浏览、在线播放与下载（只读）"
@@ -863,6 +887,10 @@
                     {
                         "name":  "webdav_badge",
                         "value":  "WebDAV"
+                    },
+                    {
+                        "name":  "smb_badge",
+                        "value":  "SMB"
                     },
                     {
                         "name":  "nas_discover_scanning",
@@ -972,8 +1000,16 @@
                        "name":  "webdav_unsupported",
                        "value":  "不支持 WebDAV"
                    },
-                   {
-                       "name":  "webdav_empty_folder",
+                    {
+                        "name":  "smb_unsupported",
+                        "value":  "SMB 服务器不支持该操作"
+                    },
+                    {
+                        "name":  "smb_runtime_unsupported",
+                        "value":  "当前环境不支持 SMB"
+                    },
+                    {
+                        "name":  "webdav_empty_folder",
                        "value":  "此目录没有音频"
                    },
                    {
@@ -1033,9 +1069,9 @@
                        "value":  "在线播放失败"
                    },
                    {
-                       "name":  "online_playback_unavailable",
-                       "value":  "无法获取该 NAS 文件的在线播放地址"
-                   },
+                        "name":  "online_playback_unavailable",
+                        "value":  "无法获取该 NAS 文件的在线播放地址"
+                    },
                    {
                        "name":  "online_playback_mobile_data_warning",
                        "value":  "在线播放，注意流量消耗"
@@ -1498,6 +1534,14 @@
                     {
                         "name":  "continue_song_missing",
                         "value":  "未找到《%s》"
+                    },
+                    {
+                        "name":  "continue_nas_connection_missing",
+                        "value":  "无法接续：本机未配置该 NAS 连接"
+                    },
+                    {
+                        "name":  "continue_nas_unavailable",
+                        "value":  "无法接续：NAS 无法访问或文件不存在"
                     },
                     {
                         "name":  "share_song",

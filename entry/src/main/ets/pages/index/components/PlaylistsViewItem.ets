@@ -5,14 +5,14 @@ import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { CollectionRow } from '../../../components/CollectionRow';
 import { CollectionCard } from '../../../components/CollectionCard';
 import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
-import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
+import { PlaylistSummary } from '../PlaylistSummary';
 
 @ComponentV2
 export struct PlaylistsViewItem {
   @Require @Param vm: PlayerViewModel;
   @Require @Param selection: LibrarySelection;
   @Require @Param playlist: Playlist;
-  @Require @Param summary: NightSeaPlaylistSummary;
+  @Require @Param summary: PlaylistSummary;
   @Param coverVersion: number = 0;
   @Param listRowsLayout: boolean = true;
   @Param coverSize: number = 160;

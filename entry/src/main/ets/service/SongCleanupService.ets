@@ -12,17 +12,17 @@ import { CloudSyncPhase } from '../model/CloudSyncState';
 import {
   TABLE_SONG_COVERS, TABLE_SONG_FILES, TABLE_SONG_LYRICS, TABLE_SONG_META
 } from './cloud/CloudTableDefinitions';
-import { CloudAudioFileStore } from './cache/CloudAudioFileStore';
-import { SongLibraryStore } from './cache/SongLibraryStore';
+import { CloudAudioFileAccess } from './storage/CloudAudioFileAccess';
+import { SongLibraryStore } from './storage/SongLibraryStore';
 import { cloudFileSyncService } from './CloudFileSyncService';
-import { cloudSyncService } from './CloudSyncService';
-import { SongInfoService } from './SongInfoService';
+import { cloudTableSyncService } from './CloudTableSyncService';
+import { SongFileInfoService } from './SongFileInfoService';
 
 export class SongCleanupCloudResult {
   fileRowsByKey: Map<string, SongFileRow> = new Map<string, SongFileRow>();
 }
 
-export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileStore,
+export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileAccess,
   context: common.UIAbilityContext | undefined,
   removed: Song[], options: SongRemovalOptions): Promise<SongCleanupCloudResult> {
   const result: SongCleanupCloudResult = new SongCleanupCloudResult();
@@ -37,25 +37,25 @@ export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileStore,
     options.deleteCoverRows || options.deleteSongLyricRows || options.deleteSongFileRows;
   if (deleteCloudRows) {
     // 先让进行中的同步收尾，避免 cloud-first 拉取把刚删除的行重新写回本地。
-    await cloudSyncService.waitForIdleForMutation(context);
+    await cloudTableSyncService.waitForIdleForMutation(context);
   }
   if (options.deleteCloudAudioBlobs) {
-    const rows: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+    const rows: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
     for (let i = 0; i < rows.length; i++) {
       result.fileRowsByKey.set(rows[i].songKey, rows[i]);
     }
   }
   if (options.tombstoneSongMetaRows) {
-    await cloudSyncService.tables.tombstoneSongMetaRows(context, keys);
+    await cloudTableSyncService.tables.tombstoneSongMetaRows(context, keys);
   }
   if (options.deleteCoverRows) {
-    await cloudSyncService.tables.deleteCoverFiles(context, keys);
+    await cloudTableSyncService.tables.deleteCoverFiles(context, keys);
   }
   if (options.deleteSongLyricRows) {
-    await cloudSyncService.tables.deleteSongLyricRows(context, keys);
+    await cloudTableSyncService.tables.deleteSongLyricRows(context, keys);
   }
   if (options.deleteSongFileRows) {
-    await cloudSyncService.tables.deleteSongFiles(context, keys);
+    await cloudTableSyncService.tables.deleteSongFiles(context, keys);
   }
   if (deleteCloudRows) {
     const tables: string[] = [];
@@ -71,9 +71,9 @@ export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileStore,
     if (options.deleteSongFileRows) {
       tables.push(TABLE_SONG_FILES);
     }
-    const synced: boolean = await cloudSyncService.syncTablesNowAndWait(context, tables,
+    const synced: boolean = await cloudTableSyncService.syncTablesNowAndWait(context, tables,
       SONG_DELETE_SYNC_WAIT_MS, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST);
-    if (!synced || cloudSyncService.phase !== CloudSyncPhase.SUCCESS) {
+    if (!synced || cloudTableSyncService.phase !== CloudSyncPhase.SUCCESS) {
       Logger.warn('CloudSync',
         `song cloud deletion sync incomplete: keys=${keys.length} tables=${tables.length}`);
     } else {
@@ -98,16 +98,16 @@ export async function cleanupCloudRemovedSongs(cloudFiles: CloudAudioFileStore,
   return result;
 }
 
-export function cleanupLocalRemovedSongs(songs: SongLibraryStore, cloudFiles: CloudAudioFileStore,
+export function cleanupLocalRemovedSongs(songs: SongLibraryStore, cloudFiles: CloudAudioFileAccess,
   context: common.UIAbilityContext | undefined,
   removed: Song[], remaining: Song[], options: SongRemovalOptions,
   fileRowsByKey: Map<string, SongFileRow>): void {
   for (let i = 0; i < removed.length; i++) {
     const song: Song = removed[i];
-    SongInfoService.invalidate(song.filePath);
+    SongFileInfoService.invalidate(song.filePath);
     songs.deleteSong(song, remaining);
     if (options.deleteCloudAudioCopies) {
-      cloudFiles.removeCloudAudioCopy(song);
+      cloudFiles.removeUploadedAudioCopy(song);
     }
     if (options.deleteCloudLibraryCopies && context !== undefined) {
       if (options.cloudLibraryCopiesRequireCloudPath && song.cloudPath.length === 0) {
@@ -120,8 +120,8 @@ export function cleanupLocalRemovedSongs(songs: SongLibraryStore, cloudFiles: Cl
       } else if (song.cloudPath.length > 0) {
         fileName = song.cloudPath;
       }
-      cloudFiles.removeCloudLibraryAudioCopy(context, song.id, fileName);
-      cloudFiles.removeLegacyCloudAudioCopy(context, song);
+      cloudFiles.removeRestoredAudioCopy(context, song.id, fileName);
+      cloudFiles.removeLegacyCloudAudioCache(context, song);
     }
   }
 }

@@ -13,8 +13,8 @@ export interface CloudLibraryHost {
   getPlaylists: () => Playlist[];
   setPlaylists: (playlists: Playlist[]) => void;
   getNasConnectionIds: () => string[];
-  getCloudSourceFilterAvailable: () => boolean;
-  setCloudSourceFilterAvailable: (available: boolean) => void;
+  getCloudLibraryAvailable: () => boolean;
+  setCloudLibraryAvailable: (available: boolean) => void;
   getCloudBadge: () => CloudBadgeUiState;
   setCloudBadge: (state: CloudBadgeUiState) => void;
   setCloudAudioCount: (count: number) => void;

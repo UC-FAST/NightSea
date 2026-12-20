@@ -32,7 +32,7 @@ export struct CategoryDetailView {
   @Param viewData: DetailViewData = new DetailViewData();
   @Param refreshing: boolean = false;
   @Param sourceFilter: number = 0;
-  @Param cloudSourceFilterAvailable: boolean = false;
+  @Param cloudLibraryAvailable: boolean = false;
   @Param searching: boolean = false;
   @Param playlistDetail: boolean = false;
   @Param selectedLetter: string = '';
@@ -89,7 +89,7 @@ export struct CategoryDetailView {
   }
 
   private showNasBadge(song: Song): boolean {
-    return song.onlineOnly && this.leadingIconForSong(song).length === 0;
+    return song.nasOnly && this.leadingIconForSong(song).length === 0;
   }
 
   private coverVersionForUi(): number {
@@ -103,7 +103,7 @@ export struct CategoryDetailView {
       confirmLabel: I18n.t('webdav_cancel_download'),
       cancelLabel: I18n.t('webdav_continue_download'),
       onConfirm: () => {
-        this.vm.nasImporter.cancelDownload();
+        this.vm.nasBrowseController.cancelDownload();
       }
     });
   }
@@ -129,12 +129,12 @@ export struct CategoryDetailView {
       showActions: this.isSongSelectable(song),
       showFavorite: this.showFavoriteActions,
       cloudState: this.vm.cloudLibrary.cloudSyncBadgeState(song, this.vm.cloudBadge),
-      nasOnline: this.showNasBadge(song),
+      nasOnly: this.showNasBadge(song),
       downloading: this.vm.cloudLibrary.isCloudSongDownloading(song.id),
-      nasDownloadProgress: this.vm.nasImporter.downloadProgressForSong(song),
-      nasDownloadQueued: this.vm.nasImporter.isSongQueued(song),
-      nasDownloadImporting: this.vm.nasImporter.isSongImporting(song),
-      nasDownloadCompleted: this.vm.nasImporter.isSongCompleted(song),
+      nasDownloadProgress: this.vm.nasBrowseController.downloadProgressForSong(song),
+      nasDownloadQueued: this.vm.nasBrowseController.isSongQueued(song),
+      nasDownloadImporting: this.vm.nasBrowseController.isSongImporting(song),
+      nasDownloadCompleted: this.vm.nasBrowseController.isSongCompleted(song),
       selected: this.selection.isSelected(song.id),
       disabledRow: this.selection.manageMode && !this.isSongSelectable(song),
       onFavorite: () => {
@@ -155,7 +155,7 @@ export struct CategoryDetailView {
           }
           return;
         }
-        if (this.vm.nasImporter.downloadProgressForSong(song) >= 0) {
+        if (this.vm.nasBrowseController.downloadProgressForSong(song) >= 0) {
           this.confirmCancelDownload(song);
           return;
         }
@@ -189,7 +189,7 @@ export struct CategoryDetailView {
               this.onClearSearch();
             }
           })
-        } else if (!this.cloudSourceFilterAvailable && (!this.playlistDetail || this.viewData.hasHiddenCloudSongs)) {
+        } else if (!this.cloudLibraryAvailable && (!this.playlistDetail || this.viewData.hasHiddenCloudSongs)) {
           EmptyStateView({
             iconName: 'cloud-off',
             title: I18n.t('cloud_sync_turned_off'),

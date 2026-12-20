@@ -6,11 +6,11 @@ import { SheetSession } from './sheets/SheetSession';
 export interface IndexSheetPresenterHost {
   getSheet: () => SheetSession;
   setPickerRenamingId: (id: string) => void;
-  getPickerCreateParent: () => SheetKind;
-  setPickerCreateParent: (kind: SheetKind) => void;
+  getPickerPlaylistNameParent: () => SheetKind;
+  setPickerPlaylistNameParent: (kind: SheetKind) => void;
   setPickerPendingAddSongs: (value: boolean) => void;
-  setPickerCreateName: (name: string) => void;
-  cancelCreateSheet: () => void;
+  setPickerPlaylistNameDraft: (name: string) => void;
+  cancelPlaylistNameSheet: () => void;
   isLandscape: () => boolean;
   isCompactScreen: () => boolean;
   isCompactWide: () => boolean;
@@ -23,7 +23,7 @@ export interface IndexSheetPresenterHost {
   handleSettingsPanelBack: () => boolean;
   closeSettingsPanel: () => void;
   resetSettingsPanel: () => void;
-  handleWebDavImportBack: () => boolean;
+  handleNasConnectionsBack: () => boolean;
   /** 上传到 NAS 面板内部回退；true 表示已消费返回。 */
   handleNasUploadBack: () => boolean;
 }
@@ -59,7 +59,7 @@ export class IndexSheetPresenter {
 
   sheetKeyboardAvoidMode(): SheetKeyboardAvoidMode {
     const active: SheetKind = this.host.getSheet().active;
-    if (active === SheetKind.WEBDAV_IMPORT || active === SheetKind.NAS_UPLOAD) {
+    if (active === SheetKind.NAS_CONNECTIONS || active === SheetKind.NAS_UPLOAD) {
       return SheetKeyboardAvoidMode.NONE;
     }
     return SheetKeyboardAvoidMode.TRANSLATE_AND_SCROLL;
@@ -67,7 +67,7 @@ export class IndexSheetPresenter {
 
   sheetHeight(): SheetSize | Length {
     const sheet: SheetSession = this.host.getSheet();
-    if (sheet.active === SheetKind.WEBDAV_IMPORT || sheet.active === SheetKind.SYNC_FOLDERS) {
+    if (sheet.active === SheetKind.NAS_CONNECTIONS || sheet.active === SheetKind.SYNC_FOLDERS) {
       return SheetSize.LARGE;
     }
     if (sheet.active === SheetKind.EDIT_PLAYLIST) {
@@ -79,7 +79,7 @@ export class IndexSheetPresenter {
     if (sheet.active === SheetKind.LYRICS_APPLY) {
       return SheetSize.LARGE;
     }
-    if (sheet.active === SheetKind.UPLOAD_OPTIONS || sheet.active === SheetKind.NAS_UPLOAD) {
+    if (sheet.active === SheetKind.UPLOAD_TARGET || sheet.active === SheetKind.NAS_UPLOAD) {
       return SheetSize.FIT_CONTENT;
     }
     if (sheet.active === SheetKind.GROUP_SONGS) {
@@ -102,7 +102,7 @@ export class IndexSheetPresenter {
       }
       return SheetSize.FIT_CONTENT;
     }
-    if (sheet.active === SheetKind.QUEUE || sheet.active === SheetKind.CREATE ||
+    if (sheet.active === SheetKind.QUEUE || sheet.active === SheetKind.PLAYLIST_NAME ||
       sheet.active === SheetKind.IMPORT || sheet.active === SheetKind.SONG_ACTIONS ||
       sheet.active === SheetKind.SONG_INFO || sheet.active === SheetKind.SONG_META ||
       sheet.active === SheetKind.SORT || sheet.active === SheetKind.PLAYLIST_SORT ||
@@ -116,9 +116,9 @@ export class IndexSheetPresenter {
     const sheet: SheetSession = this.host.getSheet();
     sheet.clearAfterDismiss();
     this.host.setPickerRenamingId('');
-    this.host.setPickerCreateParent(SheetKind.NONE);
+    this.host.setPickerPlaylistNameParent(SheetKind.NONE);
     this.host.setPickerPendingAddSongs(false);
-    this.host.setPickerCreateName('');
+    this.host.setPickerPlaylistNameDraft('');
     this.host.resetSettingsPanel();
     this.host.resetKeyboard();
   }
@@ -135,13 +135,13 @@ export class IndexSheetPresenter {
       return;
     }
     // 从「添加到歌单」进入新建面板：关闭时先回到选择面板。
-    if (sheet.active === SheetKind.CREATE && this.host.getPickerCreateParent() !== SheetKind.NONE) {
-      this.host.cancelCreateSheet();
+    if (sheet.active === SheetKind.PLAYLIST_NAME && this.host.getPickerPlaylistNameParent() !== SheetKind.NONE) {
+      this.host.cancelPlaylistNameSheet();
       return;
     }
     // 返回手势：歌词二级菜单回到歌曲操作面板；歌单选择/歌曲信息回到上一级菜单。
     if (action.reason === DismissReason.PRESS_BACK) {
-      if (sheet.active === SheetKind.WEBDAV_IMPORT && this.host.handleWebDavImportBack()) {
+      if (sheet.active === SheetKind.NAS_CONNECTIONS && this.host.handleNasConnectionsBack()) {
         return;
       }
       if (sheet.active === SheetKind.NAS_UPLOAD && this.host.handleNasUploadBack()) {

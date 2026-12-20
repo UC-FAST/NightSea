@@ -2,7 +2,7 @@ import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
 import { Icon } from '../common/Icons';
 import { copyPlainText } from '../common/Clipboard';
-import { songInfoCopyText } from '../common/SongInfoCopy';
+import { songCopyText } from '../common/SongCopyText';
 import { showAppToast } from '../common/Toast';
 import { formatBytes, formatDuration } from '../model/Song';
 import { COVER_SPIN_FRAME_MS } from '../common/Timing';
@@ -49,9 +49,9 @@ export struct SongInfoSheet {
   @Param playCount: number = 0;
   @Param cloudOnly: boolean = false;
   /** NAS 在线歌曲：只展示远端文件信息，不读取本地技术信息。 */
-  @Param onlineOnly: boolean = false;
+  @Param nasOnly: boolean = false;
   @Param dlnaConnection: boolean = false;
-  @Param onlineConnectionName: string = '';
+  @Param nasConnectionName: string = '';
   @Param loudnessGainDb: number = 0;
   @Param loudnessPeak: number = 0;
   @Param loudnessReady: boolean = false;
@@ -109,7 +109,7 @@ export struct SongInfoSheet {
   }
 
   @Monitor('vm.lyricsSourceSignature')
-  onSourceVersionChanged(mon?: IMonitor): void {
+  onLyricsSourceSignatureChanged(mon?: IMonitor): void {
     this.loadLyricsSource();
   }
 
@@ -130,7 +130,7 @@ export struct SongInfoSheet {
     this.mimeType = '';
     this.coverSourceLabel = '';
     this.coverMissing = false;
-    if (this.onlineOnly) {
+    if (this.nasOnly) {
       this.loadToken++;
       return;
     }
@@ -197,7 +197,7 @@ export struct SongInfoSheet {
 
   /** 复制「歌名 - 歌手名」；成功后切换为对勾图标并保持到关闭或切歌。 */
   private copySongInfo(): void {
-    const text: string = songInfoCopyText(I18n.displaySongTitle(this.title), this.artist);
+    const text: string = songCopyText(I18n.displaySongTitle(this.title), this.artist);
     const token: number = ++this.copyRequestToken;
     copyPlainText(this.getUIContext(), text, I18n.t('song_info_copied'), I18n.t('song_info_copy_failed'),
       (copied: boolean): void => {
@@ -576,14 +576,14 @@ export struct SongInfoSheet {
       .alignItems(VerticalAlign.Center)
       .margin({ bottom: SHEET_SECTION_GAP })
 
-      if (this.onlineOnly) {
+      if (this.nasOnly) {
         this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
         this.InfoRow(I18n.t('info_file_format'), this.fileFormat())
         this.InfoRow(I18n.t('info_duration'), this.durationText())
         this.InfoRow(I18n.t('info_file_size'), formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize))
         this.InfoRow(I18n.t('info_bitrate'), this.bitrateText())
-        if (this.onlineConnectionName.length > 0) {
-          this.InfoRow(I18n.t('info_connection'), this.onlineConnectionName)
+        if (this.nasConnectionName.length > 0) {
+          this.InfoRow(I18n.t('info_connection'), this.nasConnectionName)
         }
         this.InfoPathRow(I18n.t('info_remote_path'),
           this.dlnaConnection ? dlnaDisplayRemotePath(this.sourcePath) : this.sourcePath)

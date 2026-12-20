@@ -1,7 +1,7 @@
 import { image } from '@kit.ImageKit';
 import { Theme } from '../common/Theme';
 import { CoverCacheHit, getCoverAccess } from '../common/CoverAccess';
-import { CoverLoader } from '../common/CoverLoader';
+import { CoverLoadGuard } from '../common/CoverLoadGuard';
 import { quantizeCoverDecodeSize } from '../common/CoverSizes';
 
 const SLIDE_SETTLE_DELAY_MS: number = 20;
@@ -69,7 +69,7 @@ export struct CoverArt {
   @Local private swipePreviewHasCover: boolean = false;
   private swipePreviewLoadedPath: string = '';
   private swipePreviewToken: number = 0;
-  private coverLoader: CoverLoader = new CoverLoader();
+  private coverLoadGuard: CoverLoadGuard = new CoverLoadGuard();
   private slideToken: number = 0;
   private slideStartTimer: number = -1;
   private slideSettleTimer: number = -1;
@@ -111,7 +111,7 @@ export struct CoverArt {
 
   private isSatisfiedFromCache(): boolean {
     return this.path.length > 0 && this.hasCover &&
-      !this.upgradePending && this.coverLoader.isLoaded(this.path);
+      !this.upgradePending && this.coverLoadGuard.isLoaded(this.path);
   }
 
   aboutToDisappear(): void {
@@ -123,7 +123,7 @@ export struct CoverArt {
     }
     this.releaseCoverOwner();
     // 使仍在解码的旧请求失效，避免已离开的行使 @State 回写。
-    this.coverLoader.begin();
+    this.coverLoadGuard.begin();
     this.slideToken++;
     this.swipePreviewToken++;
   }
@@ -241,7 +241,7 @@ export struct CoverArt {
       if (this.clearOnPathChange) {
         this.hasCover = false;
         this.pixelMap = undefined;
-        this.coverLoader.reset();
+        this.coverLoadGuard.reset();
       }
       this.applyCachedCover();
       if (this.path.length === 0) {
@@ -289,14 +289,14 @@ export struct CoverArt {
       this.pixelMap = undefined;
       this.hasCover = false;
       this.currentPath = '';
-      this.coverLoader.reset();
+      this.coverLoadGuard.reset();
       return;
     }
     if (pendingHasCover && pendingMap !== undefined && pendingPath === targetPath) {
       this.pixelMap = pendingMap;
       this.hasCover = true;
       this.currentPath = targetPath;
-      this.coverLoader.markLoaded(targetPath);
+      this.coverLoadGuard.markLoaded(targetPath);
       return;
     }
     this.currentPath = '';
@@ -318,7 +318,7 @@ export struct CoverArt {
       this.hasCover = false;
       this.currentPath = '';
       this.upgradePending = false;
-      this.coverLoader.reset();
+      this.coverLoadGuard.reset();
       return;
     }
     if (this.currentPath === targetPath && this.hasCover) {
@@ -329,7 +329,7 @@ export struct CoverArt {
       this.hasCover = true;
       this.currentPath = targetPath;
       this.upgradePending = false;
-      this.coverLoader.markLoaded(targetPath);
+      this.coverLoadGuard.markLoaded(targetPath);
       return;
     }
     const access = getCoverAccess();
@@ -342,7 +342,7 @@ export struct CoverArt {
         this.currentPath = targetPath;
         this.upgradePending = hit.size < targetSize;
         if (!this.upgradePending) {
-          this.coverLoader.markLoaded(targetPath);
+          this.coverLoadGuard.markLoaded(targetPath);
           return;
         }
         this.load();
@@ -372,9 +372,9 @@ export struct CoverArt {
       this.upgradePending = false;
       if (targetPath.length === 0) {
         this.loadDefaultArtwork();
-        this.coverLoader.reset();
+        this.coverLoadGuard.reset();
       } else {
-        this.coverLoader.markLoaded(targetPath);
+        this.coverLoadGuard.markLoaded(targetPath);
       }
     } else {
       this.promoteSwipeTargetFromCacheOrLoad(targetPath);
@@ -401,7 +401,7 @@ export struct CoverArt {
     this.upgradePending = false;
     if (targetPath.length === 0) {
       this.loadDefaultArtwork();
-      this.coverLoader.reset();
+      this.coverLoadGuard.reset();
       return;
     }
     const access = getCoverAccess();
@@ -414,7 +414,7 @@ export struct CoverArt {
         this.currentPath = targetPath;
         this.upgradePending = hit.size < targetSize;
         if (!this.upgradePending) {
-          this.coverLoader.markLoaded(targetPath);
+          this.coverLoadGuard.markLoaded(targetPath);
           return;
         }
       }
@@ -431,18 +431,18 @@ export struct CoverArt {
   private async load(): Promise<void> {
     const path: string = this.path;
     if (path.length === 0) {
-      this.coverLoader.begin();
+      this.coverLoadGuard.begin();
       if (this.hasCover) {
         this.hasCover = false;
         this.pixelMap = undefined;
-        this.coverLoader.reset();
+        this.coverLoadGuard.reset();
       }
       this.currentPath = '';
       this.upgradePending = false;
       return;
     }
     // 路径未变化时不重建，避免其它歌曲封面下载完成时列表整体闪烁
-    if (this.coverLoader.isLoaded(path) && this.hasCover) {
+    if (this.coverLoadGuard.isLoaded(path) && this.hasCover) {
       this.currentPath = path;
       this.upgradePending = false;
       return;
@@ -454,17 +454,17 @@ export struct CoverArt {
     const targetSize: number = this.targetSize();
     const priority: number = this.upgradePending ? COVER_PRIORITY_UPGRADE : COVER_PRIORITY_VISIBLE;
     this.upgradePending = false;
-    const token: number = this.coverLoader.begin();
+    const token: number = this.coverLoadGuard.begin();
     const pixelMap: image.PixelMap | undefined =
       await access.acquireCover(path, targetSize, this.ownerId, priority);
-    if (!this.coverLoader.isCurrent(token) || this.path !== path) {
+    if (!this.coverLoadGuard.isCurrent(token) || this.path !== path) {
       return;
     }
     if (pixelMap === undefined) {
-      if (!this.coverLoader.isLoaded(path)) {
+      if (!this.coverLoadGuard.isLoaded(path)) {
         this.hasCover = false;
         this.pixelMap = undefined;
-        this.coverLoader.reset();
+        this.coverLoadGuard.reset();
       }
       this.currentPath = path;
       return;
@@ -472,7 +472,7 @@ export struct CoverArt {
     const hadCover: boolean = this.hasCover;
     this.pixelMap = pixelMap;
     this.hasCover = true;
-    this.coverLoader.markLoaded(path);
+    this.coverLoadGuard.markLoaded(path);
     this.currentPath = path;
     if (!hadCover && !this.slideOnPathChange && this.revealAnimation) {
       // 首次出现时 1.04 -> 1 收进来，和背景淡入保持同一节奏
@@ -506,7 +506,7 @@ export struct CoverArt {
     // 缓存尺寸足够时直接短路 load()；不足时先显示缓存图，再低优先级升级。
     this.upgradePending = hit.size < targetSize;
     if (!this.upgradePending) {
-      this.coverLoader.markLoaded(this.path);
+      this.coverLoadGuard.markLoaded(this.path);
     }
   }
 
@@ -650,7 +650,7 @@ export struct CoverArt {
       this.pixelMap = this.nextPixelMap;
       this.hasCover = this.nextHasCover;
       this.sliding = false;
-      this.coverLoader.markLoaded(this.path);
+      this.coverLoadGuard.markLoaded(this.path);
       this.currentPath = this.path;
       // 新图已提升到底层（当前在屏幕外），保留顶层直到下层渲染完成，
       // 再复位进度并隐藏顶层，避免切换瞬间闪一帧空白。

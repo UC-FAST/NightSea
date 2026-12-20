@@ -25,7 +25,7 @@ export interface LyricsHostContext {
   setLyricsNoTimeline: (noTimeline: boolean) => void;
   setLyricsCleared: (cleared: boolean) => void;
   setSaveAsPreparingLyrics: (value: boolean) => void;
-  bumpLyricsSourceVersion: () => void;
+  recomputeLyricsSourceSignature: () => void;
   markCloudLyricsApplied: (songId: string) => void;
   clearCloudLyricsApplied: (songId: string) => void;
   isCloudLyricsApplied: (songId: string) => boolean;
@@ -65,7 +65,7 @@ export function buildLyricsHosts(ctx: LyricsHostContext): LyricsHosts {
     setLyricsNoTimeline: (noTimeline: boolean): void => ctx.setLyricsNoTimeline(noTimeline),
     setLyricsCleared: (cleared: boolean): void => ctx.setLyricsCleared(cleared),
     setSaveAsPreparingLyrics: (value: boolean): void => ctx.setSaveAsPreparingLyrics(value),
-    bumpLyricsSourceVersion: (): void => ctx.bumpLyricsSourceVersion(),
+    recomputeLyricsSourceSignature: (): void => ctx.recomputeLyricsSourceSignature(),
     markCloudLyricsApplied: (songId: string): void => ctx.markCloudLyricsApplied(songId),
     clearCloudLyricsApplied: (songId: string): void => ctx.clearCloudLyricsApplied(songId),
     isCloudLyricsApplied: (songId: string): boolean => ctx.isCloudLyricsApplied(songId),

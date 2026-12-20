@@ -78,7 +78,7 @@ function setupHost(): RecordingUploadHost {
   cloud.cloudOnly = true;
   host.songs.set('cloud', cloud);
   const online: Song = makeSong('online', '/data/online.mp3');
-  online.onlineOnly = true;
+  online.nasOnly = true;
   host.songs.set('online', online);
   return host;
 }

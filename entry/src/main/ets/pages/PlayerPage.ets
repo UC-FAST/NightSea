@@ -300,7 +300,7 @@ struct PlayerView {
   }
 
   private infoDown(): void {
-    if (this.vm.isOnlinePlayback()) {
+    if (this.vm.isNasPlayback()) {
       return;
     }
     this.getUIContext().animateTo({
@@ -312,7 +312,7 @@ struct PlayerView {
   }
 
   private infoUp(): void {
-    if (this.vm.isOnlinePlayback()) {
+    if (this.vm.isNasPlayback()) {
       return;
     }
     this.getUIContext().animateTo({
@@ -364,7 +364,7 @@ struct PlayerView {
             .accessibilityRole(AccessibilityRoleType.BUTTON)
             .accessibilityLevel('yes')
             .onClick(() => {
-              if (this.vm.isOnlinePlayback()) {
+              if (this.vm.isNasPlayback()) {
                 return;
               }
               this.onOpenSongMeta();
@@ -382,7 +382,7 @@ struct PlayerView {
             .accessibilityRole(AccessibilityRoleType.BUTTON)
             .accessibilityLevel('yes')
             .onClick(() => {
-              if (this.vm.isOnlinePlayback()) {
+              if (this.vm.isNasPlayback()) {
                 return;
               }
               this.onOpenSongMeta();
@@ -404,7 +404,7 @@ struct PlayerView {
           }
         })
 
-        if (!this.vm.isOnlinePlayback()) {
+        if (!this.vm.isNasPlayback()) {
           Button({ type: ButtonType.Normal, stateEffect: false }) {
             Icon({
               name: this.isFavorite() ? 'heart-fill' : 'heart',

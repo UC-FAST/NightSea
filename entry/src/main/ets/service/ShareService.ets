@@ -8,7 +8,7 @@ import { Song } from '../model/Song';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
 import { ensureDir, removeFileQuiet } from '../common/FileUtil';
-import { SongInfoService } from './SongInfoService';
+import { SongFileInfoService } from './SongFileInfoService';
 import {
   extensionWithDot as rawExtensionWithDot,
   replaceInvalidFileNameChars
@@ -54,7 +54,7 @@ export class ShareService {
     const record: systemShare.SharedRecord = {
       utd: uniformTypeDescriptor.UniformDataType.AUDIO,
       uri: fileUri.getUriFromPath(sharedPath),
-      title: SongInfoService.fileName(sharedPath),
+      title: SongFileInfoService.fileName(sharedPath),
       description: I18n.displayArtist(song.artist)
     };
     const data: systemShare.SharedData = new systemShare.SharedData(record);
@@ -122,7 +122,7 @@ export class ShareService {
       }
     }
     try {
-      const info = await SongInfoService.load(song.filePath);
+      const info = await SongFileInfoService.load(song.filePath);
       const mime: string = info.mimeType.split(';')[0].trim().toLowerCase();
       const extension: string = extensionWithDotFromMime(mime);
       if (extension.length > 0) {

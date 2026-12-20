@@ -1,5 +1,5 @@
 import { UNKNOWN_ALBUM, UNKNOWN_ARTIST, ROOT_FOLDER_NAME } from '../Constants';
-import { firstCoverPath } from '../CoverUtil';
+import { firstAvailableCoverPath } from '../CoverSelection';
 import { I18n } from '../I18n';
 import { PinyinHelper } from '../PinyinHelper';
 import { hashLastOrder } from './SortKeys';
@@ -90,7 +90,7 @@ export function groupSongs(songs: Song[], mode: number, sortMode: SongSortMode,
   if (mode === LibraryView.SONGS && songSectionField(mode, sortMode).length === 0) {
     const group: SongGroup = new SongGroup();
     group.songs = songs;
-    group.coverPath = firstCoverPath(songs);
+    group.coverPath = firstAvailableCoverPath(songs);
     groups.push(group);
     return groups;
   }
@@ -127,7 +127,7 @@ export function groupSongs(songs: Song[], mode: number, sortMode: SongSortMode,
   }
 
   for (let i = 0; i < groups.length; i++) {
-    groups[i].coverPath = firstCoverPath(groups[i].songs);
+    groups[i].coverPath = firstAvailableCoverPath(groups[i].songs);
   }
   if (mode === LibraryView.ALBUMS) {
     applyAlbumSubtitles(groups);

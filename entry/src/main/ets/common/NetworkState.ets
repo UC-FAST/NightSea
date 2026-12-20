@@ -2,7 +2,7 @@ import { connection } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from './Logger';
 
-/** 网络状态判断：仅用于上传前的 Wi-Fi 检查。 */
+/** 网络状态判断：Wi-Fi / 非 Wi-Fi（上传前 Wi-Fi 检查、NAS 在线播放流量提示）。 */
 export class NetworkState {
   static async isWifi(): Promise<boolean> {
     try {

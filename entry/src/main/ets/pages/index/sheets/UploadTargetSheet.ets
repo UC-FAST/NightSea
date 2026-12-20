@@ -1,13 +1,13 @@
 import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
 import { Icon } from '../../../common/Icons';
-import { webDavConnectionSubtitle } from '../../../common/WebDavPath';
+import { nasConnectionSubtitle } from '../../../common/NasPath';
 import { resolveWindowHeightVp } from '../../../common/WindowMetrics';
 import { DISABLED_ACTION_OPACITY } from '../../../common/library/LibraryConstants';
 import { SHEET_ROW_HEIGHT } from '../../../common/LayoutConstants';
 import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
-import { WebDavConnection } from '../../../model/WebDavConnection';
-import { isWebDavUploadConnection } from '../../../service/webdav/WebDavUploadRules';
+import { NasConnection } from '../../../model/NasConnection';
+import { isNasUploadConnection } from '../../../service/nas/NasUploadRules';
 
 const ROW_GAP: number = 4;
 const ROW_SIDE_PADDING: number = 8;
@@ -22,7 +22,7 @@ const MENU_MAX_WINDOW_RATIO: number = 0.6;
 export struct UploadTargetSheet {
   @Param showCloud: boolean = false;
   @Param cloudEnabled: boolean = false;
-  @Param nasConnections: WebDavConnection[] = [];
+  @Param nasConnections: NasConnection[] = [];
   @Param nasEnabled: boolean = false;
   @Param windowHeightVp: number = 0;
   @Event onPickCloud: () => void = () => {};
@@ -42,23 +42,23 @@ export struct UploadTargetSheet {
     return Math.min(contentHeight, maxHeight);
   }
 
-  private connectionKey(connection: WebDavConnection): string {
+  private connectionKey(connection: NasConnection): string {
     return `${connection.id}-${connection.name}-${connection.host}-${connection.port}-${connection.rootPath}`;
   }
 
-  private isReadOnlyConnection(connection: WebDavConnection): boolean {
-    return !isWebDavUploadConnection(connection);
+  private isReadOnlyConnection(connection: NasConnection): boolean {
+    return !isNasUploadConnection(connection);
   }
 
-  private isRowEnabled(connection: WebDavConnection): boolean {
+  private isRowEnabled(connection: NasConnection): boolean {
     return this.nasEnabled && !this.isReadOnlyConnection(connection);
   }
 
-  private rowTitle(connection: WebDavConnection): string {
+  private rowTitle(connection: NasConnection): string {
     return I18n.t('nas_upload_to_target', connection.name);
   }
 
-  private rowStateDescription(connection: WebDavConnection): string {
+  private rowStateDescription(connection: NasConnection): string {
     if (this.isReadOnlyConnection(connection)) {
       return I18n.t('nas_upload_dlna_unsupported');
     }
@@ -101,7 +101,7 @@ export struct UploadTargetSheet {
   }
 
   @Builder
-  NasRow(connection: WebDavConnection) {
+  NasRow(connection: NasConnection) {
     Row({ space: ROW_ACTION_GAP }) {
       Icon({
         name: 'externaldrive-3',
@@ -115,7 +115,7 @@ export struct UploadTargetSheet {
           .fontColor(this.isRowEnabled(connection) ? Theme.TEXT_1 : Theme.TEXT_3)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(webDavConnectionSubtitle(connection))
+        Text(nasConnectionSubtitle(connection))
           .fontSize(Theme.F_AUX)
           .fontColor(Theme.TEXT_3)
           .maxLines(1)
@@ -132,7 +132,7 @@ export struct UploadTargetSheet {
     .borderRadius(Theme.R_ROW)
     .accessibilityGroup(true)
     .accessibilityText(this.rowTitle(connection))
-    .accessibilityDescription(webDavConnectionSubtitle(connection))
+    .accessibilityDescription(nasConnectionSubtitle(connection))
     .accessibilityRole(AccessibilityRoleType.BUTTON)
     .accessibilityLevel('yes')
     .accessibilityStateDescription(this.rowStateDescription(connection))
@@ -157,11 +157,11 @@ export struct UploadTargetSheet {
           this.CloudRow()
         }
       }
-      ForEach(this.nasConnections, (connection: WebDavConnection) => {
+      ForEach(this.nasConnections, (connection: NasConnection) => {
         ListItem() {
           this.NasRow(connection)
         }
-      }, (connection: WebDavConnection) => this.connectionKey(connection))
+      }, (connection: NasConnection) => this.connectionKey(connection))
     }
     .width('100%')
     .height(this.listHeight())

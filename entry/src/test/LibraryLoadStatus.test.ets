@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { LibraryLoadStatus } from '../main/ets/service/cache/LoadStatus';
+import { LibraryLoadStatus } from '../main/ets/service/storage/LibraryLoadStatus';
 
 export default function libraryLoadStatusTest() {
   describe('LibraryLoadStatus', () => {

@@ -8,9 +8,9 @@ import { SheetSession } from '../main/ets/pages/index/sheets/SheetSession';
 class SheetPresenterState {
   sheet: SheetSession = new SheetSession();
   renamingId: string = '';
-  createParent: SheetKind = SheetKind.NONE;
+  playlistNameParent: SheetKind = SheetKind.NONE;
   pendingAddSongs: boolean = false;
-  createName: string = '';
+  playlistNameDraft: string = '';
   landscape: boolean = false;
   compactScreen: boolean = false;
   compactWide: boolean = false;
@@ -30,17 +30,17 @@ function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
     setPickerRenamingId: (id: string): void => {
       state.renamingId = id;
     },
-    getPickerCreateParent: (): SheetKind => state.createParent,
-    setPickerCreateParent: (kind: SheetKind): void => {
-      state.createParent = kind;
+    getPickerPlaylistNameParent: (): SheetKind => state.playlistNameParent,
+    setPickerPlaylistNameParent: (kind: SheetKind): void => {
+      state.playlistNameParent = kind;
     },
     setPickerPendingAddSongs: (value: boolean): void => {
       state.pendingAddSongs = value;
     },
-    setPickerCreateName: (name: string): void => {
-      state.createName = name;
+    setPickerPlaylistNameDraft: (name: string): void => {
+      state.playlistNameDraft = name;
     },
-    cancelCreateSheet: (): void => {
+    cancelPlaylistNameSheet: (): void => {
       state.cancelCalls++;
     },
     isLandscape: (): boolean => state.landscape,
@@ -59,7 +59,7 @@ function buildHost(state: SheetPresenterState): IndexSheetPresenterHost {
     },
     resetSettingsPanel: (): void => {
     },
-    handleWebDavImportBack: (): boolean => false,
+    handleNasConnectionsBack: (): boolean => false,
     handleNasUploadBack: (): boolean => false
   };
   return host;
@@ -124,7 +124,7 @@ export default function indexSheetPresenterTest() {
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
       state.sheet.active = SheetKind.GROUP_SONGS;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.MEDIUM);
-      state.sheet.active = SheetKind.UPLOAD_OPTIONS;
+      state.sheet.active = SheetKind.UPLOAD_TARGET;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
       state.sheet.active = SheetKind.NAS_UPLOAD;
       expect(presenter.sheetHeight()).assertEqual(SheetSize.FIT_CONTENT);
@@ -139,18 +139,18 @@ export default function indexSheetPresenterTest() {
       state.sheet.lyricsMenu = true;
       state.sheet.lyricsSubmenu = LyricsSubmenu.SOURCES;
       state.renamingId = 'p1';
-      state.createParent = SheetKind.PLAYLIST_PICKER;
+      state.playlistNameParent = SheetKind.PLAYLIST_PICKER;
       state.pendingAddSongs = true;
-      state.createName = 'name';
+      state.playlistNameDraft = 'name';
       presenter.closeAllSheets();
       expect(state.sheet.active).assertEqual(SheetKind.NONE);
       expect(state.sheet.parent).assertEqual(SheetKind.NONE);
       expect(state.sheet.lyricsMenu).assertFalse();
       expect(state.sheet.lyricsSubmenu).assertEqual(LyricsSubmenu.NONE);
       expect(state.renamingId).assertEqual('');
-      expect(state.createParent).assertEqual(SheetKind.NONE);
+      expect(state.playlistNameParent).assertEqual(SheetKind.NONE);
       expect(state.pendingAddSongs).assertFalse();
-      expect(state.createName).assertEqual('');
+      expect(state.playlistNameDraft).assertEqual('');
       expect(state.resetKeyboardCalls).assertEqual(1);
     });
 
@@ -178,8 +178,8 @@ export default function indexSheetPresenterTest() {
       const presenter: IndexSheetPresenter = new IndexSheetPresenter(buildHost(state));
       const dismissed: boolean[] = [false];
 
-      state.sheet.active = SheetKind.CREATE;
-      state.createParent = SheetKind.PLAYLIST_PICKER;
+      state.sheet.active = SheetKind.PLAYLIST_NAME;
+      state.playlistNameParent = SheetKind.PLAYLIST_PICKER;
       presenter.handleWillDismiss(makeAction(DismissReason.PRESS_BACK, dismissed));
       expect(state.cancelCalls).assertEqual(1);
       expect(dismissed[0]).assertFalse();

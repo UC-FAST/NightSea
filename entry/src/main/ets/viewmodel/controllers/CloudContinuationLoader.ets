@@ -6,9 +6,9 @@ import { Song } from '../../model/Song';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { SongFileRow } from '../../model/SongFileRow';
 import { AccountService } from '../../service/AccountService';
-import { CacheService } from '../../service/CacheService';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
-import { cloudSyncService } from '../../service/CloudSyncService';
+import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
+import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { CloudLibraryHost } from './CloudLibraryHost';
 import { buildContinuationCandidates } from './CloudLibraryRules';
 
@@ -28,24 +28,24 @@ export class CloudContinuationLoader {
   /** 接续回退：账号已登录时读取云端候选；云同步开启才先刷新云端表。 */
   async loadContinuationCandidates(): Promise<Song[]> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
-    if (context === undefined || !AccountService.load().isLoggedIn() || !cloudSyncService.isEnabled()) {
+    if (context === undefined || !AccountService.load().isLoggedIn() || !cloudTableSyncService.isEnabled()) {
       return [];
     }
     try {
-      const ready: boolean = await cloudSyncService.init(context);
+      const ready: boolean = await cloudTableSyncService.init(context);
       if (!ready) {
         return [];
       }
-      if (cloudSyncService.isEnabled()) {
+      if (cloudTableSyncService.isEnabled()) {
         try {
-          await cloudSyncService.syncNowAndWait(context, CONTINUATION_CLOUD_SYNC_TIMEOUT_MS);
+          await cloudTableSyncService.syncNowAndWait(context, CONTINUATION_CLOUD_SYNC_TIMEOUT_MS);
         } catch (error) {
           const err = error as BusinessError;
           Logger.warn('Continue', `cloud sync before continuation failed: ${err.code} ${err.message}`);
         }
       }
-      const metas: SongMetaRow[] = await cloudSyncService.tables.querySongMeta();
-      const files: SongFileRow[] = await cloudSyncService.tables.querySongFiles();
+      const metas: SongMetaRow[] = await cloudTableSyncService.tables.querySongMeta();
+      const files: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
       const candidates: Song[] = buildContinuationCandidates(metas, files, (): number => Date.now());
       Logger.info('Continue', `cloud continuation candidates=${candidates.length}`);
       return candidates;
@@ -73,7 +73,7 @@ export class CloudContinuationLoader {
       }
       return song;
     }
-    candidate.id = CacheService.newSongId();
+    candidate.id = LibraryStorageService.newSongId();
     this.host.setSongs(songs.concat([candidate]));
     this.cache.saveSongs(this.host.getSongs());
     this.host.bumpLibraryVersion();

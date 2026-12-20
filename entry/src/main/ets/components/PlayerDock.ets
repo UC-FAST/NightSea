@@ -7,7 +7,6 @@ import { PlaybackSpeedDial } from './PlaybackSpeedDial';
 
 /** 播放页 / 歌词页共用底部控件层的高度，两个页面据此预留空间。 */
 const PLAYER_DOCK_HEIGHT: number = 160;
-/** 宽屏/固定布局下控件层相对屏幕底部的抬升量。 */
 /** 底部 padding 的基准偏移；实际竖屏留白由 playerDockBottomGapVp 计算。 */
 const DOCK_BOTTOM_PADDING: number = 22;
 /** 竖屏底部留白占屏幕高度的比例，并限制上下限。 */

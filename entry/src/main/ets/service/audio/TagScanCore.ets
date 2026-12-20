@@ -1,5 +1,5 @@
 import { fileIo } from '@kit.CoreFileKit';
-import { isTagWritableAudioFile } from '../../common/AudioFormats';
+import { isHeaderOnlyLoudnessTagFormat } from '../../common/AudioFormats';
 import {
   encodeLoudnessTagInfo, expandedHeadLength, HEAD_SCAN_BYTES, LoudnessTagInfo, scanLoudnessTagBytes,
   TAIL_SCAN_BYTES, TRACK_HEAD_SCAN_BYTES, TRACK_TAIL_SCAN_BYTES
@@ -49,7 +49,7 @@ export function scanLoudnessFileSync(filePath: string): string {
         return encodeLoudnessTagInfo(info);
       }
     }
-    if (isTagWritableAudioFile(filePath)) {
+    if (isHeaderOnlyLoudnessTagFormat(filePath)) {
       return '';
     }
     if (stat.size > headLength) {

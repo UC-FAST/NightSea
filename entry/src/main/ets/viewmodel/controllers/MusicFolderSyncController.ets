@@ -15,22 +15,22 @@ import {
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongRemovalOptions, SongRemovalReason, songRemovalOptions } from '../../common/SongRemovalOptions';
-import { FolderSyncResult, FolderSyncSnapshot } from '../../common/FolderSyncResult';
-import { shouldKeepEmptyScan, shouldKeepPartialScan } from '../../common/FolderSyncGuard';
+import { MusicFolderSyncResult, MusicFolderSyncSnapshot } from '../../common/MusicFolderSyncResult';
+import { shouldKeepEmptyScan, shouldKeepPartialScan } from '../../common/MusicFolderSyncGuard';
 import { SettingsAccess } from '../../common/SettingsAccess';
-import { CacheService } from '../../service/CacheService';
-import { AudioImportAccess } from '../../service/cache/AudioImportAccess';
-import { CloudAudioFileStore } from '../../service/cache/CloudAudioFileStore';
-import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
-import { SongLibraryStore } from '../../service/cache/SongLibraryStore';
+import { LibraryStorageService } from '../../service/LibraryStorageService';
+import { AudioImportAccess } from '../../service/storage/AudioImportAccess';
+import { CloudAudioFileAccess } from '../../service/storage/CloudAudioFileAccess';
+import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
+import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { cleanupLocalRemovedSongs } from '../../service/SongCleanupService';
 import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinator';
-import { importNotificationService } from '../../service/ImportNotificationService';
-import { AudioFingerprint, FolderScanResult, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
-import { SongInfoService } from '../../service/SongInfoService';
+import { importSyncNotificationService } from '../../service/ImportSyncNotificationService';
+import { ContentFingerprint, FolderScanResult, MusicFolderService, ScannedAudio } from '../../service/MusicFolderService';
+import { SongFileInfoService } from '../../service/SongFileInfoService';
 import { ImportController } from './ImportController';
-import { FolderSidecarLyricsHost, FolderSidecarLyricsImporter } from './FolderSidecarLyricsImporter';
-import { FolderSyncRun } from './FolderSyncRun';
+import { MusicFolderSidecarLyricsHost, MusicFolderSidecarLyricsImporter } from './MusicFolderSidecarLyricsImporter';
+import { MusicFolderSyncRun } from './MusicFolderSyncRun';
 import {
   appendFolderAddedSongs,
   folderStatsKey,
@@ -39,13 +39,13 @@ import {
   isMissingFromFolderScan,
   shouldRefreshScannedFile,
   shouldRemoveAfterFolderScan
-} from './FolderSyncRules';
+} from './MusicFolderSyncRules';
 
 const FOLDER_SYNC_PROGRESS_INTERVAL_MS: number = 100;
 const FOLDER_SYNC_STALL_TIMEOUT_MS: number = 300000;
 
 /** 音乐文件夹同步需要宿主提供的观察状态与曲库联动口。 */
-export interface FolderSyncHost extends FolderSidecarLyricsHost {
+export interface MusicFolderSyncHost extends MusicFolderSidecarLyricsHost {
   getContext: () => common.UIAbilityContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
   ensureNotificationPermission: () => Promise<boolean>;
@@ -78,7 +78,7 @@ export interface FolderSyncHost extends FolderSidecarLyricsHost {
   applyBlockedStatesToNewSongs: () => void;
   uploadSongCoversAfterCoverFetch: (songs: Song[]) => Promise<void>;
   autoUploadImportedSongs: (songs: Song[]) => void;
-  bumpLyricsSourceVersion: () => void;
+  recomputeLyricsSourceSignature: () => void;
   removeSongsForFolderSync: (ids: string[]) => Promise<void>;
   publishImportedSong: (song: Song) => void;
   setFolderSyncUri: (uri: string) => void;
@@ -104,23 +104,23 @@ export interface FolderSyncHost extends FolderSidecarLyricsHost {
 export class MusicFolderSyncController {
   private songs: SongLibraryStore;
   private imports: AudioImportAccess;
-  private cloudFiles: CloudAudioFileStore;
+  private cloudFiles: CloudAudioFileAccess;
   private settings: SettingsAccess;
   private importer: ImportController;
-  private host: FolderSyncHost;
-  private sidecarLyrics: FolderSidecarLyricsImporter;
+  private host: MusicFolderSyncHost;
+  private sidecarLyrics: MusicFolderSidecarLyricsImporter;
   private lastFolderSyncProgressAt: number = 0;
 
   constructor(songs: SongLibraryStore, imports: AudioImportAccess, lyrics: LyricsCacheAccess,
-    cloudFiles: CloudAudioFileStore, settings: SettingsAccess, importer: ImportController,
-    host: FolderSyncHost) {
+    cloudFiles: CloudAudioFileAccess, settings: SettingsAccess, importer: ImportController,
+    host: MusicFolderSyncHost) {
     this.songs = songs;
     this.imports = imports;
     this.cloudFiles = cloudFiles;
     this.settings = settings;
     this.importer = importer;
     this.host = host;
-    this.sidecarLyrics = new FolderSidecarLyricsImporter(lyrics, imports, host);
+    this.sidecarLyrics = new MusicFolderSidecarLyricsImporter(lyrics, imports, host);
   }
 
   /** 单文件夹同步：加锁、更新进度并在结束后提示结果。 */
@@ -146,12 +146,12 @@ export class MusicFolderSyncController {
     this.host.setFolderSyncIndex(1);
     this.host.setFolderSyncTotal(1);
     this.resetFolderSyncProgress();
-    let result: FolderSyncResult = new FolderSyncResult();
+    let result: MusicFolderSyncResult = new MusicFolderSyncResult();
     let syncSucceeded: boolean = false;
     try {
       // 通知权限只影响进度展示，不阻塞同步。
       void this.host.ensureNotificationPermission();
-      void importNotificationService.startFolderSync(1);
+      void importSyncNotificationService.startFolderSync(1);
       try {
         await withTimeout(backgroundTaskCoordinator.setSyncActive(true),
           IMPORT_SETUP_TIMEOUT_MS, 'sync background task setup');
@@ -164,10 +164,10 @@ export class MusicFolderSyncController {
       if (session === this.host.getFolderSyncSession()) {
         this.resetFolderSyncState();
         if (syncSucceeded) {
-          void importNotificationService.finishFolderSync(result.added, result.blocked,
+          void importSyncNotificationService.finishFolderSync(result.added, result.blocked,
             this.folderSyncNoNewReason(result));
         } else {
-          void importNotificationService.failFolderSync();
+          void importSyncNotificationService.failFolderSync();
         }
         void backgroundTaskCoordinator.setSyncActive(false);
         if (syncSucceeded) {
@@ -235,15 +235,15 @@ export class MusicFolderSyncController {
     this.host.setFolderSyncSession(session);
     this.host.setFolderSyncStartedAt(Date.now());
     this.host.setFolderSyncProgressAt(this.host.getFolderSyncStartedAt());
-    const total: FolderSyncResult = new FolderSyncResult();
-    const snapshots: FolderSyncSnapshot[] = [];
+    const total: MusicFolderSyncResult = new MusicFolderSyncResult();
+    const snapshots: MusicFolderSyncSnapshot[] = [];
     let failedFolders: number = 0;
     let keptFolders: number = 0;
     let allFailed: boolean = true;
     try {
       // 通知权限只影响进度展示，不阻塞同步。
       void this.host.ensureNotificationPermission();
-      void importNotificationService.startFolderSync(uris.length);
+      void importSyncNotificationService.startFolderSync(uris.length);
       try {
         await withTimeout(backgroundTaskCoordinator.setSyncActive(true),
           IMPORT_SETUP_TIMEOUT_MS, 'sync background task setup');
@@ -262,9 +262,9 @@ export class MusicFolderSyncController {
         this.host.setFolderSyncIndex(i + 1);
         this.host.setFolderSyncTotal(uris.length);
         this.resetFolderSyncProgress();
-        const snapshot: FolderSyncSnapshot | undefined =
-          deleteMissing ? new FolderSyncSnapshot() : undefined;
-        const one: FolderSyncResult = await this.syncOneMusicFolder(uris[i], true, snapshot, session);
+        const snapshot: MusicFolderSyncSnapshot | undefined =
+          deleteMissing ? new MusicFolderSyncSnapshot() : undefined;
+        const one: MusicFolderSyncResult = await this.syncOneMusicFolder(uris[i], true, snapshot, session);
         if (!this.isFolderSyncSessionActive(session)) {
           return;
         }
@@ -288,7 +288,7 @@ export class MusicFolderSyncController {
         }
         const removalIds: string[] = [];
         for (let i = 0; i < snapshots.length; i++) {
-          const snapshot: FolderSyncSnapshot = snapshots[i];
+          const snapshot: MusicFolderSyncSnapshot = snapshots[i];
           const snapshotFolderKey: string = MusicFolderService.dedupKey(snapshot.uri);
           const songs: Song[] = this.host.getSongs();
           for (let j = 0; j < songs.length; j++) {
@@ -311,9 +311,9 @@ export class MusicFolderSyncController {
       if (session === this.host.getFolderSyncSession()) {
         this.resetFolderSyncState();
         if (allFailed) {
-          void importNotificationService.failFolderSync();
+          void importSyncNotificationService.failFolderSync();
         } else {
-          void importNotificationService.finishFolderSync(total.added, total.blocked,
+          void importSyncNotificationService.finishFolderSync(total.added, total.blocked,
             this.folderSyncNoNewReason(total));
         }
         void backgroundTaskCoordinator.setSyncActive(false);
@@ -351,7 +351,7 @@ export class MusicFolderSyncController {
       Logger.warn('Import', 'recover stale folder sync state');
       this.host.setFolderSyncSession(this.host.getFolderSyncSession() + 1);
       this.resetFolderSyncState();
-      void importNotificationService.failFolderSync();
+      void importSyncNotificationService.failFolderSync();
       void backgroundTaskCoordinator.setSyncActive(false);
     }
   }
@@ -387,7 +387,7 @@ export class MusicFolderSyncController {
     this.host.setFolderSyncProgressAt(now);
     this.host.setFolderSyncProcessed(processed);
     this.host.setFolderSyncScanned(total);
-    importNotificationService.updateFolderSync(
+    importSyncNotificationService.updateFolderSync(
       this.host.getFolderSyncIndex(), this.host.getFolderSyncTotal(), processed, total);
   }
 
@@ -399,7 +399,7 @@ export class MusicFolderSyncController {
     this.lastFolderSyncProgressAt = 0;
   }
 
-  private folderSyncNoNewReason(result: FolderSyncResult): string {
+  private folderSyncNoNewReason(result: MusicFolderSyncResult): string {
     if (result.added > 0) {
       return '';
     }
@@ -428,7 +428,7 @@ export class MusicFolderSyncController {
   }
 
   /** 自动同步只提示曲库实际增删改，不展示“已存在/跳过/歌词”等噪音。 */
-  private showSyncChangesToast(result: FolderSyncResult): void {
+  private showSyncChangesToast(result: MusicFolderSyncResult): void {
     const parts: string[] = [];
     if (result.added > 0) {
       parts.push(I18n.t('sync_added', result.added));
@@ -442,7 +442,7 @@ export class MusicFolderSyncController {
     this.host.showToast(parts.join(I18n.t('clause_separator')), TOAST_LONG_MS);
   }
 
-  private showSyncResultToast(result: FolderSyncResult, failedFolders: number, keptFolders: number): void {
+  private showSyncResultToast(result: MusicFolderSyncResult, failedFolders: number, keptFolders: number): void {
     const parts: string[] = [];
     if (result.added > 0) {
       parts.push(I18n.t('sync_added', result.added));
@@ -485,9 +485,9 @@ export class MusicFolderSyncController {
    * 所有异步等待点都留在本方法中；拆出的步骤方法均为同步。
    */
   private async syncOneMusicFolder(uri: string, deferDeletion: boolean = false,
-    snapshot: FolderSyncSnapshot | undefined = undefined,
-    session: number = 0): Promise<FolderSyncResult> {
-    const result: FolderSyncResult = new FolderSyncResult();
+    snapshot: MusicFolderSyncSnapshot | undefined = undefined,
+    session: number = 0): Promise<MusicFolderSyncResult> {
+    const result: MusicFolderSyncResult = new MusicFolderSyncResult();
     try {
       if (!this.isFolderSyncSessionActive(session)) {
         return result;
@@ -501,7 +501,7 @@ export class MusicFolderSyncController {
         return result;
       }
       // ---- 阶段 1：扫描结果校验与索引 ----
-      const run: FolderSyncRun = new FolderSyncRun(uri, deferDeletion, snapshot, session, result);
+      const run: MusicFolderSyncRun = new MusicFolderSyncRun(uri, deferDeletion, snapshot, session, result);
       if (!this.acceptFolderScan(run, scanResult)) {
         return result;
       }
@@ -535,7 +535,7 @@ export class MusicFolderSyncController {
             const refreshed: Song | undefined = await this.imports.refreshAudioFromFolder(item.uri, existing, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, copyToSandbox);
             if (refreshed !== undefined) {
               // 同路径内容已变化：旧的技术信息缓存不能再用。
-              SongInfoService.invalidate(existing.filePath);
+              SongFileInfoService.invalidate(existing.filePath);
               if (await this.importer.updateSongContentHash(existing, refreshed, item.uri, run.existingByHash)) {
                 run.hashesDirty = true;
               }
@@ -552,8 +552,8 @@ export class MusicFolderSyncController {
           continue;
         }
         // 路径未命中：先用内容指纹识别同内容副本与改名/移动。
-        const fingerprint: AudioFingerprint =
-          item.sourceSize > 0 ? await MusicFolderService.fingerprint(item.uri) : new AudioFingerprint();
+        const fingerprint: ContentFingerprint =
+          item.sourceSize > 0 ? await MusicFolderService.computeFingerprint(item.uri) : new ContentFingerprint();
         if (!this.isFolderSyncSessionActive(session)) {
           this.discardFolderSyncAdditions(run.added);
           return result;
@@ -615,7 +615,7 @@ export class MusicFolderSyncController {
         if (!this.isFolderSyncSessionActive(session)) {
           return result;
         }
-        const songId: string = CacheService.newSongId();
+        const songId: string = LibraryStorageService.newSongId();
         const direct: boolean = DIRECT_SOURCE_IMPORT_ENABLED && activated;
         let song: Song | undefined = await this.imports.importAudioFromFolder(item.uri, songId, item.folderName, uri, item.sourceSize, item.sourceModifiedAt, !direct);
         if (song === undefined && direct) {
@@ -678,7 +678,7 @@ export class MusicFolderSyncController {
   }
 
   /** 阶段 1a：记录扫描日志并校验扫描结果；失败、空结果或部分结果保护时返回 false（结果已写入 run.result）。 */
-  private acceptFolderScan(run: FolderSyncRun, scanResult: FolderScanResult): boolean {
+  private acceptFolderScan(run: MusicFolderSyncRun, scanResult: FolderScanResult): boolean {
     Logger.info('ViewModel', `scan folder ok=${scanResult.ok}, count=${scanResult.items.length}, error=${scanResult.error}`);
     run.scanned = scanResult.items;
     if (!scanResult.ok) {
@@ -713,7 +713,7 @@ export class MusicFolderSyncController {
   }
 
   /** 阶段 1b：首帧进度、扫描路径键集合，并把同一个 Set 交给批量同步快照。 */
-  private collectScannedKeys(run: FolderSyncRun): void {
+  private collectScannedKeys(run: MusicFolderSyncRun): void {
     this.updateFolderSyncProgress(0, run.scanned.length, true, run.session);
     for (let i = 0; i < run.scanned.length; i++) {
       const key: string = MusicFolderService.dedupKey(run.scanned[i].uri);
@@ -729,7 +729,7 @@ export class MusicFolderSyncController {
   }
 
   /** 阶段 1c：建立路径/内容哈希/大小索引，以及本文件夹缺失歌曲（移动候选）。 */
-  private indexExistingSongs(run: FolderSyncRun): void {
+  private indexExistingSongs(run: MusicFolderSyncRun): void {
     run.activatedFolders.add(run.folderKey);
     for (let i = 0; i < run.songsAtStart.length; i++) {
       const song: Song = run.songsAtStart[i];
@@ -759,7 +759,7 @@ export class MusicFolderSyncController {
   }
 
   /** 同一路径只处理一次；重复路径计为跳过并返回 false。 */
-  private claimScannedKey(run: FolderSyncRun, sourceKey: string): boolean {
+  private claimScannedKey(run: MusicFolderSyncRun, sourceKey: string): boolean {
     if (sourceKey.length > 0) {
       if (run.processedKeys.has(sourceKey)) {
         run.skipped++;
@@ -770,14 +770,14 @@ export class MusicFolderSyncController {
     return true;
   }
 
-  private noteBlockedSeen(run: FolderSyncRun, songId: string): void {
+  private noteBlockedSeen(run: MusicFolderSyncRun, songId: string): void {
     if (this.host.isBlocked(songId)) {
       run.blockedSeen.add(songId);
     }
   }
 
   /** 同路径刷新成功：替换提交用记录与路径/大小索引。 */
-  private recordRefreshedSong(run: FolderSyncRun, existing: Song, refreshed: Song, sourceKey: string): void {
+  private recordRefreshedSong(run: MusicFolderSyncRun, existing: Song, refreshed: Song, sourceKey: string): void {
     run.refreshedById.set(existing.id, refreshed);
     run.existingByKey.set(sourceKey, refreshed);
     this.importer.addToSizeBucket(refreshed, run.bySize);
@@ -785,7 +785,7 @@ export class MusicFolderSyncController {
   }
 
   /** 改名/移动认领完成：登记移动、占用新路径，并按来源优先级导入侧车歌词。 */
-  private recordMovedSong(run: FolderSyncRun, song: Song, item: ScannedAudio, sourceKey: string,
+  private recordMovedSong(run: MusicFolderSyncRun, song: Song, item: ScannedAudio, sourceKey: string,
     moveChanged: boolean): void {
     if (moveChanged) {
       run.coversChanged = true;
@@ -801,7 +801,7 @@ export class MusicFolderSyncController {
   }
 
   /** 指纹不可用时：size/mtime 唯一命中、未被认领且仍在曲库中的缺失歌曲。 */
-  private pickStatsMoveCandidate(run: FolderSyncRun, item: ScannedAudio): Song | undefined {
+  private pickStatsMoveCandidate(run: MusicFolderSyncRun, item: ScannedAudio): Song | undefined {
     const candidates: Song[] | undefined = run.missingByStats.get(folderStatsKey(item.sourceSize, item.sourceModifiedAt));
     if (candidates !== undefined && candidates.length === 1 &&
       !run.claimedMovedIds.has(candidates[0].id) && this.host.indexOfId(candidates[0].id) >= 0) {
@@ -811,8 +811,8 @@ export class MusicFolderSyncController {
   }
 
   /** 新歌导入成功：侧车歌词、索引登记与增量发布。 */
-  private recordImportedSong(run: FolderSyncRun, song: Song, item: ScannedAudio, sourceKey: string,
-    fingerprint: AudioFingerprint): void {
+  private recordImportedSong(run: MusicFolderSyncRun, song: Song, item: ScannedAudio, sourceKey: string,
+    fingerprint: ContentFingerprint): void {
     song.contentHash = fingerprint.key;
     if (this.sidecarLyrics.importForNewSong(item.lrcUri, song.id)) {
       run.lyricsImported++;
@@ -830,7 +830,7 @@ export class MusicFolderSyncController {
   }
 
   /** 阶段 3a：按当前曲库生成提交列表（追加本轮新增），并收集本文件夹确认缺失的待删歌曲。 */
-  private partitionFolderSongs(run: FolderSyncRun, songsNow: Song[], nextSongs: Song[]): void {
+  private partitionFolderSongs(run: MusicFolderSyncRun, songsNow: Song[], nextSongs: Song[]): void {
     for (let i = 0; i < songsNow.length; i++) {
       const song: Song = songsNow[i];
       const refreshed: Song | undefined = run.refreshedById.get(song.id);
@@ -853,7 +853,7 @@ export class MusicFolderSyncController {
   }
 
   /** 阶段 3b：写入曲库、排序、bump 版本并保存；清理被删歌曲的队列/歌单引用与本地文件。 */
-  private async commitFolderSongs(run: FolderSyncRun, nextSongs: Song[]): Promise<void> {
+  private async commitFolderSongs(run: MusicFolderSyncRun, nextSongs: Song[]): Promise<void> {
     if (run.added.length > 0) {
       this.host.setFolderSyncBaseCount(this.host.getFolderSyncBaseCount() + run.added.length);
       this.host.setFolderSyncAddedCount(0);
@@ -917,9 +917,9 @@ export class MusicFolderSyncController {
   }
 
   /** 阶段 4：歌词来源版本、批量快照可删标记与计数汇总。 */
-  private fillFolderSyncResult(run: FolderSyncRun): void {
+  private fillFolderSyncResult(run: MusicFolderSyncRun): void {
     if (run.lyricsImported > 0) {
-      this.host.bumpLyricsSourceVersion();
+      this.host.recomputeLyricsSourceSignature();
     }
     if (run.snapshot !== undefined && this.isFolderSyncSessionActive(run.session)) {
       // 只有完整处理成功后才允许批量同步在第二轮删除该文件夹的缺失歌曲。

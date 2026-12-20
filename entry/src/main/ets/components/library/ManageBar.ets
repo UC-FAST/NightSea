@@ -43,7 +43,7 @@ export struct ManageBar {
   @Event onDownload: () => void = () => {};
   @Event onFavorite: () => void = () => {};
   @Event onAddToPlaylist: () => void = () => {};
-  @Event onOpenUploadMenu: (cloudEnabled: boolean, nasEnabled: boolean) => void = () => {};
+  @Event onOpenUploadTargets: (cloudEnabled: boolean, nasEnabled: boolean) => void = () => {};
   @Event onUploadCloud: () => void = () => {};
   @Event onUploadNas: () => void = () => {};
   @Event onRemoveFromPlaylist: () => void = () => {};
@@ -86,7 +86,7 @@ export struct ManageBar {
       this.onUploadNas();
       return;
     }
-    this.onOpenUploadMenu(this.cloudUploadEnabled(), this.nasUploadEnabled());
+    this.onOpenUploadTargets(this.cloudUploadEnabled(), this.nasUploadEnabled());
   }
 
   @Builder

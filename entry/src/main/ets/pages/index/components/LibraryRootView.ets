@@ -9,7 +9,7 @@ import { LibrarySelection } from '../../../viewmodel/LibrarySelection';
 import { EmptyStateView } from '../../../components/EmptyStateView';
 import { SongListView } from './SongListView';
 import { PlaylistsView } from './PlaylistsView';
-import { NightSeaPlaylistSummary } from '../PlaylistSummaryCache';
+import { PlaylistSummary } from '../PlaylistSummary';
 import { LibraryGridLayout } from '../GridMetrics';
 
 export enum RootRenderStateKind {
@@ -44,7 +44,7 @@ export interface LibraryRootViewHost {
   restoreIndex: (mode: number) => number;
   selectedLetter: (mode: number) => string;
   isPlaylistDetail: () => boolean;
-  playlistSummary: (playlist: Playlist) => NightSeaPlaylistSummary;
+  playlistSummary: (playlist: Playlist) => PlaylistSummary;
   isCurrentSong: (song: Song) => boolean;
   isHighlightedSong: (song: Song) => boolean;
   groupKey: (group: SongGroup, mode: number) => string;

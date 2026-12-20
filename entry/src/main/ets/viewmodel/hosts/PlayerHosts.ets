@@ -5,26 +5,26 @@ import { CloudLibraryHost } from '../controllers/CloudLibraryController';
 import { CloudUiBridgeHost } from '../controllers/CloudUiBridgeController';
 import { ContinuationHost } from '../controllers/ContinuationController';
 import { CoverHost } from '../controllers/CoverController';
-import { FolderAutoSyncHost } from '../controllers/FolderAutoSyncScheduler';
-import { FolderSyncHost } from '../controllers/MusicFolderSyncController';
-import { FolderRegistryHost } from '../controllers/MusicFolderRegistry';
+import { MusicFolderAutoSyncHost } from '../controllers/MusicFolderAutoSyncScheduler';
+import { MusicFolderSyncHost } from '../controllers/MusicFolderSyncController';
+import { MusicFolderRegistryHost } from '../controllers/MusicFolderRegistry';
 import { ImportHost } from '../controllers/ImportController';
 import { LibraryMutationHost } from '../controllers/LibraryMutationController';
 import { LyricsHost } from '../controllers/LyricsController';
 import { LyricsUiSignalHost } from '../controllers/LyricsUiSignalController';
-import { OnlinePlaybackHost } from '../controllers/OnlinePlaybackController';
+import { NasPlaybackHost } from '../controllers/NasPlaybackController';
 import { PlaybackNavigatorHost } from '../controllers/PlaybackNavigator';
 import { PlaybackPreferencesHost } from '../controllers/PlaybackPreferencesController';
 import { PlaylistHost } from '../controllers/PlaylistController';
-import { SongShareHost } from '../controllers/SongShareController';
+import { SongShareExportHost } from '../controllers/SongShareExportController';
 import { StatsSortHost } from '../controllers/StatsSortScheduler';
-import { WebDavImportHost } from '../../service/webdav/WebDavImportController';
+import { NasImportHost } from '../../service/nas/NasImportController';
 import { buildCloudHosts, CloudHostContext, CloudUiHostContext } from './CloudHosts';
 import { buildLibraryHosts, LibraryHostContext } from './LibraryHosts';
 import { buildLyricsHosts, LyricsHostContext } from './LyricsHosts';
 import { buildPlaybackHosts, PlaybackHostContext } from './PlaybackHosts';
 
-/** 20 个 controller Host 聚合接口；具体构建按领域拆在相邻文件。 */
+/** 21 个 controller Host 聚合接口；具体构建按领域拆在相邻文件。 */
 export interface PlayerHosts {
   continuation: ContinuationHost;
   playbackNavigator: PlaybackNavigatorHost;
@@ -33,20 +33,20 @@ export interface PlayerHosts {
   cloudAudio: CloudAudioHost;
   cloudUiBridge: CloudUiBridgeHost;
   playlist: PlaylistHost;
-  folderSync: FolderSyncHost;
-  folderRegistry: FolderRegistryHost;
+  folderSync: MusicFolderSyncHost;
+  folderRegistry: MusicFolderRegistryHost;
   importHost: ImportHost;
   cover: CoverHost;
   blocklist: BlocklistHost;
   libraryMutation: LibraryMutationHost;
   lyrics: LyricsHost;
-  webdavImport: WebDavImportHost;
+  nasImport: NasImportHost;
   playbackPreferences: PlaybackPreferencesHost;
   statsSort: StatsSortHost;
-  folderAutoSync: FolderAutoSyncHost;
+  folderAutoSync: MusicFolderAutoSyncHost;
   lyricsUiSignals: LyricsUiSignalHost;
-  onlinePlayback: OnlinePlaybackHost;
-  songShare: SongShareHost;
+  nasPlayback: NasPlaybackHost;
+  songShareExport: SongShareExportHost;
 }
 
 export function buildPlayerHosts(playbackContext: PlaybackHostContext,
@@ -71,13 +71,13 @@ export function buildPlayerHosts(playbackContext: PlaybackHostContext,
     blocklist: library.blocklist,
     libraryMutation: library.libraryMutation,
     lyrics: lyrics.lyrics,
-    webdavImport: library.webdavImport,
+    nasImport: library.nasImport,
     playbackPreferences: playback.playbackPreferences,
     statsSort: playback.statsSort,
     folderAutoSync: library.folderAutoSync,
     lyricsUiSignals: lyrics.lyricsUiSignals,
-    onlinePlayback: playback.onlinePlayback,
-    songShare: library.songShare
+    nasPlayback: playback.nasPlayback,
+    songShareExport: library.songShareExport
   };
   return hosts;
 }

@@ -5,13 +5,13 @@ import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
 import { TOAST_DEFAULT_MS } from '../../common/Timing';
 import { Song } from '../../model/Song';
-import { LyricsCacheAccess } from '../../service/cache/LyricsCacheAccess';
-import { LyricsResult, LyricsService } from '../../service/LyricsService';
+import { LyricsCacheAccess } from '../../service/storage/LyricsCacheAccess';
+import { OnlineLyricsResult, OnlineLyricsService } from '../../service/OnlineLyricsService';
 import { LyricsCloudSyncBridge } from './LyricsCloudSyncBridge';
 import { LyricsHost, LyricsRequestSession } from './LyricsHost';
 import { isPreferredSourceFinal } from './LyricsRules';
 import { LyricsTimelinePresenter } from './LyricsTimelinePresenter';
-import { OnlineLyricsMemory } from './OnlineLyricsMemory';
+import { NasLyricsMemory } from './NasLyricsMemory';
 
 /**
  * 歌词在线多源检索与在线歌曲的会话内歌词。
@@ -19,17 +19,17 @@ import { OnlineLyricsMemory } from './OnlineLyricsMemory';
  */
 export class LyricsOnlineSearch {
   private cache: LyricsCacheAccess;
-  private service: LyricsService;
+  private service: OnlineLyricsService;
   /** 另存为前补歌词使用独立请求代际，避免取消当前歌曲的在途歌词加载。 */
-  private saveService: LyricsService = new LyricsService();
+  private saveService: OnlineLyricsService = new OnlineLyricsService();
   private host: LyricsHost;
   private session: LyricsRequestSession;
   private presenter: LyricsTimelinePresenter;
   private cloud: LyricsCloudSyncBridge<common.UIAbilityContext>;
   /** 在线歌词仅会话内缓存；不写歌词文件或云端。 */
-  readonly memory: OnlineLyricsMemory = new OnlineLyricsMemory();
+  readonly memory: NasLyricsMemory = new NasLyricsMemory();
 
-  constructor(cache: LyricsCacheAccess, service: LyricsService, host: LyricsHost,
+  constructor(cache: LyricsCacheAccess, service: OnlineLyricsService, host: LyricsHost,
     session: LyricsRequestSession, presenter: LyricsTimelinePresenter,
     cloud: LyricsCloudSyncBridge<common.UIAbilityContext>) {
     this.cache = cache;
@@ -40,14 +40,14 @@ export class LyricsOnlineSearch {
     this.cloud = cloud;
   }
 
-  onlineLyricsSource(songId: string): string {
+  nasLyricsSource(songId: string): string {
     return this.memory.getSource(songId);
   }
 
   /** 手动指定在线歌词源检索；命中后写入缓存并更新当前歌曲。 */
   async searchLyricsFromSource(songId: string, source: string): Promise<boolean> {
     const online: Song | undefined = this.host.getCurrentSong();
-    if (online !== undefined && online.onlineOnly && online.id === songId) {
+    if (online !== undefined && online.nasOnly && online.id === songId) {
       return await this.searchOnlineLyricsSource(online, source);
     }
     const index: number = this.host.indexOfId(songId);
@@ -67,7 +67,7 @@ export class LyricsOnlineSearch {
       this.host.setLyricsLoading(true);
       this.host.setLyricsFailed(false);
     }
-    let result: LyricsResult = new LyricsResult('', true);
+    let result: OnlineLyricsResult = new OnlineLyricsResult('', true);
     try {
       result = await this.service.searchSource(source, song.title, song.artist, song.durationMs);
     } catch (err) {
@@ -100,7 +100,7 @@ export class LyricsOnlineSearch {
     this.cache.setLyricsSourcePreference(SongKey.of(song), result.source);
     if (this.cache.saveLyrics(song.id, result.content, 'api', result.source)) {
       this.host.clearCloudLyricsApplied(song.id);
-      this.host.bumpLyricsSourceVersion();
+      this.host.recomputeLyricsSourceSignature();
       this.cloud.saveLyricsToCloud(song, result.content, 'api', result.source);
     }
     if (isCurrent) {
@@ -108,7 +108,7 @@ export class LyricsOnlineSearch {
       this.host.setLyricsCleared(false);
       this.host.setLyricsFailed(false);
       this.host.setLyricsLoading(false);
-      this.host.bumpLyricsSourceVersion();
+      this.host.recomputeLyricsSourceSignature();
     }
     this.host.showToast(I18n.t('lyrics_applied_online'), TOAST_DEFAULT_MS);
     return true;
@@ -124,7 +124,7 @@ export class LyricsOnlineSearch {
     this.host.setLyricsCleared(false);
     this.host.setLyricsLoading(true);
     this.host.setLyricsFailed(false);
-    let result: LyricsResult = new LyricsResult('', true);
+    let result: OnlineLyricsResult = new OnlineLyricsResult('', true);
     try {
       result = await this.service.searchSource(source, song.title, song.artist, song.durationMs);
     } catch (err) {
@@ -158,19 +158,19 @@ export class LyricsOnlineSearch {
     this.memory.remember(song.id, result.content, result.source);
     this.host.setLyricsCleared(false);
     this.host.setLyricsFailed(false);
-    this.host.bumpLyricsSourceVersion();
+    this.host.recomputeLyricsSourceSignature();
     this.presenter.applyLyrics(result.content, song);
     this.host.showToast(I18n.t('lyrics_applied_online'), TOAST_DEFAULT_MS);
     return true;
   }
 
   /** 拉取歌词：有手动来源偏好时先试偏好源，未命中再回退多源搜索。 */
-  searchLyricsForSong(song: Song): Promise<LyricsResult> {
+  searchLyricsForSong(song: Song): Promise<OnlineLyricsResult> {
     return this.searchWithService(this.service, song);
   }
 
   /** 另存为前补歌词：走独立检索实例，不打断当前歌曲的歌词加载。 */
-  searchLyricsForSave(song: Song): Promise<LyricsResult> {
+  searchLyricsForSave(song: Song): Promise<OnlineLyricsResult> {
     return this.searchWithService(this.saveService, song);
   }
 
@@ -178,8 +178,8 @@ export class LyricsOnlineSearch {
     this.saveService.cancel();
   }
 
-  private async searchWithService(service: LyricsService, song: Song): Promise<LyricsResult> {
-    if (song.onlineOnly) {
+  private async searchWithService(service: OnlineLyricsService, song: Song): Promise<OnlineLyricsResult> {
+    if (song.nasOnly) {
       return service.search(song.title, song.artist, song.durationMs);
     }
     const songKey: string = SongKey.of(song);
@@ -187,7 +187,7 @@ export class LyricsOnlineSearch {
     if (preferred.length === 0) {
       return service.search(song.title, song.artist, song.durationMs);
     }
-    const manual: LyricsResult =
+    const manual: OnlineLyricsResult =
       await service.searchSource(preferred, song.title, song.artist, song.durationMs);
     if (isPreferredSourceFinal(manual.cancelled, manual.content)) {
       return manual;

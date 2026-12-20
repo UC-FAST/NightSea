@@ -14,7 +14,7 @@ export interface IndexSheetRouterHost {
   syncSources: () => void;
   syncVisibleItemStates: () => void;
   ensureGroupDetailValid: () => void;
-  refreshBlockedSources: () => void;
+  refreshSourcesAndVisibleItems: () => void;
   refreshNasTabsAfterConnectionsChanged: () => void;
   downloadNasSong: (song: Song) => void;
 }
@@ -68,7 +68,7 @@ export class IndexSheetRouter {
   closeSettings(): void {
     this.sheet.close();
     this.settingsController.reset();
-    this.vm.nasImporter.refreshConnections();
+    this.vm.nasBrowseController.refreshConnections();
     this.host.ensureGroupDetailValid();
     this.host.syncSources();
     this.host.syncVisibleItemStates();
@@ -86,10 +86,10 @@ export class IndexSheetRouter {
   /** 管理栏「上传」：打开半模态目标菜单，行可用状态使用打开瞬间的选中项快照。 */
   openUploadTargets(cloudEnabled: boolean, nasEnabled: boolean): void {
     this.sheet.requestOpen(() => {
-      this.sheet.uploadMenuCloudEnabled = cloudEnabled;
-      this.sheet.uploadMenuNasEnabled = nasEnabled;
-      this.sheet.uploadMenuSongId = '';
-      this.sheet.show(SheetKind.UPLOAD_OPTIONS, SheetKind.NONE);
+      this.sheet.uploadTargetCloudEnabled = cloudEnabled;
+      this.sheet.uploadTargetNasEnabled = nasEnabled;
+      this.sheet.uploadTargetSongId = '';
+      this.sheet.show(SheetKind.UPLOAD_TARGET, SheetKind.NONE);
     });
   }
 
@@ -102,8 +102,8 @@ export class IndexSheetRouter {
       this.closeSettings();
       return true;
     }
-    if (this.sheet.active === SheetKind.CREATE) {
-      this.picker.cancelCreateSheet();
+    if (this.sheet.active === SheetKind.PLAYLIST_NAME) {
+      this.picker.cancelPlaylistNameSheet();
       return true;
     }
     if (this.sheet.active === SheetKind.SONG_ACTIONS) {
@@ -145,20 +145,20 @@ export class IndexSheetRouter {
       this.picker.closeSongPicker();
     }
     if (result.closedKind === SheetKind.SETTINGS) {
-      this.host.refreshBlockedSources();
+      this.host.refreshSourcesAndVisibleItems();
     }
-    if (result.closedKind === SheetKind.WEBDAV_IMPORT) {
-      this.vm.webdavImporter.cancel();
-      this.vm.nasImporter.refreshConnections();
+    if (result.closedKind === SheetKind.NAS_CONNECTIONS) {
+      this.vm.nasImportController.cancel();
+      this.vm.nasBrowseController.refreshConnections();
       this.host.refreshNasTabsAfterConnectionsChanged();
     }
-    if (result.closedKind === SheetKind.UPLOAD_OPTIONS) {
-      this.sheet.uploadMenuSongId = '';
+    if (result.closedKind === SheetKind.UPLOAD_TARGET) {
+      this.sheet.uploadTargetSongId = '';
     }
     if (result.closedKind === SheetKind.NAS_UPLOAD) {
       this.sheet.uploadSongIds = [];
       this.sheet.uploadTargetConnectionId = '';
-      this.sheet.uploadMenuSongId = '';
+      this.sheet.uploadTargetSongId = '';
     }
     const reopen: (() => void) | undefined = result.reopenAction;
     if (reopen !== undefined) {
@@ -166,7 +166,7 @@ export class IndexSheetRouter {
     }
   }
 
-  /** 接续打开播放页前收起覆盖层：设置页关闭时与返回键路径一致地刷新屏蔽名单缓存，根层底部面板一并关闭。*/
+  /** 接续打开播放页前收起覆盖层：关闭当前根层底部面板。*/
   dismissOverlaysForPlayerOpen(): void {
     if (this.sheet.active !== SheetKind.NONE) {
       this.sheet.close();
@@ -219,7 +219,7 @@ export class IndexSheetRouter {
   /** 播放页点击歌名/歌手：打开“歌手与专辑”入口菜单。 */
   openSongMetaFromPlayer(): void {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined || song.onlineOnly) {
+    if (song === undefined || song.nasOnly) {
       return;
     }
     this.sheet.requestOpen(() => {
@@ -236,7 +236,7 @@ export class IndexSheetRouter {
 
   private preparePlayerMenuAction(): Song | undefined {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined || song.onlineOnly) {
+    if (song === undefined || song.nasOnly) {
       return undefined;
     }
     this.sheet.actionSong = song;
@@ -286,10 +286,10 @@ export class IndexSheetRouter {
       return;
     }
     this.sheet.requestOpen(() => {
-      this.sheet.uploadMenuCloudEnabled = cloudEnabled;
-      this.sheet.uploadMenuNasEnabled = nasEnabled;
-      this.sheet.uploadMenuSongId = song.id;
-      this.sheet.show(SheetKind.UPLOAD_OPTIONS, SheetKind.NONE);
+      this.sheet.uploadTargetCloudEnabled = cloudEnabled;
+      this.sheet.uploadTargetNasEnabled = nasEnabled;
+      this.sheet.uploadTargetSongId = song.id;
+      this.sheet.show(SheetKind.UPLOAD_TARGET, SheetKind.NONE);
     });
   }
 
@@ -305,18 +305,18 @@ export class IndexSheetRouter {
   }
 
   /** 播放页在线菜单：下载当前 NAS 歌曲并导入本地曲库。 */
-  downloadPlayerMenuOnlineSong(): void {
+  downloadPlayerMenuNasSong(): void {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined || !song.onlineOnly) {
+    if (song === undefined || !song.nasOnly) {
       return;
     }
     this.host.downloadNasSong(song);
   }
 
   /** 播放页在线菜单：打开在线歌曲信息（不经过本地歌曲动作菜单）。 */
-  openPlayerMenuOnlineInfo(): void {
+  openPlayerMenuNasInfo(): void {
     const song: Song | undefined = this.vm.currentSong();
-    if (song === undefined || !song.onlineOnly) {
+    if (song === undefined || !song.nasOnly) {
       return;
     }
     this.sheet.requestOpen(() => {
@@ -342,7 +342,7 @@ export class IndexSheetRouter {
   /** 菜单统计与列表共用的可见歌曲源：排除屏蔽；云同步不可用时隐藏 cloudOnly。 */
   private visibleGroupSongs(): Song[] {
     let songs: Song[] = filterSongs(this.vm.songs, '', this.vm.blockedIds);
-    if (!this.vm.cloudSourceFilterAvailable) {
+    if (!this.vm.cloudLibraryAvailable) {
       songs = songs.filter((song: Song): boolean => !song.cloudOnly);
     }
     return songs;

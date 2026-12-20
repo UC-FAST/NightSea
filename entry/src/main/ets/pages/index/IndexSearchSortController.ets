@@ -10,7 +10,7 @@ import { SEARCH_DEBOUNCE_MS, SEARCH_FOCUS_DELAY_MS, TOAST_SHORT_MS } from '../..
 import { LibraryView, SheetKind, SongSourceFilter, sourceFilterToastKey } from '../../common/library/LibraryTypes';
 import { SOURCE_FILTER_KEY } from '../../common/library/LibraryConstants';
 import { orderNasNameResults, orderNasRemoteResults } from '../../common/library/NasNameOrder';
-import { CacheService } from '../../service/CacheService';
+import { LibraryStorageService } from '../../service/LibraryStorageService';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibraryViewState } from '../../viewmodel/LibraryViewState';
 import { SheetSession } from './sheets/SheetSession';
@@ -60,16 +60,16 @@ export class IndexSearchSortController {
   /** 启动时恢复来源筛选与各级排序。 */
   loadPersisted(): void {
     this.state.sourceFilter = normalizeSourceFilter(
-      CacheService.getInstance().getNumber(SOURCE_FILTER_KEY, SongSourceFilter.ALL));
-    this.state.playlistSortMode = loadPlaylistSortMode(CacheService.getInstance());
-    this.state.playlistSortAscending = loadPlaylistSortAscending(CacheService.getInstance());
-    this.state.groupSortAscending = loadGroupSortAscending(CacheService.getInstance());
-    this.state.detailSortModes = loadDetailSortModes(CacheService.getInstance());
-    this.state.detailSortAscending = loadDetailSortAscending(CacheService.getInstance());
+      LibraryStorageService.getInstance().getNumber(SOURCE_FILTER_KEY, SongSourceFilter.ALL));
+    this.state.playlistSortMode = loadPlaylistSortMode(LibraryStorageService.getInstance());
+    this.state.playlistSortAscending = loadPlaylistSortAscending(LibraryStorageService.getInstance());
+    this.state.groupSortAscending = loadGroupSortAscending(LibraryStorageService.getInstance());
+    this.state.detailSortModes = loadDetailSortModes(LibraryStorageService.getInstance());
+    this.state.detailSortAscending = loadDetailSortAscending(LibraryStorageService.getInstance());
   }
 
   persistSourceFilter(): void {
-    CacheService.getInstance().putNumber(SOURCE_FILTER_KEY, this.state.sourceFilter);
+    LibraryStorageService.getInstance().putNumber(SOURCE_FILTER_KEY, this.state.sourceFilter);
   }
 
   // ---------------- 搜索 ----------------
@@ -138,7 +138,7 @@ export class IndexSearchSortController {
   }
 
   applySourceFilter(songs: Song[]): Song[] {
-    if (!this.vm.cloudSourceFilterAvailable) {
+    if (!this.vm.cloudLibraryAvailable) {
       // 云同步关闭/未登录：本地模式，cloudOnly 在列表、详情与计数中统一隐藏。
       return songs.filter((song: Song): boolean => !song.cloudOnly);
     }
@@ -155,7 +155,7 @@ export class IndexSearchSortController {
     const next: boolean[] = this.state.groupSortAscending.slice();
     next[mode] = !next[mode];
     this.state.groupSortAscending = next;
-    saveGroupSortAscending(CacheService.getInstance(), next);
+    saveGroupSortAscending(LibraryStorageService.getInstance(), next);
     this.host.syncSources();
     this.host.syncVisibleItemStates();
   }
@@ -261,7 +261,7 @@ export class IndexSearchSortController {
     const nextAscending: boolean[] = this.state.detailSortAscending.slice();
     nextAscending[index] = ascending;
     this.state.detailSortAscending = nextAscending;
-    saveDetailSort(CacheService.getInstance(), index, mode, ascending);
+    saveDetailSort(LibraryStorageService.getInstance(), index, mode, ascending);
     // 两个数组都更新完再刷新，避免依赖中间状态。
     this.host.syncSources();
     this.host.invalidateLists();
@@ -271,8 +271,8 @@ export class IndexSearchSortController {
   private applyPlaylistSort(mode: number, ascending: boolean): void {
     this.state.playlistSortMode = mode;
     this.state.playlistSortAscending = ascending;
-    savePlaylistSortMode(CacheService.getInstance(), mode);
-    savePlaylistSortAscending(CacheService.getInstance(), ascending);
+    savePlaylistSortMode(LibraryStorageService.getInstance(), mode);
+    savePlaylistSortAscending(LibraryStorageService.getInstance(), ascending);
     this.playlistsSource.setItems(this.host.visiblePlaylists());
     this.host.syncVisibleItemStates();
   }

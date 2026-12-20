@@ -1,10 +1,10 @@
 import { I18n } from '../common/I18n';
 import { decodeUriComponentSafe } from '../common/FolderPath';
-import { CacheService, LyricsSource } from '../service/CacheService';
-import { CacheAccess } from '../service/cache/CacheAccess';
-import { CoverSource } from '../service/cache/CoverMetadataStore';
+import { LibraryStorageService, LyricsSource } from '../service/LibraryStorageService';
+import { LibraryDataAccess } from '../service/storage/LibraryDataAccess';
+import { CoverSource } from '../service/storage/CoverMetadataStore';
 import { MusicFolderService } from '../service/MusicFolderService';
-import { SongInfoService, SongTechnicalInfo } from '../service/SongInfoService';
+import { SongFileInfoService, SongFileTechnicalInfo } from '../service/SongFileInfoService';
 
 export class SongInfoViewData {
   sampleRateLabel: string = '';
@@ -25,17 +25,17 @@ export class SongInfoCoverView {
 
 export class SongInfoPresenter {
   getCachedInfo(filePath: string): SongInfoViewData | undefined {
-    const info: SongTechnicalInfo | undefined = SongInfoService.getValid(filePath);
+    const info: SongFileTechnicalInfo | undefined = SongFileInfoService.getValid(filePath);
     return info !== undefined ? this.toViewData(info) : undefined;
   }
 
   async loadInfo(filePath: string): Promise<SongInfoViewData> {
-    return this.toViewData(await SongInfoService.load(filePath));
+    return this.toViewData(await SongFileInfoService.load(filePath));
   }
 
   fileName(sourcePath: string, title: string, filePath: string): string {
     if (sourcePath.length > 0) {
-      const sourceName: string = SongInfoService.fileName(sourcePath);
+      const sourceName: string = SongFileInfoService.fileName(sourcePath);
       if (sourceName.length > 0) {
         return sourceName;
       }
@@ -44,7 +44,7 @@ export class SongInfoPresenter {
     if (displayTitle.length === 0) {
       return I18n.t('unknown');
     }
-    const extension: string = SongInfoService.extension(filePath);
+    const extension: string = SongFileInfoService.extension(filePath);
     if (extension.length === 0) {
       return displayTitle;
     }
@@ -69,7 +69,7 @@ export class SongInfoPresenter {
 
   fileFormat(sourcePath: string, filePath: string, mimeType: string): string {
     const path: string = sourcePath.length > 0 ? sourcePath : filePath;
-    const extension: string = SongInfoService.extension(path);
+    const extension: string = SongFileInfoService.extension(path);
     if (extension.length > 0 && mimeType.length > 0) {
       return I18n.t('format_file_format', extension, mimeType);
     }
@@ -81,7 +81,7 @@ export class SongInfoPresenter {
 
   lyricsSource(songId: string): SongInfoLyricsView {
     const view: SongInfoLyricsView = new SongInfoLyricsView();
-    const cache: CacheAccess = CacheService.getInstance().data;
+    const cache: LibraryDataAccess = LibraryStorageService.getInstance().data;
     if (cache.lyrics.isLyricsUserCleared(songId)) {
       view.label = I18n.t('lyrics_source_cleared');
       view.path = '';
@@ -112,7 +112,7 @@ export class SongInfoPresenter {
 
   coverSource(songId: string, coverPath: string): SongInfoCoverView {
     const view: SongInfoCoverView = new SongInfoCoverView();
-    const cache: CacheAccess = CacheService.getInstance().data;
+    const cache: LibraryDataAccess = LibraryStorageService.getInstance().data;
     if (coverPath.length === 0 || !cache.songs.hasFile(coverPath)) {
       view.missing = cache.cover.isCoverMissed(songId);
       view.label = view.missing ? I18n.t('source_no_cover') : I18n.t('source_not_loaded');
@@ -137,7 +137,7 @@ export class SongInfoPresenter {
     return view;
   }
 
-  private toViewData(info: SongTechnicalInfo): SongInfoViewData {
+  private toViewData(info: SongFileTechnicalInfo): SongInfoViewData {
     const view: SongInfoViewData = new SongInfoViewData();
     view.sampleRateLabel = this.formatSampleRate(info.sampleRate);
     view.mimeType = info.mimeType;

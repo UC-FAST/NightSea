@@ -1,13 +1,13 @@
 import {
-  isValidWebDavPort,
+  isValidNasPort,
   PROTOCOL_DLNA,
-  WebDavConnection
-} from '../../model/WebDavConnection';
+  NasConnection
+} from '../../model/NasConnection';
 import { DlnaXmlNode, parseDlnaXml } from './DlnaXml';
 
 const CONTENT_DIRECTORY_MARKER: string = 'contentdirectory';
 
-/** DLNA/UPnP MediaServer 连接扩展配置，序列化存入 WebDavConnection.protocolConfig。 */
+/** DLNA/UPnP MediaServer 连接扩展配置，序列化存入 NasConnection.protocolConfig。 */
 export class DlnaConnectionConfig {
   udn: string = '';
   friendlyName: string = '';
@@ -24,7 +24,7 @@ export class DlnaParsedDescription {
   valid: boolean = false;
 }
 
-export function isDlnaConnection(connection: WebDavConnection): boolean {
+export function isDlnaConnection(connection: NasConnection): boolean {
   return connection.protocol === PROTOCOL_DLNA;
 }
 
@@ -68,8 +68,8 @@ export function serializeDlnaConnectionConfig(config: DlnaConnectionConfig): str
 
 /** 构造新建/编辑 DLNA 连接表单的草稿，仅携带用户输入的描述地址。 */
 export function buildDlnaDraftConnection(descriptionUrl: string, name: string,
-  connectionId: string): WebDavConnection {
-  const draft: WebDavConnection = new WebDavConnection();
+  connectionId: string): NasConnection {
+  const draft: NasConnection = new NasConnection();
   draft.id = connectionId;
   draft.protocol = PROTOCOL_DLNA;
   draft.name = name.trim();
@@ -84,7 +84,7 @@ export function buildDlnaDraftConnection(descriptionUrl: string, name: string,
   return draft;
 }
 
-export function descriptionUrlForDlnaDraft(draft: WebDavConnection): string {
+export function descriptionUrlForDlnaDraft(draft: NasConnection): string {
   if (!isDlnaConnection(draft)) {
     return '';
   }
@@ -154,7 +154,7 @@ export function parseHttpUrl(raw: string): DlnaHttpUrl | undefined {
         return undefined;
       }
       const parsedPort: number = Number(after.substring(1));
-      if (!isValidWebDavPort(parsedPort)) {
+      if (!isValidNasPort(parsedPort)) {
         return undefined;
       }
       port = Math.floor(parsedPort);
@@ -168,7 +168,7 @@ export function parseHttpUrl(raw: string): DlnaHttpUrl | undefined {
         return undefined;
       }
       const parsedPort: number = Number(portText);
-      if (!isValidWebDavPort(parsedPort)) {
+      if (!isValidNasPort(parsedPort)) {
         return undefined;
       }
       port = Math.floor(parsedPort);
@@ -332,8 +332,8 @@ export function parseDlnaDeviceDescription(xml: string, descriptionUrl: string):
 
 /** 由已解析配置生成保存用连接；保留已有 id/名称/自签名设置。 */
 export function buildDlnaConnection(config: DlnaConnectionConfig, connectionId: string,
-  preferredName: string): WebDavConnection {
-  const connection: WebDavConnection = new WebDavConnection();
+  preferredName: string): NasConnection {
+  const connection: NasConnection = new NasConnection();
   connection.id = connectionId;
   connection.protocol = PROTOCOL_DLNA;
   connection.name = preferredName.trim().length > 0 ? preferredName.trim() : config.friendlyName;
@@ -350,11 +350,11 @@ export function buildDlnaConnection(config: DlnaConnectionConfig, connectionId: 
   return connection;
 }
 
-export function isValidDlnaConnection(connection: WebDavConnection): boolean {
+export function isValidDlnaConnection(connection: NasConnection): boolean {
   if (!isDlnaConnection(connection)) {
     return false;
   }
-  if (connection.host.trim().length === 0 || !isValidWebDavPort(connection.port)) {
+  if (connection.host.trim().length === 0 || !isValidNasPort(connection.port)) {
     return false;
   }
   const config: DlnaConnectionConfig = parseDlnaConnectionConfig(connection.protocolConfig);
@@ -363,7 +363,7 @@ export function isValidDlnaConnection(connection: WebDavConnection): boolean {
 }
 
 /** DLNA 连接副标题：协议标记 + 设备控制地址。 */
-export function dlnaConnectionSubtitle(connection: WebDavConnection): string {
+export function dlnaConnectionSubtitle(connection: NasConnection): string {
   const config: DlnaConnectionConfig = parseDlnaConnectionConfig(connection.protocolConfig);
   const endpoint: DlnaHttpUrl | undefined = parseHttpUrl(config.controlUrl.length > 0
     ? config.controlUrl : config.descriptionUrl);

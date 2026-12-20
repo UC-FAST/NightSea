@@ -6,8 +6,8 @@ import { computeDetailIndex } from '../../common/library/LibraryIndexLetters';
 import { INDEX_MIN_GROUPS } from '../../common/library/LibraryConstants';
 import { I18n } from '../../common/I18n';
 import { PinyinHelper } from '../../common/PinyinHelper';
-import { firstCoverPath } from '../../common/CoverUtil';
-import { NightSeaPlaylistSummary } from './PlaylistSummaryCache';
+import { firstAvailableCoverPath } from '../../common/CoverSelection';
+import { PlaylistSummary } from './PlaylistSummary';
 import { DetailSongsSnapshot } from './DetailViewData';
 
 export interface IndexDetailHost {
@@ -203,16 +203,16 @@ export class IndexDetailPresenter {
   }
 
   /** 单个歌单的数量与封面摘要：由行组件按需调用一次。 */
-  playlistSummary(playlist: Playlist): NightSeaPlaylistSummary {
+  playlistSummary(playlist: Playlist): PlaylistSummary {
     // 成员/屏蔽/曲库/封面版本变化时重建摘要。
     this.host.getPlaylistVersion();
     this.host.getBlockedIds();
     this.host.getLibraryVersion();
     this.host.getCoverVersion();
     const songs: Song[] = this.host.getPlaylistSongs(playlist.id);
-    const summary: NightSeaPlaylistSummary = new NightSeaPlaylistSummary();
+    const summary: PlaylistSummary = new PlaylistSummary();
     summary.count = songs.length;
-    summary.cover = playlist.id === FAVORITE_PLAYLIST_ID ? '' : firstCoverPath(songs);
+    summary.cover = playlist.id === FAVORITE_PLAYLIST_ID ? '' : firstAvailableCoverPath(songs);
     return summary;
   }
 

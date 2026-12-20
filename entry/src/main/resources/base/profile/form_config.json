@@ -23,7 +23,7 @@
       "name": "music_controls_card",
       "displayName": "$string:widget_controls_display_name",
       "description": "$string:widget_controls_desc",
-      "src": "./ets/widget/pages/MusicControlsCard.ets",
+      "src": "./ets/widget/pages/MusicTransportCard.ets",
       "uiSyntax": "arkts",
       "window": {
         "designWidth": 720,
@@ -63,7 +63,7 @@
       "name": "music_control_card",
       "displayName": "$string:widget_control_display_name",
       "description": "$string:widget_control_desc",
-      "src": "./ets/widget/pages/MusicControlCard.ets",
+      "src": "./ets/widget/pages/MusicPlayerCard.ets",
       "uiSyntax": "arkts",
       "window": {
         "designWidth": 720,

@@ -7,7 +7,7 @@ import { Theme } from '../../../common/Theme';
 import { Icon } from '../../../common/Icons';
 import { copyPlainText } from '../../../common/Clipboard';
 import { SheetHeader } from '../../../components/SheetHeader';
-import { CacheService, LyricsSource } from '../../../service/CacheService';
+import { LibraryStorageService, LyricsSource } from '../../../service/LibraryStorageService';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { LyricsSubmenu } from '../../../common/library/LibraryTypes';
@@ -38,7 +38,7 @@ export struct SongActionSheet {
   @Param lyricsSubmenu: LyricsSubmenu = LyricsSubmenu.NONE;
   @Param cloudOnly: boolean = false;
   /** NAS 在线歌曲：只提供下载导入与歌曲信息。 */
-  @Param onlineOnly: boolean = false;
+  @Param nasOnly: boolean = false;
   /** 已登录且云同步开启时才允许上传到云端。 */
   @Param cloudUploadAvailable: boolean = false;
   /** 当前歌曲是否可上传到云端（仅本地可上传）。 */
@@ -125,8 +125,8 @@ export struct SongActionSheet {
     this.refreshCloudLyricsRecordSource();
   }
 
-  @Monitor('vm.cloudSourceFilterAvailable')
-  onCloudSourceFilterAvailableChanged(mon?: IMonitor): void {
+  @Monitor('vm.cloudLibraryAvailable')
+  onCloudLibraryAvailableChanged(mon?: IMonitor): void {
     this.refreshCloudLyricsRecordSource();
   }
 
@@ -142,13 +142,13 @@ export struct SongActionSheet {
     this.syncLyricsAnnotationState();
   }
 
-  private isOnlineSong(): boolean {
+  private isNasSong(): boolean {
     const current: Song | undefined = this.vm.currentSong();
-    return this.vm.isOnlinePlayback() && current !== undefined && current.id === this.songId;
+    return this.vm.isNasPlayback() && current !== undefined && current.id === this.songId;
   }
 
   private uploadTargetKind(): UploadTargetKind {
-    if (this.cloudOnly || this.onlineOnly) {
+    if (this.cloudOnly || this.nasOnly) {
       return UploadTargetKind.NONE;
     }
     return resolveUploadTargetKind(this.cloudUploadAvailable && this.cloudUploadLocalOnly,
@@ -185,11 +185,11 @@ export struct SongActionSheet {
       this.activeLyricsSource = '';
       return;
     }
-    if (this.isOnlineSong()) {
-      this.activeLyricsSource = this.vm.lyrics.onlineLyricsSource(this.songId);
+    if (this.isNasSong()) {
+      this.activeLyricsSource = this.vm.lyrics.nasLyricsSource(this.songId);
       return;
     }
-    const origin: LyricsSource = CacheService.getInstance().data.lyrics.getLyricsSource(this.songId);
+    const origin: LyricsSource = LibraryStorageService.getInstance().data.lyrics.getLyricsSource(this.songId);
     this.activeLyricsSource = origin.type === 'api' ? origin.detail : '';
   }
 
@@ -199,7 +199,7 @@ export struct SongActionSheet {
     const songId: string = this.songId;
     this.cloudLyricsRecordLoaded = false;
     this.cloudLyricsRecordSource = CloudLyricsRecordSource.NONE;
-    if (songId.length === 0 || this.isOnlineSong() || !this.vm.cloudSourceFilterAvailable) {
+    if (songId.length === 0 || this.isNasSong() || !this.vm.cloudLibraryAvailable) {
       this.cloudLyricsRecordLoaded = true;
       return;
     }
@@ -530,10 +530,10 @@ export struct SongActionSheet {
             }
           })
 
-          if (!this.isOnlineSong()) {
+          if (!this.isNasSong()) {
             this.LyricsSourceItem('folder', 'choose_local_lyrics', '', false)
           }
-          if (!this.isOnlineSong() && this.vm.cloudSourceFilterAvailable) {
+          if (!this.isNasSong() && this.vm.cloudLibraryAvailable) {
             this.LyricsSourceItem('cloud-sync', 'source_cloud_sync', 'cloud', false)
           }
           this.LyricsSourceItem('lyrics', 'source_netease', 'netease', false)
@@ -650,7 +650,7 @@ export struct SongActionSheet {
             .padding({ left: ACTION_ROW_SIDE_PADDING, right: ACTION_ROW_SIDE_PADDING })
           }
         }
-      } else if (this.onlineOnly) {
+      } else if (this.nasOnly) {
         SheetHeader({
           title: this.title,
           subtitle: this.artist,

@@ -25,7 +25,8 @@ import { CastSessionController, CastSessionHost } from './audio/CastSessionContr
 import { DesktopLyricController, DesktopLyricHost } from './audio/DesktopLyricController';
 import { PlaybackSessionBinder, PlaybackSessionHost } from './audio/PlaybackSessionBinder';
 import { SongSourceService } from './SongSourceService';
-import { WebDavStreamSource } from './webdav/WebDavStreamSource';
+import { NasStreamSource } from './nas/NasStreamSource';
+import { smbHttpBridge } from './smb/SmbHttpBridge';
 
 export interface AudioCallbacks {
   onPlayingChange: (playing: boolean) => void;
@@ -73,6 +74,8 @@ export class AudioService {
   private context: common.UIAbilityContext | undefined = undefined;
   private callbacks: AudioCallbacks | undefined = undefined;
   private player: media.AVPlayer | undefined = undefined;
+  private smbMediaLoader: media.MediaSourceLoader | undefined = undefined;
+  private nasMediaSource: media.MediaSource | undefined = undefined;
   private fd: number = -1;
   private state: string = 'idle';
   private token: number = 0;
@@ -224,12 +227,12 @@ export class AudioService {
       advanceToken: (): number => ++this.token,
       getLoopMode: (): avSession.LoopMode => this.currentLoopMode,
       getSpeed: (): number => this.currentSpeed,
-      getLyric: (): string => this.binder.metadataWriter.getLyricText(),
+      getLyric: (): string => this.binder.avSessionMetadataWriter.getLyricText(),
       getArtwork: (song: Song): Promise<image.PixelMap | undefined> =>
-        this.binder.metadataWriter.getArtworkForSong(song),
-      getAlbumCoverUri: (song: Song): string => this.binder.metadataWriter.getAlbumCoverUri(song),
+        this.binder.avSessionMetadataWriter.getArtworkForSong(song),
+      getAlbumCoverUri: (song: Song): string => this.binder.avSessionMetadataWriter.getAlbumCoverUri(song),
       updateMetadata: (): void => {
-        this.binder.metadataWriter.updateMetadata();
+        this.binder.avSessionMetadataWriter.updateMetadata();
       },
       updateSessionState: (): void => {
         this.binder.updateSessionState();
@@ -295,7 +298,7 @@ export class AudioService {
 
   /** 语言变化后刷新播控中心标题/歌手/专辑等本地化兜底文案。 */
   refreshLocale(): void {
-    this.binder.metadataWriter.updateMetadata();
+    this.binder.avSessionMetadataWriter.updateMetadata();
   }
 
   /** 当前设备是否支持 AVSession 投播能力。 */
@@ -341,7 +344,7 @@ export class AudioService {
     this.currentSong = song;
     this.binder.resetCardLyric();
     this.loudness.reset();
-    this.binder.metadataWriter.resetForLoad();
+    this.binder.avSessionMetadataWriter.resetForLoad();
     this.autoPlay = autoPlay;
     this.pendingSeek = startPosition > 0 ? startPosition : 0;
     this.lastPosition = this.pendingSeek;
@@ -380,12 +383,12 @@ export class AudioService {
       const stat: fileIo.Stat = fileIo.statSync(file.fd);
       player.fdSrc = { fd: file.fd, offset: 0, length: stat.size };
       if (song.coverPath.length === 0) {
-        await this.binder.metadataWriter.prepareEmptyArtwork();
+        await this.binder.avSessionMetadataWriter.prepareEmptyArtwork();
         if (token !== this.token) {
           return;
         }
       }
-      this.binder.metadataWriter.updateMetadata();
+      this.binder.avSessionMetadataWriter.updateMetadata();
     } catch (err) {
       if (token === this.token) {
         await this.destroyPlayer();
@@ -400,7 +403,7 @@ export class AudioService {
   }
 
   /** 在线播放 WebDAV 音频：使用 createMediaSourceWithUrl + setMediaSource，不打开本地 fd。 */
-  async loadOnline(song: Song, source: WebDavStreamSource, autoPlay: boolean,
+  async loadNasStream(song: Song, source: NasStreamSource, autoPlay: boolean,
     startPosition: number): Promise<void> {
     const token: number = ++this.token;
     const wasWaitingInterrupt: boolean = this.interruptPhase !== InterruptWaitPhase.NONE;
@@ -409,7 +412,7 @@ export class AudioService {
     this.currentSong = song;
     this.binder.resetCardLyric();
     this.loudness.reset();
-    this.binder.metadataWriter.resetForLoad();
+    this.binder.avSessionMetadataWriter.resetForLoad();
     this.autoPlay = autoPlay;
     this.pendingSeek = startPosition > 0 ? startPosition : 0;
     this.lastPosition = this.pendingSeek;
@@ -423,7 +426,7 @@ export class AudioService {
       await this.stopBackgroundTask();
     }
     if (this.castSession.isActive()) {
-      await this.castSession.leaveForOnlinePlayback();
+      await this.castSession.leaveForNasPlayback();
       if (token !== this.token) {
         return;
       }
@@ -440,17 +443,24 @@ export class AudioService {
       this.bindEvents(player, token);
       const mediaSource: media.MediaSource =
         media.createMediaSourceWithUrl(source.url, source.headers);
+      this.nasMediaSource = mediaSource;
+      const smbLoader: media.MediaSourceLoader | undefined =
+        smbHttpBridge.createMediaSourceLoader(source.url);
+      if (smbLoader !== undefined) {
+        this.smbMediaLoader = smbLoader;
+        mediaSource.setMediaResourceLoaderDelegate(smbLoader);
+      }
       await player.setMediaSource(mediaSource);
       if (token !== this.token) {
         return;
       }
       if (song.coverPath.length === 0) {
-        await this.binder.metadataWriter.prepareEmptyArtwork();
+        await this.binder.avSessionMetadataWriter.prepareEmptyArtwork();
         if (token !== this.token) {
           return;
         }
       }
-      this.binder.metadataWriter.updateMetadata();
+      this.binder.avSessionMetadataWriter.updateMetadata();
     } catch (err) {
       if (token === this.token) {
         await this.destroyPlayer();
@@ -459,7 +469,7 @@ export class AudioService {
         if (this.callbacks !== undefined) {
           this.callbacks.onError(I18n.t('online_playback_failed'));
         }
-        Logger.error('Audio', `load online failed: ${(err as BusinessError).message}`);
+        Logger.error('Audio', `load nas stream failed: ${(err as BusinessError).message}`);
       }
     }
   }
@@ -618,7 +628,7 @@ export class AudioService {
           return;
         }
         const current: Song | undefined = this.currentSong;
-        if (current !== undefined && current.onlineOnly) {
+        if (current !== undefined && current.nasOnly) {
           return;
         }
         this.loudness.onAmplitude(levels);
@@ -778,7 +788,7 @@ export class AudioService {
     if (this.castSession.isActive()) {
       this.currentSong = song;
       this.binder.setFavorite(favorite);
-      this.binder.metadataWriter.updateMetadata();
+      this.binder.avSessionMetadataWriter.updateMetadata();
       return;
     }
     if (wasWaitingInterrupt) {
@@ -791,8 +801,8 @@ export class AudioService {
     this.state = 'idle';
     this.lastPosition = Math.max(0, displayPositionMs);
     this.lastDuration = song.durationMs;
-    this.binder.metadataWriter.clearForDisplaySong();
-    this.binder.metadataWriter.updateMetadata();
+    this.binder.avSessionMetadataWriter.clearForDisplaySong();
+    this.binder.avSessionMetadataWriter.updateMetadata();
     this.binder.updateSessionState();
   }
 
@@ -880,6 +890,8 @@ export class AudioService {
     const player: media.AVPlayer | undefined = this.player;
     const fd: number = this.fd;
     this.player = undefined;
+    this.smbMediaLoader = undefined;
+    this.nasMediaSource = undefined;
     this.fd = -1;
     this.state = 'idle';
     this.loudness.reset();
@@ -1258,7 +1270,7 @@ export class AudioService {
     }
     this.binder.resetCardLyric();
     this.desktopLyric.resetAfterRelease();
-    this.binder.metadataWriter.destroy();
+    this.binder.avSessionMetadataWriter.destroy();
     this.binder.markNotReady();
     this.interruptPhase = InterruptWaitPhase.NONE;
     const cardSong: Song | undefined = this.currentSong;

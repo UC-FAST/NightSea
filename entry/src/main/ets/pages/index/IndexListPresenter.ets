@@ -14,7 +14,7 @@ export interface IndexListHost {
   getAppliedSearchText: () => string;
   getViewMode: () => number;
   getSourceFilter: () => number;
-  isCloudSourceFilterAvailable: () => boolean;
+  isCloudLibraryAvailable: () => boolean;
   getSortMode: () => SongSortMode;
   getSortAscending: () => boolean;
   getGroupSortAscending: (mode: number) => boolean;
@@ -46,7 +46,7 @@ export class IndexListPresenter {
     const base: Song[] = filterSongs(this.host.getSongs(), this.host.getAppliedSearchText(),
       this.host.getBlockedIds());
     // 云同步关闭/未登录时按本地模式统一隐藏 cloudOnly（含分组根列表）。
-    if (!this.host.isCloudSourceFilterAvailable()) {
+    if (!this.host.isCloudLibraryAvailable()) {
       return base.filter((song: Song): boolean => !song.cloudOnly);
     }
     if (!applySource || !this.modeAppliesSourceFilter(mode)) {
@@ -62,7 +62,7 @@ export class IndexListPresenter {
   }
 
   private applySourceFilter(songs: Song[]): Song[] {
-    if (!this.host.isCloudSourceFilterAvailable() ||
+    if (!this.host.isCloudLibraryAvailable() ||
       this.host.getSourceFilter() === SongSourceFilter.ALL) {
       return songs;
     }

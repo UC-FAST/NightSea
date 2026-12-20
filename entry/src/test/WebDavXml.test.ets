@@ -1,12 +1,12 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { WebDavEntry } from '../main/ets/model/WebDavConnection';
+import { NasEntry } from '../main/ets/model/NasConnection';
 import {
   buildPropfindBody,
   decodeXmlEntities,
   parseWebDavMultiStatus,
   parseXmlEvents,
   WebDavXmlEvent
-} from '../main/ets/service/webdav/WebDavXml';
+} from '../main/ets/service/nas/WebDavXml';
 
 const BASE_URL: string = 'http://192.168.1.10/dav/';
 
@@ -51,7 +51,7 @@ export default function webDavXmlTest() {
               '<D:getcontenttype>audio/mpeg</D:getcontenttype>') +
           response('/dav/Music/readme.txt', '<D:resourcetype/>' +
             '<D:getcontentlength>10</D:getcontentlength>'));
-      const entries: WebDavEntry[] = parseWebDavMultiStatus(xml, BASE_URL, '/Music');
+      const entries: NasEntry[] = parseWebDavMultiStatus(xml, BASE_URL, '/Music');
       expect(entries.length).assertEqual(2);
       expect(entries[0].name).assertEqual('Album 1');
       expect(entries[0].isDirectory).assertTrue();
@@ -71,7 +71,7 @@ export default function webDavXmlTest() {
         '<propstat><prop><getcontentlength>99</getcontentlength></prop>' +
         '<status>HTTP/1.1 200 OK</status></propstat></response>' +
         '</multistatus>';
-      const entries: WebDavEntry[] = parseWebDavMultiStatus(xml, BASE_URL, '/Music');
+      const entries: NasEntry[] = parseWebDavMultiStatus(xml, BASE_URL, '/Music');
       expect(entries.length).assertEqual(1);
       expect(entries[0].name).assertEqual('a.flac');
       expect(entries[0].size).assertEqual(99);
@@ -81,7 +81,7 @@ export default function webDavXmlTest() {
       const xml: string = multiStatus(
         response('/dav/Music/missing.mp3', '<D:getcontentlength/>', 'HTTP/1.1 404 Not Found') +
           response('/dav/Music/ok.mp3', '<D:getcontentlength>1</D:getcontentlength>'));
-      const entries: WebDavEntry[] = parseWebDavMultiStatus(xml, BASE_URL, '/Music');
+      const entries: NasEntry[] = parseWebDavMultiStatus(xml, BASE_URL, '/Music');
       expect(entries.length).assertEqual(1);
       expect(entries[0].name).assertEqual('ok.mp3');
     });

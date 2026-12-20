@@ -6,14 +6,14 @@ import { Song } from '../../model/Song';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { BlocklistHost } from '../controllers/BlocklistController';
 import { CoverHost } from '../controllers/CoverController';
-import { FolderAutoSyncHost } from '../controllers/FolderAutoSyncScheduler';
+import { MusicFolderAutoSyncHost } from '../controllers/MusicFolderAutoSyncScheduler';
 import { ImportHost } from '../controllers/ImportController';
 import { LibraryMutationHost } from '../controllers/LibraryMutationController';
-import { FolderRegistryHost } from '../controllers/MusicFolderRegistry';
-import { FolderSyncHost } from '../controllers/MusicFolderSyncController';
+import { MusicFolderRegistryHost } from '../controllers/MusicFolderRegistry';
+import { MusicFolderSyncHost } from '../controllers/MusicFolderSyncController';
 import { PlaylistHost } from '../controllers/PlaylistController';
-import { SongShareHost } from '../controllers/SongShareController';
-import { WebDavImportHost } from '../../service/webdav/WebDavImportController';
+import { SongShareExportHost } from '../controllers/SongShareExportController';
+import { NasImportHost } from '../../service/nas/NasImportController';
 
 /** 曲库/歌单/文件夹/导入/封面/分享相关 Host 需要的最小宿主状态读写口。 */
 export interface LibraryHostContext {
@@ -72,7 +72,7 @@ export interface LibraryHostContext {
   saveProgress: () => void;
   resetLyrics: () => void;
   loadLyricsFromCache: (song: Song) => void;
-  bumpLyricsSourceVersion: () => void;
+  recomputeLyricsSourceSignature: () => void;
   bumpCoverVersion: () => void;
   getCloudCoverForSong: (song: Song) => CoverFileRow | undefined;
   pushSongCovers: (force?: boolean) => void;
@@ -123,15 +123,15 @@ export interface LibraryHostContext {
 
 export interface LibraryHosts {
   playlist: PlaylistHost;
-  folderSync: FolderSyncHost;
-  folderRegistry: FolderRegistryHost;
+  folderSync: MusicFolderSyncHost;
+  folderRegistry: MusicFolderRegistryHost;
   importHost: ImportHost;
   cover: CoverHost;
   blocklist: BlocklistHost;
   libraryMutation: LibraryMutationHost;
-  webdavImport: WebDavImportHost;
-  folderAutoSync: FolderAutoSyncHost;
-  songShare: SongShareHost;
+  nasImport: NasImportHost;
+  folderAutoSync: MusicFolderAutoSyncHost;
+  songShareExport: SongShareExportHost;
 }
 
 function libraryToast(ctx: LibraryHostContext, message: string, durationMs?: number): void {
@@ -162,7 +162,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     setAudioFavoriteState: (favorite: boolean): void => ctx.setAudioFavoriteState(favorite)
   };
 
-  const folderSync: FolderSyncHost = {
+  const folderSync: MusicFolderSyncHost = {
     getContext: () => ctx.getContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     ensureNotificationPermission: (): Promise<boolean> => ctx.ensureNotificationPermission(),
@@ -196,7 +196,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     uploadSongCoversAfterCoverFetch: (songs: Song[]): Promise<void> =>
       ctx.uploadSongCoversAfterCoverFetch(songs),
     autoUploadImportedSongs: (songs: Song[]): void => ctx.autoUploadImportedSongs(songs),
-    bumpLyricsSourceVersion: (): void => ctx.bumpLyricsSourceVersion(),
+    recomputeLyricsSourceSignature: (): void => ctx.recomputeLyricsSourceSignature(),
     removeSongsForFolderSync: (ids: string[]): Promise<void> => ctx.removeSongsForFolderSync(ids),
     publishImportedSong: (song: Song): void => ctx.publishImportedSong(song),
     setFolderSyncUri: (uri: string): void => ctx.setFolderSyncUri(uri),
@@ -218,7 +218,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     setFolderSyncSession: (session: number): void => ctx.setFolderSyncSession(session)
   };
 
-  const folderRegistry: FolderRegistryHost = {
+  const folderRegistry: MusicFolderRegistryHost = {
     getContext: () => ctx.getContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
     isImporting: (): boolean => ctx.isImporting(),
@@ -328,7 +328,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     getContext: () => ctx.getContext()
   };
 
-  const webdavImport: WebDavImportHost = {
+  const nasImport: NasImportHost = {
     getContext: () => ctx.getContext(),
     ensureNotificationPermission: (): Promise<boolean> => ctx.ensureNotificationPermission(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
@@ -339,7 +339,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     removeNasConnectionState: (id: string): void => ctx.removeNasConnectionState(id)
   };
 
-  const folderAutoSync: FolderAutoSyncHost = {
+  const folderAutoSync: MusicFolderAutoSyncHost = {
     isInitialized: (): boolean => ctx.isInitialized(),
     isFolderSyncing: (): boolean => ctx.isFolderSyncing(),
     isImporting: (): boolean => ctx.isImporting(),
@@ -350,7 +350,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     syncMusicFoldersAuto: (uris: string[]): Promise<void> => ctx.syncMusicFoldersAuto(uris)
   };
 
-  const songShare: SongShareHost = {
+  const songShareExport: SongShareExportHost = {
     isInitialized: (): boolean => ctx.isInitialized(),
     getContext: () => ctx.getContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
@@ -365,9 +365,9 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     cover: cover,
     blocklist: blocklist,
     libraryMutation: libraryMutation,
-    webdavImport: webdavImport,
+    nasImport: nasImport,
     folderAutoSync: folderAutoSync,
-    songShare: songShare
+    songShareExport: songShareExport
   };
   return hosts;
 }

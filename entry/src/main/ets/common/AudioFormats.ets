@@ -85,8 +85,8 @@ export function mimeFromAudioExtension(fileName: string): string {
   }
 }
 
-/** 响度标签无法从文件尾扫描的封装格式（与原 LoudnessTagService 的 endsWith 列表一致）。 */
-export function isTagWritableAudioFile(path: string): boolean {
+/** 响度标签无法从文件尾扫描的封装格式（与 AudioTagService 的 endsWith 列表一致）。 */
+export function isHeaderOnlyLoudnessTagFormat(path: string): boolean {
   const ext: string = fileExtension(path);
   return ext === 'flac' || ext === 'ogg' || ext === 'opus' || ext === 'wav' || ext === 'aac';
 }

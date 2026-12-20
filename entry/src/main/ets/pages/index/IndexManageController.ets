@@ -6,7 +6,7 @@ import { TimerBag } from '../../common/TimerBag';
 import { TOAST_DEFAULT_MS, TOAST_NORMAL_MS } from '../../common/Timing';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Song } from '../../model/Song';
-import { WebDavConnection, WebDavEntry } from '../../model/WebDavConnection';
+import { NasConnection, NasEntry } from '../../model/NasConnection';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
 import { LibraryViewState } from '../../viewmodel/LibraryViewState';
@@ -22,7 +22,7 @@ export interface IndexManageHost {
   syncSources: () => void;
   syncVisibleItemStates: () => void;
   ensureGroupDetailValid: () => void;
-  refreshBlockedSources: () => void;
+  refreshSourcesAndVisibleItems: () => void;
 }
 
 /**
@@ -161,7 +161,7 @@ export class IndexManageController {
       return;
     }
     const ids: string[] = this.selection.selectedIds.slice();
-    const removed: number = this.vm.playlistManager.removeSongsFromPlaylist(this.state.selectedPlaylistId, ids);
+    const removed: number = this.vm.playlistController.removeSongsFromPlaylist(this.state.selectedPlaylistId, ids);
     this.exitManage();
     if (removed > 0) {
       this.host.toast(I18n.t('applied_changes', I18n.t('applied_removed', removed)), TOAST_NORMAL_MS);
@@ -172,7 +172,7 @@ export class IndexManageController {
 
   nasConnectionIds(): string[] {
     const groups: SongGroup[] = this.nasAdapter.connectionGroups(
-      this.vm.nasImporter.connections, this.state.appliedSearchText,
+      this.vm.nasBrowseController.connections, this.state.appliedSearchText,
       this.state.groupSortAscending[LibraryView.NAS]);
     const ids: string[] = [];
     for (let i = 0; i < groups.length; i++) {
@@ -186,7 +186,7 @@ export class IndexManageController {
   }
 
   downloadNasSong(song: Song): void {
-    const entry: WebDavEntry | undefined = this.nasAdapter.entryForSong(song);
+    const entry: NasEntry | undefined = this.nasAdapter.entryForSong(song);
     if (entry === undefined || entry.isDirectory) {
       this.host.toast(I18n.t('webdav_import_failed'), TOAST_DEFAULT_MS);
       return;
@@ -194,23 +194,23 @@ export class IndexManageController {
     this.downloadNasEntries([entry], false);
   }
 
-  private downloadNasEntries(entries: WebDavEntry[], exitManage: boolean): void {
+  private downloadNasEntries(entries: NasEntry[], exitManage: boolean): void {
     if (entries.length === 0) {
       return;
     }
     if (exitManage) {
       this.selection.exit();
     }
-    this.vm.nasImporter.downloadEntries(entries).catch((err: BusinessError) => {
+    this.vm.nasBrowseController.downloadEntries(entries).catch((err: BusinessError) => {
       noteFailure('Index', 'downloadNasEntries', err);
     });
   }
 
   async deleteNasConnections(ids: string[]): Promise<void> {
-    const targets: WebDavConnection[] = [];
+    const targets: NasConnection[] = [];
     for (let i = 0; i < ids.length; i++) {
-      for (let j = 0; j < this.vm.nasImporter.connections.length; j++) {
-        const connection: WebDavConnection = this.vm.nasImporter.connections[j];
+      for (let j = 0; j < this.vm.nasBrowseController.connections.length; j++) {
+        const connection: NasConnection = this.vm.nasBrowseController.connections[j];
         if (connection.id === ids[i]) {
           targets.push(connection);
           break;
@@ -221,7 +221,7 @@ export class IndexManageController {
     try {
       for (let i = 0; i < targets.length; i++) {
         try {
-          await this.vm.nasImporter.deleteConnection(targets[i]);
+          await this.vm.nasBrowseController.deleteConnection(targets[i]);
         } catch (err) {
           noteFailure('Index', 'deleteNasConnection', err);
         }
@@ -261,7 +261,7 @@ export class IndexManageController {
       cancelLabel: I18n.t('cancel'),
       onConfirm: () => {
         const changed: boolean = this.vm.blocklist.blockSong(song.id);
-        this.host.refreshBlockedSources();
+        this.host.refreshSourcesAndVisibleItems();
         this.host.ensureGroupDetailValid();
         this.host.toast(changed ? I18n.t('blocked_song') : I18n.t('already_blocked'), TOAST_NORMAL_MS);
       }

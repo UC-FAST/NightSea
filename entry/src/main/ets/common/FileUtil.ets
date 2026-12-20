@@ -24,7 +24,7 @@ export function removeFile(path: string, logFailure: boolean = true): void {
     }
   } catch (err) {
     if (logFailure) {
-      Logger.warn('Cache', `remove file failed: ${(err as BusinessError).message}`);
+      Logger.warn('Storage', `remove file failed: ${(err as BusinessError).message}`);
     }
   }
 }
@@ -39,7 +39,7 @@ export function ensureDir(path: string): void {
       fileIo.mkdirSync(path, true);
     }
   } catch (err) {
-    Logger.error('Cache', `mkdir failed: ${(err as BusinessError).message}`);
+    Logger.error('Storage', `mkdir failed: ${(err as BusinessError).message}`);
   }
 }
 

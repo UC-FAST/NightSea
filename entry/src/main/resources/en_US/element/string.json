@@ -670,7 +670,7 @@
                     },
                     {
                         "name":  "import_from_webdav_hint",
-                        "value":  "NAS / WebDAV"
+                        "value":  "NAS / WebDAV / SMB"
                     },
                     {
                         "name":  "webdav_title",
@@ -751,6 +751,22 @@
                     {
                         "name":  "webdav_path_placeholder",
                         "value":  "For example /music"
+                    },
+                    {
+                        "name":  "smb_path",
+                        "value":  "Share / path"
+                    },
+                    {
+                        "name":  "smb_path_placeholder",
+                        "value":  "e.g. /music or /music/subfolder"
+                    },
+                    {
+                        "name":  "smb_form_hint",
+                        "value":  "The first path segment is the share name, e.g. /music or /music/subfolder. Online playback is not yet supported for SMB."
+                    },
+                    {
+                        "name":  "smb_invalid_share_path",
+                        "value":  "Enter a root path containing a share name (e.g. /music)"
                     },
                     {
                         "name":  "webdav_url_preview",
@@ -841,9 +857,17 @@
                        "value":  "Browse, stream, download, and upload files"
                    },
                    {
-                       "name":  "nas_protocol_dlna_title",
-                       "value":  "DLNA media server"
-                   },
+                        "name":  "nas_protocol_smb_title",
+                        "value":  "SMB / Samba"
+                    },
+                    {
+                       "name":  "nas_protocol_smb_desc",
+                       "value":  "Browse, stream, download, and upload files"
+                    },
+                   {
+                        "name":  "nas_protocol_dlna_title",
+                        "value":  "DLNA media server"
+                    },
                    {
                        "name":  "nas_protocol_dlna_desc",
                        "value":  "Browse, stream, and download (read-only)"
@@ -859,6 +883,10 @@
                     {
                         "name":  "webdav_badge",
                         "value":  "WebDAV"
+                    },
+                    {
+                        "name":  "smb_badge",
+                        "value":  "SMB"
                     },
                     {
                         "name":  "nas_discover_scanning",
@@ -968,8 +996,16 @@
                        "name":  "webdav_unsupported",
                        "value":  "WebDAV is not supported"
                    },
-                   {
-                       "name":  "webdav_empty_folder",
+                    {
+                        "name":  "smb_unsupported",
+                        "value":  "The SMB server does not support this operation"
+                    },
+                    {
+                        "name":  "smb_runtime_unsupported",
+                        "value":  "SMB is not supported in this environment"
+                    },
+                    {
+                        "name":  "webdav_empty_folder",
                        "value":  "No audio in this folder"
                    },
                    {
@@ -1029,9 +1065,9 @@
                        "value":  "Online playback failed"
                    },
                    {
-                       "name":  "online_playback_unavailable",
-                       "value":  "Unable to resolve the online playback address for this NAS file"
-                   },
+                        "name":  "online_playback_unavailable",
+                        "value":  "Unable to get online playback address for this NAS file"
+                    },
                    {
                        "name":  "online_playback_mobile_data_warning",
                        "value":  "Online playback may consume mobile data."
@@ -1494,6 +1530,14 @@
                     {
                         "name":  "continue_song_missing",
                         "value":  "This song isn't available on this device: %s"
+                    },
+                    {
+                        "name":  "continue_nas_connection_missing",
+                        "value":  "Cannot continue: this NAS connection is not set up on this device"
+                    },
+                    {
+                        "name":  "continue_nas_unavailable",
+                        "value":  "Cannot continue: the NAS is unreachable or the file no longer exists"
                     },
                     {
                         "name":  "share_song",

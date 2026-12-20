@@ -21,7 +21,7 @@ import { computeFingerprintTask } from './fingerprint/FingerprintTask';
 /** 文件系统 ENOENT：文件确实不存在（区别于权限不足等其它错误）。 */
 const FS_ERROR_NOT_FOUND: number = 13900002;
 /** 音频内容指纹：文件大小 + 多点采样 SHA-256，用于跨路径内容去重。 */
-export class AudioFingerprint {
+export class ContentFingerprint {
   size: number = 0;
   /** `v1:<size>:<sha256-hex>`；空串表示无法读取或计算失败。 */
   key: string = '';
@@ -52,6 +52,8 @@ export class FolderScanResult {
  * - 选择文件夹（API 26 起手机支持 FOLDER 模式）
  * - 持久化 / 激活 Picker 授权
  * - 递归扫描音频与同名 .lrc
+ * - 计算音频内容指纹（大小 + 多点采样 SHA-256），用于跨路径去重
+ * - 来源检查与路径 helper 的轻量包装（委托 common/PathKey 与 common/FolderPath）
  */
 export class MusicFolderService {
   /** 当前设备是否支持选择文件夹。 */
@@ -242,11 +244,11 @@ export class MusicFolderService {
    * 只按需读取最多 5×64KB，用于跨路径内容去重；读取失败时返回空 key。
    * 优先在 TaskPool 中执行；启动或执行失败时回退到主线程实现。
    */
-  static async fingerprint(uri: string): Promise<AudioFingerprint> {
+  static async computeFingerprint(uri: string): Promise<ContentFingerprint> {
     const candidates: string[] = MusicFolderService.fingerprintCandidates(uri);
     try {
       const output: Object = await taskpool.execute(computeFingerprintTask, candidates);
-      const parsed: AudioFingerprint | undefined =
+      const parsed: ContentFingerprint | undefined =
         MusicFolderService.parseFingerprintResult(output as string);
       if (parsed !== undefined) {
         return parsed;
@@ -272,7 +274,7 @@ export class MusicFolderService {
     return candidates;
   }
 
-  private static parseFingerprintResult(encoded: string): AudioFingerprint | undefined {
+  private static parseFingerprintResult(encoded: string): ContentFingerprint | undefined {
     const separator: number = encoded.indexOf('|');
     if (separator < 0) {
       return undefined;
@@ -281,15 +283,15 @@ export class MusicFolderService {
     if (!Number.isFinite(size) || size < 0) {
       return undefined;
     }
-    const result: AudioFingerprint = new AudioFingerprint();
+    const result: ContentFingerprint = new ContentFingerprint();
     result.size = size;
     result.key = encoded.substring(separator + 1);
     return result;
   }
 
   /** 主线程回退实现：与 TaskPool 版本保持相同采样与编码。 */
-  private static async fingerprintLocal(uri: string): Promise<AudioFingerprint> {
-    const result: AudioFingerprint = new AudioFingerprint();
+  private static async fingerprintLocal(uri: string): Promise<ContentFingerprint> {
+    const result: ContentFingerprint = new ContentFingerprint();
     let file: fileIo.File | undefined = undefined;
     try {
       file = openReadOnlyFile(uri);

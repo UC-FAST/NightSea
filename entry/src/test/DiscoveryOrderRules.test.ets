@@ -3,14 +3,17 @@ import {
   appendDiscoveryOrder,
   dlnaDiscoveryOrderKey,
   resolveDiscoveryOrder,
+  smbDiscoveryOrderKey,
   webdavDiscoveryOrderKey
-} from '../main/ets/service/webdav/DiscoveryOrderRules';
+} from '../main/ets/service/nas/DiscoveryOrderRules';
 
 export default function discoveryOrderRulesTest() {
   describe('DiscoveryOrderRules', () => {
     it('prefixes_webdav_and_dlna_order_keys', 0, () => {
       expect(webdavDiscoveryOrderKey('instance-a')).assertEqual('webdav:instance-a');
       expect(dlnaDiscoveryOrderKey('uuid:abc')).assertEqual('dlna:uuid:abc');
+      expect(smbDiscoveryOrderKey('smb\u0000192.168.1.2:445'))
+        .assertEqual('smb:smb\u0000192.168.1.2:445');
     });
 
     it('appends_only_new_keys_and_preserves_existing_order', 0, () => {
@@ -50,6 +53,19 @@ export default function discoveryOrderRulesTest() {
       expect(resolved[0]).assertEqual('webdav:w1');
       expect(resolved[1]).assertEqual('dlna:d1');
       expect(resolved[2]).assertEqual('webdav:w2');
+    });
+
+    it('resolves_smb_order_and_appends_missing_smb_fallback', 0, () => {
+      const order: string[] = ['smb:s2', 'dlna:d1', 'smb:gone'];
+      const resolved: string[] = resolveDiscoveryOrder(order,
+        [webdavDiscoveryOrderKey('w1')],
+        [dlnaDiscoveryOrderKey('d1')],
+        [smbDiscoveryOrderKey('s1'), smbDiscoveryOrderKey('s2')]);
+      expect(resolved.length).assertEqual(4);
+      expect(resolved[0]).assertEqual('smb:s2');
+      expect(resolved[1]).assertEqual('dlna:d1');
+      expect(resolved[2]).assertEqual('webdav:w1');
+      expect(resolved[3]).assertEqual('smb:s1');
     });
   });
 }

@@ -14,7 +14,7 @@ export struct ImportSheet {
   @Event onClose: () => void = () => {};
   @Event onImportFiles: () => void = () => {};
   @Event onImportFolder: () => void = () => {};
-  @Event onImportWebDav: () => void = () => {};
+  @Event onOpenNasConnections: () => void = () => {};
   @Event onSyncFolder: () => void = () => {};
 
   @Builder
@@ -83,7 +83,7 @@ export struct ImportSheet {
     this.ImportRow('externaldrive-3', $r('app.string.import_from_webdav'),
       $r('app.string.import_from_webdav_hint'),
       false, false, '', () => {
-        this.onImportWebDav();
+        this.onOpenNasConnections();
       })
   }
 

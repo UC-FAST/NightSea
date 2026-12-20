@@ -47,6 +47,8 @@ export class Theme {
   static TRANSPARENT: string = 'rgba(0,0,0,0)';
   static MASK_52: string = 'rgba(0,0,0,0.52)';
   static DANGER: string = '#E84026';
+  /** 播放列表半模态固定底色：跳过系统材质透底，跨设备与显示方向保持一致。 */
+  static readonly QUEUE_SHEET_BG: string = '#232323';
 
   // ---- 背景专用：封面模糊层与压暗/雾化 ----
   static BG_COVER_OPACITY: number = 0.34;

@@ -35,7 +35,7 @@ export class CloudTableSetup {
     this.deps = deps;
   }
 
-  async ensurePlaylistSetup(context: common.UIAbilityContext): Promise<boolean> {
+  async ensureSyncSetup(context: common.UIAbilityContext): Promise<boolean> {
     if (this.playlistSetupDone) {
       await this.ensureNasConnectionTable();
       return true;

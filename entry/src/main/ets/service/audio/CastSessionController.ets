@@ -363,7 +363,7 @@ export class CastSessionController {
   }
 
   /** 在线播放只走本机：静默退出投播（不清 castDeviceId、不通知设备变化，与原实现一致）。 */
-  async leaveForOnlinePlayback(): Promise<void> {
+  async leaveForNasPlayback(): Promise<void> {
     this.castActive = false;
     this.castCompleted = false;
     this.castSeekPending = false;

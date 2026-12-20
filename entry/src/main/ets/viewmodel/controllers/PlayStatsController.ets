@@ -4,7 +4,7 @@ import { SongKey } from '../../common/SongKey';
 import { SongMetaRow } from '../../model/SongMetaRow';
 import { Logger } from '../../common/Logger';
 import { SettingsAccess } from '../../common/SettingsAccess';
-import { PlayStatsStore } from '../../service/cache/PlayStatsStore';
+import { PlayStatsStore } from '../../service/storage/PlayStatsStore';
 
 /** 播放统计：加载/迁移、单行持久化、云端 playCount 合并、播放计数。 */
 export class PlayStatsController {

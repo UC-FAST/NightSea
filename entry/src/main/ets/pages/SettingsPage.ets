@@ -16,7 +16,7 @@ import { AccountProfile } from '../model/AccountProfile';
 import { resolveWindowWidthVp } from '../common/WindowMetrics';
 import { SHEET_SIDE_PADDING, SHEET_TOP_PADDING } from '../common/LayoutConstants';
 import { SheetHeader } from '../components/SheetHeader';
-import { SettingsCloudController, SettingsCloudHost } from './SettingsCloudController';
+import { SettingsCloudController, SettingsCloudHost } from './settings/SettingsCloudController';
 import { SettingsPageController, SettingsPanel } from './settings/SettingsPageController';
 import {
   CloudSyncSection, InteractionSection, NotificationSection, PlaybackSection, SettingsSectionTitle,
@@ -46,9 +46,9 @@ const SETTINGS_HEADER_BLUR_MID_RATIO: number = 0.55;
 const SETTINGS_HEADER_BLUR_MID_DEGREE: number = 0.55;
 
 /**
- * 设置页：屏蔽名单、音乐文件夹与存储（清除缓存）。
+ * 设置页：账号与云同步、NAS/音乐文件夹、通知、播放、屏蔽名单与存储（清除缓存）等面板。
  * 不提供歌词相关设置项，歌词字号全应用统一为大字号。
- * 所有改动立即写入 Preferences，重启后保持。
+ * 各项设置按所属模块持久化，重启后保持。
  */
 @ComponentV2
 export struct SettingsPage {
@@ -394,7 +394,7 @@ export struct SettingsPage {
       })
     } else if (this.panelLayer === SettingsPanel.NAS) {
       SettingsNasSheet({
-        controller: this.vm.webdavImporter,
+        controller: this.vm.nasImportController,
         safeBottom: this.safeBottom,
         keyboardHeight: this.keyboardHeight,
         languageVersion: this.languageVersion,

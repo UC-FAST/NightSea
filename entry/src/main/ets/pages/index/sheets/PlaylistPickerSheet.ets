@@ -2,7 +2,7 @@ import { I18n } from '../../../common/I18n';
 import { Theme } from '../../../common/Theme';
 import { Icon } from '../../../common/Icons';
 import { VisualLevel } from '../../../common/VisualLevel';
-import { firstCoverPath } from '../../../common/CoverUtil';
+import { firstAvailableCoverPath } from '../../../common/CoverSelection';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../../../model/Playlist';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { SheetHeader } from '../../../components/SheetHeader';
@@ -72,7 +72,7 @@ export struct PlaylistPickerSheet {
     if (this.isFavoritePlaylist(playlist)) {
       return '';
     }
-    return firstCoverPath(this.vm.playlistSongs(playlist.id));
+    return firstAvailableCoverPath(this.vm.playlistSongs(playlist.id));
   }
 
   @Builder
