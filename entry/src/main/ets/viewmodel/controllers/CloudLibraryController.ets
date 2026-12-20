@@ -487,7 +487,7 @@ export class CloudLibraryController {
       this.host.bumpLibraryVersion();
     }
     this.cloudAudio.resetAccountState();
-    this.cloudCovers.clear();
+    this.cloudCovers.resetQueueAndPendingUpdates();
     this.lyrics.resetCloudMergeState();
     this.pendingPlaylistIds.clear();
     this.lastPlaylistRefreshAt = 0;
@@ -505,7 +505,7 @@ export class CloudLibraryController {
     this.clearMediaSettleCheck();
     this.lastCloudMediaRevision = '';
     this.cloudAudio.resetAccountState();
-    this.cloudCovers.clear();
+    this.cloudCovers.resetQueueAndPendingUpdates();
     this.lyrics.resetCloudMergeState();
     this.patchBadge((next: CloudBadgeUiState) => {
       next.songFileKeys = new Set<string>();
@@ -549,7 +549,7 @@ export class CloudLibraryController {
       next.nasConnectionKeys = new Set<string>();
       next.pendingNasConnectionKeys = new Set<string>();
     });
-    this.cloudCovers.clear();
+    this.cloudCovers.resetQueueAndPendingUpdates();
     this.clearMediaSettleCheck();
     this.lastCloudMediaRevision = '';
     if (this.cloudSyncReloadTimer >= 0) {
@@ -733,7 +733,7 @@ export class CloudLibraryController {
       this.host.setSongs(songs.concat(added));
       this.host.bumpLibraryVersion();
       this.songs.saveSongs(this.host.getSongs());
-      this.playlists.rebuildPlaylistSongIds();
+      this.playlists.rebuildAndPersistPlaylistSongIds();
       if (wasEmpty) {
         // 首次从云端拉回曲库：选中当前高亮（列表首行）歌曲，迷你播放器随 hasCurrent 出现。
         this.host.selectFirstVisibleSongIfNeeded();
@@ -982,8 +982,8 @@ export class CloudLibraryController {
       });
     }
     if (noTableInfo || blockedChanged) {
-      await settleBackground('CloudLibrary', 'reloadBlockedStatesFromCloud',
-        this.blocklist.reloadBlockedStatesFromCloud());
+      await settleBackground('CloudLibrary', 'syncBlockedStatesWithCloud',
+        this.blocklist.syncBlockedStatesWithCloud());
     }
     if (noTableInfo || metaChanged || filesChanged) {
       await settleBackground('CloudLibrary', 'reconcileDeletedSongsFromCloud',

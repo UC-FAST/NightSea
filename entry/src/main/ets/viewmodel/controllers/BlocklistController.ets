@@ -64,7 +64,7 @@ export class BlocklistController {
   initialize(): void {
     this.host.setBlockedIds(this.blocked.loadBlockedIds());
     this.rebuildSet();
-    this.loadBlockedStates();
+    this.loadAndReconcileBlockedStates();
   }
 
   isBlocked(songId: string): boolean {
@@ -72,7 +72,7 @@ export class BlocklistController {
   }
 
   /** 启动时加载屏蔽状态；把旧版 blockedIds 补齐为状态记录并重建本机名单。 */
-  loadBlockedStates(): void {
+  loadAndReconcileBlockedStates(): void {
     const loaded: BlockedState[] = this.blocked.loadBlockedStates();
     const status: LibraryLoadStatus = this.status.getLoadStatus();
     const statesOk: boolean = !status.blockedStatesFailed;
@@ -136,7 +136,7 @@ export class BlocklistController {
   }
 
   /** 拉取云端屏蔽状态，按 updatedAt 合并，并把本机较新的记录回传。 */
-  async reloadBlockedStatesFromCloud(): Promise<void> {
+  async syncBlockedStatesWithCloud(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn() ||
       !cloudTableSyncService.hasBlockedStateTable()) {
@@ -183,7 +183,7 @@ export class BlocklistController {
       }
     } catch (error) {
       const err = error as BusinessError;
-      noteFailure('CloudSync', 'reloadBlockedStatesFromCloud', err);
+      noteFailure('CloudSync', 'syncBlockedStatesWithCloud', err);
     }
   }
 

@@ -87,7 +87,7 @@ export interface ImportLibraryHost {
   isBlocked: (id: string) => boolean;
   uploadSongCoversAfterCoverFetch: (songs: Song[]) => Promise<void>;
   autoUploadImportedSongs: (songs: Song[]) => void;
-  rebuildPlaylistSongIds: () => void;
+  rebuildAndPersistPlaylistSongIds: () => void;
   applyBlockedStatesToNewSongs: () => void;
   getFolderUris: () => string[];
   recoverStaleFolderState: (now: number) => void;
@@ -148,7 +148,7 @@ export class ImportController {
   }
 
   /** 文件管理器/系统分享入口：暂存 URI，串行导入后立即播放第一首。 */
-  enqueueExternalImport(uris: string[]): void {
+  enqueueAndStartExternalImport(uris: string[]): void {
     for (let i = 0; i < uris.length; i++) {
       const uri: string = uris[i];
       if (uri.length > 0 && this.pendingExternalUris.indexOf(uri) < 0) {
@@ -230,21 +230,21 @@ export class ImportController {
   }
 
   /** 同路径内容刷新后更新指纹与索引，返回指纹是否发生变化。 */
-  async updateSongContentHash(previous: Song, refreshed: Song, sourceUri: string,
+  async refreshSongContentHash(existingSong: Song, refreshedSong: Song, sourceUri: string,
     existingByHash: Map<string, Song>): Promise<boolean> {
-    const oldHash: string = previous.contentHash;
+    const oldHash: string = existingSong.contentHash;
     const fingerprint: ContentFingerprint = await MusicFolderService.computeFingerprint(sourceUri);
-    refreshed.contentHash = fingerprint.key;
+    refreshedSong.contentHash = fingerprint.key;
     if (oldHash.length > 0 && oldHash !== fingerprint.key) {
       const stale: Song | undefined = existingByHash.get(oldHash);
-      if (stale !== undefined && stale.id === previous.id) {
+      if (stale !== undefined && stale.id === existingSong.id) {
         existingByHash.delete(oldHash);
       }
     }
     if (fingerprint.key.length > 0) {
-      existingByHash.set(fingerprint.key, refreshed);
+      existingByHash.set(fingerprint.key, refreshedSong);
     }
-    return oldHash !== refreshed.contentHash;
+    return oldHash !== refreshedSong.contentHash;
   }
 
   /** 把歌曲原地迁移到扫描到的文件，并按新路径重解析元数据；返回封面是否变化。 */
@@ -273,7 +273,7 @@ export class ImportController {
       activatedFolders.add(folderKey);
       await MusicFolderService.activatePermission(song.sourceFolder);
     }
-    return MusicFolderService.isSourceMissing(song.sourcePath);
+    return MusicFolderService.probeSourceMissing(song.sourcePath);
   }
 
   /** 歌曲来源是否属于当前配置的同步文件夹（文件选择器导入/已移除文件夹返回 false）。 */
@@ -590,7 +590,7 @@ export class ImportController {
         if (importSucceeded) {
           try {
             this.host.applyBlockedStatesToNewSongs();
-            this.host.rebuildPlaylistSongIds();
+            this.host.rebuildAndPersistPlaylistSongIds();
           } catch (err) {
             Logger.warn('Import', `apply blocked states failed: ${(err as BusinessError).message}`);
           }

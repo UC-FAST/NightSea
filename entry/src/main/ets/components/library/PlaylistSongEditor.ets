@@ -94,7 +94,7 @@ export struct PlaylistSongEditor {
 
   /** 歌单内歌曲默认勾选，取消勾选即待移出；歌单外歌曲按本次勾选显示。 */
   private isChecked(id: string): boolean {
-    return this.picker.isPickerChecked(id);
+    return this.picker.isEffectiveChecked(id);
   }
 
   private rowsEmptyForUi(): boolean {

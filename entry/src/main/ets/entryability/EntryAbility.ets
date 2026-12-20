@@ -191,7 +191,7 @@ export default class EntryAbility extends UIAbility {
     try {
       const vm: PlayerViewModel = PlayerViewModel.getInstance();
       vm.init(this.context);
-      vm.importer.enqueueExternalImport(audioUris);
+      vm.importer.enqueueAndStartExternalImport(audioUris);
       hilog.info(DOMAIN, 'NightSea', 'external audio import queued: %{public}d', audioUris.length);
     } catch (err) {
       hilog.warn(DOMAIN, 'NightSea', 'external audio import failed: %{public}s',

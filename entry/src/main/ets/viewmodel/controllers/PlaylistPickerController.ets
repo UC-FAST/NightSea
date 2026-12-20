@@ -164,12 +164,12 @@ export class PlaylistPickerController {
     });
   }
 
-  isPickerSelected(id: string): boolean {
+  isPickerNewlySelected(id: string): boolean {
     return this.pickerSelectedIds.indexOf(id) >= 0;
   }
 
   /** 歌单内歌曲默认勾选，取消勾选即待移出；歌单外歌曲按本次勾选显示。 */
-  isPickerChecked(id: string): boolean {
+  isEffectiveChecked(id: string): boolean {
     if (this.pickerExistingSet.has(id)) {
       return !this.pickerRemovedSet.has(id);
     }
@@ -204,7 +204,7 @@ export class PlaylistPickerController {
       this.toggleExistingSong(id);
       return;
     }
-    if (this.isPickerSelected(id)) {
+    if (this.isPickerNewlySelected(id)) {
       this.pickerSelectedIds = this.pickerSelectedIds.filter((value: string) => value !== id);
     } else {
       this.pickerSelectedIds = this.pickerSelectedIds.concat([id]);

@@ -38,7 +38,7 @@ export interface LibraryHostContext {
   rebuildSongIndex: () => void;
   setSongIndexEntry: (id: string, index: number) => void;
   notifyMissingSongs: (count: number) => void;
-  rebuildPlaylistSongIds: () => void;
+  rebuildAndPersistPlaylistSongIds: () => void;
   removeIdsFromPlaylists: (ids: string[]) => void;
   removeSongs: (ids: string[]) => Promise<void>;
   removeSongsForFolderSync: (ids: string[]) => Promise<void>;
@@ -118,7 +118,7 @@ export interface LibraryHostContext {
   setAutoSyncFolderKeys: (keys: string[]) => void;
   setFolderAutoSyncing: (syncing: boolean) => void;
   syncMusicFoldersAuto: (uris: string[]) => Promise<void>;
-  ensureLyricsForSave: (song: Song) => Promise<string>;
+  prepareLyricsForSave: (song: Song) => Promise<string>;
 }
 
 export interface LibraryHosts {
@@ -255,7 +255,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     uploadSongCoversAfterCoverFetch: (songs: Song[]): Promise<void> =>
       ctx.uploadSongCoversAfterCoverFetch(songs),
     autoUploadImportedSongs: (songs: Song[]): void => ctx.autoUploadImportedSongs(songs),
-    rebuildPlaylistSongIds: (): void => ctx.rebuildPlaylistSongIds(),
+    rebuildAndPersistPlaylistSongIds: (): void => ctx.rebuildAndPersistPlaylistSongIds(),
     applyBlockedStatesToNewSongs: (): void => ctx.applyBlockedStatesToNewSongs(),
     getFolderUris: (): string[] => ctx.getFolderUris(),
     recoverStaleFolderState: (now: number): void => ctx.recoverStaleFolderState(now)
@@ -354,7 +354,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     isInitialized: (): boolean => ctx.isInitialized(),
     getContext: () => ctx.getContext(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
-    ensureLyricsForSave: (song: Song): Promise<string> => ctx.ensureLyricsForSave(song)
+    prepareLyricsForSave: (song: Song): Promise<string> => ctx.prepareLyricsForSave(song)
   };
 
   const hosts: LibraryHosts = {

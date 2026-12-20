@@ -356,7 +356,7 @@ export class SettingsCloudController {
     }
     this.host.setSyncBusy(true);
     try {
-      const count: number = await vm.playlistController.forceUploadLocalData();
+      const count: number = await vm.playlistController.forceUploadLocalTables();
       Logger.info('CloudSync', `force upload result count=${count}`);
       if (count > 0) {
         this.clearSyncFailure();

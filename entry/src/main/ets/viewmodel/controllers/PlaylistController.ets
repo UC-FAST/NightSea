@@ -65,7 +65,7 @@ export class PlaylistController {
     this.host = host;
   }
 
-  loadPlaylistMemberships(): void {
+  loadAndBackfillMemberships(): void {
     const loaded: PlaylistMemberRow[] = this.playlists.loadPlaylistMemberships();
     const status: LibraryLoadStatus = this.status.getLoadStatus();
     if (status.membershipsFailed) {
@@ -105,11 +105,11 @@ export class PlaylistController {
     if (missing.length > 0) {
       this.playlists.upsertPlaylistMemberships(missing);
     }
-    this.rebuildPlaylistSongIds();
+    this.rebuildAndPersistPlaylistSongIds();
   }
 
   /** 强制上传本机歌单、成员关系、歌曲元数据与 NAS 连接；返回上传条目数，-1 表示失败。 */
-  async forceUploadLocalData(): Promise<number> {
+  async forceUploadLocalTables(): Promise<number> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn()) {
       return -1;
@@ -183,7 +183,7 @@ export class PlaylistController {
         toPush.push(row);
       }
     });
-    this.rebuildPlaylistSongIds();
+    this.rebuildAndPersistPlaylistSongIds();
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (toPush.length > 0 && context !== undefined && this.host.cloudAccountLoggedIn()) {
       const pendingPlaylists: Set<string> = new Set<string>();
@@ -197,7 +197,7 @@ export class PlaylistController {
     }
   }
 
-  rebuildPlaylistSongIds(): void {
+  rebuildAndPersistPlaylistSongIds(): void {
     const idBySongKey: Map<string, string> = new Map<string, string>();
     const songs: Song[] = this.host.getSongs();
     for (const song of songs) {
@@ -388,7 +388,7 @@ export class PlaylistController {
     return this.playlistIndex.get(id);
   }
 
-  ensureFavoritesPlaylist(persist: boolean): void {
+  ensureAndNormalizeFavoritesPlaylist(persist: boolean): void {
     let favorite: Playlist | undefined = undefined;
     const others: Playlist[] = [];
     const playlists: Playlist[] = this.host.getPlaylists();

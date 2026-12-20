@@ -536,7 +536,7 @@ export class MusicFolderSyncController {
             if (refreshed !== undefined) {
               // 同路径内容已变化：旧的技术信息缓存不能再用。
               SongFileInfoService.invalidate(existing.filePath);
-              if (await this.importer.updateSongContentHash(existing, refreshed, item.uri, run.existingByHash)) {
+              if (await this.importer.refreshSongContentHash(existing, refreshed, item.uri, run.existingByHash)) {
                 run.hashesDirty = true;
               }
               this.recordRefreshedSong(run, existing, refreshed, sourceKey);

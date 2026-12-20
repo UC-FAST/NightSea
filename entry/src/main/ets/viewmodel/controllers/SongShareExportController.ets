@@ -13,7 +13,7 @@ export interface SongShareExportHost {
   isInitialized: () => boolean;
   getContext: () => common.UIAbilityContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
-  ensureLyricsForSave: (song: Song) => Promise<string>;
+  prepareLyricsForSave: (song: Song) => Promise<string>;
 }
 
 /** 歌曲文件分享与另存为；只读 VM 状态，经 host 提示。 */
@@ -65,7 +65,7 @@ export class SongShareExportController {
       return;
     }
     try {
-      const lyrics: string = await this.host.ensureLyricsForSave(song);
+      const lyrics: string = await this.host.prepareLyricsForSave(song);
       const status: SongExportStatus = await SongExportService.saveAs(context, song, lyrics);
       if (status === SongExportStatus.SAVED) {
         this.host.showToast(I18n.t('save_as_done'), TOAST_DEFAULT_MS);

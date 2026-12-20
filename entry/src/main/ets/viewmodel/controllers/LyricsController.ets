@@ -292,7 +292,7 @@ export class LyricsController {
   }
 
   /** 另存为前确保有歌词；本地无缓存时先查云端，再在线拉取。用户已清除时不回填。 */
-  async ensureLyricsForSave(song: Song): Promise<string> {
+  async prepareLyricsForSave(song: Song): Promise<string> {
     const cached: string = this.cache.loadLyrics(song.id);
     if (cached.length > 0) {
       return stripLyricsAuxSections(cached);

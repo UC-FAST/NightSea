@@ -150,12 +150,12 @@ export class CloudCoverController {
     }
   }
 
-  clear(): void {
+  resetQueueAndPendingUpdates(): void {
     const queue: CloudCoverRestoreQueue | undefined = this.cloudCoverQueue;
     if (queue !== undefined) {
       queue.clear();
     }
-    this.flush();
+    this.flushPendingCoverPaths();
     this.pendingSongCoverUpdates = [];
     this.preparedCoverCache.clear();
   }
@@ -183,7 +183,7 @@ export class CloudCoverController {
   }
 
   /** 合并写回封面路径并通知可见行；不触发全量歌曲表重写。 */
-  flush(): void {
+  flushPendingCoverPaths(): void {
     if (this.pendingSongCoverUpdates.length === 0) {
       return;
     }
@@ -415,12 +415,12 @@ export class CloudCoverController {
     }
     this.cloudCoverPersistTimer = setTimeout(() => {
       this.cloudCoverPersistTimer = -1;
-      this.flush();
+      this.flushPendingCoverPaths();
     }, CLOUD_COVER_PERSIST_DEBOUNCE_MS);
   }
 
   private onCloudCoverQueueDrained(): void {
-    this.flush();
+    this.flushPendingCoverPaths();
     this.cover.flushCoverSources();
   }
 

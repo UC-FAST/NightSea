@@ -339,7 +339,7 @@ export class MusicFolderService {
   /**
    * 源文件是否确定已不存在：仅 ENOENT 返回 true；权限不足等其它错误按"未知"处理。
    */
-  static isSourceMissing(uri: string): boolean {
+  static probeSourceMissing(uri: string): boolean {
     if (uri.length === 0) {
       return false;
     }

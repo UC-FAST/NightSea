@@ -812,8 +812,8 @@ export class PlayerViewModel {
         this.songIndex.set(id, index);
       },
       notifyMissingSongs: (count: number): void => this.notifyMissingSongs(count),
-      rebuildPlaylistSongIds: (): void => {
-        this.playlistController.rebuildPlaylistSongIds();
+      rebuildAndPersistPlaylistSongIds: (): void => {
+        this.playlistController.rebuildAndPersistPlaylistSongIds();
       },
       removeIdsFromPlaylists: (ids: string[]): void => {
         this.playlistController.removeIdsFromPlaylists(ids);
@@ -993,7 +993,7 @@ export class PlayerViewModel {
         this.folderAutoSyncing = syncing;
       },
       syncMusicFoldersAuto: (uris: string[]): Promise<void> => this.folderSync.syncMusicFoldersAuto(uris),
-      ensureLyricsForSave: (song: Song): Promise<string> => this.lyrics.ensureLyricsForSave(song)
+      prepareLyricsForSave: (song: Song): Promise<string> => this.lyrics.prepareLyricsForSave(song)
     };
     return ctx;
   }
@@ -1313,16 +1313,16 @@ export class PlayerViewModel {
     const playlistsOk: boolean = !this.storage.data.playlists.didPlaylistsLoadFail();
     if (songsOk && playlistsOk) {
       this.playlistController.prunePlaylists();
-      this.playlistController.ensureFavoritesPlaylist(true);
+      this.playlistController.ensureAndNormalizeFavoritesPlaylist(true);
     }
     else {
       // 读取失败时只保证内存里有收藏入口，绝不把空数据写回偏好。
-      this.playlistController.ensureFavoritesPlaylist(false);
+      this.playlistController.ensureAndNormalizeFavoritesPlaylist(false);
     }
     this.playlistController.migratePlaylistIdsIfNeeded(playlistsOk);
     this.bumpPlaylistVersion();
     this.rebuildSongIndex();
-    this.playlistController.loadPlaylistMemberships();
+    this.playlistController.loadAndBackfillMemberships();
     this.cloudCovers.initQueue();
     return songsOk;
   }
