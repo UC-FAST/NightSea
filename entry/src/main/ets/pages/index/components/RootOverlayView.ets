@@ -5,7 +5,7 @@ import { beginCoverShareDrag } from '../../../common/CoverDrag';
 import { preloadCoverForVp } from '../../../common/CoverPreload';
 import { CoverSwipeTarget } from '../../../model/CoverSwipeTarget';
 import {
-  clampSwipeOffset, resolveSwipeStep, swipeDirectionFor
+  clampSwipeOffset, PLAYER_COVER_SWIPE_COMMIT_RATIO, resolveSwipeStep, swipeDirectionFor
 } from '../../../common/SwipeCommitRules';
 import {
   PLAYER_DISMISS_SWIPE_START_DISTANCE_VP, resolvePlayerDismissSwipe
@@ -238,7 +238,8 @@ export struct RootOverlayView {
       return;
     }
     this.swipeDragging = false;
-    const step: number = resolveSwipeStep(this.swipeOffsetX, this.coverSwipeSpan());
+    const step: number = resolveSwipeStep(
+      this.swipeOffsetX, this.coverSwipeSpan(), PLAYER_COVER_SWIPE_COMMIT_RATIO);
     if (step === 0) {
       this.settleCoverSwipe();
       return;

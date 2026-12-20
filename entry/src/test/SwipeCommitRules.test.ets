@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
-  clampSwipeOffset, resolveSwipeStep, SWIPE_MIN_THRESHOLD, swipeCommitThreshold, swipeDirectionFor
+  clampSwipeOffset, PLAYER_COVER_SWIPE_COMMIT_RATIO, resolveSwipeStep, SWIPE_MIN_THRESHOLD,
+  swipeCommitThreshold, swipeDirectionFor
 } from '../main/ets/common/SwipeCommitRules';
 
 export default function swipeCommitRulesTest() {
@@ -35,6 +36,30 @@ export default function swipeCommitRulesTest() {
       expect(resolveSwipeStep(-threshold + 0.01, 300)).assertEqual(0);
       expect(resolveSwipeStep(threshold - 0.01, 300)).assertEqual(0);
       expect(resolveSwipeStep(-500, 0)).assertEqual(0);
+    });
+
+    it('applies_player_cover_ratio_to_cover_span', 0, () => {
+      const ratio: number = PLAYER_COVER_SWIPE_COMMIT_RATIO;
+      const threshold: number = swipeCommitThreshold(300, ratio);
+      expect(Math.abs(threshold - 78) < 0.000001).assertTrue();
+      expect(swipeCommitThreshold(90, ratio)).assertEqual(SWIPE_MIN_THRESHOLD);
+      expect(swipeCommitThreshold(0, ratio)).assertEqual(SWIPE_MIN_THRESHOLD);
+      const fallbackZero: number = swipeCommitThreshold(300, 0);
+      expect(Math.abs(fallbackZero - 117) < 0.000001).assertTrue();
+      const fallbackNaN: number = swipeCommitThreshold(300, Number.NaN);
+      expect(Math.abs(fallbackNaN - 117) < 0.000001).assertTrue();
+      const defaultThreshold: number = swipeCommitThreshold(300);
+      expect(Math.abs(defaultThreshold - 117) < 0.000001).assertTrue();
+    });
+
+    it('resolves_player_cover_swipe_step_at_26_percent', 0, () => {
+      const ratio: number = PLAYER_COVER_SWIPE_COMMIT_RATIO;
+      expect(resolveSwipeStep(-78, 300, ratio)).assertEqual(1);
+      expect(resolveSwipeStep(78, 300, ratio)).assertEqual(-1);
+      expect(resolveSwipeStep(-77.99, 300, ratio)).assertEqual(0);
+      expect(resolveSwipeStep(77.99, 300, ratio)).assertEqual(0);
+      expect(resolveSwipeStep(Number.NaN, 300, ratio)).assertEqual(0);
+      expect(resolveSwipeStep(78, 0, ratio)).assertEqual(0);
     });
   });
 }
