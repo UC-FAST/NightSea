@@ -9,7 +9,7 @@ import {
   NasPlaybackAudio, NasPlaybackController, NasPlaybackCoverCache, NasPlaybackHost
 } from '../main/ets/viewmodel/controllers/NasPlaybackController';
 
-class OnlineState {
+class NasState {
   playMode: PlayModeType = PlayModeType.LIST;
   nasSong: Song | undefined = undefined;
   playing: boolean = false;
@@ -26,7 +26,7 @@ class OnlineState {
     (): Promise<NasStreamSource | undefined> => Promise.resolve(undefined);
 }
 
-class OnlineAudioState {
+class NasAudioState {
   favorites: boolean[] = [];
   loadedSongs: Song[] = [];
   loadedAutoPlay: boolean[] = [];
@@ -86,7 +86,7 @@ function makeSource(url: string = 'http://nas/a.mp3', allowSelfSigned: boolean =
   return source;
 }
 
-function makeHost(state: OnlineState): NasPlaybackHost {
+function makeHost(state: NasState): NasPlaybackHost {
   const host: NasPlaybackHost = {
     showToast: (message: string, durationMs?: number): void => {
       state.toasts.push(message);
@@ -135,7 +135,7 @@ function makeHost(state: OnlineState): NasPlaybackHost {
   return host;
 }
 
-function makeAudio(state: OnlineAudioState): NasPlaybackAudio {
+function makeAudio(state: NasAudioState): NasPlaybackAudio {
   const audio: NasPlaybackAudio = {
     setFavoriteState: (favorite: boolean): void => {
       state.favorites.push(favorite);
@@ -165,8 +165,8 @@ const emptyCoverCache: NasPlaybackCoverCache = {
 export default function nasPlaybackControllerTest() {
   describe('nas_playback_controller', () => {
     it('discards_stale_stream_resolution_after_leave', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       const deferred: DeferredSource = new DeferredSource();
       state.resolveSource = (): Promise<NasStreamSource | undefined> => deferred.promise;
       const controller: NasPlaybackController = new NasPlaybackController(emptyCoverCache,
@@ -182,8 +182,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('invalidates_old_player_callbacks_before_source_resolution', 0, () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       const deferred: DeferredSource = new DeferredSource();
       state.resolveSource = (): Promise<NasStreamSource | undefined> => deferred.promise;
       const queue: NasPlaybackQueue = new NasPlaybackQueue();
@@ -210,8 +210,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('loads_online_source_for_current_session', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource());
       const controller: NasPlaybackController = new NasPlaybackController(emptyCoverCache,
@@ -228,8 +228,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('rejects_self_signed_https_stream', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource('https://nas/a.mp3', true));
       const controller: NasPlaybackController = new NasPlaybackController(emptyCoverCache,
@@ -243,27 +243,27 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('rejects_self_signed_connection_in_play_nas_online', 0, () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.selfSignedTls = true;
       const controller: NasPlaybackController = new NasPlaybackController(emptyCoverCache,
         makeAudio(audioState), new NasPlaybackQueue(), makeHost(state));
       const song: Song = makeSong('a');
-      const started: boolean = controller.playNasOnline([song], song.id);
+      const started: boolean = controller.playNasQueue([song], song.id);
       expect(started).assertFalse();
       expect(state.toasts.length).assertEqual(1);
       expect(audioState.loadedSongs.length).assertEqual(0);
     });
 
     it('accepts_smb_connection_in_play_nas_online', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource());
       const controller: NasPlaybackController = new NasPlaybackController(emptyCoverCache,
         makeAudio(audioState), new NasPlaybackQueue(), makeHost(state));
       const song: Song = makeSong('a');
-      const started: boolean = controller.playNasOnline([song], song.id);
+      const started: boolean = controller.playNasQueue([song], song.id);
       expect(started).assertTrue();
       expect(state.nasSong === song).assertTrue();
       expect(state.toasts.length).assertEqual(0);
@@ -273,8 +273,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('stops_online_playback_when_owning_connection_removed', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       const queue: NasPlaybackQueue = new NasPlaybackQueue();
       const song: Song = makeSong('a');
       queue.setSongs([song], song.id);
@@ -302,8 +302,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('toasts_mobile_data_warning_on_non_wifi_online_playback', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.nonWifi = true;
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource());
@@ -318,8 +318,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('skips_mobile_data_warning_on_wifi', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.nonWifi = false;
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource());
@@ -333,8 +333,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('restore_online_playback_warns_on_non_wifi', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.nonWifi = true;
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource());
@@ -353,8 +353,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('restore_paused_online_playback_warns_on_non_wifi', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.nonWifi = true;
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource());
@@ -374,8 +374,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('restore_online_playback_skips_mobile_data_warning_on_wifi', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.nonWifi = false;
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource());
@@ -393,8 +393,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('ignores_stale_mobile_data_warning_after_session_change', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       const deferredNetwork: DeferredBoolean = new DeferredBoolean();
       state.nonWifiDeferred = deferredNetwork;
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
@@ -412,8 +412,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('ignores_connection_removed_for_unrelated_connection', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       const queue: NasPlaybackQueue = new NasPlaybackQueue();
       const song: Song = makeSong('a');
       queue.setSongs([song], song.id);
@@ -432,8 +432,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('restores_online_playback_from_position', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       const queue: NasPlaybackQueue = new NasPlaybackQueue();
       const old: Song = makeSong('old');
       queue.setSongs([old], old.id);
@@ -465,8 +465,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('restores_paused_online_playback_without_autoplay', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(makeSource());
       const controller: NasPlaybackController = new NasPlaybackController(emptyCoverCache,
@@ -489,8 +489,8 @@ export default function nasPlaybackControllerTest() {
     });
 
     it('restores_online_playback_toasts_when_source_unavailable', 0, async () => {
-      const state: OnlineState = new OnlineState();
-      const audioState: OnlineAudioState = new OnlineAudioState();
+      const state: NasState = new NasState();
+      const audioState: NasAudioState = new NasAudioState();
       const queue: NasPlaybackQueue = new NasPlaybackQueue();
       state.resolveSource = (): Promise<NasStreamSource | undefined> =>
         Promise.resolve(undefined);

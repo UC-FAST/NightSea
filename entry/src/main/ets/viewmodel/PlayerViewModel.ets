@@ -484,7 +484,7 @@ export class PlayerViewModel {
   private readonly lyricsUiSignals: LyricsUiSignalController =
     new LyricsUiSignalController(this.hosts.lyricsUiSignals);
   private readonly nasPlayback: NasPlaybackController =
-    new NasPlaybackController(this.buildOnlinePlaybackCache(), this.buildOnlinePlaybackAudio(),
+    new NasPlaybackController(this.buildNasPlaybackCache(), this.buildNasPlaybackAudio(),
       this.nasQueue, this.hosts.nasPlayback);
   private readonly continuationMetadata: ContinuationMetadataController =
     new ContinuationMetadataController(this.buildContinuationMetadataHost());
@@ -542,7 +542,7 @@ export class PlayerViewModel {
     });
   }
 
-  private buildOnlinePlaybackCache(): NasPlaybackCoverCache {
+  private buildNasPlaybackCache(): NasPlaybackCoverCache {
     const cache: NasPlaybackCoverCache = {
       saveNasCover: (id: string, pixelMap: image.PixelMap): Promise<string> =>
         this.storage.data.cover.saveNasCover(id, pixelMap)
@@ -575,7 +575,7 @@ export class PlayerViewModel {
     }
   }
 
-  private buildOnlinePlaybackAudio(): NasPlaybackAudio {
+  private buildNasPlaybackAudio(): NasPlaybackAudio {
     const audio: NasPlaybackAudio = {
       setFavoriteState: (favorite: boolean): void => {
         this.audio.setFavoriteState(favorite);
@@ -1804,11 +1804,11 @@ export class PlayerViewModel {
     if (index < 0 || index >= this.songs.length) {
       return;
     }
-    const wasOnline: boolean = this.nasSong !== undefined;
+    const wasNasPlayback: boolean = this.nasSong !== undefined;
     this.nasPlayback.leaveNasMode();
     const target: Song = this.songs[index];
     if (target.cloudOnly) {
-      if (wasOnline || this.isPlaying || this.audio.hasPlayer()) {
+      if (wasNasPlayback || this.isPlaying || this.audio.hasPlayer()) {
         this.isPlaying = false;
         this.positionMs = 0;
         this.durationMs = 0;
@@ -1983,13 +1983,13 @@ export class PlayerViewModel {
   }
 
   /** NAS 远端在线播放：队列来自当前可见目录，只保留音频。 */
-  playNasOnline(songs: Song[], startId: string): boolean {
-    return this.nasPlayback.playNasOnline(songs, startId);
+  playNasQueue(songs: Song[], startId: string): boolean {
+    return this.nasPlayback.playNasQueue(songs, startId);
   }
 
   /** 全部播放 NAS 在线目录：随机模式从随机一首在线歌曲开始。 */
-  playNasOnlineAll(songs: Song[]): boolean {
-    return this.nasPlayback.playNasOnlineAll(songs);
+  playNasAll(songs: Song[]): boolean {
+    return this.nasPlayback.playNasAll(songs);
   }
 
   isNasPlayback(): boolean {
@@ -2072,9 +2072,9 @@ export class PlayerViewModel {
   /** 按歌曲 ID 播放；用于队列面板等只持有复制对象的场景。*/
   playSongById(songId: string): boolean {
     if (this.nasSong !== undefined) {
-      const onlineIndex: number = this.nasQueue.indexOf(songId);
-      if (onlineIndex >= 0) {
-        this.nasPlayback.playNasIndex(onlineIndex);
+      const nasQueueIndex: number = this.nasQueue.indexOf(songId);
+      if (nasQueueIndex >= 0) {
+        this.nasPlayback.playNasIndex(nasQueueIndex);
         return true;
       }
     }
@@ -2447,10 +2447,10 @@ export class PlayerViewModel {
     if (current !== undefined && current.id === id) {
       return current;
     }
-    const onlineSongs: Song[] = this.nasQueue.all();
-    for (let i = 0; i < onlineSongs.length; i++) {
-      if (onlineSongs[i].id === id) {
-        return onlineSongs[i];
+    const nasQueueSongs: Song[] = this.nasQueue.all();
+    for (let i = 0; i < nasQueueSongs.length; i++) {
+      if (nasQueueSongs[i].id === id) {
+        return nasQueueSongs[i];
       }
     }
     return undefined;

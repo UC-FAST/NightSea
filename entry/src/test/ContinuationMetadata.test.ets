@@ -2,7 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import { image } from '@kit.ImageKit';
 import { Song } from '../main/ets/model/Song';
 import { NasStreamSource } from '../main/ets/service/nas/NasStreamSource';
-import { NasOnlineMetadataResult } from '../main/ets/service/nas/NasOnlineMetadataController';
+import { NasStreamMetadataResult } from '../main/ets/service/nas/NasStreamMetadataController';
 import {
   applyContinuationMetadataResult, buildContinuationMetadataTarget, canApplyContinuationMetadata,
   cloneNasSong, ContinuationMetadataHost, ContinuationMetadataController
@@ -23,8 +23,8 @@ function makeOnlineSong(id: string = 'nas:conn:/Music/song.flac'): Song {
   return song;
 }
 
-function makeResult(): NasOnlineMetadataResult {
-  const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+function makeResult(): NasStreamMetadataResult {
+  const result: NasStreamMetadataResult = new NasStreamMetadataResult();
   result.title = 'Tag Title';
   result.artist = 'Tag Artist';
   result.album = 'Tag Album';
@@ -107,7 +107,7 @@ export default function continuationMetadataTest() {
       expect(song.album).assertEqual('Tag Album');
       expect(song.durationMs).assertEqual(180000);
       expect(song.coverPath).assertEqual('/cache/cover.jpg');
-      const empty: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+      const empty: NasStreamMetadataResult = new NasStreamMetadataResult();
       empty.title = 'Only Title';
       expect(applyContinuationMetadataResult(song, empty)).assertTrue();
       expect(song.title).assertEqual('Only Title');
@@ -119,13 +119,13 @@ export default function continuationMetadataTest() {
 
     it('reports_unchanged_for_empty_or_same_result', 0, () => {
       const song: Song = makeOnlineSong();
-      const empty: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+      const empty: NasStreamMetadataResult = new NasStreamMetadataResult();
       empty.durationMs = 0;
       expect(applyContinuationMetadataResult(song, empty)).assertFalse();
       expect(song.title).assertEqual('Snapshot Title');
       expect(song.durationMs).assertEqual(100000);
       expect(song.coverPath).assertEqual('');
-      const same: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+      const same: NasStreamMetadataResult = new NasStreamMetadataResult();
       same.title = 'Snapshot Title';
       same.artist = 'Snapshot Artist';
       same.album = 'Snapshot Album';

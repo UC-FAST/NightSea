@@ -1,4 +1,4 @@
-const ONLINE_LYRICS_CAPACITY: number = 32;
+const NAS_LYRICS_CAPACITY: number = 32;
 
 /**
  * NAS 在线歌曲歌词的会话内缓存。
@@ -31,7 +31,7 @@ export class NasLyricsMemory {
       if (index >= 0) {
         this.order.splice(index, 1);
       }
-    } else if (this.order.length >= ONLINE_LYRICS_CAPACITY) {
+    } else if (this.order.length >= NAS_LYRICS_CAPACITY) {
       const oldest: string | undefined = this.order.shift();
       if (oldest !== undefined) {
         this.contents.delete(oldest);

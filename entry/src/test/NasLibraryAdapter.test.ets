@@ -4,8 +4,8 @@ import { NasBrowserItem } from '../main/ets/model/NasBrowserItem';
 import { PROTOCOL_DLNA, NasConnection, NasEntry } from '../main/ets/model/NasConnection';
 import { Song } from '../main/ets/model/Song';
 import {
-  NasOnlineMetadataResult, NasOnlineMetadataTarget
-} from '../main/ets/service/nas/NasOnlineMetadataController';
+  NasStreamMetadataResult, NasStreamMetadataTarget
+} from '../main/ets/service/nas/NasStreamMetadataController';
 
 function makeConnection(id: string, name: string): NasConnection {
   const connection: NasConnection = new NasConnection();
@@ -142,7 +142,7 @@ export default function nasLibraryAdapterTest() {
       const file: Song = group.songs[1];
       expect(adapter.metadataTarget(folder) === undefined).assertTrue();
 
-      const target: NasOnlineMetadataTarget | undefined = adapter.metadataTarget(file);
+      const target: NasStreamMetadataTarget | undefined = adapter.metadataTarget(file);
       expect(target !== undefined).assertTrue();
       if (target === undefined) {
         return;
@@ -152,7 +152,7 @@ export default function nasLibraryAdapterTest() {
       expect(target.size).assertEqual(2048);
       expect(target.fallbackTitle).assertEqual('song.mp3');
 
-      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+      const result: NasStreamMetadataResult = new NasStreamMetadataResult();
       result.title = 'Neon Nocturne';
       result.artist = 'webdav';
       result.album = 'Demo Album';
@@ -173,12 +173,12 @@ export default function nasLibraryAdapterTest() {
         makeItem('song.mp3', '/Music/song.mp3', false, 2048)
       ];
       const group = adapter.currentGroup('a', 'Alpha NAS', '/Music', entries);
-      const target: NasOnlineMetadataTarget | undefined = adapter.metadataTarget(group.songs[0]);
+      const target: NasStreamMetadataTarget | undefined = adapter.metadataTarget(group.songs[0]);
       expect(target !== undefined).assertTrue();
       if (target === undefined) {
         return;
       }
-      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+      const result: NasStreamMetadataResult = new NasStreamMetadataResult();
       result.title = 'Cached Title';
       result.coverPath = '/cache/cached.png';
       expect(adapter.applyMetadata(target, result)).assertTrue();
@@ -211,7 +211,7 @@ export default function nasLibraryAdapterTest() {
       expect(song.artist).assertEqual('DLNA Artist');
       expect(song.album).assertEqual('DLNA Album');
 
-      const target: NasOnlineMetadataTarget | undefined = adapter.metadataTarget(song);
+      const target: NasStreamMetadataTarget | undefined = adapter.metadataTarget(song);
       expect(target !== undefined).assertTrue();
       if (target === undefined) {
         return;
@@ -222,7 +222,7 @@ export default function nasLibraryAdapterTest() {
       expect(target.fallbackArtist).assertEqual('DLNA Artist');
       expect(target.fallbackAlbum).assertEqual('DLNA Album');
 
-      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+      const result: NasStreamMetadataResult = new NasStreamMetadataResult();
       result.coverPath = '/cache/dlna-cover.png';
       result.durationMs = 181000;
       expect(adapter.applyMetadata(target, result)).assertTrue();
@@ -237,7 +237,7 @@ export default function nasLibraryAdapterTest() {
         makeItem('song.mp3', '/Music/song.mp3', false, 2048)
       ];
       adapter.currentGroup('a', 'Alpha NAS', '/Music', oldEntries);
-      const target: NasOnlineMetadataTarget | undefined =
+      const target: NasStreamMetadataTarget | undefined =
         adapter.metadataTarget(adapter.currentGroup('a', 'Alpha NAS', '/Music', oldEntries).songs[0]);
       expect(target !== undefined).assertTrue();
       if (target === undefined) {
@@ -248,7 +248,7 @@ export default function nasLibraryAdapterTest() {
         makeItem('song.mp3', '/Music/song.mp3', false, 4096)
       ];
       const nextGroup = adapter.currentGroup('a', 'Alpha NAS', '/Music', nextEntries);
-      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+      const result: NasStreamMetadataResult = new NasStreamMetadataResult();
       result.title = 'Stale Title';
       expect(adapter.applyMetadata(target, result)).assertFalse();
       expect(nextGroup.songs[0].title).assertEqual('song.mp3');

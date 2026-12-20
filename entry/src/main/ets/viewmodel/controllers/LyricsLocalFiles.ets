@@ -48,12 +48,12 @@ export class LyricsLocalFiles {
   setLyricsOffset(songId: string, offsetMs: number): boolean {
     const current: Song | undefined = this.host.getCurrentSong();
     if (current !== undefined && current.nasOnly && current.id === songId) {
-      const onlineContent: string = this.nasLyrics.get(songId);
-      if (!canAdjustLyricsOffset(onlineContent)) {
+      const nasLyricsContent: string = this.nasLyrics.get(songId);
+      if (!canAdjustLyricsOffset(nasLyricsContent)) {
         this.host.showToast(I18n.t('lyrics_offset_unavailable'), TOAST_DEFAULT_MS);
         return false;
       }
-      const updated: string = writeLrcOffset(onlineContent, offsetMs);
+      const updated: string = writeLrcOffset(nasLyricsContent, offsetMs);
       this.nasLyrics.remember(songId, updated, this.nasLyrics.getSource(songId));
       this.ops.loadLyricsFromCache(current);
       return true;

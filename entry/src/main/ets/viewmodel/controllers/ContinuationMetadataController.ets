@@ -3,9 +3,9 @@ import { Logger } from '../../common/Logger';
 import { Song } from '../../model/Song';
 import { NasStreamSource } from '../../service/nas/NasStreamSource';
 import {
-  NasOnlineMetadataController, NasOnlineMetadataHost, NasOnlineMetadataResult,
-  NasOnlineMetadataTarget
-} from '../../service/nas/NasOnlineMetadataController';
+  NasStreamMetadataController, NasStreamMetadataHost, NasStreamMetadataResult,
+  NasStreamMetadataTarget
+} from '../../service/nas/NasStreamMetadataController';
 
 /** 目标端接续恢复在线歌曲补拉取元数据所需的宿主接口。 */
 export interface ContinuationMetadataHost {
@@ -16,8 +16,8 @@ export interface ContinuationMetadataHost {
 }
 
 /** 由接续恢复的在线歌曲构造元数据补全目标。 */
-export function buildContinuationMetadataTarget(song: Song): NasOnlineMetadataTarget {
-  const target: NasOnlineMetadataTarget = new NasOnlineMetadataTarget();
+export function buildContinuationMetadataTarget(song: Song): NasStreamMetadataTarget {
+  const target: NasStreamMetadataTarget = new NasStreamMetadataTarget();
   target.songId = song.id;
   target.connectionId = song.remoteConnectionId;
   target.remotePath = song.sourcePath;
@@ -31,7 +31,7 @@ export function buildContinuationMetadataTarget(song: Song): NasOnlineMetadataTa
 
 /** 只覆盖非空/有效的远端元数据字段；空结果保留接续快照原值。返回是否有字段发生变化。 */
 export function applyContinuationMetadataResult(song: Song,
-  result: NasOnlineMetadataResult): boolean {
+  result: NasStreamMetadataResult): boolean {
   let changed: boolean = false;
   if (result.title.length > 0 && song.title !== result.title) {
     song.title = result.title;
@@ -93,29 +93,29 @@ export function canApplyContinuationMetadata(activeSongId: string, targetSongId:
 }
 
 /**
- * 接续恢复后的在线元数据/内嵌封面补拉取：复用 NasOnlineMetadataController 管线，
+ * 接续恢复后的在线元数据/内嵌封面补拉取：复用 NasStreamMetadataController 管线，
  * 不阻塞起播；失败静默保留快照信息与默认封面，过期结果直接丢弃。
  */
 export class ContinuationMetadataController {
   private host: ContinuationMetadataHost;
-  private fetcher: NasOnlineMetadataController;
+  private fetcher: NasStreamMetadataController;
   private activeSongId: string = '';
 
   constructor(host: ContinuationMetadataHost) {
     this.host = host;
-    const metadataHost: NasOnlineMetadataHost = {
+    const metadataHost: NasStreamMetadataHost = {
       resolveSource: (connectionId: string, remotePath: string): Promise<NasStreamSource | undefined> =>
         this.host.resolveSource(connectionId, remotePath),
       saveCover: (songId: string, pixelMap: image.PixelMap): Promise<string> =>
         this.host.saveCover(songId, pixelMap),
-      onMetadata: (target: NasOnlineMetadataTarget, result: NasOnlineMetadataResult): void => {
+      onMetadata: (target: NasStreamMetadataTarget, result: NasStreamMetadataResult): void => {
         this.handleMetadata(target, result);
       },
-      onFailed: (target: NasOnlineMetadataTarget): void => {
+      onFailed: (target: NasStreamMetadataTarget): void => {
         Logger.info('Continue', `nas continuation metadata unavailable: ${target.remotePath}`);
       }
     };
-    this.fetcher = new NasOnlineMetadataController(metadataHost);
+    this.fetcher = new NasStreamMetadataController(metadataHost);
   }
 
   /** 接续恢复起播后请求补拉取；不等待结果。 */
@@ -125,7 +125,7 @@ export class ContinuationMetadataController {
     }
     this.fetcher.reset();
     this.activeSongId = song.id;
-    const targets: NasOnlineMetadataTarget[] = [buildContinuationMetadataTarget(song)];
+    const targets: NasStreamMetadataTarget[] = [buildContinuationMetadataTarget(song)];
     this.fetcher.ensure(targets);
   }
 
@@ -134,7 +134,7 @@ export class ContinuationMetadataController {
     this.fetcher.reset();
   }
 
-  private handleMetadata(target: NasOnlineMetadataTarget, result: NasOnlineMetadataResult): void {
+  private handleMetadata(target: NasStreamMetadataTarget, result: NasStreamMetadataResult): void {
     const current: Song | undefined = this.host.currentNasSong();
     const currentId: string = current !== undefined ? current.id : '';
     if (current === undefined ||

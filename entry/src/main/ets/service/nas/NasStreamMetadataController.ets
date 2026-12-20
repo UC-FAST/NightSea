@@ -36,7 +36,7 @@ function concatArrayBuffers(first: ArrayBuffer, second: ArrayBuffer): ArrayBuffe
 }
 
 /** 一条待补全的远端音频信息；size/modifiedAt 用于拒绝过期结果。 */
-export class NasOnlineMetadataTarget {
+export class NasStreamMetadataTarget {
   songId: string = '';
   connectionId: string = '';
   remotePath: string = '';
@@ -48,7 +48,7 @@ export class NasOnlineMetadataTarget {
 }
 
 /** 系统提取器返回的可用元数据；空字符串表示保留原值。 */
-export class NasOnlineMetadataResult {
+export class NasStreamMetadataResult {
   title: string = '';
   artist: string = '';
   album: string = '';
@@ -56,33 +56,33 @@ export class NasOnlineMetadataResult {
   coverPath: string = '';
 }
 
-export interface NasOnlineMetadataHost {
+export interface NasStreamMetadataHost {
   resolveSource: (connectionId: string, remotePath: string) =>
     Promise<NasStreamSource | undefined>;
   saveCover: (songId: string, pixelMap: image.PixelMap) => Promise<string>;
-  onMetadata: (target: NasOnlineMetadataTarget, result: NasOnlineMetadataResult) => void;
-  onFailed: (target: NasOnlineMetadataTarget) => void;
+  onMetadata: (target: NasStreamMetadataTarget, result: NasStreamMetadataResult) => void;
+  onFailed: (target: NasStreamMetadataTarget) => void;
 }
 
 /**
  * NAS 远端元数据与内嵌封面队列：限制并发、按可见范围懒加载、丢弃旧目录结果。
  * 网络元数据直接走 AVMetadataExtractor.setUrlSource，不下载完整音频；不进行联网封面搜索。
  */
-export class NasOnlineMetadataController {
-  private host: NasOnlineMetadataHost;
-  private queue: NasOnlineMetadataTarget[] = [];
+export class NasStreamMetadataController {
+  private host: NasStreamMetadataHost;
+  private queue: NasStreamMetadataTarget[] = [];
   private queued: Set<string> = new Set<string>();
   private runningIds: Set<string> = new Set<string>();
   private running: number = 0;
   private generation: number = 0;
 
-  constructor(host: NasOnlineMetadataHost) {
+  constructor(host: NasStreamMetadataHost) {
     this.host = host;
   }
 
-  ensure(targets: NasOnlineMetadataTarget[]): void {
+  ensure(targets: NasStreamMetadataTarget[]): void {
     for (let i = 0; i < targets.length; i++) {
-      const target: NasOnlineMetadataTarget = targets[i];
+      const target: NasStreamMetadataTarget = targets[i];
       if (target.songId.length === 0 || this.queued.has(target.songId) ||
         this.runningIds.has(target.songId)) {
         continue;
@@ -106,7 +106,7 @@ export class NasOnlineMetadataController {
 
   private pump(): void {
     while (this.running < MAX_CONCURRENT && this.queue.length > 0) {
-      const target: NasOnlineMetadataTarget | undefined = this.queue.shift();
+      const target: NasStreamMetadataTarget | undefined = this.queue.shift();
       if (target === undefined) {
         return;
       }
@@ -148,7 +148,7 @@ export class NasOnlineMetadataController {
     }
   }
 
-  private async load(target: NasOnlineMetadataTarget, token: number): Promise<void> {
+  private async load(target: NasStreamMetadataTarget, token: number): Promise<void> {
     if (token !== this.generation) {
       return;
     }
@@ -163,7 +163,7 @@ export class NasOnlineMetadataController {
         this.host.onFailed(target);
         return;
       }
-      const result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+      const result: NasStreamMetadataResult = new NasStreamMetadataResult();
       const directRange: boolean = source.readRange !== undefined;
       if (!directRange) {
         session = await AudioMetadataSession.openUrl(source.url, source.headers);
@@ -225,7 +225,7 @@ export class NasOnlineMetadataController {
   }
 
   private async loadCover(session: AudioMetadataSession,
-    target: NasOnlineMetadataTarget, token: number): Promise<string> {
+    target: NasStreamMetadataTarget, token: number): Promise<string> {
     let pixelMap: image.PixelMap | undefined = undefined;
     try {
       pixelMap = await this.awaitPixelMapWithTimeout(session.albumCover(), 'online album cover');
@@ -248,8 +248,8 @@ export class NasOnlineMetadataController {
     return '';
   }
 
-  private async loadTags(source: NasStreamSource, target: NasOnlineMetadataTarget,
-    result: NasOnlineMetadataResult, token: number): Promise<void> {
+  private async loadTags(source: NasStreamSource, target: NasStreamMetadataTarget,
+    result: NasStreamMetadataResult, token: number): Promise<void> {
     if (token !== this.generation) {
       return;
     }
@@ -333,7 +333,7 @@ export class NasOnlineMetadataController {
     return source.readRange !== undefined ? SMB_TAG_PROBE_BYTES : TAG_PROBE_BYTES;
   }
 
-  private applyTagInfo(result: NasOnlineMetadataResult,
+  private applyTagInfo(result: NasStreamMetadataResult,
     info: AudioTagInfo | undefined): void {
     if (info === undefined) {
       return;
@@ -415,7 +415,7 @@ export class NasOnlineMetadataController {
 
   /** OGG 时长依赖末页 granule；尾部 Range 失败时保持 0，不影响文本/封面。 */
   private async loadOggDuration(source: NasStreamSource,
-    target: NasOnlineMetadataTarget, info: OggTagInfo): Promise<number> {
+    target: NasStreamMetadataTarget, info: OggTagInfo): Promise<number> {
     if (target.size <= 0 || info.sampleRate <= 0) {
       return 0;
     }
@@ -430,7 +430,7 @@ export class NasOnlineMetadataController {
   }
 
   private logTagFallback(extension: string, info: AudioTagInfo | undefined,
-    result: NasOnlineMetadataResult): void {
+    result: NasStreamMetadataResult): void {
     const title: number = info !== undefined && info.title.length > 0 ? 1 : 0;
     const artist: number = info !== undefined && info.artist.length > 0 ? 1 : 0;
     const album: number = info !== undefined && info.album.length > 0 ? 1 : 0;
@@ -467,7 +467,7 @@ export class NasOnlineMetadataController {
   }
 
   private async saveEmbeddedCover(cover: AudioCoverData | undefined,
-    target: NasOnlineMetadataTarget, token: number): Promise<string> {
+    target: NasStreamMetadataTarget, token: number): Promise<string> {
     if (cover === undefined || cover.data.length === 0 || token !== this.generation) {
       return '';
     }

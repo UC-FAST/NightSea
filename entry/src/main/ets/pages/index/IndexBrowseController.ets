@@ -13,9 +13,9 @@ import { Playlist } from '../../model/Playlist';
 import { NasConnection, NasEntry } from '../../model/NasConnection';
 import { NasImportView } from '../../service/nas/NasImportCore';
 import {
-  NasOnlineMetadataController, NasOnlineMetadataHost, NasOnlineMetadataResult,
-  NasOnlineMetadataTarget
-} from '../../service/nas/NasOnlineMetadataController';
+  NasStreamMetadataController, NasStreamMetadataHost, NasStreamMetadataResult,
+  NasStreamMetadataTarget
+} from '../../service/nas/NasStreamMetadataController';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { LibrarySelection } from '../../viewmodel/LibrarySelection';
 import { LibraryViewState } from '../../viewmodel/LibraryViewState';
@@ -45,7 +45,7 @@ export interface IndexBrowseHost {
  * 列表点歌/全部播放入口与下拉刷新。
  */
 export class IndexBrowseController {
-  private nasMetadata: NasOnlineMetadataController | undefined = undefined;
+  private nasMetadata: NasStreamMetadataController | undefined = undefined;
   /** 当前 NAS 打开请求令牌：切换连接时旧请求完成结果丢弃。 */
   private nasOpenToken: number = 0;
   /** 已进入二级页的连接：登录重试与打开流程都会触发入场，只执行一次。 */
@@ -102,13 +102,13 @@ export class IndexBrowseController {
     if (this.nasMetadata !== undefined) {
       return;
     }
-    const host: NasOnlineMetadataHost = {
+    const host: NasStreamMetadataHost = {
       resolveSource: (connectionId: string, remotePath: string) =>
         this.vm.nasTabController.resolveStreamSource(connectionId, remotePath),
       saveCover: (songId: string, pixelMap: image.PixelMap): Promise<string> =>
         this.vm.saveNasCover(songId, pixelMap),
-      onMetadata: (target: NasOnlineMetadataTarget,
-        result: NasOnlineMetadataResult): void => {
+      onMetadata: (target: NasStreamMetadataTarget,
+        result: NasStreamMetadataResult): void => {
         if (!this.nasAdapter.applyMetadata(target, result)) {
           return;
         }
@@ -128,11 +128,11 @@ export class IndexBrowseController {
           this.notifyNasMetadataRow(target.songId);
         }
       },
-      onFailed: (target: NasOnlineMetadataTarget): void => {
+      onFailed: (target: NasStreamMetadataTarget): void => {
         this.nasAdapter.markMetadataAttempted(target.songId);
       }
     };
-    this.nasMetadata = new NasOnlineMetadataController(host);
+    this.nasMetadata = new NasStreamMetadataController(host);
   }
 
   ensureNasMetadataForRange(first: number, last: number): void {
@@ -145,9 +145,9 @@ export class IndexBrowseController {
     }
     const start: number = Math.max(0, first);
     const end: number = Math.min(songs.length - 1, last + 4);
-    const targets: NasOnlineMetadataTarget[] = [];
+    const targets: NasStreamMetadataTarget[] = [];
     for (let i = start; i <= end; i++) {
-      const target: NasOnlineMetadataTarget | undefined = this.nasAdapter.metadataTarget(songs[i]);
+      const target: NasStreamMetadataTarget | undefined = this.nasAdapter.metadataTarget(songs[i]);
       if (target !== undefined) {
         targets.push(target);
       }
@@ -538,7 +538,7 @@ export class IndexBrowseController {
       const songs: Song[] = this.detailSongs()
         .filter((item: Song): boolean => !this.nasAdapter.isDirectorySong(item));
       if (songs.length > 0) {
-        this.vm.playNasOnline(songs, song.id);
+        this.vm.playNasQueue(songs, song.id);
       }
       return;
     }
@@ -584,7 +584,7 @@ export class IndexBrowseController {
         this.host.toast(I18n.t('no_songs_title'), TOAST_SHORT_MS);
         return;
       }
-      this.vm.playNasOnlineAll(songs);
+      this.vm.playNasAll(songs);
       return;
     }
     const source: Song[] = this.detailSources[this.state.viewMode].toArray();

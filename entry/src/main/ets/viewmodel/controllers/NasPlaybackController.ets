@@ -69,7 +69,7 @@ export class NasPlaybackController {
   }
 
   /** 全部播放 NAS 在线目录：随机模式从随机一首在线歌曲开始。 */
-  playNasOnlineAll(songs: Song[]): boolean {
+  playNasAll(songs: Song[]): boolean {
     if (songs.length === 0) {
       return false;
     }
@@ -84,11 +84,11 @@ export class NasPlaybackController {
         startId = songs[pick].id;
       }
     }
-    return this.playNasOnline(songs, startId);
+    return this.playNasQueue(songs, startId);
   }
 
   /** NAS 远端在线播放：队列来自当前可见目录，只保留音频。 */
-  playNasOnline(songs: Song[], startId: string): boolean {
+  playNasQueue(songs: Song[], startId: string): boolean {
     let target: Song | undefined = undefined;
     for (let i = 0; i < songs.length; i++) {
       if (songs[i].id === startId) {

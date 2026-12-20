@@ -5,14 +5,14 @@ import { formatBytes, Song } from '../../model/Song';
 import { NasBrowserItem } from '../../model/NasBrowserItem';
 import { NasConnection, NasEntry } from '../../model/NasConnection';
 import {
-  NasOnlineMetadataResult, NasOnlineMetadataTarget
-} from '../../service/nas/NasOnlineMetadataController';
+  NasStreamMetadataResult, NasStreamMetadataTarget
+} from '../../service/nas/NasStreamMetadataController';
 import { dlnaFolderDisplayName } from '../../service/dlna/DlnaCatalogCache';
 
 class NasCachedMetadata {
   size: number = 0;
   modifiedAt: number = 0;
-  result: NasOnlineMetadataResult = new NasOnlineMetadataResult();
+  result: NasStreamMetadataResult = new NasStreamMetadataResult();
 }
 
 /** 把 NAS（WebDAV/SMB/DLNA）连接与远端目录映射为曲库标准分组/歌曲模型，供根列表与二级页复用。 */
@@ -176,7 +176,7 @@ export class NasLibraryAdapter {
   }
 
   /** 为可见行构造元数据请求；目录、已尝试或已缓存歌曲返回 undefined。 */
-  metadataTarget(song: Song): NasOnlineMetadataTarget | undefined {
+  metadataTarget(song: Song): NasStreamMetadataTarget | undefined {
     if (!song.nasOnly || this.metadataAttempted.has(song.id)) {
       return undefined;
     }
@@ -189,7 +189,7 @@ export class NasLibraryAdapter {
       cached.modifiedAt === entry.modifiedAt) {
       return undefined;
     }
-    const target: NasOnlineMetadataTarget = new NasOnlineMetadataTarget();
+    const target: NasStreamMetadataTarget = new NasStreamMetadataTarget();
     target.songId = song.id;
     target.connectionId = song.remoteConnectionId;
     target.remotePath = entry.path;
@@ -207,7 +207,7 @@ export class NasLibraryAdapter {
   }
 
   /** 应用异步元数据；结果按 size/modifiedAt 缓存，刷新目录后可直接回填。 */
-  applyMetadata(target: NasOnlineMetadataTarget, result: NasOnlineMetadataResult): boolean {
+  applyMetadata(target: NasStreamMetadataTarget, result: NasStreamMetadataResult): boolean {
     const entry: NasEntry | undefined = this.entryBySongId.get(target.songId);
     if (entry === undefined || entry.isDirectory || entry.size !== target.size ||
       entry.modifiedAt !== target.modifiedAt) {
