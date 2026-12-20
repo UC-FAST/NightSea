@@ -1,7 +1,7 @@
 import { Song, SongSortMode } from '../../model/Song';
 import { Playlist } from '../../model/Playlist';
 import { LibraryView, SongGroup, SongSourceFilter } from '../../common/library/LibraryTypes';
-import { filterSongs, groupSongs } from '../../common/library/LibraryData';
+import { filterUnblockedSongs, groupSongs } from '../../common/library/LibraryData';
 import { initialLettersFromGroups, playlistInitialLetters } from '../../common/library/LibraryIndexLetters';
 import { INDEX_MIN_GROUPS } from '../../common/library/LibraryConstants';
 import { songMatchesSource } from './LibrarySourceFilter';
@@ -43,7 +43,7 @@ export class IndexListPresenter {
   }
 
   private songsForMode(mode: number, applySource: boolean): Song[] {
-    const base: Song[] = filterSongs(this.host.getSongs(), this.host.getAppliedSearchText(),
+    const base: Song[] = filterUnblockedSongs(this.host.getSongs(), this.host.getAppliedSearchText(),
       this.host.getBlockedIds());
     // 云同步关闭/未登录时按本地模式统一隐藏 cloudOnly（含分组根列表）。
     if (!this.host.isCloudLibraryAvailable()) {

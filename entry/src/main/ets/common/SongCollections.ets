@@ -13,7 +13,7 @@ export function filterUnblockedSongs(songs: Song[],
 }
 
 /** 按 id 列表顺序取歌，跳过不存在或已屏蔽的条目。 */
-export function songsForIds(ids: string[], songById: (id: string) => Song | undefined,
+export function unblockedSongsForIds(ids: string[], songById: (id: string) => Song | undefined,
   isBlocked: (id: string) => boolean): Song[] {
   const result: Song[] = [];
   for (let i = 0; i < ids.length; i++) {

@@ -63,8 +63,8 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
   private context: common.UIAbilityContext | undefined = undefined;
   /** 音频统一存放到分布式文件目录。 */
   private musicDir: string = '';
-  private cloudLibraryAudioDir: string = '';
-  private legacyCloudAudioDir: string = '';
+  private cloudLibraryDownloadDir: string = '';
+  private legacyCloudAudioCacheDir: string = '';
   private coverDir: string = '';
   private lyricsDir: string = '';
   private coverCacheStore: CoverCacheStore = new CoverCacheStore();
@@ -89,8 +89,8 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
       () => this.statsRepo,
       () => this.blockedRepo,
       () => this.musicDir,
-      () => this.cloudLibraryAudioDir,
-      () => this.legacyCloudAudioDir,
+      () => this.cloudLibraryDownloadDir,
+      () => this.legacyCloudAudioCacheDir,
       (path: string, exceptSongId: string, songsInUse: Song[]): void => {
         this.removeCoverIfUnused(path, exceptSongId, songsInUse);
       },
@@ -122,8 +122,8 @@ export class LibraryStorageService implements SettingsAccess, LibraryStorageLife
       }
     }
     this.musicDir = `${context.distributedFilesDir}/music`;
-    this.cloudLibraryAudioDir = `${context.filesDir}/cloud_library`;
-    this.legacyCloudAudioDir = `${context.cacheDir}/cloud_audio`;
+    this.cloudLibraryDownloadDir = `${context.filesDir}/cloud_library`;
+    this.legacyCloudAudioCacheDir = `${context.cacheDir}/cloud_audio`;
     this.coverDir = `${context.filesDir}/covers`;
     this.coverFileStore.initDir(this.coverDir);
     this.lyricsDir = `${context.filesDir}/lyrics`;

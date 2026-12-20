@@ -671,13 +671,13 @@ export class CloudTableSyncService {
   /** 保存“仅 Wi-Fi 上传”偏好。 */
   setAudioWifiOnlyEnabled(context: common.UIAbilityContext, enabled: boolean): void {
     this.audioWifiOnlyEnabled = enabled;
-    this.configStore.setAudioWifiOnly(context, enabled);
+    this.configStore.setAudioWifiOnlyEnabled(context, enabled);
   }
 
   /** 保存“导入新歌曲时自动上传”偏好。 */
   setAutoUploadImportedEnabled(context: common.UIAbilityContext, enabled: boolean): void {
     this.autoUploadImportedEnabled = enabled;
-    this.configStore.setAutoUploadImported(context, enabled);
+    this.configStore.setAutoUploadImportedEnabled(context, enabled);
   }
 
   /** 立即记录用户开关意图并落盘；实际初始化/停止由 startOrStopCloudSync 完成。 */

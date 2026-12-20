@@ -265,11 +265,11 @@ export class CloudSyncConfigStore {
     }
   }
 
-  setAudioWifiOnly(context: common.UIAbilityContext, enabled: boolean): void {
+  setAudioWifiOnlyEnabled(context: common.UIAbilityContext, enabled: boolean): void {
     this.putBoolean(context, KEY_AUDIO_WIFI_ONLY, enabled);
   }
 
-  setAutoUploadImported(context: common.UIAbilityContext, enabled: boolean): void {
+  setAutoUploadImportedEnabled(context: common.UIAbilityContext, enabled: boolean): void {
     this.putBoolean(context, KEY_AUTO_UPLOAD_IMPORTED, enabled);
   }
 

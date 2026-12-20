@@ -27,8 +27,8 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
   private getStatsRepo: () => PlayStatsRepository | undefined;
   private getBlockedRepo: () => BlockedRepository | undefined;
   private getMusicDir: () => string;
-  private getCloudLibraryAudioDir: () => string;
-  private getLegacyCloudAudioDir: () => string;
+  private getCloudLibraryDownloadDir: () => string;
+  private getLegacyCloudAudioCacheDir: () => string;
   private removeCoverIfUnused: (path: string, exceptSongId: string, songsInUse: Song[]) => void;
   private deleteLyricsById: (id: string) => void;
   private clearCoverMissedById: (id: string) => void;
@@ -37,8 +37,8 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
   constructor(getSongRepo: () => SongRepository, getPlaylistRepo: () => PlaylistRepository,
     getStatsRepo: () => PlayStatsRepository | undefined,
     getBlockedRepo: () => BlockedRepository | undefined,
-    getMusicDir: () => string, getCloudLibraryAudioDir: () => string,
-    getLegacyCloudAudioDir: () => string,
+    getMusicDir: () => string, getCloudLibraryDownloadDir: () => string,
+    getLegacyCloudAudioCacheDir: () => string,
     removeCoverIfUnused: (path: string, exceptSongId: string, songsInUse: Song[]) => void,
     deleteLyricsById: (id: string) => void, clearCoverMissedById: (id: string) => void,
     removeCoverSourceById: (id: string) => void) {
@@ -47,8 +47,8 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
     this.getStatsRepo = getStatsRepo;
     this.getBlockedRepo = getBlockedRepo;
     this.getMusicDir = getMusicDir;
-    this.getCloudLibraryAudioDir = getCloudLibraryAudioDir;
-    this.getLegacyCloudAudioDir = getLegacyCloudAudioDir;
+    this.getCloudLibraryDownloadDir = getCloudLibraryDownloadDir;
+    this.getLegacyCloudAudioCacheDir = getLegacyCloudAudioCacheDir;
     this.removeCoverIfUnused = removeCoverIfUnused;
     this.deleteLyricsById = deleteLyricsById;
     this.clearCoverMissedById = clearCoverMissedById;
@@ -106,11 +106,11 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
       return false;
     }
     const musicDir: string = this.getMusicDir();
-    const cloudLibraryAudioDir: string = this.getCloudLibraryAudioDir();
-    const legacyCloudAudioDir: string = this.getLegacyCloudAudioDir();
+    const cloudLibraryDownloadDir: string = this.getCloudLibraryDownloadDir();
+    const legacyCloudAudioCacheDir: string = this.getLegacyCloudAudioCacheDir();
     return (musicDir.length > 0 && path.startsWith(`${musicDir}/`)) ||
-      (cloudLibraryAudioDir.length > 0 && path.startsWith(`${cloudLibraryAudioDir}/`)) ||
-      (legacyCloudAudioDir.length > 0 && path.startsWith(`${legacyCloudAudioDir}/`));
+      (cloudLibraryDownloadDir.length > 0 && path.startsWith(`${cloudLibraryDownloadDir}/`)) ||
+      (legacyCloudAudioCacheDir.length > 0 && path.startsWith(`${legacyCloudAudioCacheDir}/`));
   }
 
   deleteSong(song: Song, songsInUse: Song[] = []): void {

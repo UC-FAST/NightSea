@@ -1,6 +1,6 @@
 import { Song, SongSortMode } from '../model/Song';
 import { PlayStat } from '../model/PlayStat';
-import { filterUnblockedSongs, songsForIds } from '../common/SongCollections';
+import { filterUnblockedSongs, unblockedSongsForIds } from '../common/SongCollections';
 import { sortSongsWith } from '../common/SongSorting';
 
 /** 曲库可见歌曲：屏蔽名单过滤 + 云端隐藏时排除 cloudOnly；保持原顺序。 */
@@ -26,7 +26,7 @@ export function deriveQueueSongs(queueIds: string[], queueCleared: boolean, visi
   if (queueIds.length === 0) {
     return visibleSongs;
   }
-  let result: Song[] = songsForIds(queueIds, songById,
+  let result: Song[] = unblockedSongsForIds(queueIds, songById,
     (id: string): boolean => blocked.has(id));
   if (cloudHidden) {
     result = result.filter((song: Song): boolean => !song.cloudOnly);
@@ -38,7 +38,7 @@ export function deriveQueueSongs(queueIds: string[], queueCleared: boolean, visi
 export function derivePlaylistSongs(songIds: string[],
   songById: (id: string) => Song | undefined, isBlocked: (id: string) => boolean,
   cloudHidden: boolean): Song[] {
-  return songsForIds(songIds, songById, (songId: string): boolean => {
+  return unblockedSongsForIds(songIds, songById, (songId: string): boolean => {
     if (isBlocked(songId)) {
       return true;
     }

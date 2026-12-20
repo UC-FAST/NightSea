@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { Song } from '../main/ets/model/Song';
 import { PinyinHelper } from '../main/ets/common/PinyinHelper';
-import { filterSongs } from '../main/ets/common/library/LibraryData';
+import { filterUnblockedSongs } from '../main/ets/common/library/LibraryData';
 
 function makeSong(id: string, title: string, artist: string = '', album: string = ''): Song {
   const song: Song = new Song();
@@ -35,11 +35,11 @@ export default function librarySearchTest() {
         makeSong('s2', 'Beta', 'B', 'Y'),
         makeSong('s3', 'Alpha Live', 'A', 'Z')
       ];
-      expect(idsOf(filterSongs(songs, '', []))).assertEqual('s1,s2,s3');
-      expect(idsOf(filterSongs(songs, '  ', []))).assertEqual('s1,s2,s3');
-      expect(idsOf(filterSongs(songs, 'alpha', []))).assertEqual('s1,s3');
-      expect(idsOf(filterSongs(songs, 'alpha', ['s3']))).assertEqual('s1');
-      expect(idsOf(filterSongs(songs, 'beta', ['s2']))).assertEqual('');
+      expect(idsOf(filterUnblockedSongs(songs, '', []))).assertEqual('s1,s2,s3');
+      expect(idsOf(filterUnblockedSongs(songs, '  ', []))).assertEqual('s1,s2,s3');
+      expect(idsOf(filterUnblockedSongs(songs, 'alpha', []))).assertEqual('s1,s3');
+      expect(idsOf(filterUnblockedSongs(songs, 'alpha', ['s3']))).assertEqual('s1');
+      expect(idsOf(filterUnblockedSongs(songs, 'beta', ['s2']))).assertEqual('');
     });
   });
 }

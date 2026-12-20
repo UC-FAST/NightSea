@@ -29,23 +29,25 @@ export class CloudAudioRestoreResult {
 
 /** 云音频上传副本与本地还原副本的文件读写。 */
 export class CloudAudioStore {
-  private cloudAudioDir: string = '';
-  private cloudLibraryDir: string = '';
+  /** 待上传音频的本地暂存目录。 */
+  private cloudUploadStagingDir: string = '';
+  /** 云端音频下载后还原到本地曲库的目录（filesDir/cloud_library）。 */
+  private cloudLibraryDownloadDir: string = '';
 
-  initDirs(cloudAudioDir: string, cloudLibraryDir: string): void {
-    this.cloudAudioDir = cloudAudioDir;
-    this.cloudLibraryDir = cloudLibraryDir;
-    ensureDir(this.cloudAudioDir);
-    ensureDir(this.cloudLibraryDir);
+  initDirs(cloudUploadStagingDir: string, cloudLibraryDownloadDir: string): void {
+    this.cloudUploadStagingDir = cloudUploadStagingDir;
+    this.cloudLibraryDownloadDir = cloudLibraryDownloadDir;
+    ensureDir(this.cloudUploadStagingDir);
+    ensureDir(this.cloudLibraryDownloadDir);
   }
 
-  /** 删除歌曲后清理其云音频上传副本；云端行由 CloudTableSyncService 独立处理。 */
+  /** 删除歌曲后清理其云音频上传副本（上传暂存目录）；云端行由 CloudTableSyncService 独立处理。 */
   removeUploadedAudioCopy(song: Song): void {
     const key: string = SongKey.of(song);
     if (key.length === 0) {
       return;
     }
-    removeFile(`${this.cloudAudioDir}/${fnv1aString(key)}.${fileExtensionOr(song.filePath, 'mp3')}`);
+    removeFile(`${this.cloudUploadStagingDir}/${fnv1aString(key)}.${fileExtensionOr(song.filePath, 'mp3')}`);
   }
 
   /** 删除 files/cloud_library 下按歌曲 id 保存的下载副本。 */
@@ -100,8 +102,8 @@ export class CloudAudioStore {
     Logger.info('CloudAudio', `cloudFileDir=${context.cloudFileDir}`);
     const cloudDir: string = context.cloudFileDir.length > 0
       ? `${context.cloudFileDir}/${CLOUD_AUDIO_DIR_NAME}` : `${context.filesDir}/cloud_audio`;
-    this.cloudAudioDir = cloudDir;
-    ensureDir(this.cloudAudioDir);
+    this.cloudUploadStagingDir = cloudDir;
+    ensureDir(this.cloudUploadStagingDir);
     try {
       const sourceStat: fileIo.Stat = fileIo.statSync(source);
       const sourceMtime: number = Math.floor(sourceStat.mtime * MS_PER_SECOND);
@@ -111,7 +113,7 @@ export class CloudAudioStore {
         return undefined;
       }
       const fileName: string = `${fnv1aString(songKey)}.${extension}`;
-      const target: string = `${this.cloudAudioDir}/${fileName}`;
+      const target: string = `${this.cloudUploadStagingDir}/${fileName}`;
       let copyNeeded: boolean = true;
       if (fileExists(target)) {
         const targetStat: fileIo.Stat = fileIo.statSync(target);
@@ -142,12 +144,12 @@ export class CloudAudioStore {
     if (row.cloudPath.length === 0 || songId.length === 0 || context.cloudFileDir.length === 0) {
       return result;
     }
-    if (this.cloudLibraryDir.length === 0) {
-      this.cloudLibraryDir = `${context.filesDir}/cloud_library`;
-      ensureDir(this.cloudLibraryDir);
+    if (this.cloudLibraryDownloadDir.length === 0) {
+      this.cloudLibraryDownloadDir = `${context.filesDir}/cloud_library`;
+      ensureDir(this.cloudLibraryDownloadDir);
     }
     const extension: string = fileExtensionOr(row.fileName, 'mp3');
-    const target: string = `${this.cloudLibraryDir}/${songId}.${extension}`;
+    const target: string = `${this.cloudLibraryDownloadDir}/${songId}.${extension}`;
     if (fileExists(target)) {
       try {
         const existing: fileIo.Stat = fileIo.statSync(target);
