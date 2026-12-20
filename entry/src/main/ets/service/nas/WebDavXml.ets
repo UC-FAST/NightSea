@@ -1,5 +1,6 @@
 import { NasEntry } from '../../model/NasConnection';
-import { normalizeRemotePath, remoteFileName } from '../../common/NasPath';
+import { remoteFileName } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import { hrefToRemotePath } from './WebDavUrl';
 import { isAudioPath } from '../../common/FolderPath';
 

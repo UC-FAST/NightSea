@@ -1,6 +1,6 @@
 import { PROTOCOL_DLNA, PROTOCOL_SMB, NasConnection } from '../model/NasConnection';
 import { parseDlnaConnectionConfig } from '../service/dlna/DlnaConnectionRules';
-import { normalizeRemotePath } from './NasPath';
+import { normalizeRemotePath } from './RemotePath';
 
 const NAS_SOURCE_PREFIX: string = 'webdav://';
 const KEY_SEPARATOR: string = '\u0000';

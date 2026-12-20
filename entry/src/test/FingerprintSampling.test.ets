@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
   encodeFingerprintResult,
+  fingerprintFromBlocks,
   fingerprintKey,
   FINGERPRINT_BLOCK,
   sampleOffsets
@@ -39,6 +40,16 @@ export default function fingerprintSamplingTest() {
 
     it('encodes_taskpool_result', 0, () => {
       expect(encodeFingerprintResult(123, 'v1:123:abc')).assertEqual('123|v1:123:abc');
+    });
+
+    it('hashes_sampled_blocks_deterministically', 0, () => {
+      expect(fingerprintFromBlocks(3, [])).assertEqual('');
+      const first: string = fingerprintFromBlocks(6,
+        [new Uint8Array([1, 2, 3]).buffer, new Uint8Array([4, 5, 6]).buffer]);
+      const second: string = fingerprintFromBlocks(6,
+        [new Uint8Array([1, 2, 3]).buffer, new Uint8Array([4, 5, 6]).buffer]);
+      expect(first).assertEqual(second);
+      expect(first.startsWith('v1:6:')).assertEqual(true);
     });
   });
 }

@@ -3,7 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { generateUuid } from '../../common/IdUtil';
 import { ensureDir, removeFileQuiet } from '../../common/FileUtil';
-import { guessAudioExtension } from '../../common/NasPath';
+import { guessAudioExtension } from '../../common/AudioFormats';
 import { nasStableFileKey } from '../../common/NasDedup';
 import { ImportSource } from '../../model/ImportSource';
 import {

@@ -1,6 +1,6 @@
 import { decodeUriComponentSafe, replaceInvalidFileNameChars } from '../../common/FolderPath';
 import { mimeFromAudioExtension } from '../../common/AudioFormats';
-import { normalizeRemotePath } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import { PROTOCOL_SMB, PROTOCOL_WEBDAV, NasConnection } from '../../model/NasConnection';
 import { Song } from '../../model/Song';
 

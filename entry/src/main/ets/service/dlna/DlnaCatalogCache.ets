@@ -1,4 +1,4 @@
-import { normalizeRemotePath } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import { NasEntry } from '../../model/NasConnection';
 
 const MAX_CACHED_ENTRIES: number = 2000;

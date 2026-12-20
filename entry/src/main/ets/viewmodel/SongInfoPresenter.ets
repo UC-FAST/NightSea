@@ -1,5 +1,5 @@
 import { I18n } from '../common/I18n';
-import { decodeUriComponentSafe } from '../common/FolderPath';
+import { decodeUriComponentSafe, fileExtension, fileNameOf } from '../common/FolderPath';
 import { LibraryStorageService } from '../service/LibraryStorageService';
 import { LibraryDataAccess } from '../service/storage/LibraryDataAccess';
 import { LyricsSource } from '../service/storage/LyricsSource';
@@ -36,7 +36,7 @@ export class SongInfoPresenter {
 
   fileName(sourcePath: string, title: string, filePath: string): string {
     if (sourcePath.length > 0) {
-      const sourceName: string = SongFileInfoService.fileName(sourcePath);
+      const sourceName: string = fileNameOf(sourcePath);
       if (sourceName.length > 0) {
         return sourceName;
       }
@@ -45,7 +45,7 @@ export class SongInfoPresenter {
     if (displayTitle.length === 0) {
       return I18n.t('unknown');
     }
-    const extension: string = SongFileInfoService.extension(filePath);
+    const extension: string = fileExtension(filePath).toUpperCase();
     if (extension.length === 0) {
       return displayTitle;
     }
@@ -70,7 +70,7 @@ export class SongInfoPresenter {
 
   fileFormat(sourcePath: string, filePath: string, mimeType: string): string {
     const path: string = sourcePath.length > 0 ? sourcePath : filePath;
-    const extension: string = SongFileInfoService.extension(path);
+    const extension: string = fileExtension(path).toUpperCase();
     if (extension.length > 0 && mimeType.length > 0) {
       return I18n.t('format_file_format', extension, mimeType);
     }

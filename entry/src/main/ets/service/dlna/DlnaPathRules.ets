@@ -1,5 +1,5 @@
 import { decodeUriComponentSafe } from '../../common/FolderPath';
-import { normalizeRemotePath } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 
 export const DLNA_ROOT_OBJECT_ID: string = '0';
 const OID_SEGMENT: string = 'oid';

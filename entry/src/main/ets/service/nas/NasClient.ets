@@ -4,7 +4,7 @@ import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { delay } from '../../common/Delay';
 import { Logger } from '../../common/Logger';
-import { normalizeRemotePath } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import { buildWebDavBaseUrl, buildWebDavUrl } from './WebDavUrl';
 import { NasConnection, NasEntry, NasError, NasErrorKind } from '../../model/NasConnection';
 import { buildPropfindBody, parseWebDavMultiStatus } from './WebDavXml';

@@ -3,7 +3,6 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { MS_PER_SECOND } from '../common/Constants';
 import { id3TagSize, isId3Tag, readUint32Le } from '../common/AudioTagBytes';
-import { fileExtension, fileNameOf } from '../common/FolderPath';
 import { AudioMetadataSession } from './audio/AudioMetadataSession';
 
 /** 歌曲文件技术信息；读取失败时保留默认值，由界面显示未知。 */
@@ -102,16 +101,6 @@ export class SongFileInfoService {
       SongFileInfoService.cache.set(filePath, info);
     }
     return info;
-  }
-
-  /** 从路径或 URI 中取文件名；解码失败时保留原字符。 */
-  static fileName(path: string): string {
-    return fileNameOf(path);
-  }
-
-  /** 从文件名取大写扩展名；无扩展名时返回空串。 */
-  static extension(path: string): string {
-    return fileExtension(path).toUpperCase();
   }
 
   private static readBytes(filePath: string, length: number): Uint8Array | undefined {

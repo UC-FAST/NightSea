@@ -1,3 +1,4 @@
+import { hash } from '@kit.CoreFileKit';
 import { FINGERPRINT_VERSION } from './ContentFingerprint';
 
 /** 采样指纹的单块读取大小（字节）：5 个采样点合计最多 320KB。 */
@@ -29,4 +30,16 @@ export function fingerprintKey(size: number, digest: string): string {
 
 export function encodeFingerprintResult(size: number, key: string): string {
   return `${size}|${key}`;
+}
+
+/** 将按顺序读取的采样块做 SHA-256，返回 `v1:<size>:<digest>`；无有效块返回空串。 */
+export function fingerprintFromBlocks(size: number, blocks: ArrayBuffer[]): string {
+  if (size <= 0 || blocks.length === 0) {
+    return '';
+  }
+  const hasher: hash.HashStream = hash.createHash('sha256');
+  for (let i = 0; i < blocks.length; i++) {
+    hasher.update(blocks[i]);
+  }
+  return fingerprintKey(size, hasher.digest());
 }

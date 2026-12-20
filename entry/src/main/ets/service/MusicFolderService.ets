@@ -1,5 +1,5 @@
 import { MS_PER_SECOND } from '../common/Constants';
-import { FINGERPRINT_BLOCK, fingerprintKey, sampleOffsets } from '../common/FingerprintSampling';
+import { FINGERPRINT_BLOCK, fingerprintFromBlocks, sampleOffsets } from '../common/FingerprintSampling';
 import {
   decodeUriComponentSafe,
   displayUserPath as displayUserPathPure,
@@ -13,7 +13,7 @@ import {
 import { pathKeyOf, localPathOrEmpty } from '../common/PathKey';
 import { common } from '@kit.AbilityKit';
 import { taskpool } from '@kit.ArkTS';
-import { fileIo, fileShare, fileUri, hash, picker } from '@kit.CoreFileKit';
+import { fileIo, fileShare, fileUri, picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
 import { openReadOnly as openReadOnlyFile } from '../common/FileUtil';
@@ -295,9 +295,8 @@ export class MusicFolderService {
       if (stat.size <= 0) {
         return result;
       }
-      const hasher: hash.HashStream = hash.createHash('sha256');
       const offsets: number[] = sampleOffsets(stat.size, FINGERPRINT_BLOCK);
-      let sampled: boolean = false;
+      const blocks: ArrayBuffer[] = [];
       for (let i = 0; i < offsets.length; i++) {
         const offset: number = offsets[i];
         const length: number = Math.min(FINGERPRINT_BLOCK, stat.size - offset);
@@ -309,13 +308,9 @@ export class MusicFolderService {
         if (read <= 0) {
           continue;
         }
-        hasher.update(read === length ? buffer : buffer.slice(0, read));
-        sampled = true;
+        blocks.push(read === length ? buffer : buffer.slice(0, read));
       }
-      if (!sampled) {
-        return result;
-      }
-      result.key = fingerprintKey(stat.size, hasher.digest());
+      result.key = fingerprintFromBlocks(stat.size, blocks);
       return result;
     } catch (err) {
       Logger.warn('Folder', `fingerprint failed: ${(err as BusinessError).message}`);

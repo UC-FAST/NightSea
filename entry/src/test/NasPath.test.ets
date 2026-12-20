@@ -1,14 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { ROOT_FOLDER_NAME } from '../main/ets/common/Constants';
-import {
-  guessAudioExtension,
-  normalizeRemotePath,
-  remoteFileName,
-  remoteFolderName,
-  remoteKey,
-  remoteParentPath,
-  nasConnectionSubtitle
-} from '../main/ets/common/NasPath';
+import { remoteFileName, remoteFolderName, remoteKey, remoteParentPath, nasConnectionSubtitle } from '../main/ets/common/NasPath';
+import { normalizeRemotePath } from '../main/ets/common/RemotePath';
+import { guessAudioExtension } from '../main/ets/common/AudioFormats';
 import {
   buildWebDavBaseUrl,
   buildWebDavUrl,

@@ -5,12 +5,13 @@ import { display, window } from '@kit.ArkUI';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Song } from '../model/Song';
+import { SongFileInfoService } from './SongFileInfoService';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
 import { ensureDir, removeFileQuiet } from '../common/FileUtil';
-import { SongFileInfoService } from './SongFileInfoService';
 import {
   extensionWithDot as rawExtensionWithDot,
+  fileNameOf,
   replaceInvalidFileNameChars
 } from '../common/FolderPath';
 import { extensionWithDotFromMime } from '../common/AudioFormats';
@@ -54,7 +55,7 @@ export class ShareService {
     const record: systemShare.SharedRecord = {
       utd: uniformTypeDescriptor.UniformDataType.AUDIO,
       uri: fileUri.getUriFromPath(sharedPath),
-      title: SongFileInfoService.fileName(sharedPath),
+      title: fileNameOf(sharedPath),
       description: I18n.displayArtist(song.artist)
     };
     const data: systemShare.SharedData = new systemShare.SharedData(record);

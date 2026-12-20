@@ -1,6 +1,5 @@
 import { ROOT_FOLDER_NAME } from './Constants';
-import { normalizeRemotePath as normalizeRemotePathCore } from './RemotePath';
-import { guessAudioExtension as inferAudioExtension } from './AudioFormats';
+import { normalizeRemotePath } from './RemotePath';
 import {
   DEFAULT_SMB_PORT,
   defaultRemotePort,
@@ -9,11 +8,6 @@ import {
   NasConnection
 } from '../model/NasConnection';
 import { dlnaConnectionSubtitle } from '../service/dlna/DlnaConnectionRules';
-
-/** 折叠重复斜杠、解析 . / ..，并补前导 /；根目录保持 /。 */
-export function normalizeRemotePath(path: string): string {
-  return normalizeRemotePathCore(path);
-}
 
 export function ensureRemoteTrailingSlash(path: string): string {
   const normalized: string = normalizeRemotePath(path);
@@ -74,11 +68,6 @@ function hostWithBrackets(host: string): string {
     return `[${trimmed}]`;
   }
   return trimmed;
-}
-
-/** 从文件名/MIME 推断音频扩展名，未知时回退 mp3。 */
-export function guessAudioExtension(name: string, mimeType: string): string {
-  return inferAudioExtension(name, mimeType);
 }
 
 /** 连接列表与 NAS 根连接卡片副标题：WebDAV / SMB / DLNA 均以协议名开头。 */

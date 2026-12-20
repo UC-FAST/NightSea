@@ -1,4 +1,4 @@
-import { normalizeRemotePath } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import {
   NasConnection,
   NasEntry,

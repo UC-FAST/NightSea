@@ -6,7 +6,7 @@ import { I18n } from '../../common/I18n';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
 import { Debouncer } from '../../common/Debouncer';
 import { REFRESH_INDICATOR_MIN_MS, TOAST_SHORT_MS } from '../../common/UiTiming';
-import { normalizeRemotePath } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Song } from '../../model/Song';
 import { Playlist } from '../../model/Playlist';

@@ -3,7 +3,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../../common/I18n';
 import { Logger } from '../../common/Logger';
 import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
-import { normalizeRemotePath, remoteParentPath } from '../../common/NasPath';
+import { remoteParentPath } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import { NasBrowserItem } from '../../model/NasBrowserItem';
 import {
   NasConnection,

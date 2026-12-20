@@ -1,5 +1,6 @@
 import { decodeUriComponentSafe } from '../../common/FolderPath';
-import { ensureRemoteTrailingSlash, normalizeRemotePath } from '../../common/NasPath';
+import { ensureRemoteTrailingSlash } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import {
   defaultWebDavPort,
   NasConnection,

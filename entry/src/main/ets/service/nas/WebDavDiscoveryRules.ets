@@ -1,4 +1,4 @@
-import { normalizeRemotePath } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 
 export const WEBDAV_TCP_SERVICE_TYPE: string = '_webdav._tcp';
 export const WEBDAV_TLS_TCP_SERVICE_TYPE: string = '_webdavs._tcp';

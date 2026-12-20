@@ -1,8 +1,8 @@
-import { fileIo, hash } from '@kit.CoreFileKit';
+import { fileIo } from '@kit.CoreFileKit';
 import {
   encodeFingerprintResult,
-  fingerprintKey,
   FINGERPRINT_BLOCK,
+  fingerprintFromBlocks,
   sampleOffsets
 } from '../../common/FingerprintSampling';
 
@@ -28,9 +28,8 @@ export function computeFingerprintTask(candidates: string[]): string {
     if (size <= 0) {
       return encodeFingerprintResult(size, '');
     }
-    const hasher: hash.HashStream = hash.createHash('sha256');
     const offsets: number[] = sampleOffsets(size, FINGERPRINT_BLOCK);
-    let sampled: boolean = false;
+    const blocks: ArrayBuffer[] = [];
     for (let i = 0; i < offsets.length; i++) {
       const offset: number = offsets[i];
       const length: number = Math.min(FINGERPRINT_BLOCK, size - offset);
@@ -42,13 +41,12 @@ export function computeFingerprintTask(candidates: string[]): string {
       if (read <= 0) {
         continue;
       }
-      hasher.update(read === length ? buffer : buffer.slice(0, read));
-      sampled = true;
+      blocks.push(read === length ? buffer : buffer.slice(0, read));
     }
-    if (!sampled) {
+    if (blocks.length === 0) {
       return encodeFingerprintResult(size, '');
     }
-    return encodeFingerprintResult(size, fingerprintKey(size, hasher.digest()));
+    return encodeFingerprintResult(size, fingerprintFromBlocks(size, blocks));
   } catch (err) {
     return encodeFingerprintResult(size, '');
   } finally {

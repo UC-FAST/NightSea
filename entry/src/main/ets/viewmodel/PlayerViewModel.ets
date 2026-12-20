@@ -72,7 +72,7 @@ import { cloudTransferNotificationService } from '../service/CloudTransferNotifi
 import { nasTransferNotificationService } from '../service/NasTransferNotificationService';
 import { OnlineLyricsService } from '../service/OnlineLyricsService';
 import { ShareService } from '../service/ShareService';
-import { SongFileInfoService } from '../service/SongFileInfoService';
+import { fileExtension } from '../common/FolderPath';
 import { SongSourceService } from '../service/SongSourceService';
 import { PROGRESS_RESTORE_GUARD_MS } from '../common/PlaybackTiming';
 import { TOAST_DEFAULT_MS, TOAST_LONG_MS, TOAST_SHORT_MS } from '../common/UiTiming';
@@ -2223,7 +2223,7 @@ export class PlayerViewModel {
   private isOggFamily(song: Song): boolean {
     const candidates: string[] = [song.sourcePath, song.filePath, song.cloudPath];
     for (let i = 0; i < candidates.length; i++) {
-      const extension: string = SongFileInfoService.extension(candidates[i]);
+      const extension: string = fileExtension(candidates[i]).toUpperCase();
       if (extension === 'OGG' || extension === 'OPUS' || extension === 'OGA') {
         return true;
       }

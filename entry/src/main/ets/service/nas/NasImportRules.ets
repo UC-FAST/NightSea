@@ -1,5 +1,6 @@
 import { fileStem } from '../../common/FolderPath';
-import { normalizeRemotePath, remoteFolderName, remoteKey } from '../../common/NasPath';
+import { remoteFolderName, remoteKey } from '../../common/NasPath';
+import { normalizeRemotePath } from '../../common/RemotePath';
 import { parseNasSourceValue, NasSourceRef, nasStableFileKey } from '../../common/NasDedup';
 import { ImportSource } from '../../model/ImportSource';
 import { Song } from '../../model/Song';
