@@ -280,7 +280,7 @@ export class CloudLibraryController {
   }
 
   /** 主动拉取 songfiles；不依赖 autoSync 通知，避免其他设备手动上传后本机不刷新。 */
-  async pullCloudAudioFromCloud(): Promise<void> {
+  async syncCloudAudioAndReconcile(): Promise<void> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn() ||
       this.cloudAudio.isBusy() || this.pullingCloudAudio) {
@@ -310,7 +310,7 @@ export class CloudLibraryController {
    * 云端管理面板打开时的强同步：先等待当前同步结束，再 cloud-first 拉取
    * songmeta/songfiles/songcovers，最后按最新云表重载曲库与删除对齐。
    */
-  async refreshCloudAudioManagement(): Promise<boolean> {
+  async syncAndReloadCloudAudioManagement(): Promise<boolean> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn() || !cloudTableSyncService.isEnabled()) {
       return false;
@@ -334,7 +334,7 @@ export class CloudLibraryController {
    * 打开歌单页/回前台时的歌单强同步：先推送本地待同步歌单，再 cloud-first 拉取
    * playlists + playlistmembers，成功后重载歌单列表。
    */
-  async refreshPlaylistsNow(): Promise<boolean> {
+  async syncAndReloadPlaylistsNow(): Promise<boolean> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || !this.host.cloudAccountLoggedIn() ||
       !cloudTableSyncService.isEnabled() || cloudTableSyncService.syncing) {
@@ -360,7 +360,7 @@ export class CloudLibraryController {
       return true;
     } catch (error) {
       const err = error as BusinessError;
-      noteFailure('CloudLibrary', 'refreshPlaylistsNow', err);
+      noteFailure('CloudLibrary', 'syncAndReloadPlaylistsNow', err);
       return false;
     }
   }

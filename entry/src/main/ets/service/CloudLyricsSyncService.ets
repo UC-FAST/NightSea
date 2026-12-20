@@ -292,7 +292,7 @@ export class CloudLyricsSyncService {
   }
 
   /** 本地保存路径统一入口；失败只记录日志，不影响本地歌词。 */
-  queueSave(context: common.UIAbilityContext | undefined, song: Song, content: string,
+  saveDetached(context: common.UIAbilityContext | undefined, song: Song, content: string,
     sourceType: string, sourceDetail: string): void {
     if (context === undefined) {
       return;
@@ -304,7 +304,7 @@ export class CloudLyricsSyncService {
   }
 
   /** 用户清除歌词后写墓碑；失败只记录日志。 */
-  queueClear(context: common.UIAbilityContext | undefined, song: Song): void {
+  clearDetached(context: common.UIAbilityContext | undefined, song: Song): void {
     if (context === undefined) {
       return;
     }

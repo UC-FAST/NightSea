@@ -70,7 +70,7 @@ export interface CloudUiHostContext {
   setAutoUploadImportedEnabled: (enabled: boolean) => void;
   refreshSourceFilterAvailable: () => void;
   pullPlaylistsFromCloud: () => Promise<void>;
-  pullCloudAudioFromCloud: () => Promise<void>;
+  syncCloudAudioAndReconcile: () => Promise<void>;
   cloudAccountLoggedIn: () => boolean;
   refreshCloudFileStatusFromDb: () => Promise<void>;
   isRestoringLibrary: () => boolean;
@@ -190,7 +190,7 @@ export function buildCloudHosts(ctx: CloudHostContext, uiCtx: CloudUiHostContext
       uiCtx.refreshSourceFilterAvailable();
     },
     pullPlaylistsFromCloud: (): Promise<void> => uiCtx.pullPlaylistsFromCloud(),
-    pullCloudAudioFromCloud: (): Promise<void> => uiCtx.pullCloudAudioFromCloud(),
+    syncCloudAudioAndReconcile: (): Promise<void> => uiCtx.syncCloudAudioAndReconcile(),
     cloudAccountLoggedIn: (): boolean => uiCtx.cloudAccountLoggedIn(),
     refreshCloudFileStatusFromDb: (): Promise<void> => uiCtx.refreshCloudFileStatusFromDb(),
     isRestoringLibrary: (): boolean => uiCtx.isRestoringLibrary(),

@@ -176,7 +176,7 @@ export class LyricsCloudSyncBridge<TContext> {
     if (song.nasOnly) {
       return;
     }
-    this.gateway.queueSave(this.host.getContext(), song, content, sourceType, sourceDetail);
+    this.gateway.saveDetached(this.host.getContext(), song, content, sourceType, sourceDetail);
   }
 
   /** 云同步歌词是否可用：登录且云同步已启用。 */

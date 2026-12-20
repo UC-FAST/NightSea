@@ -44,7 +44,7 @@ export class CloudTableRegistry {
   }
 
   static async ensureCoreTables(store: relationalStore.RdbStore): Promise<void> {
-    await CloudTableRegistry.ensurePlaylistsSchema(store);
+    await CloudTableRegistry.migratePlaylistsSchema(store);
     await CloudTableRegistry.executeSql(store, CREATE_SONG_META_SQL);
     await CloudTableRegistry.executeSql(store, CREATE_SONG_FILES_SQL);
     await CloudTableRegistry.executeSql(store, CREATE_SONG_COVERS_SQL);
@@ -56,7 +56,7 @@ export class CloudTableRegistry {
       'playlists/songmeta/songfiles/songcovers/songlyrics/playlistmembers/blockedstates/nasconnections tables ready');
   }
 
-  static async registerCore(store: relationalStore.RdbStore,
+  static async registerPlaylistAndSongMetaTables(store: relationalStore.RdbStore,
     config: relationalStore.DistributedConfig): Promise<string[]> {
     const tables: string[] = [TABLE_PLAYLISTS, TABLE_SONG_META];
     await CloudTableRegistry.registerDistributedTables(store, tables, config);
@@ -101,7 +101,7 @@ export class CloudTableRegistry {
    * 只按实际表结构决定是否迁移，绝不因为版本偏好丢失/损坏就直接删除云同步表，
    * 否则 DROP TABLE 会被云端同步为批量删除。
    */
-  private static async ensurePlaylistsSchema(store: relationalStore.RdbStore): Promise<void> {
+  private static async migratePlaylistsSchema(store: relationalStore.RdbStore): Promise<void> {
     const columns: string[] = CloudTableRegistry.playlistColumns(store);
     if (columns.length === 0) {
       await CloudTableRegistry.executeSql(store, CREATE_PLAYLISTS_SQL);

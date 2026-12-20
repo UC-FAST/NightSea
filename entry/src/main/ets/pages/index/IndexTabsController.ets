@@ -539,8 +539,8 @@ export class IndexTabsController {
       this.targets.playlistsSource.setItemsIfChanged(this.detailPresenter.visiblePlaylists());
       this.targets.playlistsSource.notifyRange(this.scroll.rootVisibleFirst[LibraryView.PLAYLISTS],
         this.scroll.rootVisibleLast[LibraryView.PLAYLISTS]);
-      this.vm.cloudLibrary.refreshPlaylistsNow().catch((err: BusinessError) => {
-        noteFailure('Index', 'refreshPlaylistsNow', err);
+      this.vm.cloudLibrary.syncAndReloadPlaylistsNow().catch((err: BusinessError) => {
+        noteFailure('Index', 'syncAndReloadPlaylistsNow', err);
       });
     }
     // 切标签期间暂停后台封面恢复，避免与列表重建封面解码抢主线程。

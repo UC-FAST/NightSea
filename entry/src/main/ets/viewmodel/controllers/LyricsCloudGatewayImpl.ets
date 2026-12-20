@@ -37,8 +37,8 @@ export class LyricsCloudGatewayImpl implements LyricsCloudGateway<common.UIAbili
       cloudTableSyncService.isEnabled();
   }
 
-  queueSave(context: common.UIAbilityContext | undefined, song: Song, content: string,
+  saveDetached(context: common.UIAbilityContext | undefined, song: Song, content: string,
     sourceType: string, sourceDetail: string): void {
-    cloudLyricsSyncService.queueSave(context, song, content, sourceType, sourceDetail);
+    cloudLyricsSyncService.saveDetached(context, song, content, sourceType, sourceDetail);
   }
 }

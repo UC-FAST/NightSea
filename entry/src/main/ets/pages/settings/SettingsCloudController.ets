@@ -168,8 +168,8 @@ export class SettingsCloudController {
     if (!this.disposed) {
       this.clearSyncFailure();
     }
-    cloudTableSyncService.markCloudSyncEnabled(context, false, 'cloud-disabled');
-    await cloudTableSyncService.applyCloudSyncEnabled(context, false);
+    cloudTableSyncService.recordCloudSyncIntent(context, false, 'cloud-disabled');
+    await cloudTableSyncService.startOrStopCloudSync(context, false);
     const vm: PlayerViewModel | undefined = this.vm;
     if (vm !== undefined) {
       vm.cloudLibrary.onCloudSyncDisabled();
@@ -199,8 +199,8 @@ export class SettingsCloudController {
       return;
     }
     this.host.setSyncToggleBusy(true);
-    // 先同步记录用户意图并更新 UI，再准备数据；实际启停由 applyCloudSyncEnabled 完成，避免重复写审计。
-    cloudTableSyncService.markCloudSyncEnabled(context, enabled, 'settings');
+    // 先同步记录用户意图并更新 UI，再准备数据；实际启停由 startOrStopCloudSync 完成，避免重复写审计。
+    cloudTableSyncService.recordCloudSyncIntent(context, enabled, 'settings');
     try {
       if (!enabled) {
         if (!this.disposed) {
@@ -216,10 +216,10 @@ export class SettingsCloudController {
         }
       }
       const applied: boolean =
-        await cloudTableSyncService.applyCloudSyncEnabled(context, enabled);
+        await cloudTableSyncService.startOrStopCloudSync(context, enabled);
       if (enabled && !applied) {
         // 启动准备失败（init/建表/注册）时回退开关，避免显示开启但实际没有云表。
-        cloudTableSyncService.markCloudSyncEnabled(context, false, 'enable-failed');
+        cloudTableSyncService.recordCloudSyncIntent(context, false, 'enable-failed');
         if (!this.disposed) {
           this.clearSyncFailure();
         }

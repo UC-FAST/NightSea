@@ -18,7 +18,7 @@ export interface CloudUiBridgeHost {
   setAutoUploadImportedEnabled: (enabled: boolean) => void;
   refreshSourceFilterAvailable: () => void;
   pullPlaylistsFromCloud: () => Promise<void>;
-  pullCloudAudioFromCloud: () => Promise<void>;
+  syncCloudAudioAndReconcile: () => Promise<void>;
   cloudAccountLoggedIn: () => boolean;
   refreshCloudFileStatusFromDb: () => Promise<void>;
   isRestoringLibrary: () => boolean;
@@ -69,7 +69,7 @@ export class CloudUiBridgeController {
       if (recovered) {
         // 首轮读取失败后重试成功：补跑启动云同步，避免开关恢复但本轮不拉取。
         this.host.pullPlaylistsFromCloud()
-          .then(() => this.host.pullCloudAudioFromCloud())
+          .then(() => this.host.syncCloudAudioAndReconcile())
           .catch((err: BusinessError) => {
             noteFailure('PlayerVM', 'restore cloud library after state reload', err);
           });
@@ -91,7 +91,7 @@ export class CloudUiBridgeController {
       this.host.pushSongCovers();
     });
     this.host.pullPlaylistsFromCloud()
-      .then(() => this.host.pullCloudAudioFromCloud())
+      .then(() => this.host.syncCloudAudioAndReconcile())
       .catch((err: BusinessError) => {
         noteFailure('PlayerVM', 'initial cloud library pull', err);
       });

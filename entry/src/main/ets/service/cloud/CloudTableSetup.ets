@@ -37,7 +37,7 @@ export class CloudTableSetup {
 
   async ensureSyncSetup(context: common.UIAbilityContext): Promise<boolean> {
     if (this.playlistSetupDone) {
-      await this.ensureNasConnectionTable();
+      await this.registerNasConnectionTable();
       return true;
     }
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
@@ -57,7 +57,7 @@ export class CloudTableSetup {
       this.deps.setPlaylistTableVersion(context, PLAYLIST_TABLE_VERSION);
     }
     try {
-      const tables: string[] = await CloudTableRegistry.registerCore(store, this.deps.getConfig());
+      const tables: string[] = await CloudTableRegistry.registerPlaylistAndSongMetaTables(store, this.deps.getConfig());
       this.deps.setTables(tables);
       this.deps.onRegistered();
       this.deps.onCoreRegistered();
@@ -69,16 +69,16 @@ export class CloudTableSetup {
     }
     // 核心表注册成功后才标记完成；失败时下一次 init/启用会重试。
     this.playlistSetupDone = true;
-    await this.ensureBlockedStateTable();
-    await this.ensureCoverTable();
-    await this.ensurePlaylistMemberTable();
-    await this.ensureSongFileTable();
-    await this.ensureLyricTable();
-    await this.ensureNasConnectionTable();
+    await this.registerBlockedStateTable();
+    await this.registerCoverTable();
+    await this.registerPlaylistMemberTable();
+    await this.registerSongFileTable();
+    await this.registerLyricTable();
+    await this.registerNasConnectionTable();
     return true;
   }
 
-  async ensurePlaylistMemberTable(): Promise<boolean> {
+  async registerPlaylistMemberTable(): Promise<boolean> {
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
     if (store === undefined) {
       return false;
@@ -103,7 +103,7 @@ export class CloudTableSetup {
     return CloudTableRegistry.hasTable(this.deps.getTables(), TABLE_PLAYLIST_MEMBERS);
   }
 
-  async ensureCoverTable(): Promise<boolean> {
+  async registerCoverTable(): Promise<boolean> {
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
     if (store === undefined) {
       return false;
@@ -128,7 +128,7 @@ export class CloudTableSetup {
     return CloudTableRegistry.hasTable(this.deps.getTables(), TABLE_SONG_COVERS);
   }
 
-  async ensureBlockedStateTable(): Promise<boolean> {
+  async registerBlockedStateTable(): Promise<boolean> {
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
     if (store === undefined) {
       return false;
@@ -153,7 +153,7 @@ export class CloudTableSetup {
     return CloudTableRegistry.hasTable(this.deps.getTables(), TABLE_BLOCKED_STATES);
   }
 
-  async ensureSongFileTable(): Promise<boolean> {
+  async registerSongFileTable(): Promise<boolean> {
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
     if (store === undefined) {
       return false;
@@ -175,7 +175,7 @@ export class CloudTableSetup {
   }
 
   /** 歌词表走普通端云同步，autoSync 跟随云同步总开关。 */
-  async ensureLyricTable(): Promise<boolean> {
+  async registerLyricTable(): Promise<boolean> {
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
     if (store === undefined) {
       return false;
@@ -201,7 +201,7 @@ export class CloudTableSetup {
   }
 
   /** NAS 连接表：只同步连接元数据，密码仍由本机 AssetStore 保存。 */
-  async ensureNasConnectionTable(): Promise<boolean> {
+  async registerNasConnectionTable(): Promise<boolean> {
     const store: relationalStore.RdbStore | undefined = this.deps.getStore();
     if (store === undefined) {
       return false;

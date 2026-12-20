@@ -1035,7 +1035,7 @@ export class PlayerViewModel {
         this.cloudLibrary.refreshSourceFilterAvailable();
       },
       pullPlaylistsFromCloud: (): Promise<void> => this.cloudLibrary.pullPlaylistsFromCloud(),
-      pullCloudAudioFromCloud: (): Promise<void> => this.cloudLibrary.pullCloudAudioFromCloud(),
+      syncCloudAudioAndReconcile: (): Promise<void> => this.cloudLibrary.syncCloudAudioAndReconcile(),
       cloudAccountLoggedIn: (): boolean => this.cloudAccountLoggedIn(),
       refreshCloudFileStatusFromDb: (): Promise<void> => this.cloudLibrary.refreshCloudFileStatusFromDb(),
       isRestoringLibrary: (): boolean => this.cloudLibrary.isRestoringLibrary(),
@@ -1293,7 +1293,7 @@ export class PlayerViewModel {
     backgroundTaskCoordinator.init(context);
     AccountService.init(context);
     // 云同步开关只依赖 preferences：先于曲库初始化加载，避免任一曲库步骤抛异常导致状态被跳过。
-    cloudTableSyncService.loadCachedState(context);
+    cloudTableSyncService.loadAndApplyCachedState(context);
   }
 
   /** 加载曲库与歌单并建立索引；返回歌曲是否读取成功。 */

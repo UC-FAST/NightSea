@@ -114,7 +114,7 @@ export struct CloudAudioSheet {
     this.refreshing = true;
     try {
       if (syncFirst) {
-        const synced: boolean = await this.vm.cloudLibrary.refreshCloudAudioManagement();
+        const synced: boolean = await this.vm.cloudLibrary.syncAndReloadCloudAudioManagement();
         if (!synced) {
           showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_DEFAULT_MS);
         }

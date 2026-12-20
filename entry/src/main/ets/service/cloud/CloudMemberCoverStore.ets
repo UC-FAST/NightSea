@@ -15,20 +15,20 @@ export class CloudMemberCoverStore {
   private hasMemberTableFn: () => boolean;
   private ensureMemberTableFn: () => Promise<boolean>;
   private hasCoverTableFn: () => boolean;
-  private ensureCoverTableFn: () => Promise<boolean>;
+  private registerCoverTableFn: () => Promise<boolean>;
 
   constructor(initFn: (context: common.UIAbilityContext) => Promise<boolean>,
     getStore: () => relationalStore.RdbStore | undefined,
     hasMemberTableFn: () => boolean,
     ensureMemberTableFn: () => Promise<boolean>,
     hasCoverTableFn: () => boolean,
-    ensureCoverTableFn: () => Promise<boolean>) {
+    registerCoverTableFn: () => Promise<boolean>) {
     this.initFn = initFn;
     this.getStore = getStore;
     this.hasMemberTableFn = hasMemberTableFn;
     this.ensureMemberTableFn = ensureMemberTableFn;
     this.hasCoverTableFn = hasCoverTableFn;
-    this.ensureCoverTableFn = ensureCoverTableFn;
+    this.registerCoverTableFn = registerCoverTableFn;
   }
 
   async applyPlaylistMembers(context: common.UIAbilityContext,
@@ -114,7 +114,7 @@ export class CloudMemberCoverStore {
     if (!ok || store === undefined) {
       return false;
     }
-    if (!this.hasCoverTableFn() && !(await this.ensureCoverTableFn())) {
+    if (!this.hasCoverTableFn() && !(await this.registerCoverTableFn())) {
       return false;
     }
     const existing: Map<string, string> = new Map<string, string>();

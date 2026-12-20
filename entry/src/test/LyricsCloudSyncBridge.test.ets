@@ -250,7 +250,7 @@ class FakeLyricsGateway implements LyricsCloudGateway<TestBridgeContext> {
   materializeCalls: number = 0;
   changedIds: string[] = [];
   pullCalls: number = 0;
-  queueSaveCalls: number = 0;
+  saveDetachedCalls: number = 0;
   pullImpl: (context: TestBridgeContext, song: Song, cache: LyricsCacheAccess,
     force: boolean) => Promise<boolean> =
     (): Promise<boolean> => Promise.resolve(false);
@@ -285,9 +285,9 @@ class FakeLyricsGateway implements LyricsCloudGateway<TestBridgeContext> {
     return this.available;
   }
 
-  queueSave(context: TestBridgeContext | undefined, song: Song, content: string,
+  saveDetached(context: TestBridgeContext | undefined, song: Song, content: string,
     sourceType: string, sourceDetail: string): void {
-    this.queueSaveCalls++;
+    this.saveDetachedCalls++;
   }
 }
 

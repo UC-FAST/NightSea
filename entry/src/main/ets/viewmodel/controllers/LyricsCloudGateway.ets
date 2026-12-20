@@ -10,6 +10,6 @@ export interface LyricsCloudGateway<TContext> {
   materialize(songs: Song[], cache: LyricsCacheAccess): Promise<string[]>;
   pull(context: TContext, song: Song, cache: LyricsCacheAccess, force?: boolean): Promise<boolean>;
   isAvailable(): boolean;
-  queueSave(context: TContext | undefined, song: Song, content: string,
+  saveDetached(context: TContext | undefined, song: Song, content: string,
     sourceType: string, sourceDetail: string): void;
 }

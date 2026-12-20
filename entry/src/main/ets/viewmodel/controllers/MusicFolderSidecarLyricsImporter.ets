@@ -61,7 +61,7 @@ export class MusicFolderSidecarLyricsImporter {
       return;
     }
     const source: LyricsSource = this.lyrics.getLyricsSource(songId);
-    cloudLyricsSyncService.queueSave(context, this.host.getSongs()[index], content,
+    cloudLyricsSyncService.saveDetached(context, this.host.getSongs()[index], content,
       source.type, source.detail);
   }
 

@@ -174,10 +174,10 @@ export class CloudTableSyncService {
     hasPlaylistMemberTable: (): boolean => this.hasPlaylistMemberTable(),
     hasCoverTable: (): boolean => this.hasCoverTable(),
     hasBlockedStateTable: (): boolean => this.hasBlockedStateTable(),
-    ensurePlaylistMemberTable: (): Promise<boolean> => this.ensurePlaylistMemberTable(),
-    ensureCoverTable: (): Promise<boolean> => this.ensureCoverTable(),
-    ensureBlockedStateTable: (): Promise<boolean> => this.ensureBlockedStateTable(),
-    ensureLyricTable: (): Promise<boolean> => this.ensureLyricTable(),
+    registerPlaylistMemberTable: (): Promise<boolean> => this.registerPlaylistMemberTable(),
+    registerCoverTable: (): Promise<boolean> => this.registerCoverTable(),
+    registerBlockedStateTable: (): Promise<boolean> => this.registerBlockedStateTable(),
+    registerLyricTable: (): Promise<boolean> => this.registerLyricTable(),
     loadOwnedSongKeys: (context: common.UIAbilityContext): Set<string> => this.loadOwnedSongKeys(context),
     saveOwnedSongKeys: (context: common.UIAbilityContext, keys: Set<string>): void =>
       this.saveOwnedSongKeys(context, keys),
@@ -305,7 +305,7 @@ export class CloudTableSyncService {
   }
 
   /** 只读取上次同步时间等缓存状态，不打开同步库；读取失败时保留当前状态并重试。 */
-  loadCachedState(context: common.UIAbilityContext): boolean {
+  loadAndApplyCachedState(context: common.UIAbilityContext): boolean {
     this.context = context;
     const previousAudit: string = this.configStore.readStateAudit(context);
     if (previousAudit.length > 0) {
@@ -333,7 +333,7 @@ export class CloudTableSyncService {
     }
     this.cancelStateReload();
     this.stateLoadRetryCount = 0;
-    return this.loadCachedState(context);
+    return this.loadAndApplyCachedState(context);
   }
 
   private applyCachedState(context: common.UIAbilityContext, cached: CloudSyncCachedConfig): void {
@@ -371,7 +371,7 @@ export class CloudTableSyncService {
       if (this.stateLoaded) {
         return;
       }
-      this.loadCachedState(context);
+      this.loadAndApplyCachedState(context);
     }, delayMs);
   }
 
@@ -619,8 +619,8 @@ export class CloudTableSyncService {
   }
 
   /** 注册歌单成员表；失败只影响成员同步。 */
-  private async ensurePlaylistMemberTable(): Promise<boolean> {
-    return this.tableSetup.ensurePlaylistMemberTable();
+  private async registerPlaylistMemberTable(): Promise<boolean> {
+    return this.tableSetup.registerPlaylistMemberTable();
   }
 
   hasPlaylistMemberTable(): boolean {
@@ -628,8 +628,8 @@ export class CloudTableSyncService {
   }
 
   /** 注册封面表；失败只影响封面同步，不回滚其他表。 */
-  private async ensureCoverTable(): Promise<boolean> {
-    return this.tableSetup.ensureCoverTable();
+  private async registerCoverTable(): Promise<boolean> {
+    return this.tableSetup.registerCoverTable();
   }
 
   hasCoverTable(): boolean {
@@ -637,8 +637,8 @@ export class CloudTableSyncService {
   }
 
   /** 注册屏蔽名单表；失败只影响屏蔽同步，不回滚其他表。 */
-  private async ensureBlockedStateTable(): Promise<boolean> {
-    return this.tableSetup.ensureBlockedStateTable();
+  private async registerBlockedStateTable(): Promise<boolean> {
+    return this.tableSetup.registerBlockedStateTable();
   }
 
   hasBlockedStateTable(): boolean {
@@ -646,13 +646,13 @@ export class CloudTableSyncService {
   }
 
   /** 注册音频表；autoSync=false，只有本应用显式调用时才同步。 */
-  private async ensureSongFileTable(): Promise<boolean> {
-    return this.tableSetup.ensureSongFileTable();
+  private async registerSongFileTable(): Promise<boolean> {
+    return this.tableSetup.registerSongFileTable();
   }
 
   /** 注册歌词表；autoSync 跟随云同步总开关。 */
-  private async ensureLyricTable(): Promise<boolean> {
-    return this.tableSetup.ensureLyricTable();
+  private async registerLyricTable(): Promise<boolean> {
+    return this.tableSetup.registerLyricTable();
   }
 
   hasLyricTable(): boolean {
@@ -680,8 +680,8 @@ export class CloudTableSyncService {
     this.configStore.setAutoUploadImported(context, enabled);
   }
 
-  /** 立即记录用户开关意图并落盘；实际初始化/停止由 applyCloudSyncEnabled 完成。 */
-  markCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean, source: string): void {
+  /** 立即记录用户开关意图并落盘；实际初始化/停止由 startOrStopCloudSync 完成。 */
+  recordCloudSyncIntent(context: common.UIAbilityContext, enabled: boolean, source: string): void {
     this.context = context;
     const changed: boolean = this.cloudSyncEnabled !== enabled;
     this.cloudSyncEnabled = enabled;
@@ -715,7 +715,7 @@ export class CloudTableSyncService {
   }
 
   /** 用户意图已记录后执行实际启停；设置页先 mark 再 prepare，避免重复写盘。 */
-  async applyCloudSyncEnabled(context: common.UIAbilityContext, enabled: boolean): Promise<boolean> {
+  async startOrStopCloudSync(context: common.UIAbilityContext, enabled: boolean): Promise<boolean> {
     if (!enabled) {
       this.clearScheduledSyncWork();
       this.abortStaleSync('disabled');
@@ -779,8 +779,8 @@ export class CloudTableSyncService {
     if (!saved) {
       Logger.warn('CloudSync', 'resumeSyncOnLogin was not persisted before logout');
     }
-    this.markCloudSyncEnabled(context, false, 'logout');
-    await this.applyCloudSyncEnabled(context, false);
+    this.recordCloudSyncIntent(context, false, 'logout');
+    await this.startOrStopCloudSync(context, false);
   }
 
   async restoreAfterLogin(context: common.UIAbilityContext,
@@ -793,17 +793,17 @@ export class CloudTableSyncService {
       this.configStore.setResumeSyncOnLogin(context, false);
       return false;
     }
-    this.markCloudSyncEnabled(context, true, 'restore');
+    this.recordCloudSyncIntent(context, true, 'restore');
     const ok: boolean = await this.init(context);
     if (!ok) {
-      this.markCloudSyncEnabled(context, false, 'restore');
+      this.recordCloudSyncIntent(context, false, 'restore');
       this.configStore.appendStateAudit(context, 'restore failed at init');
       return false;
     }
     if (this.tableNames.length === 0) {
       const setup: boolean = await this.ensureSyncSetup(context);
       if (!setup) {
-        this.markCloudSyncEnabled(context, false, 'restore');
+        this.recordCloudSyncIntent(context, false, 'restore');
         this.configStore.appendStateAudit(context, 'restore failed at setup');
         return false;
       }
@@ -811,7 +811,7 @@ export class CloudTableSyncService {
     if (this.tableNames.length > 0) {
       const registered: boolean = await this.registerCloudTables(context, this.tableNames.slice());
       if (!registered) {
-        this.markCloudSyncEnabled(context, false, 'restore');
+        this.recordCloudSyncIntent(context, false, 'restore');
         this.configStore.appendStateAudit(context, 'restore failed at register');
         return false;
       }
@@ -852,8 +852,8 @@ export class CloudTableSyncService {
       return false;
     }
     if (this.cloudSyncEnabled) {
-      this.markCloudSyncEnabled(context, false, 'account-switch');
-      await this.applyCloudSyncEnabled(context, false);
+      this.recordCloudSyncIntent(context, false, 'account-switch');
+      await this.startOrStopCloudSync(context, false);
     }
     this.configStore.clearAccountScopedSyncState(context);
     this.lastSyncAt = 0;
@@ -1068,7 +1068,7 @@ export class CloudTableSyncService {
       this.publishSyncActive();
       return false;
     }
-    const registered: boolean = await this.ensureSongFileTable();
+    const registered: boolean = await this.registerSongFileTable();
     if (!registered) {
       this.publishSyncActive();
       return false;

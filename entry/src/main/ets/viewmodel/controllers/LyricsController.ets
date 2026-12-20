@@ -147,7 +147,7 @@ export class LyricsController {
     // 先删缓存再打标：deleteForSong 会清掉旧清除态。
     this.cache.markLyricsUserCleared(songId);
     if (index >= 0) {
-      cloudLyricsSyncService.queueClear(this.host.getContext(), this.host.getSongs()[index]);
+      cloudLyricsSyncService.clearDetached(this.host.getContext(), this.host.getSongs()[index]);
     }
     this.host.recomputeLyricsSourceSignature();
     if (index >= 0 && index === this.host.getCurrentIndex()) {

@@ -33,10 +33,10 @@ export interface CloudTableApiHost {
   hasPlaylistMemberTable: () => boolean;
   hasCoverTable: () => boolean;
   hasBlockedStateTable: () => boolean;
-  ensurePlaylistMemberTable: () => Promise<boolean>;
-  ensureCoverTable: () => Promise<boolean>;
-  ensureBlockedStateTable: () => Promise<boolean>;
-  ensureLyricTable: () => Promise<boolean>;
+  registerPlaylistMemberTable: () => Promise<boolean>;
+  registerCoverTable: () => Promise<boolean>;
+  registerBlockedStateTable: () => Promise<boolean>;
+  registerLyricTable: () => Promise<boolean>;
   loadOwnedSongKeys: (context: common.UIAbilityContext) => Set<string>;
   saveOwnedSongKeys: (context: common.UIAbilityContext, keys: Set<string>) => void;
   savePendingPlaylistDeletes: (context: common.UIAbilityContext, ids: string[]) => void;
@@ -94,13 +94,13 @@ export class CloudTableApi {
       (context: common.UIAbilityContext) => host.init(context),
       () => host.getStore(),
       () => host.hasPlaylistMemberTable(),
-      () => host.ensurePlaylistMemberTable(),
+      () => host.registerPlaylistMemberTable(),
       () => host.hasCoverTable(),
-      () => host.ensureCoverTable());
+      () => host.registerCoverTable());
     this.lyricStore = new CloudLyricStore({
       init: (context: common.UIAbilityContext): Promise<boolean> => host.init(context),
       getStore: () => host.getStore(),
-      ensureTable: (): Promise<boolean> => host.ensureLyricTable(),
+      ensureTable: (): Promise<boolean> => host.registerLyricTable(),
       schedule: (context: common.UIAbilityContext, table: string): void => host.scheduleSync(context, table),
       syncNow: (context: common.UIAbilityContext, table: string): void => {
         host.syncNow(context, relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST, [table])
@@ -222,7 +222,7 @@ export class CloudTableApi {
     if (!ok || store === undefined) {
       return;
     }
-    if (!this.host.hasBlockedStateTable() && !(await this.host.ensureBlockedStateTable())) {
+    if (!this.host.hasBlockedStateTable() && !(await this.host.registerBlockedStateTable())) {
       return;
     }
     try {
