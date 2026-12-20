@@ -18,11 +18,11 @@ export interface SongShareExportHost {
 
 /** 歌曲文件分享与另存为；只读 VM 状态，经 host 提示。 */
 export class SongShareExportController {
-  private cache: SongLibraryStore;
+  private songStore: SongLibraryStore;
   private host: SongShareExportHost;
 
-  constructor(cache: SongLibraryStore, host: SongShareExportHost) {
-    this.cache = cache;
+  constructor(songStore: SongLibraryStore, host: SongShareExportHost) {
+    this.songStore = songStore;
     this.host = host;
   }
 
@@ -37,7 +37,7 @@ export class SongShareExportController {
     }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     await SongSourceService.ensureAccess(song);
-    if (context === undefined || !this.cache.hasFile(song.filePath)) {
+    if (context === undefined || !this.songStore.hasFile(song.filePath)) {
       this.host.showToast(I18n.t('share_failed'), TOAST_DEFAULT_MS);
       return;
     }
@@ -60,7 +60,7 @@ export class SongShareExportController {
     }
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     await SongSourceService.ensureAccess(song);
-    if (context === undefined || !this.cache.hasFile(song.filePath)) {
+    if (context === undefined || !this.songStore.hasFile(song.filePath)) {
       this.host.showToast(I18n.t('save_as_failed'), TOAST_DEFAULT_MS);
       return;
     }

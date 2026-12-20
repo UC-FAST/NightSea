@@ -17,11 +17,11 @@ const CONTINUATION_CLOUD_SYNC_TIMEOUT_MS: number = 8000;
 
 /** 接续回退的云端候选查询与本地 cloudOnly 条目落地。 */
 export class CloudContinuationLoader {
-  private cache: SongLibraryStore;
+  private songStore: SongLibraryStore;
   private host: CloudLibraryHost;
 
-  constructor(cache: SongLibraryStore, host: CloudLibraryHost) {
-    this.cache = cache;
+  constructor(songStore: SongLibraryStore, host: CloudLibraryHost) {
+    this.songStore = songStore;
     this.host = host;
   }
 
@@ -67,7 +67,7 @@ export class CloudContinuationLoader {
       }
       if (song.cloudOnly && song.cloudPath.length === 0 && candidate.cloudPath.length > 0) {
         song.cloudPath = candidate.cloudPath;
-        this.cache.saveSongs(songs);
+        this.songStore.saveSongs(songs);
         this.host.rebuildSongIndex();
         this.host.bumpLibraryVersion();
       }
@@ -75,7 +75,7 @@ export class CloudContinuationLoader {
     }
     candidate.id = generateSongId();
     this.host.setSongs(songs.concat([candidate]));
-    this.cache.saveSongs(this.host.getSongs());
+    this.songStore.saveSongs(this.host.getSongs());
     this.host.bumpLibraryVersion();
     this.host.rebuildSongIndex();
     Logger.info('Continue', `cloud candidate inserted: ${candidate.id} ${candidate.title}`);

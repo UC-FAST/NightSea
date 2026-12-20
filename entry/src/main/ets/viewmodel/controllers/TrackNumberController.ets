@@ -16,7 +16,7 @@ const YIELD_EVERY_SONGS: number = 4;
  * 解析结果批量写入 songs 表，并通过 libraryVersion 触发列表重新排序。
  */
 export class TrackNumberController {
-  private cache: SongLibraryStore;
+  private songStore: SongLibraryStore;
   private getSongs: () => Song[];
   private onLibraryChanged: () => void;
   private queue: Song[] = [];
@@ -24,8 +24,8 @@ export class TrackNumberController {
   private scannedKeys: Set<string> = new Set<string>();
   private running: boolean = false;
 
-  constructor(cache: SongLibraryStore, getSongs: () => Song[], onLibraryChanged: () => void) {
-    this.cache = cache;
+  constructor(songStore: SongLibraryStore, getSongs: () => Song[], onLibraryChanged: () => void) {
+    this.songStore = songStore;
     this.getSongs = getSongs;
     this.onLibraryChanged = onLibraryChanged;
   }
@@ -91,8 +91,8 @@ export class TrackNumberController {
       this.running = false;
     }
     if (updates.length > 0) {
-      if (!this.cache.updateSongTrackNumbers(updates)) {
-        this.cache.saveSongs(this.getSongs());
+      if (!this.songStore.updateSongTrackNumbers(updates)) {
+        this.songStore.saveSongs(this.getSongs());
       }
       this.onLibraryChanged();
     }

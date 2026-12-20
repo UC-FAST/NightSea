@@ -18,15 +18,15 @@ import {
 
 /** 云端删除对齐与云端音频对齐：决策在 CloudLibraryRules，本类只负责查询、落库与版本号。 */
 export class CloudLibraryReconciler {
-  private cache: SongLibraryStore;
+  private songStore: SongLibraryStore;
   private host: CloudLibraryHost;
   private cloudAudio: CloudAudioController;
   private libraryMutation: LibraryMutationController;
   private reconcilingDeletedSongs: boolean = false;
 
-  constructor(cache: SongLibraryStore, host: CloudLibraryHost, cloudAudio: CloudAudioController,
+  constructor(songStore: SongLibraryStore, host: CloudLibraryHost, cloudAudio: CloudAudioController,
     libraryMutation: LibraryMutationController) {
-    this.cache = cache;
+    this.songStore = songStore;
     this.host = host;
     this.cloudAudio = cloudAudio;
     this.libraryMutation = libraryMutation;
@@ -71,7 +71,7 @@ export class CloudLibraryReconciler {
         await this.libraryMutation.removeRemoteSongs(staleIds);
       }
       if (changed) {
-        this.cache.saveSongs(this.host.getSongs());
+        this.songStore.saveSongs(this.host.getSongs());
         this.host.rebuildSongIndex();
         this.host.bumpLibraryVersion();
       }
@@ -137,7 +137,7 @@ export class CloudLibraryReconciler {
       }
     }
     if (changed) {
-      this.cache.saveSongs(this.host.getSongs());
+      this.songStore.saveSongs(this.host.getSongs());
       this.host.rebuildSongIndex();
       this.host.bumpLibraryVersion();
     }

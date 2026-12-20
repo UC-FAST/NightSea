@@ -10,14 +10,14 @@ import { CloudLibraryHost } from './CloudLibraryHost';
  * pendingPlaylistIds 与 CloudLibraryController 共享同一个 Set 实例（只做增删，不重新赋值）。
  */
 export class CloudPlaylistMerger {
-  private cache: PlaylistStore;
+  private playlistStore: PlaylistStore;
   private host: CloudLibraryHost;
   private badges: CloudBadgeSnapshot;
   private pendingPlaylistIds: Set<string>;
 
-  constructor(cache: PlaylistStore, host: CloudLibraryHost, badges: CloudBadgeSnapshot,
+  constructor(playlistStore: PlaylistStore, host: CloudLibraryHost, badges: CloudBadgeSnapshot,
     pendingPlaylistIds: Set<string>) {
-    this.cache = cache;
+    this.playlistStore = playlistStore;
     this.host = host;
     this.badges = badges;
     this.pendingPlaylistIds = pendingPlaylistIds;
@@ -35,6 +35,6 @@ export class CloudPlaylistMerger {
     });
     this.host.setPlaylists(result.merged);
     this.host.bumpPlaylistVersion();
-    this.cache.savePlaylists(result.merged);
+    this.playlistStore.savePlaylists(result.merged);
   }
 }

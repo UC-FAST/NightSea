@@ -3,8 +3,8 @@ import { LIBRARY_TAB_ORDER_KEY } from '../../common/library/LibraryConstants';
 import { DEFAULT_TAB_ORDER, VIEW_TABS } from '../../common/library/LibraryTypes';
 import { normalizeTabOrder } from './LibraryTabOrder';
 
-export function loadTabOrder(cache: SettingsAccess): number[] {
-  const raw: string = cache.getString(LIBRARY_TAB_ORDER_KEY, '');
+export function loadTabOrder(settings: SettingsAccess): number[] {
+  const raw: string = settings.getString(LIBRARY_TAB_ORDER_KEY, '');
   if (raw.length === 0) {
     return DEFAULT_TAB_ORDER.slice();
   }
@@ -16,6 +16,6 @@ export function loadTabOrder(cache: SettingsAccess): number[] {
   }
 }
 
-export function saveTabOrder(cache: SettingsAccess, order: number[]): void {
-  cache.putString(LIBRARY_TAB_ORDER_KEY, JSON.stringify(order));
+export function saveTabOrder(settings: SettingsAccess, order: number[]): void {
+  settings.putString(LIBRARY_TAB_ORDER_KEY, JSON.stringify(order));
 }

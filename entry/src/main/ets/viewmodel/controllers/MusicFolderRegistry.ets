@@ -24,13 +24,13 @@ export interface MusicFolderRegistryHost {
 
 /** 文件夹列表持久化/去重/父子重叠校验/权限/计数。 */
 export class MusicFolderRegistry {
-  private cache: SettingsAccess;
+  private settings: SettingsAccess;
   private host: MusicFolderRegistryHost;
   private folderAdding: boolean = false;
   private folderAddingStartedAt: number = 0;
 
-  constructor(cache: SettingsAccess, host: MusicFolderRegistryHost) {
-    this.cache = cache;
+  constructor(settings: SettingsAccess, host: MusicFolderRegistryHost) {
+    this.settings = settings;
     this.host = host;
   }
 
@@ -159,7 +159,7 @@ export class MusicFolderRegistry {
   }
 
   private loadAndMigrateMusicFolderUris(): string[] {
-    const raw: string = this.cache.getString('folderUris', '');
+    const raw: string = this.settings.getString('folderUris', '');
     if (raw.length > 0) {
       try {
         const parsed: string[] = JSON.parse(raw) as string[];
@@ -178,19 +178,19 @@ export class MusicFolderRegistry {
         return [];
       }
     }
-    const legacy: string = this.cache.getString('folderUri', '');
+    const legacy: string = this.settings.getString('folderUri', '');
     if (legacy.length > 0) {
       const list: string[] = [legacy];
       this.saveMusicFolderList(list);
       // 一次性迁移：清空旧 key，不再为旧版本/回滚保留。
-      this.cache.putString('folderUri', '');
+      this.settings.putString('folderUri', '');
       return list;
     }
     return [];
   }
 
   private saveMusicFolderList(list: string[]): void {
-    this.cache.putString('folderUris', JSON.stringify(list));
+    this.settings.putString('folderUris', JSON.stringify(list));
   }
 
   private hasMusicFolderUri(list: string[], uri: string): boolean {

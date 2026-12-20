@@ -53,15 +53,15 @@ export interface PlaybackPreferencesHost {
  * 可观察状态仍在 PlayerViewModel，经 host 读写；本类只保存非观察的内部标记。
  */
 export class PlaybackPreferencesController {
-  private cache: SettingsAccess;
+  private settings: SettingsAccess;
   private audio: PlaybackPreferencesAudio;
   private host: PlaybackPreferencesHost;
   private desktopLyricSupportChecked: boolean = false;
   private desktopLyricUiListener: (() => void) | undefined = undefined;
   private disposed: boolean = false;
 
-  constructor(cache: SettingsAccess, audio: PlaybackPreferencesAudio, host: PlaybackPreferencesHost) {
-    this.cache = cache;
+  constructor(settings: SettingsAccess, audio: PlaybackPreferencesAudio, host: PlaybackPreferencesHost) {
+    this.settings = settings;
     this.audio = audio;
     this.host = host;
   }
@@ -74,7 +74,7 @@ export class PlaybackPreferencesController {
       this.host.rebuildShuffleOrder();
       this.host.invalidateQueueShuffle();
     }
-    this.cache.putNumber('playMode', mode);
+    this.settings.putNumber('playMode', mode);
     this.audio.setLoopMode(mode);
     try {
       this.host.showToast(I18n.t(playModeKey(mode)), TOAST_SHORT_MS);
@@ -120,7 +120,7 @@ export class PlaybackPreferencesController {
       return;
     }
     this.host.setPlaybackSpeedState(speed);
-    this.cache.putNumber(PLAYBACK_SPEED_KEY, speed);
+    this.settings.putNumber(PLAYBACK_SPEED_KEY, speed);
     this.audio.setSpeed(speed);
   }
 
@@ -128,7 +128,7 @@ export class PlaybackPreferencesController {
   applyContinuationPlaybackSpeed(speed: number): void {
     const restored: number = normalizeContinuationPlaybackSpeed(speed);
     this.host.setPlaybackSpeedState(restored);
-    this.cache.putNumber(PLAYBACK_SPEED_KEY, restored);
+    this.settings.putNumber(PLAYBACK_SPEED_KEY, restored);
     this.audio.setSpeed(restored);
   }
 
@@ -140,7 +140,7 @@ export class PlaybackPreferencesController {
       return;
     }
     this.host.setVolumeBalanceState(enabled);
-    this.cache.putBoolean('volumeBalance', enabled);
+    this.settings.putBoolean('volumeBalance', enabled);
     this.audio.setVolumeBalance(enabled, this.host.currentSong(), this.host.getVolumeBalanceTarget());
   }
 
@@ -151,7 +151,7 @@ export class PlaybackPreferencesController {
       return;
     }
     this.host.setVolumeBalanceTargetState(target);
-    this.cache.putNumber(VOLUME_BALANCE_TARGET_KEY, target);
+    this.settings.putNumber(VOLUME_BALANCE_TARGET_KEY, target);
     if (this.host.getVolumeBalance()) {
       this.audio.setVolumeBalanceTarget(target, this.host.currentSong());
     }
@@ -179,7 +179,7 @@ export class PlaybackPreferencesController {
       return;
     }
     this.host.setPlayWithOtherAppsState(enabled);
-    this.cache.putBoolean(PLAY_WITH_OTHER_APPS_KEY, enabled);
+    this.settings.putBoolean(PLAY_WITH_OTHER_APPS_KEY, enabled);
     this.audio.setPlayWithOtherApps(enabled);
   }
 
@@ -207,7 +207,7 @@ export class PlaybackPreferencesController {
   setDesktopLyricEnabled(enabled: boolean): void {
     if (this.host.getDesktopLyricEnabled() !== enabled) {
       this.host.setDesktopLyricEnabledState(enabled);
-      this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
+      this.settings.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
       this.audio.setDesktopLyricEnabled(enabled);
     }
     this.notifyDesktopLyricUi();
@@ -237,7 +237,7 @@ export class PlaybackPreferencesController {
       return;
     }
     this.host.setDesktopLyricEnabledState(enabled);
-    this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
+    this.settings.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, enabled);
     if (enabled) {
       this.host.setDesktopLyricSupportedState(true);
       this.desktopLyricSupportChecked = true;
@@ -251,7 +251,7 @@ export class PlaybackPreferencesController {
       return;
     }
     this.host.setDesktopLyricEnabledState(!targetEnabled);
-    this.cache.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, !targetEnabled);
+    this.settings.putBoolean(DESKTOP_LYRIC_ENABLED_KEY, !targetEnabled);
     this.host.showToast(I18n.t('desktop_lyrics_toggle_failed'), TOAST_DEFAULT_MS);
     this.notifyDesktopLyricUi();
   }

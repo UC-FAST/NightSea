@@ -119,13 +119,13 @@ const NOTIFICATION_PROMPT_SUPPRESSED: string = 'notificationPromptSuppressed';
  * 必须是普通类（不能加 @ObservedV2）：行渲染/滚动回调里写入时不能触发状态通知。
  * 否则会与 @Monitor 重入形成栈溢出。派生列表一律改为 @Computed / 即时计算，不在此缓存。
  */
-class NightSeaPlayerRuntimeState {
-  accountCacheValid: boolean = false;
+class PlayerRuntimeState {
+  accountStateValid: boolean = false;
   cachedAccountLoggedIn: boolean = false;
 }
 
 /** 模块级运行时状态：不能被 V2 观察，避免 UI 读取时触发 @Monitor 重入。*/
-const PLAYER_CACHE_STATE: NightSeaPlayerRuntimeState = new NightSeaPlayerRuntimeState();
+const PLAYER_RUNTIME_STATE: PlayerRuntimeState = new PlayerRuntimeState();
 
 /**
  * 播放状态唯一来源。
@@ -243,7 +243,7 @@ export class PlayerViewModel {
         ]
       });
       if (result.index !== 1) {
-        this.cache.putBoolean(NOTIFICATION_PROMPT_SUPPRESSED, true);
+        this.storage.putBoolean(NOTIFICATION_PROMPT_SUPPRESSED, true);
         return false;
       }
       return true;
@@ -275,7 +275,7 @@ export class PlayerViewModel {
     if (await importSyncNotificationService.prepare()) {
       return true;
     }
-    if (this.cache.getBoolean(NOTIFICATION_PROMPT_SUPPRESSED, false)) {
+    if (this.storage.getBoolean(NOTIFICATION_PROMPT_SUPPRESSED, false)) {
       return false;
     }
     if (!await this.confirmNotificationPermission()) {
@@ -420,7 +420,7 @@ export class PlayerViewModel {
   private context: common.UIAbilityContext | undefined = undefined;
   private initialized: boolean = false;
   private audio: AudioService = AudioService.getInstance();
-  private cache: LibraryStorageService = LibraryStorageService.getInstance();
+  private storage: LibraryStorageService = LibraryStorageService.getInstance();
   private onlineLyricsService: OnlineLyricsService = OnlineLyricsService.getInstance();
   private lastSaveTime: number = 0;
   private backgroundCoverSongVersion: number = -1;
@@ -432,7 +432,7 @@ export class PlayerViewModel {
   private favoriteSetVersion: number = -1;
   private favoriteIdSet: Set<string> = new Set<string>();
   private playStatsController: PlayStatsController = new PlayStatsController(
-    this.cache.data.stats, this.cache,
+    this.storage.data.stats, this.storage,
     (id: string) => this.songById(id),
     (songId: string) => {
       if (songId.length > 0) {
@@ -445,7 +445,7 @@ export class PlayerViewModel {
       this.statsSort.onStatsChanged(countChanged);
     });
   private playbackProgress: PlaybackProgressController =
-    new PlaybackProgressController(this.cache, this.buildPlaybackProgressHost());
+    new PlaybackProgressController(this.storage, this.buildPlaybackProgressHost());
   private consecutivePlayFailures: number = 0;
   private initializing: boolean = false;
   private notificationPermissionPending: Promise<boolean> | undefined = undefined;
@@ -476,11 +476,11 @@ export class PlayerViewModel {
   private readonly hosts: PlayerHosts = buildPlayerHosts(this.playbackHostContext, this.libraryHostContext,
     this.cloudHostContext, this.cloudUiHostContext, this.lyricsHostContext);
   private readonly playbackPrefs: PlaybackPreferencesController =
-    new PlaybackPreferencesController(this.cache, this.buildPlaybackPreferencesAudio(),
+    new PlaybackPreferencesController(this.storage, this.buildPlaybackPreferencesAudio(),
       this.hosts.playbackPreferences);
   private readonly statsSort: StatsSortScheduler = new StatsSortScheduler(this.hosts.statsSort);
   private readonly folderAutoSync: MusicFolderAutoSyncScheduler =
-    new MusicFolderAutoSyncScheduler(this.cache, this.hosts.folderAutoSync);
+    new MusicFolderAutoSyncScheduler(this.storage, this.hosts.folderAutoSync);
   private readonly lyricsUiSignals: LyricsUiSignalController =
     new LyricsUiSignalController(this.hosts.lyricsUiSignals);
   private readonly nasPlayback: NasPlaybackController =
@@ -489,38 +489,38 @@ export class PlayerViewModel {
   private readonly continuationMetadata: ContinuationMetadataController =
     new ContinuationMetadataController(this.buildContinuationMetadataHost());
   private readonly songShareExport: SongShareExportController =
-    new SongShareExportController(this.cache.data.songs, this.hosts.songShareExport);
+    new SongShareExportController(this.storage.data.songs, this.hosts.songShareExport);
   private readonly cloudUiBridge: CloudUiBridgeController =
-    new CloudUiBridgeController(this.cache.data.songs, this.hosts.cloudUiBridge);
+    new CloudUiBridgeController(this.storage.data.songs, this.hosts.cloudUiBridge);
 
   readonly lyrics: LyricsController =
-    new LyricsController(this.cache.data.lyrics, this.cache.data.imports, this.onlineLyricsService,
+    new LyricsController(this.storage.data.lyrics, this.storage.data.imports, this.onlineLyricsService,
       this.buildLyricsPlaybackOutput(), this.hosts.lyrics);
   readonly libraryMutation: LibraryMutationController = new LibraryMutationController(
-    this.cache.data.songs, this.cache.data.cloudAudio, this.cache, this.audio,
+    this.storage.data.songs, this.storage.data.cloudAudio, this.storage, this.audio,
     this.hosts.libraryMutation);
   readonly blocklist: BlocklistController = new BlocklistController(
-    this.cache.data.blocked, this.cache.data.status, this.cache, this.audio, this.hosts.blocklist);
+    this.storage.data.blocked, this.storage.data.status, this.storage, this.audio, this.hosts.blocklist);
   readonly covers: CoverController = new CoverController(
-    this.cache.data.songs, this.cache.data.cover, this.cache, this.audio, this.hosts.cover);
+    this.storage.data.songs, this.storage.data.cover, this.storage, this.audio, this.hosts.cover);
   readonly importer: ImportController =
-    new ImportController(this.cache.data.songs, this.cache.data.imports, this.hosts.importHost);
+    new ImportController(this.storage.data.songs, this.storage.data.imports, this.hosts.importHost);
   readonly nasImportController: NasImportController =
     new NasImportController(this.importer, this.hosts.nasImport);
   @Trace readonly nasBrowseController: NasImportController =
     new NasImportController(this.importer, this.hosts.nasImport, 'webdav-tab', true);
   readonly folderSync: MusicFolderSyncController = new MusicFolderSyncController(
-    this.cache.data.songs, this.cache.data.imports, this.cache.data.lyrics,
-    this.cache.data.cloudAudio, this.cache, this.importer, this.hosts.folderSync);
-  readonly musicFolders: MusicFolderRegistry = new MusicFolderRegistry(this.cache, this.hosts.folderRegistry);
+    this.storage.data.songs, this.storage.data.imports, this.storage.data.lyrics,
+    this.storage.data.cloudAudio, this.storage, this.importer, this.hosts.folderSync);
+  readonly musicFolders: MusicFolderRegistry = new MusicFolderRegistry(this.storage, this.hosts.folderRegistry);
   readonly playlistController: PlaylistController = new PlaylistController(
-    this.cache.data.playlists, this.cache.data.status, this.cache, this.cache, this.hosts.playlist);
+    this.storage.data.playlists, this.storage.data.status, this.storage, this.storage, this.hosts.playlist);
   readonly cloudAudio: CloudAudioController = new CloudAudioController(
-    this.cache.data.songs, this.cache.data.cloudAudio, this.cache, this.hosts.cloudAudio);
+    this.storage.data.songs, this.storage.data.cloudAudio, this.storage, this.hosts.cloudAudio);
   readonly cloudCovers: CloudCoverController = new CloudCoverController(
-    this.cache.data.songs, this.cache.data.cover, this.audio, this.covers, this.hosts.cloudCover);
+    this.storage.data.songs, this.storage.data.cover, this.audio, this.covers, this.hosts.cloudCover);
   readonly cloudLibrary: CloudLibraryController = new CloudLibraryController(
-    this.cache.data.songs, this.cache.data.playlists, this.cache.data.cover, this.cache,
+    this.storage.data.songs, this.storage.data.playlists, this.storage.data.cover, this.storage,
     this.hosts.cloudLibrary, this.playStatsController, this.playlistController,
     this.cloudAudio, this.cloudCovers, this.blocklist, this.covers, this.lyrics, this.libraryMutation);
   @Trace readonly continuationAuthPrompt: ContinuationAuthPromptState = new ContinuationAuthPromptState();
@@ -528,7 +528,7 @@ export class PlayerViewModel {
     this.hosts.continuation, this.continuationMatcher, this.blocklist, this.cloudAudio,
     this.cloudLibrary, this.continuationAuthPrompt);
   readonly trackNumbers: TrackNumberController = new TrackNumberController(
-    this.cache.data.songs, () => this.songs, () => this.bumpLibraryVersion());
+    this.storage.data.songs, () => this.songs, () => this.bumpLibraryVersion());
 
   private handleNasConnectionRemoved(connectionId: string): void {
     void this.nasPlayback.stopForRemovedConnection(connectionId).then((stopped: boolean) => {
@@ -545,7 +545,7 @@ export class PlayerViewModel {
   private buildOnlinePlaybackCache(): NasPlaybackCoverCache {
     const cache: NasPlaybackCoverCache = {
       saveNasCover: (id: string, pixelMap: image.PixelMap): Promise<string> =>
-        this.cache.data.cover.saveNasCover(id, pixelMap)
+        this.storage.data.cover.saveNasCover(id, pixelMap)
     };
     return cache;
   }
@@ -1099,7 +1099,7 @@ export class PlayerViewModel {
       mergeCloudPlayCounts: (metas: SongMetaRow[]): boolean => this.mergeCloudPlayCounts(metas),
       removeCloudOnlyEntries: (ids: string[]): Promise<void> => this.libraryMutation.removeCloudOnlyEntries(ids),
       invalidateAccountCache: (): void => {
-        PLAYER_CACHE_STATE.accountCacheValid = false;
+        PLAYER_RUNTIME_STATE.accountStateValid = false;
       },
       bumpCoverVersionNow: (): void => {
         this.bumpRevision(RevisionDomain.COVER);
@@ -1298,19 +1298,19 @@ export class PlayerViewModel {
 
   /** 加载曲库与歌单并建立索引；返回歌曲是否读取成功。 */
   private initializeLibraryState(context: common.UIAbilityContext): boolean {
-    this.cache.init(context);
+    this.storage.init(context);
     gripState.start();
     ShareService.cleanup(context);
-    this.songs = this.cache.data.songs.loadSongs();
-    const songsOk: boolean = !this.cache.data.songs.didSongsLoadFail();
+    this.songs = this.storage.data.songs.loadSongs();
+    const songsOk: boolean = !this.storage.data.songs.didSongsLoadFail();
     Logger.info('LibraryStartup',
       `loaded songs=${this.songs.length} loadFailed=${!songsOk}`);
     if (songsOk) {
       this.covers.normalizeCoverPaths();
     }
     this.rebuildSongIndex();
-    this.playlists = this.cache.data.playlists.loadPlaylists();
-    const playlistsOk: boolean = !this.cache.data.playlists.didPlaylistsLoadFail();
+    this.playlists = this.storage.data.playlists.loadPlaylists();
+    const playlistsOk: boolean = !this.storage.data.playlists.didPlaylistsLoadFail();
     if (songsOk && playlistsOk) {
       this.playlistController.prunePlaylists();
       this.playlistController.ensureFavoritesPlaylist(true);
@@ -1348,23 +1348,23 @@ export class PlayerViewModel {
   /** 恢复播放统计、排序与播放偏好。 */
   private restoreSortAndPlaybackSettings(): void {
     this.loadPlayStats();
-    this.sortMode = sortModeFromNumber(this.cache.getNumber('sortMode', SongSortMode.ADDED_AT));
-    this.sortAscending = this.cache.getBoolean('sortAsc', false);
-    this.volumeBalance = this.cache.getBoolean('volumeBalance', false);
+    this.sortMode = sortModeFromNumber(this.storage.getNumber('sortMode', SongSortMode.ADDED_AT));
+    this.sortAscending = this.storage.getBoolean('sortAsc', false);
+    this.volumeBalance = this.storage.getBoolean('volumeBalance', false);
     this.volumeBalanceTarget = clampLoudnessTarget(
-      this.cache.getNumber(VOLUME_BALANCE_TARGET_KEY, LOUDNESS_TARGET_STANDARD));
-    this.desktopLyricEnabled = this.cache.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
-    this.lyricsTranslationEnabled = this.cache.getBoolean(LYRICS_TRANSLATION_ENABLED_KEY, true);
-    this.lyricsRomajiEnabled = this.cache.getBoolean(LYRICS_ROMAJI_ENABLED_KEY, true);
-    this.playWithOtherApps = this.cache.getBoolean(PLAY_WITH_OTHER_APPS_KEY, false);
-    if (!this.cache.getBoolean('sortNewestFirstMigrated', false)) {
+      this.storage.getNumber(VOLUME_BALANCE_TARGET_KEY, LOUDNESS_TARGET_STANDARD));
+    this.desktopLyricEnabled = this.storage.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
+    this.lyricsTranslationEnabled = this.storage.getBoolean(LYRICS_TRANSLATION_ENABLED_KEY, true);
+    this.lyricsRomajiEnabled = this.storage.getBoolean(LYRICS_ROMAJI_ENABLED_KEY, true);
+    this.playWithOtherApps = this.storage.getBoolean(PLAY_WITH_OTHER_APPS_KEY, false);
+    if (!this.storage.getBoolean('sortNewestFirstMigrated', false)) {
       this.sortAscending = false;
-      this.cache.putBoolean('sortAsc', false);
-      this.cache.putBoolean('sortNewestFirstMigrated', true);
+      this.storage.putBoolean('sortAsc', false);
+      this.storage.putBoolean('sortNewestFirstMigrated', true);
     }
     this.applySort(false);
-    this.playMode = modeFromNumber(this.cache.getNumber('playMode', PlayModeType.LIST));
-    const savedPlaybackSpeed: number = this.cache.getNumber(PLAYBACK_SPEED_KEY, DEFAULT_PLAYBACK_SPEED);
+    this.playMode = modeFromNumber(this.storage.getNumber('playMode', PlayModeType.LIST));
+    const savedPlaybackSpeed: number = this.storage.getNumber(PLAYBACK_SPEED_KEY, DEFAULT_PLAYBACK_SPEED);
     this.playbackSpeed = isPlaybackSpeedSupported(savedPlaybackSpeed)
       ? savedPlaybackSpeed : DEFAULT_PLAYBACK_SPEED;
   }
@@ -1377,7 +1377,7 @@ export class PlayerViewModel {
     }
     this.autoSyncFolderKeys = this.folderAutoSync.loadKeys();
     const directSongs: Song[] = this.songs.filter((song: Song): boolean =>
-      !song.cloudOnly && !this.cache.data.songs.isOwnedAudioPath(song.filePath));
+      !song.cloudOnly && !this.storage.data.songs.isOwnedAudioPath(song.filePath));
     if (directSongs.length > 0) {
       void SongSourceService.activateSongs(directSongs);
     }
@@ -1387,7 +1387,7 @@ export class PlayerViewModel {
 
   /** 恢复上次播放的歌曲与进度。 */
   private restoreLastSession(): void {
-    const lastSongId: string = this.cache.getString('lastSongId', '');
+    const lastSongId: string = this.storage.getString('lastSongId', '');
     if (lastSongId.length > 0) {
       for (let i = 0; i < this.songs.length; i++) {
         if (this.songs[i].id === lastSongId) {
@@ -1401,7 +1401,7 @@ export class PlayerViewModel {
     }
     if (this.currentIndex >= 0) {
       this.durationMs = this.songs[this.currentIndex].durationMs;
-      const saved: number = this.cache.getNumber('lastPosition', 0);
+      const saved: number = this.storage.getNumber('lastPosition', 0);
       const restored: number = Math.max(0, Math.min(saved, this.durationMs));
       this.positionMs =
         this.durationMs > 0 && restored >= this.durationMs - PROGRESS_RESTORE_GUARD_MS ? 0 : restored;
@@ -1613,7 +1613,7 @@ export class PlayerViewModel {
         this.currentLoudnessPeak = peak;
         this.currentLoudnessReady = true;
         this.currentLoudnessSource = 'measured-v2';
-        if (!this.cache.data.songs.updateSongLoudness(song.id, gainDb, peak, true, 'measured-v2')) {
+        if (!this.storage.data.songs.updateSongLoudness(song.id, gainDb, peak, true, 'measured-v2')) {
           this.covers.scheduleSaveSongs();
         }
       },
@@ -1840,7 +1840,7 @@ export class PlayerViewModel {
     this.saveProgress();
     // 提前预热播控中心与根层背景共用的大图解码，缩短切歌后封面就绪时间
     if (song.coverPath.length > 0) {
-      this.cache.data.cover.loadCover(song.coverPath).catch((err: BusinessError) => {
+      this.storage.data.cover.loadCover(song.coverPath).catch((err: BusinessError) => {
         Logger.warn('Cover', `warm cover failed: ${err.message}`);
       });
     }
@@ -2320,12 +2320,12 @@ export class PlayerViewModel {
     this.lyrics.resetForCacheClear();
     this.covers.resetForCacheClear();
 
-    const freed: number = this.cache.clearLyricsAndCoverCaches();
+    const freed: number = this.storage.clearLyricsAndCoverCaches();
     for (let i = 0; i < this.songs.length; i++) {
       // 重新解析封面路径；内嵌封面源仍在音频文件内，稍后会自动重新提取。
-      this.songs[i].coverPath = this.cache.data.cover.resolveCoverPath(this.songs[i]);
+      this.songs[i].coverPath = this.storage.data.cover.resolveCoverPath(this.songs[i]);
     }
-    this.cache.data.songs.saveSongs(this.songs);
+    this.storage.data.songs.saveSongs(this.songs);
     this.cloudCovers.bumpCoverVersion();
     // 清理后立即重建缓存：全库封面后台补齐，当前歌曲歌词重新加载。
     this.covers.refreshMissingCovers();
@@ -2334,16 +2334,16 @@ export class PlayerViewModel {
   }
 
   getCacheSize(): number {
-    return this.cache.data.lyrics.getLyricsCacheSize() + this.cache.data.cover.getCoverCacheSize();
+    return this.storage.data.lyrics.getLyricsCacheSize() + this.storage.data.cover.getCoverCacheSize();
   }
 
   private cloudAccountLoggedIn(): boolean {
-    if (!PLAYER_CACHE_STATE.accountCacheValid) {
-      PLAYER_CACHE_STATE.cachedAccountLoggedIn = AccountService.load().isLoggedIn() &&
+    if (!PLAYER_RUNTIME_STATE.accountStateValid) {
+      PLAYER_RUNTIME_STATE.cachedAccountLoggedIn = AccountService.load().isLoggedIn() &&
         cloudTableSyncService.isStateLoaded() && cloudTableSyncService.isEnabled();
-      PLAYER_CACHE_STATE.accountCacheValid = true;
+      PLAYER_RUNTIME_STATE.accountStateValid = true;
     }
-    return PLAYER_CACHE_STATE.cachedAccountLoggedIn;
+    return PLAYER_RUNTIME_STATE.cachedAccountLoggedIn;
   }
 
   private async downloadCloudSongAndPlay(song: Song, requestId: number): Promise<void> {
@@ -2462,7 +2462,7 @@ export class PlayerViewModel {
     let count: number = 0;
     for (let i = 0; i < this.songs.length; i++) {
       const song: Song = this.songs[i];
-      if (idSet.has(song.id) && !song.cloudOnly && this.cache.data.songs.isOwnedAudioPath(song.filePath)) {
+      if (idSet.has(song.id) && !song.cloudOnly && this.storage.data.songs.isOwnedAudioPath(song.filePath)) {
         count++;
       }
     }
@@ -2498,7 +2498,7 @@ export class PlayerViewModel {
     }
     const source: LyricsSource = song.nasOnly
       ? new LyricsSource('api', this.lyrics.nasLyricsSource(song.id))
-      : this.cache.data.lyrics.getLyricsSource(song.id);
+      : this.storage.data.lyrics.getLyricsSource(song.id);
     const content: string = this.lyrics.lyricsContent(song.id);
     const translated: boolean = hasLyricsTranslation(content);
     const romanized: boolean = hasLyricsRomaji(content);
@@ -2516,7 +2516,7 @@ export class PlayerViewModel {
     this.lyricsSourceSignature;
     const source: LyricsSource = song.nasOnly
       ? new LyricsSource('api', this.lyrics.nasLyricsSource(song.id))
-      : this.cache.data.lyrics.getLyricsSource(song.id);
+      : this.storage.data.lyrics.getLyricsSource(song.id);
     return lyricsCopyrightSourceLabel(source.type, source.detail);
   }
 
@@ -2569,8 +2569,8 @@ export class PlayerViewModel {
     this.positionMs = 0;
     this.durationMs = 0;
     this.lyrics.resetState(false);
-    this.cache.putString('lastSongId', '');
-    this.cache.putNumber('lastPosition', 0);
+    this.storage.putString('lastSongId', '');
+    this.storage.putNumber('lastPosition', 0);
     this.applyCurrentIndex(-1);
     Logger.info('PlayerVM', 'cleared hidden cloud-only current song after cloud sync disabled');
   }
@@ -2686,7 +2686,7 @@ export class PlayerViewModel {
       return;
     }
     this.lyricsTranslationEnabled = enabled;
-    this.cache.putBoolean(LYRICS_TRANSLATION_ENABLED_KEY, enabled);
+    this.storage.putBoolean(LYRICS_TRANSLATION_ENABLED_KEY, enabled);
     this.lyrics.refreshLyricsDisplay();
   }
 
@@ -2696,7 +2696,7 @@ export class PlayerViewModel {
       return;
     }
     this.lyricsRomajiEnabled = enabled;
-    this.cache.putBoolean(LYRICS_ROMAJI_ENABLED_KEY, enabled);
+    this.storage.putBoolean(LYRICS_ROMAJI_ENABLED_KEY, enabled);
     this.lyrics.refreshLyricsDisplay();
   }
 
@@ -2737,9 +2737,9 @@ export class PlayerViewModel {
     // 随机播放顺序依赖歌曲下标：排序后按需重建，避免每次排序都做 O(n) 洗牌。
     this.libraryShuffle.invalidate();
     if (persist) {
-      this.cache.data.songs.saveSongs(this.songs);
-      this.cache.putNumber('sortMode', this.sortMode);
-      this.cache.putBoolean('sortAsc', this.sortAscending);
+      this.storage.data.songs.saveSongs(this.songs);
+      this.storage.putNumber('sortMode', this.sortMode);
+      this.storage.putBoolean('sortAsc', this.sortAscending);
     }
   }
 
@@ -2868,6 +2868,6 @@ export class PlayerViewModel {
     this.cloudLibrary.dispose();
     this.lyrics.release();
     await this.audio.release();
-    await this.cache.flush();
+    await this.storage.flush();
   }
 }

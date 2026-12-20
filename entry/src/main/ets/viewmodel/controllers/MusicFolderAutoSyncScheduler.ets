@@ -25,7 +25,7 @@ export interface MusicFolderAutoSyncHost {
  * 可观察状态（autoSyncFolderKeys / folderAutoSyncing）仍在 PlayerViewModel，经 host 读写。
  */
 export class MusicFolderAutoSyncScheduler {
-  private cache: SettingsAccess;
+  private settings: SettingsAccess;
   private host: MusicFolderAutoSyncHost;
   private timers: TimerScheduler;
   private nowMs: () => number;
@@ -35,9 +35,9 @@ export class MusicFolderAutoSyncScheduler {
   /** 上次实际启动自动同步的时间，用于 15 秒节流。 */
   private lastAutoFolderSyncAttemptAt: number = 0;
 
-  constructor(cache: SettingsAccess, host: MusicFolderAutoSyncHost,
+  constructor(settings: SettingsAccess, host: MusicFolderAutoSyncHost,
     timers: TimerScheduler = systemTimerScheduler, nowMs?: () => number) {
-    this.cache = cache;
+    this.settings = settings;
     this.host = host;
     this.timers = timers;
     this.nowMs = nowMs !== undefined ? nowMs : (): number => Date.now();
@@ -55,7 +55,7 @@ export class MusicFolderAutoSyncScheduler {
       return;
     }
     this.host.setAutoSyncFolderKeys(next);
-    this.cache.putString(AUTO_SYNC_FOLDER_KEYS_KEY, JSON.stringify(next));
+    this.settings.putString(AUTO_SYNC_FOLDER_KEYS_KEY, JSON.stringify(next));
   }
 
   /** 文件夹确认已从列表移除后清理其自动同步状态；仍在列表时不动。 */
@@ -71,7 +71,7 @@ export class MusicFolderAutoSyncScheduler {
   }
 
   loadKeys(): string[] {
-    const raw: string = this.cache.getString(AUTO_SYNC_FOLDER_KEYS_KEY, '');
+    const raw: string = this.settings.getString(AUTO_SYNC_FOLDER_KEYS_KEY, '');
     if (raw.length === 0) {
       return [];
     }

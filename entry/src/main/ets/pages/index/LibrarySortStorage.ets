@@ -15,39 +15,39 @@ const GROUP_SORT_MODES: number[] = [
 const DETAIL_SORT_SLOTS: number = 6;
 
 /** 一级歌单排序字段：仅允许名称/创建时间，非法值回退名称。 */
-export function loadPlaylistSortMode(cache: SettingsAccess): number {
-  const raw: number = cache.getNumber(PLAYLIST_SORT_MODE_KEY, PlaylistSortMode.NAME);
+export function loadPlaylistSortMode(settings: SettingsAccess): number {
+  const raw: number = settings.getNumber(PLAYLIST_SORT_MODE_KEY, PlaylistSortMode.NAME);
   return raw === PlaylistSortMode.CREATED_AT ? PlaylistSortMode.CREATED_AT : PlaylistSortMode.NAME;
 }
 
-export function savePlaylistSortMode(cache: SettingsAccess, mode: number): void {
-  cache.putNumber(PLAYLIST_SORT_MODE_KEY,
+export function savePlaylistSortMode(settings: SettingsAccess, mode: number): void {
+  settings.putNumber(PLAYLIST_SORT_MODE_KEY,
     mode === PlaylistSortMode.CREATED_AT ? PlaylistSortMode.CREATED_AT : PlaylistSortMode.NAME);
 }
 
-export function loadPlaylistSortAscending(cache: SettingsAccess): boolean {
-  return cache.getBoolean(PLAYLIST_SORT_ASC_KEY, true);
+export function loadPlaylistSortAscending(settings: SettingsAccess): boolean {
+  return settings.getBoolean(PLAYLIST_SORT_ASC_KEY, true);
 }
 
-export function savePlaylistSortAscending(cache: SettingsAccess, ascending: boolean): void {
-  cache.putBoolean(PLAYLIST_SORT_ASC_KEY, ascending);
+export function savePlaylistSortAscending(settings: SettingsAccess, ascending: boolean): void {
+  settings.putBoolean(PLAYLIST_SORT_ASC_KEY, ascending);
 }
 
 /** 读取各一级分组页方向；未保存过的页面默认升序。 */
-export function loadGroupSortAscending(cache: SettingsAccess): boolean[] {
+export function loadGroupSortAscending(settings: SettingsAccess): boolean[] {
   const values: boolean[] = [true, true, true, true, true, true];
   for (let i = 0; i < GROUP_SORT_MODES.length; i++) {
     const mode: number = GROUP_SORT_MODES[i];
-    values[mode] = cache.getBoolean(`${GROUP_SORT_ASC_KEY_PREFIX}${mode}`, true);
+    values[mode] = settings.getBoolean(`${GROUP_SORT_ASC_KEY_PREFIX}${mode}`, true);
   }
   return values;
 }
 
-export function saveGroupSortAscending(cache: SettingsAccess, values: boolean[]): void {
+export function saveGroupSortAscending(settings: SettingsAccess, values: boolean[]): void {
   for (let i = 0; i < GROUP_SORT_MODES.length; i++) {
     const mode: number = GROUP_SORT_MODES[i];
     if (mode >= 0 && mode < values.length) {
-      cache.putBoolean(`${GROUP_SORT_ASC_KEY_PREFIX}${mode}`, values[mode]);
+      settings.putBoolean(`${GROUP_SORT_ASC_KEY_PREFIX}${mode}`, values[mode]);
     }
   }
 }
@@ -74,29 +74,29 @@ function normalizeDetailSortMode(mode: number, raw: number): number {
   return -1;
 }
 
-export function loadDetailSortModes(cache: SettingsAccess): number[] {
+export function loadDetailSortModes(settings: SettingsAccess): number[] {
   const values: number[] = [-1, -1, -1, -1, -1, -1];
   for (let i = 0; i < DETAIL_SORT_SLOTS; i++) {
     values[i] = normalizeDetailSortMode(i,
-      cache.getNumber(`${DETAIL_SORT_MODE_KEY_PREFIX}${i}`, -1));
+      settings.getNumber(`${DETAIL_SORT_MODE_KEY_PREFIX}${i}`, -1));
   }
   return values;
 }
 
-export function loadDetailSortAscending(cache: SettingsAccess): boolean[] {
+export function loadDetailSortAscending(settings: SettingsAccess): boolean[] {
   const values: boolean[] = [true, true, true, true, true, true];
   for (let i = 0; i < DETAIL_SORT_SLOTS; i++) {
-    values[i] = cache.getBoolean(`${DETAIL_SORT_ASC_KEY_PREFIX}${i}`, true);
+    values[i] = settings.getBoolean(`${DETAIL_SORT_ASC_KEY_PREFIX}${i}`, true);
   }
   return values;
 }
 
-export function saveDetailSort(cache: SettingsAccess, mode: number, sortMode: number,
+export function saveDetailSort(settings: SettingsAccess, mode: number, sortMode: number,
   ascending: boolean): void {
   if (mode < 0 || mode >= DETAIL_SORT_SLOTS) {
     return;
   }
-  cache.putNumber(`${DETAIL_SORT_MODE_KEY_PREFIX}${mode}`,
+  settings.putNumber(`${DETAIL_SORT_MODE_KEY_PREFIX}${mode}`,
     normalizeDetailSortMode(mode, sortMode));
-  cache.putBoolean(`${DETAIL_SORT_ASC_KEY_PREFIX}${mode}`, ascending);
+  settings.putBoolean(`${DETAIL_SORT_ASC_KEY_PREFIX}${mode}`, ascending);
 }
