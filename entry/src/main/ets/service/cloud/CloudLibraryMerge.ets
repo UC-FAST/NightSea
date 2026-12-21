@@ -5,6 +5,7 @@ import { Playlist } from '../../model/Playlist';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
+import { applyCloudLoudnessToLocalSong } from './LoudnessCloudRules';
 
 export class PlaylistMergeResult {
   merged: Playlist[] = [];
@@ -94,5 +95,6 @@ export function buildCloudOnlySong(meta: SongMetaRow, row: SongFileRow, now: num
   song.contentHash = row.songKey.startsWith(CONTENT_HASH_PREFIX) ? row.songKey : meta.contentHash;
   song.cloudOnly = true;
   song.cloudPath = row.cloudPath;
+  applyCloudLoudnessToLocalSong(song, meta);
   return song;
 }

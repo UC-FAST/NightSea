@@ -62,3 +62,53 @@ target_link_options(nightsea_smb PRIVATE
   -Wl,-s
 )
 target_link_libraries(nightsea_smb PUBLIC libace_napi.z.so smb2 m dl)
+
+# libebur128 (MIT) is vendored under libebur128/ with its COPYING file.
+# Trimmed to integrated loudness + sample peak for mono/stereo float PCM.
+add_library(ebur128 STATIC
+  libebur128/ebur128.c
+)
+set_target_properties(ebur128 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(ebur128
+  PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/libebur128
+  PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/libebur128/queue
+)
+target_compile_options(ebur128 PRIVATE
+  -w
+  -Os
+  -ffunction-sections
+  -fdata-sections
+)
+target_link_libraries(ebur128 PRIVATE m)
+
+add_library(nightsea_loudness SHARED
+  loudness/loudness_analyzer.cpp
+  loudness/loudness_decoder.cpp
+  loudness/loudness_napi.cpp
+)
+target_include_directories(nightsea_loudness PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/loudness
+  ${CMAKE_CURRENT_SOURCE_DIR}/libebur128
+)
+target_compile_options(nightsea_loudness PRIVATE
+  -Wall
+  -Wextra
+  -Os
+  -ffunction-sections
+  -fdata-sections
+)
+target_link_options(nightsea_loudness PRIVATE
+  -Wl,--gc-sections
+  -Wl,-s
+)
+target_link_libraries(nightsea_loudness PUBLIC
+  libace_napi.z.so
+  libnative_media_avsource.so
+  libnative_media_avdemuxer.so
+  libnative_media_acodec.so
+  libnative_media_codecbase.so
+  libnative_media_core.so
+  ebur128
+  m
+  dl
+)

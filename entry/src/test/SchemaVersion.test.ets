@@ -12,6 +12,7 @@ export default function schemaVersionTest() {
       expect(schemaAction(LOCAL_SCHEMA_VERSION + 1, LOCAL_SCHEMA_VERSION))
         .assertEqual(SchemaAction.DOWNGRADE);
       expect(schemaAction(9, LOCAL_SCHEMA_VERSION)).assertEqual(SchemaAction.MIGRATE);
+      expect(schemaAction(10, LOCAL_SCHEMA_VERSION)).assertEqual(SchemaAction.MIGRATE);
       expect(schemaAction(0, 0)).assertEqual(SchemaAction.CURRENT);
     });
   });

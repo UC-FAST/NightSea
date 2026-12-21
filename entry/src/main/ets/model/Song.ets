@@ -31,7 +31,7 @@ export class Song {
   loudnessPeak: number = 0;
   /** 是否已通过响度标签或播放采样得到增益。 */
   loudnessReady: boolean = false;
-  /** 增益来源：replaygain-track / replaygain-album / r128-track / r128-album / measured-v2。 */
+  /** 增益来源：replaygain-track / replaygain-album / r128-track / r128-album / measured-v3；历史 measured-v2 视为未校准。 */
   loudnessSource: string = '';
   /** 仅存在于云端、尚未下载音频；列表显示云端标记，用户点击后才下载。 */
   cloudOnly: boolean = false;

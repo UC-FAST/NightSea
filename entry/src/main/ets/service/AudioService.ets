@@ -46,8 +46,6 @@ export interface AudioCallbacks {
   onOutputDeviceChanged: (deviceName: string, isRemote: boolean) => void;
   /** 投播失败提示；message 为可直接展示的文案。 */
   onCastError: (message: string) => void;
-  /** 播放采样得到歌曲响度增益与峰值后回调，由 ViewModel 持久化到歌曲。 */
-  onLoudnessLearned: (songId: string, gainDb: number, peak: number) => void;
   /** 系统侧桌面歌词 enabled 状态变化，由 ViewModel 同步开关。 */
   onDesktopLyricEnabledChanged: (enabled: boolean) => void;
   /** 桌面歌词开关应用失败；targetEnabled 为本次尝试的目标状态。 */
@@ -108,12 +106,7 @@ export class AudioService {
     () => this.player,
     () => this.currentSong,
     () => this.state,
-    () => this.token,
-    (id: string, gain: number, peak: number) => {
-      if (this.callbacks !== undefined) {
-        this.callbacks.onLoudnessLearned(id, gain, peak);
-      }
-    });
+    () => this.token);
 
   init(context: common.UIAbilityContext, callbacks: AudioCallbacks): void {
     this.context = context;
@@ -530,16 +523,10 @@ export class AudioService {
         this.binder.updateSessionState();
         this.startBackgroundTask();
         const song: Song | undefined = this.currentSong;
-        if (song !== undefined) {
-          if (this.loudness.isCalibratedSong(song)) {
-            if (this.loudness.isEnabled()) {
-              const targetGain: number = this.loudness.gainForSong(song);
-              if (Math.abs(this.loudness.getCurrentGainDb() - targetGain) > 0.05) {
-                this.loudness.applyGainRamp(targetGain);
-              }
-            }
-          } else if (!this.loudness.isMeasuring()) {
-            this.loudness.startMeasure();
+        if (song !== undefined && this.loudness.isCalibratedSong(song) && this.loudness.isEnabled()) {
+          const targetGain: number = this.loudness.gainForSong(song);
+          if (Math.abs(this.loudness.getCurrentGainDb() - targetGain) > 0.05) {
+            this.loudness.applyGainRamp(targetGain);
           }
         }
       } else if (state === 'paused') {
@@ -560,7 +547,6 @@ export class AudioService {
         }
       } else if (state === 'completed') {
         this.interruptPhase = InterruptWaitPhase.NONE;
-        this.loudness.stop();
         if (this.callbacks !== undefined) {
           this.callbacks.onPlayingChange(false);
           this.callbacks.onCompleted();
@@ -621,21 +607,6 @@ export class AudioService {
       }
       this.handleAudioInterrupt(event);
     });
-
-    try {
-      player.on('amplitudeUpdate', (levels: Array<number>) => {
-        if (token !== this.token) {
-          return;
-        }
-        const current: Song | undefined = this.currentSong;
-        if (current !== undefined && current.remoteOnly) {
-          return;
-        }
-        this.loudness.onAmplitude(levels);
-      });
-    } catch (err) {
-      Logger.warn('Audio', `subscribe amplitude failed: ${(err as BusinessError).message}`);
-    }
   }
 
   async toggle(): Promise<void> {
@@ -766,12 +737,8 @@ export class AudioService {
     this.token++;
   }
 
-  setVolumeBalance(enabled: boolean, song: Song | undefined, targetLufs: number): void {
-    this.loudness.setVolumeBalance(enabled, song, targetLufs);
-  }
-
-  setVolumeBalanceTarget(targetLufs: number, song: Song | undefined): void {
-    this.loudness.setTargetLufs(targetLufs, song);
+  setVolumeBalance(enabled: boolean, song: Song | undefined): void {
+    this.loudness.setVolumeBalance(enabled, song);
   }
 
   /** 同步当前歌曲收藏状态到播控中心，并刷新爱心按钮。 */
@@ -906,7 +873,6 @@ export class AudioService {
         player.off('durationUpdate');
         player.off('error');
         player.off('audioInterrupt');
-        player.off('amplitudeUpdate');
       } catch (err) {
         Logger.warn('Audio', 'off listeners failed');
       }

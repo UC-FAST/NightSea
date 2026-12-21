@@ -34,6 +34,7 @@ export interface CloudHostContext {
   indexOfId: (id: string) => number;
   rebuildSongIndex: () => void;
   mergeCloudPlayCounts: (metas: SongMetaRow[]) => boolean;
+  mergeCloudLoudness: (metas: SongMetaRow[]) => boolean;
   removeCloudOnlyEntries: (ids: string[]) => Promise<void>;
   invalidateAccountCache: () => void;
   bumpCoverVersionNow: () => void;
@@ -50,6 +51,7 @@ export interface CloudHostContext {
   markCloudUploading: (rows: SongFileRow[]) => void;
   clearCloudUploadingForSongs: (songs: Song[]) => void;
   buildSongMetaRowsForSongs: (songs: Song[]) => SongMetaRow[];
+  pushSongMetaForSong: (songId: string) => void;
   prepareCoversForPublish: (songs: Song[]) => Promise<CoverFileRow[]>;
   commitCoversForPublish: (rows: CoverFileRow[]) => Promise<boolean>;
   pushSongCovers: (force?: boolean) => void;
@@ -110,6 +112,7 @@ export function buildCloudHosts(ctx: CloudHostContext, uiCtx: CloudUiHostContext
     songById: (id: string): Song | undefined => ctx.songById(id),
     rebuildSongIndex: (): void => ctx.rebuildSongIndex(),
     mergeCloudPlayCounts: (metas: SongMetaRow[]): boolean => ctx.mergeCloudPlayCounts(metas),
+    mergeCloudLoudness: (metas: SongMetaRow[]): boolean => ctx.mergeCloudLoudness(metas),
     removeCloudOnlyEntries: (ids: string[]): Promise<void> => ctx.removeCloudOnlyEntries(ids),
     invalidateAccountCache: (): void => ctx.invalidateAccountCache(),
     showToast: (message: string, durationMs?: number): void => cloudToast(ctx, message, durationMs)
@@ -143,6 +146,7 @@ export function buildCloudHosts(ctx: CloudHostContext, uiCtx: CloudUiHostContext
     markCloudUploading: (rows: SongFileRow[]): void => ctx.markCloudUploading(rows),
     clearCloudUploadingForSongs: (songs: Song[]): void => ctx.clearCloudUploadingForSongs(songs),
     buildSongMetaRowsForSongs: (songs: Song[]): SongMetaRow[] => ctx.buildSongMetaRowsForSongs(songs),
+    pushSongMetaForSong: (songId: string): void => ctx.pushSongMetaForSong(songId),
     prepareCoversForPublish: (songs: Song[]): Promise<CoverFileRow[]> =>
       ctx.prepareCoversForPublish(songs),
     commitCoversForPublish: (rows: CoverFileRow[]): Promise<boolean> =>

@@ -14,9 +14,6 @@ import { noteFailure } from '../common/BackgroundFailure';
 import { showAppToast } from '../common/Toast';
 import { NetworkState } from '../common/NetworkState';
 import { Song, SongSortMode, sortModeFromNumber } from '../model/Song';
-import {
-  clampLoudnessTarget, LOUDNESS_TARGET_STANDARD
-} from '../model/LoudnessTarget';
 import { ContinuationSnapshot } from '../model/ContinuationSnapshot';
 import { PlayStat } from '../model/PlayStat';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../model/Playlist';
@@ -56,8 +53,7 @@ import { CloudLibraryController } from './controllers/CloudLibraryController';
 import { TrackNumberController } from './controllers/TrackNumberController';
 import {
   DESKTOP_LYRIC_ENABLED_KEY, LYRICS_ROMAJI_ENABLED_KEY, LYRICS_TRANSLATION_ENABLED_KEY,
-  PLAY_WITH_OTHER_APPS_KEY, PLAYBACK_SPEED_KEY, PlaybackPreferencesAudio, PlaybackPreferencesController,
-  VOLUME_BALANCE_TARGET_KEY
+  PLAY_WITH_OTHER_APPS_KEY, PLAYBACK_SPEED_KEY, PlaybackPreferencesAudio, PlaybackPreferencesController
 } from './controllers/PlaybackPreferencesController';
 import { StatsSortScheduler } from './controllers/StatsSortScheduler';
 import { MusicFolderAutoSyncScheduler } from './controllers/MusicFolderAutoSyncScheduler';
@@ -82,6 +78,11 @@ import { AccountService } from '../service/AccountService';
 import { cloudTableSyncService } from '../service/CloudTableSyncService';
 import { TABLE_NAS_CONNECTIONS } from '../service/cloud/CloudTableDefinitions';
 import { SongMetaRow } from '../model/SongMetaRow';
+import { SongKey } from '../common/SongKey';
+import { applyCloudLoudnessToLocalSong } from '../service/cloud/LoudnessCloudRules';
+import { PlaybackLoudnessController } from './controllers/PlaybackLoudnessController';
+import { LocalLoudnessResult, resolveLocalLoudness } from '../service/audio/LocalLoudnessResolver';
+import { needsPlaybackLoudnessScan, playbackLoudnessScanKey } from '../service/audio/LoudnessPlaybackRules';
 import { NasConnection } from '../model/NasConnection';
 import { PlaybackQueue } from './PlaybackQueue';
 import { LibraryShuffle, pickShuffleStartIndex } from './LibraryShuffle';
@@ -159,7 +160,7 @@ export class PlayerViewModel {
       return;
     }
     this.audio.init(context, this.buildCallbacks());
-    this.audio.setVolumeBalance(this.volumeBalance, this.currentSong(), this.volumeBalanceTarget);
+    this.audio.setVolumeBalance(this.volumeBalance, this.currentSong());
     Logger.info('PlayerVM', 'ui attached');
   }
 
@@ -320,8 +321,6 @@ export class PlayerViewModel {
   @Trace sortAscending: boolean = false;
   /** 设置页“平衡歌曲音量”开关；默认关闭。*/
   @Trace volumeBalance: boolean = false;
-  /** 响度归一化目标档位（LUFS）。 */
-  @Trace volumeBalanceTarget: number = LOUDNESS_TARGET_STANDARD;
   @Trace desktopLyricEnabled: boolean = false;
   @Trace desktopLyricSupported: boolean = false;
   /** 允许和其他应用同时播放：开启后通过应用音频会话混音，默认关闭。 */
@@ -522,6 +521,14 @@ export class PlayerViewModel {
     this.storage.data.songs, this.storage.data.playlists, this.storage.data.cover, this.storage,
     this.hosts.cloudLibrary, this.playStatsController, this.playlistController,
     this.cloudAudio, this.cloudCovers, this.blocklist, this.covers, this.lyrics, this.libraryMutation);
+  private readonly playbackLoudness: PlaybackLoudnessController = new PlaybackLoudnessController({
+    scanLocal: (filePath: string): Promise<LocalLoudnessResult | undefined> =>
+      resolveLocalLoudness(filePath),
+    isScanResultCurrent: (songId: string, key: string): boolean =>
+      this.isPlaybackScanResultCurrent(songId, key),
+    applyLoudness: (songId: string, result: LocalLoudnessResult): void =>
+      this.applyPlaybackLoudness(songId, result)
+  });
   @Trace readonly continuationAuthPrompt: ContinuationAuthPromptState = new ContinuationAuthPromptState();
   readonly continuation: ContinuationController = new ContinuationController(
     this.hosts.continuation, this.continuationMatcher, this.blocklist, this.cloudAudio,
@@ -598,11 +605,8 @@ export class PlayerViewModel {
       setSpeed: (speed: number): void => {
         this.audio.setSpeed(speed);
       },
-      setVolumeBalance: (enabled: boolean, song: Song | undefined, targetLufs: number): void => {
-        this.audio.setVolumeBalance(enabled, song, targetLufs);
-      },
-      setVolumeBalanceTarget: (targetLufs: number, song: Song | undefined): void => {
-        this.audio.setVolumeBalanceTarget(targetLufs, song);
+      setVolumeBalance: (enabled: boolean, song: Song | undefined): void => {
+        this.audio.setVolumeBalance(enabled, song);
       },
       setPlayWithOtherApps: (enabled: boolean): void => {
         this.audio.setPlayWithOtherApps(enabled);
@@ -706,10 +710,6 @@ export class PlayerViewModel {
       getVolumeBalance: (): boolean => this.volumeBalance,
       setVolumeBalanceState: (enabled: boolean): void => {
         this.volumeBalance = enabled;
-      },
-      getVolumeBalanceTarget: (): number => this.volumeBalanceTarget,
-      setVolumeBalanceTargetState: (target: number): void => {
-        this.volumeBalanceTarget = target;
       },
       getPlayWithOtherApps: (): boolean => this.playWithOtherApps,
       setPlayWithOtherAppsState: (enabled: boolean): void => {
@@ -1096,6 +1096,7 @@ export class PlayerViewModel {
         this.rebuildSongIndex();
       },
       mergeCloudPlayCounts: (metas: SongMetaRow[]): boolean => this.mergeCloudPlayCounts(metas),
+      mergeCloudLoudness: (metas: SongMetaRow[]): boolean => this.mergeCloudLoudness(metas),
       removeCloudOnlyEntries: (ids: string[]): Promise<void> => this.libraryMutation.removeCloudOnlyEntries(ids),
       invalidateAccountCache: (): void => {
         PLAYER_RUNTIME_STATE.accountStateValid = false;
@@ -1132,6 +1133,9 @@ export class PlayerViewModel {
       },
       buildSongMetaRowsForSongs: (songs: Song[]): SongMetaRow[] =>
         this.cloudLibrary.buildSongMetaRows(songs),
+      pushSongMetaForSong: (songId: string): void => {
+        this.cloudLibrary.pushSongMetaForSong(songId);
+      },
       prepareCoversForPublish: (songs: Song[]): Promise<CoverFileRow[]> =>
         this.cloudCovers.prepareCoversForPublish(songs),
       commitCoversForPublish: (rows: CoverFileRow[]): Promise<boolean> =>
@@ -1350,8 +1354,6 @@ export class PlayerViewModel {
     this.sortMode = sortModeFromNumber(this.storage.getNumber('sortMode', SongSortMode.ADDED_AT));
     this.sortAscending = this.storage.getBoolean('sortAsc', false);
     this.volumeBalance = this.storage.getBoolean('volumeBalance', false);
-    this.volumeBalanceTarget = clampLoudnessTarget(
-      this.storage.getNumber(VOLUME_BALANCE_TARGET_KEY, LOUDNESS_TARGET_STANDARD));
     this.desktopLyricEnabled = this.storage.getBoolean(DESKTOP_LYRIC_ENABLED_KEY, false);
     this.lyricsTranslationEnabled = this.storage.getBoolean(LYRICS_TRANSLATION_ENABLED_KEY, true);
     this.lyricsRomajiEnabled = this.storage.getBoolean(LYRICS_ROMAJI_ENABLED_KEY, true);
@@ -1422,7 +1424,7 @@ export class PlayerViewModel {
       this.audio.setDisplaySong(restoredSong, this.isFavorite(restoredSong.id), true, this.positionMs);
       this.lyrics.loadLyricsFromCache(restoredSong);
     }
-    this.audio.setVolumeBalance(this.volumeBalance, this.currentSong(), this.volumeBalanceTarget);
+    this.audio.setVolumeBalance(this.volumeBalance, this.currentSong());
     this.audio.setLoopMode(this.playMode);
     this.audio.setSpeed(this.playbackSpeed);
     if (this.currentIndex >= 0) {
@@ -1523,6 +1525,76 @@ export class PlayerViewModel {
     return changed;
   }
 
+  /** 播放补扫完成前校验歌曲仍存在、文件未变化且仍缺少可信响度。 */
+  private isPlaybackScanResultCurrent(songId: string, key: string): boolean {
+    const song: Song | undefined = this.songById(songId);
+    return song !== undefined && playbackLoudnessScanKey(song) === key &&
+      needsPlaybackLoudnessScan(song);
+  }
+
+  /** 应用播放补扫得到的响度：持久化、刷新当前增益/信息面板并推送云 songmeta。 */
+  private applyPlaybackLoudness(songId: string, result: LocalLoudnessResult): void {
+    const song: Song | undefined = this.songById(songId);
+    if (song === undefined) {
+      return;
+    }
+    song.loudnessGainDb = result.gainDb;
+    song.loudnessPeak = result.peak;
+    song.loudnessReady = true;
+    song.loudnessSource = result.source;
+    if (!this.storage.data.songs.updateSongLoudness(song.id, result.gainDb, result.peak, true,
+      result.source)) {
+      this.covers.scheduleSaveSongs();
+    }
+    const current: Song | undefined = this.currentSong();
+    if (current !== undefined && current.id === song.id) {
+      this.currentLoudnessSongId = song.id;
+      this.currentLoudnessGainDb = song.loudnessGainDb;
+      this.currentLoudnessPeak = song.loudnessPeak;
+      this.currentLoudnessReady = song.loudnessReady;
+      this.currentLoudnessSource = song.loudnessSource;
+      this.audio.setVolumeBalance(this.volumeBalance, song);
+    }
+    this.bumpLibraryVersion();
+    this.cloudLibrary.pushSongMetaForSong(song.id);
+  }
+
+  /** 云端 songmeta 的 LUFS/峰值在本地换算为规范增益并合并到无可信响度的歌曲。 */
+  private mergeCloudLoudness(metas: SongMetaRow[]): boolean {
+    const metaByKey: Map<string, SongMetaRow> = new Map<string, SongMetaRow>();
+    for (const meta of metas) {
+      if (meta.songKey.length > 0) {
+        metaByKey.set(meta.songKey, meta);
+      }
+    }
+    let changed: boolean = false;
+    const songs: Song[] = this.songs;
+    for (const song of songs) {
+      const meta: SongMetaRow | undefined = metaByKey.get(SongKey.of(song));
+      if (meta === undefined || !applyCloudLoudnessToLocalSong(song, meta)) {
+        continue;
+      }
+      changed = true;
+      if (!this.storage.data.songs.updateSongLoudness(song.id, song.loudnessGainDb, song.loudnessPeak,
+        song.loudnessReady, song.loudnessSource)) {
+        this.covers.scheduleSaveSongs();
+      }
+      const current: Song | undefined = this.currentSong();
+      if (current !== undefined && current.id === song.id) {
+        this.currentLoudnessSongId = song.id;
+        this.currentLoudnessGainDb = song.loudnessGainDb;
+        this.currentLoudnessPeak = song.loudnessPeak;
+        this.currentLoudnessReady = song.loudnessReady;
+        this.currentLoudnessSource = song.loudnessSource;
+      this.audio.setVolumeBalance(this.volumeBalance, song);
+    }
+  }
+  if (changed) {
+      this.bumpLibraryVersion();
+    }
+    return changed;
+  }
+
   /** 本机播放统计；无记录返回 undefined。*/
   private combinedStatForSong(song: Song): PlayStat | undefined {
     return this.playStatsController.get(song);
@@ -1558,6 +1630,7 @@ export class PlayerViewModel {
         this.isPlaying = playing;
         if (playing) {
           this.consecutivePlayFailures = 0;
+          this.playbackLoudness.onLocalPlaybackStarted(this.currentSong());
         }
         else {
           this.playbackProgress.onPlayingStopped();
@@ -1598,24 +1671,6 @@ export class PlayerViewModel {
       },
       onCastError: (message: string): void => {
         Logger.warn('Cast', `background cast error: ${message}`);
-      },
-      onLoudnessLearned: (songId: string, gainDb: number, peak: number) => {
-        const song: Song | undefined = this.songById(songId);
-        if (song === undefined || song.remoteOnly) {
-          return;
-        }
-        song.loudnessGainDb = gainDb;
-        song.loudnessPeak = peak;
-        song.loudnessReady = true;
-        song.loudnessSource = 'measured-v2';
-        this.currentLoudnessSongId = songId;
-        this.currentLoudnessGainDb = gainDb;
-        this.currentLoudnessPeak = peak;
-        this.currentLoudnessReady = true;
-        this.currentLoudnessSource = 'measured-v2';
-        if (!this.storage.data.songs.updateSongLoudness(song.id, gainDb, peak, true, 'measured-v2')) {
-          this.covers.scheduleSaveSongs();
-        }
       },
       onDesktopLyricEnabledChanged: (enabled: boolean): void => {
         this.playbackPrefs.syncDesktopLyricEnabledFromSystem(enabled);
@@ -1804,25 +1859,17 @@ export class PlayerViewModel {
     if (index < 0 || index >= this.songs.length) {
       return;
     }
-    const wasNasPlayback: boolean = this.nasSong !== undefined;
-    this.nasPlayback.leaveNasMode();
     const target: Song = this.songs[index];
     if (target.cloudOnly) {
-      if (wasNasPlayback || this.isPlaying || this.audio.hasPlayer()) {
-        this.isPlaying = false;
-        this.positionMs = 0;
-        this.durationMs = 0;
-        this.isSeeking = false;
-        this.audio.stop().catch((err: BusinessError) => {
-          noteFailure('PlayerVM', 'stop previous playback before cloud-only play', err);
-        });
-      }
+      // 保持当前播放（含 NAS 在线）、进度与队列不变，仅登记目标并后台下载；
+      // 下载成功后由 downloadCloudSongAndPlay 校验 requestId 再走正常切歌。
       const requestId: number = ++this.playRequestGeneration;
       this.downloadCloudSongAndPlay(target, requestId).catch((err: BusinessError) => {
         noteFailure('PlayerVM', 'downloadCloudSongAndPlay on playIndex', err);
       });
       return;
     }
+    this.nasPlayback.leaveNasMode();
     this.playRequestGeneration++;
     this.queue.removedAt = -1;
     // 新曲目进入加载即视为播放态，避免暂停时切歌徽标先显示播放再切换为暂停
@@ -2661,16 +2708,6 @@ export class PlayerViewModel {
     this.playbackPrefs.setVolumeBalance(enabled);
   }
 
-  /** 响度目标档位：持久化；开启时立即按新目标重算当前歌曲。 */
-  setVolumeBalanceTarget(targetLufs: number): void {
-    this.playbackPrefs.setVolumeBalanceTarget(targetLufs);
-  }
-
-  /** 下拉菜单：0=关闭；1/2/3=弱/标准/强。 */
-  setVolumeBalanceMode(modeIndex: number): void {
-    this.playbackPrefs.setVolumeBalanceMode(modeIndex);
-  }
-
   /** 查询系统桌面歌词支持；不支持时关闭并隐藏设置项；失败下次设置页重试。 */
   ensureDesktopLyricSupport(): void {
     this.playbackPrefs.ensureDesktopLyricSupport();
@@ -2859,6 +2896,7 @@ export class PlayerViewModel {
     }
     cloudTableSyncService.setSyncStatusListener(undefined);
     gripState.stop();
+    this.playbackLoudness.dispose();
     this.importer.dispose();
     this.statsSort.reset();
     this.lyricsUiSignals.dispose();

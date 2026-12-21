@@ -161,7 +161,7 @@ export class CloudQueryStore {
     try {
       resultSet = store.querySqlSync(
         'SELECT songKey,title,artist,album,durationSec,sizeBytes,playCount,contentHash,folder,' +
-          'updatedAt FROM songmeta');
+          'updatedAt,loudnessLufs,loudnessPeak FROM songmeta');
       const keyIndex: number = resultSet.getColumnIndex('songKey');
       const titleIndex: number = resultSet.getColumnIndex('title');
       const artistIndex: number = resultSet.getColumnIndex('artist');
@@ -172,6 +172,8 @@ export class CloudQueryStore {
       const hashIndex: number = resultSet.getColumnIndex('contentHash');
       const folderIndex: number = resultSet.getColumnIndex('folder');
       const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      const lufsIndex: number = resultSet.getColumnIndex('loudnessLufs');
+      const peakIndex: number = resultSet.getColumnIndex('loudnessPeak');
       while (resultSet.goToNextRow()) {
         const row: SongMetaRow = new SongMetaRow();
         row.songKey = resultSet.getString(keyIndex);
@@ -187,6 +189,11 @@ export class CloudQueryStore {
         row.contentHash = resultSet.getString(hashIndex);
         row.folder = resultSet.getString(folderIndex);
         row.updatedAt = resultSet.getLong(updatedIndex);
+        if (!resultSet.isColumnNull(lufsIndex) && !resultSet.isColumnNull(peakIndex)) {
+          row.loudnessReady = true;
+          row.loudnessLufs = resultSet.getDouble(lufsIndex);
+          row.loudnessPeak = resultSet.getDouble(peakIndex);
+        }
         result.push(row);
       }
     } catch (error) {

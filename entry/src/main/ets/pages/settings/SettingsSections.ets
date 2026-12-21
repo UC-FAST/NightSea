@@ -5,7 +5,6 @@ import { Theme } from '../../common/Theme';
 import { noteFailure } from '../../common/BackgroundFailure';
 import { Icon } from '../../common/Icons';
 import { formatBytes } from '../../model/Song';
-import { loudnessModeIndex } from '../../model/LoudnessTarget';
 import { GlassCard } from '../../components/GlassCard';
 import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { AppUiState } from '../../viewmodel/AppUiState';
@@ -250,13 +249,6 @@ export struct PlaybackSection {
   @Param firstSection: boolean = false;
   @Event onOpenBlocklist: () => void = () => {
   };
-  private readonly loudnessItems: SegmentButtonV2Items = new SegmentButtonV2Items([
-    { text: $r('app.string.volume_balance_off') },
-    { text: $r('app.string.volume_balance_weak') },
-    { text: $r('app.string.volume_balance_standard') },
-    { text: $r('app.string.volume_balance_strong') }
-  ]);
-
   @Local private blocklistCountValue: number = 0;
 
   aboutToAppear(): void {
@@ -270,10 +262,6 @@ export struct PlaybackSection {
 
   private blocklistCount(): number {
     return this.blocklistCountValue;
-  }
-
-  private loudnessIndex(): number {
-    return loudnessModeIndex(this.vm.volumeBalance, this.vm.volumeBalanceTarget);
   }
 
   build() {
@@ -325,34 +313,16 @@ export struct PlaybackSection {
           }
         })
 
-        Column() {
-          SettingsRow({
-            glyphName: 'average_pace',
-            title: $r('app.string.volume_balance')
-          })
-
-          Row() {
-            TabSegmentButtonV2({
-              items: this.loudnessItems,
-              selectedIndex: this.loudnessIndex(),
-              itemFontSize: segmentFontSize(),
-              itemSelectedFontSize: segmentFontSize(),
-              enableStateAnimation: true,
-              $selectedIndex: (index: number) => {
-                this.vm.setVolumeBalanceMode(index);
-              }
-            })
-              .width('100%')
-              .accessibilityText($r('app.string.volume_balance'))
+        SettingsRow({
+          glyphName: 'average_pace',
+          title: $r('app.string.volume_balance'),
+          trailing: SettingsRowTrailing.TOGGLE,
+          toggleValue: this.vm.volumeBalance,
+          toggleAccessibilityLabel: I18n.t('volume_balance'),
+          onToggle: (isOn: boolean) => {
+            this.vm.setVolumeBalance(isOn);
           }
-          .width('100%')
-          .padding({
-            left: Theme.PAGE_PADDING,
-            right: Theme.PAGE_PADDING,
-            bottom: Theme.PAGE_PADDING
-          })
-        }
-        .width('100%')
+        })
       }
     }
     .width('100%')

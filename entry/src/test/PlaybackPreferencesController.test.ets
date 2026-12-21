@@ -47,7 +47,6 @@ class PrefsHostState {
   playMode: PlayModeType = PlayModeType.LIST;
   playbackSpeed: number = 1;
   volumeBalance: boolean = false;
-  volumeBalanceTarget: number = -14;
   playWithOtherApps: boolean = false;
   desktopLyricEnabled: boolean = false;
   desktopLyricSupported: boolean = false;
@@ -78,10 +77,6 @@ function makePrefsHost(state: PrefsHostState): PlaybackPreferencesHost {
     setVolumeBalanceState: (enabled: boolean): void => {
       state.volumeBalance = enabled;
     },
-    getVolumeBalanceTarget: (): number => state.volumeBalanceTarget,
-    setVolumeBalanceTargetState: (target: number): void => {
-      state.volumeBalanceTarget = target;
-    },
     getPlayWithOtherApps: (): boolean => state.playWithOtherApps,
     setPlayWithOtherAppsState: (enabled: boolean): void => {
       state.playWithOtherApps = enabled;
@@ -103,7 +98,6 @@ class PrefsAudioState {
   loopModes: PlayModeType[] = [];
   speeds: number[] = [];
   volumeBalanceEnabled: boolean[] = [];
-  volumeBalanceTargets: number[] = [];
   playWithOtherApps: boolean[] = [];
   desktopEnabled: boolean[] = [];
 }
@@ -134,11 +128,8 @@ function makePrefsAudio(state: PrefsAudioState): PlaybackPreferencesAudio {
     setSpeed: (speed: number): void => {
       state.speeds.push(speed);
     },
-    setVolumeBalance: (enabled: boolean, song: Song | undefined, targetLufs: number): void => {
+    setVolumeBalance: (enabled: boolean, song: Song | undefined): void => {
       state.volumeBalanceEnabled.push(enabled);
-    },
-    setVolumeBalanceTarget: (targetLufs: number, song: Song | undefined): void => {
-      state.volumeBalanceTargets.push(targetLufs);
     },
     setPlayWithOtherApps: (enabled: boolean): void => {
       state.playWithOtherApps.push(enabled);
@@ -183,10 +174,16 @@ export default function playbackPreferencesControllerTest() {
       expect(settings.getNumber('playbackSpeed', 1)).assertEqual(1.5);
       expect(audioState.speeds[0]).assertEqual(1.5);
 
-      controller.setVolumeBalanceMode(2);
+      controller.setVolumeBalance(true);
       expect(hostState.volumeBalance).assertTrue();
       expect(settings.getBoolean('volumeBalance', false)).assertTrue();
+      expect(audioState.volumeBalanceEnabled.length).assertEqual(1);
       expect(audioState.volumeBalanceEnabled[0]).assertTrue();
+      controller.setVolumeBalance(false);
+      expect(hostState.volumeBalance).assertFalse();
+      expect(settings.getBoolean('volumeBalance', true)).assertFalse();
+      expect(audioState.volumeBalanceEnabled.length).assertEqual(2);
+      expect(audioState.volumeBalanceEnabled[1]).assertFalse();
 
       controller.setPlayWithOtherApps(true);
       expect(hostState.playWithOtherApps).assertTrue();

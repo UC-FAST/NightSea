@@ -11,7 +11,8 @@ import {
 } from '../../common/Constants';
 import { Song } from '../../model/Song';
 import { writeLrcOffset } from '../../model/Lyrics';
-import { LoudnessTagInfo, AudioTagService } from '../AudioTagService';
+import { AudioTagService } from '../AudioTagService';
+import { LocalLoudnessResult, resolveLocalLoudness } from '../audio/LocalLoudnessResolver';
 import { SongSourceService } from '../SongSourceService';
 import { AudioMetadataSession } from '../audio/AudioMetadataSession';
 import { openReadOnly } from '../../common/FileUtil';
@@ -387,12 +388,12 @@ export class AudioImporter {
         Logger.warn('Storage', `metadata extraction skipped: ${(err as BusinessError).message}`);
       }
 
-      const loudnessTag: LoudnessTagInfo | undefined =
-        await AudioTagService.readTrackGain(dest, tagCustomInfo);
-      if (loudnessTag !== undefined) {
-        Logger.info('Loudness',
-          `tag gain ${loudnessTag.gainDb}dB peak=${loudnessTag.peak} (${loudnessTag.source}) for ${title}`);
-      }
+      const loudness: LocalLoudnessResult | undefined =
+        await resolveLocalLoudness(dest, tagCustomInfo);
+      const loudnessGainDb: number = loudness !== undefined ? loudness.gainDb : 0;
+      const loudnessPeak: number = loudness !== undefined ? loudness.peak : 0;
+      const loudnessReady: boolean = loudness !== undefined;
+      const loudnessSource: string = loudness !== undefined ? loudness.source : '';
 
       // 普通导入保持懒解析（打开专辑时回填）；同路径内容刷新时重新读取，避免沿用旧音轨号。
       let trackNo: number = previous !== undefined ? previous.trackNo : 0;
@@ -415,10 +416,10 @@ export class AudioImporter {
       song.size = sourceStat.size;
       song.modifiedAt = sourceStat.mtime * MS_PER_SECOND;
       song.contentHash = previous !== undefined ? previous.contentHash : '';
-      song.loudnessGainDb = loudnessTag !== undefined ? loudnessTag.gainDb : 0;
-      song.loudnessPeak = loudnessTag !== undefined ? loudnessTag.peak : 0;
-      song.loudnessReady = loudnessTag !== undefined;
-      song.loudnessSource = loudnessTag !== undefined ? loudnessTag.source : '';
+      song.loudnessGainDb = loudnessGainDb;
+      song.loudnessPeak = loudnessPeak;
+      song.loudnessReady = loudnessReady;
+      song.loudnessSource = loudnessSource;
       song.trackNo = trackNo;
       return song;
     } catch (err) {

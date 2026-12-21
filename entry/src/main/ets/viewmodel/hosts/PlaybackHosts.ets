@@ -45,8 +45,6 @@ export interface PlaybackHostContext {
   setPlaybackSpeedState: (speed: number) => void;
   getVolumeBalance: () => boolean;
   setVolumeBalanceState: (enabled: boolean) => void;
-  getVolumeBalanceTarget: () => number;
-  setVolumeBalanceTargetState: (target: number) => void;
   getPlayWithOtherApps: () => boolean;
   setPlayWithOtherAppsState: (enabled: boolean) => void;
   getDesktopLyricEnabled: () => boolean;
@@ -137,8 +135,6 @@ export function buildPlaybackHosts(ctx: PlaybackHostContext): PlaybackHosts {
     setPlaybackSpeedState: (speed: number): void => ctx.setPlaybackSpeedState(speed),
     getVolumeBalance: (): boolean => ctx.getVolumeBalance(),
     setVolumeBalanceState: (enabled: boolean): void => ctx.setVolumeBalanceState(enabled),
-    getVolumeBalanceTarget: (): number => ctx.getVolumeBalanceTarget(),
-    setVolumeBalanceTargetState: (target: number): void => ctx.setVolumeBalanceTargetState(target),
     getPlayWithOtherApps: (): boolean => ctx.getPlayWithOtherApps(),
     setPlayWithOtherAppsState: (enabled: boolean): void => ctx.setPlayWithOtherAppsState(enabled),
     getDesktopLyricEnabled: (): boolean => ctx.getDesktopLyricEnabled(),

@@ -1,10 +1,11 @@
 ﻿export const SONG_META_COLUMNS: string[] = [
   'songKey', 'title', 'artist', 'album', 'durationSec', 'sizeBytes',
-  'playCount', 'contentHash', 'folder', 'updatedAt'
+  'playCount', 'contentHash', 'folder', 'updatedAt', 'loudnessLufs', 'loudnessPeak'
 ];
 export const CREATE_SONG_META_SQL: string =
   'CREATE TABLE IF NOT EXISTS songmeta (songKey TEXT PRIMARY KEY, title TEXT, artist TEXT, album TEXT, ' +
-    'durationSec INTEGER, sizeBytes INTEGER, playCount INTEGER, contentHash TEXT, folder TEXT, updatedAt INTEGER)';
+    'durationSec INTEGER, sizeBytes INTEGER, playCount INTEGER, contentHash TEXT, folder TEXT, updatedAt INTEGER, ' +
+    'loudnessLufs REAL, loudnessPeak REAL)';
 export const SONG_FILE_COLUMNS: string[] = ['songKey', 'cloudPath', 'fileName', 'sizeBytes', 'updatedAt'];
 export const CREATE_SONG_FILES_SQL: string =
   'CREATE TABLE IF NOT EXISTS songfiles (songKey TEXT PRIMARY KEY, cloudPath TEXT, fileName TEXT, ' +

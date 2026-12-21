@@ -64,19 +64,24 @@ export class CloudSyncRows {
       'playCount': row.playCount,
       'contentHash': row.contentHash,
       'folder': row.folder,
-      'updatedAt': row.updatedAt
+      'updatedAt': row.updatedAt,
+      'loudnessLufs': row.loudnessReady ? row.loudnessLufs : null,
+      'loudnessPeak': row.loudnessReady ? row.loudnessPeak : null
     };
   }
 
   static songMetaSignatureOf(row: SongMetaRow): string {
     return CloudSyncRows.songMetaSignature(row.title, row.artist, row.album, row.durationSec,
-      row.sizeBytes, row.playCount, row.contentHash, row.folder, row.updatedAt);
+      row.sizeBytes, row.playCount, row.contentHash, row.folder, row.updatedAt,
+      row.loudnessReady, row.loudnessLufs, row.loudnessPeak);
   }
 
   static songMetaSignature(title: string, artist: string, album: string, durationSec: number,
     sizeBytes: number, playCount: number, contentHash: string, folder: string,
-    updatedAt: number): string {
+    updatedAt: number, loudnessReady: boolean = false, loudnessLufs: number = 0,
+    loudnessPeak: number = 0): string {
+    const loudness: string = loudnessReady ? `1:${loudnessLufs}:${loudnessPeak}` : '0';
     return [title, artist, album, `${durationSec}`, `${sizeBytes}`, `${playCount}`,
-      contentHash, folder, `${updatedAt}`].join(SIGNATURE_FIELD_SEPARATOR);
+      contentHash, folder, `${updatedAt}`, loudness].join(SIGNATURE_FIELD_SEPARATOR);
   }
 }

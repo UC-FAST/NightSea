@@ -1,7 +1,7 @@
 {
   "dbSchema": [
     {
-      "version": 21,
+      "version": 22,
       "bundleName": "com.mkdir800.nightsea",
       "dbName": "nightsea",
       "tables": [
@@ -59,7 +59,9 @@
             "playCount",
             "contentHash",
             "folder",
-            "updatedAt"
+            "updatedAt",
+            "loudnessLufs",
+            "loudnessPeak"
           ],
           "cloudType": [
             "Cloud DB"
@@ -131,6 +133,20 @@
             {
               "columnName": "updatedAt",
               "type": "Integer",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "loudnessLufs",
+              "type": "Double",
+              "primaryKey": false,
+              "notNull": false,
+              "autoIncrement": false
+            },
+            {
+              "columnName": "loudnessPeak",
+              "type": "Double",
               "primaryKey": false,
               "notNull": false,
               "autoIncrement": false

@@ -19,6 +19,7 @@ import {
 import { SheetHeader } from './SheetHeader';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { Song } from '../model/Song';
+import { LOUDNESS_TARGET_STANDARD } from '../model/LoudnessTarget';
 import { appliedGain, isCalibratedSource } from '../service/audio/AudioLoudnessMath';
 import { dlnaDisplayFileName, dlnaDisplayRemotePath } from '../service/dlna/DlnaPathRules';
 
@@ -318,29 +319,13 @@ export struct SongInfoSheet {
       return I18n.t('gain_not_calibrated');
     }
     const gainDb: number = appliedGain(this.loudnessGainDb, this.loudnessSource,
-      this.loudnessPeak, this.vm.volumeBalanceTarget);
+      this.loudnessPeak, LOUDNESS_TARGET_STANDARD);
     const sign: string = gainDb > 0 ? '+' : '';
-    const value: string = `${sign}${gainDb.toFixed(1)} dB`;
-    const source: string = this.gainSourceText();
-    let text: string = I18n.isEnglish() ? `${value} (${source})` : `${value}（${source}）`;
+    let text: string = `${sign}${gainDb.toFixed(1)} dB`;
     if (!this.vm.volumeBalance) {
       text += I18n.t('gain_disabled_suffix');
     }
     return text;
-  }
-
-  private gainSourceText(): string {
-    const source: string = this.loudnessSource.toUpperCase();
-    if (source.startsWith('REPLAYGAIN')) {
-      return I18n.t('gain_source_replaygain');
-    }
-    if (source.startsWith('R128')) {
-      return I18n.t('gain_source_r128');
-    }
-    if (source.startsWith('MEASURED')) {
-      return I18n.t('gain_source_measured');
-    }
-    return I18n.t('gain_source_calibrated');
   }
 
   private infoValue(value: string): string {
@@ -663,8 +648,8 @@ export struct SongInfoSheet {
         this.InfoRow(I18n.t('info_file_size'), formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize))
         this.InfoRow(I18n.t('info_bitrate'), this.bitrateText())
         this.InfoRow(I18n.t('info_play_count'), I18n.plural('play_count', this.playCount))
+        this.InfoRow(I18n.t('info_volume_gain'), this.gainText())
         if (!this.cloudOnly) {
-          this.InfoRow(I18n.t('info_volume_gain'), this.gainText())
           if (this.lyricsPath.length > 0) {
             this.InfoPathRow(I18n.t('info_lyrics_source'), this.lyricsPathText())
           } else {

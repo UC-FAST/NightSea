@@ -144,7 +144,7 @@ export default function continuationMetadataTest() {
       song.loudnessGainDb = -3.5;
       song.loudnessPeak = 0.9;
       song.loudnessReady = true;
-      song.loudnessSource = 'measured-v2';
+      song.loudnessSource = 'measured-v3';
       song.cloudOnly = false;
       song.cloudPath = 'audio/a.flac';
       song.trackNo = 7;

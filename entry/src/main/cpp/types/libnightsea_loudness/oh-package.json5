@@ -1,0 +1,6 @@
+{
+  "name": "libnightsea_loudness.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "NightSea loudness native bridge"
+}

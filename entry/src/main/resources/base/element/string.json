@@ -1304,22 +1304,6 @@
                         "value":  "未校准"
                     },
                     {
-                        "name":  "gain_source_replaygain",
-                        "value":  "ReplayGain"
-                    },
-                    {
-                        "name":  "gain_source_r128",
-                        "value":  "R128"
-                    },
-                    {
-                        "name":  "gain_source_measured",
-                        "value":  "自动测量"
-                    },
-                    {
-                        "name":  "gain_source_calibrated",
-                        "value":  "已校准"
-                    },
-                    {
                         "name":  "gain_disabled_suffix",
                         "value":  "（未启用）"
                     },
@@ -1831,23 +1815,7 @@
                       },
                      {
                          "name":  "volume_balance",
-                         "value":  "音量自动增益（实验功能）"
-                     },
-                     {
-                         "name":  "volume_balance_off",
-                         "value":  "关闭"
-                     },
-                     {
-                         "name":  "volume_balance_weak",
-                         "value":  "弱"
-                     },
-                     {
-                         "name":  "volume_balance_standard",
-                         "value":  "标准"
-                     },
-                     {
-                         "name":  "volume_balance_strong",
-                         "value":  "强"
+                         "value":  "音量自动增益"
                      },
                     {
                         "name":  "play_with_other_apps",

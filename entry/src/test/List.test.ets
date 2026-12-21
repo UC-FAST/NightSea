@@ -48,6 +48,8 @@ import gripSideTest from './GripSide.test';
 import gripModeTest from './GripMode.test';
 import foldExpansionTest from './FoldExpansion.test';
 import audioLoudnessTest from './AudioLoudness.test';
+import loudnessRampTest from './LoudnessRamp.test';
+import loudnessCloudSyncTest from './LoudnessCloudSync.test';
 import sheetSessionTest from './SheetSession.test';
 import trackTagParsingTest from './TrackTagParsing.test';
 import audioTagBytesTest from './AudioTagBytes.test';
@@ -126,6 +128,7 @@ import playerDismissRulesTest from './PlayerDismissRules.test';
 import smbRulesTest from './SmbRules.test';
 import smbDiscoveryRulesTest from './SmbDiscoveryRules.test';
 import smbHttpRulesTest from './SmbHttpRules.test';
+import playbackLoudnessTest from './PlaybackLoudness.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -176,6 +179,8 @@ export default function testsuite() {
   gripModeTest();
   foldExpansionTest();
   audioLoudnessTest();
+  loudnessRampTest();
+  loudnessCloudSyncTest();
   sheetSessionTest();
   trackTagParsingTest();
   audioTagBytesTest();
@@ -254,6 +259,7 @@ export default function testsuite() {
   smbRulesTest();
   smbDiscoveryRulesTest();
   smbHttpRulesTest();
+  playbackLoudnessTest();
   localStorageNamingRulesTest();
   migrationStatusRulesTest();
 }

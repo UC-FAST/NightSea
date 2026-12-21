@@ -338,6 +338,40 @@ export class NightSeaDatabase {
         ok = false;
       }
     }
+    // v10 -> v11：云同步 songmeta 增加响度列（综合响度 LUFS / 线性峰值，均可空）；旧行为 NULL。
+    if (from < 11 && ok) {
+      const before: string[] = this.songMetaColumnNames(store);
+      if (before.length === 0) {
+        Logger.warn('NightSeaDb', 'songmeta table missing during v11 migration');
+        ok = false;
+      } else {
+        const missing: string[] = [];
+        if (before.indexOf('loudnessLufs') < 0) {
+          missing.push('loudnessLufs');
+        }
+        if (before.indexOf('loudnessPeak') < 0) {
+          missing.push('loudnessPeak');
+        }
+        for (const column of missing) {
+          try {
+            store.executeSync(`ALTER TABLE songmeta ADD COLUMN ${column} REAL`);
+          } catch (error) {
+            const err = error as BusinessError;
+            Logger.warn('NightSeaDb',
+              `add songmeta.${column} failed: ${err.code} ${err.message}`);
+            ok = false;
+          }
+        }
+        const after: string[] = this.songMetaColumnNames(store);
+        if (after.indexOf('loudnessLufs') < 0 || after.indexOf('loudnessPeak') < 0) {
+          Logger.warn('NightSeaDb', 'songmeta loudness columns missing after migration');
+          ok = false;
+        }
+        if (ok && !this.rebuildSongMetaIfNeeded(store)) {
+          ok = false;
+        }
+      }
+    }
     // v1 -> v2：songlyrics 为纯新增表，由 createBaseTables 幂等创建；不 ALTER/DROP 任何旧表字段。
     return ok;
   }
@@ -1148,9 +1182,14 @@ export class NightSeaDatabase {
     const rows: relationalStore.ValuesBucket[] = [];
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
+      const hasLufs: boolean = names.indexOf('loudnessLufs') >= 0;
+      const hasPeak: boolean = names.indexOf('loudnessPeak') >= 0;
+      const loudnessSelect: string =
+        `${hasLufs ? 'loudnessLufs' : 'NULL AS loudnessLufs'},` +
+        `${hasPeak ? 'loudnessPeak' : 'NULL AS loudnessPeak'}`;
       resultSet = store.querySqlSync(
         'SELECT songKey,title,artist,album,durationSec,sizeBytes,playCount,contentHash,folder,' +
-          'updatedAt FROM songmeta');
+          `updatedAt,${loudnessSelect} FROM songmeta`);
       const keyIndex: number = resultSet.getColumnIndex('songKey');
       const titleIndex: number = resultSet.getColumnIndex('title');
       const artistIndex: number = resultSet.getColumnIndex('artist');
@@ -1161,6 +1200,8 @@ export class NightSeaDatabase {
       const hashIndex: number = resultSet.getColumnIndex('contentHash');
       const folderIndex: number = resultSet.getColumnIndex('folder');
       const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      const lufsIndex: number = resultSet.getColumnIndex('loudnessLufs');
+      const peakIndex: number = resultSet.getColumnIndex('loudnessPeak');
       while (resultSet.goToNextRow()) {
         const values: relationalStore.ValuesBucket = {
           'songKey': resultSet.getString(keyIndex),
@@ -1172,7 +1213,11 @@ export class NightSeaDatabase {
           'playCount': resultSet.getLong(countIndex),
           'contentHash': resultSet.getString(hashIndex),
           'folder': resultSet.getString(folderIndex),
-          'updatedAt': resultSet.getLong(updatedIndex)
+          'updatedAt': resultSet.getLong(updatedIndex),
+          'loudnessLufs': hasLufs && !resultSet.isColumnNull(lufsIndex)
+            ? resultSet.getDouble(lufsIndex) : null,
+          'loudnessPeak': hasPeak && !resultSet.isColumnNull(peakIndex)
+            ? resultSet.getDouble(peakIndex) : null
         };
         rows.push(values);
       }

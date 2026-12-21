@@ -6,6 +6,7 @@
   "author": "",
   "license": "",
   "dependencies": {
+    "libnightsea_loudness.so": "file:./src/main/cpp/types/libnightsea_loudness",
     "libnightsea_smb.so": "file:./src/main/cpp/types/libnightsea_smb"
   }
 }

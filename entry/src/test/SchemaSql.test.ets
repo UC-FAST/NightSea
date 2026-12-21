@@ -23,7 +23,8 @@ export default function schemaSqlTest() {
   describe('schema_sql', () => {
     it('keeps_column_order', 0, () => {
       expect(SONG_META_COLUMNS.join(',')).assertEqual(
-        'songKey,title,artist,album,durationSec,sizeBytes,playCount,contentHash,folder,updatedAt');
+        'songKey,title,artist,album,durationSec,sizeBytes,playCount,contentHash,folder,updatedAt,' +
+          'loudnessLufs,loudnessPeak');
       expect(SONG_FILE_COLUMNS.join(',')).assertEqual('songKey,cloudPath,fileName,sizeBytes,updatedAt');
       expect(PLAYLIST_COLUMNS.join(',')).assertEqual('id,name,createdAt,updatedAt');
       expect(SONG_COVER_COLUMNS.join(',')).assertEqual('songKey,cloudPath,sizeBytes,updatedAt');

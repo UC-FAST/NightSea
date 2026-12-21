@@ -24,6 +24,8 @@ import { backgroundTaskCoordinator } from '../../service/BackgroundTaskCoordinat
 import { SongSourceService } from '../../service/SongSourceService';
 import { appUiState } from '../AppUiState';
 import { AudioTagService } from '../../service/AudioTagService';
+import { LocalLoudnessResult, resolveLocalLoudness } from '../../service/audio/LocalLoudnessResolver';
+import { needsCloudLoudnessResolve } from '../../service/cloud/LoudnessCloudRules';
 import {
   CloudTransferKind,
   cloudTransferNotificationService
@@ -63,6 +65,7 @@ export interface CloudAudioHost {
   markCloudUploading: (rows: SongFileRow[]) => void;
   clearCloudUploadingForSongs: (songs: Song[]) => void;
   buildSongMetaRowsForSongs: (songs: Song[]) => SongMetaRow[];
+  pushSongMetaForSong: (songId: string) => void;
   prepareCoversForPublish: (songs: Song[]) => Promise<CoverFileRow[]>;
   commitCoversForPublish: (rows: CoverFileRow[]) => Promise<boolean>;
   pushSongCovers: (force: boolean) => void;
@@ -695,6 +698,21 @@ export class CloudAudioController {
     }
   }
 
+  /** 云下载字段为空时解析响度：内嵌标签优先（不扫描），无标签再做全曲 Native 测量。 */
+  private async resolveDownloadedLoudness(song: Song, audioPath: string): Promise<boolean> {
+    const result: LocalLoudnessResult | undefined = await resolveLocalLoudness(audioPath);
+    if (result === undefined) {
+      return false;
+    }
+    song.loudnessGainDb = result.gainDb;
+    song.loudnessPeak = result.peak;
+    song.loudnessReady = true;
+    song.loudnessSource = result.source;
+    Logger.info('Loudness',
+      `download resolved gain ${result.gainDb}dB peak=${result.peak} (${result.source}) for ${song.title}`);
+    return true;
+  }
+
   private async performCloudDownload(song: Song): Promise<CloudDownloadOutcome> {
     const context: common.UIAbilityContext | undefined = this.host.getContext();
     if (context === undefined || song.cloudPath.length === 0) {
@@ -757,6 +775,10 @@ export class CloudAudioController {
       }
       song.filePath = audioPath;
       song.cloudOnly = false;
+      let loudnessResolved: boolean = false;
+      if (needsCloudLoudnessResolve(song)) {
+        loudnessResolved = await this.resolveDownloadedLoudness(song, audioPath);
+      }
       if (song.trackNo <= 0) {
         const trackNo: number = await AudioTagService.readTrackNumber(audioPath);
         if (trackNo > 0) {
@@ -766,6 +788,9 @@ export class CloudAudioController {
       this.songs.saveSongs(this.host.getSongs());
       this.host.rebuildSongIndex();
       this.host.bumpLibraryVersion();
+      if (loudnessResolved) {
+        this.host.pushSongMetaForSong(song.id);
+      }
       return CloudDownloadOutcome.OK;
     } finally {
       const remaining: string[] = this.host.getCloudAudioDownloadingIds()

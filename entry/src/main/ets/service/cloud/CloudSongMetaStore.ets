@@ -7,6 +7,7 @@ import { SONG_DELETED_MARKER } from './CloudSongTombstone';
 import { CloudSyncRows } from './CloudSyncRows';
 import { TABLE_SONG_META } from './CloudTableDefinitions';
 import { mergeOwnedSongKeys } from './CloudOwnedKeysRules';
+import { CloudLoudnessValues, mergeCloudLoudnessOnMetaWrite } from './LoudnessCloudRules';
 
 export class SongMetaDiffResult {
   inserted: number = 0;
@@ -44,12 +45,13 @@ export class CloudSongMetaStore {
     }
     const existing: Map<string, string> = new Map<string, string>();
     const existingCounts: Map<string, number> = new Map<string, number>();
+    const existingLoudness: Map<string, CloudLoudnessValues> = new Map<string, CloudLoudnessValues>();
     const tombstoneKeys: Set<string> = new Set<string>();
     let resultSet: relationalStore.ResultSet | undefined = undefined;
     try {
       resultSet = store.querySqlSync(
         'SELECT songKey,title,artist,album,durationSec,sizeBytes,playCount,contentHash,folder,' +
-          'updatedAt FROM songmeta');
+          'updatedAt,loudnessLufs,loudnessPeak FROM songmeta');
       const keyIndex: number = resultSet.getColumnIndex('songKey');
       const titleIndex: number = resultSet.getColumnIndex('title');
       const artistIndex: number = resultSet.getColumnIndex('artist');
@@ -60,6 +62,8 @@ export class CloudSongMetaStore {
       const hashIndex: number = resultSet.getColumnIndex('contentHash');
       const folderIndex: number = resultSet.getColumnIndex('folder');
       const updatedIndex: number = resultSet.getColumnIndex('updatedAt');
+      const lufsIndex: number = resultSet.getColumnIndex('loudnessLufs');
+      const peakIndex: number = resultSet.getColumnIndex('loudnessPeak');
       while (resultSet.goToNextRow()) {
         const key: string = resultSet.getString(keyIndex);
         if (key.length === 0) {
@@ -70,6 +74,13 @@ export class CloudSongMetaStore {
         if (contentHash === SONG_DELETED_MARKER) {
           tombstoneKeys.add(key);
         }
+        const loudness: CloudLoudnessValues = new CloudLoudnessValues();
+        if (!resultSet.isColumnNull(lufsIndex) && !resultSet.isColumnNull(peakIndex)) {
+          loudness.ready = true;
+          loudness.lufs = resultSet.getDouble(lufsIndex);
+          loudness.peak = resultSet.getDouble(peakIndex);
+        }
+        existingLoudness.set(key, loudness);
         existing.set(key, CloudSyncRows.songMetaSignature(
           resultSet.getString(titleIndex),
           resultSet.getString(artistIndex),
@@ -79,7 +90,8 @@ export class CloudSongMetaStore {
           resultSet.getLong(countIndex),
           contentHash,
           resultSet.getString(folderIndex),
-          resultSet.getLong(updatedIndex)));
+          resultSet.getLong(updatedIndex),
+          loudness.ready, loudness.lufs, loudness.peak));
       }
     } catch (error) {
       const err = error as BusinessError;
@@ -105,6 +117,15 @@ export class CloudSongMetaStore {
       if (cloudCount !== undefined && cloudCount > row.playCount) {
         row.playCount = cloudCount;
       }
+      const oldLoudness: CloudLoudnessValues | undefined = existingLoudness.get(key);
+      const merged: CloudLoudnessValues = mergeCloudLoudnessOnMetaWrite(
+        row.loudnessReady, row.loudnessLufs, row.loudnessPeak,
+        oldLoudness !== undefined && oldLoudness.ready,
+        oldLoudness !== undefined ? oldLoudness.lufs : 0,
+        oldLoudness !== undefined ? oldLoudness.peak : 0);
+      row.loudnessReady = merged.ready;
+      row.loudnessLufs = merged.lufs;
+      row.loudnessPeak = merged.peak;
     });
     const toInsert: SongMetaRow[] = [];
     const toUpdate: SongMetaRow[] = [];

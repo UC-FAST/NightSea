@@ -11,6 +11,7 @@ import {
   TABLE_PLAYLIST_MEMBERS,
   TABLE_SONG_META
 } from './CloudTableDefinitions';
+import { CloudLoudnessValues, mergeCloudLoudnessOnMetaWrite } from './LoudnessCloudRules';
 
 /** 歌单/成员/歌曲元数据的强制重传与本地同步表写入。 */
 export class CloudUploadStore {
@@ -133,12 +134,53 @@ export class CloudUploadStore {
     if (!ok || store === undefined) {
       return false;
     }
+    const existingLoudness: Map<string, CloudLoudnessValues> = new Map<string, CloudLoudnessValues>();
+    let resultSet: relationalStore.ResultSet | undefined = undefined;
+    try {
+      resultSet = store.querySqlSync('SELECT songKey,loudnessLufs,loudnessPeak FROM songmeta');
+      const keyIndex: number = resultSet.getColumnIndex('songKey');
+      const lufsIndex: number = resultSet.getColumnIndex('loudnessLufs');
+      const peakIndex: number = resultSet.getColumnIndex('loudnessPeak');
+      while (resultSet.goToNextRow()) {
+        const key: string = resultSet.getString(keyIndex);
+        if (key.length === 0) {
+          continue;
+        }
+        const loudness: CloudLoudnessValues = new CloudLoudnessValues();
+        if (!resultSet.isColumnNull(lufsIndex) && !resultSet.isColumnNull(peakIndex)) {
+          loudness.ready = true;
+          loudness.lufs = resultSet.getDouble(lufsIndex);
+          loudness.peak = resultSet.getDouble(peakIndex);
+        }
+        existingLoudness.set(key, loudness);
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync', `read songmeta loudness before force upload failed: ${err.code} ${err.message}`);
+    } finally {
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close songmeta loudness result set failed');
+        }
+      }
+    }
     try {
       store.beginTransaction();
       for (const row of rows) {
         if (row.songKey.length === 0) {
           continue;
         }
+        const oldLoudness: CloudLoudnessValues | undefined = existingLoudness.get(row.songKey);
+        const merged: CloudLoudnessValues = mergeCloudLoudnessOnMetaWrite(
+          row.loudnessReady, row.loudnessLufs, row.loudnessPeak,
+          oldLoudness !== undefined && oldLoudness.ready,
+          oldLoudness !== undefined ? oldLoudness.lufs : 0,
+          oldLoudness !== undefined ? oldLoudness.peak : 0);
+        row.loudnessReady = merged.ready;
+        row.loudnessLufs = merged.lufs;
+        row.loudnessPeak = merged.peak;
         store.insertSync(TABLE_SONG_META, CloudSyncRows.songMetaValues(row),
           relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
       }

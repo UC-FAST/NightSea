@@ -13,11 +13,6 @@ const LOUDNESS_PEAK_CEILING_DB: number = -1.5;
 const LOUDNESS_UNKNOWN_PEAK_MAX_GAIN_DB: number = 3;
 const LOUDNESS_GAIN_MIN_DB: number = -24;
 const LOUDNESS_GAIN_MAX_DB: number = 12;
-export const LOUDNESS_MIN_SAMPLES: number = 8;
-export const LOUDNESS_MIN_PLAY_MS: number = 6000;
-export const LOUDNESS_MAX_WAIT_MS: number = 45000;
-export const LOUDNESS_SILENCE_DB: number = -50;
-export const LOUDNESS_SAMPLE_LIMIT: number = 300;
 const LOUDNESS_RAMP_MAX_STEPS: number = 10;
 const LOUDNESS_RAMP_MIN_STEPS: number = 3;
 const LOUDNESS_RAMP_DB_PER_STEP: number = 0.5;
@@ -25,12 +20,6 @@ const LOUDNESS_RAMP_DB_PER_SECOND: number = 6;
 const LOUDNESS_RAMP_MIN_MS: number = 240;
 const LOUDNESS_RAMP_MIN_STEP_MS: number = 80;
 const LOUDNESS_RAMP_MAX_STEP_MS: number = 200;
-/** 峰值与短时响度之间的经验波峰因数；没有 PCM 时只能用固定值近似。 */
-const LOUDNESS_CREST_FACTOR_DB: number = 9.5;
-/** BS.1770 绝对门限的近似：低于 -70 LUFS 的短时样本丢弃。 */
-const LOUDNESS_ABSOLUTE_GATE_LUFS: number = -70;
-/** BS.1770 相对门限：低于未门限响度 10LU 的样本丢弃。 */
-const LOUDNESS_RELATIVE_GATE_LU: number = 10;
 
 export enum LoudnessSourceKind {
   NONE = 0,
@@ -38,8 +27,8 @@ export enum LoudnessSourceKind {
   REPLAYGAIN_ALBUM = 2,
   R128_TRACK = 3,
   R128_ALBUM = 4,
-  MEASURED_V2 = 5,
-  LEGACY_MEASURED = 6
+  LEGACY_MEASURED = 5,
+  MEASURED_V3 = 6
 }
 
 export function loudnessSourceKind(source: string): LoudnessSourceKind {
@@ -56,9 +45,10 @@ export function loudnessSourceKind(source: string): LoudnessSourceKind {
   if (normalized.startsWith('R128_ALBUM')) {
     return LoudnessSourceKind.R128_ALBUM;
   }
-  if (normalized === 'MEASURED-V2' || normalized.startsWith('MEASURED-V2')) {
-    return LoudnessSourceKind.MEASURED_V2;
+  if (normalized === 'MEASURED-V3' || normalized.startsWith('MEASURED-V3')) {
+    return LoudnessSourceKind.MEASURED_V3;
   }
+  // 历史 measured / measured-v2 等来源均不再采信，统一归入未校准的 legacy。
   if (normalized === 'MEASURED' || normalized.startsWith('MEASURED')) {
     return LoudnessSourceKind.LEGACY_MEASURED;
   }
@@ -74,10 +64,16 @@ function isTagSource(source: string): boolean {
 }
 
 export function isCalibratedSource(source: string): boolean {
-  return isTagSource(source) || loudnessSourceKind(source) === LoudnessSourceKind.MEASURED_V2;
+  const kind: LoudnessSourceKind = loudnessSourceKind(source);
+  return isTagSource(source) || kind === LoudnessSourceKind.MEASURED_V3;
 }
 
-function tagReferenceLufs(source: string): number {
+/** 响度是否可信：已就绪、来源为标签或 measured-v3，且增益/峰值均为有限数值。 */
+export function hasTrustedLoudness(ready: boolean, gainDb: number, peak: number, source: string): boolean {
+  return ready && isCalibratedSource(source) && Number.isFinite(gainDb) && Number.isFinite(peak);
+}
+
+export function tagReferenceLufs(source: string): number {
   const kind: LoudnessSourceKind = loudnessSourceKind(source);
   if (kind === LoudnessSourceKind.R128_TRACK || kind === LoudnessSourceKind.R128_ALBUM) {
     return LOUDNESS_TAG_R128_REFERENCE_LUFS;
@@ -108,6 +104,14 @@ function clampLoudnessGain(gainDb: number): number {
   return Math.round(gain * 10) / 10;
 }
 
+/** 全曲综合响度（LUFS）换算为相对规范目标的增益；无效或过小响度返回 undefined。 */
+export function canonicalGainFromLufs(lufs: number): number | undefined {
+  if (!Number.isFinite(lufs) || lufs <= -70 || lufs > 0) {
+    return undefined;
+  }
+  return clampLoudnessGain(LOUDNESS_CANONICAL_TARGET_LUFS - lufs);
+}
+
 /** 按已知采样峰值限幅；峰值未知时只允许小幅正增益。 */
 export function peakLimitedGain(gainDb: number, peakLinear: number): number {
   let gain: number = gainDb;
@@ -128,60 +132,11 @@ export function appliedGain(gainDb: number, source: string, peakLinear: number, 
   if (!isCalibratedSource(source)) {
     return 0;
   }
-  const base: number = loudnessSourceKind(source) === LoudnessSourceKind.MEASURED_V2
+  const kind: LoudnessSourceKind = loudnessSourceKind(source);
+  const base: number = kind === LoudnessSourceKind.MEASURED_V3
     ? measuredGainForTarget(gainDb, targetLufs)
     : tagGainForTarget(gainDb, source, targetLufs);
   return peakLimitedGain(base, peakLinear);
-}
-
-function meanLufs(values: number[]): number {
-  let energy: number = 0;
-  for (let i = 0; i < values.length; i++) {
-    energy += Math.pow(10, values[i] / 10);
-  }
-  return 10 * Math.log10(energy / values.length);
-}
-
-/**
- * 用 amplitudeUpdate 的峰值样本估算整曲响度。
- * 短时响度按“峰值 - 经验波峰因数”近似，再做绝对/相对门限；这不是 BS.1770 精确实现。
- */
-export function estimateLoudnessLufs(peaksDb: number[]): number | undefined {
-  const gated: number[] = [];
-  for (let i = 0; i < peaksDb.length; i++) {
-    const peakDb: number = peaksDb[i];
-    if (!Number.isFinite(peakDb) || peakDb < LOUDNESS_SILENCE_DB) {
-      continue;
-    }
-    const shortTermLufs: number = peakDb - LOUDNESS_CREST_FACTOR_DB;
-    if (shortTermLufs > LOUDNESS_ABSOLUTE_GATE_LUFS) {
-      gated.push(shortTermLufs);
-    }
-  }
-  if (gated.length < LOUDNESS_MIN_SAMPLES) {
-    return undefined;
-  }
-  const ungatedLufs: number = meanLufs(gated);
-  const relativeThreshold: number = ungatedLufs - LOUDNESS_RELATIVE_GATE_LU;
-  const above: number[] = [];
-  for (let i = 0; i < gated.length; i++) {
-    if (gated[i] >= relativeThreshold) {
-      above.push(gated[i]);
-    }
-  }
-  if (above.length === 0) {
-    return undefined;
-  }
-  return meanLufs(above);
-}
-
-/** 相对规范目标的增益；样本不足返回 undefined。 */
-export function computeCanonicalGain(peaksDb: number[]): number | undefined {
-  const lufs: number | undefined = estimateLoudnessLufs(peaksDb);
-  if (lufs === undefined) {
-    return undefined;
-  }
-  return clampLoudnessGain(LOUDNESS_CANONICAL_TARGET_LUFS - lufs);
 }
 
 export function loudnessRampSteps(delta: number): number {

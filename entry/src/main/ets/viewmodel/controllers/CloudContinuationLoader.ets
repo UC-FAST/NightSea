@@ -11,6 +11,7 @@ import { SongLibraryStore } from '../../service/storage/SongLibraryStore';
 import { cloudTableSyncService } from '../../service/CloudTableSyncService';
 import { CloudLibraryHost } from './CloudLibraryHost';
 import { buildContinuationCandidates } from './CloudLibraryRules';
+import { adoptTrustedLoudnessFromSong } from '../../service/cloud/LoudnessCloudRules';
 
 /** 接续查找云端歌曲时最多等待一次云端同步的时间。 */
 const CONTINUATION_CLOUD_SYNC_TIMEOUT_MS: number = 8000;
@@ -65,8 +66,15 @@ export class CloudContinuationLoader {
       if (SongKey.of(song) !== candidateKey) {
         continue;
       }
+      let changed: boolean = false;
       if (song.cloudOnly && song.cloudPath.length === 0 && candidate.cloudPath.length > 0) {
         song.cloudPath = candidate.cloudPath;
+        changed = true;
+      }
+      if (adoptTrustedLoudnessFromSong(song, candidate)) {
+        changed = true;
+      }
+      if (changed) {
         this.songStore.saveSongs(songs);
         this.host.rebuildSongIndex();
         this.host.bumpLibraryVersion();

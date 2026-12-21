@@ -4,7 +4,6 @@ import { Logger } from '../../common/Logger';
 import { noteFailure } from '../../common/BackgroundFailure';
 import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/UiTiming';
 import { normalizeContinuationPlaybackSpeed } from '../../model/ContinuationSnapshot';
-import { clampLoudnessTarget, loudnessModeTarget } from '../../model/LoudnessTarget';
 import { isPlaybackSpeedSupported } from '../../model/PlaybackSpeed';
 import { nextPlayMode, PlayModeType, playModeKey } from '../../model/PlayMode';
 import { Song } from '../../model/Song';
@@ -15,14 +14,12 @@ export const LYRICS_TRANSLATION_ENABLED_KEY: string = 'lyricsTranslationEnabled'
 export const LYRICS_ROMAJI_ENABLED_KEY: string = 'lyricsRomajiEnabled';
 export const PLAY_WITH_OTHER_APPS_KEY: string = 'playWithOtherApps';
 export const PLAYBACK_SPEED_KEY: string = 'playbackSpeed';
-export const VOLUME_BALANCE_TARGET_KEY: string = 'volumeBalanceTarget';
 
 /** 播放偏好下发给音频服务的端口。 */
 export interface PlaybackPreferencesAudio {
   setLoopMode: (mode: PlayModeType) => void;
   setSpeed: (speed: number) => void;
-  setVolumeBalance: (enabled: boolean, song: Song | undefined, targetLufs: number) => void;
-  setVolumeBalanceTarget: (targetLufs: number, song: Song | undefined) => void;
+  setVolumeBalance: (enabled: boolean, song: Song | undefined) => void;
   setPlayWithOtherApps: (enabled: boolean) => void;
   setDesktopLyricEnabled: (enabled: boolean) => void;
   isDesktopLyricSupported: () => Promise<boolean | undefined>;
@@ -39,8 +36,6 @@ export interface PlaybackPreferencesHost {
   setPlaybackSpeedState: (speed: number) => void;
   getVolumeBalance: () => boolean;
   setVolumeBalanceState: (enabled: boolean) => void;
-  getVolumeBalanceTarget: () => number;
-  setVolumeBalanceTargetState: (target: number) => void;
   getPlayWithOtherApps: () => boolean;
   setPlayWithOtherAppsState: (enabled: boolean) => void;
   getDesktopLyricEnabled: () => boolean;
@@ -134,41 +129,14 @@ export class PlaybackPreferencesController {
 
   // ---------------- 响度平衡 ----------------
 
-  /** 设置页“平衡歌曲音量”开关：持久化并立即作用于当前歌曲。 */
+  /** 设置页“音量自动增益”开关：持久化并立即作用于当前歌曲。 */
   setVolumeBalance(enabled: boolean): void {
     if (this.host.getVolumeBalance() === enabled) {
       return;
     }
     this.host.setVolumeBalanceState(enabled);
     this.settings.putBoolean('volumeBalance', enabled);
-    this.audio.setVolumeBalance(enabled, this.host.currentSong(), this.host.getVolumeBalanceTarget());
-  }
-
-  /** 响度目标档位：持久化；开启时立即按新目标重算当前歌曲。 */
-  setVolumeBalanceTarget(targetLufs: number): void {
-    const target: number = clampLoudnessTarget(targetLufs);
-    if (this.host.getVolumeBalanceTarget() === target) {
-      return;
-    }
-    this.host.setVolumeBalanceTargetState(target);
-    this.settings.putNumber(VOLUME_BALANCE_TARGET_KEY, target);
-    if (this.host.getVolumeBalance()) {
-      this.audio.setVolumeBalanceTarget(target, this.host.currentSong());
-    }
-  }
-
-  /** 下拉菜单：0=关闭；1/2/3=弱/标准/强。 */
-  setVolumeBalanceMode(modeIndex: number): void {
-    if (modeIndex <= 0) {
-      this.setVolumeBalance(false);
-      return;
-    }
-    const target: number | undefined = loudnessModeTarget(modeIndex);
-    if (target === undefined) {
-      return;
-    }
-    this.setVolumeBalanceTarget(target);
-    this.setVolumeBalance(true);
+    this.audio.setVolumeBalance(enabled, this.host.currentSong());
   }
 
   // ---------------- 混音 ----------------

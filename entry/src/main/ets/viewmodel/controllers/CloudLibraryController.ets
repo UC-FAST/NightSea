@@ -31,6 +31,7 @@ import {
 } from '../../service/cloud/CloudTableDefinitions';
 import { buildCloudOnlySong, playlistNeedsPush } from '../../service/cloud/CloudLibraryMerge';
 import { isDeletedSongMeta } from '../../service/cloud/CloudSongTombstone';
+import { applySongLoudnessToMetaRow } from '../../service/cloud/LoudnessCloudRules';
 import { PlayStatsController } from './PlayStatsController';
 import { PlaylistController } from './PlaylistController';
 import { CloudAudioController } from './CloudAudioController';
@@ -653,6 +654,7 @@ export class CloudLibraryController {
       row.folder = song.folder;
       row.updatedAt = Math.max(song.addedAt, song.modifiedAt,
         stat !== undefined ? stat.lastPlayedAt : 0);
+      applySongLoudnessToMetaRow(row, song);
       rows.push(row);
     }
     return rows;
@@ -690,6 +692,7 @@ export class CloudLibraryController {
         }
       }
       this.host.mergeCloudPlayCounts(liveMetas);
+      this.host.mergeCloudLoudness(liveMetas);
       const files: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
       const coverRows: CoverFileRow[] = await cloudTableSyncService.tables.queryCoverFiles();
       this.badges.refreshCloudFileKeys(files, coverRows, deletedKeys);
@@ -904,8 +907,10 @@ export class CloudLibraryController {
     if (token !== this.songMetaPushToken) {
       return;
     }
-    this.host.mergeCloudPlayCounts(cloudMetas.filter((meta: SongMetaRow): boolean =>
-      !isDeletedSongMeta(meta)));
+    const liveCloudMetas: SongMetaRow[] = cloudMetas.filter((meta: SongMetaRow): boolean =>
+      !isDeletedSongMeta(meta));
+    this.host.mergeCloudPlayCounts(liveCloudMetas);
+    this.host.mergeCloudLoudness(liveCloudMetas);
     const songs: Song[] = this.host.getSongs();
     const fileRows: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
     const audioKeys: Set<string> = new Set<string>();

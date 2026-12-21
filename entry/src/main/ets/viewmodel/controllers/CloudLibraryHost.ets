@@ -25,6 +25,7 @@ export interface CloudLibraryHost {
   songById: (id: string) => Song | undefined;
   rebuildSongIndex: () => void;
   mergeCloudPlayCounts: (metas: SongMetaRow[]) => boolean;
+  mergeCloudLoudness: (metas: SongMetaRow[]) => boolean;
   removeCloudOnlyEntries: (ids: string[]) => Promise<void>;
   invalidateAccountCache: () => void;
   showToast: (message: string, durationMs?: number) => void;

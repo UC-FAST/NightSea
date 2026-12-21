@@ -1300,22 +1300,6 @@
                         "value":  "Not calibrated"
                     },
                     {
-                        "name":  "gain_source_replaygain",
-                        "value":  "ReplayGain"
-                    },
-                    {
-                        "name":  "gain_source_r128",
-                        "value":  "R128"
-                    },
-                    {
-                        "name":  "gain_source_measured",
-                        "value":  "Measured"
-                    },
-                    {
-                        "name":  "gain_source_calibrated",
-                        "value":  "Calibrated"
-                    },
-                    {
                         "name":  "gain_disabled_suffix",
                         "value":  " (off)"
                     },
@@ -1827,23 +1811,7 @@
                       },
                      {
                          "name":  "volume_balance",
-                         "value":  "Auto gain (Experimental)"
-                     },
-                     {
-                         "name":  "volume_balance_off",
-                         "value":  "Off"
-                     },
-                     {
-                         "name":  "volume_balance_weak",
-                         "value":  "Weak"
-                     },
-                     {
-                         "name":  "volume_balance_standard",
-                         "value":  "Medium"
-                     },
-                     {
-                         "name":  "volume_balance_strong",
-                         "value":  "Strong"
+                         "value":  "Auto gain"
                      },
                     {
                         "name":  "play_with_other_apps",

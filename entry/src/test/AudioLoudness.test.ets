@@ -1,10 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
+import { LOUDNESS_TARGET_STANDARD } from '../main/ets/model/LoudnessTarget';
 import {
-  clampLoudnessTarget, LOUDNESS_TARGET_STANDARD, loudnessModeIndex, loudnessModeTarget, loudnessTargetIndex
-} from '../main/ets/model/LoudnessTarget';
-import {
-  appliedGain, computeCanonicalGain, estimateLoudnessLufs, isCalibratedSource, loudnessSourceKind,
-  LoudnessSourceKind, peakLimitedGain, tagGainForTarget
+  appliedGain, canonicalGainFromLufs, isCalibratedSource, LOUDNESS_CANONICAL_TARGET_LUFS,
+  loudnessSourceKind, LoudnessSourceKind, peakLimitedGain, tagGainForTarget
 } from '../main/ets/service/audio/AudioLoudnessMath';
 import {
   decodeLoudnessTagInfo, encodeLoudnessTagInfo, LoudnessTagInfo, parseLoudnessGainText,
@@ -19,37 +17,11 @@ function asciiBytes(text: string): Uint8Array {
   return bytes;
 }
 
-function eightSamples(value: number): number[] {
-  const samples: number[] = [];
-  for (let i = 0; i < 8; i++) {
-    samples.push(value);
-  }
-  return samples;
-}
-
 export default function audioLoudnessTest() {
   describe('audio_loudness', () => {
-    it('maps_target_to_nearest_level', 0, () => {
+    it('uses_standard_loudness_target', 0, () => {
       expect(LOUDNESS_TARGET_STANDARD).assertEqual(-14);
-      expect(clampLoudnessTarget(-18)).assertEqual(-19);
-      expect(clampLoudnessTarget(-15)).assertEqual(-14);
-      expect(clampLoudnessTarget(-12)).assertEqual(-11);
-      expect(clampLoudnessTarget(Number.NaN)).assertEqual(-14);
-      expect(loudnessTargetIndex(-19)).assertEqual(0);
-      expect(loudnessTargetIndex(-14)).assertEqual(1);
-      expect(loudnessTargetIndex(-11)).assertEqual(2);
-    });
-
-    it('maps_dropdown_mode_to_target', 0, () => {
-      expect(loudnessModeIndex(false, -11)).assertEqual(0);
-      expect(loudnessModeIndex(true, -19)).assertEqual(1);
-      expect(loudnessModeIndex(true, -14)).assertEqual(2);
-      expect(loudnessModeIndex(true, -11)).assertEqual(3);
-      expect(loudnessModeTarget(0)).assertUndefined();
-      expect(loudnessModeTarget(1)).assertEqual(-19);
-      expect(loudnessModeTarget(2)).assertEqual(-14);
-      expect(loudnessModeTarget(3)).assertEqual(-11);
-      expect(loudnessModeTarget(4)).assertUndefined();
+      expect(LOUDNESS_CANONICAL_TARGET_LUFS).assertEqual(-14);
     });
 
     it('classifies_source_kinds', 0, () => {
@@ -57,10 +29,13 @@ export default function audioLoudnessTest() {
       expect(loudnessSourceKind('replaygain_album_gain')).assertEqual(LoudnessSourceKind.REPLAYGAIN_ALBUM);
       expect(loudnessSourceKind('R128_TRACK_GAIN')).assertEqual(LoudnessSourceKind.R128_TRACK);
       expect(loudnessSourceKind('r128_album_gain')).assertEqual(LoudnessSourceKind.R128_ALBUM);
-      expect(loudnessSourceKind('measured-v2')).assertEqual(LoudnessSourceKind.MEASURED_V2);
+      expect(loudnessSourceKind('measured-v2')).assertEqual(LoudnessSourceKind.LEGACY_MEASURED);
+      expect(loudnessSourceKind('measured-v3')).assertEqual(LoudnessSourceKind.MEASURED_V3);
+      expect(loudnessSourceKind('MEASURED-V3-NATIVE')).assertEqual(LoudnessSourceKind.MEASURED_V3);
       expect(loudnessSourceKind('measured')).assertEqual(LoudnessSourceKind.LEGACY_MEASURED);
       expect(loudnessSourceKind('')).assertEqual(LoudnessSourceKind.NONE);
-      expect(isCalibratedSource('measured-v2')).assertTrue();
+      expect(isCalibratedSource('measured-v2')).assertFalse();
+      expect(isCalibratedSource('measured-v3')).assertTrue();
       expect(isCalibratedSource('measured')).assertFalse();
       expect(isCalibratedSource('R128_TRACK_GAIN')).assertTrue();
     });
@@ -84,31 +59,26 @@ export default function audioLoudnessTest() {
       expect(appliedGain(-6, 'R128_TRACK_GAIN', 0.5, -14)).assertEqual(3);
       expect(appliedGain(6, 'REPLAYGAIN_TRACK_GAIN', 1.0, -14)).assertEqual(-1.5);
       expect(appliedGain(6, 'REPLAYGAIN_TRACK_GAIN', 0, -14)).assertEqual(3);
-      expect(appliedGain(-5, 'measured-v2', 0.5, -14)).assertEqual(-5);
+      expect(appliedGain(-5, 'measured-v2', 0.5, -14)).assertEqual(0);
+      expect(appliedGain(-5, 'measured-v3', 0.5, -14)).assertEqual(-5);
+      expect(appliedGain(-5, 'measured-v3', 0.5, -11)).assertEqual(-2);
+      expect(appliedGain(-5, 'measured-v3', 0.5, -19)).assertEqual(-10);
+      expect(appliedGain(6, 'measured-v3', 1.0, -14)).assertEqual(-1.5);
       expect(appliedGain(5, 'measured', 0.5, -14)).assertEqual(0);
     });
 
-    it('estimates_loudness_with_gating', 0, () => {
-      const lufs: number | undefined = estimateLoudnessLufs(eightSamples(-20));
-      expect(lufs !== undefined).assertTrue();
-      if (lufs === undefined) {
-        return;
-      }
-      expect(Math.abs(lufs - (-29.5)) < 0.2).assertTrue();
-      expect(estimateLoudnessLufs(eightSamples(-80))).assertUndefined();
-      expect(computeCanonicalGain(eightSamples(-10))).assertEqual(5.5);
-      expect(computeCanonicalGain(eightSamples(-20))).assertEqual(12);
-      expect(computeCanonicalGain(eightSamples(-80))).assertUndefined();
-    });
-
-    it('gates_quiet_samples_relative_to_integrated_loudness', 0, () => {
-      const mixed: number[] = eightSamples(-20).concat(eightSamples(-35));
-      const lufs: number | undefined = estimateLoudnessLufs(mixed);
-      expect(lufs !== undefined).assertTrue();
-      if (lufs === undefined) {
-        return;
-      }
-      expect(Math.abs(lufs - (-29.5)) < 0.2).assertTrue();
+    it('converts_measured_lufs_to_canonical_gain', 0, () => {
+      expect(canonicalGainFromLufs(-14)).assertEqual(0);
+      expect(canonicalGainFromLufs(-20)).assertEqual(6);
+      expect(canonicalGainFromLufs(-11)).assertEqual(-3);
+      expect(canonicalGainFromLufs(-2)).assertEqual(-12);
+      expect(canonicalGainFromLufs(-30)).assertEqual(12);
+      expect(canonicalGainFromLufs(-50)).assertEqual(12);
+      expect(canonicalGainFromLufs(-70)).assertUndefined();
+      expect(canonicalGainFromLufs(-70.1)).assertUndefined();
+      expect(canonicalGainFromLufs(0.1)).assertUndefined();
+      expect(canonicalGainFromLufs(Number.NaN)).assertUndefined();
+      expect(canonicalGainFromLufs(Number.POSITIVE_INFINITY)).assertUndefined();
     });
 
     it('parses_loudness_text_values', 0, () => {

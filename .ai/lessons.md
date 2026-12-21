@@ -260,3 +260,10 @@
 - 场景：在 NightSea 项目根目录运行 `devecocli check arkts`。
 - 错误写法：`& "$env:APPDATA\npm\devecocli.cmd" check arkts <files...>` → `error: unknown command 'arkts'`（该路径是旧版 1.3.0，不含 arkts 子命令）。
 - 正确写法：直接用 PATH 中的 `devecocli check arkts <files...>`（1.3.4，位于 `C:\Users\ywt-y\.cache\deveco\bin\devecocli.cmd`）。
+
+## pwsh 7 下 gate.ps1 用 `*>` 重定向仍会挂住（2026-12-21 复现）
+
+- 场景：`pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/gate.ps1 *> .ai\evidence\gate-loudness-native.log; $LASTEXITCODE`。门禁实际已全部跑完（日志末尾 `Static gates passed.`，且 HAP / `libnightsea_loudness.so` 时间戳已更新），但命令一直不返回，被误判为编译卡死并中止。
+- 原因：即使 `scripts/gate.ps1` 内部已用临时日志文件隔离 daemon，`pwsh 7` 外层的 `*>` 仍可能让 hvigor/devecocli 常驻进程继承该输出句柄，PowerShell 一直等待 EOF；不是编译/代码卡死。
+- 错误写法：对 `scripts/gate.ps1` 使用 `*>`、`>` 或 `| Tee-Object` 等 PowerShell 重定向/管道；遇到长时间无输出时直接中止，不看已写入的日志和产物时间戳。
+- 正确写法：直接运行 `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/gate.ps1`（不重定向、不接管道），以输出末尾 `Static gates passed.` 和 `$LASTEXITCODE -eq 0` 判定；确需落盘日志时改用前述 `cmd /c "... gate.ps1 > 新日志 2>&1"` 并避免复用被 daemon 占用的旧日志。若已发生挂起：先看 `.ai/evidence/*.log` 末尾是否已 `Static gates passed.`、检查新生成 HAP/`.so` 时间戳，确认完成即可，不要重复跑长编译或误杀其他进程。
