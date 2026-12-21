@@ -7,12 +7,14 @@ import {
   PROTOCOL_DLNA,
   PROTOCOL_SMB,
   NasConnection,
+  NasError,
   NasErrorKind
 } from '../main/ets/model/NasConnection';
 import {
   SmbRawEntry,
   SmbRootTarget,
   isSmbAbiSupported,
+  isSmbSessionRetryableError,
   isValidSmbRootPath,
   smbEntriesFromNative,
   smbErrorKindForNativeCode,
@@ -135,6 +137,22 @@ export default function smbRulesTest() {
       }
       expect(smbErrorKindForNativeCode(Number.NaN)).assertEqual(NasErrorKind.UNKNOWN);
       expect(nasErrorToastKey(NasErrorKind.SMB_UNSUPPORTED)).assertEqual('smb_unsupported');
+    });
+
+    it('retries_only_smb_session_failure_errors', 0, () => {
+      expect(isSmbSessionRetryableError(new NasError(NasErrorKind.NETWORK, 'network'))).assertTrue();
+      expect(isSmbSessionRetryableError(new NasError(NasErrorKind.TIMEOUT, 'timeout'))).assertTrue();
+      expect(isSmbSessionRetryableError(new NasError(NasErrorKind.PROTOCOL, 'protocol'))).assertTrue();
+      const nonRetryable: NasErrorKind[] = [
+        NasErrorKind.AUTH, NasErrorKind.NOT_FOUND, NasErrorKind.UNSUPPORTED,
+        NasErrorKind.CANCELLED, NasErrorKind.IO, NasErrorKind.UNKNOWN,
+        NasErrorKind.DNS, NasErrorKind.TLS, NasErrorKind.CLEARTEXT,
+        NasErrorKind.SMB_UNSUPPORTED, NasErrorKind.SMB_RUNTIME_UNSUPPORTED
+      ];
+      for (let i = 0; i < nonRetryable.length; i++) {
+        expect(isSmbSessionRetryableError(new NasError(nonRetryable[i], 'other'))).assertFalse();
+      }
+      expect(isSmbSessionRetryableError(new Error('raw'))).assertFalse();
     });
 
     it('builds_smb_dedup_key_subtitle_and_upload_rule', 0, () => {

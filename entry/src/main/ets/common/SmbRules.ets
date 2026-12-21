@@ -5,6 +5,7 @@ import {
   PROTOCOL_SMB,
   NasConnection,
   NasEntry,
+  NasError,
   NasErrorKind
 } from '../model/NasConnection';
 
@@ -141,6 +142,13 @@ export function smbEntriesFromNative(entries: SmbRawEntry[], dirPath: string): N
     return left.name.localeCompare(right.name);
   });
   return result;
+}
+
+/** 已建立会话的 SMB 操作遇到这些错误时，视为旧会话可能已因网络切换/失效：可重建会话并重试一次（仅用于幂等的读操作）。 */
+export function isSmbSessionRetryableError(err: Object): boolean {
+  return err instanceof NasError &&
+    (err.kind === NasErrorKind.NETWORK || err.kind === NasErrorKind.TIMEOUT ||
+      err.kind === NasErrorKind.PROTOCOL);
 }
 
 /** 原生 SmbErrorCode（1..10）映射为统一错误类别。 */

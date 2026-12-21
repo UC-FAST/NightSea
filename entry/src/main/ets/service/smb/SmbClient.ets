@@ -2,7 +2,15 @@ import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { removeFileQuiet } from '../../common/FileUtil';
-import { SmbRawEntry, SmbRootTarget, smbEntriesFromNative, smbErrorKindForNativeCode, smbRemotePath, smbRootTarget } from '../../common/SmbRules';
+import {
+  SmbRawEntry,
+  SmbRootTarget,
+  isSmbSessionRetryableError,
+  smbEntriesFromNative,
+  smbErrorKindForNativeCode,
+  smbRemotePath,
+  smbRootTarget
+} from '../../common/SmbRules';
 import {
   DEFAULT_SMB_PORT,
   NasConnection,
@@ -31,6 +39,7 @@ export class SmbClient {
   private handle: number = -1;
   private closed: boolean = false;
   private nativeModule: SmbNativeModule | undefined = undefined;
+  private reconnectTask: Promise<void> | undefined = undefined;
 
   constructor(connection: NasConnection, password: string) {
     this.connection = connection;
@@ -72,6 +81,81 @@ export class SmbClient {
     return native;
   }
 
+  private async openSession(): Promise<number> {
+    const target: SmbRootTarget = this.rootTarget();
+    const port: number = Number.isFinite(this.connection.port) && this.connection.port > 0
+      ? Math.floor(this.connection.port) : DEFAULT_SMB_PORT;
+    const native: SmbNativeModule = this.requireNative();
+    const connectedHandle: number = await native.connect(
+      this.connection.host, port, this.connection.username, this.password,
+      target.share, target.basePath, SMB_CONNECT_TIMEOUT_SEC);
+    if (this.closed) {
+      native.close(connectedHandle).catch((err: BusinessError) => { // silent-ok: 连接关闭竞态清理失败不影响取消结果
+      });
+      throw new NasError(NasErrorKind.CANCELLED, 'smb client closed');
+    }
+    return connectedHandle;
+  }
+
+  /** 丢弃当前（可能已随网络切换失效的）原生会话；不标记 closed，后续可重建。 */
+  private dropSession(): void {
+    const handle: number = this.handle;
+    this.handle = -1;
+    const native: SmbNativeModule | undefined = this.nativeModule;
+    if (handle >= 0 && native !== undefined) {
+      native.close(handle).catch((err: BusinessError) => { // silent-ok: 失效会话关闭失败不影响重连
+        Logger.warn('Smb', 'close stale session failed');
+      });
+    }
+  }
+
+  private async reconnectOnce(): Promise<void> {
+    this.dropSession();
+    try {
+      this.handle = await this.openSession();
+    } catch (err) {
+      this.dropSession();
+      throw this.mapError(err as Object);
+    }
+  }
+
+  /** 合并并发重连请求：已有重连在途时复用同一任务。 */
+  private async reconnectSession(): Promise<void> {
+    if (this.closed) {
+      throw new NasError(NasErrorKind.CANCELLED, 'smb client closed');
+    }
+    const pending: Promise<void> | undefined = this.reconnectTask;
+    if (pending === undefined) {
+      const task: Promise<void> = this.reconnectOnce();
+      this.reconnectTask = task;
+      try {
+        await task;
+      } finally {
+        if (this.reconnectTask === task) {
+          this.reconnectTask = undefined;
+        }
+      }
+      return;
+    }
+    const shared: Promise<void> = pending;
+    await shared;
+  }
+
+  /** 会话未建立或上次重连失败后按需重建；供失败重连后下一次操作自动恢复。 */
+  private async ensureSession(): Promise<void> {
+    if (this.closed) {
+      throw new NasError(NasErrorKind.CANCELLED, 'smb client closed');
+    }
+    if (this.handle >= 0) {
+      return;
+    }
+    await this.reconnectSession();
+  }
+
+  private shouldReconnect(mapped: NasError): boolean {
+    return !this.closed && isSmbSessionRetryableError(mapped);
+  }
+
   async connect(): Promise<void> {
     if (this.closed) {
       throw new NasError(NasErrorKind.CANCELLED, 'smb client closed');
@@ -79,59 +163,68 @@ export class SmbClient {
     if (this.handle >= 0) {
       return;
     }
-    const target: SmbRootTarget = this.rootTarget();
-    const port: number = Number.isFinite(this.connection.port) && this.connection.port > 0
-      ? Math.floor(this.connection.port) : DEFAULT_SMB_PORT;
-    try {
-      const native: SmbNativeModule = this.requireNative();
-      const connectedHandle: number = await native.connect(
-        this.connection.host, port, this.connection.username, this.password,
-        target.share, target.basePath, SMB_CONNECT_TIMEOUT_SEC);
-      if (this.closed) {
-        native.close(connectedHandle).catch((err: BusinessError) => { // silent-ok: 连接关闭竞态清理失败不影响取消结果
-        });
-        throw new NasError(NasErrorKind.CANCELLED, 'smb client closed');
-      }
-      this.handle = connectedHandle;
-    } catch (err) {
-      throw this.mapError(err as Object);
-    }
+    await this.reconnectSession();
   }
 
   async list(logicalPath: string): Promise<NasEntry[]> {
-    this.ensureConnected();
+    await this.ensureSession();
+    try {
+      return await this.listOnce(logicalPath);
+    } catch (firstErr) {
+      const mapped: NasError = this.mapError(firstErr as Object);
+      if (!this.shouldReconnect(mapped)) {
+        throw mapped;
+      }
+      await this.reconnectSession();
+      try {
+        return await this.listOnce(logicalPath);
+      } catch (retryErr) {
+        throw this.mapError(retryErr as Object);
+      }
+    }
+  }
+
+  private async listOnce(logicalPath: string): Promise<NasEntry[]> {
     const target: SmbRootTarget = this.rootTarget();
     const remotePath: string = smbRemotePath(target.basePath, logicalPath);
+    const native: SmbNativeModule = this.requireNative();
+    const nativeEntries: SmbNativeEntry[] = await native.list(this.handle, remotePath);
+    const rawEntries: SmbRawEntry[] = [];
+    for (let i = 0; i < nativeEntries.length; i++) {
+      const nativeEntry: SmbNativeEntry = nativeEntries[i];
+      const raw: SmbRawEntry = new SmbRawEntry();
+      raw.name = typeof nativeEntry.name === 'string' ? nativeEntry.name : '';
+      raw.isDirectory = nativeEntry.isDirectory === true;
+      raw.size = Number.isFinite(nativeEntry.size) ? nativeEntry.size : 0;
+      raw.modifiedAtSec = Number.isFinite(nativeEntry.modifiedAtSec) ? nativeEntry.modifiedAtSec : 0;
+      rawEntries.push(raw);
+    }
+    return smbEntriesFromNative(rawEntries, logicalPath);
+  }
+
+  private async openReadWithRetry(remotePath: string): Promise<SmbOpenFileResult> {
+    const target: SmbRootTarget = this.rootTarget();
+    const smbPath: string = smbRemotePath(target.basePath, remotePath);
     try {
-      const native: SmbNativeModule = this.requireNative();
-      const nativeEntries: SmbNativeEntry[] = await native.list(this.handle, remotePath);
-      const rawEntries: SmbRawEntry[] = [];
-      for (let i = 0; i < nativeEntries.length; i++) {
-        const nativeEntry: SmbNativeEntry = nativeEntries[i];
-        const raw: SmbRawEntry = new SmbRawEntry();
-        raw.name = typeof nativeEntry.name === 'string' ? nativeEntry.name : '';
-        raw.isDirectory = nativeEntry.isDirectory === true;
-        raw.size = Number.isFinite(nativeEntry.size) ? nativeEntry.size : 0;
-        raw.modifiedAtSec = Number.isFinite(nativeEntry.modifiedAtSec) ? nativeEntry.modifiedAtSec : 0;
-        rawEntries.push(raw);
+      return await this.requireNative().openRead(this.handle, smbPath);
+    } catch (firstErr) {
+      const mapped: NasError = this.mapError(firstErr as Object);
+      if (!this.shouldReconnect(mapped)) {
+        throw mapped;
       }
-      return smbEntriesFromNative(rawEntries, logicalPath);
-    } catch (err) {
-      throw this.mapError(err as Object);
+      await this.reconnectSession();
+      try {
+        return await this.requireNative().openRead(this.handle, smbPath);
+      } catch (retryErr) {
+        throw this.mapError(retryErr as Object);
+      }
     }
   }
 
   /** 打开远端文件供本机 HTTP 桥接按需分块读取；返回原生文件句柄与大小。 */
   async openStream(remotePath: string): Promise<SmbOpenFileResult> {
-    this.ensureConnected();
-    const target: SmbRootTarget = this.rootTarget();
-    const smbPath: string = smbRemotePath(target.basePath, remotePath);
-    try {
-      const native: SmbNativeModule = this.requireNative();
-      return await native.openRead(this.handle, smbPath);
-    } catch (err) {
-      throw this.mapError(err as Object);
-    }
+    await this.ensureSession();
+    return await this.openReadWithRetry(remotePath);
   }
 
   /** 按偏移读取流式数据块；原生会按 maxReadSize 截断，调用方需按实际返回长度推进。 */
@@ -164,12 +257,10 @@ export class SmbClient {
   async download(entry: NasEntry, destPath: string,
     onProgress: (received: number, total: number) => void,
     isCancelled: () => boolean): Promise<number> {
-    this.ensureConnected();
+    await this.ensureSession();
     if (isCancelled()) {
       throw new NasError(NasErrorKind.CANCELLED, 'download cancelled');
     }
-    const target: SmbRootTarget = this.rootTarget();
-    const remotePath: string = smbRemotePath(target.basePath, entry.path);
     let fileHandle: number = -1;
     let localFile: fileIo.File | undefined = undefined;
     let openedSize: number = 0;
@@ -179,7 +270,7 @@ export class SmbClient {
     try {
       const activeNative: SmbNativeModule = this.requireNative();
       native = activeNative;
-      const opened: SmbOpenFileResult = await activeNative.openRead(this.handle, remotePath);
+      const opened: SmbOpenFileResult = await this.openReadWithRetry(entry.path);
       fileHandle = opened.fileHandle;
       openedSize = Number.isFinite(opened.size) && opened.size > 0 ? Math.floor(opened.size) : 0;
       const total: number = openedSize > 0 ? openedSize : (entry.size > 0 ? entry.size : 0);

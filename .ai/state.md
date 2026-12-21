@@ -19,6 +19,16 @@
 
 ---
 
+## 修复：SMB 网络切换后错误驱动自动重建会话（2026-12-21，已完成自动验证，待人工 UI 验收）
+
+- 需求/现象：DLNA/WebDAV 切网并切回后仍能打开文件夹/在线播放，SMB 不行（SMB 复用长连接原生会话，网络切换后旧 socket 失效但无失效重建机制）。本次仅保证切回后新操作可用：不监听网络变化、不自动续播进行中的播放、不重试上传/改名/删除/新建目录及传输中途失败。
+- 实现：
+  - `common/SmbRules.ets`：新增 `isSmbSessionRetryableError(err)`（`NasError` 的 `NETWORK`/`TIMEOUT`/`PROTOCOL` 视为会话失效可重试一次，其余 false）。
+  - `service/smb/SmbClient.ets`：拆分 `openSession()`；新增 `dropSession()`（关闭旧原生 handle、置 `handle=-1`、不置 `closed`）、`reconnectOnce()`、`reconnectSession()`（`reconnectTask` 合并并发重连）、`ensureSession()`（`handle<0` 时按需重连，上次重连失败后下次操作可再连）、`shouldReconnect()`；`connect()` 复用 `reconnectSession()`；`list()` 拆 `listOnce()` 并在可重试错误时 `reconnectSession()` 后重试一次；新增 `openReadWithRetry()`，`openStream()` 先 `ensureSession()` 再打开并在可重试错误时重连重试一次；`download()` 开头改 `ensureSession()`、打开远端文件改用 `openReadWithRetry()`（删除不再使用的 `target`/`remotePath` 局部变量）。`readStream`/`putFile`/`moveFile`/`createDirectory`/`deleteFile` 仍走原 `ensureConnected()` 不重试；未改 `SmbHttpBridge`/`SmbClientPool`/原生层（池内陈旧条目经 `openStream` 内部重连自愈）。
+  - `test/SmbRules.test.ets`：新增 `retries_only_smb_session_failure_errors`（3 类可重试、11 类不可重试、非 NasError 返回 false）。
+- 验证：`devecocli check arkts` 3 files 0 errors；`scripts/gate.ps1`（`.ai/evidence/gate-smb-session-reconnect.log`）exit 0（check arkts 507 files 0 errors；lint Issues 18 / Errors 0 / Warnings 17 / Suggestions 1；build SUCCESSFUL；encoding 636 files 0 U+FFFD；invalidation/schema/silent catch/V1-V2 全过）；`check lint --incremental`（`.ai/evidence/lint-smb-session-reconnect.log`）Errors 0；全量单测（`.ai/evidence/unit-smb-session-reconnect.log`）`test_result.txt` Tests run 743 / Failure 0 / Error 0 / Pass 743（基线 742 + 新增 1）。尚未 git commit。
+- 待人工 UI 验收：① SMB 打开文件夹并播放/浏览过歌曲后，切走网络再切回原可用网络（不重启、不退出 NAS 浏览页）：直接点开另一文件夹/返回上级/下拉刷新，首个请求可能短暂等待（旧会话可能需等原生 15s 超时），随后自动重连并成功；② 重新点播 NAS 歌曲自动加载播放，若首播因等待超时先报错，再点一次应成功；③ 网络仍不可用时操作仍提示网络错误，网络恢复后再点即成功；④ 回归：SMB 密码错误仍走认证失败/登录框；稳定网络下浏览/在线播放/下载导入/上传到 NAS 无回归；取消/离开页面无崩溃；DLNA/WebDAV 不受影响；⑤ 已知不在范围：正在播放中途切网不会自动续播，需重新点播。
+
 ## 功能：R3 迁移加固 + 设备迁移状态诊断（2026-12-20 23:24 +08:00，已完成自动验证，待人工 UI/升级验收）
 
 - 需求：降低“未启动迁移版本/未触发懒迁移/迁移失败/降级回写 → 清理版删除兼容代码导致旧数据不可读”的风险，并在 App 内提供当前设备迁移状态诊断。
