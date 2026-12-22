@@ -1297,11 +1297,31 @@
                     },
                     {
                         "name":  "gain_not_calibrated",
-                        "value":  "Not calibrated"
+                        "value":  "Not calculated"
                     },
                     {
                         "name":  "gain_disabled_suffix",
                         "value":  " (off)"
+                    },
+                    {
+                        "name":  "loudness_calibrate_title",
+                        "value":  "Calculate volume baseline"
+                    },
+                    {
+                        "name":  "loudness_calibrate_action",
+                        "value":  "Start calculation"
+                    },
+                    {
+                        "name":  "loudness_calibrate_pending",
+                        "value":  "%d songs left to calculate"
+                    },
+                    {
+                        "name":  "loudness_calibrate_progress",
+                        "value":  "Calculating %d/%d…"
+                    },
+                    {
+                        "name":  "loudness_calibrate_done",
+                        "value":  "Calculation complete"
                     },
                     {
                         "name":  "info_lyrics_source",

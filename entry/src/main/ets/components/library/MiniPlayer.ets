@@ -11,9 +11,11 @@ import { PlayerViewModel } from '../../viewmodel/PlayerViewModel';
 import { coverSlideState } from '../../viewmodel/CoverSlideState';
 import { CoverArt } from '../CoverArt';
 import { MiniProgressRing } from './MiniProgressRing';
+import { MiniPlayerNowText } from './MiniPlayerNowText';
 import { PlayCircle } from '../PlayCircle';
 import { TapButton } from '../TapButton';
 import { HEADER_ACTION_ICON_SIZE } from '../../common/LayoutConstants';
+import { isMiniPlayerTextWide } from '../../common/library/MiniPlayerWideRules';
 import {
   COVER_PROGRESS_RING_STROKE, MINI_PLAYER_HORIZONTAL_GAP, MINI_PLAYER_TRAILING_GAP,
   MINI_PLAYER_VERTICAL_PADDING, PLAYER_GLASS_BRIGHTNESS, PLAYER_GLASS_SATURATION
@@ -45,6 +47,7 @@ export struct MiniPlayer {
   @Local private textWidth: number = 0;
   @Local private swipeOffsetX: number = 0;
   private swipeAnimating: boolean = false;
+  @Local private textSwipeSettling: boolean = false;
   @Local private coverSwipeOffsetX: number = 0;
   @Local private coverSwipeDirection: number = 0;
   @Local private coverSwipePreviewPath: string = '';
@@ -162,10 +165,20 @@ export struct MiniPlayer {
   private resetSwipe(): void {
     this.swipeOffsetX = 0;
     this.swipeAnimating = false;
+    this.textSwipeSettling = false;
   }
 
   private hasTextWidth(): boolean {
     return this.textWidth > 0 && !Number.isNaN(this.textWidth);
+  }
+
+  private isWideForLyric(): boolean {
+    return isMiniPlayerTextWide(this.textWidth);
+  }
+
+  private isTrackChangeSwiping(): boolean {
+    return Math.abs(this.swipeOffsetX) > SWIPE_EPSILON || this.swipeAnimating || this.textSwipeSettling ||
+      this.hasCoverSwipeActivity();
   }
 
   private updateSwipe(offsetX: number): void {
@@ -198,9 +211,13 @@ export struct MiniPlayer {
     if (this.swipeAnimating || this.isCoverSwipeBusy()) {
       return;
     }
+    this.textSwipeSettling = true;
     this.getUIContext().animateTo({
       duration: SWIPE_SETTLE_MS,
-      curve: Theme.EASE
+      curve: Theme.EASE,
+      onFinish: () => {
+        this.textSwipeSettling = false;
+      }
     }, () => {
       this.swipeOffsetX = 0;
     });
@@ -605,29 +622,16 @@ export struct MiniPlayer {
             .translate({ x: this.textWidth + this.swipeOffsetX })
           }
 
-          Column({ space: TEXT_LINE_GAP }) {
-            Text(this.currentTitleForUi())
-              .width('100%')
-              .fontSize(Theme.F_LIST_TITLE)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(Theme.TEXT_1)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.MARQUEE })
-              .marqueeOptions({
-                start: !this.swipeAnimating && Math.abs(this.swipeOffsetX) < MARQUEE_EPSILON,
-                fadeout: true
-              })
-            Text(this.currentArtistForUi())
-              .width('100%')
-              .fontSize(Theme.F_SECONDARY)
-              .fontColor(Theme.TEXT_2)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
-          .translate({ x: this.swipeOffsetX })
-          .accessibilityGroup(true)
+          MiniPlayerNowText({
+            vm: this.vm,
+            title: this.currentTitleForUi(),
+            artist: this.currentArtistForUi(),
+            wide: this.isWideForLyric(),
+            marqueeActive: !this.swipeAnimating && Math.abs(this.swipeOffsetX) < MARQUEE_EPSILON,
+            swiping: this.isTrackChangeSwiping()
+          })
+            .translate({ x: this.swipeOffsetX })
+            .accessibilityGroup(true)
         }
         .layoutWeight(1)
         .clip(true)

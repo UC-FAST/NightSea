@@ -30,8 +30,10 @@ export struct LibraryActionRow {
   @Param playAllCount: number = 0;
   /** 仅显示「播放全部」无计数（NAS 根页）。 */
   @Param playAllTitleOnly: boolean = false;
-  /** 来源是否可用；不可用时按钮保留在原位并置灰禁用。 */
+  /** 来源筛选是否适用于当前页面；不可用时按钮保留在原位并置灰禁用。 */
   @Param showSource: boolean = true;
+  /** 云同步关闭或未登录时整体隐藏来源按钮（不占位）。 */
+  @Param hideSource: boolean = false;
   /** 多选（管理）是否可用；不可用时按钮保留在原位并置灰禁用。 */
   @Param showManage: boolean = true;
   /** 空库根页：禁用排序与进入管理。 */
@@ -296,33 +298,35 @@ export struct LibraryActionRow {
         }
       })
 
-      TapButton({
-        iconName: sourceFilterIconName(this.sourceFilter),
-        hitSize: Theme.HIT_SIZE,
-        visualSize: Theme.CONTROL_VISUAL_SIZE,
-        bg: Theme.TRANSPARENT,
-        blurBackdrop: false,
-        useSystemPressEffect: false,
-        iconSize: HEADER_ACTION_ICON_SIZE,
-        color: Theme.TEXT_1,
-        dimColor: Theme.TEXT_3,
-        disabled: this.sourceDisabled(),
-        accessibilityLabel: I18n.t('source_filter'),
-        onPressDown: () => {
-          this.sourceDown();
-        },
-        onPressUp: () => {
-          this.sourceUp();
-        },
-        onTap: () => {
-          this.onSource();
-        }
-      })
-        .opacity(this.sourceIconOpacity)
-        .scale({
-          x: this.sourceIconScale * this.sourcePressScale,
-          y: this.sourceIconScale * this.sourcePressScale
+      if (!this.hideSource) {
+        TapButton({
+          iconName: sourceFilterIconName(this.sourceFilter),
+          hitSize: Theme.HIT_SIZE,
+          visualSize: Theme.CONTROL_VISUAL_SIZE,
+          bg: Theme.TRANSPARENT,
+          blurBackdrop: false,
+          useSystemPressEffect: false,
+          iconSize: HEADER_ACTION_ICON_SIZE,
+          color: Theme.TEXT_1,
+          dimColor: Theme.TEXT_3,
+          disabled: this.sourceDisabled(),
+          accessibilityLabel: I18n.t('source_filter'),
+          onPressDown: () => {
+            this.sourceDown();
+          },
+          onPressUp: () => {
+            this.sourceUp();
+          },
+          onTap: () => {
+            this.onSource();
+          }
         })
+          .opacity(this.sourceIconOpacity)
+          .scale({
+            x: this.sourceIconScale * this.sourcePressScale,
+            y: this.sourceIconScale * this.sourcePressScale
+          })
+      }
 
       // 翻转由父层 Row 的隐式动画承担，按下缩放仍由 TapButton 独立控制；
       // 一级/二级切换导致 sortAscending 变化时同样会平滑翻转。

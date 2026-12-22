@@ -17,6 +17,11 @@ const SECTION_GAP: number = 24;
 const SECTION_BOTTOM_GAP: number = 8;
 const ACCOUNT_AVATAR_SIZE: number = 40;
 const ACCOUNT_TEXT_GAP: number = 12;
+const CALIBRATION_PROGRESS_HEIGHT: number = 3;
+const CALIBRATION_ACTION_SIZE: number = 36;
+const CALIBRATION_ACTION_ICON_SIZE: number = 18;
+const CALIBRATION_SPIN_FRAME_MS: number = 30;
+const CALIBRATION_SPIN_STEP_DEG: number = 12;
 
 /** 英文分段标签更长，降 1fp 避免 4 等分项内被挤压。 */
 function segmentFontSize(): LengthMetrics {
@@ -250,18 +255,145 @@ export struct PlaybackSection {
   @Event onOpenBlocklist: () => void = () => {
   };
   @Local private blocklistCountValue: number = 0;
+  @Local private uncalibratedCountValue: number = 0;
+  @Local private calibrationIconAngle: number = 0;
+  private calibrationIconTimer: number = -1;
 
   aboutToAppear(): void {
     this.blocklistCountValue = this.vm.blocklist.blocklistSongs().length;
+    this.uncalibratedCountValue = this.vm.pendingLoudnessCalibrationCount();
+    if (this.vm.loudnessCalibrationRunning) {
+      this.startCalibrationSpin();
+    }
   }
 
-  @Monitor('vm.blocklistIds', 'vm.libraryVersion')
-  onBlocklistChanged(): void {
+  aboutToDisappear(): void {
+    this.stopCalibrationSpin();
+  }
+
+  @Monitor('vm.blocklistIds', 'vm.libraryVersion', 'vm.volumeBalance',
+    'vm.loudnessCalibrationRunning', 'vm.loudnessCalibrationProcessed')
+  onPlaybackSectionChanged(): void {
     this.blocklistCountValue = this.vm.blocklist.blocklistSongs().length;
+    this.uncalibratedCountValue = this.vm.pendingLoudnessCalibrationCount();
+  }
+
+  @Monitor('vm.loudnessCalibrationRunning')
+  onCalibrationRunningChanged(): void {
+    if (this.vm.loudnessCalibrationRunning) {
+      this.startCalibrationSpin();
+    } else {
+      this.stopCalibrationSpin();
+    }
+  }
+
+  private startCalibrationSpin(): void {
+    this.stopCalibrationSpin();
+    this.calibrationIconAngle = 0;
+    this.scheduleCalibrationSpin();
+  }
+
+  private scheduleCalibrationSpin(): void {
+    this.calibrationIconTimer = setTimeout(() => {
+      this.calibrationIconTimer = -1;
+      if (!this.vm.loudnessCalibrationRunning) {
+        this.calibrationIconAngle = 0;
+        return;
+      }
+      this.calibrationIconAngle = (this.calibrationIconAngle + CALIBRATION_SPIN_STEP_DEG) % 360;
+      this.scheduleCalibrationSpin();
+    }, CALIBRATION_SPIN_FRAME_MS);
+  }
+
+  private stopCalibrationSpin(): void {
+    if (this.calibrationIconTimer >= 0) {
+      clearTimeout(this.calibrationIconTimer);
+      this.calibrationIconTimer = -1;
+    }
+    this.calibrationIconAngle = 0;
   }
 
   private blocklistCount(): number {
     return this.blocklistCountValue;
+  }
+
+  private showCalibrationRow(): boolean {
+    return this.vm.volumeBalance &&
+      (this.vm.loudnessCalibrationRunning || this.uncalibratedCountValue > 0);
+  }
+
+  private calibrationSubtitle(): string {
+    if (this.vm.loudnessCalibrationRunning) {
+      return I18n.t('loudness_calibrate_progress',
+        this.vm.loudnessCalibrationProcessed, this.vm.loudnessCalibrationTotal);
+    }
+    return I18n.t('loudness_calibrate_pending', this.uncalibratedCountValue);
+  }
+
+  private calibrationProgress(): number {
+    const total: number = this.vm.loudnessCalibrationTotal;
+    if (total <= 0) {
+      return 0;
+    }
+    return Math.max(0, Math.min(1, this.vm.loudnessCalibrationProcessed / total));
+  }
+
+  @Builder
+  CalibrationRow() {
+    Stack({ alignContent: Alignment.Bottom }) {
+      SettingsRow({
+        glyphSymbol: $r('sys.symbol.scanninglocal'),
+        title: $r('app.string.loudness_calibrate_title'),
+        subtitle: this.calibrationSubtitle(),
+        rowHeight: SettingsRowHeight.ROW_TWO_LINE,
+        trailing: SettingsRowTrailing.ACTION,
+        trailingAction: (): void => {
+          this.CalibrateAction()
+        }
+      })
+      if (this.vm.loudnessCalibrationRunning) {
+        Progress({
+          value: this.calibrationProgress(),
+          total: 1,
+          type: ProgressType.Linear
+        })
+          .width('100%')
+          .height(CALIBRATION_PROGRESS_HEIGHT)
+          .color(Theme.ACCENT)
+          .backgroundColor(Theme.TRACK_UNPLAYED)
+          .style({ strokeWidth: CALIBRATION_PROGRESS_HEIGHT, enableSmoothEffect: true })
+          .hitTestBehavior(HitTestMode.None)
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  CalibrateAction() {
+    Button({ type: ButtonType.Circle, stateEffect: true }) {
+      SymbolGlyph($r('sys.symbol.arrow_2_circlepath'))
+        .fontSize(`${CALIBRATION_ACTION_ICON_SIZE}vp`)
+        .fontWeight(FontWeight.Regular)
+        .fontColor([Theme.ON_ACCENT])
+        .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+        .width(CALIBRATION_ACTION_ICON_SIZE)
+        .height(CALIBRATION_ACTION_ICON_SIZE)
+        .rotate({ angle: this.calibrationIconAngle })
+    }
+    .width(CALIBRATION_ACTION_SIZE)
+    .height(CALIBRATION_ACTION_SIZE)
+    .padding(0)
+    .backgroundColor(Theme.ACCENT)
+    .enabled(!this.vm.loudnessCalibrationRunning)
+    .accessibilityText(this.vm.loudnessCalibrationRunning
+      ? I18n.t('loudness_calibrate_progress',
+        this.vm.loudnessCalibrationProcessed, this.vm.loudnessCalibrationTotal)
+      : I18n.t('loudness_calibrate_action'))
+    .onClick(() => {
+      if (!this.vm.loudnessCalibrationRunning) {
+        this.vm.calibrateUncalibratedLoudness();
+      }
+    })
   }
 
   build() {
@@ -323,6 +455,10 @@ export struct PlaybackSection {
             this.vm.setVolumeBalance(isOn);
           }
         })
+
+        if (this.showCalibrationRow()) {
+          this.CalibrationRow()
+        }
       }
     }
     .width('100%')

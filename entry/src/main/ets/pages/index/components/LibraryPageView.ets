@@ -150,6 +150,7 @@ export struct LibraryPageView {
       manageMode: this.selection.manageMode,
       allSelected: this.actionRowHost.allSelected(),
       showSource: this.actionRowHost.showSource(),
+      hideSource: !this.vm.cloudLibraryAvailable,
       showManage: this.actionRowHost.showManage(),
       rootActionsDisabled: this.rootActionsDisabled(),
       sortIconName: this.actionRowHost.sortIconName(),

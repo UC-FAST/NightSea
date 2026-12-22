@@ -1301,11 +1301,31 @@
                     },
                     {
                         "name":  "gain_not_calibrated",
-                        "value":  "未校准"
+                        "value":  "未计算"
                     },
                     {
                         "name":  "gain_disabled_suffix",
                         "value":  "（未启用）"
+                    },
+                    {
+                        "name":  "loudness_calibrate_title",
+                        "value":  "计算音量基准"
+                    },
+                    {
+                        "name":  "loudness_calibrate_action",
+                        "value":  "开始计算"
+                    },
+                    {
+                        "name":  "loudness_calibrate_pending",
+                        "value":  "剩余 %d 首歌曲未计算"
+                    },
+                    {
+                        "name":  "loudness_calibrate_progress",
+                        "value":  "正在计算 %d/%d…"
+                    },
+                    {
+                        "name":  "loudness_calibrate_done",
+                        "value":  "计算完成"
                     },
                     {
                         "name":  "info_lyrics_source",

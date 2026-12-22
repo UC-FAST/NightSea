@@ -20,6 +20,7 @@ class NasState {
   toasts: string[] = [];
   selfSignedTls: boolean = false;
   nonWifi: boolean = false;
+  playbackStartedCount: number = 0;
   nonWifiDeferred: DeferredBoolean | undefined = undefined;
   resolveSource: (connectionId: string, remotePath: string) =>
     Promise<NasStreamSource | undefined> =
@@ -116,6 +117,9 @@ function makeHost(state: NasState): NasPlaybackHost {
       state.seeking = seeking;
     },
     bumpPlayRequestGeneration: (): void => {
+    },
+    notifyPlaybackStarted: (): void => {
+      state.playbackStartedCount++;
     },
     setQueueRemovedAt: (index: number): void => {
     },

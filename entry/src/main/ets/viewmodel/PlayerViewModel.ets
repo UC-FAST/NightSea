@@ -8,6 +8,7 @@ import { relationalStore } from '@kit.ArkData';
 import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../common/Logger';
+import { MINI_PLAYER_TRACK_INFO_DURATION_MS } from '../common/library/MiniPlayerWideRules';
 import { CloudLyricsRecordSource } from '../common/CloudLyricsSourceRules';
 import { lyricsCopyrightSourceLabel } from '../common/LyricsCopyright';
 import { noteFailure } from '../common/BackgroundFailure';
@@ -81,6 +82,7 @@ import { SongMetaRow } from '../model/SongMetaRow';
 import { SongKey } from '../common/SongKey';
 import { applyCloudLoudnessToLocalSong } from '../service/cloud/LoudnessCloudRules';
 import { PlaybackLoudnessController } from './controllers/PlaybackLoudnessController';
+import { LoudnessCalibrationController } from './controllers/LoudnessCalibrationController';
 import { LocalLoudnessResult, resolveLocalLoudness } from '../service/audio/LocalLoudnessResolver';
 import { needsPlaybackLoudnessScan, playbackLoudnessScanKey } from '../service/audio/LoudnessPlaybackRules';
 import { NasConnection } from '../model/NasConnection';
@@ -321,6 +323,10 @@ export class PlayerViewModel {
   @Trace sortAscending: boolean = false;
   /** 设置页“平衡歌曲音量”开关；默认关闭。*/
   @Trace volumeBalance: boolean = false;
+  /** 设置页批量校准状态：运行中、已处理数、总数。 */
+  @Trace loudnessCalibrationRunning: boolean = false;
+  @Trace loudnessCalibrationProcessed: number = 0;
+  @Trace loudnessCalibrationTotal: number = 0;
   @Trace desktopLyricEnabled: boolean = false;
   @Trace desktopLyricSupported: boolean = false;
   /** 允许和其他应用同时播放：开启后通过应用音频会话混音，默认关闭。 */
@@ -338,6 +344,8 @@ export class PlayerViewModel {
   @Trace isPlaying: boolean = false;
   @Trace positionMs: number = 0;
   @Trace durationMs: number = 0;
+  /** 宽屏迷你播放器是否处于切歌/起播后的 5 秒歌曲信息展示窗口。 */
+  @Trace miniPlayerTrackInfoVisible: boolean = true;
   /** 上一次刷新 positionMs 的时间；用于限制进度 UI 刷新频率。*/
   private lastUiPositionAt: number = 0;
   @Trace playMode: PlayModeType = PlayModeType.LIST;
@@ -425,6 +433,8 @@ export class PlayerViewModel {
   private backgroundCoverPath: string = '';
   private backgroundCoverVersion: number = 0;
   private seekTimer: number = -1;
+  private miniPlayerTrackInfoTimer: number = -1;
+  private miniPlayerTrackInfoDeadline: number = 0;
   private libraryShuffle: LibraryShuffle = new LibraryShuffle();
   private songIndex: Map<string, number> = new Map<string, number>();
   private favoriteSetVersion: number = -1;
@@ -528,6 +538,24 @@ export class PlayerViewModel {
       this.isPlaybackScanResultCurrent(songId, key),
     applyLoudness: (songId: string, result: LocalLoudnessResult): void =>
       this.applyPlaybackLoudness(songId, result)
+  });
+  private readonly loudnessCalibration: LoudnessCalibrationController = new LoudnessCalibrationController({
+    scanLocal: (filePath: string): Promise<LocalLoudnessResult | undefined> =>
+      resolveLocalLoudness(filePath),
+    isScanResultCurrent: (songId: string, key: string): boolean =>
+      this.isPlaybackScanResultCurrent(songId, key),
+    applyLoudness: (songId: string, result: LocalLoudnessResult): void =>
+      this.applyPlaybackLoudness(songId, result),
+    onProgress: (processed: number, total: number, running: boolean): void => {
+      this.loudnessCalibrationRunning = running;
+      this.loudnessCalibrationProcessed = processed;
+      this.loudnessCalibrationTotal = total;
+    },
+    onFinished: (): void => {
+      this.loudnessCalibrationProcessed = 0;
+      this.loudnessCalibrationTotal = 0;
+      this.showToast(I18n.t('loudness_calibrate_done'), TOAST_DEFAULT_MS);
+    }
   });
   @Trace readonly continuationAuthPrompt: ContinuationAuthPromptState = new ContinuationAuthPromptState();
   readonly continuation: ContinuationController = new ContinuationController(
@@ -674,6 +702,7 @@ export class PlayerViewModel {
         this.playbackPrefs.applyContinuationPlaybackSpeed(speed);
         this.audio.load(song, playing, positionMs);
         this.audio.setFavoriteState(this.isFavorite(song.id));
+        this.restartMiniPlayerTrackInfoWindow();
         this.lyrics.loadLyrics(song, false);
         this.covers.ensureCover(song, true);
         this.saveProgress();
@@ -756,6 +785,9 @@ export class PlayerViewModel {
       },
       bumpPlayRequestGeneration: (): void => {
         this.playRequestGeneration++;
+      },
+      notifyPlaybackStarted: (): void => {
+        this.restartMiniPlayerTrackInfoWindow();
       },
       setQueueRemovedAt: (index: number): void => {
         this.queue.removedAt = index;
@@ -1747,6 +1779,7 @@ export class PlayerViewModel {
       // 先 load：AudioService.load 会同步 resetForLoad 清空旧歌词，再写新歌词。
       this.audio.load(song, true, this.positionMs);
       this.audio.setFavoriteState(this.isFavorite(song.id));
+      this.restartMiniPlayerTrackInfoWindow();
       this.lyrics.loadLyrics(song, false);
       return;
     }
@@ -1783,6 +1816,7 @@ export class PlayerViewModel {
       this.playbackProgress.resetForSong(song.id);
       this.audio.load(song, true, this.positionMs);
       this.audio.setFavoriteState(this.isFavorite(song.id));
+      this.restartMiniPlayerTrackInfoWindow();
       this.lyrics.loadLyrics(song, false);
       return;
     }
@@ -1884,6 +1918,7 @@ export class PlayerViewModel {
     this.durationMs = song.durationMs;
     this.isSeeking = false;
     this.playbackProgress.resetForSong(song.id);
+    this.restartMiniPlayerTrackInfoWindow();
     this.saveProgress();
     // 提前预热播控中心与根层背景共用的大图解码，缩短切歌后封面就绪时间
     if (song.coverPath.length > 0) {
@@ -2298,6 +2333,7 @@ export class PlayerViewModel {
         const song: Song | undefined = this.songs[this.currentIndex];
         if (song !== undefined) {
           this.playbackProgress.resetForSong(song.id);
+          this.restartMiniPlayerTrackInfoWindow();
           if (this.isOggFamily(song)) {
             this.positionMs = 0;
             this.isSeeking = false;
@@ -2708,6 +2744,16 @@ export class PlayerViewModel {
     this.playbackPrefs.setVolumeBalance(enabled);
   }
 
+  /** 设置页「校准歌曲」可处理的未校准本地歌曲数量（排除本次会话已尝试项）。 */
+  pendingLoudnessCalibrationCount(): number {
+    return this.loudnessCalibration.pendingCount(this.songs);
+  }
+
+  /** 设置页「校准歌曲」：顺序扫描曲库内全部未校准本地歌曲。 */
+  calibrateUncalibratedLoudness(): void {
+    this.loudnessCalibration.start(this.songs);
+  }
+
   /** 查询系统桌面歌词支持；不支持时关闭并隐藏设置项；失败下次设置页重试。 */
   ensureDesktopLyricSupport(): void {
     this.playbackPrefs.ensureDesktopLyricSupport();
@@ -2860,11 +2906,46 @@ export class PlayerViewModel {
     this.lyricsUiSignals.requestRecenter();
   }
 
+  private clearMiniPlayerTrackInfoTimer(): void {
+    if (this.miniPlayerTrackInfoTimer >= 0) {
+      clearTimeout(this.miniPlayerTrackInfoTimer);
+      this.miniPlayerTrackInfoTimer = -1;
+    }
+  }
+
+  private scheduleMiniPlayerTrackInfoExpiry(): void {
+    this.clearMiniPlayerTrackInfoTimer();
+    const remaining: number = this.miniPlayerTrackInfoDeadline - Date.now();
+    if (remaining <= 0) {
+      this.miniPlayerTrackInfoVisible = false;
+      return;
+    }
+    this.miniPlayerTrackInfoTimer = setTimeout(() => {
+      this.miniPlayerTrackInfoTimer = -1;
+      this.syncMiniPlayerTrackInfoWindow();
+    }, remaining);
+  }
+
+  private syncMiniPlayerTrackInfoWindow(): void {
+    if (!this.miniPlayerTrackInfoVisible) {
+      return;
+    }
+    this.scheduleMiniPlayerTrackInfoExpiry();
+  }
+
+  /** 切歌/起播后重新开始墙钟 5 秒歌曲信息展示窗口。 */
+  private restartMiniPlayerTrackInfoWindow(): void {
+    this.miniPlayerTrackInfoVisible = true;
+    this.miniPlayerTrackInfoDeadline = Date.now() + MINI_PLAYER_TRACK_INFO_DURATION_MS;
+    this.scheduleMiniPlayerTrackInfoExpiry();
+  }
+
   /** 页面重新可见：通知已打开的歌词菜单重读系统桌面歌词开关，并请求歌词页刷新/居中。 */
   onPageShown(): void {
     this.playbackPrefs.notifyDesktopLyricUi();
     notificationSettingsState.refresh();
     this.requestLyricsRecenter();
+    this.syncMiniPlayerTrackInfoWindow();
   }
 
   async release(): Promise<void> {
@@ -2896,7 +2977,9 @@ export class PlayerViewModel {
     }
     cloudTableSyncService.setSyncStatusListener(undefined);
     gripState.stop();
+    this.clearMiniPlayerTrackInfoTimer();
     this.playbackLoudness.dispose();
+    this.loudnessCalibration.dispose();
     this.importer.dispose();
     this.statsSort.reset();
     this.lyricsUiSignals.dispose();

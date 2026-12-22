@@ -288,6 +288,7 @@ struct Index {
     this.vm.importer.drainExternalImports();
     this.assembly.router.openExternalLyricsPicker();
     this.vm.onPageShown();
+    this.windowController.refreshSafeArea();
     if (this.sideBySide() ? this.pageIndex > 0 : this.pageIndex === 2) {
       this.vm.lyrics.ensureLyricsForCurrent();
     }

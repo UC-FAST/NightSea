@@ -34,6 +34,7 @@ export interface NasPlaybackHost {
   setDurationMs: (durationMs: number) => void;
   setSeeking: (seeking: boolean) => void;
   bumpPlayRequestGeneration: () => void;
+  notifyPlaybackStarted: () => void;
   setQueueRemovedAt: (index: number) => void;
   resetPlayFailures: () => void;
   resetLyrics: () => void;
@@ -140,6 +141,7 @@ export class NasPlaybackController {
     this.host.setDurationMs(song.durationMs);
     this.host.setSeeking(false);
     this.host.resetLyrics();
+    this.host.notifyPlaybackStarted();
     this.audio.setFavoriteState(false);
     void this.host.loadLyrics(song, false);
     void this.startNasTarget(song, Math.max(0, positionMs), playing);
@@ -226,6 +228,9 @@ export class NasPlaybackController {
     this.warnMobileDataIfNeeded(song.id);
     this.audio.setFavoriteState(false);
     this.activeSource = source;
+    if (autoPlay) {
+      this.host.notifyPlaybackStarted();
+    }
     await this.audio.loadNasStream(song, source, autoPlay, startPosition);
   }
 

@@ -2,6 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { KeyboardAvoidMode, UIContext, window } from '@kit.ArkUI';
 import { applySystemBars } from '../../common/WindowChrome';
 import { Theme } from '../../common/Theme';
+import { Logger } from '../../common/Logger';
+import { safeAreaEdgeVp } from '../../common/SafeAreaRules';
 import {
   isCompactWindow,
   isLandscapeWindow,
@@ -10,6 +12,9 @@ import {
   resolveWindowWidthVp,
   SIDE_BY_SIDE_MIN_HEIGHT_VP
 } from '../../common/WindowMetrics';
+
+/** 窗口尺寸/方向切换后延迟复读避让区，等待系统安全区收敛。 */
+const SAFE_AREA_REFRESH_DELAY_MS: number = 120;
 
 export interface IndexWindowHost {
   getUIContext: () => UIContext;
@@ -37,6 +42,10 @@ export class IndexWindowController {
   private host: IndexWindowHost;
   private mainWindow: window.Window | undefined = undefined;
   private disposed: boolean = false;
+  private avoidAreaListener: ((options: window.AvoidAreaOptions) => void) | undefined = undefined;
+  private safeAreaRefreshTimer: number = -1;
+  private systemBottomVp: number = 0;
+  private indicatorBottomVp: number = 0;
 
   constructor(host: IndexWindowHost) {
     this.host = host;
@@ -93,7 +102,7 @@ export class IndexWindowController {
     this.updateSystemBars(true);
   }
 
-  /** 监听软键盘高度，用于把新建歌单面板顶到键盘上方。*/
+  /** 监听软键盘高度与系统避让区变化，用于把弹层顶到键盘上方并修正顶部安全区。*/
   initKeyboardWatcher(): void {
     try {
       window.getLastWindow(this.host.getUIContext().getHostContext() as common.Context)
@@ -111,7 +120,10 @@ export class IndexWindowController {
           win.on('windowSizeChange', () => {
             this.updateSafeTop(win);
             this.updateWindowMetricsFallback(win);
+            this.scheduleSafeAreaRefresh(win);
           });
+          this.bindAvoidAreaWatcher(win);
+          this.scheduleSafeAreaRefresh(win);
         }).catch(() => { // silent-ok: 拿不到窗口时保持默认安全区
         });
     } catch (err) { // silent-ok: 拿不到窗口时保持默认安全区
@@ -137,16 +149,70 @@ export class IndexWindowController {
     }
   }
 
+  /** 页面重新可见或方向/全屏状态可能变化时主动复读系统避让区。 */
+  refreshSafeArea(): void {
+    if (this.disposed) {
+      return;
+    }
+    const win: window.Window | undefined = this.mainWindow;
+    if (win !== undefined) {
+      this.updateSafeTop(win);
+      this.scheduleSafeAreaRefresh(win);
+      return;
+    }
+    this.initSafeTop();
+  }
+
   dispose(): void {
     this.disposed = true;
+    if (this.safeAreaRefreshTimer >= 0) {
+      clearTimeout(this.safeAreaRefreshTimer);
+      this.safeAreaRefreshTimer = -1;
+    }
     if (this.mainWindow !== undefined) {
       try {
         this.mainWindow.off('keyboardHeightChange');
         this.mainWindow.off('windowSizeChange');
+        if (this.avoidAreaListener !== undefined) {
+          this.mainWindow.off('avoidAreaChange', this.avoidAreaListener);
+        }
       } catch (err) { // silent-ok: 页面销毁阶段取消窗口监听失败无需处理
       }
     }
+    this.avoidAreaListener = undefined;
     this.host.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.OFFSET);
+  }
+
+  private bindAvoidAreaWatcher(win: window.Window): void {
+    if (this.avoidAreaListener !== undefined) {
+      return;
+    }
+    const listener: (options: window.AvoidAreaOptions) => void =
+      (options: window.AvoidAreaOptions): void => {
+        if (this.disposed) {
+          return;
+        }
+        this.applyAvoidArea(options.type, options.area, 'avoidArea');
+      };
+    try {
+      win.on('avoidAreaChange', listener);
+      this.avoidAreaListener = listener;
+    } catch (err) {
+      Logger.warn('Window', 'register avoidAreaChange failed');
+    }
+  }
+
+  private scheduleSafeAreaRefresh(win: window.Window): void {
+    if (this.safeAreaRefreshTimer >= 0) {
+      clearTimeout(this.safeAreaRefreshTimer);
+    }
+    this.safeAreaRefreshTimer = setTimeout(() => {
+      this.safeAreaRefreshTimer = -1;
+      if (this.disposed) {
+        return;
+      }
+      this.updateSafeTop(win);
+    }, SAFE_AREA_REFRESH_DELAY_MS);
   }
 
   /** 首帧用窗口矩形兜底；内容区 onAreaChange 之后以实测值为准。 */
@@ -173,16 +239,48 @@ export class IndexWindowController {
   private updateSafeTop(win: window.Window): void {
     try {
       const area: window.AvoidArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      this.host.setSafeTop(this.toVp(area.topRect.height));
-      this.host.setSafeBottom(this.toVp(area.bottomRect.height));
+      this.applySystemArea(area, 'query');
     } catch (err) { // silent-ok: 避让区读取失败时保持默认安全区
     }
     try {
       const indicator: window.AvoidArea =
         win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      this.host.setSafeBottom(Math.max(this.host.getSafeBottom(), this.toVp(indicator.bottomRect.height)));
+      this.applyIndicatorArea(indicator, 'query');
     } catch (err) { // silent-ok: 导航条避让区读取失败时保持默认安全区
     }
+  }
+
+  private applyAvoidArea(type: window.AvoidAreaType, area: window.AvoidArea, source: string): void {
+    if (type === window.AvoidAreaType.TYPE_SYSTEM) {
+      this.applySystemArea(area, source);
+      return;
+    }
+    if (type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
+      this.applyIndicatorArea(area, source);
+    }
+  }
+
+  private applySystemArea(area: window.AvoidArea, source: string): void {
+    const topVp: number = safeAreaEdgeVp(area.visible, area.topRect.height,
+      (px: number): number => this.toVp(px));
+    const bottomVp: number = safeAreaEdgeVp(area.visible, area.bottomRect.height,
+      (px: number): number => this.toVp(px));
+    this.systemBottomVp = bottomVp;
+    const mergedBottom: number = Math.max(this.systemBottomVp, this.indicatorBottomVp);
+    this.host.setSafeTop(topVp);
+    this.host.setSafeBottom(mergedBottom);
+    Logger.info('Window', `safe area ${source} type=system visible=${area.visible} ` +
+      `topPx=${area.topRect.height} top=${topVp.toFixed(1)} bottom=${mergedBottom.toFixed(1)}`);
+  }
+
+  private applyIndicatorArea(area: window.AvoidArea, source: string): void {
+    const bottomVp: number = safeAreaEdgeVp(area.visible, area.bottomRect.height,
+      (px: number): number => this.toVp(px));
+    this.indicatorBottomVp = bottomVp;
+    const mergedBottom: number = Math.max(this.systemBottomVp, this.indicatorBottomVp);
+    this.host.setSafeBottom(mergedBottom);
+    Logger.info('Window', `safe area ${source} type=indicator visible=${area.visible} ` +
+      `bottomPx=${area.bottomRect.height} bottom=${mergedBottom.toFixed(1)}`);
   }
 
   private toVp(value: number): number {

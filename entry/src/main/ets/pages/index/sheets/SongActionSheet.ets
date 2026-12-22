@@ -531,15 +531,15 @@ export struct SongActionSheet {
             }
           })
 
-          if (!this.isNasSong()) {
-            this.LyricsSourceItem('folder', 'choose_local_lyrics', '', false)
-          }
           if (!this.isNasSong() && this.vm.cloudLibraryAvailable) {
             this.LyricsSourceItem('cloud-sync', 'source_cloud_sync', 'cloud', false)
           }
           this.LyricsSourceItem('lyrics', 'source_netease', 'netease', false)
           this.LyricsSourceItem('lyrics', 'source_qq', 'qq', false)
           this.LyricsSourceItem('lyrics', 'source_lrclib', 'lrclib', false)
+          if (!this.isNasSong()) {
+            this.LyricsSourceItem('folder', 'choose_local_lyrics', '', false)
+          }
           this.LyricsSourceItem('trash', 'clear', 'clear', true)
         } else if (this.lyricsSubmenu === LyricsSubmenu.OFFSET) {
           SheetHeader({

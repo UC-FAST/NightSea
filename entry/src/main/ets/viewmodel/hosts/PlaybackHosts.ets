@@ -62,6 +62,7 @@ export interface PlaybackHostContext {
   setDurationMs: (durationMs: number) => void;
   setSeeking: (seeking: boolean) => void;
   bumpPlayRequestGeneration: () => void;
+  notifyPlaybackStarted: () => void;
   setQueueRemovedAt: (index: number) => void;
   resetPlayFailures: () => void;
   resetLyrics: () => void;
@@ -161,6 +162,7 @@ export function buildPlaybackHosts(ctx: PlaybackHostContext): PlaybackHosts {
     setDurationMs: (durationMs: number): void => ctx.setDurationMs(durationMs),
     setSeeking: (seeking: boolean): void => ctx.setSeeking(seeking),
     bumpPlayRequestGeneration: (): void => ctx.bumpPlayRequestGeneration(),
+    notifyPlaybackStarted: (): void => ctx.notifyPlaybackStarted(),
     setQueueRemovedAt: (index: number): void => ctx.setQueueRemovedAt(index),
     resetPlayFailures: (): void => ctx.resetPlayFailures(),
     resetLyrics: (): void => ctx.resetLyrics(),

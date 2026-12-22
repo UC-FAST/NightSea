@@ -129,6 +129,9 @@ import smbRulesTest from './SmbRules.test';
 import smbDiscoveryRulesTest from './SmbDiscoveryRules.test';
 import smbHttpRulesTest from './SmbHttpRules.test';
 import playbackLoudnessTest from './PlaybackLoudness.test';
+import loudnessCalibrationTest from './LoudnessCalibration.test';
+import miniPlayerWideRulesTest from './MiniPlayerWideRules.test';
+import safeAreaRulesTest from './SafeAreaRules.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -260,6 +263,9 @@ export default function testsuite() {
   smbDiscoveryRulesTest();
   smbHttpRulesTest();
   playbackLoudnessTest();
+  loudnessCalibrationTest();
   localStorageNamingRulesTest();
   migrationStatusRulesTest();
+  miniPlayerWideRulesTest();
+  safeAreaRulesTest();
 }

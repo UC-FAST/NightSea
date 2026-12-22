@@ -12,7 +12,6 @@ import {
 import { Song } from '../../model/Song';
 import { writeLrcOffset } from '../../model/Lyrics';
 import { AudioTagService } from '../AudioTagService';
-import { LocalLoudnessResult, resolveLocalLoudness } from '../audio/LocalLoudnessResolver';
 import { SongSourceService } from '../SongSourceService';
 import { AudioMetadataSession } from '../audio/AudioMetadataSession';
 import { openReadOnly } from '../../common/FileUtil';
@@ -27,7 +26,7 @@ function titleFromUri(uri: string): string {
   return title.length > 0 ? title : UNKNOWN_SONG;
 }
 
-/** 音频导入：复制到沙箱、解析元数据/内嵌封面、导入同名歌词。 */
+/** 音频导入：复制到沙箱、解析元数据/内嵌封面、导入同名歌词；响度解析延后到首次播放或批量校准。 */
 export class AudioImporter {
   private musicDir: () => string;
   private saveCover: (id: string, pixelMap: image.PixelMap) => Promise<string>;
@@ -388,13 +387,6 @@ export class AudioImporter {
         Logger.warn('Storage', `metadata extraction skipped: ${(err as BusinessError).message}`);
       }
 
-      const loudness: LocalLoudnessResult | undefined =
-        await resolveLocalLoudness(dest, tagCustomInfo);
-      const loudnessGainDb: number = loudness !== undefined ? loudness.gainDb : 0;
-      const loudnessPeak: number = loudness !== undefined ? loudness.peak : 0;
-      const loudnessReady: boolean = loudness !== undefined;
-      const loudnessSource: string = loudness !== undefined ? loudness.source : '';
-
       // 普通导入保持懒解析（打开专辑时回填）；同路径内容刷新时重新读取，避免沿用旧音轨号。
       let trackNo: number = previous !== undefined ? previous.trackNo : 0;
       if (overwrite) {
@@ -416,10 +408,6 @@ export class AudioImporter {
       song.size = sourceStat.size;
       song.modifiedAt = sourceStat.mtime * MS_PER_SECOND;
       song.contentHash = previous !== undefined ? previous.contentHash : '';
-      song.loudnessGainDb = loudnessGainDb;
-      song.loudnessPeak = loudnessPeak;
-      song.loudnessReady = loudnessReady;
-      song.loudnessSource = loudnessSource;
       song.trackNo = trackNo;
       return song;
     } catch (err) {
