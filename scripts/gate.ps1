@@ -1,5 +1,10 @@
-# NightSea local gate: compile + static invalidation/schema checks.
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/gate.ps1
+# NightSea local gate: static checks by default; pass -Full to include incremental build.
+# Usage:
+#   powershell -ExecutionPolicy Bypass -File scripts/gate.ps1          # fast: lint + check arkts + static gates, no build
+#   powershell -ExecutionPolicy Bypass -File scripts/gate.ps1 -Full    # full: lint + incremental build + static gates
+param(
+  [switch]$Full
+)
 $ErrorActionPreference = 'Stop'
 
 # Run every external command through cmd file redirection: hvigor/devecocli daemons can
@@ -32,14 +37,24 @@ function Invoke-GateStep {
   if ($exitCode -ne 0) { exit 1 }
 }
 
-Invoke-GateStep 'devecocli check arkts' 'devecocli check arkts'
-Invoke-GateStep 'devecocli check lint (incremental)' 'devecocli check lint --incremental'
-Invoke-GateStep 'devecocli build' 'devecocli build'
-Invoke-GateStep 'encoding gate' 'node scripts/check-encoding.mjs'
-Invoke-GateStep 'invalidation gate' 'node scripts/check-invalidation.mjs'
-Invoke-GateStep 'schema sync gate' 'node scripts/check-schema-sync.mjs'
-Invoke-GateStep 'silent catch gate' 'node scripts/check-silent-catch.mjs --check'
-Invoke-GateStep 'V1/V2 gate' 'node scripts/check-v1-v2.mjs --check'
+function Invoke-StaticGates {
+  Invoke-GateStep 'encoding gate' 'node scripts/check-encoding.mjs'
+  Invoke-GateStep 'invalidation gate' 'node scripts/check-invalidation.mjs'
+  Invoke-GateStep 'schema sync gate' 'node scripts/check-schema-sync.mjs'
+  Invoke-GateStep 'silent catch gate' 'node scripts/check-silent-catch.mjs --check'
+  Invoke-GateStep 'V1/V2 gate' 'node scripts/check-v1-v2.mjs --check'
+}
+
+if ($Full) {
+  Write-Host 'Gate mode: full (lint + build + static gates)'
+  Invoke-GateStep 'devecocli check lint (incremental)' 'devecocli check lint --incremental'
+  Invoke-GateStep 'devecocli build' 'devecocli build'
+} else {
+  Write-Host 'Gate mode: fast (lint + check arkts + static gates, no build)'
+  Invoke-GateStep 'devecocli check lint (incremental)' 'devecocli check lint --incremental'
+  Invoke-GateStep 'devecocli check arkts' 'devecocli check arkts'
+}
+Invoke-StaticGates
 
 Write-Host ''
 Write-Host 'Static gates passed.'

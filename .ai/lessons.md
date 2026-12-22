@@ -267,3 +267,18 @@
 - 原因：即使 `scripts/gate.ps1` 内部已用临时日志文件隔离 daemon，`pwsh 7` 外层的 `*>` 仍可能让 hvigor/devecocli 常驻进程继承该输出句柄，PowerShell 一直等待 EOF；不是编译/代码卡死。
 - 错误写法：对 `scripts/gate.ps1` 使用 `*>`、`>` 或 `| Tee-Object` 等 PowerShell 重定向/管道；遇到长时间无输出时直接中止，不看已写入的日志和产物时间戳。
 - 正确写法：直接运行 `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/gate.ps1`（不重定向、不接管道），以输出末尾 `Static gates passed.` 和 `$LASTEXITCODE -eq 0` 判定；确需落盘日志时改用前述 `cmd /c "... gate.ps1 > 新日志 2>&1"` 并避免复用被 daemon 占用的旧日志。若已发生挂起：先看 `.ai/evidence/*.log` 末尾是否已 `Static gates passed.`、检查新生成 HAP/`.so` 时间戳，确认完成即可，不要重复跑长编译或误杀其他进程。
+
+## 构建策略：默认增量 / Hot Reload，避免反复 clean
+
+- 用户要求（2026-12-22）：日常改动优先快速验证，默认流程：
+  - 改完 ArkTS 先 `devecocli check arkts <改动文件>`。
+  - 需要设备/模拟器查看改动时优先增量部署：
+    - Hot Reload：后台 `devecocli run --module entry --device <设备> --hotreload`，改动列表写入 `.hvigor/changes.txt`，再执行 `devecocli run --module entry --device <设备> --hotreload-apply changes.txt`；结束后停止后台进程并执行 `devecocli run --hotreload stop`。
+    - 重启式增量部署：`devecocli run --module entry --device <设备> --apply changes.txt`（首次需完整 `devecocli run` 一次生成 `buildConfig.json`）。
+  - 非热重载改动（资源、原生 C++、状态装饰器结构、manifest、签名等）才用完整 `devecocli run` / `devecocli build`。
+- **需要 build 时默认直接 `devecocli build` 增量构建，不要每次都 `devecocli build clean`**；只有出现异常情况（如 `.tsbuildinfo` ENOENT 等缓存/构建产物错误、资源/manifest/native 改动未生效、怀疑旧产物混装）才 clean 后重建。
+- Gate 分两档（V1/V2 gate 保留）：
+  - 默认 `scripts/gate.ps1` 为轻量 gate：`check lint --incremental` + `check arkts` + encoding/invalidation/schema/silent catch/V1-V2，**不执行 build**，适合日常/改完代码快速校验。
+  - `scripts/gate.ps1 -Full` 为完整 gate：`check lint --incremental` + 增量 `devecocli build` + 上述轻量门禁（跳过重复 `check arkts`），适合提交前/里程碑；仍默认不 clean。
+- 全量单测仍在里程碑、提交前或需要完整回归时运行；纯 UI/文案/布局/动画改动可跳过，不要每次小改动都 clean + 全量验证。
+- Hot Reload 限制：单模块；仅 ArkTS 非状态代码（UI 属性值、文案、方法体、表达式）可热重载；`@State`/状态结构、资源、native、`feature`/`hsp` 依赖改动不可热重载。

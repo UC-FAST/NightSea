@@ -250,8 +250,6 @@ export struct CloudSyncSection {
 @ComponentV2
 export struct PlaybackSection {
   @Require @Param vm: PlayerViewModel;
-  /** 双栏布局下作为右列首项时传 true，让“播放”标题与左列“同步”顶部对齐。 */
-  @Param firstSection: boolean = false;
   @Event onOpenBlocklist: () => void = () => {
   };
   @Local private blocklistCountValue: number = 0;
@@ -400,7 +398,7 @@ export struct PlaybackSection {
     Column() {
       SettingsSectionTitle({
         title: $r('app.string.playback_section'),
-        topGap: this.firstSection ? 0 : SECTION_GAP
+        topGap: SECTION_GAP
       })
 
       GlassCard() {
@@ -469,12 +467,17 @@ export struct PlaybackSection {
 /** 通知设置：跳转系统应用通知管理。 */
 @ComponentV2
 export struct NotificationSection {
+  /** 双栏布局下作为某列首项时传 true，让分组标题与另一列首项顶部对齐。 */
+  @Param firstSection: boolean = false;
   @Event onOpen: () => void = () => {
   };
 
   build() {
     Column() {
-      SettingsSectionTitle({ title: $r('app.string.notification_section') })
+      SettingsSectionTitle({
+        title: $r('app.string.notification_section'),
+        topGap: this.firstSection ? 0 : SECTION_GAP
+      })
 
       GlassCard() {
         SettingsRow({
@@ -503,6 +506,8 @@ export struct NotificationSection {
 /** 交互设置：曲库布局（列表 / 网格）与智感握姿（自动 / 固定左手 / 固定右手）。 */
 @ComponentV2
 export struct InteractionSection {
+  /** 双栏布局下作为某列首项时传 true，让分组标题与另一列首项顶部对齐。 */
+  @Param firstSection: boolean = false;
   @Param listRowsLayout: boolean = true;
   @Event onSelectLayout: (listRows: boolean) => void = () => {
   };
@@ -576,7 +581,10 @@ export struct InteractionSection {
 
   build() {
     Column() {
-      SettingsSectionTitle({ title: $r('app.string.interaction_section') })
+      SettingsSectionTitle({
+        title: $r('app.string.interaction_section'),
+        topGap: this.firstSection ? 0 : SECTION_GAP
+      })
 
       GlassCard() {
         Column() {

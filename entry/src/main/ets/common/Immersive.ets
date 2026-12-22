@@ -10,7 +10,7 @@ import { Theme } from './Theme';
  * 低版本设备、系统关闭光感或读取失败时统一返回 undefined，调用点自动退回自绘玻璃。
  *
  * 档位按官方建议取值：顶部悬浮 ULTRA_THIN、内容卡片 REGULAR、
- * 任意位置弹出卡片 THICK、底部弹层（半模态）ULTRA_THICK。
+ * 任意位置弹出卡片 THICK；底部弹层（半模态）统一固定底色，不使用系统材质。
  */
 export class Immersive {
   private static probed: boolean = false;
@@ -18,7 +18,6 @@ export class Immersive {
   private static chromeMaterial: uiMaterial.Material | undefined = undefined;
   private static controlMaterial: uiMaterial.Material | undefined = undefined;
   private static cardMaterial: uiMaterial.Material | undefined = undefined;
-  private static sheetMaterial: uiMaterial.Material | undefined = undefined;
 
   /**
    * 是否使用系统沉浸材质。
@@ -64,18 +63,9 @@ export class Immersive {
     return Immersive.cardMaterial;
   }
 
-  /** 底部弹层：超厚材质，保证大面板上的文字对比度；disabled 时显式使用空材质关闭沉浸光感。 */
-  static sheet(disabled: boolean = false): uiMaterial.Material | undefined {
-    if (disabled) {
-      return uiMaterial.Material.empty;
-    }
-    if (!Immersive.isAvailable()) {
-      return undefined;
-    }
-    if (Immersive.sheetMaterial === undefined) {
-      Immersive.sheetMaterial = Immersive.create(uiMaterial.ImmersiveStyle.ULTRA_THICK, false);
-    }
-    return Immersive.sheetMaterial;
+  /** 半模态统一固定底色：返回空材质显式关闭系统沉浸光感（需传 Material.empty 而非 undefined）。 */
+  static sheet(): uiMaterial.Material {
+    return uiMaterial.Material.empty;
   }
 
   private static create(style: uiMaterial.ImmersiveStyle, interactive: boolean,

@@ -1266,10 +1266,9 @@ struct Index {
       keyboardAvoidMode: this.assembly.sheetPresenter.sheetKeyboardAvoidMode(),
       dragBar: true,
       showClose: false,
-      backgroundColor: this.sheet.active === SheetKind.QUEUE
-        ? Theme.QUEUE_SHEET_BG
-        : (Immersive.isAvailable() ? Color.Transparent : Theme.BG_ELEV),
-      systemMaterial: Immersive.sheet(this.sheet.active === SheetKind.QUEUE),
+      // 所有半模态统一固定底色并关闭系统沉浸材质，保证跨设备与显示方向颜色一致。
+      backgroundColor: Theme.SHEET_BG,
+      systemMaterial: Immersive.sheet(),
       onWillDismiss: (action: DismissSheetAction) => {
         this.assembly.sheetPresenter.handleWillDismiss(action);
       },

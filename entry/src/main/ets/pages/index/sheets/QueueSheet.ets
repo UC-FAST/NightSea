@@ -2,19 +2,22 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { I18n } from '../../../common/I18n';
 import { showConfirmDialog } from '../../../common/Dialog';
 import { Theme } from '../../../common/Theme';
-import { Icon } from '../../../common/Icons';
 import { VisualLevel } from '../../../common/VisualLevel';
 import { Song } from '../../../model/Song';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
+import { GripState, gripState } from '../../../viewmodel/GripState';
 import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { SheetHeader } from '../../../components/SheetHeader';
+import { TapButton } from '../../../components/TapButton';
 import { SongActionRow } from '../../../components/SongActionRow';
 import { EmptyStateView } from '../../../components/EmptyStateView';
 import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SHEET_SIDE_PADDING, SHEET_TOP_PADDING, SURFACE_FADE_LENGTH
 } from '../../../common/LayoutConstants';
 import { SHEET_INITIAL_SCROLL_DELAY_MS } from '../../../common/UiTiming';
-import { QUEUE_ITEM_GAP, QUEUE_LIST_MIN_HEIGHT } from '../../../common/library/LibraryConstants';
+import {
+  INDEX_SLIDE_MS, INDEX_SLIDE_SETTLE_MS, QUEUE_ITEM_GAP, QUEUE_LIST_MIN_HEIGHT
+} from '../../../common/library/LibraryConstants';
 
 /** 悬浮半透明页头模糊参数，与设置主页/NAS 面板一致。 */
 const QUEUE_HEADER_BLUR_FALLBACK_FRACTION: number = 0.12;
@@ -22,13 +25,30 @@ const QUEUE_HEADER_BLUR_MIN_FRACTION: number = 0.02;
 const QUEUE_HEADER_BLUR_MAX_FRACTION: number = 0.9;
 const QUEUE_HEADER_BLUR_MID_RATIO: number = 0.55;
 const QUEUE_HEADER_BLUR_MID_DEGREE: number = 0.55;
-/** 右下角悬浮圆形按钮尺寸、间距与距右/距下边距。 */
-const QUEUE_FLOATING_ACTION_SIZE: number = 44;
+/** 右下角悬浮按钮：48vp 热区包 40vp 视觉圆（四边各 4vp 内缩）与 20vp 图标。 */
+const QUEUE_FLOATING_ACTION_SIZE: number = 48;
+const QUEUE_FLOATING_ACTION_VISUAL_SIZE: number = 40;
+const QUEUE_FLOATING_ACTION_ICON_SIZE: number = 20;
 const QUEUE_FLOATING_ACTION_GAP: number = 12;
-const QUEUE_FLOATING_ACTION_INSET: number = 20;
-/** 列表末尾留白：按钮高度 + 底部边距 + 按钮上方额外间距，保证末项可滚到按钮上方。 */
+/** 热区距右 16vp（视觉圆距右 20vp，与列表内容对齐）、距底 60vp（视觉圆距底 64vp）。 */
+const QUEUE_FLOATING_ACTION_SIDE_INSET: number = 16;
+const QUEUE_FLOATING_ACTION_BOTTOM_INSET: number = 60;
+/** 列表末尾留白：热区高度 + 底部边距 + 按钮上方额外间距，保证末项可滚到按钮上方。 */
 const QUEUE_FLOATING_ACTION_CLEARANCE: number =
-  QUEUE_FLOATING_ACTION_SIZE + QUEUE_FLOATING_ACTION_INSET + 12;
+  QUEUE_FLOATING_ACTION_SIZE + QUEUE_FLOATING_ACTION_BOTTOM_INSET + 12;
+/** 换侧时额外越界距离，保证双按钮整行完全滑出屏幕边缘。 */
+const QUEUE_FLOATING_ACTION_SLIDE_GAP: number = 16;
+const QUEUE_FLOATING_ACTION_SLIDE_DISTANCE: number =
+  QUEUE_FLOATING_ACTION_SIZE * 2 + QUEUE_FLOATING_ACTION_GAP +
+  QUEUE_FLOATING_ACTION_SIDE_INSET + QUEUE_FLOATING_ACTION_SLIDE_GAP;
+const LEFT_QUEUE_ACTIONS_TRANSITION: TransitionEffect =
+  TransitionEffect.translate({ x: -QUEUE_FLOATING_ACTION_SLIDE_DISTANCE })
+    .combine(TransitionEffect.OPACITY)
+    .animation({ duration: INDEX_SLIDE_MS, curve: Theme.EASE });
+const RIGHT_QUEUE_ACTIONS_TRANSITION: TransitionEffect =
+  TransitionEffect.translate({ x: QUEUE_FLOATING_ACTION_SLIDE_DISTANCE })
+    .combine(TransitionEffect.OPACITY)
+    .animation({ duration: INDEX_SLIDE_MS, curve: Theme.EASE });
 
 @ComponentV2
 export struct QueueSheet {
@@ -43,13 +63,25 @@ export struct QueueSheet {
   @Event onRemove: (song: Song) => void = () => {};
   @Local private queueCountValue: number = 0;
   @Local private headerHeightVp: number = 0;
+  @Local private grip: GripState = gripState;
+  @Local private actionsOnLeftSide: boolean = false;
+  @Local private showLeftActions: boolean = false;
+  @Local private showRightActions: boolean = false;
+  @Local private actionsSwitching: boolean = false;
   private source: ArrayDataSource<Song> = new ArrayDataSource<Song>();
   private listScroller: Scroller = new Scroller();
   private didInitialScroll: boolean = false;
   private initialScrollTimer: number = -1;
+  private actionsSwitchTimer: number = -1;
+  private actionsSwitchToken: number = 0;
 
   aboutToAppear(): void {
     this.onQueueVersionChanged();
+    const onLeft: boolean = this.grip.isLeft();
+    this.actionsOnLeftSide = onLeft;
+    this.showLeftActions = onLeft;
+    this.showRightActions = !onLeft;
+    this.actionsSwitching = false;
   }
 
   aboutToDisappear(): void {
@@ -57,6 +89,50 @@ export struct QueueSheet {
       clearTimeout(this.initialScrollTimer);
       this.initialScrollTimer = -1;
     }
+    this.actionsSwitchToken++;
+    this.actionsSwitching = false;
+    if (this.actionsSwitchTimer >= 0) {
+      clearTimeout(this.actionsSwitchTimer);
+      this.actionsSwitchTimer = -1;
+    }
+  }
+
+  @Monitor('grip.holdingSide')
+  onGripSideChanged(mon?: IMonitor): void {
+    this.syncActionsSide();
+  }
+
+  private syncActionsSide(): void {
+    const target: boolean = this.grip.isLeft();
+    if (this.actionsSwitching || target === this.actionsOnLeftSide) {
+      return;
+    }
+    this.startActionsSwitch(target);
+  }
+
+  private startActionsSwitch(target: boolean): void {
+    if (this.actionsSwitching || target === this.actionsOnLeftSide) {
+      return;
+    }
+    this.actionsSwitching = true;
+    this.actionsOnLeftSide = target;
+    this.showLeftActions = target;
+    this.showRightActions = !target;
+    this.scheduleActionsSettle(++this.actionsSwitchToken);
+  }
+
+  private scheduleActionsSettle(token: number): void {
+    this.actionsSwitchTimer = setTimeout(() => {
+      if (token !== this.actionsSwitchToken) {
+        return;
+      }
+      this.actionsSwitchTimer = -1;
+      this.actionsSwitching = false;
+      const target: boolean = this.grip.isLeft();
+      if (target !== this.actionsOnLeftSide) {
+        this.startActionsSwitch(target);
+      }
+    }, INDEX_SLIDE_MS + INDEX_SLIDE_SETTLE_MS);
   }
 
   @Monitor('vm.queueIds', 'vm.nasQueueVersion', 'vm.libraryVersion', 'vm.blocklistIds', 'vm.cloudBadge',
@@ -133,21 +209,18 @@ export struct QueueSheet {
 
   @Builder
   SaveAction() {
-    Button({ type: ButtonType.Circle, stateEffect: true }) {
-      Icon({
-        name: 'add-songlist',
-        iconSize: Theme.ICON_SIZE_SMALL,
-        color: Theme.ON_ACCENT
-      })
-    }
-    .width(QUEUE_FLOATING_ACTION_SIZE)
-    .height(QUEUE_FLOATING_ACTION_SIZE)
-    .padding(0)
-    .backgroundColor(Theme.ACCENT)
-    .accessibilityLevel('yes')
-    .accessibilityText(I18n.t('save_to_playlist'))
-    .onClick(() => {
-      this.onSaveToPlaylist();
+    TapButton({
+      iconName: 'add-songlist',
+      hitSize: QUEUE_FLOATING_ACTION_SIZE,
+      visualSize: QUEUE_FLOATING_ACTION_VISUAL_SIZE,
+      iconSize: QUEUE_FLOATING_ACTION_ICON_SIZE,
+      color: Theme.ON_ACCENT,
+      bg: Theme.TRANSPARENT,
+      strokeWidth: Theme.ICON_STROKE_DEFAULT,
+      accessibilityLabel: I18n.t('save_to_playlist'),
+      onTap: () => {
+        this.onSaveToPlaylist();
+      }
     })
   }
 
@@ -166,33 +239,60 @@ export struct QueueSheet {
 
   @Builder
   ClearAction() {
-    Button({ type: ButtonType.Circle, stateEffect: true }) {
-      Icon({
-        name: 'trash',
-        iconSize: Theme.ICON_SIZE_SMALL,
-        color: Theme.ON_ACCENT
-      })
-    }
-    .width(QUEUE_FLOATING_ACTION_SIZE)
-    .height(QUEUE_FLOATING_ACTION_SIZE)
-    .padding(0)
-    .backgroundColor(Theme.DANGER)
-    .accessibilityLevel('yes')
-    .accessibilityText(I18n.t('clear_queue'))
-    .onClick(() => {
-      this.confirmClearQueue();
+    TapButton({
+      iconName: 'trash',
+      hitSize: QUEUE_FLOATING_ACTION_SIZE,
+      visualSize: QUEUE_FLOATING_ACTION_VISUAL_SIZE,
+      iconSize: QUEUE_FLOATING_ACTION_ICON_SIZE,
+      color: Theme.DANGER,
+      bg: Theme.TRANSPARENT,
+      strokeWidth: Theme.ICON_STROKE_DEFAULT,
+      accessibilityLabel: I18n.t('clear_queue'),
+      onTap: () => {
+        this.confirmClearQueue();
+      }
     })
+  }
+
+  private showSaveAction(): boolean {
+    return !this.vm.isNasPlayback() && this.queueCount() > 0;
   }
 
   @Builder
   FloatingActionsLayer() {
-    Row({ space: QUEUE_FLOATING_ACTION_GAP }) {
-      if (!this.vm.isNasPlayback() && this.queueCount() > 0) {
-        this.SaveAction()
+    Stack() {
+      if (this.showLeftActions) {
+        Row({ space: QUEUE_FLOATING_ACTION_GAP }) {
+          this.ClearAction()
+          if (this.showSaveAction()) {
+            this.SaveAction()
+          }
+        }
+        .position({
+          left: QUEUE_FLOATING_ACTION_SIDE_INSET,
+          bottom: QUEUE_FLOATING_ACTION_BOTTOM_INSET
+        })
+        .transition(LEFT_QUEUE_ACTIONS_TRANSITION)
+        .hitTestBehavior(this.actionsSwitching ? HitTestMode.None : HitTestMode.Default)
       }
-      this.ClearAction()
+      if (this.showRightActions) {
+        Row({ space: QUEUE_FLOATING_ACTION_GAP }) {
+          if (this.showSaveAction()) {
+            this.SaveAction()
+          }
+          this.ClearAction()
+        }
+        .position({
+          right: QUEUE_FLOATING_ACTION_SIDE_INSET,
+          bottom: QUEUE_FLOATING_ACTION_BOTTOM_INSET
+        })
+        .transition(RIGHT_QUEUE_ACTIONS_TRANSITION)
+        .hitTestBehavior(this.actionsSwitching ? HitTestMode.None : HitTestMode.Default)
+      }
     }
-    .position({ right: QUEUE_FLOATING_ACTION_INSET, bottom: QUEUE_FLOATING_ACTION_INSET })
+    .width('100%')
+    .height('100%')
+    .hitTestBehavior(HitTestMode.Transparent)
     .zIndex(3)
   }
 

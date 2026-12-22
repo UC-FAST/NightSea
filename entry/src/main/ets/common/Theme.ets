@@ -6,7 +6,7 @@ import { curves } from '@kit.ArkUI';
  * 颜色对齐 HarmonyOS Design：
  * - 深色：页面纯黑 #000000，卡片 10% 白，主文字 90% 白，次文字 60% 白，三级文字 40% 白；
  * - 浅色：页面 #F6F7F9，卡片纯白，实色黑/灰文字，控件白色细边框；
- * - 唯一主色 #256A3C，按下态 #1B4C2B，警示色 #E84026。
+ * - 唯一主色 #256A3C，按下态 #1B4C2B，警示色 #D22630。
  *
  * 颜色是可变静态字段：切换主题时调用 applyMode()，调用方负责重建视图树。
  */
@@ -46,9 +46,9 @@ export class Theme {
 
   static TRANSPARENT: string = 'rgba(0,0,0,0)';
   static MASK_52: string = 'rgba(0,0,0,0.52)';
-  static DANGER: string = '#E84026';
-  /** 播放列表半模态固定底色：跳过系统材质透底，跨设备与显示方向保持一致。 */
-  static readonly QUEUE_SHEET_BG: string = '#232323';
+  static DANGER: string = '#D22630';
+  /** 半模态统一固定底色：关闭系统材质透底，跨设备与显示方向保持一致。 */
+  static readonly SHEET_BG: string = '#232323';
 
   // ---- 背景专用：封面模糊层与压暗/雾化 ----
   static BG_COVER_OPACITY: number = 0.34;
@@ -90,7 +90,7 @@ export class Theme {
       Theme.TRACK_UNPLAYED = 'rgba(255,255,255,0.20)';
 
       Theme.MASK_52 = 'rgba(0,0,0,0.52)';
-      Theme.DANGER = '#E84026';
+      Theme.DANGER = '#D22630';
 
       Theme.BG_COVER_OPACITY = 0.34;
       Theme.BG_GLOW = 'rgba(37,106,60,0)';
@@ -127,7 +127,7 @@ export class Theme {
       Theme.TRACK_UNPLAYED = 'rgba(15,23,42,0.16)';
 
       Theme.MASK_52 = 'rgba(255,255,255,0.55)';
-      Theme.DANGER = '#E84026';
+      Theme.DANGER = '#D22630';
 
       Theme.BG_COVER_OPACITY = 0;
       Theme.BG_GLOW = 'rgba(37,106,60,0.06)';

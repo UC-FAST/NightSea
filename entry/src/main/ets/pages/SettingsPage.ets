@@ -526,27 +526,28 @@ export struct SettingsPage {
     Row({ space: SETTINGS_COLUMN_GAP }) {
       Column() {
         this.CloudSection()
+        PlaybackSection({
+          vm: this.vm,
+          onOpenBlocklist: () => {
+            this.controller.open(SettingsPanel.BLOCKED);
+          }
+        })
         Row().height(SETTINGS_LIST_TRAILING_GAP)
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
       Column() {
-        PlaybackSection({
-          vm: this.vm,
-          firstSection: true,
-          onOpenBlocklist: () => {
-            this.controller.open(SettingsPanel.BLOCKED);
-          }
-        })
         if (notificationSettingsState.showManagement()) {
           NotificationSection({
+            firstSection: true,
             onOpen: () => {
               this.vm.openNotificationSettings();
             }
           })
         }
         InteractionSection({
+          firstSection: !notificationSettingsState.showManagement(),
           listRowsLayout: this.listRowsLayout,
           onSelectLayout: (listRows: boolean) => {
             this.onSelectLayout(listRows);
