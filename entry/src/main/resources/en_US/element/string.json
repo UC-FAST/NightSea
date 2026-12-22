@@ -713,6 +713,10 @@
                        "value":  "Add connection"
                    },
                    {
+                       "name":  "nas_report_complaint_link",
+                       "value":  "Report & complaints >"
+                   },
+                   {
                        "name":  "nas_edit_connection",
                        "value":  "Edit connection"
                    },

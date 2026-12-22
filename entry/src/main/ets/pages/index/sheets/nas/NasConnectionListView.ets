@@ -1,3 +1,5 @@
+import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { Theme } from '../../../../common/Theme';
 import { I18n } from '../../../../common/I18n';
 import { REFRESH_INDICATOR_MIN_MS } from '../../../../common/UiTiming';
@@ -10,11 +12,15 @@ import { NasConnection } from '../../../../model/NasConnection';
 import { NasImportController } from '../../../../service/nas/NasImportController';
 import { nasErrorMessage } from '../../../../service/nas/NasErrorMapping';
 import { showConfirmDialog } from '../../../../common/Dialog';
+import { noteFailure } from '../../../../common/BackgroundFailure';
 
 const ROW_HEIGHT: number = 72;
 const ROW_SIDE_PADDING: number = 8;
 const ACTION_BUTTON_HEIGHT: number = 42;
 const FLOATING_ACTION_TOP_GAP: number = 12;
+const REPORT_COMPLAINT_URL: string = 'https://www.12377.cn/';
+const REPORT_LINK_HEIGHT: number = 32;
+const REPORT_LINK_BOTTOM_GAP: number = 4;
 
 @ComponentV2
 export struct NasConnectionListView {
@@ -61,11 +67,29 @@ export struct NasConnectionListView {
     return this.floatingActionBottomInset > 0;
   }
 
+  private showReportComplaint(): boolean {
+    return this.controller.connections.length === 0;
+  }
+
   private floatingListBottomSpacer(): number {
     if (!this.isFloatingAction()) {
       return 0;
     }
-    return this.floatingActionBottomInset + ACTION_BUTTON_HEIGHT + FLOATING_ACTION_TOP_GAP;
+    const reportExtra: number = this.showReportComplaint()
+      ? REPORT_LINK_HEIGHT + REPORT_LINK_BOTTOM_GAP
+      : 0;
+    return this.floatingActionBottomInset + ACTION_BUTTON_HEIGHT + FLOATING_ACTION_TOP_GAP + reportExtra;
+  }
+
+  private openReportComplaint(): void {
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      return;
+    }
+    context.openLink(REPORT_COMPLAINT_URL).catch((err: BusinessError) => {
+      noteFailure('NasConnectionList', 'openReportComplaint', err);
+    });
   }
 
   private confirmDelete(connection: NasConnection): void {
@@ -178,6 +202,37 @@ export struct NasConnectionListView {
   }
 
   @Builder
+  ReportComplaintLink() {
+    Row() {
+      Text(I18n.t('nas_report_complaint_link'))
+        .fontSize(Theme.F_AUX)
+        .fontColor(Theme.TEXT_3)
+    }
+    .height(REPORT_LINK_HEIGHT)
+    .padding({ left: 12, right: 12 })
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityLevel('yes')
+    .accessibilityText(I18n.t('nas_report_complaint_link'))
+    .onClick(() => {
+      this.openReportComplaint();
+    })
+  }
+
+  @Builder
+  BottomBar() {
+    Column({ space: REPORT_LINK_BOTTOM_GAP }) {
+      if (this.showReportComplaint()) {
+        this.ReportComplaintLink()
+      }
+      this.BottomActions()
+    }
+    .width('100%')
+  }
+
+  @Builder
   BottomActions() {
     Button({ type: ButtonType.Capsule, stateEffect: true }) {
       Row({ space: 8 }) {
@@ -267,7 +322,7 @@ export struct NasConnectionListView {
 
         if (this.isFloatingAction()) {
           Column() {
-            this.BottomActions()
+            this.BottomBar()
           }
           .width('100%')
           .padding({ bottom: this.floatingActionBottomInset })
@@ -278,7 +333,7 @@ export struct NasConnectionListView {
       .layoutWeight(1)
 
       if (!this.isFloatingAction()) {
-        this.BottomActions()
+        this.BottomBar()
       }
     }
     .width('100%')

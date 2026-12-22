@@ -717,6 +717,10 @@
                        "value":  "添加连接"
                    },
                    {
+                       "name":  "nas_report_complaint_link",
+                       "value":  "举报与投诉>"
+                   },
+                   {
                        "name":  "nas_edit_connection",
                        "value":  "编辑连接"
                    },
