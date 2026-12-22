@@ -9,7 +9,7 @@ import { beginCoverShareDrag } from '../common/CoverDrag';
 import { Icon } from '../common/Icons';
 import { Immersive } from '../common/Immersive';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
-import { PLAYER_COMPACT_HEIGHT_VP, coverDimensionVp } from '../common/DisplaySize';
+import { PLAYER_COMPACT_HEIGHT_VP, coverDimensionVp, embeddedPlayerCoverVp } from '../common/DisplaySize';
 import { resolveWindowHeightVp, resolveWindowWidthVp } from '../common/WindowMetrics';
 import { LAYOUT_EPSILON } from '../common/LayoutConstants';
 import { I18n } from '../common/I18n';
@@ -31,11 +31,6 @@ const COMPACT_COVER_MAX: number = 130;
 const COMPACT_INFO_MARGIN_TOP: number = 4;
 const COMPACT_TITLE_SIZE: number = 18;
 const COMPACT_ARTIST_SIZE: number = 13;
-/** 横屏单页分栏时，标题/歌手/间距占用的高度估算。 */
-const EMBEDDED_INFO_BLOCK: number = 84;
-const MIN_EMBEDDED_COVER: number = 120;
-/** 横屏单页分栏时封面的缩小系数。 */
-const EMBEDDED_COVER_SCALE: number = 0.85;
 const FAVORITE_BUTTON_SIZE: number = 48;
 const FAVORITE_BUTTON_GAP: number = 16;
 const INFO_MARGIN_TOP_COMPACT: number = 8;
@@ -261,14 +256,10 @@ struct PlayerView {
     if (!this.embedded) {
       return coverDimensionVp(width, height, true);
     }
-    // 父级把「封面 + 信息 + 控件」整体垂直居中，上下留白相等；
-    // 因此按两侧各预留一个顶栏高度来收缩封面，居中后不会与顶栏重叠。
-    const topBar: number = this.safeTop + Theme.TOP_BAR_HEIGHT;
-    const available: number = height - topBar * 2 - EMBEDDED_INFO_BLOCK - PLAYER_DOCK_EMBEDDED_HEIGHT;
-    const columnWidth: number = this.contentWidth > 0 ? this.contentWidth : width * 0.5;
-    const maxByColumn: number = Math.max(MIN_EMBEDDED_COVER, columnWidth - Theme.PAGE_PADDING * 2);
-    return Math.max(MIN_EMBEDDED_COVER,
-      Math.min(coverDimensionVp(width, height, true) * EMBEDDED_COVER_SCALE, available, maxByColumn));
+    // 父级把「封面 + 信息 + 控件」放在顶栏下方可用区域内垂直居中；
+    // 封面尺寸只避开一次顶栏，并在底部保留统一呼吸间距。
+    return embeddedPlayerCoverVp(width, height, this.safeTop, this.contentWidth,
+      PLAYER_DOCK_EMBEDDED_HEIGHT);
   }
 
   /** 窄屏封面整体上移量；宽屏与短屏保持原位。 */

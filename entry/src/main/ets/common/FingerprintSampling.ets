@@ -37,9 +37,14 @@ export function fingerprintFromBlocks(size: number, blocks: ArrayBuffer[]): stri
   if (size <= 0 || blocks.length === 0) {
     return '';
   }
-  const hasher: hash.HashStream = hash.createHash('sha256');
-  for (let i = 0; i < blocks.length; i++) {
-    hasher.update(blocks[i]);
+  try {
+    const hasher: hash.HashStream = hash.createHash('sha256');
+    for (let i = 0; i < blocks.length; i++) {
+      hasher.update(blocks[i]);
+    }
+    return fingerprintKey(size, hasher.digest());
+  } catch (err) {
+    // 哈希计算失败按无指纹处理，调用方回退为空 key
+    return '';
   }
-  return fingerprintKey(size, hasher.digest());
 }

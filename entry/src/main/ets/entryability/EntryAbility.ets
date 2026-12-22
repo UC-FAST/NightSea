@@ -7,6 +7,7 @@ import { rpc } from '@kit.IPCKit';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { applySystemBars } from '../common/WindowChrome';
 import { isFoldFullyExpanded } from '../common/FoldExpansion';
+import { shouldAutoRotateOrientation } from '../common/OrientationPolicy';
 import { I18n } from '../common/I18n';
 import { isLrcOpenUri, lrcFileName } from '../common/LrcImport';
 import { i18n } from '@kit.LocalizationKit';
@@ -19,6 +20,8 @@ import { DEFAULT_PLAYBACK_SPEED } from '../model/PlaybackSpeed';
 const DOMAIN = 0x0000;
 const SHARE_ACTION_SEND_DATA = 'ohos.want.action.sendData';
 const SHARE_ACTION_SEND_MULTIPLE_DATA = 'ohos.want.action.sendMultipleData';
+/** 折叠状态先于显示模式切换：延迟复读屏幕尺寸，避免按旧屏尺寸误判 Pura X。 */
+const ORIENTATION_REAPPLY_DELAY_MS: number = 150;
 
 /** call 事件需要返回一个 Parcelable，卡片侧不关心具体内容。 */
 class CardReply implements rpc.Parcelable {
@@ -49,8 +52,12 @@ export default class EntryAbility extends UIAbility {
   private mainWindow: window.Window | undefined = undefined;
   /** 页面已加载标记：onWindowStageCreate/onWindowStageRestore 二选一触发，避免重复 loadContent。 */
   private contentLoaded: boolean = false;
-  /** 折叠状态监听：展开时自动旋转，折叠/半折叠时回到竖屏。 */
+  /** 折叠状态监听：展开时自动旋转，折叠/半折叠时回到竖屏；Pura X 不允许旋转。 */
   private foldStatusListener: ((status: display.FoldStatus) => void) | undefined = undefined;
+  /** 折叠显示模式监听：内屏/外屏切换后按最新屏幕尺寸重新应用方向策略。 */
+  private foldDisplayModeListener: ((mode: display.FoldDisplayMode) => void) | undefined = undefined;
+  /** 折叠状态变化后的延迟复算定时器：-1 表示未调度。 */
+  private orientationReapplyTimer: number = -1;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onCreate');
@@ -408,6 +415,7 @@ export default class EntryAbility extends UIAbility {
 
   /**
    * 平板始终自动旋转；可折叠设备仅在展开时自动旋转；
+   * Pura X 不允许旋转（按屏幕尺寸识别，展开内屏也固定竖屏）；
    * 普通手机、折叠外屏与半折叠状态保持竖屏。
    */
   private applyPreferredOrientation(expanded: boolean): void {
@@ -419,34 +427,82 @@ export default class EntryAbility extends UIAbility {
     if (win === undefined) {
       return;
     }
-    const auto: boolean = deviceInfo.deviceType === 'tablet' || foldExpanded;
+    let widthPx: number = 0;
+    let heightPx: number = 0;
+    let densityDpi: number = 0;
+    try {
+      const screen: display.Display = display.getDefaultDisplaySync();
+      widthPx = screen.width;
+      heightPx = screen.height;
+      densityDpi = screen.densityDPI;
+    } catch (err) {
+      hilog.warn(DOMAIN, 'NightSea', 'read display metrics failed: %{public}s',
+        (err as BusinessError).message);
+    }
+    // Pura X 不允许旋转：尺寸命中时优先返回 false，覆盖 tablet 与 foldExpanded 分支。
+    const auto: boolean = shouldAutoRotateOrientation(deviceInfo.deviceType, foldExpanded,
+      widthPx, heightPx, densityDpi);
     win.setPreferredOrientation(auto ? window.Orientation.AUTO_ROTATION : window.Orientation.PORTRAIT)
       .catch((err: BusinessError) => {
         hilog.warn(DOMAIN, 'NightSea', 'set orientation failed: %{public}s', err.message);
       });
-    hilog.info(DOMAIN, 'NightSea', 'orientation auto=%{public}s', auto ? 'true' : 'false');
+    const metrics: string = `${widthPx}x${heightPx}@${densityDpi}`;
+    hilog.info(DOMAIN, 'NightSea', 'orientation auto=%{public}s size=%{public}s',
+      auto ? 'true' : 'false', metrics);
   }
 
-  /** 监听折叠状态变化，实时切换可旋转方向。 */
+  /** 折叠状态与屏幕尺寸切换存在先后：延迟复算一次方向策略。 */
+  private scheduleOrientationReapply(): void {
+    if (this.orientationReapplyTimer >= 0) {
+      clearTimeout(this.orientationReapplyTimer);
+    }
+    this.orientationReapplyTimer = setTimeout(() => {
+      this.orientationReapplyTimer = -1;
+      this.applyPreferredOrientation(this.isFoldExpanded());
+    }, ORIENTATION_REAPPLY_DELAY_MS);
+  }
+
+  /** 监听折叠状态与显示模式变化，实时切换可旋转方向；Pura X 不允许旋转。 */
   private initFoldOrientationWatcher(): void {
-    if (!this.isFoldableDevice() || this.foldStatusListener !== undefined) {
+    if (!this.isFoldableDevice()) {
       return;
     }
-    const listener: (status: display.FoldStatus) => void = (status: display.FoldStatus): void => {
-      hilog.info(DOMAIN, 'NightSea', 'fold status=%{public}d', status);
-      this.applyPreferredOrientation(isFoldFullyExpanded(status));
-    };
-    this.foldStatusListener = listener;
-    try {
-      display.on('foldStatusChange', listener);
-    } catch (err) {
-      hilog.warn(DOMAIN, 'NightSea', 'register fold listener failed: %{public}s',
-        (err as BusinessError).message);
+    if (this.foldStatusListener === undefined) {
+      const listener: (status: display.FoldStatus) => void = (status: display.FoldStatus): void => {
+        hilog.info(DOMAIN, 'NightSea', 'fold status=%{public}d', status);
+        this.applyPreferredOrientation(isFoldFullyExpanded(status));
+        this.scheduleOrientationReapply();
+      };
+      this.foldStatusListener = listener;
+      try {
+        display.on('foldStatusChange', listener);
+      } catch (err) {
+        hilog.warn(DOMAIN, 'NightSea', 'register fold listener failed: %{public}s',
+          (err as BusinessError).message);
+      }
+    }
+    if (this.foldDisplayModeListener === undefined) {
+      const modeListener: (mode: display.FoldDisplayMode) => void =
+        (mode: display.FoldDisplayMode): void => {
+          hilog.info(DOMAIN, 'NightSea', 'fold display mode=%{public}d', mode);
+          this.applyPreferredOrientation(this.isFoldExpanded());
+        };
+      this.foldDisplayModeListener = modeListener;
+      try {
+        display.on('foldDisplayModeChange', modeListener);
+      } catch (err) {
+        hilog.warn(DOMAIN, 'NightSea', 'register fold mode listener failed: %{public}s',
+          (err as BusinessError).message);
+      }
     }
   }
 
   onWindowStageDestroy(): void {
     hilog.info(DOMAIN, 'NightSea', '%{public}s', 'Ability onWindowStageDestroy');
+    if (this.orientationReapplyTimer >= 0) {
+      clearTimeout(this.orientationReapplyTimer);
+      this.orientationReapplyTimer = -1;
+    }
     const listener: ((status: display.FoldStatus) => void) | undefined = this.foldStatusListener;
     if (listener !== undefined) {
       try {
@@ -454,6 +510,15 @@ export default class EntryAbility extends UIAbility {
       } catch (err) { // silent-ok: Ability 销毁阶段取消监听失败无需处理
       }
       this.foldStatusListener = undefined;
+    }
+    const modeListener: ((mode: display.FoldDisplayMode) => void) | undefined =
+      this.foldDisplayModeListener;
+    if (modeListener !== undefined) {
+      try {
+        display.off('foldDisplayModeChange', modeListener);
+      } catch (err) { // silent-ok: Ability 销毁阶段取消监听失败无需处理
+      }
+      this.foldDisplayModeListener = undefined;
     }
     this.mainWindow = undefined;
     this.contentLoaded = false;

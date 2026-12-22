@@ -132,6 +132,8 @@ import playbackLoudnessTest from './PlaybackLoudness.test';
 import loudnessCalibrationTest from './LoudnessCalibration.test';
 import miniPlayerWideRulesTest from './MiniPlayerWideRules.test';
 import safeAreaRulesTest from './SafeAreaRules.test';
+import orientationPolicyTest from './OrientationPolicy.test';
+import playerEmbeddedLayoutTest from './PlayerEmbeddedLayout.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -268,4 +270,6 @@ export default function testsuite() {
   migrationStatusRulesTest();
   miniPlayerWideRulesTest();
   safeAreaRulesTest();
+  orientationPolicyTest();
+  playerEmbeddedLayoutTest();
 }

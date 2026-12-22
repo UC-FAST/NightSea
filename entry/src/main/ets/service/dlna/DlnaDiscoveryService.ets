@@ -88,7 +88,16 @@ export class DlnaDiscoveryService {
     instance.on('error', (err: BusinessError): void => {
       Logger.warn('Dlna', `ssdp socket error: ${err.code} ${err.message}`);
     });
-    await instance.bind({ address: '0.0.0.0', port: 0, family: 1 });
+    try {
+      await instance.bind({ address: '0.0.0.0', port: 0, family: 1 });
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      Logger.warn('Dlna', `ssdp bind failed: ${err.code} ${err.message}`);
+      if (this.active && session === this.session) {
+        this.markUnavailable(session);
+      }
+      return;
+    }
     if (!this.active || session !== this.session) {
       return;
     }
@@ -128,14 +137,20 @@ export class DlnaDiscoveryService {
     }
     for (let i = 0; i < DLNA_SSDP_SEARCH_TYPES.length; i++) {
       const message: string = buildSsdpSearchMessage(DLNA_SSDP_SEARCH_TYPES[i], DLNA_SSDP_MX_SECONDS);
-      await instance.send({
-        data: message,
-        address: {
-          address: DLNA_SSDP_ADDRESS,
-          port: DLNA_SSDP_PORT,
-          family: 1
-        }
-      });
+      try {
+        await instance.send({
+          data: message,
+          address: {
+            address: DLNA_SSDP_ADDRESS,
+            port: DLNA_SSDP_PORT,
+            family: 1
+          }
+        });
+      } catch (error) {
+        const err: BusinessError = error as BusinessError;
+        Logger.warn('Dlna', `ssdp search send failed: ${err.code} ${err.message}`);
+        return;
+      }
     }
   }
 

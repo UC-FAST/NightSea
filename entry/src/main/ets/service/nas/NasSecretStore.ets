@@ -88,7 +88,13 @@ export class NasSecretStore {
     attributes.set(asset.Tag.SECRET, encodeText(password));
     attributes.set(asset.Tag.ACCESSIBILITY, asset.Accessibility.DEVICE_FIRST_UNLOCKED);
     attributes.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE);
-    await asset.add(attributes);
+    try {
+      await asset.add(attributes);
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      Logger.warn('Nas', `save secret failed: ${err.code} ${err.message}`);
+      throw new Error(err.message);
+    }
   }
 
   /** 本机是否保存了该连接的 secret（新别名优先、旧别名回退）；查询失败返回 undefined。 */

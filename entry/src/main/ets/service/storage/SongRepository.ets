@@ -189,7 +189,14 @@ export class SongRepository {
     try {
       tx = await store.createTransaction();
       if (removedIds.length > 0) {
-        await SongRepository.deleteSongsInChunks(tx, removedIds);
+        const deleteChunkSize: number = 500;
+        for (let start = 0; start < removedIds.length; start += deleteChunkSize) {
+          const chunk: string[] =
+            removedIds.slice(start, Math.min(start + deleteChunkSize, removedIds.length));
+          const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
+          predicates.in('id', chunk);
+          await tx.delete(predicates);
+        }
       }
       for (let i = 0; i < updated.length; i++) {
         const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
@@ -201,7 +208,12 @@ export class SongRepository {
         rows.push(SongRowCodec.toValues(added[i]));
       }
       if (rows.length > 0) {
-        await SongRepository.batchInsertSongsInChunks(tx, rows);
+        const insertChunkSize: number = 500;
+        for (let start = 0; start < rows.length; start += insertChunkSize) {
+          const chunk: relationalStore.ValuesBucket[] =
+            rows.slice(start, Math.min(start + insertChunkSize, rows.length));
+          await tx.batchInsert('songs', chunk);
+        }
       }
       await tx.commit();
       committed = true;
@@ -222,27 +234,6 @@ export class SongRepository {
         }
       }
       return false;
-    }
-  }
-
-  /** 按 id 分批删除，避免单条 SQL 绑定参数超限。 */
-  private static async deleteSongsInChunks(tx: relationalStore.Transaction, ids: string[]): Promise<void> {
-    const chunkSize: number = 500;
-    for (let start = 0; start < ids.length; start += chunkSize) {
-      const chunk: string[] = ids.slice(start, Math.min(start + chunkSize, ids.length));
-      const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates('songs');
-      predicates.in('id', chunk);
-      await tx.delete(predicates);
-    }
-  }
-
-  /** 按批新增，避免 batchInsert 单批绑定参数超限（每行 21 列）。 */
-  private static async batchInsertSongsInChunks(tx: relationalStore.Transaction,
-    rows: relationalStore.ValuesBucket[]): Promise<void> {
-    const chunkSize: number = 500;
-    for (let start = 0; start < rows.length; start += chunkSize) {
-      const chunk: relationalStore.ValuesBucket[] = rows.slice(start, Math.min(start + chunkSize, rows.length));
-      await tx.batchInsert('songs', chunk);
     }
   }
 

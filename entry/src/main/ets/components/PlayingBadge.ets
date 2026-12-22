@@ -4,7 +4,7 @@ import { iconFontWeight, iconSymbol, iconTranslateX } from '../common/Icons';
 const ICON_SWITCH_MS: number = 160;
 const ICON_SWITCH_SCALE: number = 0.72;
 
-/** 封面左下角播放/暂停 badge：图标切换与切歌时的出现/消失均使用 animateTo。 */
+/** 封面左下角播放/暂停 badge：出现为 150ms 0→1 缩放淡入，消失 140ms 收缩淡出，图标切换 160ms 交叉缩放。 */
 @ComponentV2
 export struct PlayingBadge {
   @Param visible: boolean = false;
@@ -34,6 +34,10 @@ export struct PlayingBadge {
 
   aboutToDisappear(): void {
     // 避免延迟动画在组件销毁后继续访问 UIContext。
+    this.clearVisibilityTimer();
+  }
+
+  private clearVisibilityTimer(): void {
     if (this.visibilityTimer >= 0) {
       clearTimeout(this.visibilityTimer);
       this.visibilityTimer = -1;
@@ -46,9 +50,7 @@ export struct PlayingBadge {
    * 表现为 badge 直接出现/消失。
    */
   private scheduleVisibilityAnimation(visible: boolean): void {
-    if (this.visibilityTimer >= 0) {
-      clearTimeout(this.visibilityTimer);
-    }
+    this.clearVisibilityTimer();
     this.visibilityTimer = setTimeout(() => {
       this.visibilityTimer = -1;
       if (visible) {
@@ -93,7 +95,7 @@ export struct PlayingBadge {
     this.badgeOpacity = 0;
     // 不使用 keyframeAnimateTo：切歌路径下关键帧会立即执行完，看不到动画。
     this.getUIContext().animateTo({
-      duration: Theme.BADGE_APPEAR_MS + Theme.BADGE_SETTLE_MS,
+      duration: Theme.BADGE_APPEAR_MS,
       curve: Theme.EASE
     }, () => {
       this.badgeScale = 1;

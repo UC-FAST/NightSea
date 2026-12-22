@@ -102,14 +102,6 @@ export struct CloudStateBadge {
         duration: Theme.BADGE_APPEAR_MS,
         curve: Theme.EASE,
         event: () => {
-          this.badgeScale = Theme.BADGE_OVERSHOOT;
-          this.badgeOpacity = 1;
-        }
-      },
-      {
-        duration: Theme.BADGE_SETTLE_MS,
-        curve: Theme.EASE,
-        event: () => {
           this.badgeScale = 1;
           this.badgeOpacity = 1;
         }

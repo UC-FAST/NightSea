@@ -5,6 +5,7 @@ import { PlayerPage } from '../../PlayerPage';
 import { LyricsPage } from '../../LyricsPage';
 import { PageEdgeFade } from '../../../components/PageEdgeFade';
 import { PlayerDock, PLAYER_DOCK_EMBEDDED_HEIGHT } from '../../../components/PlayerDock';
+import { PLAYER_EMBEDDED_BOTTOM_GAP } from '../../../common/DisplaySize';
 import { SIDE_BY_SIDE_STAGE_SPLIT } from '../../../common/LayoutConstants';
 
 @ComponentV2
@@ -95,6 +96,10 @@ export struct PlayerStageView {
           .width('100%')
           .height('100%')
           .justifyContent(FlexAlign.Center)
+          .padding({
+            top: this.safeTop + Theme.TOP_BAR_HEIGHT,
+            bottom: PLAYER_EMBEDDED_BOTTOM_GAP
+          })
         }
         .layoutWeight(1)
         .height('100%')

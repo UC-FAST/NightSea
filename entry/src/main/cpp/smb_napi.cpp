@@ -65,19 +65,6 @@ bool getInt64Arg(napi_env env, napi_value value, int64_t& out) {
   return napi_get_value_int64(env, value, &out) == napi_ok;
 }
 
-bool getBoolArg(napi_env env, napi_value value, bool& out) {
-  napi_valuetype type = napi_undefined;
-  if (napi_typeof(env, value, &type) != napi_ok || type != napi_boolean) {
-    return false;
-  }
-  bool result = false;
-  if (napi_get_value_bool(env, value, &result) != napi_ok) {
-    return false;
-  }
-  out = result;
-  return true;
-}
-
 napi_value makeError(napi_env env, int32_t code, const std::string& message) {
   napi_value messageValue = nullptr;
   napi_create_string_utf8(env, message.c_str(), NAPI_AUTO_LENGTH, &messageValue);
@@ -485,7 +472,7 @@ void openWriteExecute(napi_env, void* data) {
   context->ok = context->session->openWrite(context->path, context->localFileId, context->error);
 }
 
-void openWriteComplete(napi_env env, napi_status status, void* data) {
+void openWriteComplete(napi_env, napi_status status, void* data) {
   auto* context = static_cast<OpenWriteContext*>(data);
   if (status != napi_ok) {
     context->error.code = SMB_ERR_NETWORK;
@@ -625,7 +612,7 @@ void writeExecute(napi_env, void* data) {
     context->written, context->error);
 }
 
-void writeComplete(napi_env env, napi_status status, void* data) {
+void writeComplete(napi_env, napi_status status, void* data) {
   auto* context = static_cast<WriteContext*>(data);
   if (status != napi_ok) {
     context->error.code = SMB_ERR_NETWORK;
@@ -691,7 +678,7 @@ void closeFileExecute(napi_env, void* data) {
   context->ok = context->session->closeFile(context->localFileId, context->error);
 }
 
-void closeFileComplete(napi_env env, napi_status status, void* data) {
+void closeFileComplete(napi_env, napi_status status, void* data) {
   auto* context = static_cast<CloseFileContext*>(data);
   if (status != napi_ok) {
     context->error.code = SMB_ERR_NETWORK;
@@ -759,7 +746,7 @@ void mkdirExecute(napi_env, void* data) {
   context->ok = context->session->mkdir(context->path, context->created, context->error);
 }
 
-void mkdirComplete(napi_env env, napi_status status, void* data) {
+void mkdirComplete(napi_env, napi_status status, void* data) {
   auto* context = static_cast<MkdirContext*>(data);
   if (status != napi_ok) {
     context->error.code = SMB_ERR_NETWORK;
@@ -813,7 +800,7 @@ void renameExecute(napi_env, void* data) {
   context->ok = context->session->rename(context->sourcePath, context->destPath, context->error);
 }
 
-void renameComplete(napi_env env, napi_status status, void* data) {
+void renameComplete(napi_env, napi_status status, void* data) {
   auto* context = static_cast<RenameContext*>(data);
   if (status != napi_ok) {
     context->error.code = SMB_ERR_NETWORK;
@@ -867,7 +854,7 @@ void unlinkExecute(napi_env, void* data) {
   context->ok = context->session->unlink(context->path, context->error);
 }
 
-void unlinkComplete(napi_env env, napi_status status, void* data) {
+void unlinkComplete(napi_env, napi_status status, void* data) {
   auto* context = static_cast<UnlinkContext*>(data);
   if (status != napi_ok) {
     context->error.code = SMB_ERR_NETWORK;
@@ -923,7 +910,7 @@ void closeExecute(napi_env, void* data) {
   context->ok = true;
 }
 
-void closeComplete(napi_env env, napi_status status, void* data) {
+void closeComplete(napi_env, napi_status status, void* data) {
   auto* context = static_cast<CloseContext*>(data);
   {
     std::lock_guard<std::mutex> lock(g_registryMutex);

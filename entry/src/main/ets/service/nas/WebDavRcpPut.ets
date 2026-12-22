@@ -100,9 +100,9 @@ export class WebDavRcpPut {
   private async fetchPut(url: string, file: fileIo.File, contentLength: number, contentType: string,
     onProgress: (sent: number, total: number) => void,
     isCancelled: () => boolean): Promise<rcp.Response> {
-    const session: rcp.Session = rcp.createSession();
-    this.session = session;
     try {
+      const session: rcp.Session = rcp.createSession();
+      this.session = session;
       if (this.closed || isCancelled()) {
         throw new NasError(NasErrorKind.CANCELLED, 'put cancelled');
       }
@@ -151,6 +151,13 @@ export class WebDavRcpPut {
         throw new NasError(NasErrorKind.CANCELLED, 'put cancelled');
       }
       return await session.fetch(request);
+    } catch (err) {
+      if (err instanceof NasError) {
+        throw err;
+      }
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('Nas', `rcp fetch put failed: ${error.code} ${error.message}`);
+      throw new NasError(nasErrorKindForCode(error.code), error.message);
     } finally {
       this.request = undefined;
       this.closeSession();

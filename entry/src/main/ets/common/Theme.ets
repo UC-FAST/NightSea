@@ -226,9 +226,7 @@ export class Theme {
   /** 封面首次出现时的起始缩放，营造轻微「呼吸」收束感。 */
   static readonly REVEAL_SCALE: number = 1.04;
   static readonly BADGE_APPEAR_MS: number = 150;
-  static readonly BADGE_SETTLE_MS: number = 100;
   static readonly BADGE_DISAPPEAR_MS: number = 140;
-  static readonly BADGE_OVERSHOOT: number = 1.1;
   static readonly BADGE_DISAPPEAR_CURVE: curves.ICurve = curves.cubicBezierCurve(0.4, 0, 1, 1);
   static readonly MINI_COVER_CONTENT_SCALE: number = 1.08;
 

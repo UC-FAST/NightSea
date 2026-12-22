@@ -212,30 +212,36 @@ export class SmbDiscoveryService {
   }
 
   private async resolveProbeTargets(): Promise<string[]> {
-    const handle: connection.NetHandle = await connection.getDefaultNet();
-    if (handle === undefined || handle.netId === 0) {
+    try {
+      const handle: connection.NetHandle = await connection.getDefaultNet();
+      if (handle === undefined || handle.netId === 0) {
+        return [];
+      }
+      const properties: connection.ConnectionProperties = await connection.getConnectionProperties(handle);
+      const links: connection.LinkAddress[] = properties.linkAddresses;
+      if (links === undefined || links.length === 0) {
+        return [];
+      }
+      for (let i = 0; i < links.length; i++) {
+        const link: connection.LinkAddress = links[i];
+        if (link === undefined || link.address === undefined) {
+          continue;
+        }
+        const rawAddress: string = link.address.address ?? '';
+        if (parseIpv4ToInt(rawAddress) === undefined) {
+          continue;
+        }
+        const targets: string[] = ipv4SubnetProbeTargets(rawAddress, link.prefixLength);
+        if (targets.length > 0) {
+          return targets;
+        }
+      }
+      return [];
+    } catch (error) {
+      const err: BusinessError = error as BusinessError;
+      Logger.warn('SmbDiscovery', `resolve probe targets failed: ${err.code} ${err.message}`);
       return [];
     }
-    const properties: connection.ConnectionProperties = await connection.getConnectionProperties(handle);
-    const links: connection.LinkAddress[] = properties.linkAddresses;
-    if (links === undefined || links.length === 0) {
-      return [];
-    }
-    for (let i = 0; i < links.length; i++) {
-      const link: connection.LinkAddress = links[i];
-      if (link === undefined || link.address === undefined) {
-        continue;
-      }
-      const rawAddress: string = link.address.address ?? '';
-      if (parseIpv4ToInt(rawAddress) === undefined) {
-        continue;
-      }
-      const targets: string[] = ipv4SubnetProbeTargets(rawAddress, link.prefixLength);
-      if (targets.length > 0) {
-        return targets;
-      }
-    }
-    return [];
   }
 
   private async startSubnetProbe(session: number, run: number): Promise<void> {
