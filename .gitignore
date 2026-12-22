@@ -24,9 +24,13 @@
 /.deveco
 /.refactor-baseline
 /cer
+/post
 /post3
 /post4
 /symbols-preview
+/ai
+/docs
+
 
 # Signing files and packaged artifacts
 *.p12
