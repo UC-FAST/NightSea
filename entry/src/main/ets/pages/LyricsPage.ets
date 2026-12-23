@@ -255,9 +255,6 @@ export struct LyricsPage {
   }
 
   private lyricsMenuBottom(): number {
-    if (this.embedded) {
-      return Theme.PAGE_PADDING + 8;
-    }
     return playerDockHeightVp(this.viewportHeight(), this.compactLyrics()) + LYRIC_MENU_DOCK_CLEARANCE;
   }
 
@@ -1048,9 +1045,9 @@ export struct LyricsPage {
           .position({ x: Theme.PAGE_PADDING, y: this.safeTop + Theme.LYRIC_HEADER_SPACE })
       }
 
-      // 普通竖屏的歌词按钮在 Dock 倍速行内，避免被 Dock 的命中测试遮挡。
+      // 普通竖屏与横屏分栏的歌词按钮在左栏 Dock 内，右侧歌词栏仅保留紧凑/非嵌入入口。
       if (this.vm.currentSong() !== undefined &&
-        (this.wide || this.embedded || this.compactLyrics())) {
+        !this.embedded && (this.wide || this.compactLyrics())) {
         TapButton({
           iconName: 'lyrics',
           hitSize: Theme.HIT_SIZE_LARGE,

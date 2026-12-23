@@ -1,9 +1,12 @@
 import { Theme } from '../common/Theme';
+import { I18n } from '../common/I18n';
+import { HEADER_ACTION_ICON_SIZE } from '../common/LayoutConstants';
 import { resolveWindowHeightVp } from '../common/WindowMetrics';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { PlayControls } from './PlayControls';
 import { DockProgress } from './DockProgress';
 import { PlaybackSpeedDial } from './PlaybackSpeedDial';
+import { TapButton } from './TapButton';
 
 /** 播放页 / 歌词页共用底部控件层的高度，两个页面据此预留空间。 */
 const PLAYER_DOCK_HEIGHT: number = 160;
@@ -29,6 +32,11 @@ export const PLAYER_DOCK_EMBEDDED_HEIGHT: number =
   PLAYER_DOCK_HEIGHT + SPEED_ENTRY_HEIGHT;
 /** 倍速按钮圆底与热区之间的内缩，用于让圆底左边缘对齐 PAGE_PADDING。 */
 const SPEED_ENTRY_VISUAL_INSET: number = (Theme.HIT_SIZE_LARGE - Theme.CONTROL_VISUAL_SIZE) / 2;
+const LYRICS_MENU_VISUAL: number = 36;
+const LYRICS_MENU_VISUAL_INSET: number = (Theme.HIT_SIZE_LARGE - LYRICS_MENU_VISUAL) / 2;
+const LYRICS_MENU_PRESS_MS: number = 90;
+const LYRICS_MENU_RETURN_MS: number = 150;
+const LYRICS_MENU_PRESS_SCALE: number = 0.9;
 
 /** 竖屏播放控件底部留白：按屏幕高度比例计算。 */
 function playerDockBottomGapVp(screenHeightVp: number): number {
@@ -77,6 +85,9 @@ export struct PlayerDock {
   @Param windowHeightVp: number = 0;
   @Event onShowList: () => void = () => {
   };
+  @Event onOpenLyricsMenu: () => void = () => {
+  };
+  @Local private lyricsMenuScale: number = 1;
 
   private screenHeightVp(): number {
     return resolveWindowHeightVp(this.windowHeightVp, this.getUIContext());
@@ -98,6 +109,30 @@ export struct PlayerDock {
     return this.dockHeight() - SPEED_ENTRY_HEIGHT;
   }
 
+  private lyricsMenuDown(): void {
+    this.getUIContext().animateTo({
+      duration: LYRICS_MENU_PRESS_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.lyricsMenuScale = LYRICS_MENU_PRESS_SCALE;
+    });
+  }
+
+  private lyricsMenuUp(): void {
+    this.getUIContext().animateTo({
+      duration: LYRICS_MENU_RETURN_MS,
+      curve: Theme.EASE
+    }, () => {
+      this.lyricsMenuScale = 1;
+    });
+  }
+
+  private lyricsButtonColor(): string {
+    const noLyrics: boolean =
+      (!this.vm.lyricsLoading || this.vm.lyricsCleared) && this.vm.lyricsLines.length === 0;
+    return noLyrics ? Theme.TEXT_1 : Theme.TEXT_2;
+  }
+
   build() {
     if (this.embedded) {
       Column() {
@@ -110,12 +145,34 @@ export struct PlayerDock {
             }
           })
           Blank()
+          if (this.vm.currentSong() !== undefined) {
+            TapButton({
+              iconName: 'lyrics',
+              hitSize: Theme.HIT_SIZE_LARGE,
+              visualSize: LYRICS_MENU_VISUAL,
+              bg: Theme.TRANSPARENT,
+              iconSize: HEADER_ACTION_ICON_SIZE,
+              color: this.lyricsButtonColor(),
+              strokeWidth: Theme.ICON_STROKE_THIN,
+              accessibilityLabel: I18n.t('lyrics_menu'),
+              onPressDown: () => {
+                this.lyricsMenuDown();
+              },
+              onPressUp: () => {
+                this.lyricsMenuUp();
+              },
+              onTap: () => {
+                this.onOpenLyricsMenu();
+              }
+            })
+              .scale({ x: this.lyricsMenuScale, y: this.lyricsMenuScale })
+          }
         }
         .width('100%')
         .height(SPEED_ENTRY_HEIGHT)
         .padding({
           left: Theme.PAGE_PADDING - SPEED_ENTRY_VISUAL_INSET,
-          right: Theme.PAGE_PADDING
+          right: Theme.PAGE_PADDING - LYRICS_MENU_VISUAL_INSET
         })
         .alignItems(VerticalAlign.Center)
 

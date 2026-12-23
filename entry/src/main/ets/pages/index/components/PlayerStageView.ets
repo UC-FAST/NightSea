@@ -88,6 +88,9 @@ export struct PlayerStageView {
               windowHeightVp: this.windowHeightVp,
               onShowList: () => {
                 this.onShowQueue();
+              },
+              onOpenLyricsMenu: () => {
+                this.onOpenLyricsMenu();
               }
             })
               .width('100%')
