@@ -13,7 +13,9 @@ import { PlayStatsRepository } from './PlayStatsRepository';
 import { PlayStatsStore } from './PlayStatsStore';
 import { PlaylistRepository } from './PlaylistRepository';
 import { PlaylistStore } from './PlaylistStore';
-import { SongCoverPathUpdate, SongRepository, SongTrackNumberUpdate } from './SongRepository';
+import {
+  SongCoverPathUpdate, SongLoudnessUpdate, SongRepository, SongTrackNumberUpdate
+} from './SongRepository';
 import { SongLibraryStore } from './SongLibraryStore';
 
 /**
@@ -95,6 +97,10 @@ export class LibraryStorageAccess implements SongLibraryStore, PlaylistStore, Pl
 
   updateSongLoudness(id: string, gainDb: number, peak: number, ready: boolean, source: string): boolean {
     return this.getSongRepo().updateLoudness(id, gainDb, peak, ready, source);
+  }
+
+  updateSongLoudnessBatch(updates: SongLoudnessUpdate[]): boolean {
+    return this.getSongRepo().updateLoudnessBatch(updates);
   }
 
   hasFile(path: string): boolean {

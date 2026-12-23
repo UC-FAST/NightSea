@@ -1563,6 +1563,10 @@
                         "name":  "share_unsupported",
                         "value":  "当前设备不支持系统分享"
                     },
+                    {
+                        "name":  "knock_share_unavailable",
+                        "value":  "当前没有可分享的本地音频"
+                    },
                    {
                        "name":  "folder_unsupported",
                        "value":  "当前设备不支持文件夹选择，请使用「导入文件」"

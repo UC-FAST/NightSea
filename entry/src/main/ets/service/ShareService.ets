@@ -46,11 +46,8 @@ export class ShareService {
     }
   }
 
-  /** 分享当前歌曲文件；面板与设备发现由系统负责。 */
-  static async shareSong(context: common.UIAbilityContext, song: Song): Promise<void> {
-    if (!ShareService.isSupported()) {
-      throw new Error('share unsupported');
-    }
+  /** 构造歌曲音频的分享数据；系统分享面板与碰一碰分享共用。 */
+  static async buildSharedData(context: common.UIAbilityContext, song: Song): Promise<systemShare.SharedData> {
     const sharedPath: string = await ShareService.prepareShareFile(context, song);
     const record: systemShare.SharedRecord = {
       utd: uniformTypeDescriptor.UniformDataType.AUDIO,
@@ -58,7 +55,19 @@ export class ShareService {
       title: fileNameOf(sharedPath),
       description: I18n.displayArtist(song.artist)
     };
-    const data: systemShare.SharedData = new systemShare.SharedData(record);
+    const thumbnailUri: string = ShareService.thumbnailUri(song.coverPath);
+    if (thumbnailUri.length > 0) {
+      record.thumbnailUri = thumbnailUri;
+    }
+    return new systemShare.SharedData(record);
+  }
+
+  /** 分享当前歌曲文件；面板与设备发现由系统负责。 */
+  static async shareSong(context: common.UIAbilityContext, song: Song): Promise<void> {
+    if (!ShareService.isSupported()) {
+      throw new Error('share unsupported');
+    }
+    const data: systemShare.SharedData = await ShareService.buildSharedData(context, song);
     const controller: systemShare.ShareController = new systemShare.ShareController(data);
     const options: systemShare.ShareControllerOptions = {
       selectionMode: systemShare.SelectionMode.SINGLE,
@@ -94,6 +103,22 @@ export class ShareService {
       Logger.info('Share', `song shared: ${song.id}`);
     } catch (err) {
       throw new Error(`share panel failed: ${(err as BusinessError).message}`);
+    }
+  }
+
+  private static thumbnailUri(coverPath: string): string {
+    if (coverPath.length === 0) {
+      return '';
+    }
+    try {
+      if (coverPath.startsWith('file://')) {
+        const parsed: fileUri.FileUri = new fileUri.FileUri(coverPath);
+        return parsed.path.length > 0 && fileIo.accessSync(parsed.path) ? coverPath : '';
+      }
+      return fileIo.accessSync(coverPath) ? fileUri.getUriFromPath(coverPath) : '';
+    } catch (err) {
+      Logger.warn('Share', `cover thumbnail unavailable: ${(err as BusinessError).message}`);
+      return '';
     }
   }
 

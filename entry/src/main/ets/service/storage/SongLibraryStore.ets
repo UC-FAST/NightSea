@@ -1,5 +1,5 @@
 import { Song } from '../../model/Song';
-import { SongCoverPathUpdate, SongTrackNumberUpdate } from './SongRepository';
+import { SongCoverPathUpdate, SongLoudnessUpdate, SongTrackNumberUpdate } from './SongRepository';
 
 /** 歌曲库读写与单曲文件清理；由 LibraryStorageService 暴露的领域访问对象实现。 */
 export interface SongLibraryStore {
@@ -14,6 +14,7 @@ export interface SongLibraryStore {
   updateSongCoverPaths(updates: SongCoverPathUpdate[]): boolean;
   updateSongTrackNumbers(updates: SongTrackNumberUpdate[]): boolean;
   updateSongLoudness(id: string, gainDb: number, peak: number, ready: boolean, source: string): boolean;
+  updateSongLoudnessBatch(updates: SongLoudnessUpdate[]): boolean;
   /** 沙箱文件是否仍存在，用于启动时检测被外部删除的音频。 */
   hasFile(path: string): boolean;
   /** 路径是否属于应用自己管理的音频副本（沙箱曲库、云端下载/旧云缓存）。 */

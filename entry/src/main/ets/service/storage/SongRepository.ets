@@ -20,6 +20,15 @@ export class SongTrackNumberUpdate {
   trackNo: number = 0;
 }
 
+/** 云端响度合并后按行批量更新歌曲响度字段。 */
+export class SongLoudnessUpdate {
+  id: string = '';
+  gainDb: number = -1;
+  peak: number = 0;
+  ready: boolean = false;
+  source: string = '';
+}
+
 /** songs 表读写：RDB 优先，失败时回退到 Preferences。 */
 export class SongRepository {
   private prefsStore: PreferencesStore;
@@ -285,6 +294,37 @@ export class SongRepository {
       row.id = updates[i].id;
       row.values = {
         'trackNo': updates[i].trackNo > 0 ? Math.floor(updates[i].trackNo) : 0
+      };
+      rows.push(row);
+    }
+    return updateRowsById(store, 'songs', 'id', rows, 'Storage');
+  }
+
+  /**
+   * 批量更新响度字段：单事务写入，避免云端响度合并时每首一次同步 RDB 更新。
+   * RDB 不可用时返回 false，由调用方回退到整表保存。
+   */
+  updateLoudnessBatch(updates: SongLoudnessUpdate[]): boolean {
+    if (updates.length === 0) {
+      return true;
+    }
+    if (!this.rdbReady) {
+      return false;
+    }
+    const store: relationalStore.RdbStore | undefined = nightSeaDatabase.getStore();
+    if (store === undefined) {
+      return false;
+    }
+    const rows: RdbRowUpdate[] = [];
+    for (let i = 0; i < updates.length; i++) {
+      const update: SongLoudnessUpdate = updates[i];
+      const row: RdbRowUpdate = new RdbRowUpdate();
+      row.id = update.id;
+      row.values = {
+        'loudnessGainDb': update.gainDb,
+        'loudnessPeak': update.peak,
+        'loudnessReady': update.ready ? 1 : 0,
+        'loudnessSource': update.source
       };
       rows.push(row);
     }

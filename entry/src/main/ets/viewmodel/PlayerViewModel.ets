@@ -24,6 +24,7 @@ import { DEFAULT_PLAYBACK_SPEED, isPlaybackSpeedSupported } from '../model/Playb
 import { hasLyricsRomaji, hasLyricsTranslation, LyricsLine } from '../model/Lyrics';
 import { AudioCallbacks, AudioService } from '../service/AudioService';
 import { LibraryStorageService } from '../service/LibraryStorageService';
+import { SongLoudnessUpdate } from '../service/storage/SongRepository';
 import { LyricsSource } from '../service/storage/LyricsSource';
 import { CardCommandController } from './controllers/CardCommandController';
 import { PlayStatsController } from './controllers/PlayStatsController';
@@ -1600,6 +1601,7 @@ export class PlayerViewModel {
       }
     }
     let changed: boolean = false;
+    const updates: SongLoudnessUpdate[] = [];
     const songs: Song[] = this.songs;
     for (const song of songs) {
       const meta: SongMetaRow | undefined = metaByKey.get(SongKey.of(song));
@@ -1607,10 +1609,13 @@ export class PlayerViewModel {
         continue;
       }
       changed = true;
-      if (!this.storage.data.songs.updateSongLoudness(song.id, song.loudnessGainDb, song.loudnessPeak,
-        song.loudnessReady, song.loudnessSource)) {
-        this.covers.scheduleSaveSongs();
-      }
+      const update: SongLoudnessUpdate = new SongLoudnessUpdate();
+      update.id = song.id;
+      update.gainDb = song.loudnessGainDb;
+      update.peak = song.loudnessPeak;
+      update.ready = song.loudnessReady;
+      update.source = song.loudnessSource;
+      updates.push(update);
       const current: Song | undefined = this.currentSong();
       if (current !== undefined && current.id === song.id) {
         this.currentLoudnessSongId = song.id;
@@ -1618,10 +1623,13 @@ export class PlayerViewModel {
         this.currentLoudnessPeak = song.loudnessPeak;
         this.currentLoudnessReady = song.loudnessReady;
         this.currentLoudnessSource = song.loudnessSource;
-      this.audio.setVolumeBalance(this.volumeBalance, song);
+        this.audio.setVolumeBalance(this.volumeBalance, song);
+      }
     }
-  }
-  if (changed) {
+    if (changed) {
+      if (!this.storage.data.songs.updateSongLoudnessBatch(updates)) {
+        this.covers.scheduleSaveSongs();
+      }
       this.bumpLibraryVersion();
     }
     return changed;

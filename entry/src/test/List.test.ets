@@ -135,6 +135,7 @@ import safeAreaRulesTest from './SafeAreaRules.test';
 import orientationPolicyTest from './OrientationPolicy.test';
 import playerEmbeddedLayoutTest from './PlayerEmbeddedLayout.test';
 import backgroundSaturationTest from './BackgroundSaturation.test';
+import knockShareRulesTest from './KnockShareRules.test';
 import lyricsFollowRulesTest from './LyricsFollowRules.test';
 
 export default function testsuite() {
@@ -275,5 +276,6 @@ export default function testsuite() {
   orientationPolicyTest();
   playerEmbeddedLayoutTest();
   backgroundSaturationTest();
+  knockShareRulesTest();
   lyricsFollowRulesTest();
 }

@@ -1,5 +1,8 @@
+import { common } from '@kit.AbilityKit';
 import { Theme } from '../../../common/Theme';
 import { CoverFrame } from '../../../model/CoverFrame';
+import { Song } from '../../../model/Song';
+import { KnockShareService } from '../../../service/KnockShareService';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
 import { PlayerPage } from '../../PlayerPage';
 import { LyricsPage } from '../../LyricsPage';
@@ -28,6 +31,7 @@ export struct PlayerStageView {
   @Param edgeFadeHeight: number = 0;
   @Param swiperController: SwiperController = new SwiperController();
   @Param pageDotsController: IndicatorComponentController = new IndicatorComponentController();
+  @Param shareActive: boolean = true;
   @Event onOpenLyrics: () => void = () => {
   };
   @Event onOpenSongMeta: () => void = () => {
@@ -47,6 +51,33 @@ export struct PlayerStageView {
   /** 播放页下滑关闭：由 Index 收起整个播放舞台。 */
   @Event onCollapsePlayer: () => void = () => {
   };
+  private knockShare: KnockShareService = new KnockShareService();
+
+  aboutToAppear(): void {
+    this.syncKnockShare();
+  }
+
+  aboutToDisappear(): void {
+    this.knockShare.stop();
+  }
+
+  @Monitor('shareActive')
+  onShareActiveChanged(mon?: IMonitor): void {
+    this.syncKnockShare();
+  }
+
+  private syncKnockShare(): void {
+    if (!this.shareActive) {
+      this.knockShare.stop();
+      return;
+    }
+    const host: common.Context | undefined = this.getUIContext().getHostContext();
+    if (host === undefined) {
+      return;
+    }
+    const context: common.UIAbilityContext = host as common.UIAbilityContext;
+    this.knockShare.start(context, (): Song | undefined => this.vm.currentSong());
+  }
 
   build() {
     if (this.sideBySide) {

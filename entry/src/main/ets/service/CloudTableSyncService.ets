@@ -8,8 +8,13 @@ import { delay } from '../common/Delay';
 import { CLOUD_SYNC_DEBOUNCE_MS, CLOUD_SYNC_RETRY_DELAYS_MS, PLAYLIST_SYNC_WAIT_MS, SYNC_DISABLE_WAIT_MS, SYNC_FINISH_TIMEOUT_MS, SYNC_IDLE_POLL_MS, SYNC_IDLE_SETTLE_MS } from '../common/CloudSyncTiming';
 import { nightSeaDatabase } from './NightSeaDatabase';
 import {
+  CLOUD_SYNC_CODE_BLOCKED_BY_NETWORK_STRATEGY,
   CLOUD_SYNC_CODE_DISABLED,
+  CLOUD_SYNC_CODE_LOCKED_BY_OTHERS,
+  CLOUD_SYNC_CODE_NETWORK_ERROR,
+  CLOUD_SYNC_CODE_NO_SPACE_FOR_ASSET,
   CLOUD_SYNC_CODE_PLAYLIST_RETRY,
+  CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED,
   CLOUD_SYNC_CODE_SUCCESS,
   CLOUD_SYNC_CODE_TIMEOUT,
   CloudSyncPhase,
@@ -30,6 +35,8 @@ import { CloudChangeWatcher } from './cloud/CloudChangeWatcher';
 import { expandCloudChangedTables } from './cloud/CloudChangeTables';
 import {
   buildSyncSnapshot,
+  CloudSyncBatchAction,
+  CloudSyncBatchDecision,
   CloudSyncRunOutcome,
   CloudSyncTableProgress,
   CloudSyncTotals,
@@ -38,8 +45,10 @@ import {
   failedSyncTable,
   hasCloudSyncFinishTimedOut,
   mergeTableProgress,
+  resolveBatchSyncDecision,
   resolveSyncRunOutcome,
-  sumTableResults
+  sumTableResults,
+  syncProgressComplete
 } from './cloud/CloudSyncProgress';
 import { SongMetaDiffResult } from './cloud/CloudSongMetaStore';
 import { CloudTableApi } from './cloud/CloudTableApi';
@@ -76,8 +85,21 @@ class CloudSyncCall {
   successful: number = 0;
   failed: number = 0;
   remained: number = 0;
+  /** 当前调用最近一次进度回调/创建时间，用于完成回调空闲超时判定。 */
+  lastActivityAt: number = 0;
+  /** cloudSync Promise 落定时间；落定后至少再等待一个完整空闲窗口。 */
+  settledAt: number = 0;
   wait: Promise<void> | undefined = undefined;
   resolveWait: (() => void) | undefined = undefined;
+}
+
+/** 多表批量 cloudSync 的执行结果。 */
+class CloudSyncBatchRun {
+  /** 可隔离失败，需要回退逐表同步获得权威结果。 */
+  fallback: boolean = false;
+  /** 代际失效（被中止），调用方直接结束本轮。 */
+  aborted: boolean = false;
+  outcomes: CloudTableSyncOutcome[] = [];
 }
 
 /** 音频/封面文件行使用普通数据表，不依赖 RDB Asset。 */
@@ -1156,14 +1178,56 @@ export class CloudTableSyncService {
     }
   }
 
-  /** 等待同步完成回调：按最近一次进度判定空闲超时，避免正常长同步被固定 5 秒截断。 */
+  private createCall(): CloudSyncCall {
+    const call: CloudSyncCall = new CloudSyncCall();
+    call.lastActivityAt = Date.now();
+    call.wait = new Promise<void>((resolve: () => void) => {
+      call.resolveWait = resolve;
+    });
+    return call;
+  }
+
+  /** 单次调用的进度回调守卫：旧表/已结束/被中止调用的迟到回调不参与计时与状态更新。 */
+  private onCallProgress(call: CloudSyncCall, generation: number,
+    details: relationalStore.ProgressDetails): void {
+    if (call !== this.activeCall || call.finished ||
+      generation !== this.syncGeneration || !this.syncing) {
+      return;
+    }
+    call.lastActivityAt = Date.now();
+    this.touchSyncActivity();
+    this.onSyncProgress(details, call);
+  }
+
+  /** 等待同步完成回调：按单次调用的最近进度与 Promise 落定时间判定空闲超时。 */
   private async waitForCallFinish(call: CloudSyncCall): Promise<void> {
     while (!call.finished) {
-      if (hasCloudSyncFinishTimedOut(this.lastSyncActivityAt, Date.now(), SYNC_FINISH_TIMEOUT_MS)) {
+      if (hasCloudSyncFinishTimedOut(call.lastActivityAt, call.settledAt, Date.now(),
+        SYNC_FINISH_TIMEOUT_MS)) {
         return;
       }
       await delay(SYNC_IDLE_POLL_MS);
     }
+  }
+
+  /** 超时放弃当前调用时停止底层同步并短暂等待，避免残留调用干扰下一张表。 */
+  private async stopLingeringCall(store: relationalStore.RdbStore, call: CloudSyncCall): Promise<void> {
+    if (call.finished) {
+      return;
+    }
+    if (this.activeCall === call) {
+      this.activeCall = undefined;
+    }
+    const startedAt: number = Date.now();
+    try {
+      await store.stopCloudSync();
+      Logger.warn('CloudSync', `stopCloudSync after finish timeout elapsed=${Date.now() - startedAt}ms`);
+    } catch (error) {
+      const err = error as BusinessError;
+      Logger.warn('CloudSync',
+        `stopCloudSync after finish timeout failed: ${err.code} ${err.message}`);
+    }
+    await delay(SYNC_IDLE_SETTLE_MS);
   }
 
   /** 执行单张表的 cloudSync 调用（含歌单冲突重试）；返回结果，代际失效时返回 undefined。 */
@@ -1190,31 +1254,24 @@ export class CloudTableSyncService {
       tableCode = 0;
       tableMessage = '';
       tableFailed = 0;
-      const call: CloudSyncCall = new CloudSyncCall();
-      call.wait = new Promise<void>((resolve: () => void) => {
-        call.resolveWait = resolve;
-      });
+      const call: CloudSyncCall = this.createCall();
       this.activeCall = call;
+      let abandoned: boolean = false;
       try {
         await store.cloudSync(mode, [table],
           (details: relationalStore.ProgressDetails) => {
-            // 旧表/已结束调用的迟到回调不能在 identity 校验后继续改写新调用的状态。
-            if (call !== this.activeCall || call.finished ||
-              generation !== this.syncGeneration || !this.syncing) {
-              return;
-            }
-            this.touchSyncActivity();
-            this.onSyncProgress(details, call);
+            this.onCallProgress(call, generation, details);
           });
-        // cloudSync 的 Promise 可能早于 SYNC_FINISH 回调返回，等待完成回调（按最近进度空闲超时）。
+        call.settledAt = Date.now();
+        // cloudSync 的 Promise 可能早于 SYNC_FINISH 回调返回，等待完成回调（按单次调用空闲超时）。
         await this.waitForCallFinish(call);
         if (generation !== this.syncGeneration) {
           return undefined;
         }
         tableFailed = call.failed;
         if (!call.finished) {
-          const progressComplete: boolean = call.sawProgress && call.failed === 0 &&
-            call.remained === 0 && (call.total === 0 || call.successful >= call.total);
+          const progressComplete: boolean = syncProgressComplete([table], this.tableResults,
+            call.sawProgress, call.failed, call.remained);
           if (progressComplete) {
             // 少数设备/表不回调 SYNC_FINISH，但进度已确认全部完成；按成功处理避免假失败。
             tableCode = CLOUD_SYNC_CODE_SUCCESS;
@@ -1223,7 +1280,11 @@ export class CloudTableSyncService {
           } else {
             tableCode = CLOUD_SYNC_CODE_TIMEOUT;
             tableMessage = `${table}: finish timeout`;
-            Logger.warn('CloudSync', `table ${table} finish timeout`);
+            abandoned = true;
+            Logger.warn('CloudSync',
+              `table ${table} finish timeout elapsed=${Date.now() - tableStartedAt}ms ` +
+                `sinceActivity=${Date.now() - call.lastActivityAt}ms ` +
+                `sinceSettled=${Date.now() - call.settledAt}ms sawProgress=${call.sawProgress}`);
           }
         } else {
           tableCode = call.code;
@@ -1237,6 +1298,12 @@ export class CloudTableSyncService {
       } finally {
         if (this.activeCall === call) {
           this.activeCall = undefined;
+        }
+      }
+      if (abandoned) {
+        await this.stopLingeringCall(store, call);
+        if (generation !== this.syncGeneration) {
+          return undefined;
         }
       }
       if (generation !== this.syncGeneration) {
@@ -1261,6 +1328,105 @@ export class CloudTableSyncService {
     }
     Logger.info('CloudSync', `table ${table} sync duration=${Date.now() - tableStartedAt}ms`);
     return new CloudTableSyncOutcome(table, tableCode, tableMessage, failed);
+  }
+
+  /**
+   * 多表批量 cloudSync：单次调用快速路径。
+   * 成功直接产出全部表结果；可隔离失败回退逐表隔离；全局错误码直接让全部表失败，避免级联耗时。
+   */
+  private async syncTablesBatch(store: relationalStore.RdbStore, mode: relationalStore.SyncMode,
+    tables: string[], generation: number): Promise<CloudSyncBatchRun> {
+    const run: CloudSyncBatchRun = new CloudSyncBatchRun();
+    if (generation !== this.syncGeneration) {
+      run.aborted = true;
+      return run;
+    }
+    this.touchSyncActivity();
+    const startedAt: number = Date.now();
+    appUiState.cloudSyncProgressTable = tables[0];
+    appUiState.cloudSyncProgressDone = 0;
+    appUiState.cloudSyncProgressTotal = 0;
+    this.code = 0;
+    this.message = '';
+    const call: CloudSyncCall = this.createCall();
+    this.activeCall = call;
+    let code: number = 0;
+    let message: string = '';
+    let abandoned: boolean = false;
+    try {
+      await store.cloudSync(mode, tables,
+        (details: relationalStore.ProgressDetails) => {
+          this.onCallProgress(call, generation, details);
+        });
+      call.settledAt = Date.now();
+      await this.waitForCallFinish(call);
+      if (generation !== this.syncGeneration) {
+        run.aborted = true;
+        return run;
+      }
+      if (!call.finished) {
+        if (syncProgressComplete(tables, this.tableResults, call.sawProgress,
+          call.failed, call.remained)) {
+          code = CLOUD_SYNC_CODE_SUCCESS;
+          message = '';
+          Logger.warn('CloudSync', `batch finish missing but progress complete tables=${tables.length}`);
+        } else {
+          code = CLOUD_SYNC_CODE_TIMEOUT;
+          message = 'batch: finish timeout';
+          abandoned = true;
+          Logger.warn('CloudSync',
+            `batch finish timeout tables=${tables.length} elapsed=${Date.now() - startedAt}ms ` +
+              `sinceActivity=${Date.now() - call.lastActivityAt}ms ` +
+              `sinceSettled=${Date.now() - call.settledAt}ms sawProgress=${call.sawProgress}`);
+        }
+      } else {
+        code = call.code;
+        message = call.message;
+      }
+    } catch (error) {
+      const err = error as BusinessError;
+      code = err.code;
+      message = `batch: ${err.code}`;
+      Logger.warn('CloudSync', `batch sync failed: ${err.code} ${err.message}`);
+    } finally {
+      if (this.activeCall === call) {
+        this.activeCall = undefined;
+      }
+    }
+    if (abandoned) {
+      await this.stopLingeringCall(store, call);
+      if (generation !== this.syncGeneration) {
+        run.aborted = true;
+        return run;
+      }
+    }
+    if (generation !== this.syncGeneration) {
+      run.aborted = true;
+      return run;
+    }
+    const decision: CloudSyncBatchDecision =
+      resolveBatchSyncDecision(tables, this.tableResults, code, message);
+    Logger.info('CloudSync',
+      `batch sync tables=${tables.length} code=${code} finished=${call.finished} ` +
+        `sawProgress=${call.sawProgress} decision=${decision.action} ` +
+        `duration=${Date.now() - startedAt}ms`);
+    if (decision.action === CloudSyncBatchAction.FALLBACK) {
+      run.fallback = true;
+      Logger.warn('CloudSync',
+        `batch sync fallback to per-table isolation code=${code} message=${message}`);
+      return run;
+    }
+    const failed: boolean = decision.action === CloudSyncBatchAction.FAIL_ALL;
+    const outcomeMessage: string = decision.message.length > 0
+      ? decision.message : `batch: ${decision.code}`;
+    for (let i = 0; i < tables.length; i++) {
+      if (failed) {
+        run.outcomes.push(new CloudTableSyncOutcome(tables[i], decision.code, outcomeMessage, true));
+      } else {
+        run.outcomes.push(new CloudTableSyncOutcome(tables[i], CLOUD_SYNC_CODE_SUCCESS, '', false));
+      }
+    }
+    return run;
   }
 
   /**
@@ -1294,19 +1460,48 @@ export class CloudTableSyncService {
     const syncStartedAt: number = Date.now();
     const outcomes: CloudTableSyncOutcome[] = [];
     let disabled: boolean = false;
-    for (const table of tables) {
-      if (generation !== this.syncGeneration) {
+    if (tables.length > 1) {
+      const batch: CloudSyncBatchRun = await this.syncTablesBatch(store, mode, tables, generation);
+      if (batch.aborted || generation !== this.syncGeneration) {
         return;
       }
-      const outcome: CloudTableSyncOutcome | undefined =
-        await this.syncSingleTable(store, mode, table, generation);
-      if (outcome === undefined) {
-        return;
+      if (!batch.fallback) {
+        for (let i = 0; i < batch.outcomes.length; i++) {
+          outcomes.push(batch.outcomes[i]);
+        }
+        for (let i = 0; i < outcomes.length; i++) {
+          if (outcomes[i].code === CLOUD_SYNC_CODE_DISABLED) {
+            disabled = true;
+            break;
+          }
+        }
+      } else {
+        // 批量结果可隔离失败：清空批量中间结果，逐表同步给出权威结果。
+        this.tableResults = [];
+        this.total = 0;
+        this.successful = 0;
+        this.failed = 0;
+        this.remained = 0;
+        appUiState.cloudSyncProgressTable = '';
+        appUiState.cloudSyncProgressDone = 0;
+        appUiState.cloudSyncProgressTotal = 0;
       }
-      outcomes.push(outcome);
-      if (outcome.code === CLOUD_SYNC_CODE_DISABLED) {
-        disabled = true;
-        break;
+    }
+    if (outcomes.length === 0) {
+      for (const table of tables) {
+        if (generation !== this.syncGeneration) {
+          return;
+        }
+        const outcome: CloudTableSyncOutcome | undefined =
+          await this.syncSingleTable(store, mode, table, generation);
+        if (outcome === undefined) {
+          return;
+        }
+        outcomes.push(outcome);
+        if (outcome.code === CLOUD_SYNC_CODE_DISABLED) {
+          disabled = true;
+          break;
+        }
       }
     }
     if (generation !== this.syncGeneration) {
@@ -1325,19 +1520,28 @@ export class CloudTableSyncService {
         }
       }
       if (nasOutcomeIndex >= 0) {
-        Logger.warn('CloudSync', 'nasconnections sync failed, trying cloud-first recovery');
-        const recovered: CloudTableSyncOutcome | undefined =
-          await this.syncSingleTable(store, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST,
-            TABLE_NAS_CONNECTIONS, generation);
-        if (recovered === undefined) {
-          return;
-        }
-        outcomes[nasOutcomeIndex] = recovered;
-        if (!recovered.failed && recovered.code === CLOUD_SYNC_CODE_SUCCESS) {
-          Logger.warn('CloudSync', 'nasconnections conflict recovered via cloud-first');
-        } else {
-          Logger.warn('CloudSync',
-            `nasconnections cloud-first recovery failed code=${recovered.code} message=${recovered.message}`);
+        const nasCode: number = outcomes[nasOutcomeIndex].code;
+        const globalFailure: boolean = nasCode === CLOUD_SYNC_CODE_TIMEOUT ||
+          nasCode === CLOUD_SYNC_CODE_NETWORK_ERROR ||
+          nasCode === CLOUD_SYNC_CODE_LOCKED_BY_OTHERS ||
+          nasCode === CLOUD_SYNC_CODE_RECORD_LIMIT_EXCEEDED ||
+          nasCode === CLOUD_SYNC_CODE_NO_SPACE_FOR_ASSET ||
+          nasCode === CLOUD_SYNC_CODE_BLOCKED_BY_NETWORK_STRATEGY;
+        if (!globalFailure) {
+          Logger.warn('CloudSync', 'nasconnections sync failed, trying cloud-first recovery');
+          const recovered: CloudTableSyncOutcome | undefined =
+            await this.syncSingleTable(store, relationalStore.SyncMode.SYNC_MODE_CLOUD_FIRST,
+              TABLE_NAS_CONNECTIONS, generation);
+          if (recovered === undefined) {
+            return;
+          }
+          outcomes[nasOutcomeIndex] = recovered;
+          if (!recovered.failed && recovered.code === CLOUD_SYNC_CODE_SUCCESS) {
+            Logger.warn('CloudSync', 'nasconnections conflict recovered via cloud-first');
+          } else {
+            Logger.warn('CloudSync',
+              `nasconnections cloud-first recovery failed code=${recovered.code} message=${recovered.message}`);
+          }
         }
       }
     }
@@ -1507,6 +1711,10 @@ export class CloudTableSyncService {
   private onSyncProgress(details: relationalStore.ProgressDetails, call: CloudSyncCall): void {
     const tableNames: string[] = Object.keys(details.details);
     const detailsText: string[] = [];
+    let callTotal: number = 0;
+    let callSuccessful: number = 0;
+    let callFailed: number = 0;
+    let callRemained: number = 0;
     for (const tableName of tableNames) {
       const table: relationalStore.TableDetails = details.details[tableName];
       const tableTotal: number = table.upload.total + table.download.total;
@@ -1514,15 +1722,19 @@ export class CloudTableSyncService {
       const tableFailed: number = table.upload.failed + table.download.failed;
       const tableRemained: number = table.upload.remained + table.download.remained;
       call.sawProgress = true;
-      call.total = tableTotal;
-      call.successful = tableSuccessful;
-      call.failed = tableFailed;
-      call.remained = tableRemained;
+      callTotal += tableTotal;
+      callSuccessful += tableSuccessful;
+      callFailed += tableFailed;
+      callRemained += tableRemained;
       detailsText.push(`${tableName}:${tableSuccessful}/${tableTotal},r=${tableRemained},f=${tableFailed}`);
-      // 逐表同步时保留其他表的结果，替换当前表的统计。
+      // 逐表/批量同步都按表写入，保留其他表的结果并替换当前表的统计。
       mergeTableProgress(this.tableResults,
         new CloudSyncTableProgress(tableName, tableTotal, tableSuccessful, tableFailed, tableRemained));
     }
+    call.total = callTotal;
+    call.successful = callSuccessful;
+    call.failed = callFailed;
+    call.remained = callRemained;
     const totals: CloudSyncTotals = sumTableResults(this.tableResults);
     this.total = totals.total;
     this.successful = totals.successful;
@@ -1555,14 +1767,21 @@ export class CloudTableSyncService {
       return;
     }
     if (tableNames.length > 0) {
-      const tableName: string = tableNames[tableNames.length - 1];
-      const table: relationalStore.TableDetails = details.details[tableName];
-      const tableTotal: number = table.upload.total + table.download.total;
-      const tableDone: number = table.upload.successful + table.upload.failed +
-        table.download.successful + table.download.failed;
-      appUiState.cloudSyncProgressTable = tableName;
-      appUiState.cloudSyncProgressDone = Math.min(tableDone, tableTotal);
-      appUiState.cloudSyncProgressTotal = tableTotal;
+      let progressTable: string = '';
+      let progressDone: number = 0;
+      let progressTotal: number = 0;
+      for (const tableName of tableNames) {
+        const table: relationalStore.TableDetails = details.details[tableName];
+        const tableTotal: number = table.upload.total + table.download.total;
+        const tableDone: number = table.upload.successful + table.upload.failed +
+          table.download.successful + table.download.failed;
+        progressTable = tableName;
+        progressDone += tableDone;
+        progressTotal += tableTotal;
+      }
+      appUiState.cloudSyncProgressTable = progressTable;
+      appUiState.cloudSyncProgressDone = Math.min(progressDone, progressTotal);
+      appUiState.cloudSyncProgressTotal = progressTotal;
     }
     this.phase = CloudSyncPhase.SYNCING;
     this.publishSyncActive();

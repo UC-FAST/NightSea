@@ -7,7 +7,7 @@ import { noteFailure, settleBackground } from '../../common/BackgroundFailure';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
 import { CLOUD_MEDIA_SETTLE_MS, FOREGROUND_CLOUD_SYNC_MIN_MS, PLAYLIST_SYNC_WAIT_MS } from '../../common/CloudSyncTiming';
-import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
+import { TOAST_LONG_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import { AccountProfile } from '../../model/AccountProfile';
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
@@ -244,7 +244,7 @@ export class CloudLibraryController {
         if (cloudTableSyncService.phase !== CloudSyncPhase.SYNCING &&
           cloudTableSyncService.lastSyncAt === previousSyncAt &&
           cloudTableSyncService.phase !== CloudSyncPhase.SUCCESS) {
-          this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_DEFAULT_MS);
+          this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
         }
       })
       .catch((err: BusinessError) => {
@@ -354,7 +354,7 @@ export class CloudLibraryController {
         relationalStore.SyncMode.SYNC_MODE_NATIVE_FIRST);
       if (!synced || cloudTableSyncService.phase !== CloudSyncPhase.SUCCESS) {
         Logger.warn('CloudSync', 'playlist refresh incomplete');
-        this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_DEFAULT_MS);
+        this.host.showToast(I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
         return false;
       }
       await this.reloadPlaylistsFromCloud();

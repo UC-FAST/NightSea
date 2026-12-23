@@ -1,4 +1,5 @@
 import {
+  CLOUD_SYNC_CODE_PLAYLIST_RETRY,
   CloudSyncPhase,
   CloudSyncSnapshot,
   CloudSyncTableResult
@@ -107,10 +108,76 @@ export function resolveSyncRunOutcome(outcomes: CloudTableSyncOutcome[]): CloudS
   return result;
 }
 
-/** 完成回调超时判定：按最近一次同步进度计算空闲时间，持续进度会顺延等待。 */
-export function hasCloudSyncFinishTimedOut(lastActivityAt: number, now: number,
-  idleTimeoutMs: number): boolean {
-  return now - lastActivityAt >= idleTimeoutMs;
+/**
+ * 完成回调超时判定：按最近一次同步进度与 Promise 落定时间计算空闲时间。
+ * Promise 落定后至少保留一个完整空闲窗口，避免 Promise 耗时超过窗口时在落定瞬间误判超时。
+ */
+export function hasCloudSyncFinishTimedOut(lastActivityAt: number, finishWaitStartedAt: number,
+  now: number, idleTimeoutMs: number): boolean {
+  return now - Math.max(lastActivityAt, finishWaitStartedAt) >= idleTimeoutMs;
+}
+
+/** 进度已完成判定：仅当进度回调证明所有请求表均无失败/剩余且已完成。 */
+export function syncProgressComplete(tables: string[], results: CloudSyncTableResult[],
+  sawProgress: boolean, failed: number, remained: number): boolean {
+  if (!sawProgress || failed > 0 || remained > 0 || tables.length === 0) {
+    return false;
+  }
+  for (const table of tables) {
+    let found: boolean = false;
+    for (const result of results) {
+      if (result.table !== table) {
+        continue;
+      }
+      found = true;
+      if (result.failed > 0 || result.remained > 0 ||
+        (result.total > 0 && result.successful < result.total)) {
+        return false;
+      }
+      break;
+    }
+    if (!found) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** 多表批量同步结果分类：成功直接汇总、可隔离失败逐表回退、全局失败不再回退。 */
+export enum CloudSyncBatchAction {
+  SUCCESS = 0,
+  FALLBACK = 1,
+  FAIL_ALL = 2
+}
+
+export class CloudSyncBatchDecision {
+  action: CloudSyncBatchAction = CloudSyncBatchAction.FAIL_ALL;
+  code: number = 0;
+  message: string = '';
+}
+
+export function resolveBatchSyncDecision(tables: string[], results: CloudSyncTableResult[],
+  code: number, message: string): CloudSyncBatchDecision {
+  const decision: CloudSyncBatchDecision = new CloudSyncBatchDecision();
+  decision.code = code;
+  decision.message = message;
+  if (code === 0) {
+    let hasFailed: boolean = false;
+    for (const result of results) {
+      if (tables.indexOf(result.table) >= 0 && result.failed > 0) {
+        hasFailed = true;
+        break;
+      }
+    }
+    decision.action = hasFailed ? CloudSyncBatchAction.FALLBACK : CloudSyncBatchAction.SUCCESS;
+    return decision;
+  }
+  if (code === CLOUD_SYNC_CODE_PLAYLIST_RETRY) {
+    decision.action = CloudSyncBatchAction.FALLBACK;
+    return decision;
+  }
+  decision.action = CloudSyncBatchAction.FAIL_ALL;
+  return decision;
 }
 
 /** 返回唯一失败表名：仅 code=1、总操作数=1、失败数=1 且只有一张表失败时有效。 */

@@ -1559,6 +1559,10 @@
                         "name":  "share_unsupported",
                         "value":  "Sharing isn't supported on this device"
                     },
+                    {
+                        "name":  "knock_share_unavailable",
+                        "value":  "No local audio file is available to share by tapping."
+                    },
                    {
                        "name":  "folder_unsupported",
                        "value":  "Folder selection isn\u0027t supported on this device. Use Import files instead."

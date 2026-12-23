@@ -3,13 +3,17 @@ import { CloudSyncPhase, CloudSyncTableResult } from '../main/ets/model/CloudSyn
 import {
   buildSyncSnapshot,
   cloudSyncLogTableName,
+  CloudSyncBatchAction,
+  CloudSyncBatchDecision,
   CloudSyncTableProgress,
   CloudTableSyncOutcome,
   failedSyncTable,
   hasCloudSyncFinishTimedOut,
   mergeTableProgress,
+  resolveBatchSyncDecision,
   resolveSyncRunOutcome,
-  sumTableResults
+  sumTableResults,
+  syncProgressComplete
 } from '../main/ets/service/cloud/CloudSyncProgress';
 
 function tableResult(table: string, total: number, successful: number,
@@ -57,9 +61,56 @@ export default function cloudSyncProgressTest() {
     });
 
     it('finish_timeout_tracks_last_progress_activity', 0, () => {
-      expect(hasCloudSyncFinishTimedOut(1000, 4000, 5000)).assertFalse();
-      expect(hasCloudSyncFinishTimedOut(1000, 5999, 5000)).assertFalse();
-      expect(hasCloudSyncFinishTimedOut(1000, 6000, 5000)).assertTrue();
+      expect(hasCloudSyncFinishTimedOut(1000, 1000, 4000, 5000)).assertFalse();
+      expect(hasCloudSyncFinishTimedOut(1000, 1000, 5999, 5000)).assertFalse();
+      expect(hasCloudSyncFinishTimedOut(1000, 1000, 6000, 5000)).assertTrue();
+    });
+
+    it('finish_timeout_waits_after_promise_settles', 0, () => {
+      expect(hasCloudSyncFinishTimedOut(1000, 9000, 10000, 5000)).assertFalse();
+      expect(hasCloudSyncFinishTimedOut(1000, 9000, 13999, 5000)).assertFalse();
+      expect(hasCloudSyncFinishTimedOut(1000, 9000, 14000, 5000)).assertTrue();
+      expect(hasCloudSyncFinishTimedOut(12000, 9000, 15000, 5000)).assertFalse();
+      expect(hasCloudSyncFinishTimedOut(12000, 9000, 17000, 5000)).assertTrue();
+    });
+
+    it('requires_all_requested_tables_progress_complete', 0, () => {
+      const results: CloudSyncTableResult[] = [
+        tableResult('playlists', 2, 2, 0, 0),
+        tableResult('songmeta', 3, 3, 0, 0)
+      ];
+      expect(syncProgressComplete(['playlists', 'songmeta'], results, true, 0, 0)).assertTrue();
+      expect(syncProgressComplete(['playlists', 'songmeta'], results, false, 0, 0)).assertFalse();
+      expect(syncProgressComplete(['playlists', 'songmeta', 'nasconnections'], results, true, 0, 0))
+        .assertFalse();
+      expect(syncProgressComplete(['playlists'], [tableResult('playlists', 2, 1, 0, 1)], true, 0, 1))
+        .assertFalse();
+      expect(syncProgressComplete(['playlists'], [tableResult('playlists', 2, 1, 1, 0)], true, 1, 0))
+        .assertFalse();
+      expect(syncProgressComplete(['playlists'], [tableResult('playlists', 0, 0, 0, 0)], true, 0, 0))
+        .assertTrue();
+    });
+
+    it('classifies_batch_sync_success_fallback_and_fail_all', 0, () => {
+      const ok: CloudSyncBatchDecision = resolveBatchSyncDecision(['playlists', 'songmeta'],
+        [tableResult('playlists', 1, 1, 0, 0)], 0, '');
+      expect(ok.action).assertEqual(CloudSyncBatchAction.SUCCESS);
+      const fallbackByCode: CloudSyncBatchDecision =
+        resolveBatchSyncDecision(['playlists', 'songmeta'], [], 1, 'batch: 1');
+      expect(fallbackByCode.action).assertEqual(CloudSyncBatchAction.FALLBACK);
+      const fallbackByFailed: CloudSyncBatchDecision = resolveBatchSyncDecision(['playlists', 'songmeta'],
+        [tableResult('songmeta', 1, 0, 1, 0)], 0, '');
+      expect(fallbackByFailed.action).assertEqual(CloudSyncBatchAction.FALLBACK);
+      const timeout: CloudSyncBatchDecision = resolveBatchSyncDecision(['playlists', 'songmeta'], [],
+        -2, 'batch: finish timeout');
+      expect(timeout.action).assertEqual(CloudSyncBatchAction.FAIL_ALL);
+      expect(timeout.code).assertEqual(-2);
+      expect(timeout.message).assertEqual('batch: finish timeout');
+      const network: CloudSyncBatchDecision = resolveBatchSyncDecision(['playlists'], [], 2, 'network');
+      expect(network.action).assertEqual(CloudSyncBatchAction.FAIL_ALL);
+      const disabled: CloudSyncBatchDecision = resolveBatchSyncDecision(['playlists'], [], 3, 'disabled');
+      expect(disabled.action).assertEqual(CloudSyncBatchAction.FAIL_ALL);
+      expect(disabled.code).assertEqual(3);
     });
 
     it('detects_single_failed_table_for_code_one', 0, () => {

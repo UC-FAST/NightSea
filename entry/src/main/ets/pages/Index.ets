@@ -69,6 +69,7 @@ struct Index {
   @Local private pageIndex: number = 0;
   /** Swiper 拖动/回落过程中歌词页已露出：提前激活歌词页直接居中，滑入时不再看到旧位置。 */
   @Local private lyricsRevealed: boolean = false;
+  @Local private pageVisible: boolean = false;
   /** 播放页/歌词页滑动进度与共享封面接管状态；高频写入只驱动共享封面层与 Dock。 */
   private readonly morphState: MorphState = new MorphState();
   /** 播放页封面：根层坐标（PlayerView 已按页面/Swiper/嵌入偏移换算）。*/
@@ -284,6 +285,7 @@ struct Index {
   }
 
   onPageShow(): void {
+    this.pageVisible = true;
     // 从系统选择器/设置页返回时修复可能卡住的导入状态，并继续处理分享队列。
     this.vm.cloudLibrary.refreshSourceFilterAvailable();
     this.onListInputChanged();
@@ -295,6 +297,10 @@ struct Index {
     if (this.sideBySide() ? this.pageIndex > 0 : this.pageIndex === 2) {
       this.vm.lyrics.ensureLyricsForCurrent();
     }
+  }
+
+  onPageHide(): void {
+    this.pageVisible = false;
   }
 
   /** 目标设备接续后自动进入播放页；冷启动时值先于组件创建写入，@Monitor 不会触发，这里补一次。*/
@@ -954,6 +960,7 @@ struct Index {
           rootOriginY: this.rootOriginY,
           compactScreen: this.isCompactScreen,
           coverDragEnabled: this.coverDragEnabledForUi(),
+          shareActive: this.pageVisible,
           currentSongId: this.assembly.currentSongId(),
           edgeFadeHeight: this.sharedFadeHeight(),
           swiperController: this.swiperController,

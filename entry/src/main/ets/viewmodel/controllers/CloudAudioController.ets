@@ -6,7 +6,7 @@ import { noteFailure } from '../../common/BackgroundFailure';
 import { I18n } from '../../common/I18n';
 import { SongKey } from '../../common/SongKey';
 import { CLOUD_AUDIO_PATH_PREFIX, CLOUD_FILE_URI_PREFIX } from '../../common/CloudConstants';
-import { TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../common/UiTiming';
+import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../../common/UiTiming';
 import { Song } from '../../model/Song';
 import { SongFileRow } from '../../model/SongFileRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
@@ -204,7 +204,7 @@ export class CloudAudioController {
         return CloudAudioActionResult.NOTHING_TO_TRANSFER;
       }
       if (!cloudTableSyncService.isEnabled()) {
-        this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+        this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_LONG_MS);
         return CloudAudioActionResult.FAILED;
       }
       if (!this.host.cloudAccountLoggedIn()) {
@@ -545,7 +545,7 @@ export class CloudAudioController {
     }
     // 云同步关闭/账号不可用时，cloudOnly 不可下载；快速失败并提示，避免底层文件同步重试。
     if (!cloudTableSyncService.isEnabled() || !this.host.cloudAccountLoggedIn()) {
-      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_DEFAULT_MS);
+      this.host.showToast(I18n.t('cloud_sync_turned_off'), TOAST_LONG_MS);
       return CloudDownloadOutcome.FAILED;
     }
     if (!(await this.gate.canTransferCloudAudio(notifyWifiBlocked))) {

@@ -7,7 +7,7 @@ import { showConfirmDialog } from '../../../common/Dialog';
 import { noteFailure } from '../../../common/BackgroundFailure';
 import { Logger } from '../../../common/Logger';
 import { CLOUD_AUDIO_REFRESH_THROTTLE_MS } from '../../../common/CloudSyncTiming';
-import { TOAST_DEFAULT_MS, TOAST_ERROR_MS } from '../../../common/UiTiming';
+import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../../../common/UiTiming';
 import { formatBytes } from '../../../model/Song';
 import { CloudAudioEntry, filterUploadedCloudAudioEntries } from '../../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../../model/CloudAudioActionResult';
@@ -117,7 +117,7 @@ export struct CloudAudioSheet {
       if (syncFirst) {
         const synced: boolean = await this.vm.cloudLibrary.syncAndReloadCloudAudioManagement();
         if (!synced) {
-          showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_DEFAULT_MS);
+          showAppToast(this.getUIContext(), I18n.t('cloud_sync_incomplete'), TOAST_LONG_MS);
         }
       }
       const all: CloudAudioEntry[] = await this.vm.cloudAudio.getCloudAudioEntries();

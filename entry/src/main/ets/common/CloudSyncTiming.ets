@@ -1,7 +1,7 @@
 /** 云同步启动时应对 CLOUD_DISABLED 配置延迟的重试节奏。 */
 export const CLOUD_SYNC_RETRY_DELAYS_MS: number[] = [0, 800, 2000];
-/** 等待云同步 SYNC_FINISH 回调的最长时间。 */
-export const SYNC_FINISH_TIMEOUT_MS: number = 5000;
+/** 等待云同步 SYNC_FINISH 回调的最长空闲时间；Promise 落定后至少再等一个完整窗口。 */
+export const SYNC_FINISH_TIMEOUT_MS: number = 15000;
 /** 关闭云同步后等待底层同步停止的时间。 */
 export const SYNC_DISABLE_WAIT_MS: number = 5000;
 /** 同步空闲判定后的稳定窗口与轮询间隔。 */
