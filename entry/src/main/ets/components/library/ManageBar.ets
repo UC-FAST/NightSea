@@ -3,7 +3,7 @@ import { Theme } from '../../common/Theme';
 import { VisualLevel } from '../../common/VisualLevel';
 import { Icon } from '../../common/Icons';
 import {
-  DISABLED_ACTION_OPACITY, ENGLISH_ADD_PLAYLIST_WEIGHT, LIST_BOTTOM_PADDING, MANAGE_ACTION_GAP,
+  DISABLED_ACTION_OPACITY, LIST_BOTTOM_PADDING, MANAGE_ACTION_GAP,
   MANAGE_ACTION_PADDING, MANAGE_DOWNLOAD_PILL_MIN_WIDTH, MANAGE_DOWNLOAD_PILL_SIDE_PADDING,
   MANAGE_PLAYLIST_PILL_WIDTH, MINI_PLAYER_LIFT, MINI_PLAYER_MAX_WIDTH, PLAYER_GLASS_BRIGHTNESS,
   PLAYER_GLASS_SATURATION
@@ -102,6 +102,7 @@ export struct ManageBar {
         Text($r('app.string.delete'))
           .fontSize(Theme.F_AUX)
           .fontColor(Theme.DANGER)
+          .maxLines(1)
       }
       .justifyContent(FlexAlign.Center)
     }
@@ -176,6 +177,7 @@ export struct ManageBar {
                   Text($r('app.string.favorite'))
                     .fontSize(Theme.F_AUX)
                     .fontColor(this.selectedCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                    .maxLines(1)
                     .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
                 }
                 .justifyContent(FlexAlign.Center)
@@ -204,19 +206,23 @@ export struct ManageBar {
                   })
                   Text(this.removeFromPlaylist
                     ? $r('app.string.remove_from_playlist')
-                    : $r('app.string.add_to_playlist'))
+                    : $r('app.string.manage_add_playlist_short'))
                     .fontSize(Theme.F_AUX)
                     .fontColor(this.selectedCount > 0 ? Theme.TEXT_2 : Theme.TEXT_3)
+                    .maxLines(1)
                     .animation({ duration: Theme.D_DISABLED, curve: Theme.EASE })
                 }
                 .justifyContent(FlexAlign.Center)
               }
-              .layoutWeight(this.removeFromPlaylist ? 1 : (I18n.isEnglish() ? ENGLISH_ADD_PLAYLIST_WEIGHT : 1))
+              .layoutWeight(1)
               .height(Theme.ACTION_ROW)
               .padding(0)
               .backgroundColor(Color.Transparent)
               .borderRadius(Theme.R_THUMB)
               .enabled(this.selectedCount > 0)
+              .accessibilityText(this.removeFromPlaylist
+                ? $r('app.string.remove_from_playlist')
+                : $r('app.string.add_to_playlist'))
               .accessibilityStateDescription(this.selectedCount > 0 ? '' : I18n.t('disabled_a11y'))
               .onClick(() => {
                 if (this.selectedCount > 0) {
@@ -271,6 +277,7 @@ export struct ManageBar {
                   Text($r('app.string.block'))
                     .fontSize(Theme.F_AUX)
                     .fontColor(Theme.DANGER)
+                    .maxLines(1)
                 }
                 .justifyContent(FlexAlign.Center)
               }

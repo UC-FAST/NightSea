@@ -2443,6 +2443,10 @@
                         "value":  "上传"
                     },
                     {
+                        "name":  "manage_add_playlist_short",
+                        "value":  "加入歌单"
+                    },
+                    {
                         "name":  "nas_upload_dlna_unsupported",
                         "value":  "DLNA连接不支持上传"
                     },

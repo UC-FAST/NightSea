@@ -13,8 +13,6 @@ export const MANAGE_DOWNLOAD_PILL_SIDE_PADDING: number = 12;
 /** 迷你播放器/管理栏共用玻璃材质的饱和度与亮度。 */
 export const PLAYER_GLASS_SATURATION: number = 1.2;
 export const PLAYER_GLASS_BRIGHTNESS: number = 1.0;
-/** 英文“加入歌单”操作需要的额外布局权重。 */
-export const ENGLISH_ADD_PLAYLIST_WEIGHT: number = 2;
 
 /** 封面外圈进度环线宽（vp）：迷你播放器与歌曲列表行 NAS 上传环共用。 */
 export const COVER_PROGRESS_RING_STROKE: number = 3;

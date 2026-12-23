@@ -134,6 +134,7 @@ import miniPlayerWideRulesTest from './MiniPlayerWideRules.test';
 import safeAreaRulesTest from './SafeAreaRules.test';
 import orientationPolicyTest from './OrientationPolicy.test';
 import playerEmbeddedLayoutTest from './PlayerEmbeddedLayout.test';
+import backgroundSaturationTest from './BackgroundSaturation.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -272,4 +273,5 @@ export default function testsuite() {
   safeAreaRulesTest();
   orientationPolicyTest();
   playerEmbeddedLayoutTest();
+  backgroundSaturationTest();
 }

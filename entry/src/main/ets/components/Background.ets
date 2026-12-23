@@ -5,6 +5,7 @@ import { Song } from '../model/Song';
 import { getCoverAccess } from '../common/CoverAccess';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { CoverLoadGuard } from '../common/CoverLoadGuard';
+import { BACKGROUND_COVER_SATURATION } from '../common/BackgroundSaturation';
 
 const COVER_BLUR_SCALE: number = 1.18;
 /** 无封面歌曲使用默认封面作为背景时的缓存标识，避免与真实封面路径冲突。 */
@@ -28,7 +29,7 @@ const BACKGROUND_BLUR_SYS_OPTIONS: SystemAdaptiveOptions = { disableSystemAdapta
  * 四页共用背景，只渲染一次。
  *
  * 三层结构（缺一不可）：
- * 1) 当前封面 blur 64 + 灰度 + 40% 不透明度，84% 高度处淡出；
+ * 1) 当前封面降饱和 + 模糊 + Theme.BG_COVER_OPACITY 不透明度，84% 高度处淡出；
  * 2) 左上 / 右下两团径向蓝光，半径约屏宽 1.2 倍；
  * 3) 竖向暗遮罩，底部沉回 Theme.BG_BASE，保证文字对比度。
  * 切歌时 A/B 两个固定图层槽交替：旧槽淡出、另一槽 450ms 淡入，结束后只切换当前层指针
@@ -287,7 +288,7 @@ export struct Background {
   build() {
     Stack() {
       if (Theme.isDark) {
-        // 模糊与放大固定在公共外层，A/B 只切换透明度，模糊节点持续存在不随切歌重建。
+        // 降饱和、模糊与放大固定在公共外层，A/B 只切换透明度，滤镜节点持续存在不随切歌重建。
         Stack() {
           // 固定 A/B 双槽位，透明度直接作用在图片上。
           Stack() {
@@ -317,6 +318,7 @@ export struct Background {
         .width('100%')
         .height('100%')
         .blur(VisualLevel.backgroundBlur(), undefined, BACKGROUND_BLUR_SYS_OPTIONS)
+        .saturate(BACKGROUND_COVER_SATURATION)
         .scale({ x: COVER_BLUR_SCALE, y: COVER_BLUR_SCALE })
 
         // 封面竖向遮罩：只做轻微压暗，让模糊封面一直延伸到屏幕底部，避免底部出现纯黑色块

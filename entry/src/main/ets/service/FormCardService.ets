@@ -9,6 +9,7 @@ import { Logger } from '../common/Logger';
 import { DefaultCoverService } from './DefaultCoverService';
 import { fileExists, removeFileQuiet } from '../common/FileUtil';
 import { formCardHash } from '../common/FormCardHash';
+import { BACKGROUND_COVER_SATURATION, saturationColorMatrix } from '../common/BackgroundSaturation';
 
 /** 桌面卡片展示所需的当前播放快照，主应用与卡片进程通过沙箱文件共享。 */
 class CardSnapshot {
@@ -54,8 +55,8 @@ const IDS_FILE: string = 'form-card-ids.json';
 const TYPES_FILE: string = 'form-card-types.json';
 const SNAPSHOT_FILE: string = 'form-card-state.json';
 const BACKDROP_PREFIX: string = 'form-card-backdrop-';
-/** 无封面歌曲使用固定的默认封面背景；更换默认图时递增版本。 */
-const DEFAULT_BACKDROP_KEY: string = 'default_v3';
+/** 无封面歌曲使用固定的默认封面背景；更换默认图或背景滤镜变更时递增版本。 */
+const DEFAULT_BACKDROP_KEY: string = 'default_v4';
 const DEFAULT_COVER_KEY: string = 'default_cover_v2';
 
 
@@ -407,7 +408,7 @@ export class FormCardService {
       if (song.coverPath.length > 0) {
         const seed: string = `${song.id}|${song.coverPath}`;
         snapshot.coverKey = `cover_${formCardHash(seed)}`;
-        snapshot.backdropKey = `backdrop_${formCardHash(seed)}_v2`;
+        snapshot.backdropKey = `backdrop_${formCardHash(seed)}_v3`;
       } else {
         snapshot.backdropKey = DEFAULT_BACKDROP_KEY;
       }
@@ -558,7 +559,7 @@ export class FormCardService {
     }
   }
 
-  /** 用专辑封面或代码生成的默认封面生成高斯模糊背景。 */
+  /** 用专辑封面或代码生成的默认封面生成高斯模糊并降饱和的背景。 */
   private static async refreshBackdrop(context: common.Context, coverPath: string,
     key: string): Promise<boolean> {
     if (key.length === 0 || coverPath.length === 0) {
@@ -574,6 +575,7 @@ export class FormCardService {
       pixelMap = await source.createPixelMap(options);
       const filter: effectKit.Filter = effectKit.createEffect(pixelMap);
       filter.blur(40);
+      filter.setColorMatrix(saturationColorMatrix(BACKGROUND_COVER_SATURATION));
       blurred = await filter.getEffectPixelMap();
       packer = image.createImagePacker();
       const buffer: ArrayBuffer = await packer.packToData(blurred, { format: 'image/jpeg', quality: 92 });

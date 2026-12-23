@@ -19,6 +19,17 @@
 
 ---
 
+## 优化：降低 APP 背景图片饱和度（0.5，2026-12-23，已完成自动验证，待人工 UI 验收）
+
+- 需求（用户确认）：应用内动态背景（深色模式当前歌曲封面模糊背景）与桌面服务卡片毛玻璃背景统一降饱和到 0.5（1 原图，0 全灰）；封面本身（列表/播放页/卡片小图）不降饱和，浅色模式背景不变。
+- 实现：
+  - 新增 `entry/src/main/ets/common/BackgroundSaturation.ets`：`BACKGROUND_COVER_SATURATION = 0.5`（两处共用）、`saturationColorMatrix(saturation)` 纯函数（Rec.709 亮度权重 0.2126/0.7152/0.0722 的 4x5 行优先饱和度矩阵，夹紧 [0,1]，非有限值按 1）；不导入任何 Kit。
+  - `entry/src/main/ets/components/Background.ets`：导入常量；深色分支承载 A/B 封面图的外层 `Stack` 在 `.blur(...)` 后追加 `.saturate(BACKGROUND_COVER_SATURATION)`（公共外层常驻节点，不随切歌重建，不影响遮罩/浅色分支/A-B 交叉淡入逻辑）；更新头部与外层注释。
+  - `entry/src/main/ets/service/FormCardService.ets`：导入常量与矩阵函数；`refreshBackdrop()` 在 `filter.blur(40)` 后调用 `filter.setColorMatrix(saturationColorMatrix(BACKGROUND_COVER_SATURATION))`；`DEFAULT_BACKDROP_KEY` `default_v3`→`default_v4`、`buildSnapshot()` 背景 key `backdrop_<hash>_v2`→`_v3`（强制已有桌面卡片重生成降饱和背景，旧文件由 `cleanupBackdrops()` 清理）；`DEFAULT_COVER_KEY` 不变。
+  - 新增 `entry/src/test/BackgroundSaturation.test.ets`（6 条：s=1 单位矩阵、s=0 灰度行、s=0.5 亮度保持矩阵、共享常量 0.5 对应矩阵、非法值夹紧、20 元素与 RGB 行和归一），注册到 `entry/src/test/List.test.ets`。
+- 验证：`devecocli check arkts` 2 files 0 errors；`scripts/gate.ps1` exit 0（check arkts 519 files 0 errors；lint Issues 18 / Errors 0 / Warnings 17 / Suggestions 1；encoding 657 files 0 U+FFFD；invalidation 519 / schema 8 tables / silent catch 107 marked / V1-V2 全过；日志 `.ai/evidence/gate-background-saturation-05-final.log`）；`devecocli build` 增量构建 `Finished :entry:default@CompileArkTS`、BUILD SUCCESSFUL（touch 改动文件后强制重编译）；全量单测（`.ai/evidence/unit-background-saturation-05.log`）`test_result.txt` Tests run 795 / Failure 0 / Error 0 / Pass 795，`background_saturation` 6 条 Success。尚未 git commit。
+- 待人工 UI 验收：① 深色模式播放鲜艳封面歌曲，背景模糊图明显更淡但保留封面色调与明暗/压暗层次，文字可读性不变；切歌 450ms 交叉淡入无闪烁/跳变；无封面默认背景同样降饱和；浅色模式背景不变；播放页/列表/卡片封面小图保持原饱和度；② 桌面服务卡片（有封面与无封面）背景比改前明显降饱和且无明显偏色/过暗（若明显偏色需检查 `setColorMatrix` 矩阵方向），卡片封面小图保持原色；App 启动并触发一次播放状态同步后旧卡片背景更新为新 key 文件，旧背景文件被清理；③ 快速连续切歌、在线/NAS 封面异步补全、页面往返无回归。
+
 ## 功能：响度云同步（songmeta 存 LUFS + 峰值两个 Double，2026-12-22，已完成自动验证与模拟器迁移验证，待双端人工验证）
 
 - 需求与规则（用户确认）：仅同步每首歌响度结果，不同步开关/档位；云端 `songmeta` 只加 `loudnessLufs`、`loudnessPeak` 两个可空 Double 字段，**不存相对 -14 LUFS 的规范增益、不存来源或 V3 字样**；本地可信响度（内嵌 ReplayGain/R128 标签与全曲 Native 测量）换算为 LUFS/峰值上云（标签按参考 -18/-23 反算，全曲测量按 -14 反算）；`measured-v2`/legacy 不上云也不采信；云下载字段有值时本地用 `canonicalGainFromLufs` 计算规范增益并直接使用，字段为空时先读内嵌标签（有标签不扫描），无标签再做 Native 全曲扫描并回填上云；不主动补扫存量 V2/无响度本地歌曲。
