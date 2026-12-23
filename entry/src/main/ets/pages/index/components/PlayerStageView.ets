@@ -12,6 +12,8 @@ import { SIDE_BY_SIDE_STAGE_SPLIT } from '../../../common/LayoutConstants';
 export struct PlayerStageView {
   @Require @Param vm: PlayerViewModel;
   @Param sideBySide: boolean = false;
+  /** 非分栏时歌词页是否已切入/露出（含滑动露出与已切到歌词页）；进入后直接居中当前行。 */
+  @Param lyricsActive: boolean = false;
   @Param safeTop: number = 0;
   /** 当前窗口宽高（vp）：播放页与歌词页按窗口而非整块屏幕计算。 */
   @Param windowWidthVp: number = 0;
@@ -110,6 +112,7 @@ export struct PlayerStageView {
         LyricsPage({
           vm: this.vm,
           safeTop: this.safeTop,
+          active: true,
           wide: true,
           embedded: true,
           compactScreen: this.compactScreen,
@@ -164,6 +167,7 @@ export struct PlayerStageView {
         LyricsPage({
           vm: this.vm,
           safeTop: this.safeTop,
+          active: this.lyricsActive,
           wide: false,
           compactScreen: this.compactScreen,
           windowWidthVp: this.windowWidthVp,

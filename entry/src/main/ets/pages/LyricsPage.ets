@@ -17,6 +17,7 @@ import { hasLyricsTranslationContent, lyricsCopyrightText } from '../common/Lyri
 import { LengthMetrics } from '@kit.ArkUI';
 import { LYRIC_RECENTER_DELAY_MS } from '../common/UiTiming';
 import { ArrayDataSource } from '../common/ArrayDataSource';
+import { LyricsFollowState } from '../common/LyricsFollowState';
 import { LyricLineView } from './LyricLineView';
 
 const LYRIC_FOCUS_LIFT: number = 96;
@@ -27,8 +28,8 @@ const LYRIC_BLANK_MAX: number = 240;
 const LYRIC_INITIAL_SCROLL_DELAY_MS: number = 60;
 /** 仅歌词内容重载时需要等布局；普通换行立即滚动。 */
 const LYRIC_RELOAD_SCROLL_DELAY_MS: number = 30;
-/** 兜底：零距离的程序化滚动不会触发 onScrollStop，避免 autoScrolling 永久为 true。 */
-const LYRIC_SCROLL_FLAG_FALLBACK_MS: number = 1200;
+/** 进入可见页直接定位的短延迟：等一次布局（约两帧）后非动画居中，不展示滚动过程。 */
+const LYRIC_JUMP_SCROLL_DELAY_MS: number = 30;
 const LYRIC_FOLLOW_RESUME_MS: number = 3000;
 /** 后台切歌后的列表重建延迟：等视图挂载/首帧恢复后再卸载重挂。 */
 const LYRIC_REBUILD_DELAY_MS: number = 300;
@@ -69,12 +70,15 @@ const HEADER_MARQUEE_EPSILON: number = 0.5;
 /**
  * 歌词页：与播放页共用同一套背景和上下渐隐；歌词在渐隐下层，顶部歌曲信息与空状态在渐隐上层。
  * 同步策略：timeUpdate -> 二分查找 -> 索引变化才滚动；
- * 手动滑动暂停跟随，松手 3 秒后回到当前行。
+ * 手动滑动暂停跟随，松手 3 秒后回到当前行；
+ * 页面不可见时不滚动，进入可见页（active 变 true）后重新居中当前行。
  */
 @ComponentV2
 export struct LyricsPage {
   @Require @Param vm: PlayerViewModel;
   @Param songId: string = '';
+  /** 歌词页是否为当前可见页：Swiper 切到歌词页或分栏嵌入时为 true。 */
+  @Param active: boolean = true;
   @Param safeTop: number = 44;
   /** 宽屏：右侧让出播放控件竖栏。 */
   @Param wide: boolean = false;
@@ -123,43 +127,58 @@ export struct LyricsPage {
   private headerSwipeAnimating: boolean = false;
   private favoritePop: FavoritePopAnimator = new FavoritePopAnimator();
   private scroller: Scroller = new Scroller();
-  private userScrolling: boolean = false;
-  private autoScrolling: boolean = false;
+  /** 自动跟随状态：仅手指按在歌词列表上时开始的滚动才算用户接管。 */
+  private follow: LyricsFollowState = new LyricsFollowState(false);
   private followTimer: number = -1;
   private viewportTimer: number = -1;
   private initialScrollTimer: number = -1;
   private lyricsReloadTimer: number = -1;
-  private scrollFallbackTimer: number = -1;
   private rebuildTimer: number = -1;
   private disposed: boolean = false;
 
   aboutToAppear(): void {
     this.disposed = false;
-    this.userScrolling = false;
-    this.autoScrolling = false;
+    this.follow = new LyricsFollowState(this.active);
     this.refreshLyricLines();
     this.updateMetrics();
-    this.initialScrollTimer = setTimeout(() => {
-      this.initialScrollTimer = -1;
-      if (this.disposed) {
-        return;
-      }
-      this.scrollToCurrent();
-    }, LYRIC_INITIAL_SCROLL_DELAY_MS);
+    if (this.active) {
+      this.initialScrollTimer = setTimeout(() => {
+        this.initialScrollTimer = -1;
+        if (this.disposed) {
+          return;
+        }
+        this.scrollToCurrent(false);
+      }, LYRIC_INITIAL_SCROLL_DELAY_MS);
+    }
   }
 
   aboutToDisappear(): void {
     this.favoritePop.cancel();
     this.resetHeaderSwipe();
     this.disposed = true;
-    this.userScrolling = false;
-    this.autoScrolling = false;
+    this.follow.reset();
     this.cancelFollowTimer();
     this.cancelViewportTimer();
     this.cancelScrollTimers();
     if (this.rebuildTimer >= 0) {
       clearTimeout(this.rebuildTimer);
       this.rebuildTimer = -1;
+    }
+  }
+
+  /** 进入歌词页（Swiper 切到本页/分栏嵌入）后直接居中当前行（非动画）；离开时清掉接管态并作废定时器。 */
+  @Monitor('active')
+  onActiveChanged(mon?: IMonitor): void {
+    const becameActive: boolean = this.follow.setActive(this.active);
+    this.cancelFollowTimer();
+    this.cancelInitialScrollTimer();
+    this.cancelViewportTimer();
+    if (!this.active) {
+      return;
+    }
+    this.updateMetrics();
+    if (becameActive) {
+      this.scheduleJumpToCurrent();
     }
   }
 
@@ -194,8 +213,27 @@ export struct LyricsPage {
     this.cancelViewportTimer();
     this.viewportTimer = setTimeout(() => {
       this.viewportTimer = -1;
+      if (this.disposed || !this.follow.isActive()) {
+        return;
+      }
       this.scrollToCurrent();
     }, LYRIC_RECENTER_DELAY_MS);
+  }
+
+  /**
+   * 页面进入可见/重新出现：作废待触发的平滑定位，短延迟后非动画跳到当前行，不展示滚动过程。
+   * 用于进入歌词页、回前台/onPageShow、后台重建后重挂。
+   */
+  private scheduleJumpToCurrent(): void {
+    this.cancelViewportTimer();
+    this.cancelScrollTimers();
+    this.viewportTimer = setTimeout(() => {
+      this.viewportTimer = -1;
+      if (this.disposed || !this.follow.isActive() || !this.follow.canFollow()) {
+        return;
+      }
+      this.scrollToCurrent(false);
+    }, LYRIC_JUMP_SCROLL_DELAY_MS);
   }
 
   private cancelViewportTimer(): void {
@@ -491,7 +529,7 @@ export struct LyricsPage {
 
   @Monitor('vm.currentLyricIndex')
   onLyricIndexChange(mon?: IMonitor): void {
-    if (this.userScrolling) {
+    if (!this.follow.canFollow()) {
       return;
     }
     // 立即跟随：取消启动延迟，避免随后又补一次滚动
@@ -502,7 +540,7 @@ export struct LyricsPage {
   /** 播放/暂停切换时无论是否手动滑过歌词，都立即回到当前高亮行。 */
   @Monitor('vm.isPlaying')
   onPlayStateChange(mon?: IMonitor): void {
-    this.userScrolling = false;
+    this.follow.resumeFollow();
     this.cancelFollowTimer();
     this.scrollToCurrent();
   }
@@ -521,17 +559,10 @@ export struct LyricsPage {
   @Monitor('songId')
   onSongChanged(mon?: IMonitor): void {
     this.resetHeaderSwipe();
-    this.userScrolling = false;
+    this.follow.reset();
     this.cancelFollowTimer();
-    // 瞬移回顶同样是程序化滚动：不能让它被当成用户滑动而启动 3 秒回中
-    this.autoScrolling = true;
-    this.armScrollFlagFallback();
-    try {
-      this.scroller.scrollToIndex(0, false);
-    } catch (err) { // silent-ok: 歌词列表尚未重建时忽略
-      this.autoScrolling = false;
-      this.cancelScrollFallbackTimer();
-    }
+    // 瞬移回顶同样是程序化定位：不进入用户接管态
+    this.scrollToTop();
   }
 
   /** 歌词行替换/清空（换歌、切换歌词源）后按当前播放位置重新定位。 */
@@ -539,9 +570,8 @@ export struct LyricsPage {
   onLyricsContentChanged(mon?: IMonitor): void {
     this.refreshLyricLines();
     this.cancelScrollTimers();
-    this.userScrolling = false;
+    this.follow.reset();
     this.cancelFollowTimer();
-    this.autoScrolling = false;
     this.lyricsReloadTimer = setTimeout(() => {
       this.lyricsReloadTimer = -1;
       if (this.disposed) {
@@ -562,14 +592,13 @@ export struct LyricsPage {
   onPageVisibleRecenter(mon?: IMonitor): void {
     // 刷新本地镜像；普通回前台内容不变时 LazyForEach 条目不变，不会重建行。
     this.refreshLyricLines();
-    this.userScrolling = false;
-    this.autoScrolling = false;
+    this.follow.reset();
     this.cancelFollowTimer();
     this.cancelViewportTimer();
     // 后台期间安排的滚动可能已在不可渲染时失败，这里统一作废后重新居中。
     this.cancelScrollTimers();
     this.updateMetrics();
-    this.scheduleRecenter();
+    this.scheduleJumpToCurrent();
   }
 
   /**
@@ -579,6 +608,8 @@ export struct LyricsPage {
   @Monitor('vm.lyricsRebuildSeq')
   onLyricsRebuild(mon?: IMonitor): void {
     this.refreshLyricLines();
+    // 列表即将卸载重挂：清掉可能残留的触摸/接管态，避免抬手事件丢失后卡住跟随。
+    this.follow.reset();
     if (this.disposed || this.rebuildTimer >= 0) {
       return;
     }
@@ -593,40 +624,38 @@ export struct LyricsPage {
           return;
         }
         this.listVisible = true;
-        this.scheduleRecenter();
+        this.scheduleJumpToCurrent();
       }, LYRIC_REMOUNT_DELAY_MS);
     }, LYRIC_REBUILD_DELAY_MS);
   }
 
-  /** 立即滚动到目标行；换行不改变数据源，可直接滚动，再由字号过渡微调。 */
-  private scrollToIndex(index: number): void {
-    if (this.disposed || index < 0 || index >= this.lyricLines.length) {
-      this.autoScrolling = false;
+  /**
+   * 定位到目标行；换行不改变数据源，可直接滚动，再由字号过渡微调。不可见页不滚动。
+   * animated=false 用于进入可见页/重新出现：直接跳到目标行，不展示滚动过程。
+   */
+  private scrollToIndex(index: number, animated: boolean = true): void {
+    if (this.disposed || !this.follow.isActive() || index < 0 || index >= this.lyricLines.length) {
       return;
     }
-    this.autoScrolling = true;
-    this.armScrollFlagFallback();
     try {
-      this.scroller.scrollToIndex(index + LYRIC_LIST_HEADER_ITEMS, true, ScrollAlign.CENTER, {
+      this.scroller.scrollToIndex(index + LYRIC_LIST_HEADER_ITEMS, animated, ScrollAlign.CENTER, {
         extraOffset: LengthMetrics.vp(this.focusLift() + this.lyricsTopInset() / 2)
       });
     } catch (err) { // silent-ok: 列表尚未绑定或索引越界时忽略，下一行变化会重新滚动
-      this.autoScrolling = false;
-      this.cancelScrollFallbackTimer();
       return;
     }
   }
 
-  /** 兜底清除程序化滚动标记；正常路径由 onScrollStop 负责清除。 */
-  private armScrollFlagFallback(): void {
-    this.cancelScrollFallbackTimer();
-    this.scrollFallbackTimer = setTimeout(() => {
-      this.scrollFallbackTimer = -1;
-      if (this.disposed) {
-        return;
-      }
-      this.autoScrolling = false;
-    }, LYRIC_SCROLL_FLAG_FALLBACK_MS);
+  /** 回到列表顶部；仅在歌词页可见时执行，避免在不可见页发出无效的程序化滚动。 */
+  private scrollToTop(): void {
+    if (this.disposed || !this.follow.isActive()) {
+      return;
+    }
+    try {
+      this.scroller.scrollToIndex(0, false);
+    } catch (err) { // silent-ok: 歌词列表尚未重建时忽略
+      return;
+    }
   }
 
   private cancelScrollTimers(): void {
@@ -635,7 +664,6 @@ export struct LyricsPage {
       clearTimeout(this.lyricsReloadTimer);
       this.lyricsReloadTimer = -1;
     }
-    this.cancelScrollFallbackTimer();
   }
 
   private cancelInitialScrollTimer(): void {
@@ -645,14 +673,10 @@ export struct LyricsPage {
     }
   }
 
-  private cancelScrollFallbackTimer(): void {
-    if (this.scrollFallbackTimer >= 0) {
-      clearTimeout(this.scrollFallbackTimer);
-      this.scrollFallbackTimer = -1;
+  private scrollToCurrent(animated: boolean = true): void {
+    if (!this.follow.isActive()) {
+      return;
     }
-  }
-
-  private scrollToCurrent(): void {
     // 歌词行刚替换：布局仍是旧行，交给 onLyricsContentChanged 的延迟滚动统一处理
     if (this.lyricsReloadTimer >= 0) {
       return;
@@ -661,7 +685,7 @@ export struct LyricsPage {
     if (index < 0 || index >= this.lyricLines.length) {
       return;
     }
-    this.scrollToIndex(index);
+    this.scrollToIndex(index, animated);
   }
 
   private scrollToCurrentAfterReload(): void {
@@ -683,7 +707,8 @@ export struct LyricsPage {
   private startFollowTimer(): void {
     this.cancelFollowTimer();
     this.followTimer = setTimeout(() => {
-      this.userScrolling = false;
+      this.followTimer = -1;
+      this.follow.resumeFollow();
       this.scrollToCurrent();
     }, LYRIC_FOLLOW_RESUME_MS);
   }
@@ -693,7 +718,7 @@ export struct LyricsPage {
     if (index < 0 || index >= lines.length) {
       return;
     }
-    this.userScrolling = false;
+    this.follow.resumeFollow();
     this.cancelFollowTimer();
     const previousIndex: number = this.vm.currentLyricIndex;
     this.vm.seekToLyricLine(index, lines[index].startTime);
@@ -790,33 +815,26 @@ export struct LyricsPage {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
         .onScrollStart(() => {
-          if (!this.autoScrolling) {
-            this.userScrolling = true;
+          // 只有手指按在列表上时开始的滚动才算用户接管；程序化滚动（含延迟启动）不改状态
+          if (this.follow.scrollStart()) {
             this.cancelFollowTimer();
           }
         })
         .onScrollStop(() => {
-          // 程序化滚动结束：只清标记，绝不能当作手动滑动去启动 3 秒回中
-          if (this.autoScrolling) {
-            this.autoScrolling = false;
-            this.cancelScrollFallbackTimer();
-            return;
-          }
           // 只有用户确实接管过列表才回中；孤立的程序化 stop 不触发
-          if (this.userScrolling) {
+          if (this.follow.scrollStop()) {
             this.startFollowTimer();
           }
         })
         .onTouch((event: TouchEvent) => {
           if (event.type === TouchType.Down) {
             // 用户一旦触摸即接管：即使程序化滚动尚未结束，也立即交还控制权
-            this.autoScrolling = false;
-            this.cancelScrollFallbackTimer();
-            this.userScrolling = true;
+            this.follow.touchDown();
             this.cancelFollowTimer();
-          } else if ((event.type === TouchType.Up || event.type === TouchType.Cancel) &&
-            this.userScrolling) {
-            this.startFollowTimer();
+          } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+            if (this.follow.touchUp()) {
+              this.startFollowTimer();
+            }
           }
         })
       }

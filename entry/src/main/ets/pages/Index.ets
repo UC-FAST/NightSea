@@ -67,6 +67,8 @@ struct Index {
   @Local private vm: PlayerViewModel = PlayerViewModel.getInstance();
   @Local private appState: AppUiState = appUiState;
   @Local private pageIndex: number = 0;
+  /** Swiper 拖动/回落过程中歌词页已露出：提前激活歌词页直接居中，滑入时不再看到旧位置。 */
+  @Local private lyricsRevealed: boolean = false;
   /** 播放页/歌词页滑动进度与共享封面接管状态；高频写入只驱动共享封面层与 Dock。 */
   private readonly morphState: MorphState = new MorphState();
   /** 播放页封面：根层坐标（PlayerView 已按页面/Swiper/嵌入偏移换算）。*/
@@ -215,6 +217,7 @@ struct Index {
       getPageIndex: (): number => this.pageIndex,
       setPageIndex: (value: number): void => {
         this.pageIndex = value;
+        this.lyricsRevealed = false;
       },
       setClickMorphTarget: (value: number): void => {
         this.clickMorphTarget = value;
@@ -383,6 +386,7 @@ struct Index {
       return;
     }
     this.pageIndex = 1;
+    this.lyricsRevealed = false;
     this.setMorphCover(0);
     this.setMorphActive(false);
     this.clickMorphTarget = -1;
@@ -942,6 +946,7 @@ struct Index {
         PlayerStageView({
           vm: this.vm,
           sideBySide: this.sideBySide(),
+          lyricsActive: this.sideBySide() || this.pageIndex === 2 || this.lyricsRevealed,
           safeTop: this.safeTop,
           windowWidthVp: this.layoutWidthVp(),
           windowHeightVp: this.layoutHeightVp(),
@@ -979,6 +984,7 @@ struct Index {
           },
           onPageIndexChange: (index: number) => {
             this.pageIndex = index + 1;
+            this.lyricsRevealed = false;
             if (index === 1) {
               this.vm.lyrics.ensureLyricsForCurrent();
             }
@@ -1002,6 +1008,10 @@ struct Index {
               const morphProgress: number = Math.min(1, Math.max(0, 1 - position));
               this.setMorphCover(morphProgress);
               this.setMorphActive(morphProgress > 0.001 && morphProgress < 0.999);
+              const revealed: boolean = morphProgress > 0.001;
+              if (revealed !== this.lyricsRevealed) {
+                this.lyricsRevealed = revealed;
+              }
             }
           },
           onShowQueue: () => {

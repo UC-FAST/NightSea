@@ -19,6 +19,30 @@
 
 ---
 
+## 修复：进入歌词页时直接居中当前歌词，去掉滚动动画（2026-12-23，已完成自动验证，待人工 UI 验收）
+
+- 现象：播放中从播放页进入歌词页时，当前歌词不会直接居中，而是有一个歌词滚动过程（列表从旧位置平滑滚到当前行）。
+- 根因：上一轮修复后 `@Monitor('active')` 走 `scheduleRecenter()`（80ms 后 `scrollToIndex(..., true, ...)` 平滑滚动），且 `active` 只在 Swiper `onChange`（`pageIndex` 更新，通常已接近滑入结束）才翻转，于是滑入后能看到完整平滑滚动过程；`aboutToAppear` 初始滚动、`onPageVisibleRecenter`、`onLyricsRebuild` 重挂后同样走平滑。
+- 实现：
+  - `pages/LyricsPage.ets`：新增 `LYRIC_JUMP_SCROLL_DELAY_MS=30`；`scrollToIndex(index, animated=true)` / `scrollToCurrent(animated=true)` 透传平滑开关（`scrollToIndex` 第二参）；新增 `scheduleJumpToCurrent()`（取消 viewportTimer/initialScrollTimer/lyricsReloadTimer，30ms 后在 `disposed/follow.isActive()/follow.canFollow()` 守卫下调用 `scrollToCurrent(false)` 非动画直达当前行）；`onActiveChanged`（becameActive）、`onPageVisibleRecenter`、`onLyricsRebuild` 重挂后改用 `scheduleJumpToCurrent()`；`aboutToAppear` 的 60ms 初始滚动改 `scrollToCurrent(false)`。换行跟随（`onLyricIndexChange`）、播放/暂停、手动 3 秒恢复、点击歌词行、`scrollToCurrentAfterReload`、视口/旋转/翻译/罗马音/头部高度仍走 `scheduleRecenter()` 平滑逻辑。
+  - `pages/Index.ets`：新增 `@Local lyricsRevealed`；`PlayerStageView` 的 `lyricsActive` 改为 `this.sideBySide() || this.pageIndex === 2 || this.lyricsRevealed`；`onContentScroll` 在 `index === 1` 且非点击 morph 路径下按 `morphProgress > 0.001` 更新 `lyricsRevealed`（仅翻转时写入），使拖动露出歌词页时即提前激活并完成非动画居中；在 `pageNav` host `setPageIndex`、`normalizeSideBySidePage`、`onPageIndexChange` 复位 `lyricsRevealed=false`。
+  - `pages/index/components/PlayerStageView.ets`：仅更新 `lyricsActive` 注释。
+- 验证：`devecocli check arkts` 3 个改动文件 0 errors；`pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/gate.ps1` exit 0（lint Issues 21 / Errors 0 / Warnings 18 / Suggestions 3 / Files checked 11；check arkts 522 files 0 errors；encoding 662 files 0 U+FFFD；invalidation 522 0 violation；schema 8 table aligned；silent catch 107/107 marked；V1/V2 0 violation；`Static gates passed.`）；全量单测（`.ai/evidence/unit-lyrics-jump.log`，`test_result.txt`：Tests run 808 / Failure 0 / Error 0 / Pass 808）。尚未 git commit。
+- 待人工 UI 验收：① 播放中从播放页手动左滑进入歌词页：滑入过程中/落定瞬间当前高亮行即居中，**看不到列表滚动动画**；② 点击封面进入歌词页同理；③ 歌词页右滑回播放页再左滑进入仍直接居中；④ 停留跨多次换行：换行跟随仍平滑、高亮不漂入渐隐区；⑤ 手动上下滑歌词→停手 3 秒平滑回到当前行、播放/暂停与点击歌词行平滑居中不变；⑥ 回前台/从设置等系统页返回、后台切歌重建、平板分栏/折叠展开均直接居中无长滚动；⑦ 切歌/翻译/罗马音/旋转缩放无回归。
+
+## 修复：从播放页滑入歌词页后歌词不自动滚动（2026-12-23，已完成自动验证，待人工 UI 验收）
+
+- 现象：播放中手动从播放页左滑进入歌词页（未手动滑动歌词列表），歌词列表不自动滚动，高亮行逐渐下移淡出到底部渐隐区（截图 0:54 时 `Or going insane` 停在底部渐隐处、列表仍停在歌曲开头）。
+- 根因：① `LyricsPage` 挂在两页常驻 `Swiper` 的第 1 页，仅在 `aboutToAppear(+60ms)`/`currentLyricIndex`/`lyricsLines`/`isPlaying`/回前台 `lyricsRecenterSeq`/视口变化时滚动，**没有任何“歌词页变为可见”的重新居中触发**（`Index.onPageIndexChange` 只更新 `pageIndex` 与 `ensureLyricsForCurrent`）；播放页停留期间歌词页不可见时发出的 `scrollToIndex` 不可靠，滑入后若当前行尚未切换列表停在旧位置。② 跟随仲裁用 `autoScrolling` + 1200ms 兜底定时器 + `onScrollStart(!autoScrolling → userScrolling=true)`：非可见页延迟启动/被打断/重叠的程序化滚动可能在其 `onScrollStart` 到达时兜底已清掉 `autoScrolling`，被误判为用户滑动 → `userScrolling=true` 且取消恢复定时器；无对应 `onScrollStop`/抬手事件时永久锁死，`@Monitor('vm.currentLyricIndex')` 一直提前 return → 高亮继续走、列表永不滚。
+- 实现：
+  - 新增 `common/LyricsFollowState.ets`（纯状态类，无 Kit import）：`active/userScrolling/touching` 状态机，`canFollow()=active&&!userScrolling`；`scrollStart()` 仅在 `touching===true` 时才算用户接管并返回 true（程序化/延迟/重叠滚动返回 false 且不改状态）；`setActive`/`reset` 清 `touching` 与 `userScrolling`；`touchDown/touchUp/scrollStop/resumeFollow` 对应 3 秒恢复定时器与手动接管。
+  - `pages/LyricsPage.ets`：新增 `@Param active: boolean = true` 与 `@Monitor('active') onActiveChanged`（`follow.setActive`，取消 follow/initial/viewport 定时器；激活时 `updateMetrics` + `scheduleRecenter` 80ms 重居中当前行）；`follow` 替代 `userScrolling`/`autoScrolling`，删除 `LYRIC_SCROLL_FLAG_FALLBACK_MS`、`scrollFallbackTimer`、`armScrollFlagFallback`、`cancelScrollFallbackTimer`；`scrollToIndex`/`scrollToCurrent`/`scheduleRecenter`/`scrollToTop` 增加 `disposed || !follow.isActive()` 守卫（不可见页不发滚动）；`onSongChanged` 用 `scrollToTop()`；`onLyricsContentChanged`/`onPageVisibleRecenter`/`onLyricsRebuild`/`aboutToDisappear` 用 `follow.reset()`；`onPlayStateChange`/`onLineTap`/`startFollowTimer` 用 `follow.resumeFollow()`；List 的 `onScrollStart→follow.scrollStart()`、`onScrollStop→follow.scrollStop()`、`onTouch Down/Up/Cancel→follow.touchDown()/touchUp()`；新增 `@Monitor('active')` 类头注释同步。
+  - `pages/index/components/PlayerStageView.ets`：新增 `@Param lyricsActive: boolean = false`，Swiper 分支 `LyricsPage` 传 `active: this.lyricsActive`，`sideBySide` 嵌入分支传 `active: true`；`pages/Index.ets` 的 `PlayerStageView({...})` 传 `lyricsActive: this.sideBySide() || this.pageIndex === 2`。
+  - 单测：新增 `test/LyricsFollowRules.test.ets`（`lyrics_follow_state` 5 条：仅 false→true 重居中、无触摸 scrollStart 忽略、抬手后延迟 scrollStart 忽略、触摸滚动暂停并请求恢复、不可见页不跟随且激活清残留状态）并注册 `List.test.ets`。
+- 复现方案（计划文件 `.deveco\plans\1798036187753-witty-moon.md` 已记录）：步骤 A 播放中先在曲库/播放页停留 10~20s（不先看歌词）→ 打开播放页停留 1~3s 后在同一行持续期间左滑进歌词页 → 静置 15~30s 观察高亮漂入底部渐隐；步骤 B 换行多次且距上次换行 >1.2s 后滑入，验证 `userScrolling` 锁死变体（详见计划文件）。
+- 验证：`devecocli check arkts` 6 个改动/新增文件 0 errors；`pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/gate.ps1` exit 0（lint Issues 21 / Errors 0 / Warnings 18 / Suggestions 3 / Files checked 11；check arkts 522 files 0 errors；encoding 662 files 0 U+FFFD；invalidation 522 0 violation；schema 8 table aligned；silent catch 107/107 marked；V1/V2 0 violation；`Static gates passed.`）；全量单测（`.ai/evidence/unit-lyrics-follow.log`，`test_result.txt`：Tests run 808 / Failure 0 / Error 0 / Pass 808，`lyrics_follow_state` 5 条 Success）。尚未 git commit。
+- 待人工 UI 验收：① 播放中从播放页手动左滑进入歌词页（不碰列表），1 秒内当前高亮行居中并持续跟随换行，不再漂入底部渐隐区；② 播放页停留多行后再滑入仍居中；③ 手动上下滑歌词暂停跟随、松手 3 秒回到当前行，播放/暂停与点击歌词行立即居中；④ 歌词页右滑回播放页再左滑进入重新居中；⑤ 平板分栏/折叠展开歌词仍自动跟随；⑥ 切歌/翻译/罗马音/窗口缩放/后台回前台无回归。
+
 ## 优化：降低 APP 背景图片饱和度（0.5，2026-12-23，已完成自动验证，待人工 UI 验收）
 
 - 需求（用户确认）：应用内动态背景（深色模式当前歌曲封面模糊背景）与桌面服务卡片毛玻璃背景统一降饱和到 0.5（1 原图，0 全灰）；封面本身（列表/播放页/卡片小图）不降饱和，浅色模式背景不变。
