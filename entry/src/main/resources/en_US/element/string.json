@@ -1280,8 +1280,16 @@
                        "value":  "Duration"
                    },
                    {
+                       "name":  "info_channels",
+                       "value":  "Channels"
+                   },
+                   {
                        "name":  "info_sample_rate",
                        "value":  "Sample rate"
+                   },
+                   {
+                       "name":  "info_bit_depth",
+                       "value":  "Bit depth"
                    },
                    {
                        "name":  "info_file_size",
@@ -1494,6 +1502,18 @@
                     {
                         "name":  "format_sample_rate",
                        "value":  "%s kHz (%d Hz)"
+                   },
+                   {
+                       "name":  "format_channels",
+                       "value":  "%d channels"
+                   },
+                   {
+                       "name":  "format_channel_one",
+                       "value":  "%d channel"
+                   },
+                   {
+                       "name":  "format_bit_depth",
+                       "value":  "%d bit"
                    },
                    {
                        "name":  "format_file_format",
@@ -2357,6 +2377,10 @@
                     {
                         "name":  "cloud_audio_empty",
                         "value":  "No cloud audio"
+                    },
+                    {
+                        "name":  "cloud_audio_search_placeholder",
+                        "value":  "Search cloud songs, artists, or pinyin"
                     },
                     {
                         "name":  "cloud_transfer_notification_title",

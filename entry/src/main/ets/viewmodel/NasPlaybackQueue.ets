@@ -150,13 +150,34 @@ export class NasPlaybackQueue {
     return this.songs;
   }
 
-  /** 预览前后歌曲；LIST 越界时回绕到另一端，其他模式返回 undefined。 */
-  peek(step: number, mode: PlayModeType): Song | undefined {
+  /** 预览相对当前歌曲 offset 步的歌曲（只读，不移动队列下标）；LIST 越界回绕，其他模式返回 undefined。 */
+  peekOffset(offset: number, mode: PlayModeType): Song | undefined {
+    if (!Number.isFinite(offset)) {
+      return undefined;
+    }
+    const step: number = Math.trunc(offset);
     if (this.songs.length === 0) {
       return undefined;
     }
+    if (step === 0) {
+      return this.current();
+    }
     if (mode === PlayModeType.SHUFFLE) {
-      return this.shuffleTarget(step);
+      this.ensureShuffle();
+      const size: number = this.shuffleOrder.length;
+      if (size === 0) {
+        return undefined;
+      }
+      const current: Song | undefined = this.detachedCurrent !== undefined
+        ? this.detachedCurrent : this.current();
+      const currentId: string = current !== undefined ? current.id : '';
+      let cursor: number = this.shuffleOrder.indexOf(currentId);
+      if (cursor < 0) {
+        cursor = step > 0 ? -1 : 0;
+      }
+      const targetPos: number = ((cursor + step) % size + size) % size;
+      const targetIndex: number = this.indexOf(this.shuffleOrder[targetPos]);
+      return targetIndex >= 0 ? this.songs[targetIndex] : undefined;
     }
     let target: number;
     if (this.detachedCurrent !== undefined) {
@@ -171,6 +192,11 @@ export class NasPlaybackQueue {
       target = ((target % this.songs.length) + this.songs.length) % this.songs.length;
     }
     return this.songs[target];
+  }
+
+  /** 预览前后歌曲；LIST 越界时回绕到另一端，其他模式返回 undefined。 */
+  peek(step: number, mode: PlayModeType): Song | undefined {
+    return this.peekOffset(step, mode);
   }
 
   /** 下一首；LIST 到末尾回绕到第一首，SEQUENCE 到末尾返回 undefined。 */

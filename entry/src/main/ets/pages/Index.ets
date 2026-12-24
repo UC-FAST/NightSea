@@ -32,7 +32,7 @@ import { LibraryView, SheetKind } from '../common/library/LibraryTypes';
 import { PageTransitionController } from './index/PageTransitionController';
 import { IndexWindowController, IndexWindowHost } from './index/IndexWindowController';
 import { IndexAssembly, IndexPageOps, IndexStateRefs } from './index/IndexAssembly';
-import { isDetailViewIn } from './index/IndexViewQueries';
+import { isDetailViewIn, isNasTabPageActive } from './index/IndexViewQueries';
 import { LibraryLocateButton } from '../components/library/LibraryLocateButton';
 import { MiniPlayer } from '../components/library/MiniPlayer';
 import { PlayerStageView } from './index/components/PlayerStageView';
@@ -260,6 +260,7 @@ struct Index {
     this.assembly.bindGridMetrics();
     this.applyThemeMode();
     this.vm.setUIContext(this.getUIContext());
+    this.vm.setNasTabPageActiveProvider((): boolean => this.nasTabPageActive());
     const host: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.vm.init(host);
     coverSlideState.syncCurrentSong(this.assembly.currentSongId());
@@ -351,6 +352,8 @@ struct Index {
     this.assembly.delayedUiTasks.dispose();
     this.assembly.tabs.dispose();
     this.assembly.nasUpload.dispose();
+    this.vm.setNasTabPageActiveProvider((): boolean => false);
+    this.vm.nasTabController.cancelAuthPrompt();
     if (this.layoutSwitchTimer >= 0) {
       clearTimeout(this.layoutSwitchTimer);
       this.layoutSwitchTimer = -1;
@@ -418,7 +421,7 @@ struct Index {
       this.assembly.nasUpload.cancelAuthPrompt();
       return true;
     }
-    if (this.vm.nasTabController.authPromptVisible) {
+    if (this.vm.nasTabController.authPromptVisible && this.nasTabPageActive()) {
       // 键盘弹起时第一次返回只收键盘，保留登录框；再次返回才关闭。
       if (this.vm.nasTabController.authPromptEditing || this.keyboardHeight > 0) {
         this.getUIContext().getFocusController().clearFocus();
@@ -580,6 +583,19 @@ struct Index {
   }
 
   /** 列表页可见性变化：播放页/设置页停留时暂缓统计排序与列表重建。*/
+  /** NAS 标签页登录框与失败 Toast 仅在该页前台可见且无半模态遮挡时弹出。 */
+  private nasTabPageActive(): boolean {
+    return isNasTabPageActive(this.state.viewMode, this.pageIndex, this.pageVisible,
+      this.sheet.active !== SheetKind.NONE);
+  }
+
+  @Monitor('state.viewMode', 'pageIndex', 'sheet.active', 'pageVisible')
+  onNasTabPopupContextChanged(): void {
+    if (!this.nasTabPageActive()) {
+      this.vm.nasTabController.cancelAuthPrompt();
+    }
+  }
+
   @Monitor('pageIndex','sheet.active')
   onLibraryVisibilityChanged(mon?: IMonitor): void {
     this.vm.setLibraryListVisible(this.pageIndex === 0 && this.sheet.active !== SheetKind.SETTINGS);
@@ -638,9 +654,9 @@ struct Index {
       this.openProgress < 0 && this.returnProgress < 0;
   }
 
-  /** 封面跟手切歌预览目标：按方向读取相邻可播歌曲，不改变队列/随机游标。 */
-  private coverSwipeTarget(direction: number): CoverSwipeTarget {
-    const song: Song | undefined = direction > 0 ? this.vm.peekNextSong() : this.vm.peekPreviousSong();
+  /** 封面跟手切歌预览目标：读取相对当前 offset 步的可播歌曲，不改变队列/随机游标。 */
+  private coverSwipeTarget(offset: number): CoverSwipeTarget {
+    const song: Song | undefined = this.vm.peekRelativeSong(offset);
     const target: CoverSwipeTarget = new CoverSwipeTarget();
     if (song !== undefined) {
       target.songId = song.id;
@@ -649,14 +665,13 @@ struct Index {
     return target;
   }
 
-  /** 封面跟手切歌提交：先登记方向，再强制切换上一首/下一首。 */
-  private commitCoverSwipe(direction: number): void {
-    coverSlideState.arm(direction);
-    if (direction > 0) {
-      this.vm.nextTrack();
-    } else {
-      this.vm.previousTrack();
+  /** 封面跟手切歌提交：先登记切歌方向，再一次切到预览时确定的目标曲（可跨多首）。 */
+  private commitCoverSwipe(offset: number, targetSongId: string): void {
+    if (offset === 0 || targetSongId.length === 0) {
+      return;
     }
+    coverSlideState.arm(offset);
+    this.vm.playSongById(targetSongId);
   }
 
   /** 某一页对播放控件层的目标不透明度：列表页为 0，播放页/歌词页为 1。*/
@@ -853,7 +868,7 @@ struct Index {
     Stack() {
       this.RootContent()
 
-      if (this.vm.nasTabController.authPromptVisible) {
+      if (this.vm.nasTabController.authPromptVisible && this.nasTabPageActive()) {
         NasLoginPrompt({
           controller: this.vm.nasTabController,
           keyboardHeight: this.keyboardHeight
@@ -1064,9 +1079,9 @@ struct Index {
             this.openPlayer();
           }
         },
-        onCoverSwipeTarget: (direction: number): CoverSwipeTarget => this.coverSwipeTarget(direction),
-        onCoverSwipeCommit: (direction: number): void => {
-          this.commitCoverSwipe(direction);
+        onCoverSwipeTarget: (offset: number): CoverSwipeTarget => this.coverSwipeTarget(offset),
+        onCoverSwipeCommit: (offset: number, targetSongId: string): void => {
+          this.commitCoverSwipe(offset, targetSongId);
         },
         onCoverSwipeDown: () => {
           this.collapsePlayerFromSwipe();

@@ -56,5 +56,31 @@ export default function libraryShuffleTest() {
       expect(pickShuffleStartIndex([true, true], 1)).assertEqual(0);
       expect(pickShuffleStartIndex([false, true], -1)).assertEqual(1);
     });
+
+    it('peeks_relative_multiple_steps_without_moving_cursor', 0, () => {
+      const shuffle: LibraryShuffle = new LibraryShuffle();
+      shuffle.rebuild(5, 2);
+      const all: (index: number) => boolean = (index: number): boolean => true;
+      const nextOne: number = shuffle.peekRelativeIndex(2, 1, 5, all);
+      const nextTwo: number = shuffle.peekRelativeIndex(2, 2, 5, all);
+      const backOne: number = shuffle.peekRelativeIndex(2, -1, 5, all);
+      expect(nextOne === shuffle.peekIndex(1, 5, 2, all)).assertTrue();
+      expect(backOne === shuffle.peekIndex(-1, 5, 2, all)).assertTrue();
+      expect(nextTwo === shuffle.peekRelativeIndex(nextOne, 1, 5, all)).assertTrue();
+      expect(shuffle.peekRelativeIndex(2, 5, 5, all)).assertEqual(2);
+      expect(shuffle.peekIndex(1, 5, 2, all)).assertEqual(nextOne);
+      expect(shuffle.peekRelativeIndex(2, 0, 5, all)).assertEqual(-1);
+    });
+
+    it('peeks_relative_skipping_unplayable_indices', 0, () => {
+      const shuffle: LibraryShuffle = new LibraryShuffle();
+      shuffle.rebuild(4, 1);
+      const playable: (index: number) => boolean = (index: number): boolean => index !== 2;
+      const first: number = shuffle.peekRelativeIndex(1, 1, 4, playable);
+      expect(first >= 0 && first !== 2).assertTrue();
+      const second: number = shuffle.peekRelativeIndex(1, 2, 4, playable);
+      expect(second >= 0 && second !== 2).assertTrue();
+      expect(shuffle.peekRelativeIndex(1, 1, 4, (value: number): boolean => false)).assertEqual(-1);
+    });
   });
 }

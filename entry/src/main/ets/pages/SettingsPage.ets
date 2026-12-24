@@ -382,6 +382,7 @@ export struct SettingsPage {
         appState: this.appState,
         contentWidth: this.cloudAudioContentWidth(),
         safeBottom: this.safeBottom,
+        keyboardHeight: this.keyboardHeight,
         languageVersion: this.languageVersion,
         showBack: true,
         onClose: () => {

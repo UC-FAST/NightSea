@@ -31,6 +31,8 @@ export interface NasImportHost {
   getContext: () => common.UIAbilityContext | undefined;
   requestNotificationPermission: () => Promise<boolean>;
   showToast: (message: string, durationMs?: number) => void;
+  /** 当前是否处于 NAS 标签页（前台可见且无半模态遮挡）；NAS 页登录框与 Toast 仅此时弹出。 */
+  isNasTabPageActive: () => boolean;
   isImporting: () => boolean;
   isMusicFolderSyncing: () => boolean;
   getSongs: () => Song[];

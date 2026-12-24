@@ -15,6 +15,7 @@ const MAX_DURATION_MS: number = 24 * 60 * 60 * 1000;
 /** OGG 标签结果，额外携带时长所需的流参数。 */
 export class OggTagInfo extends AudioTagInfo {
   sampleRate: number = 0;
+  channels: number = 0;
   preSkip: number = 0;
   serial: number = 0;
   isOpus: boolean = false;
@@ -92,12 +93,14 @@ function parseIdentification(packet: Uint8Array, info: OggTagInfo): boolean {
     }
     info.isOpus = false;
     info.sampleRate = sampleRate;
+    info.channels = packet[11];
     return true;
   }
   if (packet.length >= 19 && asciiAt(packet, 0, 'OpusHead')) {
     info.isOpus = true;
     info.preSkip = readUint16Le(packet, 10);
     info.sampleRate = OPUS_GRANULE_RATE;
+    info.channels = packet[9];
     return true;
   }
   return false;

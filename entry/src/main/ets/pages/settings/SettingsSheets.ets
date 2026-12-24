@@ -56,6 +56,7 @@ export struct SettingsCloudAudioSheet {
   @Require @Param appState: AppUiState;
   @Param contentWidth: number = 0;
   @Param safeBottom: number = 0;
+  @Param keyboardHeight: number = 0;
   @Param languageVersion: number = 0;
   @Param showBack: boolean = false;
   @Event onClose: () => void = () => {
@@ -63,12 +64,19 @@ export struct SettingsCloudAudioSheet {
   @Event onChanged: () => void = () => {
   };
 
+  private bottomInset(): number {
+    if (this.keyboardHeight > 0) {
+      return this.keyboardHeight;
+    }
+    return this.safeBottom + SETTINGS_SHEET_BOTTOM_PADDING;
+  }
+
   build() {
     CloudAudioSheet({
       vm: this.vm,
       appState: this.appState,
       contentWidth: this.contentWidth,
-      bottomInset: this.safeBottom + SETTINGS_SHEET_BOTTOM_PADDING,
+      bottomInset: this.bottomInset(),
       languageVersion: this.languageVersion,
       showBack: this.showBack,
       onClose: () => {

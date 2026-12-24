@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import {
-  clampSwipeOffset, PLAYER_COVER_SWIPE_COMMIT_RATIO, resolveSwipeStep, SWIPE_MIN_THRESHOLD,
-  swipeCommitThreshold, swipeDirectionFor
+  clampSwipeOffset, CoverSwipeScrubState, PLAYER_COVER_SWIPE_COMMIT_RATIO, resolveCoverSwipeScrub,
+  resolveSwipeStep, SWIPE_COMMIT_RATIO, SWIPE_MIN_THRESHOLD, swipeCommitThreshold, swipeDirectionFor
 } from '../main/ets/common/SwipeCommitRules';
 
 export default function swipeCommitRulesTest() {
@@ -60,6 +60,75 @@ export default function swipeCommitRulesTest() {
       expect(resolveSwipeStep(77.99, 300, ratio)).assertEqual(0);
       expect(resolveSwipeStep(Number.NaN, 300, ratio)).assertEqual(0);
       expect(resolveSwipeStep(78, 0, ratio)).assertEqual(0);
+    });
+
+    it('resolves_infinite_cover_scrub_with_1to1_offset', 0, () => {
+      const ratio: number = PLAYER_COVER_SWIPE_COMMIT_RATIO;
+      const empty: CoverSwipeScrubState = resolveCoverSwipeScrub(0, 300, ratio);
+      expect(empty.direction).assertEqual(0);
+      expect(empty.passedSteps).assertEqual(0);
+      expect(empty.visualOffsetX).assertEqual(0);
+      expect(empty.commitSteps).assertEqual(0);
+      expect(resolveCoverSwipeScrub(Number.NaN, 300, ratio).commitSteps).assertEqual(0);
+      expect(resolveCoverSwipeScrub(-120, 0, ratio).commitSteps).assertEqual(0);
+      expect(resolveCoverSwipeScrub(-120, -10, ratio).commitSteps).assertEqual(0);
+
+      const below: CoverSwipeScrubState = resolveCoverSwipeScrub(-77.99, 300, ratio);
+      expect(below.direction).assertEqual(1);
+      expect(below.passedSteps).assertEqual(0);
+      expect(below.previewSelected).assertFalse();
+      expect(below.commitSteps).assertEqual(0);
+      expect(Math.abs(below.visualOffsetX + 77.99) < 0.000001).assertTrue();
+
+      const selected: CoverSwipeScrubState = resolveCoverSwipeScrub(-78, 300, ratio);
+      expect(selected.passedSteps).assertEqual(0);
+      expect(selected.previewSelected).assertTrue();
+      expect(selected.commitSteps).assertEqual(1);
+      expect(Math.abs(selected.visualOffsetX + 78) < 0.000001).assertTrue();
+
+      const oneFull: CoverSwipeScrubState = resolveCoverSwipeScrub(-300, 300, ratio);
+      expect(oneFull.direction).assertEqual(1);
+      expect(oneFull.passedSteps).assertEqual(1);
+      expect(oneFull.remainder).assertEqual(0);
+      expect(oneFull.previewSelected).assertFalse();
+      expect(oneFull.visualOffsetX).assertEqual(0);
+      expect(oneFull.commitSteps).assertEqual(1);
+
+      const second: CoverSwipeScrubState = resolveCoverSwipeScrub(-378, 300, ratio);
+      expect(second.passedSteps).assertEqual(1);
+      expect(second.previewSelected).assertTrue();
+      expect(second.commitSteps).assertEqual(2);
+
+      const third: CoverSwipeScrubState = resolveCoverSwipeScrub(-690, 300, ratio);
+      expect(third.passedSteps).assertEqual(2);
+      expect(third.previewSelected).assertTrue();
+      expect(third.commitSteps).assertEqual(3);
+      expect(Math.abs(third.visualOffsetX + 90) < 0.000001).assertTrue();
+
+      const prev: CoverSwipeScrubState = resolveCoverSwipeScrub(378, 300, ratio);
+      expect(prev.direction).assertEqual(-1);
+      expect(prev.passedSteps).assertEqual(1);
+      expect(prev.previewSelected).assertTrue();
+      expect(prev.commitSteps).assertEqual(-2);
+      expect(Math.abs(prev.visualOffsetX - 78) < 0.000001).assertTrue();
+    });
+
+    it('resolves_mini_cover_scrub_threshold_and_multi_steps', 0, () => {
+      const span: number = 44;
+      const ratio: number = SWIPE_COMMIT_RATIO;
+      expect(resolveCoverSwipeScrub(-23.9, span, ratio).previewSelected).assertFalse();
+      expect(resolveCoverSwipeScrub(-23.9, span, ratio).commitSteps).assertEqual(0);
+      const first: CoverSwipeScrubState = resolveCoverSwipeScrub(-24, span, ratio);
+      expect(first.previewSelected).assertTrue();
+      expect(first.commitSteps).assertEqual(1);
+      const full: CoverSwipeScrubState = resolveCoverSwipeScrub(-44, span, ratio);
+      expect(full.passedSteps).assertEqual(1);
+      expect(full.previewSelected).assertFalse();
+      expect(full.commitSteps).assertEqual(1);
+      const second: CoverSwipeScrubState = resolveCoverSwipeScrub(-68, span, ratio);
+      expect(second.passedSteps).assertEqual(1);
+      expect(second.previewSelected).assertTrue();
+      expect(second.commitSteps).assertEqual(2);
     });
   });
 }

@@ -9,6 +9,8 @@ import { SongFileInfoService, SongFileTechnicalInfo } from '../service/SongFileI
 
 export class SongInfoViewData {
   sampleRateLabel: string = '';
+  channelsLabel: string = '';
+  bitDepthLabel: string = '';
   mimeType: string = '';
   durationMs: number = 0;
   fileSize: number = 0;
@@ -141,6 +143,8 @@ export class SongInfoPresenter {
   private toViewData(info: SongFileTechnicalInfo): SongInfoViewData {
     const view: SongInfoViewData = new SongInfoViewData();
     view.sampleRateLabel = this.formatSampleRate(info.sampleRate);
+    view.channelsLabel = this.formatChannels(info.channels);
+    view.bitDepthLabel = this.formatBitDepth(info.bitDepth);
     view.mimeType = info.mimeType;
     view.durationMs = info.durationMs;
     view.fileSize = info.fileSize;
@@ -154,6 +158,23 @@ export class SongInfoPresenter {
     const khz: number = rate / 1000;
     const khzText: string = Number.isInteger(khz) ? khz.toFixed(0) : khz.toFixed(1);
     return I18n.t('format_sample_rate', khzText, rate);
+  }
+
+  private formatChannels(channels: number): string {
+    if (channels <= 0) {
+      return I18n.t('unknown');
+    }
+    if (channels === 1) {
+      return I18n.t('format_channel_one', channels);
+    }
+    return I18n.t('format_channels', channels);
+  }
+
+  private formatBitDepth(bitDepth: number): string {
+    if (bitDepth <= 0) {
+      return I18n.t('unknown');
+    }
+    return I18n.t('format_bit_depth', bitDepth);
   }
 
   private apiName(source: string): string {

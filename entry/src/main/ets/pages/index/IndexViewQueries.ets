@@ -36,6 +36,12 @@ export function managesConnections(state: LibraryViewState): boolean {
   return state.viewMode === LibraryView.NAS && !isDetailViewIn(state, state.viewMode);
 }
 
+/** NAS 标签页登录框/失败 Toast 仅在 NAS 标签页前台可见且无半模态遮挡时允许弹出。 */
+export function isNasTabPageActive(viewMode: number, pageIndex: number, pageVisible: boolean,
+  sheetOpen: boolean): boolean {
+  return pageVisible && !sheetOpen && pageIndex === 0 && viewMode === LibraryView.NAS;
+}
+
 /** 当前分类页上方是否盖有二级页/选歌面板：覆盖层打开时根列表只隐藏不销毁。*/
 export function libraryOverlayOpenIn(state: LibraryViewState, mode: number): boolean {
   if (mode === LibraryView.PLAYLISTS) {

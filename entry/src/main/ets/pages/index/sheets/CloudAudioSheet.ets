@@ -8,8 +8,12 @@ import { noteFailure } from '../../../common/BackgroundFailure';
 import { Logger } from '../../../common/Logger';
 import { CLOUD_AUDIO_REFRESH_THROTTLE_MS } from '../../../common/CloudSyncTiming';
 import { TOAST_DEFAULT_MS, TOAST_ERROR_MS, TOAST_LONG_MS } from '../../../common/UiTiming';
+import { Debouncer } from '../../../common/Debouncer';
+import { SEARCH_DEBOUNCE_MS, SEARCH_FOCUS_DELAY_MS } from '../../../common/SearchTiming';
 import { formatBytes } from '../../../model/Song';
-import { CloudAudioEntry, filterUploadedCloudAudioEntries } from '../../../model/CloudAudioEntry';
+import {
+  CloudAudioEntry, filterCloudAudioEntriesByQuery, filterUploadedCloudAudioEntries
+} from '../../../model/CloudAudioEntry';
 import { CloudAudioActionResult } from '../../../model/CloudAudioActionResult';
 import { AppUiState } from '../../../viewmodel/AppUiState';
 import { PlayerViewModel } from '../../../viewmodel/PlayerViewModel';
@@ -17,8 +21,13 @@ import { ArrayDataSource } from '../../../common/ArrayDataSource';
 import { CoverArt } from '../../../components/CoverArt';
 import { Icon } from '../../../common/Icons';
 import { SheetPadPreset, SheetScaffold } from '../../../components/SheetScaffold';
+import { SearchField } from '../../../components/SearchField';
 import { TapButton } from '../../../components/TapButton';
 import { EmptyStateView } from '../../../components/EmptyStateView';
+import {
+  HEADER_CONTROL_SIZE, SEARCH_CANCEL_LEADING_PADDING, SEARCH_CANCEL_TRAILING_PADDING, SEARCH_ROW_GAP,
+  SEARCH_TRANSLATE_OFFSET
+} from '../../../common/library/LibraryConstants';
 import {
   SHEET_HEADER_BOTTOM_GAP_LARGE, SURFACE_FADE_LENGTH
 } from '../../../common/LayoutConstants';
@@ -28,6 +37,8 @@ const CLOUD_AUDIO_ACTION_GAP: number = 12;
 const CLOUD_AUDIO_GRID_GAP: number = 8;
 const CLOUD_AUDIO_TWO_COLUMN_MIN_WIDTH: number = 440;
 const CLOUD_AUDIO_THREE_COLUMN_MIN_WIDTH: number = 760;
+const CLOUD_AUDIO_HEADER_ACTION_GAP: number = 8;
+const CLOUD_AUDIO_SEARCH_INPUT_ID: string = 'cloudAudioSearchInput';
 
 @ComponentV2
 export struct CloudAudioSheet {
@@ -45,6 +56,12 @@ export struct CloudAudioSheet {
   @Local private removableCountValue: number = 0;
   @Local private loading: boolean = true;
   @Local private busy: boolean = false;
+  @Local private showSearchBar: boolean = false;
+  @Local private searchText: string = '';
+  @Local private visibleEntries: CloudAudioEntry[] = [];
+  private appliedQuery: string = '';
+  private searchDebouncer: Debouncer = new Debouncer(SEARCH_DEBOUNCE_MS);
+  private searchFocusTimer: number = -1;
   private entrySource: ArrayDataSource<CloudAudioEntry> = new ArrayDataSource<CloudAudioEntry>();
   private usageRefreshTimer: number = -1;
   private refreshing: boolean = false;
@@ -62,6 +79,8 @@ export struct CloudAudioSheet {
   aboutToDisappear(): void {
     this.disposed = true;
     this.pendingRefresh = false;
+    this.searchDebouncer.cancel();
+    this.clearSearchFocusTimer();
     if (this.usageRefreshTimer >= 0) {
       clearTimeout(this.usageRefreshTimer);
       this.usageRefreshTimer = -1;
@@ -122,11 +141,15 @@ export struct CloudAudioSheet {
       }
       const all: CloudAudioEntry[] = await this.vm.cloudAudio.getCloudAudioEntries();
       this.entries = filterUploadedCloudAudioEntries(all);
-      this.entrySource.setItems(this.entries);
+      if (this.entries.length === 0) {
+        this.resetSearchForEmptyEntries();
+      }
+      this.applyFilter();
       await this.vm.cloudLibrary.refreshCloudAudioUsage();
       this.pruneSelection();
       this.syncSelectionDerived();
-      Logger.info('CloudAudioSheet', `refreshed entries=${this.entries.length}`);
+      Logger.info('CloudAudioSheet',
+        `refreshed entries=${this.entries.length} visible=${this.visibleEntries.length}`);
     } finally {
       this.refreshing = false;
       if (!silent) {
@@ -134,6 +157,85 @@ export struct CloudAudioSheet {
       }
       this.flushPendingRefresh();
     }
+  }
+
+  private applyFilter(): void {
+    this.visibleEntries = filterCloudAudioEntriesByQuery(this.entries, this.appliedQuery);
+    this.entrySource.setItems(this.visibleEntries);
+  }
+
+  private resetSearchForEmptyEntries(): void {
+    this.clearSearchFocusTimer();
+    this.searchDebouncer.cancel();
+    this.showSearchBar = false;
+    this.searchText = '';
+    this.appliedQuery = '';
+  }
+
+  private openSearch(): void {
+    if (this.loading || this.entries.length === 0 || this.showSearchBar) {
+      return;
+    }
+    this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
+      this.showSearchBar = true;
+    });
+    this.scheduleSearchFocus();
+  }
+
+  private scheduleSearchFocus(): void {
+    this.clearSearchFocusTimer();
+    this.searchFocusTimer = setTimeout(() => {
+      this.searchFocusTimer = -1;
+      if (this.disposed || !this.showSearchBar) {
+        return;
+      }
+      try {
+        this.getUIContext().getFocusController().requestFocus(CLOUD_AUDIO_SEARCH_INPUT_ID);
+      } catch (err) { // silent-ok: 搜索框在延迟聚焦前已收起或面板已销毁
+      }
+    }, SEARCH_FOCUS_DELAY_MS);
+  }
+
+  private clearSearchFocusTimer(): void {
+    if (this.searchFocusTimer >= 0) {
+      clearTimeout(this.searchFocusTimer);
+      this.searchFocusTimer = -1;
+    }
+  }
+
+  private closeSearch(): void {
+    this.clearSearchFocusTimer();
+    this.searchDebouncer.cancel();
+    this.getUIContext().getFocusController().clearFocus();
+    this.getUIContext().animateTo({ duration: Theme.D_TRANSITION, curve: Theme.EASE }, () => {
+      this.showSearchBar = false;
+    });
+    this.searchText = '';
+    if (this.appliedQuery.length > 0) {
+      this.appliedQuery = '';
+      this.applyFilter();
+    }
+  }
+
+  private clearSearchInput(): void {
+    this.searchDebouncer.cancel();
+    this.searchText = '';
+    if (this.appliedQuery.length > 0) {
+      this.appliedQuery = '';
+      this.applyFilter();
+    }
+  }
+
+  private onSearchValueChange(value: string): void {
+    this.searchText = value;
+    this.searchDebouncer.schedule(() => {
+      const next: string = this.searchText.trim();
+      if (next === this.appliedQuery) {
+        return;
+      }
+      this.appliedQuery = next;
+      this.applyFilter();
+    });
   }
 
   /** 云端音频数据变化时节流静默刷新；繁忙时挂起，结束后补一次而不是丢弃。 */
@@ -184,8 +286,8 @@ export struct CloudAudioSheet {
   private setSelection(ids: string[]): void {
     this.selectedIds = ids;
     this.syncSelectionDerived();
-    if (this.entries.length > 0) {
-      this.entrySource.notifyRange(0, this.entries.length - 1);
+    if (this.visibleEntries.length > 0) {
+      this.entrySource.notifyRange(0, this.visibleEntries.length - 1);
     }
   }
 
@@ -275,7 +377,15 @@ export struct CloudAudioSheet {
   }
 
   private allSelected(): boolean {
-    return this.entries.length > 0 && this.selectedIds.length === this.entries.length;
+    if (this.visibleEntries.length === 0) {
+      return false;
+    }
+    for (let i = 0; i < this.visibleEntries.length; i++) {
+      if (!this.isSelected(this.visibleEntries[i].songId)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private toggleSelectAll(): void {
@@ -283,12 +393,19 @@ export struct CloudAudioSheet {
       return;
     }
     if (this.allSelected()) {
-      this.setSelection([]);
+      const visible: Set<string> = new Set<string>();
+      for (let i = 0; i < this.visibleEntries.length; i++) {
+        visible.add(this.visibleEntries[i].songId);
+      }
+      this.setSelection(this.selectedIds.filter((id: string): boolean => !visible.has(id)));
       return;
     }
-    const ids: string[] = [];
-    for (const entry of this.entries) {
-      ids.push(entry.songId);
+    const ids: string[] = this.selectedIds.slice();
+    for (let i = 0; i < this.visibleEntries.length; i++) {
+      const id: string = this.visibleEntries[i].songId;
+      if (ids.indexOf(id) < 0) {
+        ids.push(id);
+      }
     }
     this.setSelection(ids);
   }
@@ -422,7 +539,6 @@ export struct CloudAudioSheet {
     .height(Theme.ROW_TWO_LINE)
     .padding({ left: 8, right: 8 })
     .borderRadius(Theme.R_THUMB)
-    .backgroundColor(this.isSelected(entry.songId) ? Theme.WHITE_05 : Color.Transparent)
     .onClick(() => {
       this.toggle(entry.songId);
     })
@@ -431,20 +547,72 @@ export struct CloudAudioSheet {
   @Builder
   HeaderTrailing() {
     if (this.entries.length > 0) {
-      TapButton({
-        iconName: 'select-all',
-        hitSize: Theme.HIT_SIZE,
-        bg: Theme.WHITE_08,
-        iconSize: Theme.ICON_SIZE_SMALL,
-        color: Theme.TEXT_2,
-        disabled: this.busy,
-        accessibilityLabel: I18n.t(this.allSelected()
-          ? 'cloud_audio_unselect_all' : 'cloud_audio_select_all'),
-        onTap: () => {
-          this.toggleSelectAll();
+      Row({ space: CLOUD_AUDIO_HEADER_ACTION_GAP }) {
+        if (!this.showSearchBar && !this.loading) {
+          TapButton({
+            iconName: 'search',
+            hitSize: Theme.HIT_SIZE,
+            bg: Theme.WHITE_08,
+            iconSize: Theme.ICON_SIZE_SMALL,
+            color: Theme.TEXT_2,
+            accessibilityLabel: I18n.t('search_a11y'),
+            onTap: () => {
+              this.openSearch();
+            }
+          })
+        }
+        if (this.visibleEntries.length > 0) {
+          TapButton({
+            iconName: 'select-all',
+            hitSize: Theme.HIT_SIZE,
+            bg: Theme.WHITE_08,
+            iconSize: Theme.ICON_SIZE_SMALL,
+            color: Theme.TEXT_2,
+            disabled: this.busy,
+            accessibilityLabel: I18n.t(this.allSelected()
+              ? 'cloud_audio_unselect_all' : 'cloud_audio_select_all'),
+            onTap: () => {
+              this.toggleSelectAll();
+            }
+          })
+        }
+      }
+    }
+  }
+
+  @Builder
+  SearchHeader() {
+    Row({ space: SEARCH_ROW_GAP }) {
+      SearchField({
+        value: this.searchText,
+        inputId: CLOUD_AUDIO_SEARCH_INPUT_ID,
+        placeholder: I18n.t('cloud_audio_search_placeholder'),
+        onValueChange: (value: string) => {
+          this.onSearchValueChange(value);
         }
       })
+        .layoutWeight(1)
+
+      Button({ type: ButtonType.Normal, stateEffect: true }) {
+        Text($r('app.string.cancel'))
+          .fontSize(Theme.F_SECONDARY)
+          .fontColor(Theme.TEXT_2)
+      }
+      .padding({ left: SEARCH_CANCEL_LEADING_PADDING, right: SEARCH_CANCEL_TRAILING_PADDING })
+      .backgroundColor(Color.Transparent)
+      .accessibilityText($r('app.string.cancel'))
+      .accessibilityLevel('yes')
+      .onClick(() => {
+        this.closeSearch();
+      })
     }
+    .width('100%')
+    .height(HEADER_CONTROL_SIZE)
+    .alignItems(VerticalAlign.Center)
+    .margin({ bottom: SHEET_HEADER_BOTTOM_GAP_LARGE })
+    .transition(TransitionEffect.OPACITY
+      .combine(TransitionEffect.translate({ y: -SEARCH_TRANSLATE_OFFSET }))
+      .animation({ duration: Theme.D_TRANSITION, curve: Theme.EASE }))
   }
 
   @Builder
@@ -512,21 +680,34 @@ export struct CloudAudioSheet {
         titleColor: Theme.TEXT_2
       })
     } else {
-      Grid() {
-        LazyForEach(this.entrySource, (entry: CloudAudioEntry) => {
-          GridItem() {
-            this.EntryRow(entry)
+      if (this.visibleEntries.length === 0) {
+        EmptyStateView({
+          iconName: 'search',
+          title: I18n.t('no_matching_songs'),
+          actionLabel: I18n.t('clear_search'),
+          compact: true,
+          fill: true,
+          onAction: () => {
+            this.clearSearchInput();
           }
-        }, (entry: CloudAudioEntry) => `${entry.songKey}-${entry.uploaded}-${this.languageVersion}`)
+        })
+      } else {
+        Grid() {
+          LazyForEach(this.entrySource, (entry: CloudAudioEntry) => {
+            GridItem() {
+              this.EntryRow(entry)
+            }
+          }, (entry: CloudAudioEntry) => `${entry.songKey}-${entry.uploaded}-${this.languageVersion}`)
+        }
+        .columnsTemplate(this.columnsTemplate())
+        .columnsGap(CLOUD_AUDIO_GRID_GAP)
+        .rowsGap(CLOUD_AUDIO_ROW_GAP)
+        .width('100%')
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
       }
-      .columnsTemplate(this.columnsTemplate())
-      .columnsGap(CLOUD_AUDIO_GRID_GAP)
-      .rowsGap(CLOUD_AUDIO_ROW_GAP)
-      .width('100%')
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
-      .fadingEdge(true, { fadingEdgeLength: LengthMetrics.vp(SURFACE_FADE_LENGTH) })
     }
 
     this.ActionBar()
@@ -549,6 +730,10 @@ export struct CloudAudioSheet {
       },
       onClose: () => {
         this.onClose();
+      },
+      customHeaderActive: this.showSearchBar,
+      customHeader: (): void => {
+        this.SearchHeader()
       },
       trailing: (): void => {
         this.HeaderTrailing()

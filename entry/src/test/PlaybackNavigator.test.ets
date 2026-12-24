@@ -166,5 +166,111 @@ export default function playbackNavigatorTest() {
       const index: number = navigator.firstPlayIndex();
       expect(index === 1 || index === 2).assertTrue();
     });
+
+    it('peeks_relative_multiple_steps_in_queue_order', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a'), makeSong('b'), makeSong('c'), makeSong('d')];
+      state.currentIndex = 0;
+      state.playMode = PlayModeType.LIST;
+      const queue: PlaybackQueue = makeQueue(['a', 'b', 'c', 'd']);
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), queue, new LibraryShuffle());
+      expect(navigator.peekRelativeSong(0)?.id).assertEqual('a');
+      expect(navigator.peekRelativeSong(1)?.id).assertEqual('b');
+      expect(navigator.peekRelativeSong(2)?.id).assertEqual('c');
+      expect(navigator.peekRelativeSong(3)?.id).assertEqual('d');
+      expect(navigator.peekRelativeSong(4)?.id).assertEqual('a');
+      expect(navigator.peekRelativeSong(-1)?.id).assertEqual('d');
+      expect(navigator.peekRelativeSong(-3)?.id).assertEqual('b');
+      expect(state.playedIndex).assertEqual(-1);
+      expect(state.currentIndex).assertEqual(0);
+      expect(queue.ids.length).assertEqual(4);
+    });
+
+    it('peeks_relative_skipping_unplayable_songs', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a'), makeSong('b'), makeSong('c'), makeSong('d'), makeSong('e')];
+      state.currentIndex = 0;
+      state.playMode = PlayModeType.LIST;
+      state.blocklistIds.add('b');
+      state.songs[2].cloudOnly = true;
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), new PlaybackQueue(), new LibraryShuffle());
+      expect(navigator.peekRelativeSong(1)?.id).assertEqual('d');
+      expect(navigator.peekRelativeSong(2)?.id).assertEqual('e');
+      expect(navigator.peekRelativeSong(3)?.id).assertEqual('a');
+      expect(navigator.peekRelativeSong(-1)?.id).assertEqual('e');
+      expect(navigator.peekRelativeSong(-2)?.id).assertEqual('d');
+      expect(state.playedIndex).assertEqual(-1);
+    });
+
+    it('clamps_relative_peek_at_sequence_start', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a'), makeSong('b'), makeSong('c')];
+      state.currentIndex = 1;
+      state.playMode = PlayModeType.SEQUENCE;
+      const queue: PlaybackQueue = makeQueue(['a', 'b', 'c']);
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), queue, new LibraryShuffle());
+      expect(navigator.peekRelativeSong(-1)?.id).assertEqual('a');
+      expect(navigator.peekRelativeSong(-2)?.id).assertEqual('a');
+      expect(navigator.peekRelativeSong(-3)?.id).assertEqual('a');
+      expect(navigator.peekRelativeSong(2)?.id).assertEqual('a');
+      expect(state.playedIndex).assertEqual(-1);
+
+      const libraryState: NavigatorState = new NavigatorState();
+      libraryState.songs = [makeSong('a'), makeSong('b'), makeSong('c')];
+      libraryState.currentIndex = 1;
+      libraryState.playMode = PlayModeType.SEQUENCE;
+      const libraryNavigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(libraryState), new PlaybackQueue(), new LibraryShuffle());
+      expect(libraryNavigator.peekRelativeSong(-1)?.id).assertEqual('a');
+      expect(libraryNavigator.peekRelativeSong(-2)?.id).assertEqual('a');
+      expect(libraryNavigator.peekRelativeSong(2)?.id).assertEqual('a');
+      expect(libraryState.playedIndex).assertEqual(-1);
+    });
+
+    it('peeks_relative_through_library_shuffle_without_moving_cursor', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a'), makeSong('b'), makeSong('c'), makeSong('d')];
+      state.currentIndex = 0;
+      state.playMode = PlayModeType.SHUFFLE;
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), new PlaybackQueue(), new LibraryShuffle());
+      const seen: string[] = ['a'];
+      for (let step = 1; step <= 4; step++) {
+        const song: Song | undefined = navigator.peekRelativeSong(step);
+        expect(song !== undefined).assertTrue();
+        if (song !== undefined) {
+          seen.push(song.id);
+        }
+      }
+      const unique: Set<string> = new Set<string>(seen.slice(0, 4));
+      expect(unique.size).assertEqual(4);
+      expect(seen[4]).assertEqual('a');
+      expect(state.playedIndex).assertEqual(-1);
+      expect(state.currentIndex).assertEqual(0);
+      const back: Song | undefined = navigator.peekRelativeSong(-1);
+      expect(back !== undefined ? back.id : '').assertEqual(seen[3]);
+    });
+
+    it('peeks_relative_through_queue_shuffle', 0, () => {
+      const state: NavigatorState = new NavigatorState();
+      state.songs = [makeSong('a'), makeSong('b'), makeSong('c')];
+      state.currentIndex = 0;
+      state.playMode = PlayModeType.SHUFFLE;
+      const queue: PlaybackQueue = makeQueue(['a', 'b', 'c']);
+      const navigator: PlaybackNavigator =
+        new PlaybackNavigator(buildHost(state), queue, new LibraryShuffle());
+      const first: Song | undefined = navigator.peekRelativeSong(1);
+      const second: Song | undefined = navigator.peekRelativeSong(2);
+      const third: Song | undefined = navigator.peekRelativeSong(3);
+      expect(first !== undefined && first.id !== 'a').assertTrue();
+      expect(second !== undefined).assertTrue();
+      expect(first !== undefined && second !== undefined && first.id !== second.id).assertTrue();
+      expect(third !== undefined ? third.id : '').assertEqual('a');
+      expect(queue.ids.length).assertEqual(3);
+      expect(state.playedIndex).assertEqual(-1);
+    });
   });
 }

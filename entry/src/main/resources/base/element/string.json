@@ -1284,8 +1284,16 @@
                        "value":  "时长"
                    },
                    {
+                       "name":  "info_channels",
+                       "value":  "声道数"
+                   },
+                   {
                        "name":  "info_sample_rate",
                        "value":  "采样率"
+                   },
+                   {
+                       "name":  "info_bit_depth",
+                       "value":  "位深"
                    },
                    {
                        "name":  "info_file_size",
@@ -1498,6 +1506,18 @@
                     {
                         "name":  "format_sample_rate",
                        "value":  "%s kHz（%d Hz）"
+                   },
+                   {
+                       "name":  "format_channels",
+                       "value":  "%d 声道"
+                   },
+                   {
+                       "name":  "format_channel_one",
+                       "value":  "%d 声道"
+                   },
+                   {
+                       "name":  "format_bit_depth",
+                       "value":  "%d bit"
                    },
                    {
                        "name":  "format_file_format",
@@ -2361,6 +2381,10 @@
                     {
                         "name":  "cloud_audio_empty",
                         "value":  "没有云端音频"
+                    },
+                    {
+                        "name":  "cloud_audio_search_placeholder",
+                        "value":  "搜索云端歌曲、歌手或拼音"
                     },
                     {
                         "name":  "cloud_transfer_notification_title",

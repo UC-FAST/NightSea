@@ -42,6 +42,7 @@ import { BlocklistController } from './controllers/BlocklistController';
 import { CoverController } from './controllers/CoverController';
 import { ImportController } from './controllers/ImportController';
 import { NasImportController } from '../service/nas/NasImportController';
+import { gateNasImportHostToNasTab } from '../service/nas/NasTabPopupGate';
 import { REMOTE_TAB_TEMP_DIR_NAME } from '../common/LocalStorageNamingRules';
 import { NasProbeOutcome } from '../service/nas/NasConnectionProbe';
 import { NasStreamSource } from '../service/nas/NasStreamSource';
@@ -426,6 +427,7 @@ export class PlayerViewModel {
 
   private context: common.UIAbilityContext | undefined = undefined;
   private initialized: boolean = false;
+  private nasTabPageActiveProvider: () => boolean = (): boolean => false;
   private audio: AudioService = AudioService.getInstance();
   private storage: LibraryStorageService = LibraryStorageService.getInstance();
   private onlineLyricsService: OnlineLyricsService = OnlineLyricsService.getInstance();
@@ -517,7 +519,9 @@ export class PlayerViewModel {
   readonly nasLibraryController: NasImportController =
     new NasImportController(this.importer, this.hosts.nasImport);
   @Trace readonly nasTabController: NasImportController =
-    new NasImportController(this.importer, this.hosts.nasImport, REMOTE_TAB_TEMP_DIR_NAME, true);
+    new NasImportController(this.importer,
+      gateNasImportHostToNasTab(this.hosts.nasImport, (): boolean => this.isNasTabPageActive()),
+      REMOTE_TAB_TEMP_DIR_NAME, true);
   readonly musicFolderSyncController: MusicFolderSyncController = new MusicFolderSyncController(
     this.storage.data.songs, this.storage.data.imports, this.storage.data.lyrics,
     this.storage.data.cloudAudio, this.storage, this.importer, this.hosts.musicFolderSync);
@@ -818,6 +822,7 @@ export class PlayerViewModel {
       showToast: (message: string, durationMs: number = TOAST_DEFAULT_MS): void => {
         this.showToast(message, durationMs);
       },
+      isNasTabPageActive: (): boolean => this.isNasTabPageActive(),
       cloudAccountLoggedIn: (): boolean => this.cloudAccountLoggedIn(),
       isInitialized: (): boolean => this.initialized,
       isImporting: (): boolean => this.isImporting,
@@ -1645,6 +1650,15 @@ export class PlayerViewModel {
     this.statsSort.setLibraryListVisible(visible);
   }
 
+  /** 注册 NAS 标签页弹窗可见性提供者：由 Index 提供当前页面状态，缺省不可见。 */
+  setNasTabPageActiveProvider(provider: () => boolean): void {
+    this.nasTabPageActiveProvider = provider;
+  }
+
+  private isNasTabPageActive(): boolean {
+    return this.nasTabPageActiveProvider();
+  }
+
   private buildPlaybackProgressHost(): PlaybackProgressHost {
     const host: PlaybackProgressHost = {
       isNasPlayback: (): boolean => this.nasSong !== undefined,
@@ -1963,20 +1977,29 @@ export class PlayerViewModel {
     this.playbackNavigator.previousTrack();
   }
 
+  /** 预览相对当前歌曲 offset 步的目标（0=当前曲，+k=后 k 首，-k=前 k 首），不改播放/队列/随机游标。*/
+  peekRelativeSong(offset: number): Song | undefined {
+    if (!Number.isFinite(offset)) {
+      return undefined;
+    }
+    const step: number = Math.trunc(offset);
+    if (step === 0) {
+      return this.currentSong();
+    }
+    if (this.nasSong !== undefined) {
+      return this.nasQueue.peekOffset(step, this.playMode);
+    }
+    return this.playbackNavigator.peekRelativeSong(step);
+  }
+
   /** 预览下一首，不改变当前播放、队列或随机游标。*/
   peekNextSong(): Song | undefined {
-    if (this.nasSong !== undefined) {
-      return this.nasQueue.peek(1, this.playMode);
-    }
-    return this.playbackNavigator.peekNextSong();
+    return this.peekRelativeSong(1);
   }
 
   /** 预览上一首，不改变当前播放、队列或随机游标。*/
   peekPreviousSong(): Song | undefined {
-    if (this.nasSong !== undefined) {
-      return this.nasQueue.peek(-1, this.playMode);
-    }
-    return this.playbackNavigator.peekPreviousSong();
+    return this.peekRelativeSong(-1);
   }
 
   previousOrRestart(): void {

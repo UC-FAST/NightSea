@@ -96,6 +96,31 @@ export default function nasPlaybackTest() {
       expect(queue.peek(-1, PlayModeType.LIST)?.id).assertEqual('b');
     });
 
+    it('previews_multi_step_online_queue_offsets', 0, () => {
+      const queue: NasPlaybackQueue = new NasPlaybackQueue();
+      expect(queue.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'b')).assertTrue();
+      expect(queue.peekOffset(0, PlayModeType.LIST)?.id).assertEqual('b');
+      expect(queue.peekOffset(2, PlayModeType.LIST)?.id).assertEqual('a');
+      expect(queue.peekOffset(4, PlayModeType.LIST)?.id).assertEqual('c');
+      expect(queue.peekOffset(-2, PlayModeType.LIST)?.id).assertEqual('c');
+      expect(queue.peekOffset(1, PlayModeType.SEQUENCE)?.id).assertEqual('c');
+      expect(queue.peekOffset(2, PlayModeType.SEQUENCE) === undefined).assertTrue();
+      expect(queue.peekOffset(-1, PlayModeType.SEQUENCE)?.id).assertEqual('a');
+      expect(queue.peekOffset(-2, PlayModeType.SEQUENCE) === undefined).assertTrue();
+      expect(queue.current()?.id).assertEqual('b');
+
+      const shuffle: NasPlaybackQueue = new NasPlaybackQueue();
+      expect(shuffle.setSongs([makeSong('a'), makeSong('b'), makeSong('c')], 'b')).assertTrue();
+      const one: Song | undefined = shuffle.peekOffset(1, PlayModeType.SHUFFLE);
+      const two: Song | undefined = shuffle.peekOffset(2, PlayModeType.SHUFFLE);
+      const three: Song | undefined = shuffle.peekOffset(3, PlayModeType.SHUFFLE);
+      expect(one !== undefined && one.id !== 'b').assertTrue();
+      expect(two !== undefined && two.id !== 'b').assertTrue();
+      expect(one !== undefined && two !== undefined && one.id !== two.id).assertTrue();
+      expect(three !== undefined ? three.id : '').assertEqual('b');
+      expect(shuffle.current()?.id).assertEqual('b');
+    });
+
     it('wraps_after_removing_last_song_in_list_mode', 0, () => {
       const listQueue: NasPlaybackQueue = new NasPlaybackQueue();
       expect(listQueue.setSongs([makeSong('a'), makeSong('b')], 'b')).assertTrue();

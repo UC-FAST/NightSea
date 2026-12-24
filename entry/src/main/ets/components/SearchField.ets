@@ -10,12 +10,17 @@ export struct SearchField {
   @Param value: string = '';
   @Param inputId: string = '';
   @Param surfaceColor: string = Theme.WHITE_06;
+  @Param placeholder: string = '';
 
   @Event onValueChange: (value: string) => void = () => {};
 
+  private placeholderRes(): ResourceStr {
+    return this.placeholder.length > 0 ? this.placeholder : $r('app.string.search_placeholder');
+  }
+
   build() {
     Row() {
-      Search({ value: this.value, placeholder: $r('app.string.search_placeholder') })
+      Search({ value: this.value, placeholder: this.placeholderRes() })
         .id(this.inputId)
         .layoutWeight(1)
         .height(HEADER_CONTROL_SIZE)

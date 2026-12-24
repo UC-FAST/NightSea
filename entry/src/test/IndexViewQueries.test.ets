@@ -7,6 +7,7 @@ import {
   isDetailViewIn,
   isGroupDetailIn,
   isGroupListMode,
+  isNasTabPageActive,
   isPlaylistDetailIn,
   libraryOverlayOpenIn,
   managesConnections,
@@ -91,6 +92,15 @@ export default function indexViewQueriesTest() {
       expect(nasSortMode(SongSortMode.RECENT)).assertEqual(SongSortMode.ADDED_AT);
       expect(nasSortMode(SongSortMode.PLAY_COUNT)).assertEqual(SongSortMode.ADDED_AT);
       expect(nasSortMode(SongSortMode.TITLE)).assertEqual(SongSortMode.TITLE);
+    });
+
+    it('nas_tab_popup_visibility_requires_active_nas_page', 0, () => {
+      expect(isNasTabPageActive(LibraryView.NAS, 0, true, false)).assertTrue();
+      expect(isNasTabPageActive(LibraryView.NAS, 1, true, false)).assertFalse();
+      expect(isNasTabPageActive(LibraryView.NAS, 2, true, false)).assertFalse();
+      expect(isNasTabPageActive(LibraryView.SONGS, 0, true, false)).assertFalse();
+      expect(isNasTabPageActive(LibraryView.NAS, 0, true, true)).assertFalse();
+      expect(isNasTabPageActive(LibraryView.NAS, 0, false, false)).assertFalse();
     });
   });
 }

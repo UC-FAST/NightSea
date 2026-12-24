@@ -69,6 +69,53 @@ export function folderName(uri: string): string {
   return name.length > 0 ? name : ROOT_FOLDER_NAME;
 }
 
+/** 存储根路径段（小写）：落在这些段上说明没有真实目录名。 */
+const NON_FOLDER_PARENT_SEGMENTS: string[] = ['currentuser', 'users', 'user', 'storage', 'docs'];
+
+function isNumericSegment(value: string): boolean {
+  if (value.length === 0) {
+    return false;
+  }
+  for (let i = 0; i < value.length; i++) {
+    const code: number = value.charCodeAt(i);
+    if (code < 48 || code > 57) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** 取文件 URI/路径直接父目录的显示名；无法判定或落在系统路径段时返回 ROOT_FOLDER_NAME。 */
+export function parentFolderName(uri: string): string {
+  if (uri.length === 0) {
+    return ROOT_FOLDER_NAME;
+  }
+  let clean: string = uri;
+  const query: number = clean.indexOf('?');
+  if (query >= 0) {
+    clean = clean.substring(0, query);
+  }
+  const fragment: number = clean.indexOf('#');
+  if (fragment >= 0) {
+    clean = clean.substring(0, fragment);
+  }
+  while (clean.endsWith('/')) {
+    clean = clean.substring(0, clean.length - 1);
+  }
+  const slash: number = clean.lastIndexOf('/');
+  if (slash <= 0) {
+    return ROOT_FOLDER_NAME;
+  }
+  const parent: string = clean.substring(0, slash);
+  const parentSlash: number = parent.lastIndexOf('/');
+  const name: string = decodeUriComponentSafe(parentSlash >= 0 ? parent.substring(parentSlash + 1) : parent);
+  if (name.length === 0 || NON_FOLDER_PARENT_SEGMENTS.indexOf(name.toLowerCase()) >= 0 ||
+    isNumericSegment(name)) {
+    return ROOT_FOLDER_NAME;
+  }
+  return name;
+}
+
 export function isAudioPath(lowerPath: string): boolean {
   for (let i = 0; i < AUDIO_SUFFIX.length; i++) {
     if (lowerPath.endsWith(AUDIO_SUFFIX[i])) {

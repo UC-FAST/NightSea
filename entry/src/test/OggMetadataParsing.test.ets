@@ -134,6 +134,7 @@ export default function oggMetadataParsingTest() {
       expect(info.artist).assertEqual('webdav');
       expect(info.album).assertEqual('Demo Album');
       expect(info.sampleRate).assertEqual(44100);
+      expect(info.channels).assertEqual(1);
       expect(info.isOpus).assertFalse();
       expect(info.serial).assertEqual(serial);
       expect(info.cover !== undefined).assertTrue();
@@ -160,6 +161,7 @@ export default function oggMetadataParsingTest() {
       expect(info.artist).assertEqual('Test Artist');
       expect(info.isOpus).assertTrue();
       expect(info.sampleRate).assertEqual(48000);
+      expect(info.channels).assertEqual(2);
       expect(info.preSkip).assertEqual(312);
     });
 

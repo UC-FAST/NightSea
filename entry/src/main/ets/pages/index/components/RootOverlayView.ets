@@ -5,16 +5,18 @@ import { beginCoverShareDrag } from '../../../common/CoverDrag';
 import { preloadCoverForVp } from '../../../common/CoverPreload';
 import { CoverSwipeTarget } from '../../../model/CoverSwipeTarget';
 import {
-  clampSwipeOffset, PLAYER_COVER_SWIPE_COMMIT_RATIO, resolveSwipeStep, swipeDirectionFor
+  CoverSwipeScrubState, PLAYER_COVER_SWIPE_COMMIT_RATIO, resolveCoverSwipeScrub
 } from '../../../common/SwipeCommitRules';
 import {
   PLAYER_DISMISS_SWIPE_START_DISTANCE_VP, resolvePlayerDismissSwipe
 } from '../../../common/PlayerDismissRules';
 
-/** 封面跟手切歌：手势启动距离、提交/回弹动画时长与提交兜底恢复时长。 */
+/** 封面跟手切歌：手势启动距离、提交/回弹动画时长、提交兜底恢复时长与预取邻曲数。 */
 const COVER_SWIPE_START_DISTANCE_VP: number = 16;
 const COVER_SWIPE_ANIM_MS: number = 180;
 const COVER_SWIPE_COMMIT_FALLBACK_MS: number = 500;
+const COVER_SWIPE_PRELOAD_STEPS: number = 3;
+const COVER_SWIPE_OFFSET_EPSILON: number = 0.01;
 
 @ComponentV2
 export struct RootOverlayView {
@@ -46,10 +48,10 @@ export struct RootOverlayView {
   @Param foregroundSyncSeq: number = 0;
   @Event onCoverClick: () => void = () => {
   };
-  /** 跟手切歌时查询当前方向的邻曲预览目标（只读，不改变播放队列）。 */
-  @Event onCoverSwipeTarget: (direction: number) => CoverSwipeTarget = () => new CoverSwipeTarget();
-  /** 跟手切歌松手达到阈值并滑到满幅后，提交切歌。 */
-  @Event onCoverSwipeCommit: (direction: number) => void = () => {
+  /** 跟手切歌时查询相对当前 offset 步的目标（0=当前，+k=后 k 首，-k=前 k 首；只读，不改播放队列）。 */
+  @Event onCoverSwipeTarget: (offset: number) => CoverSwipeTarget = () => new CoverSwipeTarget();
+  /** 跟手切歌松手后提交切到相对当前 offset 步的目标曲。 */
+  @Event onCoverSwipeCommit: (offset: number, targetSongId: string) => void = () => {
   };
   /** 播放页封面区域下滑：复用播放页收起逻辑。 */
   @Event onCoverSwipeDown: () => void = () => {
@@ -59,12 +61,22 @@ export struct RootOverlayView {
   @Local private swipeDirection: number = 0;
   @Local private swipePreviewPath: string = '';
   @Local private swipeTargetSongId: string = '';
+  @Local private swipeBasePath: string = '';
+  @Local private swipeBaseSongId: string = '';
   @Local private swipeCommitted: boolean = false;
   private swipeDragging: boolean = false;
   private swipeAnimating: boolean = false;
   private swipeSourceSongId: string = '';
   private swipeToken: number = 0;
   private swipeCommitTimer: number = -1;
+  private preloadTimer: number = -1;
+  private pendingPreloadOffset: number = 0;
+  private swipeRawOffsetX: number = 0;
+  private swipePreviewSelected: boolean = false;
+  private swipeCommitSteps: number = 0;
+  private swipeCommitSongId: string = '';
+  private swipeLastPreviewOffset: number = 0;
+  private swipeTargets: Map<number, CoverSwipeTarget> = new Map<number, CoverSwipeTarget>();
 
   aboutToAppear(): void {
     this.preloadCoverSwipeTargets();
@@ -132,7 +144,8 @@ export struct RootOverlayView {
   private hasCoverSwipeActivity(): boolean {
     return this.swipeDragging || this.swipeAnimating || this.swipeCommitted ||
       this.swipeDirection !== 0 || this.swipeOffsetX !== 0 || this.swipePreviewPath.length > 0 ||
-      this.swipeTargetSongId.length > 0;
+      this.swipeTargetSongId.length > 0 || this.swipeBasePath.length > 0 ||
+      this.swipeBaseSongId.length > 0 || this.swipeRawOffsetX !== 0;
   }
 
   private coverSwipeSpan(): number {
@@ -143,7 +156,7 @@ export struct RootOverlayView {
     return this.coverDecodeDimension > 0 ? this.coverDecodeDimension : this.coverDimension;
   }
 
-  /** 提前把前后邻曲封面按共享封面实际解码档位预热进内存缓存，避免跟手预览先显示默认封面。 */
+  /** 提前把前后多首邻曲封面按共享封面实际解码档位预热进内存缓存，避免跟手预览先显示默认封面。 */
   private preloadCoverSwipeTargets(): void {
     if (!this.coverSwipeEnabled()) {
       return;
@@ -152,10 +165,56 @@ export struct RootOverlayView {
     if (decodeVp <= 0) {
       return;
     }
-    const next: CoverSwipeTarget = this.onCoverSwipeTarget(1);
-    preloadCoverForVp(next.coverPath, decodeVp, this.getUIContext());
-    const previous: CoverSwipeTarget = this.onCoverSwipeTarget(-1);
-    preloadCoverForVp(previous.coverPath, decodeVp, this.getUIContext());
+    for (let offset = 1; offset <= COVER_SWIPE_PRELOAD_STEPS; offset++) {
+      this.preloadCoverAtOffset(offset);
+      this.preloadCoverAtOffset(-offset);
+    }
+  }
+
+  /** 拖动开始/跨步时紧急预取近邻（可见优先级，可提升已排队的后台请求）。 */
+  private preloadCoverSwipeTargetsUrgent(): void {
+    if (!this.coverSwipeEnabled()) {
+      return;
+    }
+    const decodeVp: number = this.coverPreloadDecodeVp();
+    if (decodeVp <= 0) {
+      return;
+    }
+    for (let offset = 1; offset <= COVER_SWIPE_PRELOAD_STEPS; offset++) {
+      this.preloadCoverAtOffset(offset, true);
+      this.preloadCoverAtOffset(-offset, true);
+    }
+  }
+
+  private preloadCoverAtOffset(offset: number, urgent: boolean = false): void {
+    if (offset === 0) {
+      return;
+    }
+    const decodeVp: number = this.coverPreloadDecodeVp();
+    if (decodeVp <= 0) {
+      return;
+    }
+    const target: CoverSwipeTarget = this.onCoverSwipeTarget(offset);
+    if (target.coverPath.length > 0) {
+      preloadCoverForVp(target.coverPath, decodeVp, this.getUIContext(), urgent);
+    }
+  }
+
+  /** 相对当前歌曲 offset 步的目标快照（0=当前曲；每次拖拽会话内缓存，避免重复查询）。 */
+  private targetAt(offset: number): CoverSwipeTarget {
+    if (offset === 0) {
+      const current: CoverSwipeTarget = new CoverSwipeTarget();
+      current.songId = this.currentSongId;
+      current.coverPath = this.coverPath;
+      return current;
+    }
+    const cached: CoverSwipeTarget | undefined = this.swipeTargets.get(offset);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const target: CoverSwipeTarget = this.onCoverSwipeTarget(offset);
+    this.swipeTargets.set(offset, target);
+    return target;
   }
 
   private clearSwipeTimers(): void {
@@ -163,6 +222,25 @@ export struct RootOverlayView {
       clearTimeout(this.swipeCommitTimer);
       this.swipeCommitTimer = -1;
     }
+    if (this.preloadTimer >= 0) {
+      clearTimeout(this.preloadTimer);
+      this.preloadTimer = -1;
+    }
+  }
+
+  /** 拖动中预取下一张封面：合并到下一次事件循环，避免逐帧触发解码队列与日志。 */
+  private scheduleCoverPreload(offset: number): void {
+    this.pendingPreloadOffset = offset;
+    if (this.preloadTimer >= 0) {
+      return;
+    }
+    this.preloadTimer = setTimeout(() => {
+      this.preloadTimer = -1;
+      const first: number = this.pendingPreloadOffset;
+      const dir: number = first >= 0 ? 1 : -1;
+      this.preloadCoverAtOffset(first, true);
+      this.preloadCoverAtOffset(first + dir, true);
+    }, 0);
   }
 
   private resetCoverSwipeState(): void {
@@ -172,49 +250,149 @@ export struct RootOverlayView {
     this.swipeAnimating = false;
     this.swipeCommitted = false;
     this.swipeSourceSongId = '';
-    this.swipeTargetSongId = '';
-    this.swipePreviewPath = '';
-    this.swipeDirection = 0;
-    this.swipeOffsetX = 0;
+    this.swipeRawOffsetX = 0;
+    this.swipeTargets.clear();
+    this.clearSwipeVisualState();
   }
 
-  private applySwipeDirection(direction: number): void {
-    if (direction === 0 || direction === this.swipeDirection) {
+  /** 清空拖动中的基线与预览层状态（不影响拖拽标记/定时器）；先清基线 songId 再清 path。 */
+  private clearSwipeVisualState(): void {
+    if (this.swipeBaseSongId.length > 0) {
+      this.swipeBaseSongId = '';
+    }
+    if (this.swipeBasePath.length > 0) {
+      this.swipeBasePath = '';
+    }
+    if (this.swipeTargetSongId.length > 0) {
+      this.swipeTargetSongId = '';
+    }
+    if (this.swipePreviewPath.length > 0) {
+      this.swipePreviewPath = '';
+    }
+    if (this.swipeDirection !== 0) {
+      this.swipeDirection = 0;
+    }
+    if (this.swipeOffsetX !== 0) {
+      this.swipeOffsetX = 0;
+    }
+    this.swipePreviewSelected = false;
+    this.swipeCommitSteps = 0;
+    this.swipeCommitSongId = '';
+    this.swipeLastPreviewOffset = 0;
+  }
+
+  /**
+   * 按 1:1 循环步进结果更新基线/预览目标：
+   * 每越过一整张封面宽度，基线切到刚滑过的那首（上一张预览无缝变基线），预览换到下一首。
+   * 若下一首不存在或与基线相同（顺序边界/单曲），冻结在已越过的最后一首，避免露出空白占位。
+   */
+  private applySwipeScrubState(state: CoverSwipeScrubState): void {
+    if (state.direction === 0) {
+      this.clearSwipeVisualState();
       return;
     }
+    const direction: number = state.direction;
+    const baseOffset: number = direction * state.passedSteps;
+    const previewOffset: number = direction * (state.passedSteps + 1);
+    const baseTarget: CoverSwipeTarget = this.targetAt(baseOffset);
+    if (baseTarget.songId.length === 0) {
+      this.freezeSwipeAt(0, direction);
+      return;
+    }
+    const previewTarget: CoverSwipeTarget = this.targetAt(previewOffset);
+    const previewValid: boolean = previewTarget.songId.length > 0 &&
+      previewTarget.songId !== baseTarget.songId;
+    if (!previewValid) {
+      this.freezeSwipeAt(state.passedSteps, direction);
+      return;
+    }
+    const nextBaseSongId: string = state.passedSteps > 0 ? baseTarget.songId : '';
+    const nextBasePath: string = state.passedSteps > 0 ? baseTarget.coverPath : '';
+    // 先写基线/预览目标，最后写方向与位移：即使参数分批生效也不会先出现“位移归零但基线未切”的旧图帧。
+    if (this.swipeBaseSongId !== nextBaseSongId) {
+      this.swipeBaseSongId = nextBaseSongId;
+    }
+    if (this.swipeBasePath !== nextBasePath) {
+      this.swipeBasePath = nextBasePath;
+    }
+    if (this.swipePreviewPath !== previewTarget.coverPath) {
+      this.swipePreviewPath = previewTarget.coverPath;
+    }
+    if (this.swipeTargetSongId !== previewTarget.songId) {
+      this.swipeTargetSongId = previewTarget.songId;
+    }
+    if (this.swipeDirection !== direction) {
+      this.swipeDirection = direction;
+    }
+    if (this.swipeOffsetX !== state.visualOffsetX) {
+      this.swipeOffsetX = state.visualOffsetX;
+    }
+    this.swipePreviewSelected = state.previewSelected;
+    this.swipeCommitSteps = state.commitSteps;
+    this.swipeCommitSongId = state.previewSelected ? previewTarget.songId : baseTarget.songId;
+    if (this.swipeLastPreviewOffset !== previewOffset) {
+      this.swipeLastPreviewOffset = previewOffset;
+      this.scheduleCoverPreload(previewOffset + direction);
+    }
+  }
+
+  /** 无法继续前进/后退时冻结在已越过的最后一首（passedSteps=0 时画面完全不动）。 */
+  private freezeSwipeAt(passedSteps: number, direction: number): void {
+    this.swipePreviewSelected = false;
+    if (passedSteps <= 0) {
+      this.swipeOffsetX = 0;
+      this.clearSwipeVisualState();
+      return;
+    }
+    const baseTarget: CoverSwipeTarget = this.targetAt(direction * passedSteps);
+    if (baseTarget.songId.length === 0) {
+      this.swipeOffsetX = 0;
+      this.clearSwipeVisualState();
+      return;
+    }
+    this.swipeBaseSongId = baseTarget.songId;
+    this.swipeBasePath = baseTarget.coverPath;
+    this.swipeTargetSongId = '';
+    this.swipePreviewPath = '';
     this.swipeDirection = direction;
-    const target: CoverSwipeTarget = this.onCoverSwipeTarget(direction);
-    this.swipeTargetSongId = target.songId;
-    this.swipePreviewPath = target.coverPath;
+    this.swipeOffsetX = 0;
+    this.swipeCommitSteps = direction * passedSteps;
+    this.swipeCommitSongId = baseTarget.songId;
+    this.swipeLastPreviewOffset = direction * passedSteps;
   }
 
   private updateCoverSwipe(offsetX: number): void {
     if (!this.swipeDragging || this.swipeAnimating || this.swipeCommitted) {
       return;
     }
-    const next: number = clampSwipeOffset(offsetX, this.coverSwipeSpan());
-    this.swipeOffsetX = next;
-    this.applySwipeDirection(swipeDirectionFor(next));
+    this.swipeRawOffsetX = offsetX;
+    const state: CoverSwipeScrubState = resolveCoverSwipeScrub(
+      offsetX, this.coverSwipeSpan(), PLAYER_COVER_SWIPE_COMMIT_RATIO);
+    this.applySwipeScrubState(state);
   }
 
   private beginCoverSwipe(offsetX: number): void {
     if (!this.coverSwipeEnabled() || this.swipeAnimating || this.swipeCommitted) {
       return;
     }
-    this.preloadCoverSwipeTargets();
+    this.preloadCoverSwipeTargetsUrgent();
     this.clearSwipeTimers();
     this.swipeToken++;
     this.swipeDragging = true;
     this.swipeSourceSongId = this.currentSongId;
-    this.swipeDirection = 0;
-    this.swipePreviewPath = '';
-    this.swipeTargetSongId = '';
-    this.swipeOffsetX = 0;
+    this.swipeRawOffsetX = 0;
+    this.swipeTargets.clear();
+    this.clearSwipeVisualState();
     this.updateCoverSwipe(offsetX);
   }
 
   private settleCoverSwipe(): void {
     if (this.swipeAnimating) {
+      return;
+    }
+    if (Math.abs(this.swipeOffsetX) <= COVER_SWIPE_OFFSET_EPSILON) {
+      this.resetCoverSwipeState();
+      this.preloadCoverSwipeTargets();
       return;
     }
     const token: number = this.swipeToken;
@@ -238,13 +416,25 @@ export struct RootOverlayView {
       return;
     }
     this.swipeDragging = false;
-    const step: number = resolveSwipeStep(
-      this.swipeOffsetX, this.coverSwipeSpan(), PLAYER_COVER_SWIPE_COMMIT_RATIO);
-    if (step === 0) {
+    // 按最终原始位移重算一次，确保提交目标与松手瞬间状态一致（含边界冻结）。
+    const state: CoverSwipeScrubState = resolveCoverSwipeScrub(
+      this.swipeRawOffsetX, this.coverSwipeSpan(), PLAYER_COVER_SWIPE_COMMIT_RATIO);
+    if (state.direction === 0 || state.commitSteps === 0) {
       this.settleCoverSwipe();
       return;
     }
-    this.commitCoverSwipe(step);
+    this.applySwipeScrubState(state);
+    const commitSteps: number = this.swipeCommitSteps;
+    const commitSongId: string = this.swipeCommitSongId;
+    if (commitSteps === 0 || commitSongId.length === 0) {
+      this.settleCoverSwipe();
+      return;
+    }
+    if (this.swipePreviewSelected) {
+      this.commitPreviewCoverSwipe(commitSteps, commitSongId);
+      return;
+    }
+    this.commitBaseCoverSwipe(commitSteps, commitSongId);
   }
 
   private cancelCoverSwipe(): void {
@@ -255,14 +445,14 @@ export struct RootOverlayView {
     this.settleCoverSwipe();
   }
 
-  private commitCoverSwipe(direction: number): void {
+  /** 提交预览层：继续把封面滑到满幅（预览层到 0），随后切到预览目标曲。 */
+  private commitPreviewCoverSwipe(offsetSteps: number, targetSongId: string): void {
     if (this.swipeAnimating) {
       return;
     }
     const span: number = this.coverSwipeSpan();
-    const target: number = direction > 0 ? -span : span;
+    const target: number = offsetSteps > 0 ? -span : span;
     const token: number = this.swipeToken;
-    this.applySwipeDirection(direction);
     this.swipeAnimating = true;
     this.getUIContext().animateTo({
       duration: COVER_SWIPE_ANIM_MS,
@@ -272,23 +462,54 @@ export struct RootOverlayView {
           return;
         }
         this.swipeAnimating = false;
-        if (this.currentSongId !== this.swipeSourceSongId) {
-          this.resetCoverSwipeState();
-          return;
-        }
-        this.swipeCommitted = true;
-        this.swipeCommitTimer = setTimeout(() => {
-          this.swipeCommitTimer = -1;
-          if (token !== this.swipeToken) {
-            return;
-          }
-          this.recoverUnconsumedSwipe(token);
-        }, COVER_SWIPE_COMMIT_FALLBACK_MS);
-        this.onCoverSwipeCommit(direction);
+        this.finishCommitCoverSwipe(token, offsetSteps, targetSongId);
       }
     }, () => {
       this.swipeOffsetX = target;
     });
+  }
+
+  /** 提交基线层：把余量动画回中（基线层到 0），随后切到已越过的基线目标曲（可跨多首）。 */
+  private commitBaseCoverSwipe(offsetSteps: number, targetSongId: string): void {
+    if (this.swipeAnimating) {
+      return;
+    }
+    const token: number = this.swipeToken;
+    if (Math.abs(this.swipeOffsetX) <= COVER_SWIPE_OFFSET_EPSILON) {
+      this.swipeOffsetX = 0;
+      this.finishCommitCoverSwipe(token, offsetSteps, targetSongId);
+      return;
+    }
+    this.swipeAnimating = true;
+    this.getUIContext().animateTo({
+      duration: COVER_SWIPE_ANIM_MS,
+      curve: Theme.EASE,
+      onFinish: () => {
+        if (token !== this.swipeToken) {
+          return;
+        }
+        this.swipeAnimating = false;
+        this.finishCommitCoverSwipe(token, offsetSteps, targetSongId);
+      }
+    }, () => {
+      this.swipeOffsetX = 0;
+    });
+  }
+
+  private finishCommitCoverSwipe(token: number, offsetSteps: number, targetSongId: string): void {
+    if (this.currentSongId !== this.swipeSourceSongId) {
+      this.resetCoverSwipeState();
+      return;
+    }
+    this.swipeCommitted = true;
+    this.swipeCommitTimer = setTimeout(() => {
+      this.swipeCommitTimer = -1;
+      if (token !== this.swipeToken) {
+        return;
+      }
+      this.recoverUnconsumedSwipe(token);
+    }, COVER_SWIPE_COMMIT_FALLBACK_MS);
+    this.onCoverSwipeCommit(offsetSteps, targetSongId);
   }
 
   private recoverUnconsumedSwipe(token: number): void {
@@ -359,8 +580,9 @@ export struct RootOverlayView {
           swipeOffsetX: this.swipeOffsetX,
           swipeDirection: this.swipeDirection,
           swipePreviewPath: this.swipePreviewPath,
+          swipeBasePath: this.swipeBasePath,
+          swipeBaseSongId: this.swipeBaseSongId,
           swipeCommitted: this.swipeCommitted,
-          swipeTargetSongId: this.swipeTargetSongId,
           onSwipeCommitConsumed: () => {
             this.handleSwipeCommitConsumed();
           }

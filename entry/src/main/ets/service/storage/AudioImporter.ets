@@ -6,7 +6,6 @@ import { Logger } from '../../common/Logger';
 import {
   UNKNOWN_ARTIST,
   UNKNOWN_SONG,
-  ROOT_FOLDER_NAME,
   MS_PER_SECOND
 } from '../../common/Constants';
 import { Song } from '../../model/Song';
@@ -15,7 +14,7 @@ import { AudioTagService } from '../AudioTagService';
 import { SongSourceService } from '../SongSourceService';
 import { AudioMetadataSession } from '../audio/AudioMetadataSession';
 import { openReadOnly } from '../../common/FileUtil';
-import { fileExtensionOr, fileStem } from '../../common/FolderPath';
+import { fileExtensionOr, fileStem, parentFolderName } from '../../common/FolderPath';
 import { localPathOrEmpty } from '../../common/PathKey';
 
 const MAX_LOCAL_TEXT_BYTES: number = 4 * 1024 * 1024;
@@ -26,7 +25,10 @@ function titleFromUri(uri: string): string {
   return title.length > 0 ? title : UNKNOWN_SONG;
 }
 
-/** 音频导入：复制到沙箱、解析元数据/内嵌封面、导入同名歌词；响度解析延后到首次播放或批量校准。 */
+/**
+ * 音频导入：复制到沙箱、解析元数据/内嵌封面、导入同名歌词；响度解析延后到首次播放或批量校准。
+ * 文件夹分类取原文件父目录名，无法判定时归入「音乐」。
+ */
 export class AudioImporter {
   private musicDir: () => string;
   private saveCover: (id: string, pixelMap: image.PixelMap) => Promise<string>;
@@ -40,8 +42,10 @@ export class AudioImporter {
     this.saveLyrics = saveLyrics;
   }
 
+  /** 文件选择器/外部分享导入：song.folder 按原文件父目录名归类，sourceFolder 仍记录沙箱音乐目录。 */
   async importAudio(uri: string, id: string, copyToSandbox: boolean = true): Promise<Song | undefined> {
-    return this.buildSongFromPath(uri, id, ROOT_FOLDER_NAME, this.musicDir(), copyToSandbox, false, Date.now(), undefined);
+    return this.buildSongFromPath(uri, id, parentFolderName(uri), this.musicDir(), copyToSandbox, false,
+      Date.now(), undefined);
   }
 
   /** 从用户选择的音乐文件夹导入，保留来源文件夹与相对分类名。 */

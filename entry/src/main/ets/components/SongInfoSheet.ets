@@ -17,6 +17,7 @@ import {
   SongInfoCoverView, SongInfoLyricsView, SongInfoPresenter, SongInfoViewData
 } from '../viewmodel/SongInfoPresenter';
 import { SheetHeader } from './SheetHeader';
+import { SongInfoRow } from './SongInfoRow';
 import { PlayerViewModel } from '../viewmodel/PlayerViewModel';
 import { Song } from '../model/Song';
 import { LOUDNESS_TARGET_STANDARD } from '../model/LoudnessTarget';
@@ -73,6 +74,8 @@ export struct SongInfoSheet {
   @Local private durationMs: number = 0;
   @Local private fileSize: number = 0;
   @Local private sampleRateLabel: string = '';
+  @Local private channelsLabel: string = '';
+  @Local private bitDepthLabel: string = '';
   @Local private mimeType: string = '';
   @Local private lyricsSourceLabel: string = '';
   @Local private lyricsPath: string = '';
@@ -139,6 +142,8 @@ export struct SongInfoSheet {
     this.durationMs = this.initialDurationMs;
     this.fileSize = this.initialFileSize;
     this.sampleRateLabel = I18n.t('unknown');
+    this.channelsLabel = I18n.t('unknown');
+    this.bitDepthLabel = I18n.t('unknown');
     this.mimeType = '';
     this.coverSourceLabel = '';
     this.coverMissing = false;
@@ -159,6 +164,8 @@ export struct SongInfoSheet {
 
   private applyInfo(info: SongInfoViewData): void {
     this.sampleRateLabel = info.sampleRateLabel;
+    this.channelsLabel = info.channelsLabel;
+    this.bitDepthLabel = info.bitDepthLabel;
     this.mimeType = info.mimeType;
     if (info.durationMs > 0) {
       this.durationMs = info.durationMs;
@@ -334,30 +341,6 @@ export struct SongInfoSheet {
 
   private infoRowLabel(label: string, value: string): string {
     return `${label}${I18n.t('clause_separator')}${this.infoValue(value)}`;
-  }
-
-  @Builder
-  InfoRow(label: string, value: string) {
-    Row() {
-      Text(label)
-        .width(this.infoLabelWidth())
-        .fontSize(Theme.F_SECONDARY)
-        .fontColor(Theme.TEXT_3)
-      Text(this.infoValue(value))
-        .layoutWeight(1)
-        .fontSize(Theme.F_SECONDARY)
-        .fontColor(Theme.TEXT_1)
-        .textAlign(TextAlign.End)
-        .copyOption(CopyOptions.LocalDevice)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .width('100%')
-    .alignItems(VerticalAlign.Top)
-    .padding({ top: INFO_ROW_PADDING, bottom: INFO_ROW_PADDING })
-    .accessibilityText(this.infoRowLabel(label, value))
-    .accessibilityGroup(true)
-    .accessibilityLevel('yes')
   }
 
   @Builder
@@ -631,29 +614,76 @@ export struct SongInfoSheet {
 
       if (this.remoteOnly) {
         this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
-        this.InfoRow(I18n.t('info_file_format'), this.fileFormat())
-        this.InfoRow(I18n.t('info_duration'), this.durationText())
-        this.InfoRow(I18n.t('info_file_size'), formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize))
-        this.InfoRow(I18n.t('info_bitrate'), this.bitrateText())
+        SongInfoRow({
+          rowLabel: I18n.t('info_file_format'),
+          rowValue: this.fileFormat()
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_duration'),
+          rowValue: this.durationText()
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_file_size'),
+          rowValue: formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize)
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_bitrate'),
+          rowValue: this.bitrateText()
+        })
         if (this.nasConnectionName.length > 0) {
-          this.InfoRow(I18n.t('info_connection'), this.nasConnectionName)
+          SongInfoRow({
+            rowLabel: I18n.t('info_connection'),
+            rowValue: this.nasConnectionName
+          })
         }
         this.InfoPathRow(I18n.t('info_remote_path'),
           this.dlnaConnection ? dlnaDisplayRemotePath(this.sourcePath) : this.sourcePath)
       } else {
         this.InfoRowWrap(I18n.t('info_file_name'), this.fileName())
-        this.InfoRow(I18n.t('info_file_format'), this.fileFormat())
-        this.InfoRow(I18n.t('info_duration'), this.durationText())
-        this.InfoRow(I18n.t('info_sample_rate'), this.sampleRateLabel)
-        this.InfoRow(I18n.t('info_file_size'), formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize))
-        this.InfoRow(I18n.t('info_bitrate'), this.bitrateText())
-        this.InfoRow(I18n.t('info_play_count'), I18n.plural('play_count', this.playCount))
-        this.InfoRow(I18n.t('info_volume_gain'), this.gainText())
+        SongInfoRow({
+          rowLabel: I18n.t('info_file_format'),
+          rowValue: this.fileFormat()
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_duration'),
+          rowValue: this.durationText()
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_channels'),
+          rowValue: this.channelsLabel
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_sample_rate'),
+          rowValue: this.sampleRateLabel
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_bit_depth'),
+          rowValue: this.bitDepthLabel
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_file_size'),
+          rowValue: formatBytes(this.fileSize > 0 ? this.fileSize : this.initialFileSize)
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_bitrate'),
+          rowValue: this.bitrateText()
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_play_count'),
+          rowValue: I18n.plural('play_count', this.playCount)
+        })
+        SongInfoRow({
+          rowLabel: I18n.t('info_volume_gain'),
+          rowValue: this.gainText()
+        })
         if (!this.cloudOnly) {
           if (this.lyricsPath.length > 0) {
             this.InfoPathRow(I18n.t('info_lyrics_source'), this.lyricsPathText())
           } else {
-            this.InfoRow(I18n.t('info_lyrics_source'), this.lyricsSourceLabel)
+            SongInfoRow({
+              rowLabel: I18n.t('info_lyrics_source'),
+              rowValue: this.lyricsSourceLabel
+            })
           }
         }
         this.CoverSourceRow(I18n.t('info_cover_source'), this.coverSourceLabel)

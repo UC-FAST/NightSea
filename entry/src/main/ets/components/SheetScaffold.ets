@@ -38,6 +38,9 @@ export struct SheetScaffold {
   };
   @Event onClose: () => void = () => {
   };
+  /** 为 true 时用 customHeader 替换默认标题栏（如搜索态整行搜索框）。 */
+  @Param customHeaderActive: boolean = false;
+  @BuilderParam customHeader: () => void = this.Empty;
   @BuilderParam trailing: () => void = this.Empty;
   @BuilderParam content: () => void = this.EmptyBody;
 
@@ -108,15 +111,24 @@ export struct SheetScaffold {
   }
 
   @Builder
+  HeaderContent() {
+    if (this.customHeaderActive) {
+      this.customHeader()
+    } else {
+      this.Header()
+    }
+  }
+
+  @Builder
   HeaderSection() {
     if (this.flushContentSides) {
       Column() {
-        this.Header()
+        this.HeaderContent()
       }
       .width('100%')
       .padding({ left: SHEET_SIDE_PADDING, right: SHEET_SIDE_PADDING })
     } else {
-      this.Header()
+      this.HeaderContent()
     }
   }
 

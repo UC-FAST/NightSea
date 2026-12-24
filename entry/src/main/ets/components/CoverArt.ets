@@ -7,8 +7,8 @@ import { quantizeCoverDecodeSize } from '../common/CoverSizes';
 const SLIDE_SETTLE_DELAY_MS: number = 20;
 const SLIDE_START_DELAY_MS: number = 20;
 const SLIDE_DURATION_MS: number = 220;
-/** 提交提升后延迟复位父级跟手状态，留出 1~2 帧让提升后的底层封面先完成渲染。 */
-const SWIPE_COMMIT_CONSUME_SETTLE_MS: number = 32;
+/** 提交提升后延迟复位父级跟手状态，留出 3~4 帧让提升后的底层封面先完成渲染。 */
+const SWIPE_COMMIT_CONSUME_SETTLE_MS: number = 64;
 /** 列表快速滑动时延迟发起解码，避免已回收行占满封面队列。 */
 const LOAD_DEFER_MS: number = 90;
 const COVER_PRIORITY_UPGRADE: number = 1;
@@ -33,12 +33,14 @@ export struct CoverArt {
   @Param swipeOffsetX: number = 0;
   /** 播放页封面跟手切歌方向：>0 下一首（左滑），<0 上一首（右滑），0 无。 */
   @Param swipeDirection: number = 0;
-  /** 跟手切歌邻曲封面路径（随当前方向实时更新）。 */
+  /** 跟手切歌预览层（下一张）封面路径（随拖拽段实时更新）。 */
   @Param swipePreviewPath: string = '';
-  /** 提交态：已滑到满幅并等待切歌完成，用于把邻曲预览提升为底层封面。 */
+  /** 跟手切歌基线层（已越过整张后成为基线的歌曲）封面路径；配合 swipeBaseSongId 判断是否覆盖当前底层。 */
+  @Param swipeBasePath: string = '';
+  /** 跟手切歌基线层歌曲 id：非空表示拖动中基线切换为该曲（即使无封面也显示默认图，不回落旧曲封面）。 */
+  @Param swipeBaseSongId: string = '';
+  /** 提交态：已滑到目标曲并等待切歌完成，用于把已加载的拖动目标层（基线或预览）提升为底层封面。 */
   @Param swipeCommitted: boolean = false;
-  /** 父级提交目标歌曲身份快照。 */
-  @Param swipeTargetSongId: string = '';
   /** 提交提升完成后通知父级复位跟手状态。 */
   @Event onSwipeCommitConsumed: () => void = () => {
   };
@@ -65,10 +67,32 @@ export struct CoverArt {
   @Local private sliding: boolean = false;
   @Local private slideProgress: number = 0;
   @Local private slideDir: number = 1;
-  @Local private swipePreviewPixelMap: image.PixelMap | undefined = undefined;
-  @Local private swipePreviewHasCover: boolean = false;
-  private swipePreviewLoadedPath: string = '';
-  private swipePreviewToken: number = 0;
+  /**
+   * 跟手切歌拖动层：两个持久槽位轮流承载基线/预览角色（乒乓），跨步时只更新离屏槽位，
+   * 居中槽位的 Image 节点与 PixelMap 全程不变，避免每跨一步换源闪帧。
+   */
+  @Local private swipeSlot0Path: string = '';
+  @Local private swipeSlot0Assigned: boolean = false;
+  @Local private swipeSlot0PixelMap: image.PixelMap | undefined = undefined;
+  @Local private swipeSlot0HasCover: boolean = false;
+  @Local private swipeSlot1Path: string = '';
+  @Local private swipeSlot1Assigned: boolean = false;
+  @Local private swipeSlot1PixelMap: image.PixelMap | undefined = undefined;
+  @Local private swipeSlot1HasCover: boolean = false;
+  @Local private swipeBaseSlot: number = 1;
+  private swipeSlot0Token: number = 0;
+  private swipeSlot1Token: number = 0;
+  private swipeSlot0LoadingPath: string = '';
+  private swipeSlot1LoadingPath: string = '';
+  private handledSwipeBasePath: string = '';
+  private handledSwipeBaseSongId: string = '';
+  /** 提交后目标图已提升为底层封面：不再用拖动基线层覆盖底层，避免复位瞬间基底层换源/换分支。 */
+  @Local private swipeBasePromoted: boolean = false;
+  /** 提交提升窗口内保留居中槽位继续显示（平移归 0），直到底层同图完成绘制，避免松手瞬间换节点/换源闪帧。 */
+  @Local private swipePromotedSlot: number = -1;
+  /** 槽位专用可取消解码 owner（可见优先级，路径切换/复位/销毁时释放）。 */
+  private swipeSlot0OwnerId: number = nextCoverOwnerId++;
+  private swipeSlot1OwnerId: number = nextCoverOwnerId++;
   private coverLoadGuard: CoverLoadGuard = new CoverLoadGuard();
   private slideToken: number = 0;
   private slideStartTimer: number = -1;
@@ -86,9 +110,9 @@ export struct CoverArt {
     this.handleForegroundSyncSeq = this.foregroundSyncSeq;
     this.adoptLoadedDefaultArtwork();
     this.loadDefaultArtwork();
-    if (this.swipePreviewPath.length > 0) {
-      this.reloadSwipePreview();
-    }
+    this.handledSwipeBasePath = this.swipeBasePath;
+    this.handledSwipeBaseSongId = this.swipeBaseSongId;
+    this.reconcileSwipeSlots();
     this.applyCachedCover();
     if (this.isSatisfiedFromCache()) {
       // 内存缓存已是目标尺寸：无需 90ms 延迟 load，快速滚动时每行少一个定时器。
@@ -125,7 +149,7 @@ export struct CoverArt {
     // 使仍在解码的旧请求失效，避免已离开的行使 @State 回写。
     this.coverLoadGuard.begin();
     this.slideToken++;
-    this.swipePreviewToken++;
+    this.clearSwipeSlots();
   }
 
   private clearSlideTimers(): void {
@@ -177,53 +201,347 @@ export struct CoverArt {
     }
   }
 
-  private reloadSwipePreview(): void {
-    const targetPath: string = this.swipePreviewPath;
-    const token: number = ++this.swipePreviewToken;
-    this.swipePreviewPixelMap = undefined;
-    this.swipePreviewHasCover = false;
-    this.swipePreviewLoadedPath = '';
+  private releaseSwipeOwner(owner: number): void {
+    const access = getCoverAccess();
+    if (access !== undefined) {
+      access.releaseCover(owner);
+    }
+  }
+
+  /** 基线覆盖开关：纯计算（build 同帧求值），避免 @Monitor 滞后一帧造成基底层换源。 */
+  private swipeBaseActive(): boolean {
+    return !this.swipeBasePromoted && this.swipeBaseSongId.length > 0 &&
+      this.swipeBasePath !== this.path;
+  }
+
+  private slotAssigned(slot: number): boolean {
+    return slot === 0 ? this.swipeSlot0Assigned : this.swipeSlot1Assigned;
+  }
+
+  private slotPath(slot: number): string {
+    return slot === 0 ? this.swipeSlot0Path : this.swipeSlot1Path;
+  }
+
+  private slotOwner(slot: number): number {
+    return slot === 0 ? this.swipeSlot0OwnerId : this.swipeSlot1OwnerId;
+  }
+
+  private slotReadyForPath(slot: number, targetPath: string): boolean {
+    if (!this.slotAssigned(slot) || this.slotPath(slot) !== targetPath) {
+      return false;
+    }
     if (targetPath.length === 0) {
+      return true;
+    }
+    return slot === 0 ? (this.swipeSlot0HasCover && this.swipeSlot0PixelMap !== undefined) :
+      (this.swipeSlot1HasCover && this.swipeSlot1PixelMap !== undefined);
+  }
+
+  private findSlotForPath(targetPath: string, excludeSlot: number): number {
+    if (excludeSlot !== 0 && this.swipeSlot0Assigned && this.swipeSlot0Path === targetPath) {
+      return 0;
+    }
+    if (excludeSlot !== 1 && this.swipeSlot1Assigned && this.swipeSlot1Path === targetPath) {
+      return 1;
+    }
+    return -1;
+  }
+
+  private findReadySlotForPath(targetPath: string): number {
+    if (this.slotReadyForPath(0, targetPath)) {
+      return 0;
+    }
+    if (this.slotReadyForPath(1, targetPath)) {
+      return 1;
+    }
+    return -1;
+  }
+
+  /** 复位拖动槽位：使在途解码失效并释放槽位 owner；槽位图层隐藏。 */
+  private clearSwipeSlots(): void {
+    this.swipeSlot0Token++;
+    this.swipeSlot1Token++;
+    this.swipeSlot0LoadingPath = '';
+    this.swipeSlot1LoadingPath = '';
+    this.swipeSlot0Assigned = false;
+    this.swipeSlot0Path = '';
+    this.swipeSlot0HasCover = false;
+    this.swipeSlot0PixelMap = undefined;
+    this.swipeSlot1Assigned = false;
+    this.swipeSlot1Path = '';
+    this.swipeSlot1HasCover = false;
+    this.swipeSlot1PixelMap = undefined;
+    this.swipeBaseSlot = 1;
+    this.swipePromotedSlot = -1;
+    const access = getCoverAccess();
+    if (access !== undefined) {
+      access.releaseCover(this.swipeSlot0OwnerId);
+      access.releaseCover(this.swipeSlot1OwnerId);
+    }
+  }
+
+  private resetSlotToPlaceholder(slot: number): void {
+    this.clearSlotImage(slot, '');
+  }
+
+  private clearSlotImage(slot: number, targetPath: string): void {
+    if (slot === 0) {
+      this.swipeSlot0Token++;
+      this.swipeSlot0LoadingPath = '';
+      this.swipeSlot0Assigned = true;
+      this.swipeSlot0Path = targetPath;
+      this.swipeSlot0HasCover = false;
+      this.swipeSlot0PixelMap = undefined;
+    } else {
+      this.swipeSlot1Token++;
+      this.swipeSlot1LoadingPath = '';
+      this.swipeSlot1Assigned = true;
+      this.swipeSlot1Path = targetPath;
+      this.swipeSlot1HasCover = false;
+      this.swipeSlot1PixelMap = undefined;
+    }
+    this.releaseSwipeOwner(this.slotOwner(slot));
+  }
+
+  private setSlotImage(slot: number, targetPath: string, map: image.PixelMap): void {
+    if (slot === 0) {
+      this.swipeSlot0Token++;
+      this.swipeSlot0LoadingPath = '';
+      this.swipeSlot0Assigned = true;
+      this.swipeSlot0Path = targetPath;
+      this.swipeSlot0HasCover = true;
+      this.swipeSlot0PixelMap = map;
+    } else {
+      this.swipeSlot1Token++;
+      this.swipeSlot1LoadingPath = '';
+      this.swipeSlot1Assigned = true;
+      this.swipeSlot1Path = targetPath;
+      this.swipeSlot1HasCover = true;
+      this.swipeSlot1PixelMap = map;
+    }
+    this.releaseSwipeOwner(this.slotOwner(slot));
+  }
+
+  private ensureSlotTarget(slot: number, targetPath: string): void {
+    if (this.slotAssigned(slot) && this.slotPath(slot) === targetPath) {
+      if (targetPath.length === 0) {
+        if (!this.slotReadyForPath(slot, '')) {
+          this.resetSlotToPlaceholder(slot);
+        }
+        return;
+      }
+      if (this.slotReadyForPath(slot, targetPath)) {
+        return;
+      }
+      const loadingPath: string = slot === 0 ? this.swipeSlot0LoadingPath : this.swipeSlot1LoadingPath;
+      if (loadingPath === targetPath) {
+        return;
+      }
+      this.startSlotLoad(slot, targetPath);
       return;
     }
-    this.loadSwipePreview(targetPath, token);
+    if (targetPath.length === 0) {
+      this.resetSlotToPlaceholder(slot);
+      return;
+    }
+    if (targetPath === this.path && this.hasCover && this.pixelMap !== undefined) {
+      this.setSlotImage(slot, targetPath, this.pixelMap);
+      return;
+    }
+    const access = getCoverAccess();
+    if (access !== undefined) {
+      const targetSize: number = this.targetSize();
+      const cached: CoverCacheHit | undefined = access.getCachedCoverHit(targetPath, targetSize);
+      if (cached !== undefined && cached.pixelMap !== undefined) {
+        this.setSlotImage(slot, targetPath, cached.pixelMap);
+        if (cached.size >= targetSize) {
+          return;
+        }
+        this.startSlotLoad(slot, targetPath);
+        return;
+      }
+    }
+    this.clearSlotImage(slot, targetPath);
+    this.startSlotLoad(slot, targetPath);
   }
 
-  @Monitor('swipePreviewPath')
-  onSwipePreviewPathChanged(mon?: IMonitor): void {
-    this.reloadSwipePreview();
+  private startSlotLoad(slot: number, targetPath: string): void {
+    let token: number = 0;
+    if (slot === 0) {
+      this.swipeSlot0LoadingPath = targetPath;
+      token = ++this.swipeSlot0Token;
+    } else {
+      this.swipeSlot1LoadingPath = targetPath;
+      token = ++this.swipeSlot1Token;
+    }
+    this.releaseSwipeOwner(this.slotOwner(slot));
+    void this.loadSlotAsync(slot, targetPath, token);
   }
 
-  private async loadSwipePreview(targetPath: string, token: number): Promise<void> {
+  private async loadSlotAsync(slot: number, targetPath: string, token: number): Promise<void> {
     const access = getCoverAccess();
     if (access === undefined) {
+      if (slot === 0) {
+        this.swipeSlot0LoadingPath = '';
+      } else {
+        this.swipeSlot1LoadingPath = '';
+      }
       return;
     }
     const targetSize: number = this.targetSize();
-    const cached: CoverCacheHit | undefined = access.getCachedCoverHit(targetPath, targetSize);
-    if (cached !== undefined && cached.pixelMap !== undefined) {
-      if (token !== this.swipePreviewToken || this.swipePreviewPath !== targetPath) {
+    const pixelMap: image.PixelMap | undefined =
+      await access.acquireCover(targetPath, targetSize, this.slotOwner(slot), COVER_PRIORITY_VISIBLE);
+    if (slot === 0) {
+      if (token !== this.swipeSlot0Token) {
         return;
       }
-      this.swipePreviewPixelMap = cached.pixelMap;
-      this.swipePreviewHasCover = true;
-      this.swipePreviewLoadedPath = targetPath;
-      if (cached.size >= targetSize) {
+      if (!this.swipeSlot0Assigned || this.swipeSlot0Path !== targetPath) {
+        this.swipeSlot0LoadingPath = pixelMap === undefined ? targetPath : '';
         return;
+      }
+      this.swipeSlot0LoadingPath = pixelMap === undefined ? targetPath : '';
+      if (pixelMap !== undefined) {
+        this.swipeSlot0HasCover = true;
+        this.swipeSlot0PixelMap = pixelMap;
+      }
+    } else {
+      if (token !== this.swipeSlot1Token) {
+        return;
+      }
+      if (!this.swipeSlot1Assigned || this.swipeSlot1Path !== targetPath) {
+        this.swipeSlot1LoadingPath = pixelMap === undefined ? targetPath : '';
+        return;
+      }
+      this.swipeSlot1LoadingPath = pixelMap === undefined ? targetPath : '';
+      if (pixelMap !== undefined) {
+        this.swipeSlot1HasCover = true;
+        this.swipeSlot1PixelMap = pixelMap;
       }
     }
-    const pixelMap: image.PixelMap | undefined = await access.loadCover(targetPath, targetSize);
-    if (token !== this.swipePreviewToken || this.swipePreviewPath !== targetPath) {
+  }
+
+  /**
+   * 按当前基线/预览目标把路径落到两个槽位：路径已在槽位则复用原槽位与 PixelMap（乒乓），
+   * 缺失的角色才占用另一槽位并加载；居中槽位在跨步瞬间保持图源不变。
+   */
+  private reconcileSwipeSlots(): void {
+    const baseActive: boolean = this.swipeBaseActive();
+    const previewActive: boolean = this.swipePreviewPath.length > 0;
+    if (!baseActive && !previewActive) {
+      this.clearSwipeSlots();
       return;
     }
-    if (pixelMap !== undefined) {
-      this.swipePreviewPixelMap = pixelMap;
-      this.swipePreviewHasCover = true;
-    } else if (this.swipePreviewLoadedPath !== targetPath) {
-      this.swipePreviewPixelMap = undefined;
-      this.swipePreviewHasCover = false;
+    const desiredBasePath: string = baseActive ? this.swipeBasePath : '';
+    let baseSlot: number = baseActive ? this.findSlotForPath(desiredBasePath, -1) : -1;
+    let previewSlot: number = previewActive ? this.findSlotForPath(this.swipePreviewPath, baseSlot) : -1;
+    if (baseActive && baseSlot < 0) {
+      baseSlot = previewSlot === 0 ? 1 : 0;
     }
-    this.swipePreviewLoadedPath = targetPath;
+    if (previewActive && previewSlot < 0) {
+      previewSlot = baseSlot === 0 ? 1 :
+        (baseSlot === 1 ? 0 : (this.swipeBaseSlot === 0 ? 1 : 0));
+    }
+    if (previewSlot >= 0 && previewSlot === baseSlot) {
+      previewSlot = 1 - baseSlot;
+    }
+    if (baseActive) {
+      this.swipeBaseSlot = baseSlot;
+      this.ensureSlotTarget(baseSlot, desiredBasePath);
+    } else {
+      this.swipeBaseSlot = previewSlot === 0 ? 1 : 0;
+    }
+    if (previewActive) {
+      this.ensureSlotTarget(previewSlot, this.swipePreviewPath);
+    }
+  }
+
+  /**
+   * 拖动层角色同帧解析：优先按路径匹配槽位，不依赖 @Monitor 更新顺序；
+   * 基线路径不在槽位而预览路径在槽位时，基线占用另一槽位，保证居中预览槽位不换源。
+   */
+  private renderedBaseSlot(): number {
+    if (this.swipePromotedSlot >= 0) {
+      return -1;
+    }
+    if (!this.swipeBaseActive()) {
+      return -1;
+    }
+    if (this.swipeSlot0Assigned && this.swipeSlot0Path === this.swipeBasePath) {
+      return 0;
+    }
+    if (this.swipeSlot1Assigned && this.swipeSlot1Path === this.swipeBasePath) {
+      return 1;
+    }
+    const previewMatch: number = this.findSlotForPath(this.swipePreviewPath, -1);
+    if (previewMatch >= 0) {
+      return 1 - previewMatch;
+    }
+    return this.swipeBaseSlot;
+  }
+
+  private renderedPreviewSlot(baseSlot: number): number {
+    if (this.swipePromotedSlot >= 0) {
+      return -1;
+    }
+    if (baseSlot !== 0 && this.swipeSlot0Assigned && this.swipeSlot0Path === this.swipePreviewPath) {
+      return 0;
+    }
+    if (baseSlot !== 1 && this.swipeSlot1Assigned && this.swipeSlot1Path === this.swipePreviewPath) {
+      return 1;
+    }
+    return baseSlot === 0 ? 1 : 0;
+  }
+
+  private swipeSlotTranslate(slot: number): number {
+    if (this.swipePromotedSlot === slot) {
+      return 0;
+    }
+    const baseSlot: number = this.renderedBaseSlot();
+    if (baseSlot >= 0 && slot === baseSlot) {
+      return this.swipeOffsetX;
+    }
+    if (slot === this.renderedPreviewSlot(baseSlot)) {
+      return this.swipeNextLayerX();
+    }
+    return this.swipeLayerDirection() * this.slideDistance() * 2;
+  }
+
+  private swipeSlotVisible(slot: number): boolean {
+    if (this.swipePromotedSlot >= 0) {
+      return slot === this.swipePromotedSlot && this.swipeMode();
+    }
+    if (!this.swipeMode()) {
+      return false;
+    }
+    const baseSlot: number = this.renderedBaseSlot();
+    if (baseSlot >= 0 && slot === baseSlot) {
+      return true;
+    }
+    return slot === this.renderedPreviewSlot(baseSlot);
+  }
+
+  /**
+   * 拖动路径/拖动目标变化：复位时清空槽位，否则按角色路径匹配复用/加载槽位。
+   * 居中槽位命中时 ensureSlotTarget 不做任何写入，保证 Image 节点与 PixelMap 稳定。
+   */
+  @Monitor('swipeBasePath', 'swipePreviewPath', 'swipeBaseSongId')
+  onSwipePathsChanged(mon?: IMonitor): void {
+    const baseSongIdChanged: boolean = this.handledSwipeBaseSongId !== this.swipeBaseSongId;
+    const basePathChanged: boolean = this.handledSwipeBasePath !== this.swipeBasePath;
+    this.handledSwipeBasePath = this.swipeBasePath;
+    this.handledSwipeBaseSongId = this.swipeBaseSongId;
+    if (basePathChanged || baseSongIdChanged) {
+      this.swipeBasePromoted = false;
+      this.swipePromotedSlot = -1;
+    }
+    if (this.swipeBaseSongId.length === 0 && this.swipePreviewPath.length === 0) {
+      // 父级复位拖动状态（两次拖拽之间/提交消费后）：恢复基线覆盖资格并清空槽位。
+      this.swipeBasePromoted = false;
+      this.swipePromotedSlot = -1;
+      this.clearSwipeSlots();
+      return;
+    }
+    this.reconcileSwipeSlots();
   }
 
   @Monitor('path', 'currentSongId', 'foregroundSyncSeq')
@@ -354,7 +672,7 @@ export struct CoverArt {
     this.load();
   }
 
-  /** 提交跟手切歌后：把已加载的邻曲预览提升为底层封面，跳过第二次推拉。 */
+  /** 提交跟手切歌后：把已加载的目标层（拖动基线层或邻曲预览层）提升为底层封面，跳过第二次推拉。 */
   private tryConsumeCommittedSwipe(): boolean {
     if (!this.swipeCommitted) {
       return false;
@@ -363,11 +681,14 @@ export struct CoverArt {
     this.slideToken++;
     this.resetNextLayer();
     const targetPath: string = this.path;
-    const previewReady: boolean = this.swipePreviewLoadedPath === targetPath &&
-      (targetPath.length === 0 || (this.swipePreviewHasCover && this.swipePreviewPixelMap !== undefined));
-    if (previewReady) {
-      this.hasCover = this.swipePreviewHasCover && this.swipePreviewPixelMap !== undefined;
-      this.pixelMap = this.hasCover ? this.swipePreviewPixelMap : undefined;
+    const readySlot: number = this.findReadySlotForPath(targetPath);
+    if (readySlot >= 0) {
+      this.swipePromotedSlot = readySlot;
+      const adoptMap: image.PixelMap | undefined = readySlot === 0
+        ? (this.swipeSlot0HasCover ? this.swipeSlot0PixelMap : undefined)
+        : (this.swipeSlot1HasCover ? this.swipeSlot1PixelMap : undefined);
+      this.hasCover = adoptMap !== undefined;
+      this.pixelMap = adoptMap;
       this.currentPath = targetPath;
       this.upgradePending = false;
       if (targetPath.length === 0) {
@@ -377,8 +698,12 @@ export struct CoverArt {
         this.coverLoadGuard.markLoaded(targetPath);
       }
     } else {
+      this.swipePromotedSlot = -1;
       this.promoteSwipeTargetFromCacheOrLoad(targetPath);
     }
+    // 目标图已提升为底层封面：基底层直接使用 pixelMap，不再被拖动基线覆盖，
+    // 父级随后清空拖动状态时基底层不换源/不换分支。
+    this.swipeBasePromoted = true;
     this.scheduleSwipeCommitConsumed();
     return true;
   }
@@ -557,7 +882,8 @@ export struct CoverArt {
   }
 
   private swipeMode(): boolean {
-    return this.swipeDirection !== 0 || this.swipeOffsetX !== 0 || this.swipePreviewPath.length > 0;
+    return this.swipeDirection !== 0 || this.swipeOffsetX !== 0 || this.swipePreviewPath.length > 0 ||
+      this.swipeBaseActive();
   }
 
   private swipeLayerDirection(): number {
@@ -565,15 +891,14 @@ export struct CoverArt {
   }
 
   private baseCoverX(): number {
+    if (this.swipeBasePromoted) {
+      return 0;
+    }
     return this.swipeMode() ? this.swipeOffsetX : this.baseSlideX();
   }
 
   private swipeNextLayerX(): number {
     return this.swipeOffsetX + this.swipeLayerDirection() * this.slideDistance();
-  }
-
-  private swipeLayerVisible(): boolean {
-    return this.swipeMode();
   }
 
   private async slideToPath(): Promise<void> {
@@ -706,11 +1031,12 @@ export struct CoverArt {
     .clip(true)
   }
 
+  /** 拖动槽位图层：两槽在整个拖动期驻留，按角色解析结果定位/显隐；居中槽位跨步不换源。 */
   @Builder
-  SwipeNextCoverLayer() {
+  SwipeSlot0Layer() {
     Stack() {
-      if (this.swipePreviewHasCover && this.swipePreviewPixelMap !== undefined) {
-        Image(this.swipePreviewPixelMap)
+      if (this.swipeSlot0HasCover && this.swipeSlot0PixelMap !== undefined) {
+        Image(this.swipeSlot0PixelMap)
           .width('100%')
           .height('100%')
           .objectFit(ImageFit.Cover)
@@ -724,10 +1050,34 @@ export struct CoverArt {
     }
     .width('100%')
     .height('100%')
-    .translate({ x: this.swipeNextLayerX() })
+    .translate({ x: this.swipeSlotTranslate(0) })
     .borderRadius(0)
     .clip(true)
-    .opacity(this.swipeLayerVisible() ? 1 : 0)
+    .opacity(this.swipeSlotVisible(0) ? 1 : 0)
+  }
+
+  @Builder
+  SwipeSlot1Layer() {
+    Stack() {
+      if (this.swipeSlot1HasCover && this.swipeSlot1PixelMap !== undefined) {
+        Image(this.swipeSlot1PixelMap)
+          .width('100%')
+          .height('100%')
+          .objectFit(ImageFit.Cover)
+          .scale({ x: this.contentScale, y: this.contentScale })
+          .animation({ duration: this.contentScaleAnimMs, curve: Theme.EASE })
+          .draggable(false)
+          .hitTestBehavior(HitTestMode.None)
+      } else {
+        this.PlaceholderCover()
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .translate({ x: this.swipeSlotTranslate(1) })
+    .borderRadius(0)
+    .clip(true)
+    .opacity(this.swipeSlotVisible(1) ? 1 : 0)
   }
 
   @Builder
@@ -757,9 +1107,10 @@ export struct CoverArt {
   build() {
     Stack() {
       this.BaseCoverLayer()
-      // 跟手切歌期间显示邻曲预览层；其它场景由常规推拉层承载自动切歌动画。
+      // 跟手切歌期间显示基线/预览双槽层；其它场景由常规推拉层承载自动切歌动画。
       if (this.swipeMode()) {
-        this.SwipeNextCoverLayer()
+        this.SwipeSlot0Layer()
+        this.SwipeSlot1Layer()
       } else if (this.slideOnPathChange || this.sliding || this.nextHasCover) {
         this.NextCoverLayer()
       }

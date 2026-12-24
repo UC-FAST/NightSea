@@ -35,8 +35,8 @@ export struct CoverMorphOverlay {
   @Param foregroundSyncSeq: number = 0;
   @Event onCoverClick: () => void = () => {
   };
-  @Event onCoverSwipeTarget: (direction: number) => CoverSwipeTarget = () => new CoverSwipeTarget();
-  @Event onCoverSwipeCommit: (direction: number) => void = () => {
+  @Event onCoverSwipeTarget: (offset: number) => CoverSwipeTarget = () => new CoverSwipeTarget();
+  @Event onCoverSwipeCommit: (offset: number, targetSongId: string) => void = () => {
   };
   @Event onCoverSwipeDown: () => void = () => {
   };
@@ -115,9 +115,9 @@ export struct CoverMorphOverlay {
       onCoverClick: () => {
         this.onCoverClick();
       },
-      onCoverSwipeTarget: (direction: number): CoverSwipeTarget => this.onCoverSwipeTarget(direction),
-      onCoverSwipeCommit: (direction: number): void => {
-        this.onCoverSwipeCommit(direction);
+      onCoverSwipeTarget: (offset: number): CoverSwipeTarget => this.onCoverSwipeTarget(offset),
+      onCoverSwipeCommit: (offset: number, targetSongId: string): void => {
+        this.onCoverSwipeCommit(offset, targetSongId);
       },
       onCoverSwipeDown: () => {
         this.onCoverSwipeDown();

@@ -85,6 +85,11 @@ export class NasConnectionController {
 
   /** 认证失败时就地弹出登录框；不进入完整编辑表单。 */
   showAuthPrompt(connection: NasConnection): void {
+    if (!this.host.isNasTabPageActive()) {
+      Logger.info('Nas', 'auth prompt skipped: NAS tab page is not active');
+      this.cancelAuthPrompt();
+      return;
+    }
     const cloned: NasConnection = cloneNasConnection(connection);
     this.authPromptConnection = cloned;
     this.ui.authPromptConnectionName = cloned.name;

@@ -236,8 +236,12 @@ export class CoverCacheStore {
     }
     const pending: CoverDecodeRequest | undefined = this.coverPendingRequests.get(key);
     if (pending !== undefined) {
-      if (pending.owners.add(owner)) {
+      if (owner >= 0 && pending.owners.add(owner)) {
         this.coverOwnerLedger.add(owner, key);
+      }
+      // 同一请求已有更低优先级的后台预取排队时，升级为当前可见优先级（owner 可为 -1 的紧急预取）。
+      if (priority > pending.priority) {
+        pending.priority = priority;
       }
       if (pending.cancelled) {
         pending.cancelled = false;

@@ -14,6 +14,7 @@ import {
   isAudioPath,
   joinUri,
   normalizeRelative,
+  parentFolderName,
   replaceInvalidFileNameChars,
   stripExtension
 } from '../main/ets/common/FolderPath';
@@ -34,6 +35,27 @@ export default function folderPathTest() {
         .assertEqual('Music');
       expect(folderName('file://docs/My%20Music')).assertEqual('My Music');
       expect(folderName('')).assertEqual(ROOT_FOLDER_NAME);
+    });
+
+    it('extracts_parent_folder_name_from_file_uri', 0, () => {
+      expect(parentFolderName('file://docs/storage/Users/currentUser/Download/song.mp3'))
+        .assertEqual('Download');
+      expect(parentFolderName('file://docs/storage/Users/currentUser/Music/My%20Album/a.flac?token=1'))
+        .assertEqual('My Album');
+      expect(parentFolderName('file://docs/storage/Users/currentUser/Documents/a.mp3#part'))
+        .assertEqual('Documents');
+      expect(parentFolderName('/storage/users/currentuser/Music/Album/a.mp3')).assertEqual('Album');
+      expect(parentFolderName('file://docs/storage/Users/currentUser/Music/Album/')).assertEqual('Music');
+    });
+
+    it('falls_back_to_root_folder_when_parent_is_unknown', 0, () => {
+      expect(parentFolderName('')).assertEqual(ROOT_FOLDER_NAME);
+      expect(parentFolderName('song.mp3')).assertEqual(ROOT_FOLDER_NAME);
+      expect(parentFolderName('file://song.mp3')).assertEqual(ROOT_FOLDER_NAME);
+      expect(parentFolderName('file://docs/storage/Users/currentUser/song.mp3'))
+        .assertEqual(ROOT_FOLDER_NAME);
+      expect(parentFolderName('file://media/Audio/12/song.mp3')).assertEqual(ROOT_FOLDER_NAME);
+      expect(parentFolderName('file://docs/storage/Users/currentUser/')).assertEqual(ROOT_FOLDER_NAME);
     });
 
     it('keeps_single_trailing_slash', 0, () => {

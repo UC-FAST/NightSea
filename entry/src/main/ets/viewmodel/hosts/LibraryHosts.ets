@@ -20,6 +20,7 @@ export interface LibraryHostContext {
   getContext: () => common.UIAbilityContext | undefined;
   getUiContext: () => UIContext | undefined;
   showToast: (message: string, durationMs?: number) => void;
+  isNasTabPageActive: () => boolean;
   cloudAccountLoggedIn: () => boolean;
   isInitialized: () => boolean;
   isImporting: () => boolean;
@@ -332,6 +333,7 @@ export function buildLibraryHosts(ctx: LibraryHostContext): LibraryHosts {
     getContext: () => ctx.getContext(),
     requestNotificationPermission: (): Promise<boolean> => ctx.requestNotificationPermission(),
     showToast: (message: string, durationMs?: number): void => libraryToast(ctx, message, durationMs),
+    isNasTabPageActive: (): boolean => ctx.isNasTabPageActive(),
     isImporting: (): boolean => ctx.isImporting(),
     isMusicFolderSyncing: (): boolean => ctx.isMusicFolderSyncing(),
     getSongs: (): Song[] => ctx.getSongs(),

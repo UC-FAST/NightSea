@@ -117,4 +117,51 @@ export class LibraryShuffle {
     }
     return -1;
   }
+
+  /**
+   * 从 currentIndex 出发只读前进/后退若干“可播步”，返回最终歌曲下标（不修改游标）。
+   * 每一步与 peekIndex(±1) 口径一致：在随机顺序上移到下一个可播项；不可播或空返回 -1。
+   */
+  peekRelativeIndex(currentIndex: number, step: number, total: number,
+    isPlayable: (index: number) => boolean): number {
+    if (!Number.isFinite(step) || step === 0 || total <= 0) {
+      return -1;
+    }
+    this.ensure(total, currentIndex);
+    const size: number = this.order.length;
+    if (size === 0) {
+      return -1;
+    }
+    let pos: number;
+    if (currentIndex >= 0 && currentIndex < total) {
+      pos = this.order.indexOf(currentIndex);
+      if (pos < 0) {
+        pos = this.cursor;
+      }
+    } else {
+      pos = step > 0 ? -1 : 0;
+    }
+    if (pos < 0 || pos >= size) {
+      pos = step > 0 ? -1 : 0;
+    }
+    const dir: number = step > 0 ? 1 : -1;
+    const count: number = Math.min(Math.abs(Math.trunc(step)), 10000);
+    let result: number = -1;
+    for (let n = 0; n < count; n++) {
+      let found: number = -1;
+      for (let i = 0; i < size; i++) {
+        pos = (pos + dir + size) % size;
+        const candidate: number = this.order[pos];
+        if (isPlayable(candidate)) {
+          found = candidate;
+          break;
+        }
+      }
+      if (found < 0) {
+        return -1;
+      }
+      result = found;
+    }
+    return result;
+  }
 }
