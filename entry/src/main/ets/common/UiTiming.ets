@@ -1,7 +1,4 @@
 export const TOAST_SHORT_MS: number = 1500;
-/** 定位失败 Toast 与悬浮定位按钮失败图标共用时长，必须保持同步。 */
-export const LOCATE_FAIL_FEEDBACK_MS: number = TOAST_SHORT_MS;
-export const TOAST_NORMAL_MS: number = 1800;
 export const TOAST_DEFAULT_MS: number = 2000;
 export const TOAST_LONG_MS: number = 2500;
 export const TOAST_ERROR_MS: number = 3000;

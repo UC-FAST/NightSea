@@ -77,7 +77,7 @@
                        "value":  [
                                      {
                                          "quantity":  "other",
-                                         "value":  "已移除 %d 首文件缺失的歌曲"
+                                         "value":  "已移除 %d 首歌曲"
                                      }
                                  ]
                    },
@@ -113,7 +113,7 @@
                        "value":  [
                                      {
                                          "quantity":  "other",
-                                         "value":  "已屏蔽 %d 首，可在设置中恢复"
+                                         "value":  "已屏蔽 %d 首"
                                      }
                                  ]
                    },

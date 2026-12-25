@@ -1,5 +1,5 @@
 /** 背景图片饱和度目标（1 保持原图，0 完全灰度）：应用内封面模糊背景与桌面卡片毛玻璃背景共用。 */
-export const BACKGROUND_COVER_SATURATION: number = 0.5;
+export const BACKGROUND_COVER_SATURATION: number = 0.75;
 
 const LUMA_R: number = 0.2126;
 const LUMA_G: number = 0.7152;

@@ -92,7 +92,8 @@ export const HEADER_DONE_TRAILING_GAP: number = 4;
 export const HEADER_DONE_VERTICAL_PADDING: number = 8;
 export const MINI_PLAYER_HORIZONTAL_GAP: number = 12;
 export const MINI_PLAYER_TRAILING_GAP: number = 8;
-export const MINI_PLAYER_VERTICAL_PADDING: number = 10;
+/** 宽屏歌词三行（原文+罗马音+译文）需 52vp，上下内边距收到 5 留出 54vp；封面仍居中保持上下 10vp。 */
+export const MINI_PLAYER_VERTICAL_PADDING: number = 5;
 /** 操作行、队列与面板内容间距。 */
 export const ACTION_ROW_SIDE_PADDING: number = 8;
 export const QUEUE_ITEM_GAP: number = 4;

@@ -119,7 +119,7 @@ export struct LibraryHeaderView {
       languageVersion: this.languageVersion,
       fontScaleVersion: this.fontScaleVersion,
       scroller: this.tabScroller,
-      disabled: this.selection.manageMode,
+      disabled: this.selection.manageMode || this.showSearchBar,
       onSelect: (mode: number) => {
         this.onSelectTab(mode);
       },

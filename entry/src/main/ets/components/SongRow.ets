@@ -29,6 +29,10 @@ export struct SongRow {
   @Param title: string = '';
   @Param artist: string = '';
   @Param album: string = '';
+  /** 仅文件名命中时的副标题兜底（文件名）；空串沿用歌手 - 专辑。 */
+  @Param subtitleOverride: string = '';
+  /** 已归一化的搜索词：非空时高亮标题/副标题中的命中片段。 */
+  @Param highlightQuery: string = '';
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
   /** 非空时用图标替代封面，用于远端文件夹等无封面行。 */
@@ -45,6 +49,8 @@ export struct SongRow {
   /** NAS 在线歌曲：封面右下角显示外接盘来源徽标。 */
   @Param remoteOnly: boolean = false;
   @Param downloading: boolean = false;
+  /** 正在上传到云端：封面显示遮罩 + loading（与云端下载一致）。 */
+  @Param uploading: boolean = false;
   /** NAS 当前歌曲下载进度 0..1；-1 表示非当前下载项。 */
   @Param nasDownloadProgress: number = -1;
   /** NAS 下载队列中的等待状态。 */
@@ -89,7 +95,7 @@ export struct SongRow {
   }
 
   private subtitle(): string {
-    return songSubtitle(this.artist, this.album);
+    return this.subtitleOverride.length > 0 ? this.subtitleOverride : songSubtitle(this.artist, this.album);
   }
 
   private accessibilityLabel(): string {
@@ -219,7 +225,7 @@ export struct SongRow {
               TransitionEffect.OPACITY.animation({ duration: 200, curve: Theme.EASE }),
               TransitionEffect.OPACITY.animation({ duration: 160, curve: Theme.EASE })
             ))
-        } else if (this.downloading) {
+        } else if (this.downloading || this.uploading) {
           DownloadingOverlay({
             coverDimension: Theme.ROW_COVER,
             coverRadius: Theme.ROW_COVER / 2,
@@ -330,6 +336,7 @@ export struct SongRow {
       title: I18n.displaySongTitle(this.title),
       subtitle: this.subtitle(),
       highlight: this.highlightCurrent(),
+      highlightQuery: this.highlightQuery,
       accessibilityLabelOverride: this.accessibilityLabel(),
       accessibilityStateText: selectionStateText(this.selectable, this.selected),
       customActions: longPressCustomActions(this.longPressActionLabel, () => {

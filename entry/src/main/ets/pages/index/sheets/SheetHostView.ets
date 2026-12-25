@@ -12,7 +12,6 @@ import { SongInfoSheet } from '../../../components/SongInfoSheet';
 import { SongSortSheet } from './SongSortSheet';
 import { PlaylistSortSheet } from './PlaylistSortSheet';
 import { QueueSheet } from './QueueSheet';
-import { PlaybackSpeedSheet } from './PlaybackSpeedSheet';
 import { ImportSheet } from './ImportSheet';
 import { NasConnectionSheet } from './nas/NasConnectionSheet';
 import { NasUploadSheet } from './nas/NasUploadSheet';
@@ -469,16 +468,6 @@ export struct SheetHostView {
         },
         onRemove: (song: Song) => {
           this.vm.removeFromQueue(song.id);
-        }
-      })
-    } else if (this.session.active === SheetKind.SPEED) {
-      PlaybackSpeedSheet({
-        currentSpeed: this.vm.playbackSpeed,
-        onClose: () => {
-          this.session.close();
-        },
-        onSelect: (speed: number) => {
-          this.vm.setPlaybackSpeed(speed);
         }
       })
     } else if (this.session.active === SheetKind.IMPORT) {

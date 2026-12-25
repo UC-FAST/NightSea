@@ -8,7 +8,7 @@ import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { TimerBag } from '../../common/TimerBag';
 import { ArrayDataSource } from '../../common/ArrayDataSource';
-import { TOAST_NORMAL_MS, TOAST_SHORT_MS } from '../../common/UiTiming';
+import { TOAST_SHORT_MS } from '../../common/UiTiming';
 import { isLocalOnlyUploadable } from '../../common/CloudUploadEligibility';
 import { LibraryView, SheetKind, SongGroup, SongSourceFilter } from '../../common/library/LibraryTypes';
 import {
@@ -453,7 +453,7 @@ export class IndexAssembly {
       getContext: (): common.UIAbilityContext | undefined => this.hostContext(),
       requestNotificationPermission: (): Promise<boolean> => this.vm.requestNotificationPermission(),
       showToast: (message: string, durationMs?: number): void => {
-        this.toast(message, durationMs !== undefined ? durationMs : TOAST_NORMAL_MS);
+        this.toast(message, durationMs !== undefined ? durationMs : TOAST_SHORT_MS);
       },
       getSongs: (): Song[] => this.vm.songs,
       onUploadFinished: (connectionId: string, remotePath: string, succeeded: number,
@@ -461,13 +461,13 @@ export class IndexAssembly {
         if (cancelled) {
           this.toast(succeeded > 0
             ? I18n.t('nas_upload_cancelled_partial', succeeded)
-            : I18n.t('nas_upload_cancelled'), TOAST_NORMAL_MS);
+            : I18n.t('nas_upload_cancelled'), TOAST_SHORT_MS);
         } else if (failed > 0 && succeeded > 0) {
-          this.toast(I18n.t('nas_upload_partial', succeeded, failed), TOAST_NORMAL_MS);
+          this.toast(I18n.t('nas_upload_partial', succeeded, failed), TOAST_SHORT_MS);
         } else if (failed > 0) {
-          this.toast(I18n.t('nas_upload_failed'), TOAST_NORMAL_MS);
+          this.toast(I18n.t('nas_upload_failed'), TOAST_SHORT_MS);
         } else if (succeeded > 0) {
-          this.toast(I18n.t('nas_upload_done', succeeded), TOAST_NORMAL_MS);
+          this.toast(I18n.t('nas_upload_done', succeeded), TOAST_SHORT_MS);
         }
         if (this.sheet.active === SheetKind.NAS_UPLOAD) {
           this.sheet.close();
@@ -1003,7 +1003,7 @@ export class IndexAssembly {
       getSelectedPlaylistId: (): string => this.state.selectedPlaylistId,
       currentPlaylist: (): Playlist | undefined => this.browse.currentPlaylist(),
       getCurrentQueueSongs: (): Song[] => this.vm.currentQueueSongs(),
-      toast: (message: string, durationMs: number = TOAST_NORMAL_MS): void => {
+      toast: (message: string, durationMs: number = TOAST_SHORT_MS): void => {
         this.toast(message, durationMs);
       },
       clearSearch: (): void => {

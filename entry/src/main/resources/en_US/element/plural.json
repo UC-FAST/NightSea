@@ -109,11 +109,11 @@
                        "value":  [
                                      {
                                          "quantity":  "one",
-                                         "value":  "Removed %d song with missing files"
+                                         "value":  "Removed %d song"
                                      },
                                      {
                                          "quantity":  "other",
-                                         "value":  "Removed %d songs with missing files"
+                                         "value":  "Removed %d songs"
                                      }
                                  ]
                    },
@@ -161,11 +161,11 @@
                        "value":  [
                                      {
                                          "quantity":  "one",
-                                         "value":  "Blocked %d song. You can restore it in Settings."
+                                         "value":  "Blocked %d song"
                                      },
                                      {
                                          "quantity":  "other",
-                                         "value":  "Blocked %d songs. You can restore them in Settings."
+                                         "value":  "Blocked %d songs"
                                      }
                                  ]
                    },

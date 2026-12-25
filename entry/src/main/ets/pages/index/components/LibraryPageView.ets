@@ -17,6 +17,7 @@ import { CategoryDetailView } from './CategoryDetailView';
 import { SongActionController } from '../SongActionController';
 import { IndexTouchController } from '../IndexTouchController';
 import { DetailViewData } from '../DetailViewData';
+import { PinyinHelper } from '../../../common/PinyinHelper';
 
 /** 一级根页与二级详情页共用的顶部操作行数据源；由 Index 统一解析。 */
 export interface LibraryActionRowHost {
@@ -142,6 +143,11 @@ export struct LibraryPageView {
       this.rootHost.isLibraryEmpty());
   }
 
+  /** 当前已应用的归一化搜索词：用于命中高亮与文件名兜底副标题。 */
+  private normalizedSearchQuery(): string {
+    return PinyinHelper.normalizeQuery(this.state.appliedSearchText);
+  }
+
   @Builder
   ActionRow() {
     LibraryActionRow({
@@ -190,8 +196,9 @@ export struct LibraryPageView {
     .barHeight(0)
     .barMode(BarMode.Fixed)
     .animationDuration(this.tabAnimationDuration)
-    // 管理、搜索和面板打开时禁止跟手切换，避免误触丢状态。
-    .scrollable(!this.selection.manageMode && !this.host.isSearching() && !this.sheetOpen)
+    // 管理、搜索框打开（含空输入）、搜索生效和面板打开时禁止跟手切换，避免误触丢状态。
+    .scrollable(!this.selection.manageMode && !this.state.showSearchBar &&
+      !this.host.isSearching() && !this.sheetOpen)
     .onAppear(() => {
       this.host.onTabsAppear();
     })
@@ -225,6 +232,7 @@ export struct LibraryPageView {
             songsSource: this.songsSource,
             groupSource: this.groupSources[mode],
             playlistsSource: this.playlistsSource,
+            searchQuery: this.normalizedSearchQuery(),
             scroller: this.pageScrollers[mode],
             refreshing: this.refreshing,
             listRowsLayout: this.state.listRowsLayout,
@@ -259,6 +267,7 @@ export struct LibraryPageView {
               emptyTitle: this.host.detailEmptyTitle(mode),
               showFavoriteActions: mode !== LibraryView.NAS,
               searching: this.host.isSearching(),
+              searchQuery: this.normalizedSearchQuery(),
               playlistDetail: this.host.isPlaylistDetail(mode),
               selectedLetter: this.state.pageActiveLetters[mode],
               contentRevision: mode === LibraryView.NAS ? this.state.nasMetadataRevision : 0,

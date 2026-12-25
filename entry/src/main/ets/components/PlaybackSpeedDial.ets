@@ -127,19 +127,17 @@ export struct PlaybackSpeedDial {
         min: PLAYBACK_SPEED_MIN,
         max: PLAYBACK_SPEED_MAX,
         step: PLAYBACK_SPEED_STEP,
-        style: SliderStyle.InSet,
+        style: SliderStyle.NONE,
         direction: Axis.Vertical,
         reverse: true
       })
         .width(PILL_SLIDER_WIDTH)
         .height(PILL_SLIDER_HEIGHT)
-        .trackThickness(6)
+        .trackThickness(8)
+        .trackBorderRadius(4)
+        .selectedBorderRadius(4)
         .trackColor(Theme.TRACK_UNPLAYED)
         .selectedColor(Theme.ACCENT)
-        .blockColor(Theme.ACCENT)
-        .blockBorderColor(Theme.CARD_SOLID)
-        .blockBorderWidth(2)
-        .blockSize({ width: 24, height: 24 })
         .showSteps(true)
         .accessibilityText(I18n.t('playback_speed_slider'))
         .accessibilityDescription(playbackSpeedLabel(this.displaySpeed))

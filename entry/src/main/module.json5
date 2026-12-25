@@ -96,6 +96,8 @@
               "entity.system.default",
               "entity.system.browsable"
             ],
+            // uris.type 只写 UTD（UTD 预置表或 utd.json5 自定义类型），且放在 type 字段；不要写预置表外的
+            // MIME（如 audio/x-flac、audio/m4a）或 audio/* 通配，否则会被系统当作未限制类型而匹配所有文件。
             "uris": [
               {
                 "scheme": "file",
@@ -178,72 +180,6 @@
               {
                 "scheme": "content",
                 "type": "org.xiph.opus-audio",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/mpeg",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/mp3",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/flac",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/x-flac",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/mp4",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/m4a",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/aac",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/wav",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/x-wav",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/ogg",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 50
-              },
-              {
-                "scheme": "file",
-                "type": "audio/opus",
                 "linkFeature": "FileOpen",
                 "maxFileSupported": 50
               }
@@ -257,42 +193,19 @@
               "entity.system.default",
               "entity.system.browsable"
             ],
+            // .lrc 自定义 UTD（见 resources/rawfile/arkdata/utd/utd.json5）必须写在 type 字段；
+            // FileOpen 技能不要写自定义 UTD 到 utd 字段（实测会让「其他应用打开」把夜海音乐误配到
+            // PDF/ZIP 等所有格式），也不要用 general.plain-text + pathRegex（pathRegex 需 host 才生效）。
             "uris": [
               {
                 "scheme": "file",
-                "utd": "com.mkdir800.nightsea.lrc",
+                "type": "com.mkdir800.nightsea.lrc",
                 "linkFeature": "FileOpen",
                 "maxFileSupported": 1
               },
               {
                 "scheme": "content",
-                "utd": "com.mkdir800.nightsea.lrc",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 1
-              },
-              {
-                "scheme": "file",
-                "type": "application/lrc",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 1
-              },
-              {
-                "scheme": "content",
-                "type": "application/lrc",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 1
-              },
-              {
-                "scheme": "file",
-                "type": "general.plain-text",
-                "pathRegex": ".*\\.lrc$",
-                "linkFeature": "FileOpen",
-                "maxFileSupported": 1
-              },
-              {
-                "scheme": "content",
-                "type": "general.plain-text",
-                "pathRegex": ".*\\.lrc$",
+                "type": "com.mkdir800.nightsea.lrc",
                 "linkFeature": "FileOpen",
                 "maxFileSupported": 1
               }

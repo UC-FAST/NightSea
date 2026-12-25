@@ -77,7 +77,7 @@ export default function sheetSessionTest() {
       const session: SheetSession = new SheetSession();
       session.show(SheetKind.QUEUE);
       session.beginDismiss();
-      session.show(SheetKind.SPEED);
+      session.show(SheetKind.PLAYLIST_SORT);
       expect(session.active).assertEqual(SheetKind.QUEUE);
       session.finishDismiss();
       expect(session.active).assertEqual(SheetKind.NONE);

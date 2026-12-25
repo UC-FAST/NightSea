@@ -14,6 +14,10 @@ export struct SongEntryView {
   @Param title: string = '';
   @Param artist: string = '';
   @Param album: string = '';
+  /** 仅文件名命中时的副标题兜底（文件名）；空串沿用歌手 - 专辑。 */
+  @Param subtitleOverride: string = '';
+  /** 已归一化的搜索词：非空时高亮标题/副标题中的命中片段。 */
+  @Param highlightQuery: string = '';
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
   /** 内容刷新版本：仅用于让参数更新闭包在原地修改 Song 后重新求值。 */
@@ -30,7 +34,7 @@ export struct SongEntryView {
   @Param isFavorite: boolean = false;
   @Param showActions: boolean = true;
   @Param showFavorite: boolean = true;
-  @Param cloudState: number = 0;
+  @Param cloudState: number = CloudSyncBadgeState.HIDDEN;
   /** NAS 在线歌曲：封面右下角显示外接盘来源徽标。 */
   @Param remoteOnly: boolean = false;
   @Param downloading: boolean = false;
@@ -47,6 +51,10 @@ export struct SongEntryView {
 
   private isDownloading(): boolean {
     return this.downloading || appUiState.isCloudAudioDownloading(this.songId);
+  }
+
+  private isUploading(): boolean {
+    return this.effectiveCloudState() === CloudSyncBadgeState.UPLOADING;
   }
 
   private uploadProgress(): number {
@@ -86,6 +94,8 @@ export struct SongEntryView {
         title: this.title,
         artist: this.artist,
         album: this.album,
+        subtitleOverride: this.subtitleOverride,
+        highlightQuery: this.highlightQuery,
         coverPath: this.coverPath,
         coverVersion: this.coverVersion,
         coverSize: this.coverSize,
@@ -101,6 +111,7 @@ export struct SongEntryView {
         cloudState: this.effectiveCloudState(),
         remoteOnly: this.remoteOnly,
         downloading: this.isDownloading(),
+        uploading: this.isUploading(),
         nasDownloadProgress: this.nasDownloadProgress,
         nasDownloadQueued: this.nasDownloadQueued,
         nasDownloadImporting: this.nasDownloadImporting,
@@ -129,6 +140,8 @@ export struct SongEntryView {
         title: this.title,
         artist: this.artist,
         album: this.album,
+        subtitleOverride: this.subtitleOverride,
+        highlightQuery: this.highlightQuery,
         coverPath: this.coverPath,
         coverVersion: this.coverVersion,
         leadingIcon: this.leadingIcon,
@@ -143,6 +156,7 @@ export struct SongEntryView {
         cloudState: this.effectiveCloudState(),
         remoteOnly: this.remoteOnly,
         downloading: this.isDownloading(),
+        uploading: this.isUploading(),
         nasDownloadProgress: this.nasDownloadProgress,
         nasDownloadQueued: this.nasDownloadQueued,
         nasDownloadImporting: this.nasDownloadImporting,

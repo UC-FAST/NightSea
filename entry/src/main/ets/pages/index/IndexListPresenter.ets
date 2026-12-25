@@ -2,8 +2,10 @@ import { Song, SongSortMode } from '../../model/Song';
 import { Playlist } from '../../model/Playlist';
 import { LibraryView, SongGroup, SongSourceFilter } from '../../common/library/LibraryTypes';
 import { filterUnblockedSongs, groupSongs } from '../../common/library/LibraryData';
+import { rankSongsBySearch } from '../../common/library/SongSearch';
 import { initialLettersFromGroups, playlistInitialLetters } from '../../common/library/LibraryIndexLetters';
 import { INDEX_MIN_GROUPS } from '../../common/library/LibraryConstants';
+import { PinyinHelper } from '../../common/PinyinHelper';
 import { songMatchesSource } from './LibrarySourceFilter';
 
 export interface IndexListHost {
@@ -42,9 +44,8 @@ export class IndexListPresenter {
     return this.songsForMode(mode, true);
   }
 
-  private songsForMode(mode: number, applySource: boolean): Song[] {
-    const base: Song[] = filterUnblockedSongs(this.host.getSongs(), this.host.getAppliedSearchText(),
-      this.host.getBlocklistIds());
+  /** 云同步关闭/未登录时隐藏 cloudOnly；按页面分类应用来源筛选并保持原顺序。 */
+  private visibleSongs(base: Song[], mode: number, applySource: boolean): Song[] {
     // 云同步关闭/未登录时按本地模式统一隐藏 cloudOnly（含分组根列表）。
     if (!this.host.isCloudLibraryAvailable()) {
       return base.filter((song: Song): boolean => !song.cloudOnly);
@@ -53,6 +54,19 @@ export class IndexListPresenter {
       return base;
     }
     return this.applySourceFilter(base);
+  }
+
+  private songsForMode(mode: number, applySource: boolean): Song[] {
+    const base: Song[] = filterUnblockedSongs(this.host.getSongs(), this.host.getAppliedSearchText(),
+      this.host.getBlocklistIds());
+    return this.visibleSongs(base, mode, applySource);
+  }
+
+  /** 搜索时的歌曲根列表：先按屏蔽/可见性过滤，再按相关度稳定排序。 */
+  private rankedSongsForMode(mode: number, applySource: boolean): Song[] {
+    const unblocked: Song[] = filterUnblockedSongs(this.host.getSongs(), '', this.host.getBlocklistIds());
+    const visible: Song[] = this.visibleSongs(unblocked, mode, applySource);
+    return rankSongsBySearch(visible, PinyinHelper.normalizeQuery(this.host.getAppliedSearchText()));
   }
 
   /** 歌曲根页与专辑/歌手/文件夹根分类按来源筛选；歌单与 NAS 不适用歌曲来源。 */
@@ -75,6 +89,11 @@ export class IndexListPresenter {
       return this.host.getNasGroups();
     }
     this.noteGroupCoverDependency(mode);
+    if (mode === LibraryView.SONGS && this.isSearching()) {
+      const group: SongGroup = new SongGroup();
+      group.songs = this.rankedSongsForMode(mode, applySource);
+      return [group];
+    }
     const ascending: boolean = this.isGroupListMode(mode) && !this.host.isGroupDetail(mode)
       ? this.host.getGroupSortAscending(mode)
       : this.host.getSortAscending();

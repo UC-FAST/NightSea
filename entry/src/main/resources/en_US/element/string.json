@@ -126,11 +126,11 @@
                    },
                     {
                         "name":  "current_song_not_in_list",
-                        "value":  "The current song isn\u0027t in this list"
+                        "value":  "Not in this list"
                     },
                     {
                         "name":  "current_song_not_in_any_playlist",
-                        "value":  "The current song isn\u0027t in any playlist"
+                        "value":  "Not in any playlist"
                     },
                    {
                        "name":  "no_songs_imported",
@@ -1066,7 +1066,7 @@
                    },
                    {
                         "name":  "nas_playback_unavailable",
-                        "value":  "Unable to get online playback address for this NAS file"
+                        "value":  "Unable to get the online playback address for this file"
                     },
                    {
                        "name":  "nas_playback_mobile_data_warning",
@@ -1098,7 +1098,7 @@
                    },
                    {
                        "name":  "nas_secret_save_failed",
-                       "value":  "The password could not be saved securely; you may need to re-enter it after restart."
+                       "value":  "Failed to save password"
                    },
                    {
                        "name":  "nas_invalid_host",
@@ -1155,7 +1155,7 @@
                    },
                    {
                        "name":  "renamed_playlist",
-                       "value":  "Renamed to “%s”"
+                       "value":  "Renamed"
                    },
                    {
                        "name":  "created_playlist",
@@ -1163,11 +1163,11 @@
                    },
                    {
                        "name":  "songs_already_in_playlist",
-                       "value":  "Selected songs are already in this playlist"
+                       "value":  "Already in this playlist"
                    },
                    {
                        "name":  "playlist_has_no_songs",
-                       "value":  "This playlist has no songs"
+                       "value":  "This playlist is empty"
                    },
                    {
                        "name":  "favorites_cannot_delete",
@@ -1553,15 +1553,15 @@
                    },
                     {
                         "name":  "continue_song_missing",
-                        "value":  "This song isn't available on this device: %s"
+                        "value":  "Couldn't find “%s”"
                     },
                     {
                         "name":  "continue_nas_connection_missing",
-                        "value":  "Cannot continue: this NAS connection is not set up on this device"
+                        "value":  "Set up this NAS connection first"
                     },
                     {
                         "name":  "continue_nas_unavailable",
-                        "value":  "Cannot continue: the NAS is unreachable or the file no longer exists"
+                        "value":  "NAS is unreachable or the file does not exist"
                     },
                     {
                         "name":  "share_song",
@@ -1799,7 +1799,7 @@
                    },
                    {
                        "name":  "lyrics_read_failed",
-                       "value":  "Couldn\u0027t read the lyrics file"
+                       "value":  "Couldn't read the file"
                    },
                    {
                        "name":  "lyrics_applied",
@@ -2125,8 +2125,8 @@
                         "value":  "No local data to sync"
                     },
                    {
-                       "name":  "cloud_sync_syncing",
-                       "value":  "Syncing…"
+                        "name":  "cloud_sync_syncing",
+                        "value":  "Syncing"
                    },
                    {
                        "name":  "cloud_sync_progress",
@@ -2198,7 +2198,7 @@
                    },
                    {
                        "name":  "cloud_sync_no_data",
-                       "value":  "No data to sync yet"
+                       "value":  "Initialization failed"
                    },
                     {
                         "name":  "cloud_sync_complete",
@@ -2226,7 +2226,7 @@
                     },
                     {
                         "name":  "cloud_sync_partial_failed_tables",
-                        "value":  "Other data synced, but %s failed to sync. Try again later."
+                        "value":  "%s failed to sync. Try again later."
                     },
                     {
                         "name":  "cloud_sync_failed_generic",
@@ -2242,7 +2242,7 @@
                     },
                     {
                         "name":  "cloud_sync_network_error",
-                        "value":  "Network error. Sync did not complete. Check your connection and try again."
+                        "value":  "Network error. Check your connection and try again."
                     },
                     {
                         "name":  "cloud_sync_locked_by_others",
@@ -2250,15 +2250,15 @@
                     },
                     {
                         "name":  "cloud_sync_record_limit",
-                        "value":  "Sync data exceeds the cloud limit. Try again later."
+                        "value":  "Exceeded the sync data limit"
                     },
                     {
                         "name":  "cloud_sync_no_space",
-                        "value":  "Not enough cloud space. Sync did not complete. Free up cloud space and try again."
+                        "value":  "Not enough cloud storage. Sync did not complete"
                     },
                     {
                         "name":  "cloud_sync_network_policy",
-                        "value":  "Cloud sync is blocked by the current network policy. Switch networks and try again."
+                        "value":  "Cloud sync is restricted by network policy"
                     },
                     {
                         "name":  "cloud_sync_timeout",
@@ -2271,7 +2271,7 @@
                     
                    {
                        "name":  "cloud_sync_disabled",
-                        "value":  "Cloud sync is off. Enable app sync in Settings > Cloud, or try turning it off and on again."
+                        "value":  "Cloud sync is off. Turn on the cloud sync switch in Settings > Cloud."
                    },
                     
                     {
@@ -2316,7 +2316,7 @@
                     },
                     {
                         "name":  "cloud_audio_wifi_required",
-                        "value":  "Wi-Fi only is on; connect to Wi-Fi to upload or download"
+                        "value":  "Connect to Wi-Fi to upload or download"
                     },
                     {
                         "name":  "cloud_audio_upload_done",
@@ -2328,7 +2328,7 @@
                     },
                     {
                         "name":  "cloud_audio_upload_no_local",
-                        "value":  "No local audio to upload in the selection"
+                        "value":  "No local file available to upload"
                     },
                     {
                         "name":  "cloud_audio_not_logged_in",
@@ -2352,7 +2352,7 @@
                     },
                     {
                         "name":  "cloud_audio_download_no_cloud",
-                        "value":  "No cloud audio to download in the selection"
+                        "value":  "No cloud audio available to download"
                     },
                     {
                         "name":  "cloud_audio_remove_done",
@@ -2440,7 +2440,7 @@
                     },
                     {
                         "name":  "cloud_audio_cloud_full",
-                        "value":  "Cloud storage is full. Upload did not complete. Clear cloud audio and try again."
+                        "value":  "Cloud storage is full. Upload did not complete"
                     },
                     {
                         "name":  "cloud_transfer_no_space",
@@ -2448,7 +2448,7 @@
                     },
                     {
                         "name":  "local_storage_full_download",
-                        "value":  "Not enough local storage to download. Free up space and try again."
+                        "value":  "Not enough local storage to download"
                     },
                     {
                         "name":  "cloud_transfer_local_no_space",
@@ -2484,7 +2484,7 @@
                     },
                     {
                         "name":  "nas_upload_no_local",
-                        "value":  "No local audio selected for upload"
+                        "value":  "No local file available to upload"
                     },
                     {
                         "name":  "nas_upload_no_connections",

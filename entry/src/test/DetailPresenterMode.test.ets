@@ -138,6 +138,27 @@ export default function detailPresenterModeTest() {
       expect(snapshot.hasSongsNoSource).assertFalse();
     });
 
+    it('search_detail_songs_ranked_by_relevance', 0, () => {
+      const state: DetailState = new DetailState();
+      const albumMatch: Song = makeSong('album', 'Other');
+      albumMatch.album = 'moon';
+      const artistMatch: Song = makeSong('artist', 'Other');
+      artistMatch.artist = 'moon';
+      const prefix: Song = makeSong('prefix', 'moonlight');
+      const exact: Song = makeSong('exact', 'Moon');
+      state.artistSongs = [albumMatch, artistMatch, prefix, exact];
+      state.searchText = 'moon';
+      const presenter: IndexDetailPresenter = new IndexDetailPresenter(buildHost(state));
+      const songs: Song[] = presenter.detailSongs(LibraryView.ARTISTS, true);
+      expect(songs.length).assertEqual(4);
+      expect(songs[0].id).assertEqual('exact');
+      expect(songs[1].id).assertEqual('prefix');
+      expect(songs[2].id).assertEqual('artist');
+      expect(songs[3].id).assertEqual('album');
+      state.searchText = '';
+      expect(presenter.detailSongs(LibraryView.ARTISTS, true).length).assertEqual(4);
+    });
+
     it('snapshot_letters_only_show_for_title_sort_without_search', 0, () => {
       const state: DetailState = new DetailState();
       const songs: Song[] = [];

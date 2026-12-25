@@ -130,11 +130,11 @@
                    },
                     {
                         "name":  "current_song_not_in_list",
-                        "value":  "当前播放的歌曲不在当前列表中"
+                        "value":  "不在当前列表中"
                     },
                     {
                         "name":  "current_song_not_in_any_playlist",
-                        "value":  "当前播放的歌曲不在任何歌单中"
+                        "value":  "未加入歌单"
                     },
                    {
                        "name":  "no_songs_imported",
@@ -1070,7 +1070,7 @@
                    },
                    {
                         "name":  "nas_playback_unavailable",
-                        "value":  "无法获取该 NAS 文件的在线播放地址"
+                        "value":  "无法获取该文件的在线播放地址"
                     },
                    {
                        "name":  "nas_playback_mobile_data_warning",
@@ -1102,7 +1102,7 @@
                    },
                    {
                        "name":  "nas_secret_save_failed",
-                       "value":  "密码未能安全保存，重启后可能需要重新输入"
+                       "value":  "密码保存失败"
                    },
                    {
                        "name":  "nas_invalid_host",
@@ -1159,7 +1159,7 @@
                    },
                    {
                        "name":  "renamed_playlist",
-                       "value":  "已重命名为「%s」"
+                       "value":  "重命名完成"
                    },
                    {
                        "name":  "created_playlist",
@@ -1167,11 +1167,11 @@
                    },
                    {
                        "name":  "songs_already_in_playlist",
-                       "value":  "所选歌曲已在歌单中"
+                       "value":  "已在歌单中"
                    },
                    {
                        "name":  "playlist_has_no_songs",
-                       "value":  "歌单还没有歌曲"
+                       "value":  "歌单为空"
                    },
                    {
                        "name":  "favorites_cannot_delete",
@@ -1557,15 +1557,15 @@
                    },
                     {
                         "name":  "continue_song_missing",
-                        "value":  "未找到《%s》"
+                        "value":  "没有找到《%s》"
                     },
                     {
                         "name":  "continue_nas_connection_missing",
-                        "value":  "无法接续：本机未配置该 NAS 连接"
+                        "value":  "请先配置该 NAS 连接"
                     },
                     {
                         "name":  "continue_nas_unavailable",
-                        "value":  "无法接续：NAS 无法访问或文件不存在"
+                        "value":  "NAS无法访问或文件不存在"
                     },
                     {
                         "name":  "share_song",
@@ -1803,7 +1803,7 @@
                    },
                    {
                        "name":  "lyrics_read_failed",
-                       "value":  "无法读取该歌词文件"
+                       "value":  "无法读取该文件"
                    },
                    {
                        "name":  "lyrics_applied",
@@ -2130,7 +2130,7 @@
                     },
                     {
                         "name":  "cloud_sync_syncing",
-                        "value":  "同步中…"
+                        "value":  "同步中"
                     },
                     {
                         "name":  "cloud_sync_progress",
@@ -2202,7 +2202,7 @@
                    },
                    {
                        "name":  "cloud_sync_no_data",
-                       "value":  "暂无可同步的数据"
+                       "value":  "初始化失败"
                    },
                     {
                         "name":  "cloud_sync_complete",
@@ -2230,7 +2230,7 @@
                     },
                     {
                         "name":  "cloud_sync_partial_failed_tables",
-                        "value":  "其余数据已同步，%s同步失败，请稍后重试"
+                        "value":  "%s同步失败，请稍后重试"
                     },
                     {
                         "name":  "cloud_sync_failed_generic",
@@ -2246,7 +2246,7 @@
                     },
                     {
                         "name":  "cloud_sync_network_error",
-                        "value":  "网络异常，同步未完成，请检查网络后重试"
+                        "value":  "网络异常，请检查网络后重试"
                     },
                     {
                         "name":  "cloud_sync_locked_by_others",
@@ -2254,15 +2254,15 @@
                     },
                     {
                         "name":  "cloud_sync_record_limit",
-                        "value":  "同步数据量超过云端限制，请稍后重试"
+                        "value":  "超出同步数据数量上限"
                     },
                     {
                         "name":  "cloud_sync_no_space",
-                        "value":  "云空间不足，同步未完成，请清理云端空间后重试"
+                        "value":  "云空间容量不足，同步未完成"
                     },
                     {
                         "name":  "cloud_sync_network_policy",
-                        "value":  "当前网络策略限制云同步，请切换网络后重试"
+                        "value":  "因网络策略限制云同步"
                     },
                     {
                         "name":  "cloud_sync_timeout",
@@ -2275,7 +2275,7 @@
                     
                    {
                        "name":  "cloud_sync_disabled",
-                        "value":  "未开启云同步，请在设置—云空间中开启本应用的同步，或尝试手动关闭后再开启"
+                        "value":  "未开启云同步，请在设置—云空间中打开云同步开关"
                    },
                     
                     {
@@ -2320,7 +2320,7 @@
                     },
                     {
                         "name":  "cloud_audio_wifi_required",
-                        "value":  "已开启“仅 Wi-Fi 上传/下载”，当前不是 Wi-Fi，操作已取消"
+                        "value":  "请在Wi-Fi环境下上传/下载"
                     },
                     {
                         "name":  "cloud_audio_upload_done",
@@ -2332,7 +2332,7 @@
                     },
                     {
                         "name":  "cloud_audio_upload_no_local",
-                        "value":  "选中歌曲没有可上传的本地文件"
+                        "value":  "没有可上传的本地文件"
                     },
                     {
                         "name":  "cloud_audio_not_logged_in",
@@ -2356,7 +2356,7 @@
                     },
                     {
                         "name":  "cloud_audio_download_no_cloud",
-                        "value":  "选中歌曲没有可下载的云端音频"
+                        "value":  "没有可下载的云端音频"
                     },
                     {
                         "name":  "cloud_audio_remove_done",
@@ -2444,7 +2444,7 @@
                     },
                     {
                         "name":  "cloud_audio_cloud_full",
-                        "value":  "云空间不足，上传未完成，请清理云端音频后重试"
+                        "value":  "云空间不足，上传未完成"
                     },
                     {
                         "name":  "cloud_transfer_no_space",
@@ -2452,7 +2452,7 @@
                     },
                     {
                         "name":  "local_storage_full_download",
-                        "value":  "本地空间不足，无法下载，请清理后重试"
+                        "value":  "本地空间不足，无法下载"
                     },
                     {
                         "name":  "cloud_transfer_local_no_space",
@@ -2488,7 +2488,7 @@
                     },
                     {
                         "name":  "nas_upload_no_local",
-                        "value":  "所选歌曲没有可上传的本地音频"
+                        "value":  "没有可上传的本地文件"
                     },
                     {
                         "name":  "nas_upload_no_connections",

@@ -24,6 +24,8 @@ export class Theme {
   static ACCENT: string = '#256A3C';
   static ON_ACCENT: string = '#FFFFFF';
   static ACCENT_LT_GLOW: string = 'rgba(37,106,60,0.12)';
+  /** 搜索命中片段文字：与正文/当前播放主色区分，深色用亮绿、浅色用深绿。 */
+  static SEARCH_HIT: string = '#5FD08A';
 
   static GLASS_L1: string = 'rgba(255,255,255,0.10)';
   static GLASS_L2: string = 'rgba(255,255,255,0.10)';
@@ -71,6 +73,7 @@ export class Theme {
       Theme.CONTROL_BG = 'rgba(255,255,255,0.05)';
       Theme.CONTROL_BORDER = 'rgba(0,0,0,0)';
       Theme.ACCENT_LT_GLOW = 'rgba(37,106,60,0.12)';
+      Theme.SEARCH_HIT = '#5FD08A';
 
       Theme.GLASS_L1 = 'rgba(255,255,255,0.10)';
       Theme.GLASS_L2 = 'rgba(255,255,255,0.10)';
@@ -108,6 +111,7 @@ export class Theme {
       Theme.CONTROL_BG = '#FFFFFF';
       Theme.CONTROL_BORDER = 'rgba(15,23,42,0.08)';
       Theme.ACCENT_LT_GLOW = 'rgba(37,106,60,0.10)';
+      Theme.SEARCH_HIT = '#1E7A46';
 
       Theme.GLASS_L1 = '#FFFFFF';
       Theme.GLASS_L2 = '#FFFFFF';

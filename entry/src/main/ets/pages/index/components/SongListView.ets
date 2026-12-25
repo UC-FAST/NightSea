@@ -11,6 +11,7 @@ import { CloudSyncBadgeState } from '../../../model/CloudSyncBadgeState';
 import { LibraryRootGrid } from './LibraryRootGrid';
 import { AddEntryTile } from '../../../components/library/AddEntryTile';
 import { LibraryGridLayout } from '../GridMetrics';
+import { songSearchSubtitleOverride } from '../../../common/library/SongSearch';
 
 @ComponentV2
 export struct SongListView {
@@ -19,6 +20,8 @@ export struct SongListView {
   @Param mode: number = 0;
   @Param songsSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
   @Param groupSource: ArrayDataSource<SongGroup> = new ArrayDataSource<SongGroup>();
+  /** 已归一化搜索词：传给行做命中高亮与文件名兜底副标题。 */
+  @Param searchQuery: string = '';
   @Param scroller: ListScroller = new ListScroller();
   @Param restoreIndex: number = 0;
   @Param listRowsLayout: boolean = true;
@@ -68,6 +71,12 @@ export struct SongListView {
     return this.vm.coverVersion;
   }
 
+  /** 歌曲 item key：搜索词非空时追加，保证查询变化但结果集不变也能刷新高亮。 */
+  private songItemKey(song: Song): string {
+    const base: string = `${song.id}-${this.languageVersion}-${this.layoutEpoch}`;
+    return this.searchQuery.length > 0 ? `${base}-${this.searchQuery}` : base;
+  }
+
   @Builder
   SongItem(song: Song) {
     SongEntryView({
@@ -75,6 +84,8 @@ export struct SongListView {
       title: song.title,
       artist: song.artist,
       album: song.album,
+      subtitleOverride: songSearchSubtitleOverride(song, this.searchQuery),
+      highlightQuery: this.searchQuery,
       coverPath: song.coverPath,
       coverVersion: this.coverVersionForUi(),
       coverSize: this.layout.coverSize,
@@ -210,7 +221,7 @@ export struct SongListView {
           GridItem() {
             this.SongItem(song)
           }
-        }, (song: Song) => `${song.id}-${this.languageVersion}-${this.layoutEpoch}`)
+        }, (song: Song) => this.songItemKey(song))
       } else {
         LazyForEach(this.groupSource, (group: SongGroup) => {
           GridItem() {

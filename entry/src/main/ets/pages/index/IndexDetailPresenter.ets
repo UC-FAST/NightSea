@@ -1,7 +1,8 @@
 import { Song, SongSortMode, sortModeFromNumber } from '../../model/Song';
 import { FAVORITE_PLAYLIST_ID, Playlist } from '../../model/Playlist';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
-import { comparePinyinAsc, matchesSongQueryPrepared } from '../../common/library/LibraryData';
+import { comparePinyinAsc } from '../../common/library/LibraryData';
+import { rankSongsBySearch } from '../../common/library/SongSearch';
 import { computeDetailIndex } from '../../common/library/LibraryIndexLetters';
 import { INDEX_MIN_GROUPS } from '../../common/library/LibraryConstants';
 import { I18n } from '../../common/I18n';
@@ -59,19 +60,22 @@ export class IndexDetailPresenter {
       const group: SongGroup | undefined = this.host.getCurrentGroup(mode);
       songs = group !== undefined ? group.songs : [];
     }
-    // 歌单与歌手/专辑/文件夹二级页使用同一套搜索匹配规则。
+    // 歌单与歌手/专辑/文件夹二级页使用同一套搜索匹配规则；搜索时直接按相关度排序。
     if (this.isSearching()) {
       const query: string = PinyinHelper.normalizeQuery(this.host.getAppliedSearchText());
-      songs = songs.filter((song: Song): boolean => matchesSongQueryPrepared(song, query));
+      return rankSongsBySearch(songs, query);
     }
     return songs;
   }
 
-  /** 来源过滤 + 按有效排序返回二级页显示歌曲。 */
+  /** 来源过滤 + 按有效排序返回二级页显示歌曲；搜索时保留相关度顺序。 */
   private displaySongsFromBase(mode: number, base: Song[], applySource: boolean): Song[] {
     let songs: Song[] = base;
     if (applySource && mode !== LibraryView.NAS) {
       songs = this.host.applySourceFilter(songs);
+    }
+    if (this.isSearching()) {
+      return songs;
     }
     return this.host.sortSongList(songs, this.effectiveSortMode(mode),
       this.effectiveSortAscending(mode), mode);

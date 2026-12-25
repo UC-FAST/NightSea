@@ -923,6 +923,8 @@ export struct MiniPlayer {
           .margin({ left: NEXT_OPTICAL_GAP })
       }
       .width('100%')
+      // 撑满 64vp 高度并依赖 Row 默认交叉轴居中，上下内边距收小后封面与普通态文本仍保持在胶囊中心。
+      .height('100%')
       .padding({
         left: MINI_PLAYER_HORIZONTAL_GAP,
         right: MINI_PLAYER_TRAILING_GAP,

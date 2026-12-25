@@ -123,7 +123,6 @@ export enum SheetKind {
   SONG_ACTIONS = 6,
   SONG_INFO = 7,
   PLAYLIST_SORT = 8,
-  SPEED = 9,
   SETTINGS = 10,
   SONG_META = 11,
   GROUP_SONGS = 12,

@@ -329,6 +329,18 @@ export class CloudAudioController {
           return CloudAudioActionResult.NOTHING_TO_TRANSFER;
         }
         uploadedRows = rows;
+        // 音频准备阶段被跳过的歌曲不再上传，提前结束其封面 loading。
+        const preparedKeys: Set<string> = new Set<string>();
+        for (const row of rows) {
+          preparedKeys.add(row.songKey);
+        }
+        const unprepared: Song[] = selected.filter((song: Song): boolean => {
+          const key: string = SongKey.of(song);
+          return key.length === 0 || !preparedKeys.has(key);
+        });
+        if (unprepared.length > 0) {
+          this.host.clearCloudUploadingForSongs(unprepared);
+        }
         const existingRows: SongFileRow[] = await cloudTableSyncService.tables.querySongFiles();
         const existingKeys: Set<string> = new Set<string>();
         for (let i = 0; i < existingRows.length; i++) {

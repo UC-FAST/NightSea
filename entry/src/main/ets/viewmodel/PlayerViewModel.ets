@@ -399,9 +399,9 @@ export class PlayerViewModel {
   // ---- 歌词 ----
   @Trace lyricsLines: LyricsLine[] = [];
   @Trace currentLyricIndex: number = -1;
-  /** 翻译显示开关：歌词页双行、桌面歌词/播控中心/卡片是否显示译文。 */
+  /** 翻译显示开关：歌词页双行、宽屏迷你播放器、桌面歌词/播控中心/卡片是否显示译文。 */
   @Trace lyricsTranslationEnabled: boolean = true;
-  /** 罗马音显示开关：歌词页、桌面歌词/播控中心/卡片是否显示罗马音。 */
+  /** 罗马音显示开关：歌词页、宽屏迷你播放器、桌面歌词/播控中心/卡片是否显示罗马音。 */
   @Trace lyricsRomajiEnabled: boolean = true;
   /**
    * 页面重新可见/回到前台序号。

@@ -3,7 +3,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { noteFailure } from '../../common/BackgroundFailure';
 import { I18n } from '../../common/I18n';
 import { TimerBag } from '../../common/TimerBag';
-import { TOAST_DEFAULT_MS, TOAST_NORMAL_MS } from '../../common/UiTiming';
+import { TOAST_DEFAULT_MS, TOAST_SHORT_MS } from '../../common/UiTiming';
 import { LibraryView, SongGroup } from '../../common/library/LibraryTypes';
 import { Song } from '../../model/Song';
 import { NasConnection, NasEntry } from '../../model/NasConnection';
@@ -164,7 +164,7 @@ export class IndexManageController {
     const removed: number = this.vm.playlistController.removeSongsFromPlaylist(this.state.selectedPlaylistId, ids);
     this.exitManage();
     if (removed > 0) {
-      this.host.toast(I18n.t('applied_changes', I18n.t('applied_removed', removed)), TOAST_NORMAL_MS);
+      this.host.toast(I18n.t('applied_changes', I18n.t('applied_removed', removed)), TOAST_SHORT_MS);
     }
   }
 
@@ -263,7 +263,7 @@ export class IndexManageController {
         const changed: boolean = this.vm.blocklist.blockSong(song.id);
         this.host.refreshSourcesAndVisibleItems();
         this.host.ensureGroupDetailValid();
-        this.host.toast(changed ? I18n.t('blocked_song') : I18n.t('already_blocked'), TOAST_NORMAL_MS);
+        this.host.toast(changed ? I18n.t('blocked_song') : I18n.t('already_blocked'), TOAST_SHORT_MS);
       }
     });
   }

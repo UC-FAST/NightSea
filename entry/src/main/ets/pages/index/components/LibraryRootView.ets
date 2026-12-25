@@ -80,6 +80,8 @@ struct LibraryRootContent {
   @Param songsSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
   @Param groupSource: ArrayDataSource<SongGroup> = new ArrayDataSource<SongGroup>();
   @Param playlistsSource: ArrayDataSource<Playlist> = new ArrayDataSource<Playlist>();
+  /** 已归一化搜索词：传给歌曲列表用于高亮与文件名兜底副标题。 */
+  @Param searchQuery: string = '';
   @Param scroller: ListScroller = new ListScroller();
   @Param refreshing: boolean = false;
   @Param listRowsLayout: boolean = true;
@@ -96,6 +98,7 @@ struct LibraryRootContent {
         selection: this.selection,
         mode: LibraryView.SONGS,
         songsSource: this.songsSource,
+        searchQuery: this.searchQuery,
         scroller: this.scroller,
         restoreIndex: this.host.restoreIndex(LibraryView.SONGS),
         listRowsLayout: this.listRowsLayout,
@@ -321,6 +324,7 @@ export struct LibraryRootView {
   @Param songsSource: ArrayDataSource<Song> = new ArrayDataSource<Song>();
   @Param groupSource: ArrayDataSource<SongGroup> = new ArrayDataSource<SongGroup>();
   @Param playlistsSource: ArrayDataSource<Playlist> = new ArrayDataSource<Playlist>();
+  @Param searchQuery: string = '';
   @Param scroller: ListScroller = new ListScroller();
   @Param refreshing: boolean = false;
   @Param listRowsLayout: boolean = true;
@@ -339,6 +343,7 @@ export struct LibraryRootView {
       songsSource: this.songsSource,
       groupSource: this.groupSource,
       playlistsSource: this.playlistsSource,
+      searchQuery: this.searchQuery,
       scroller: this.scroller,
       refreshing: this.refreshing,
       listRowsLayout: this.listRowsLayout,

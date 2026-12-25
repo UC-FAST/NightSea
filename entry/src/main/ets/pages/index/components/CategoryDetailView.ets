@@ -17,6 +17,7 @@ import { EMPTY_STATE_TOP_PADDING } from '../../../common/LayoutConstants';
 import { sourceFilterIconName } from '../../../common/library/LibraryTypes';
 import { DetailViewData } from '../DetailViewData';
 import { showConfirmDialog } from '../../../common/Dialog';
+import { songSearchSubtitleOverride } from '../../../common/library/SongSearch';
 
 @ComponentV2
 export struct CategoryDetailView {
@@ -34,6 +35,8 @@ export struct CategoryDetailView {
   @Param sourceFilter: number = 0;
   @Param cloudLibraryAvailable: boolean = false;
   @Param searching: boolean = false;
+  /** 已归一化搜索词：用于命中高亮与文件名兜底副标题。 */
+  @Param searchQuery: string = '';
   @Param playlistDetail: boolean = false;
   @Param selectedLetter: string = '';
   /** NAS 元数据回写版本：变化时驱动行参数重新读取原地更新的 Song 字段。 */
@@ -96,6 +99,12 @@ export struct CategoryDetailView {
     return this.vm.coverVersion;
   }
 
+  /** 歌曲 item key：搜索词非空时追加，保证查询变化但结果集不变也能刷新高亮。 */
+  private songItemKey(song: Song): string {
+    const base: string = `${this.mode}-${song.id}-${this.languageVersion}-${this.layoutEpoch}`;
+    return this.searchQuery.length > 0 ? `${base}-${this.searchQuery}` : base;
+  }
+
   private confirmCancelDownload(song: Song): void {
     showConfirmDialog(this.getUIContext(), {
       title: I18n.t('nas_cancel_download'),
@@ -115,6 +124,8 @@ export struct CategoryDetailView {
       title: song.title,
       artist: song.artist,
       album: song.album,
+      subtitleOverride: songSearchSubtitleOverride(song, this.searchQuery),
+      highlightQuery: this.searchQuery,
       coverPath: song.coverPath,
       coverVersion: this.coverVersionForUi(),
       contentRevision: this.contentRevision,
@@ -268,8 +279,7 @@ export struct CategoryDetailView {
               GridItem() {
                 this.SongItem(song)
               }
-            }, (song: Song, index: number) =>
-              `${this.mode}-${song.id}-${this.languageVersion}-${this.layoutEpoch}`)
+            }, (song: Song, index: number) => this.songItemKey(song))
           }
 
           if (this.indexBarVisible()) {

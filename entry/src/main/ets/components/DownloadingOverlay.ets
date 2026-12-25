@@ -1,6 +1,6 @@
 import { Theme } from '../common/Theme';
 
-/** 下载中的封面覆盖层：半透明遮罩 + 居中进度圈。 */
+/** 下载/上传中的封面覆盖层：半透明遮罩 + 居中进度圈。 */
 @ComponentV2
 export struct DownloadingOverlay {
   @Param coverDimension: number = Theme.ROW_COVER;

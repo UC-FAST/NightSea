@@ -47,12 +47,12 @@ export default function backgroundSaturationTest() {
       ]);
     });
 
-    it('shared_saturation_is_half_and_luma_preserving', 0, () => {
-      expect(BACKGROUND_COVER_SATURATION).assertEqual(0.5);
+    it('shared_saturation_is_three_quarters_and_luma_preserving', 0, () => {
+      expect(BACKGROUND_COVER_SATURATION).assertEqual(0.75);
       expectArrayClose(saturationColorMatrix(BACKGROUND_COVER_SATURATION), [
-        0.6063, 0.3576, 0.0361, 0, 0,
-        0.1063, 0.8576, 0.0361, 0, 0,
-        0.1063, 0.3576, 0.5361, 0, 0,
+        0.80315, 0.1788, 0.01805, 0, 0,
+        0.05315, 0.9288, 0.01805, 0, 0,
+        0.05315, 0.1788, 0.76805, 0, 0,
         0, 0, 0, 1, 0
       ]);
     });

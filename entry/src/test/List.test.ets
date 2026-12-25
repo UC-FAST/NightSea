@@ -107,6 +107,7 @@ import playlistBatchRulesTest from './PlaylistBatchRules.test';
 import blocklistBatchRulesTest from './BlocklistBatchRules.test';
 import boundedStringCacheTest from './BoundedStringCache.test';
 import librarySearchTest from './LibrarySearch.test';
+import songSearchTest from './SongSearch.test';
 import cloudOwnedKeysRulesTest from './CloudOwnedKeysRules.test';
 import folderSongCountsTest from './FolderSongCounts.test';
 import nasUploadBackTest from './NasUploadBack.test';
@@ -248,6 +249,7 @@ export default function testsuite() {
   blocklistBatchRulesTest();
   boundedStringCacheTest();
   librarySearchTest();
+  songSearchTest();
   cloudOwnedKeysRulesTest();
   folderSongCountsTest();
   nasUploadBackTest();

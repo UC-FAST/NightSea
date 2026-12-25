@@ -10,6 +10,7 @@ import { DownloadingOverlay } from './DownloadingOverlay';
 import { CoverDownloadRing } from './CoverDownloadRing';
 import { CloudSyncBadgeState } from '../model/CloudSyncBadgeState';
 import { songSubtitle, songTextHighlighted, songPlayingBadgeVisible } from '../common/MediaText';
+import { SearchHighlightSegment, searchHighlightSegments } from '../common/SearchHighlight';
 import {
   favoriteActionA11yLabel, longPressCustomActions, selectionStateText, songA11yLabel
 } from '../common/MediaA11y';
@@ -26,6 +27,10 @@ export struct SongCard {
   @Param title: string = '';
   @Param artist: string = '';
   @Param album: string = '';
+  /** 仅文件名命中时的副标题兜底（文件名）；空串沿用歌手 - 专辑。 */
+  @Param subtitleOverride: string = '';
+  /** 已归一化的搜索词：非空时高亮标题/副标题中的命中片段。 */
+  @Param highlightQuery: string = '';
   @Param coverPath: string = '';
   @Param coverVersion: number = 0;
   @Param coverSize: number = 160;
@@ -43,6 +48,8 @@ export struct SongCard {
   /** NAS 在线歌曲：封面右下角显示外接盘来源徽标。 */
   @Param remoteOnly: boolean = false;
   @Param downloading: boolean = false;
+  /** 正在上传到云端：封面显示遮罩 + loading（与云端下载一致）。 */
+  @Param uploading: boolean = false;
   /** NAS 当前歌曲下载进度 0..1；-1 表示非当前下载项。 */
   @Param nasDownloadProgress: number = -1;
   /** NAS 下载队列中的等待状态。 */
@@ -91,7 +98,15 @@ export struct SongCard {
   }
 
   private subtitle(): string {
-    return songSubtitle(this.artist, this.album);
+    return this.subtitleOverride.length > 0 ? this.subtitleOverride : songSubtitle(this.artist, this.album);
+  }
+
+  private titleSegments(): SearchHighlightSegment[] {
+    return searchHighlightSegments(I18n.displaySongTitle(this.title), this.highlightQuery);
+  }
+
+  private subtitleSegments(): SearchHighlightSegment[] {
+    return searchHighlightSegments(this.subtitle(), this.highlightQuery);
   }
 
   /** 所有网格歌曲卡片保留统一副标题行最小高度，使普通/管理/无收藏卡片与集合网格行高一致。 */
@@ -266,7 +281,7 @@ export struct SongCard {
               TransitionEffect.OPACITY.animation({ duration: 200, curve: Theme.EASE }),
               TransitionEffect.OPACITY.animation({ duration: 160, curve: Theme.EASE })
             ))
-        } else if (this.downloading) {
+        } else if (this.downloading || this.uploading) {
           DownloadingOverlay({
             coverDimension: this.coverSize,
             coverRadius: Theme.R_CARD,
@@ -309,7 +324,19 @@ export struct SongCard {
       .height(this.coverSize)
 
       Row() {
-        Text(I18n.displaySongTitle(this.title))
+        if (this.titleSegments().length > 0) {
+          Text() {
+            ForEach(this.titleSegments(), (segment: SearchHighlightSegment, index: number) => {
+              if (segment.highlighted) {
+                Span(segment.text)
+                  .fontColor(Theme.SEARCH_HIT)
+                  .fontWeight(FontWeight.Medium)
+              } else {
+                Span(segment.text)
+              }
+            }, (segment: SearchHighlightSegment, index: number) =>
+              `${index}-${segment.highlighted ? 1 : 0}-${segment.text}`)
+          }
           .layoutWeight(1)
           .fontSize(Theme.F_LIST_TITLE)
           .fontWeight(this.isTextHighlighted() ? FontWeight.Medium : FontWeight.Regular)
@@ -317,12 +344,34 @@ export struct SongCard {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .accessibilityLevel('no')
+        } else {
+          Text(I18n.displaySongTitle(this.title))
+            .layoutWeight(1)
+            .fontSize(Theme.F_LIST_TITLE)
+            .fontWeight(this.isTextHighlighted() ? FontWeight.Medium : FontWeight.Regular)
+            .fontColor(this.isTextHighlighted() ? Theme.ACCENT : Theme.TEXT_1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .accessibilityLevel('no')
+        }
       }
       .width('100%')
       .margin({ top: CARD_TITLE_GAP })
 
       Row() {
-        Text(this.subtitle())
+        if (this.subtitleSegments().length > 0) {
+          Text() {
+            ForEach(this.subtitleSegments(), (segment: SearchHighlightSegment, index: number) => {
+              if (segment.highlighted) {
+                Span(segment.text)
+                  .fontColor(Theme.SEARCH_HIT)
+                  .fontWeight(FontWeight.Medium)
+              } else {
+                Span(segment.text)
+              }
+            }, (segment: SearchHighlightSegment, index: number) =>
+              `${index}-${segment.highlighted ? 1 : 0}-${segment.text}`)
+          }
           .layoutWeight(1)
           .fontSize(Theme.F_SECONDARY)
           .fontColor(this.isTextHighlighted() ? Theme.ACCENT : Theme.TEXT_3)
@@ -330,6 +379,16 @@ export struct SongCard {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .accessibilityLevel('no')
+        } else {
+          Text(this.subtitle())
+            .layoutWeight(1)
+            .fontSize(Theme.F_SECONDARY)
+            .fontColor(this.isTextHighlighted() ? Theme.ACCENT : Theme.TEXT_3)
+            .lineHeight(CARD_SUBTITLE_LINE_HEIGHT)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .accessibilityLevel('no')
+        }
 
         if (this.showFavorite && this.showActions && !this.selectable) {
           this.FavoriteButton()

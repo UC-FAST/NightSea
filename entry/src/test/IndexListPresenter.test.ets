@@ -227,6 +227,26 @@ export default function indexListPresenterTest() {
       expect(presenter.playAllCountForView()).assertEqual(3);
     });
 
+    it('search_songs_ranked_by_relevance_and_ungrouped', 0, () => {
+      const state: ListPresenterState = new ListPresenterState();
+      state.songs = [
+        makeSong('album', 'Other', 'X', 'moon', false),
+        makeSong('artist', 'Other', 'moon', 'Y', false),
+        makeSong('prefix', 'moonlight', '', '', false),
+        makeSong('exact', 'Moon', '', '', false),
+        makeSong('sub', 'Blue Moon', '', '', false)
+      ];
+      state.sortMode = SongSortMode.TITLE;
+      state.searchText = 'moon';
+      const presenter: IndexListPresenter = new IndexListPresenter(buildHost(state));
+      const groups: SongGroup[] = presenter.buildGroups(LibraryView.SONGS);
+      expect(groups.length).assertEqual(1);
+      expect(idsOf(groups[0].songs)).assertDeepEquals(['exact', 'prefix', 'sub', 'artist', 'album']);
+      expect(idsOf(presenter.gridSongs())).assertDeepEquals(['exact', 'prefix', 'sub', 'artist', 'album']);
+      state.searchText = '';
+      expect(presenter.buildGroups(LibraryView.SONGS).length).assertEqual(3);
+    });
+
     it('index_letters_empty_when_searching_detail_or_too_few_groups', 0, () => {
       const state: ListPresenterState = new ListPresenterState();
       state.songs = [makeSong('s1', 'Alpha', 'A', 'Album', false)];

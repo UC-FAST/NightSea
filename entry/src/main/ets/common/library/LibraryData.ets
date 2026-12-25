@@ -3,16 +3,12 @@ import { firstAvailableCoverPath } from '../CoverSelection';
 import { I18n } from '../I18n';
 import { PinyinHelper } from '../PinyinHelper';
 import { hashLastOrder } from './SortKeys';
+import { songMatchesSearchQuery } from './SongSearch';
 import { Song, SongSortMode } from '../../model/Song';
 import { LibraryView, SongGroup } from './LibraryTypes';
 
 export function matchesSongQueryPrepared(song: Song, normalizedQuery: string): boolean {
-  if (normalizedQuery.length === 0) {
-    return true;
-  }
-  return PinyinHelper.matchesNormalized(song.title, normalizedQuery) ||
-    PinyinHelper.matchesNormalized(song.artist, normalizedQuery) ||
-    PinyinHelper.matchesNormalized(song.album, normalizedQuery);
+  return songMatchesSearchQuery(song, normalizedQuery);
 }
 
 export function filterUnblockedSongs(songs: Song[], searchText: string, blocklistIds: string[]): Song[] {

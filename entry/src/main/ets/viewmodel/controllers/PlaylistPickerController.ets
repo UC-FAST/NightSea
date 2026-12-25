@@ -1,6 +1,6 @@
 import { KeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { I18n } from '../../common/I18n';
-import { TOAST_NORMAL_MS } from '../../common/UiTiming';
+import { TOAST_SHORT_MS } from '../../common/UiTiming';
 import { Playlist, FAVORITE_PLAYLIST_ID } from '../../model/Playlist';
 import { Song } from '../../model/Song';
 import { SheetKind } from '../../common/library/LibraryTypes';
@@ -104,7 +104,7 @@ export class PlaylistPickerController {
   confirmPlaylistName(): void {
     const newName: string = this.playlistNameDraft.trim();
     if (newName.length === 0) {
-      this.host.toast(I18n.t('playlist_name_required'), TOAST_NORMAL_MS);
+      this.host.toast(I18n.t('playlist_name_required'), TOAST_SHORT_MS);
       return;
     }
     if (this.renamingPlaylistId.length > 0) {
@@ -115,17 +115,17 @@ export class PlaylistPickerController {
         return;
       }
       if (!this.playlists.renamePlaylist(targetId, newName)) {
-        this.host.toast(I18n.t('playlist_name_exists'), TOAST_NORMAL_MS);
+        this.host.toast(I18n.t('playlist_name_exists'), TOAST_SHORT_MS);
         return;
       }
       this.playlistNameDraft = '';
       this.closePlaylistNameSheet();
-      this.host.toast(I18n.t('renamed_playlist', newName), TOAST_NORMAL_MS);
+      this.host.toast(I18n.t('renamed_playlist'), TOAST_SHORT_MS);
       return;
     }
     const playlist: Playlist | undefined = this.playlists.createPlaylist(newName);
     if (playlist === undefined) {
-      this.host.toast(I18n.t('playlist_name_exists'), TOAST_NORMAL_MS);
+      this.host.toast(I18n.t('playlist_name_exists'), TOAST_SHORT_MS);
       return;
     }
     if (this.pendingAddSongs && this.pickerSongIds.length > 0) {
@@ -136,7 +136,7 @@ export class PlaylistPickerController {
     this.selection.exit();
     this.playlistNameDraft = '';
     this.closePlaylistNameSheet();
-    this.host.toast(I18n.t('created_playlist', playlist.name), TOAST_NORMAL_MS);
+    this.host.toast(I18n.t('created_playlist', playlist.name), TOAST_SHORT_MS);
   }
 
   addSelectedToPlaylist(playlistId: string): void {
@@ -148,7 +148,7 @@ export class PlaylistPickerController {
     this.pickerSongIds = [];
     this.selection.exit();
     this.host.toast(added > 0 ? I18n.plural('added_song_count', added)
-      : I18n.t('songs_already_in_playlist'), TOAST_NORMAL_MS);
+      : I18n.t('songs_already_in_playlist'), TOAST_SHORT_MS);
   }
 
   /** 保存整个当前播放队列到歌单。 */
@@ -264,7 +264,7 @@ export class PlaylistPickerController {
     if (removed > 0) {
       parts.push(I18n.t('applied_removed', removed));
     }
-    this.host.toast(I18n.t('applied_changes', parts.join(I18n.t('list_separator'))), TOAST_NORMAL_MS);
+    this.host.toast(I18n.t('applied_changes', parts.join(I18n.t('list_separator'))), TOAST_SHORT_MS);
   }
 
   onPickerIndexTouch(event: TouchEvent): void {

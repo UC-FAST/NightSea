@@ -105,8 +105,7 @@ export class IndexSheetPresenter {
     if (sheet.active === SheetKind.QUEUE || sheet.active === SheetKind.PLAYLIST_NAME ||
       sheet.active === SheetKind.IMPORT || sheet.active === SheetKind.SONG_ACTIONS ||
       sheet.active === SheetKind.SONG_INFO || sheet.active === SheetKind.SONG_META ||
-      sheet.active === SheetKind.SORT || sheet.active === SheetKind.PLAYLIST_SORT ||
-      sheet.active === SheetKind.SPEED) {
+      sheet.active === SheetKind.SORT || sheet.active === SheetKind.PLAYLIST_SORT) {
       return SheetSize.FIT_CONTENT;
     }
     return SheetSize.MEDIUM;

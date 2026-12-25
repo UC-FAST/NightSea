@@ -1,5 +1,6 @@
 import { Theme } from '../common/Theme';
 import { I18n } from '../common/I18n';
+import { SearchHighlightSegment, searchHighlightSegments } from '../common/SearchHighlight';
 
 const TEXT_STACK_GAP: number = 4;
 const TITLE_ROW_GAP: number = 6;
@@ -10,6 +11,8 @@ export struct MediaRow {
   @Param title: string = '';
   @Param subtitle: string = '';
   @Param highlight: boolean = false;
+  /** 已归一化的搜索词：非空时高亮标题/副标题中的命中片段。 */
+  @Param highlightQuery: string = '';
   /** 标题最大行数：歌曲行默认 2 行，集合行传 1 保持单行省略。 */
   @Param maxTitleLines: number = 2;
   /** 无障碍自定义操作，由调用方注入；默认不添加。 */
@@ -48,13 +51,33 @@ export struct MediaRow {
     return `${this.title}${I18n.t('clause_separator')}${this.subtitle}`;
   }
 
+  private titleSegments(): SearchHighlightSegment[] {
+    return searchHighlightSegments(this.title, this.highlightQuery);
+  }
+
+  private subtitleSegments(): SearchHighlightSegment[] {
+    return searchHighlightSegments(this.subtitle, this.highlightQuery);
+  }
+
   build() {
     Row() {
       this.leading()
 
       Column({ space: TEXT_STACK_GAP }) {
         Row({ space: TITLE_ROW_GAP }) {
-          Text(this.title)
+          if (this.titleSegments().length > 0) {
+            Text() {
+              ForEach(this.titleSegments(), (segment: SearchHighlightSegment, index: number) => {
+                if (segment.highlighted) {
+                  Span(segment.text)
+                    .fontColor(Theme.SEARCH_HIT)
+                    .fontWeight(FontWeight.Medium)
+                } else {
+                  Span(segment.text)
+                }
+              }, (segment: SearchHighlightSegment, index: number) =>
+                `${index}-${segment.highlighted ? 1 : 0}-${segment.text}`)
+            }
             .fontSize(Theme.F_LIST_TITLE)
             .fontWeight(this.highlight ? FontWeight.Medium : FontWeight.Regular)
             .fontColor(this.highlight ? Theme.ACCENT : Theme.TEXT_1)
@@ -62,18 +85,49 @@ export struct MediaRow {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)
             .accessibilityLevel('no')
+          } else {
+            Text(this.title)
+              .fontSize(Theme.F_LIST_TITLE)
+              .fontWeight(this.highlight ? FontWeight.Medium : FontWeight.Regular)
+              .fontColor(this.highlight ? Theme.ACCENT : Theme.TEXT_1)
+              .maxLines(this.maxTitleLines)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+              .accessibilityLevel('no')
+          }
         }
         .width('100%')
 
         if (this.subtitle.length > 0) {
           Row({ space: TITLE_ROW_GAP }) {
-            Text(this.subtitle)
+            if (this.subtitleSegments().length > 0) {
+              Text() {
+                ForEach(this.subtitleSegments(), (segment: SearchHighlightSegment, index: number) => {
+                  if (segment.highlighted) {
+                    Span(segment.text)
+                      .fontColor(Theme.SEARCH_HIT)
+                      .fontWeight(FontWeight.Medium)
+                  } else {
+                    Span(segment.text)
+                  }
+                }, (segment: SearchHighlightSegment, index: number) =>
+                  `${index}-${segment.highlighted ? 1 : 0}-${segment.text}`)
+              }
               .layoutWeight(1)
               .fontSize(Theme.F_SECONDARY)
               .fontColor(this.highlight ? Theme.ACCENT : Theme.TEXT_3)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .accessibilityLevel('no')
+            } else {
+              Text(this.subtitle)
+                .layoutWeight(1)
+                .fontSize(Theme.F_SECONDARY)
+                .fontColor(this.highlight ? Theme.ACCENT : Theme.TEXT_3)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .accessibilityLevel('no')
+            }
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)
