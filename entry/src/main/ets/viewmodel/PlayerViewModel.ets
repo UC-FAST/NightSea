@@ -1430,7 +1430,7 @@ export class PlayerViewModel {
     this.blocklist.initialize();
   }
 
-  /** 本地音乐 Web 服务器：注入宿主能力并按已保存的开关恢复（仅局域网私有地址可用）。 */
+  /** 本地音乐 Web 服务器：注入宿主能力（服务器开关不持久化，启动默认关闭；低功耗偏好按保存值恢复，仅局域网私有地址可用）。 */
   private initMusicServer(): void {
     musicServerController.init(this.buildMusicServerEnv());
   }

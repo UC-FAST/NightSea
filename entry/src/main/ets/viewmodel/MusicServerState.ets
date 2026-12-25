@@ -13,9 +13,9 @@ export class MusicServerState {
     return MusicServerState.instance;
   }
 
-  /** 当前存在可用的局域网私有 IPv4（RFC 1918 且 Wi-Fi/以太网承载，或热点主机网关探测命中）：仅有此时在设置页展示服务器节能模式与音乐服务器两行；否则控制器会关闭 enabled 并持久化。 */
+  /** 当前存在可用的局域网私有 IPv4（RFC 1918 且 Wi-Fi/以太网承载，或热点主机网关探测命中）：仅有此时在设置页展示服务器节能模式与音乐服务器两行；否则控制器会关闭 enabled。 */
   @Trace available: boolean = false;
-  /** 音乐服务器开关（持久化 musicServerEnabled）。 */
+  /** 音乐服务器开关（仅内存，不持久化；每次启动默认为关）。 */
   @Trace enabled: boolean = false;
   /** 低功耗模式（音乐服务器）开关（持久化 lowPowerMode）。 */
   @Trace lowPower: boolean = false;

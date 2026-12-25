@@ -11,7 +11,6 @@ import {
 } from './MusicWebProtocol';
 import { MusicWebServer } from './MusicWebServer';
 
-export const MUSIC_SERVER_ENABLED_KEY: string = 'musicServerEnabled';
 export const LOW_POWER_MODE_KEY: string = 'lowPowerMode';
 
 /** 控制器外部依赖：偏好读写、后台保活、Toast 与数据宿主。 */
@@ -26,7 +25,8 @@ export interface MusicServerEnv {
 /**
  * 本地音乐 Web 服务器控制器：
  * - 仅在当前存在局域网私有 IPv4（RFC 1918）且承载为 Wi-Fi/以太网（或热点主机网关探测命中）时可开启，
- *   绑定时使用实际端口展示 http://<ip>:<port>/；非局域网时隐藏入口并自动关闭开关（持久化 false）；
+ *   绑定时使用实际端口展示 http://<ip>:<port>/；非局域网时隐藏入口并自动关闭开关；
+ *   服务器开关不持久化（每次启动默认为关），低功耗偏好仍持久化；
  * - 非低功耗：启动后申请 DATA_TRANSFER 后台保活，退后台/锁屏继续服务；
  * - 低功耗：不保活（退后台暂停监听、回前台恢复），无请求 10 分钟自动关闭服务器并关开关。
  * 所有状态变更串行排队执行，避免快速点按/前后台切换竞态。
@@ -55,7 +55,8 @@ class MusicServerController {
     this.server.setHost(env.host);
     this.initialized = true;
     musicServerState.lowPower = env.storage.getBoolean(LOW_POWER_MODE_KEY, false);
-    musicServerState.enabled = env.storage.getBoolean(MUSIC_SERVER_ENABLED_KEY, false);
+    // 音乐服务器开关不持久化：每次启动默认为关
+    musicServerState.enabled = false;
     musicServerState.busy = false;
     musicServerState.running = false;
     musicServerState.address = '';
@@ -105,13 +106,6 @@ class MusicServerController {
     }
     this.enqueue((): Promise<void> => this.doRelease());
     return this.queue;
-  }
-
-  private persistEnabled(enabled: boolean): void {
-    const env: MusicServerEnv | undefined = this.env;
-    if (env !== undefined) {
-      env.storage.putBoolean(MUSIC_SERVER_ENABLED_KEY, enabled);
-    }
   }
 
   private persistLowPower(enabled: boolean): void {
@@ -212,7 +206,7 @@ class MusicServerController {
       return;
     }
     if (!available) {
-      // 当前不是局域网（非 RFC 1918 私有 IPv4 或非 Wi-Fi/以太网承载）：隐藏入口的同时自动关闭服务器开关（持久化 false）
+      // 当前不是局域网（非 RFC 1918 私有 IPv4 或非 Wi-Fi/以太网承载）：隐藏入口的同时自动关闭服务器开关
       if (musicServerState.enabled || musicServerState.running || this.server.isRunning()) {
         await this.stopServer(true);
       }
@@ -236,11 +230,9 @@ class MusicServerController {
     }
     if (!musicServerState.available) {
       musicServerState.enabled = false;
-      this.persistEnabled(false);
       return;
     }
     musicServerState.enabled = true;
-    this.persistEnabled(true);
     if (musicServerState.running || musicServerState.busy) {
       return;
     }
@@ -299,7 +291,6 @@ class MusicServerController {
     const ip: string = this.currentIp;
     if (!isPrivateLanIpv4(ip)) {
       musicServerState.enabled = false;
-      this.persistEnabled(false);
       return;
     }
     musicServerState.busy = true;
@@ -321,7 +312,6 @@ class MusicServerController {
       musicServerState.running = false;
       musicServerState.address = '';
       musicServerState.enabled = false;
-      this.persistEnabled(false);
       await this.releaseKeepAlive();
       this.toast(I18n.t('music_server_start_failed'), TOAST_DEFAULT_MS);
     } finally {
@@ -337,7 +327,6 @@ class MusicServerController {
     await this.releaseKeepAlive();
     if (turnOffEnabled) {
       musicServerState.enabled = false;
-      this.persistEnabled(false);
     }
   }
 }
