@@ -325,7 +325,7 @@
                    },
                    {
                        "name":  "notification_permission_message",
-                       "value":  "开启通知后，后台导入、同步或传输时可在通知栏查看进度。"
+                        "value":  "开启通知后，后台导入、同步、传输及音乐服务器运行时可在通知栏显示状态。"
                    },
                    {
                        "name":  "notification_permission_later",
@@ -914,7 +914,7 @@
                     },
                     {
                         "name":  "nas_discover_empty_hint",
-                        "value":  "确认设备与手机连接到同一局域网后重试"
+                        "value":  "确认设备与本机连接到同一局域网后重试"
                     },
                     {
                         "name":  "nas_discover_rescan",
@@ -1900,6 +1900,78 @@
                     {
                         "name":  "music_server_idle_stopped",
                         "value":  "音乐服务器因空闲已自动关闭"
+                    },
+                    {
+                        "name":  "music_server_pin_line",
+                        "value":  "访问 PIN：%s"
+                    },
+                    {
+                        "name":  "music_server_background_failed",
+                        "value":  "未能在后台保活，离开应用后音乐服务器可能暂停"
+                    },
+                    {
+                        "name":  "web_auth_request_title",
+                        "value":  "网页端访问请求"
+                    },
+                    {
+                        "name":  "web_auth_request_message",
+                        "value":  "确认码 %s\n来自%s的浏览器请求访问音乐库"
+                    },
+                    {
+                        "name":  "web_auth_request_unknown_ip",
+                        "value":  "未知设备"
+                    },
+                    {
+                        "name":  "web_auth_request_deny",
+                        "value":  "拒绝"
+                    },
+                    {
+                        "name":  "web_auth_verify_action",
+                        "value":  "验证身份"
+                    },
+                    {
+                        "name":  "web_auth_widget_title",
+                        "value":  "验证身份以允许网页端访问夜海音乐"
+                    },
+                    {
+                        "name":  "web_auth_verified",
+                        "value":  "已允许网页端访问"
+                    },
+                    {
+                        "name":  "web_auth_expired",
+                        "value":  "请求已过期"
+                    },
+                    {
+                        "name":  "web_auth_failed",
+                        "value":  "验证失败，请重试"
+                    },
+                    {
+                        "name":  "web_auth_canceled",
+                        "value":  "已取消验证"
+                    },
+                    {
+                        "name":  "web_auth_not_enrolled",
+                        "value":  "未设置锁屏密码或生物识别，请使用听歌答题或游客模式"
+                    },
+                    {
+                        "name":  "web_auth_unsupported",
+                        "value":  "当前设备不支持系统验证，请使用听歌答题或游客模式"
+                    },
+                    {
+                        "name":  "web_auth_busy",
+                        "value":  "系统验证繁忙，请稍后重试"
+                    },
+                    {
+                        "name":  "web_auth_locked",
+                        "value":  "验证已锁定，请稍后重试或使用锁屏密码"
+                    },
+                    {
+                        "name":  "web_auth_pin_expired",
+                        "value":  "锁屏密码已过期，请先更新系统锁屏密码"
+                    },
+                    {
+                        "name":  "web_auth_timeout",
+                        "value":  "验证超时，请重试"
                     },
                     {
                         "name":  "desktop_lyrics",

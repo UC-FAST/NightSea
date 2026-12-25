@@ -321,7 +321,7 @@
                    },
                    {
                        "name":  "notification_permission_message",
-                       "value":  "Enable notifications to see import, sync, and transfer progress in the notification panel."
+                        "value":  "Enable notifications to see import, sync, transfer, and music server status in the notification panel."
                    },
                    {
                        "name":  "notification_permission_later",
@@ -1896,6 +1896,78 @@
                     {
                         "name":  "music_server_idle_stopped",
                         "value":  "Music server turned off after being idle"
+                    },
+                    {
+                        "name":  "music_server_pin_line",
+                        "value":  "Access PIN: %s"
+                    },
+                    {
+                        "name":  "music_server_background_failed",
+                        "value":  "Couldn't keep the music server running in the background. It may pause when you leave the app."
+                    },
+                    {
+                        "name":  "web_auth_request_title",
+                        "value":  "Web access request"
+                    },
+                    {
+                        "name":  "web_auth_request_message",
+                        "value":  "Confirmation code %s\nA browser at %s is requesting access to your music library"
+                    },
+                    {
+                        "name":  "web_auth_request_unknown_ip",
+                        "value":  "Unknown device"
+                    },
+                    {
+                        "name":  "web_auth_request_deny",
+                        "value":  "Deny"
+                    },
+                    {
+                        "name":  "web_auth_verify_action",
+                        "value":  "Verify"
+                    },
+                    {
+                        "name":  "web_auth_widget_title",
+                        "value":  "Verify to allow web access to NightSea"
+                    },
+                    {
+                        "name":  "web_auth_verified",
+                        "value":  "Web access approved"
+                    },
+                    {
+                        "name":  "web_auth_expired",
+                        "value":  "The request has expired"
+                    },
+                    {
+                        "name":  "web_auth_failed",
+                        "value":  "Verification failed. Try again."
+                    },
+                    {
+                        "name":  "web_auth_canceled",
+                        "value":  "Verification canceled"
+                    },
+                    {
+                        "name":  "web_auth_not_enrolled",
+                        "value":  "No lock screen password or biometrics are set up. Use the listening quiz or guest mode."
+                    },
+                    {
+                        "name":  "web_auth_unsupported",
+                        "value":  "System verification isn't supported on this device. Use the listening quiz or guest mode."
+                    },
+                    {
+                        "name":  "web_auth_busy",
+                        "value":  "System verification is busy. Try again later."
+                    },
+                    {
+                        "name":  "web_auth_locked",
+                        "value":  "Verification is locked. Try again later or use your lock screen password."
+                    },
+                    {
+                        "name":  "web_auth_pin_expired",
+                        "value":  "Your lock screen password has expired. Update it first."
+                    },
+                    {
+                        "name":  "web_auth_timeout",
+                        "value":  "Verification timed out. Try again."
                     },
                     {
                         "name":  "desktop_lyrics",

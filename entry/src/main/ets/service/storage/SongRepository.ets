@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, RdbRowUpdate, runInTransaction, updateRowsById } from '../RdbUtils';
+import { RdbRowUpdate, runInTransaction, updateRowsById } from '../RdbUtils';
 import { Song } from '../../model/Song';
 import { normalizeSongFields } from '../../model/SongNormalize';
 import { nightSeaDatabase } from '../NightSeaDatabase';
@@ -143,7 +143,14 @@ export class SongRepository {
       Logger.warn('Storage', `RDB loadSongs failed: ${err.code} ${err.message}`);
       return this.loadFromPrefs();
     } finally {
-      closeResultSet(resultSet, 'Storage', true);
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('Storage', `close result set failed: ${err.code} ${err.message}`);
+        }
+      }
     }
   }
 

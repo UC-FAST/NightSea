@@ -2,7 +2,7 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MS_PER_SECOND } from '../../common/Constants';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, runInTransaction } from '../RdbUtils';
+import { runInTransaction } from '../RdbUtils';
 import { BlocklistState } from '../../model/BlocklistState';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
@@ -88,7 +88,14 @@ export class BlocklistRepository {
       Logger.warn('Storage', `RDB loadBlocklistStates failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Storage', true);
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('Storage', `close result set failed: ${err.code} ${err.message}`);
+        }
+      }
     }
   }
 
@@ -154,7 +161,14 @@ export class BlocklistRepository {
       Logger.warn('Storage', `RDB loadBlocklistIds failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Storage', true);
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('Storage', `close result set failed: ${err.code} ${err.message}`);
+        }
+      }
     }
   }
 

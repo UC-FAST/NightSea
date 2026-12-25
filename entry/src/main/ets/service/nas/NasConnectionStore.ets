@@ -3,7 +3,7 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { generateUuid } from '../../common/IdUtil';
-import { closeResultSet, runInTransaction } from '../RdbUtils';
+import { runInTransaction } from '../RdbUtils';
 import {
   isValidNasConnection,
   normalizeNasConnection,
@@ -88,7 +88,13 @@ export class NasConnectionStore {
       Logger.warn('Nas', `load connections failed: ${error.code} ${error.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Nas');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('Nas', 'close result set failed');
+        }
+      }
     }
     result.sort((a: NasConnection, b: NasConnection): number => a.name.localeCompare(b.name));
     return result;

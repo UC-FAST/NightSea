@@ -6,7 +6,7 @@
 | --- | --- |
 | 应用名 | 夜海音乐（Night Sea） |
 | 包名 | `com.mkdir800.nightsea` |
-| 版本 | `1.5.4`（versionCode `1000025`） |
+| 版本 | `1.5.5`（versionCode `1000026`） |
 | 平台 | HarmonyOS Stage 模型，`targetSdkVersion` / `compatibleSdkVersion` 均为 `26.0.0` |
 | 设备类型 | `phone`、`tablet` |
 | 语言 | 简体中文、English |

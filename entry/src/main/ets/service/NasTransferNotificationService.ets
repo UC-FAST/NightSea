@@ -4,7 +4,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
 import { NOTIFICATION_PROGRESS_INTERVAL_MS } from '../common/CloudSyncTiming';
-import { buildBasicTextRequest } from './NotificationRequest';
+import { notificationProgressPercent } from '../common/NotificationProgressRules';
+import { publishProgressOrText } from './NotificationRequest';
 import { NasTransferKind, NasTransferResult } from './NasTransferRules';
 
 const NAS_UPLOAD_NOTIFICATION_ID: number = 3001;
@@ -60,7 +61,8 @@ class NasTransferNotificationService {
     }
     channel.lastUpdateAt = now;
     this.publishText(channel, I18n.t('nas_transfer_title'),
-      I18n.t('nas_transfer_progress', normalizedCompleted, normalizedTotal));
+      I18n.t('nas_transfer_progress', normalizedCompleted, normalizedTotal),
+      notificationProgressPercent(normalizedCompleted, normalizedTotal));
   }
 
   finish(kind: NasTransferKind, session: number, result: NasTransferResult): void {
@@ -117,7 +119,7 @@ class NasTransferNotificationService {
     const text: string = kind === NasTransferKind.UPLOAD
       ? I18n.t('nas_transfer_uploading', count)
       : I18n.t('nas_transfer_downloading', count);
-    await this.publish(channel, I18n.t('nas_transfer_title'), text);
+    await this.publish(channel, I18n.t('nas_transfer_title'), text, 0);
   }
 
   private resultText(result: NasTransferResult): string {
@@ -154,20 +156,21 @@ class NasTransferNotificationService {
     });
   }
 
-  private publishText(channel: NasTransferChannel, title: string, text: string): void {
-    this.publish(channel, title, text).catch((err: BusinessError) => {
+  private publishText(channel: NasTransferChannel, title: string, text: string,
+    progressValue?: number): void {
+    this.publish(channel, title, text, progressValue).catch((err: BusinessError) => {
       Logger.warn('Notification', `nas transfer notification publish failed: ${err.message}`);
     });
   }
 
-  private async publish(channel: NasTransferChannel, title: string, text: string): Promise<void> {
+  private async publish(channel: NasTransferChannel, title: string, text: string,
+    progressValue?: number): Promise<void> {
     if (!this.enabled) {
       return;
     }
-    const request: notificationManager.NotificationRequest =
-      buildBasicTextRequest(channel.notificationId, TRANSFER_NOTIFICATION_SLOT, title, text);
     try {
-      await notificationManager.publish(request);
+      await publishProgressOrText(channel.notificationId, TRANSFER_NOTIFICATION_SLOT,
+        title, text, progressValue);
       Logger.info('Notification', `nas transfer notification published: ${channel.notificationId}`);
     } catch (err) {
       const error: BusinessError = err as BusinessError;

@@ -4,12 +4,16 @@ import { mimeFromAudioExtension } from '../../common/AudioFormats';
 import { I18n } from '../../common/I18n';
 import { Logger } from '../../common/Logger';
 import { lyricsCopyrightSourceLabel, lyricsCopyrightText } from '../../common/LyricsCopyright';
-import { parseLrc } from '../../model/Lyrics';
+import { Lyrics, parseLrc } from '../../model/Lyrics';
 import { Song } from '../../model/Song';
+import { OnlineLyricsResult, OnlineLyricsService } from '../../service/OnlineLyricsService';
 import { SongSourceService } from '../../service/SongSourceService';
 import { LyricsSource } from '../../service/storage/LyricsSource';
 import { MusicWebAudioFile, MusicWebHost, MusicWebLibrarySnapshot } from '../../service/musicweb/MusicWebHost';
-import { buildWebLyricsJson, computeLibraryRev, WebLibrarySong } from '../../service/musicweb/MusicWebPayloads';
+import {
+  buildWebDownloadName, buildWebLyricsJson, computeLibraryRev, WebLibrarySong
+} from '../../service/musicweb/MusicWebPayloads';
+import { WebQuizSong } from '../../service/musicweb/MusicWebQuiz';
 
 /** 音乐 Web 服务器宿主所需的最小读写口（由 PlayerViewModel 提供）。 */
 export interface MusicServerHostContext {
@@ -27,6 +31,10 @@ export interface MusicServerHostContext {
   defaultCoverPath: () => Promise<string>;
   rawFileContent: (rawPath: string) => Uint8Array | undefined;
   lowPower: () => boolean;
+  /** 歌曲累计完整播放次数（本机 + 其他设备）。 */
+  playCount: (songId: string) => number;
+  /** 歌曲最近一次播放时间（毫秒时间戳）；无记录返回 0。 */
+  lastPlayedAt: (songId: string) => number;
 }
 
 function coverKeyOf(coverPath: string): string {
@@ -107,6 +115,7 @@ function buildWebLibrarySnapshot(ctx: MusicServerHostContext): MusicWebLibrarySn
       album: I18n.displayAlbum(song.album),
       durationMs: Math.max(0, Math.round(song.durationMs)),
       cover: coverKeyOf(song.coverPath),
+      downloadName: buildWebDownloadName(song.id, song.filePath, song.sourcePath),
       fav: ctx.isFavorite(song.id)
     });
   }
@@ -118,7 +127,28 @@ function buildWebLibrarySnapshot(ctx: MusicServerHostContext): MusicWebLibrarySn
   return snapshot;
 }
 
-/** 构建 HTTP 服务器使用的数据宿主：曲库/歌词/封面/音频/收藏/静态网页资源。 */
+function buildWebQuizCatalog(ctx: MusicServerHostContext): WebQuizSong[] {
+  const songs: Song[] = ctx.songs();
+  const catalog: WebQuizSong[] = [];
+  for (let i = 0; i < songs.length; i++) {
+    const song: Song = songs[i];
+    if (playableWebSong(song, ctx) === undefined) {
+      continue;
+    }
+    const artist: string = song.artist.trim().length > 0 ? I18n.displayArtist(song.artist) : '';
+    catalog.push({
+      id: song.id,
+      title: I18n.displaySongTitle(song.title),
+      artist: artist,
+      fav: ctx.isFavorite(song.id),
+      playCount: ctx.playCount(song.id),
+      lastPlayedAt: ctx.lastPlayedAt(song.id)
+    });
+  }
+  return catalog;
+}
+
+/** 构建 HTTP 服务器使用的数据宿主：曲库/歌词/封面/音频/收藏/静态网页资源/答题目录。 */
 export function buildMusicWebHost(ctx: MusicServerHostContext): MusicWebHost {
   const staticCache: Map<string, Uint8Array> = new Map<string, Uint8Array>();
   const host: MusicWebHost = {
@@ -139,6 +169,34 @@ export function buildMusicWebHost(ctx: MusicServerHostContext): MusicWebHost {
         }
       }
       return buildWebLyricsJson(songId, raw, song.durationMs, copyright);
+    },
+    sourceLyricsJson: async (songId: string, source: string): Promise<string | undefined> => {
+      const song: Song | undefined = playableWebSong(ctx.songById(songId), ctx);
+      if (song === undefined) {
+        return undefined;
+      }
+      // 每次请求使用独立实例：避免取消 App 主歌词检索或其他网页请求的在途请求。
+      const service: OnlineLyricsService = new OnlineLyricsService();
+      let result: OnlineLyricsResult = new OnlineLyricsResult('', true);
+      try {
+        result = await service.searchSource(source, song.title, song.artist, song.durationMs);
+      } catch (error) {
+        const err: BusinessError = error as BusinessError;
+        Logger.warn('MusicWeb', `source lyrics failed: ${err.code} ${err.message}`);
+        result = new OnlineLyricsResult('', true);
+      }
+      const content: string = result.content;
+      let copyright: string = '';
+      if (content.trim().length > 0) {
+        const parsed: Lyrics = parseLrc(content);
+        if (parsed.lines.length > 0) {
+          copyright = lyricsCopyrightText(lyricsCopyrightSourceLabel('api', source), parsed.hasTranslation);
+        }
+      }
+      const networkFailed: boolean = result.networkFailed && content.length === 0;
+      Logger.info('MusicWeb',
+        `source lyrics source=${source} song=${songId} hit=${content.length > 0} networkFailed=${networkFailed}`);
+      return buildWebLyricsJson(songId, content, song.durationMs, copyright, source, networkFailed);
     },
     coverPathFor: (songId: string): string => {
       const song: Song | undefined = playableWebSong(ctx.songById(songId), ctx);
@@ -173,7 +231,8 @@ export function buildMusicWebHost(ctx: MusicServerHostContext): MusicWebHost {
         staticCache.set(rawPath, bytes);
       }
       return bytes;
-    }
+    },
+    quizCatalog: (): WebQuizSong[] => buildWebQuizCatalog(ctx)
   };
   return host;
 }

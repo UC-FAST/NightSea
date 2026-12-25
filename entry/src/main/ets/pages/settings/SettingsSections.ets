@@ -402,7 +402,13 @@ export struct PlaybackSection {
     if (musicServerState.busy) {
       return I18n.t('music_server_starting');
     }
-    return musicServerState.running ? musicServerState.address : '';
+    if (!musicServerState.running) {
+      return '';
+    }
+    if (musicServerState.pin.length === 0) {
+      return musicServerState.address;
+    }
+    return `${musicServerState.address}\n${I18n.t('music_server_pin_line', musicServerState.pin)}`;
   }
 
   private serverAddressClickable(): boolean {

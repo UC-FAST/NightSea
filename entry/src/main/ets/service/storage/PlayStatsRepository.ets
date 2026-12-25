@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, runInTransaction } from '../RdbUtils';
+import { runInTransaction } from '../RdbUtils';
 import { PlayStat } from '../../model/PlayStat';
 import { nightSeaDatabase } from '../NightSeaDatabase';
 import { PreferencesStore } from './PreferencesStore';
@@ -60,7 +60,14 @@ export class PlayStatsRepository {
       Logger.warn('Storage', `RDB loadPlayStats failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Storage', true);
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('Storage', `close result set failed: ${err.code} ${err.message}`);
+        }
+      }
     }
   }
 

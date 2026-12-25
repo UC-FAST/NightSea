@@ -4,7 +4,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
 import { NOTIFICATION_PROGRESS_INTERVAL_MS } from '../common/CloudSyncTiming';
-import { buildBasicTextRequest } from './NotificationRequest';
+import { notificationProgressPercent } from '../common/NotificationProgressRules';
+import { publishProgressOrText } from './NotificationRequest';
 
 const IMPORT_SYNC_NOTIFICATION_ID: number = 1001;
 /** 导入/同步进度通知使用低优先级静默渠道：无横幅、无提示音、无状态栏图标。 */
@@ -109,7 +110,7 @@ class ImportSyncNotificationService {
     }
     this.lastUpdateAt = Date.now();
     await this.publish(I18n.t('import_notification_title'),
-      I18n.t('import_notification_progress', 0, total));
+      I18n.t('import_notification_progress', 0, total), 0);
   }
 
   async update(processed: number, total: number): Promise<void> {
@@ -122,7 +123,8 @@ class ImportSyncNotificationService {
     }
     this.lastUpdateAt = now;
     await this.publish(I18n.t('import_notification_title'),
-      I18n.t('import_notification_progress', processed, total));
+      I18n.t('import_notification_progress', processed, total),
+      notificationProgressPercent(processed, total));
   }
 
   async finish(added: number, noNewReason: string = ''): Promise<void> {
@@ -225,15 +227,14 @@ class ImportSyncNotificationService {
     }
   }
 
-  private async publish(title: string, text: string): Promise<void> {
+  private async publish(title: string, text: string, progressValue?: number): Promise<void> {
     if (!this.enabled) {
       return;
     }
     await this.resetStaleNotification();
-    const request: notificationManager.NotificationRequest =
-      buildBasicTextRequest(IMPORT_SYNC_NOTIFICATION_ID, TASK_NOTIFICATION_SLOT, title, text);
     try {
-      await notificationManager.publish(request);
+      await publishProgressOrText(IMPORT_SYNC_NOTIFICATION_ID, TASK_NOTIFICATION_SLOT,
+        title, text, progressValue);
       const active: number = await notificationManager.getActiveNotificationCount();
       Logger.info('Notification', `import/sync notification published: ${IMPORT_SYNC_NOTIFICATION_ID}, active=${active}`);
     } catch (err) {

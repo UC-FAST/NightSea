@@ -76,7 +76,13 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query songfiles failed: ${err.code} ${err.message}`);
     } finally {
-      closeResultSet(resultSet, 'CloudSync');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close result set failed');
+        }
+      }
     }
     return result;
   }
@@ -115,7 +121,13 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query blockedstates failed: ${err.code} ${err.message}`);
     } finally {
-      closeResultSet(resultSet, 'CloudSync');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close result set failed');
+        }
+      }
     }
     return result;
   }
@@ -147,7 +159,13 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query songcovers failed: ${err.code} ${err.message}`);
     } finally {
-      closeResultSet(resultSet, 'CloudSync');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close result set failed');
+        }
+      }
     }
     return result;
   }
@@ -200,7 +218,13 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query songmeta failed: ${err.code} ${err.message}`);
     } finally {
-      closeResultSet(resultSet, 'CloudSync');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close result set failed');
+        }
+      }
     }
     return result;
   }
@@ -269,7 +293,13 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query playlistmembers failed: ${err.code} ${err.message}`);
     } finally {
-      closeResultSet(resultSet, 'CloudSync');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close result set failed');
+        }
+      }
     }
     return result;
   }
@@ -306,7 +336,13 @@ export class CloudQueryStore {
       const err = error as BusinessError;
       Logger.warn('CloudSync', `query songlyrics failed: ${err.code} ${err.message}`);
     } finally {
-      closeResultSet(resultSet, 'CloudSync');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close result set failed');
+        }
+      }
     }
     return result;
   }

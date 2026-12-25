@@ -4,7 +4,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { I18n } from '../common/I18n';
 import { Logger } from '../common/Logger';
 import { NOTIFICATION_PROGRESS_INTERVAL_MS } from '../common/CloudSyncTiming';
-import { buildBasicTextRequest } from './NotificationRequest';
+import { notificationProgressPercent } from '../common/NotificationProgressRules';
+import { publishProgressOrText } from './NotificationRequest';
 
 const CLOUD_TRANSFER_NOTIFICATION_ID: number = 2001;
 const FINISH_NOTIFICATION_LINGER_MS: number = 2500;
@@ -39,7 +40,7 @@ class CloudTransferNotificationService {
     await this.publish(I18n.t('cloud_transfer_notification_title'),
       kind === CloudTransferKind.UPLOAD
         ? I18n.t('cloud_transfer_uploading', Math.max(1, total))
-        : I18n.t('cloud_transfer_downloading', Math.max(1, total)));
+        : I18n.t('cloud_transfer_downloading', Math.max(1, total)), 0);
   }
 
   async update(completed: number, total: number): Promise<void> {
@@ -52,7 +53,8 @@ class CloudTransferNotificationService {
     }
     this.lastUpdateAt = now;
     await this.publish(I18n.t('cloud_transfer_notification_title'),
-      I18n.t('cloud_transfer_progress', completed, Math.max(1, total)));
+      I18n.t('cloud_transfer_progress', completed, Math.max(1, total)),
+      notificationProgressPercent(completed, total));
   }
 
   async finish(success: boolean, storageFull: boolean = false,
@@ -102,14 +104,13 @@ class CloudTransferNotificationService {
     return this.enabled;
   }
 
-  private async publish(title: string, text: string): Promise<void> {
+  private async publish(title: string, text: string, progressValue?: number): Promise<void> {
     if (!this.enabled) {
       return;
     }
-    const request: notificationManager.NotificationRequest =
-      buildBasicTextRequest(CLOUD_TRANSFER_NOTIFICATION_ID, TRANSFER_NOTIFICATION_SLOT, title, text);
     try {
-      await notificationManager.publish(request);
+      await publishProgressOrText(CLOUD_TRANSFER_NOTIFICATION_ID, TRANSFER_NOTIFICATION_SLOT,
+        title, text, progressValue);
       Logger.info('Notification', `cloud transfer notification published: ${CLOUD_TRANSFER_NOTIFICATION_ID}`);
     } catch (err) {
       const error: BusinessError = err as BusinessError;

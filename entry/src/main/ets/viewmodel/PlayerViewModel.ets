@@ -152,6 +152,7 @@ export class PlayerViewModel {
     this.uiContext = ui;
     this.importer.flushPendingExternalToast();
     this.continuation.flushToast();
+    musicServerController.onUiReady();
   }
 
   /**
@@ -163,6 +164,7 @@ export class PlayerViewModel {
     this.uiContext = ui;
     this.importer.flushPendingExternalToast();
     this.continuation.flushToast();
+    musicServerController.onUiReady();
     const context: common.UIAbilityContext | undefined = this.context;
     if (context === undefined) {
       return;
@@ -1467,15 +1469,19 @@ export class PlayerViewModel {
           return undefined;
         }
       },
-      lowPower: (): boolean => musicServerState.lowPower
+      lowPower: (): boolean => musicServerState.lowPower,
+      playCount: (songId: string): number => this.playCount(songId),
+      lastPlayedAt: (songId: string): number => this.lastPlayedAt(songId)
     };
     const env: MusicServerEnv = {
       storage: this.storage,
-      retainBackground: (): Promise<void> => backgroundTaskCoordinator.retainOnDemandTransfer(),
+      retainBackground: (): Promise<boolean> => backgroundTaskCoordinator.retainOnDemandTransfer(),
       releaseBackground: (): Promise<void> => backgroundTaskCoordinator.releaseOnDemandTransfer(),
+      ensureNotificationPermission: (): Promise<boolean> => this.requestNotificationPermission(),
       showToast: (message: string, durationMs?: number): void => {
         this.showToast(message, durationMs === undefined ? TOAST_DEFAULT_MS : durationMs);
       },
+      getUiContext: (): UIContext | undefined => this.uiContext,
       host: buildMusicWebHost(hostContext)
     };
     return env;
@@ -2702,6 +2708,16 @@ export class PlayerViewModel {
     }
     const stat: PlayStat | undefined = this.combinedStatForSong(song);
     return stat !== undefined ? stat.count : 0;
+  }
+
+  /** 歌曲最近一次播放时间（毫秒时间戳）；无记录或不可用返回 0。*/
+  lastPlayedAt(songId: string): number {
+    const song: Song | undefined = this.songById(songId);
+    if (song === undefined || song.remoteOnly) {
+      return 0;
+    }
+    const stat: PlayStat | undefined = this.combinedStatForSong(song);
+    return stat !== undefined ? stat.lastPlayedAt : 0;
   }
 
   /** 音乐库中未被屏蔽的歌曲；云同步关闭/未登录时同时排除 cloudOnly。每次按当前状态计算。*/

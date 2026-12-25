@@ -49,6 +49,11 @@
       },
       {
         "name": "ohos.permission.DETECT_GESTURE"
+      },
+      // 音乐服务器网页端鉴权：拉起系统指纹/人脸/锁屏密码验证控件（normal/system_grant，安装即授）。
+      // 普通三方应用无法获取 ohos.permission.USER_AUTH_FROM_BACKGROUND，因此仅在前台调用。
+      {
+        "name": "ohos.permission.ACCESS_BIOMETRIC"
       }
     ],
     "metadata": [

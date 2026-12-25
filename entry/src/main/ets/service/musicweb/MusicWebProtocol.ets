@@ -15,6 +15,7 @@ export const MUSIC_WEB_IDLE_TIMEOUT_MS: number = 10 * 60 * 1000;
 export const MUSIC_WEB_IDLE_TICK_MS: number = 30000;
 /** 网页端曲库轮询间隔（非低功耗时）；网页 app.js 使用同名常量值。 */
 export const MUSIC_WEB_POLL_INTERVAL_MS: number = 20000;
+/** 网页静态资源版本：每次修改 rawfile/web 下 HTML/CSS/JS 时与 app.js 的 WEB_VERSION、index.html 查询串同步递增。 */
 export const MUSIC_WEB_ASSET_VERSION: string = '1';
 
 export enum HttpHeadStatus {
@@ -336,6 +337,10 @@ export function statusText(code: number): string {
       return 'Not Modified';
     case 400:
       return 'Bad Request';
+    case 401:
+      return 'Unauthorized';
+    case 403:
+      return 'Forbidden';
     case 404:
       return 'Not Found';
     case 405:
@@ -346,6 +351,8 @@ export function statusText(code: number): string {
       return 'Unsupported Media Type';
     case 416:
       return 'Range Not Satisfiable';
+    case 429:
+      return 'Too Many Requests';
     case 431:
       return 'Request Header Fields Too Large';
     case 500:

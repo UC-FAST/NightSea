@@ -10,12 +10,23 @@
   var COVER_MIN_THRESHOLD = 24;
   var HEADER_COMMIT_RATIO = 0.39;
   var HEADER_MIN_THRESHOLD = 60;
+  var MARQUEE_GAP = 64;
   var SWIPE_DOWN_COMMIT_PX = 64;
   var SWIPE_DOWN_VELOCITY = 1.0;
   var PAGE_COMMIT_RATIO = 0.3;
   var PAGE_COMMIT_VELOCITY = 0.35;
   var FOLLOW_RESUME_MS = 3000;
   var STORAGE_PREFIX = 'nightsea.web.';
+  var WEB_VERSION = '1';
+  var VERSION_RELOAD_KEY = 'nightsea.web.versionReload';
+  var GATE_FALLBACK_STYLE_ID = 'gate-fallback-style';
+  var GATE_REQUIRED_IDS = ['gate', 'gate-panel', 'gate-title', 'gate-intro',
+    'gate-system-zone', 'gate-system', 'gate-system-hint', 'gate-system-wait', 'gate-system-wait-title',
+    'gate-system-code-label', 'gate-system-code', 'gate-system-wait-desc', 'gate-system-countdown',
+    'gate-system-cancel', 'gate-system-error',
+    'gate-pin-zone', 'gate-pin-input', 'gate-pin-submit', 'gate-pin-hint', 'gate-pin-error',
+    'gate-quiz-zone', 'gate-or-quiz',
+    'gate-question', 'gate-hint', 'gate-options', 'gate-error', 'gate-submit', 'gate-guest', 'gate-guest-hint'];
 
   var STRINGS = {
     zh: {
@@ -36,6 +47,7 @@
       favorite: '喜欢',
       unfavorite: '取消喜欢',
       speed: '播放速度',
+      downloadSong: '保存歌曲',
       translate: '翻译',
       romaji: '罗马音',
       searchPlaceholder: '搜索歌曲、歌手或专辑',
@@ -47,7 +59,7 @@
       libraryEmpty: '曲库为空，请先在 App 中导入音乐',
       libraryEmptyShort: '暂无歌曲',
       noMatch: '没有找到匹配的歌曲',
-      connectFailed: '无法连接手机，请确认同一 Wi-Fi 且服务器已开启',
+      connectFailed: '无法连接设备，请确认同一 Wi-Fi 且服务器已开启',
       playFailed: '无法播放该歌曲（格式不支持或文件不可用）',
       favoriteFailed: '收藏失败，请重试',
       unknownSong: '未知歌曲',
@@ -57,9 +69,65 @@
       queueEmpty: '播放队列为空',
       lyricsMenuTitle: '歌词',
       lyricsMenuEmpty: '该歌曲暂无翻译或罗马音',
+      lyricsSourceTitle: '歌词来源',
+      lyricsSourceDefault: '默认',
+      lyricsSourceNetease: '网易云音乐',
+      lyricsSourceQq: 'QQ 音乐',
+      lyricsDisplayTitle: '显示',
+      lyricsSourceEmpty: '该来源暂无歌词',
+      lyricsSearchFailed: '歌词搜索失败，请检查网络后重试',
       countSongs: '共 {n} 首',
       lowPowerOn: '低功耗模式：不自动刷新',
-      lowPowerOff: '每 20 秒自动刷新'
+      lowPowerOff: '每 20 秒自动刷新',
+      gateIntro: '在设备上验证，或回答一个关于你听歌习惯的问题即可进入',
+      gateLoading: '正在获取题目…',
+      gateSubmit: '进入',
+      gateGuest: '以游客身份进入',
+      gateGuestHint: '游客可浏览并播放歌曲，会话 2 小时有效。',
+      gateMultiHint: '可多选：至少选对 2 项且不能选错',
+      gateWrong: '回答不正确，已换一题，再试试吧',
+      gateExpired: '题目已过期，已为你换一题',
+      gateRateLimited: '尝试次数过多，请 {sec} 秒后再试',
+      gateOpenFailed: '无法获取题目，请刷新重试或使用游客模式',
+      gateSessionExpired: '会话已失效，请重新验证',
+      gateSystem: '在设备上验证',
+      gateSystemHint: '在运行夜海音乐的设备上，用指纹、人脸或锁屏密码确认。',
+      gateSystemStarting: '正在发起…',
+      gateSystemOrQuiz: '或回答问题',
+      gateSystemWaitingTitle: '等待设备确认',
+      gateSystemWaiting: '请在设备上打开夜海音乐，核对确认码并完成验证。',
+      gateSystemVerifying: '已在设备上发起验证，请完成指纹、人脸或锁屏密码确认。',
+      gateSystemCodeLabel: '确认码',
+      gateSystemCountdown: '{sec} 秒后过期',
+      gateSystemCancel: '取消',
+      gateSystemDenied: '已在设备上拒绝验证',
+      gateSystemCanceled: '已取消验证',
+      gateSystemExpired: '验证请求已过期，请重试',
+      gateSystemTimeout: '设备验证超时，请重试',
+      gateSystemNotEnrolled: '设备未设置锁屏密码或生物识别，请改用听歌答题或游客模式',
+      gateSystemUnsupported: '设备不支持系统验证，请改用听歌答题或游客模式',
+      gateSystemLocked: '系统验证已锁定，请稍后重试或使用锁屏密码',
+      gateSystemBusy: '系统验证繁忙，请稍后重试',
+      gateSystemPinExpired: '设备锁屏密码已过期，请先更新系统锁屏密码',
+      gateSystemFailed: '验证失败，请重试',
+      gateSystemRateLimited: '请求过于频繁，请 {sec} 秒后再试',
+      gateSystemStartFailed: '无法发起设备验证，请重试或使用答题/游客模式',
+      gatePinPlaceholder: '4位PIN码，由数字和字母组成',
+      gatePinSubmit: '验证',
+      gatePinChecking: '验证中…',
+      gatePinHint: 'PIN 码显示在设备端 App 的音乐服务器设置中。',
+      gatePinInvalid: '请输入 4 位字母或数字',
+      gatePinWrong: 'PIN 码不正确，请重试',
+      gatePinUnavailable: 'PIN 码不可用，请在设备上重新开启音乐服务器',
+      guestNoFavorite: '游客模式下无法收藏歌曲',
+      quiz_recent_frequent: '选出最近常听的 2 首歌',
+      quiz_recent_played: '以下哪些歌曲你最近播放过？',
+      quiz_never_played: '以下哪些歌曲你从未播放过？',
+      quiz_favorite_pick: '以下哪些歌曲已加入收藏？',
+      quiz_favorite_recent: '以下哪些歌曲已收藏且最近播放过？',
+      quiz_long_unplayed: '以下哪些歌曲你很久没听了？',
+      quiz_frequent_pick: '以下哪首歌较为常听？',
+      quiz_latest_played: '最近一次播放的是哪首歌？'
     },
     en: {
       appName: 'NightSea Online',
@@ -79,6 +147,7 @@
       favorite: 'Like',
       unfavorite: 'Unlike',
       speed: 'Playback speed',
+      downloadSong: 'Save song',
       translate: 'Translation',
       romaji: 'Romaji',
       searchPlaceholder: 'Search songs, artists, or albums',
@@ -90,7 +159,7 @@
       libraryEmpty: 'Library is empty. Import music in the app first.',
       libraryEmptyShort: 'No songs',
       noMatch: 'No matching songs',
-      connectFailed: "Can't reach the phone. Make sure both devices are on the same Wi-Fi and the server is on.",
+      connectFailed: "Can't reach the device. Make sure both devices are on the same Wi-Fi and the server is on.",
       playFailed: "Can't play this song (unsupported format or file unavailable)",
       favoriteFailed: "Couldn't update favorite. Try again.",
       unknownSong: 'Unknown song',
@@ -100,9 +169,65 @@
       queueEmpty: 'Play queue is empty',
       lyricsMenuTitle: 'Lyrics',
       lyricsMenuEmpty: 'No translation or romaji for this song',
+      lyricsSourceTitle: 'Lyrics source',
+      lyricsSourceDefault: 'Default',
+      lyricsSourceNetease: 'NetEase Cloud Music',
+      lyricsSourceQq: 'QQ Music',
+      lyricsDisplayTitle: 'Display',
+      lyricsSourceEmpty: 'No lyrics found from this source',
+      lyricsSearchFailed: "Couldn't search lyrics. Check your connection and try again.",
       countSongs: '{n} songs',
       lowPowerOn: 'Low power mode: no auto refresh',
-      lowPowerOff: 'Auto refresh every 20s'
+      lowPowerOff: 'Auto refresh every 20s',
+      gateIntro: 'Verify on your device, or answer a question about your listening habits to enter',
+      gateLoading: 'Loading question…',
+      gateSubmit: 'Enter',
+      gateGuest: 'Continue as guest',
+      gateGuestHint: 'Guests can browse and play music. Guest sessions last 2 hours.',
+      gateMultiHint: 'Multi-select: pick at least 2 correct options; any wrong choice fails',
+      gateWrong: 'Incorrect. Here is a new question — try again.',
+      gateExpired: 'The question expired. Here is a new one.',
+      gateRateLimited: 'Too many attempts. Try again in {sec}s.',
+      gateOpenFailed: "Couldn't load a question. Refresh to retry or continue as guest.",
+      gateSessionExpired: 'Your session expired. Please verify again.',
+      gateSystem: 'Verify on device',
+      gateSystemHint: 'Confirm with fingerprint, face, or lock screen password on the device running NightSea.',
+      gateSystemStarting: 'Starting…',
+      gateSystemOrQuiz: 'Or answer a question',
+      gateSystemWaitingTitle: 'Waiting for device confirmation',
+      gateSystemWaiting: 'Open NightSea on your device, check the code, and complete verification.',
+      gateSystemVerifying: 'Verification started on your device. Finish with fingerprint, face, or lock screen password.',
+      gateSystemCodeLabel: 'Confirmation code',
+      gateSystemCountdown: 'Expires in {sec}s',
+      gateSystemCancel: 'Cancel',
+      gateSystemDenied: 'Verification was declined on the device',
+      gateSystemCanceled: 'Verification canceled',
+      gateSystemExpired: 'The request expired. Try again.',
+      gateSystemTimeout: 'Device verification timed out. Try again.',
+      gateSystemNotEnrolled: 'The device has no lock screen password or biometrics. Use the quiz or guest mode.',
+      gateSystemUnsupported: 'System verification is not supported on the device. Use the quiz or guest mode.',
+      gateSystemLocked: 'System verification is locked. Try again later or use the lock screen password.',
+      gateSystemBusy: 'System verification is busy. Try again later.',
+      gateSystemPinExpired: 'The device lock screen password has expired. Update it first.',
+      gateSystemFailed: 'Verification failed. Try again.',
+      gateSystemRateLimited: 'Too many requests. Try again in {sec}s.',
+      gateSystemStartFailed: "Couldn't start device verification. Try again or use the quiz/guest mode.",
+      gatePinPlaceholder: '4-character PIN (letters and digits)',
+      gatePinSubmit: 'Verify',
+      gatePinChecking: 'Verifying…',
+      gatePinHint: 'Find the PIN in the music server settings in the app.',
+      gatePinInvalid: 'Enter the 4-character PIN.',
+      gatePinWrong: 'Incorrect PIN. Try again.',
+      gatePinUnavailable: 'PIN is unavailable. Turn the music server off and on again on your device.',
+      guestNoFavorite: "Guests can't favorite songs.",
+      quiz_recent_frequent: "Select the 2 songs you've been listening to most lately",
+      quiz_recent_played: 'Which of these songs did you play recently?',
+      quiz_never_played: 'Which of these songs have you never played?',
+      quiz_favorite_pick: 'Which of these songs are in your favorites?',
+      quiz_favorite_recent: 'Which of these songs are favorited and played recently?',
+      quiz_long_unplayed: "Which of these songs haven't you played in a long time?",
+      quiz_frequent_pick: 'Which of these songs do you listen to more often?',
+      quiz_latest_played: 'Which song did you play most recently?'
     }
   };
 
@@ -122,6 +247,8 @@
     modeShuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7h3.2c4.2 0 5.8 10 10 10h3.3"/><path d="M17 4l3.5 3L17 10"/><path d="M3.5 17h3.2c1.7 0 2.9-1.5 4-3.4"/><path d="M14.5 7h5.5"/><path d="M17 14l3.5 3-3.5 3"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 4.5V8h-3.5"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4h10.2L20 8.3V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 .5-1z"/><path d="M8.5 4v5h6.5V4"/><path d="M8.5 20v-6h7v6"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
     xmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
     playing: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z"/></svg>',
@@ -170,6 +297,9 @@
     refreshing: false,
     pollTimer: -1,
     lyricsCache: new Map(),
+    lyricsSourceCache: new Map(),
+    lyricsSource: 'default',
+    lyricsRequestSeq: 0,
     lyrics: null,
     lyricsSongId: '',
     lyricsLoading: false,
@@ -181,6 +311,11 @@
     programmaticScrollUntil: 0,
     lyricActive: false,
     isPlaying: false,
+    audioSwitching: false,
+    bgUrl: '',
+    bgFrontKey: 'base',
+    bgToken: 0,
+    lyricsAnimate: false,
     draggingProgress: false,
     progressPreviewMs: 0,
     failCount: 0,
@@ -191,7 +326,32 @@
     savedPositionMs: 0,
     lastSaveAt: 0,
     lyricPointerStart: null,
-    focusY: 300
+    focusY: 300,
+    authenticated: false,
+    role: '',
+    started: false,
+    gateOpen: false,
+    gateBusy: false,
+    gateLocked: false,
+    gateLockSec: 0,
+    gateQuiz: null,
+    gateSelected: [],
+    gateLockTicker: -1,
+    systemStarting: false,
+    systemWaiting: false,
+    systemRequestId: '',
+    systemExpireAt: 0,
+    systemPollInterval: 1500,
+    systemPollTimer: -1,
+    systemCountdownTimer: -1,
+    systemSeq: 0,
+    systemLocked: false,
+    systemLockSec: 0,
+    systemLockTicker: -1,
+    pinBusy: false,
+    pinLocked: false,
+    pinLockSec: 0,
+    pinLockTicker: -1
   };
 
   var layout = { mode: 'normal' };
@@ -204,6 +364,7 @@
 
   function cacheEls() {
     els.bgImg = $('bg-img');
+    els.bgImgNext = $('bg-img-next');
     els.topbar = $('topbar');
     els.btnBack = $('btn-back');
     els.dots = [$('dot-0'), $('dot-1')];
@@ -213,6 +374,7 @@
     els.cover = $('cover');
     els.coverBase = $('cover-base');
     els.coverPreview = $('cover-preview');
+    els.btnDownload = $('btn-download');
     els.title = $('title');
     els.artist = $('artist');
     els.btnFav = $('btn-fav');
@@ -286,6 +448,36 @@
 
     els.toast = $('toast');
     els.audio = $('audio');
+
+    els.gate = $('gate');
+    els.gatePanel = $('gate-panel');
+    els.gateTitle = $('gate-title');
+    els.gateIntro = $('gate-intro');
+    els.gateSystemZone = $('gate-system-zone');
+    els.gateSystem = $('gate-system');
+    els.gateSystemHint = $('gate-system-hint');
+    els.gateSystemWait = $('gate-system-wait');
+    els.gateSystemWaitTitle = $('gate-system-wait-title');
+    els.gateSystemCodeLabel = $('gate-system-code-label');
+    els.gateSystemCode = $('gate-system-code');
+    els.gateSystemWaitDesc = $('gate-system-wait-desc');
+    els.gateSystemCountdown = $('gate-system-countdown');
+    els.gateSystemCancel = $('gate-system-cancel');
+    els.gateSystemError = $('gate-system-error');
+    els.gatePinZone = $('gate-pin-zone');
+    els.gatePinInput = $('gate-pin-input');
+    els.gatePinSubmit = $('gate-pin-submit');
+    els.gatePinHint = $('gate-pin-hint');
+    els.gatePinError = $('gate-pin-error');
+    els.gateQuizZone = $('gate-quiz-zone');
+    els.gateOrQuiz = $('gate-or-quiz');
+    els.gateQuestion = $('gate-question');
+    els.gateHint = $('gate-hint');
+    els.gateOptions = $('gate-options');
+    els.gateError = $('gate-error');
+    els.gateSubmit = $('gate-submit');
+    els.gateGuest = $('gate-guest');
+    els.gateGuestHint = $('gate-guest-hint');
   }
 
   /* ---------------- 基础工具 ---------------- */
@@ -348,6 +540,9 @@
       if (!res.ok) {
         var err = new Error('http_' + res.status);
         err.status = res.status;
+        if (res.status === 401) {
+          handleAuthLost();
+        }
         throw err;
       }
       return res.json();
@@ -403,6 +598,7 @@
     els.btnNext.innerHTML = ICONS.next;
     els.btnQueue.innerHTML = ICONS.queue;
     els.btnLyricsMenu.innerHTML = ICONS.lyrics;
+    els.btnDownload.innerHTML = ICONS.save;
     els.btnRefresh.innerHTML = ICONS.refresh;
     els.btnLibraryClose.innerHTML = ICONS.close;
     els.btnQueueClose.innerHTML = ICONS.close;
@@ -430,6 +626,8 @@
     els.progress.setAttribute('aria-label', t('progress'));
     els.btnSpeed.setAttribute('aria-label', t('speed'));
     els.btnSpeed.title = t('speed');
+    els.btnDownload.setAttribute('aria-label', t('downloadSong'));
+    els.btnDownload.title = t('downloadSong');
     els.speedPopPanel.setAttribute('aria-label', t('speed'));
     els.speedPopPanel.setAttribute('aria-valuemin', String(SPEEDS[0]));
     els.speedPopPanel.setAttribute('aria-valuemax', String(SPEEDS[SPEEDS.length - 1]));
@@ -450,6 +648,60 @@
     els.lyricsMenuTitle.textContent = t('lyricsMenuTitle');
     els.lyricsMenuSheet.setAttribute('aria-label', t('lyricsMenuTitle'));
     els.btnLyricsMenuClose.setAttribute('aria-label', t('close'));
+
+    applyGateStaticStrings();
+  }
+
+  function applyGateStaticStrings() {
+    if (els.gateTitle) {
+      els.gateTitle.textContent = t('appName');
+    }
+    if (els.gatePanel) {
+      els.gatePanel.setAttribute('aria-label', t('appName'));
+    }
+    if (els.gateIntro) {
+      els.gateIntro.textContent = t('gateIntro');
+    }
+    if (els.gateSystem) {
+      els.gateSystem.textContent = t('gateSystem');
+    }
+    if (els.gateSystemHint) {
+      els.gateSystemHint.textContent = t('gateSystemHint');
+    }
+    if (els.gateSystemWaitTitle) {
+      els.gateSystemWaitTitle.textContent = t('gateSystemWaitingTitle');
+    }
+    if (els.gateSystemCodeLabel) {
+      els.gateSystemCodeLabel.textContent = t('gateSystemCodeLabel');
+    }
+    if (els.gateSystemWaitDesc) {
+      els.gateSystemWaitDesc.textContent = t('gateSystemWaiting');
+    }
+    if (els.gateSystemCancel) {
+      els.gateSystemCancel.textContent = t('gateSystemCancel');
+    }
+    if (els.gatePinInput) {
+      els.gatePinInput.placeholder = t('gatePinPlaceholder');
+      els.gatePinInput.setAttribute('aria-label', t('gatePinPlaceholder'));
+    }
+    if (els.gatePinSubmit) {
+      els.gatePinSubmit.textContent = t('gatePinSubmit');
+    }
+    if (els.gatePinHint) {
+      els.gatePinHint.textContent = t('gatePinHint');
+    }
+    if (els.gateOrQuiz) {
+      els.gateOrQuiz.textContent = t('gateSystemOrQuiz');
+    }
+    if (els.gateSubmit) {
+      els.gateSubmit.textContent = t('gateSubmit');
+    }
+    if (els.gateGuest) {
+      els.gateGuest.textContent = t('gateGuest');
+    }
+    if (els.gateGuestHint) {
+      els.gateGuestHint.textContent = t('gateGuestHint');
+    }
   }
 
   /* ---------------- 播放模式与曲序 ---------------- */
@@ -605,6 +857,20 @@
     }
   }
 
+  function pauseAudioForSwitch() {
+    var audio = els.audio;
+    if (!audio) {
+      return;
+    }
+    try {
+      if (!audio.paused) {
+        audio.pause();
+      }
+    } catch (err) {
+      // 忽略暂停失败，后续仍会切换 src
+    }
+  }
+
   function selectSong(id, autoplay, startMs, keepFailures) {
     var song = findSong(id);
     if (!song) {
@@ -624,6 +890,8 @@
       }
       return;
     }
+    state.audioSwitching = true;
+    pauseAudioForSwitch();
     state.currentId = id;
     writePersisted('currentId', id);
     state.pinnedLine = -1;
@@ -780,10 +1048,15 @@
     }
     if (target && target.id !== state.currentId) {
       selectSong(target.id, true);
+    } else if (target) {
+      startAudio();
     }
   }
 
   function handleEnded() {
+    if (state.audioSwitching) {
+      return;
+    }
     if (state.songs.length === 0) {
       return;
     }
@@ -806,6 +1079,7 @@
   }
 
   function handleAudioError() {
+    state.audioSwitching = false;
     if (!state.currentId) {
       return;
     }
@@ -864,6 +1138,10 @@
   }
 
   function toggleFavorite() {
+    if (state.role === 'guest') {
+      toast(t('guestNoFavorite'));
+      return;
+    }
     var song = findSong(state.currentId);
     if (!song) {
       return;
@@ -876,9 +1154,19 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ favorite: next })
     }).then(function (res) {
+      if (!res.ok) {
+        var err = new Error('http_' + res.status);
+        err.status = res.status;
+        if (res.status === 401) {
+          handleAuthLost();
+        }
+        throw err;
+      }
       return res.json().then(function (data) {
-        if (!res.ok || !data || !data.ok) {
-          throw new Error('favorite_failed');
+        if (!data || !data.ok) {
+          var bad = new Error('favorite_failed');
+          bad.status = res.status;
+          throw bad;
         }
         return data;
       });
@@ -894,7 +1182,7 @@
       if (state.libraryOpen) {
         renderLibraryList();
       }
-    }).catch(function () {
+    }).catch(function (err) {
       var latest = findSong(song.id);
       if (latest) {
         latest.fav = !next;
@@ -903,7 +1191,11 @@
       if (state.libraryOpen) {
         renderLibraryList();
       }
-      toast(t('favoriteFailed'));
+      if (err && err.status === 403) {
+        toast(t('guestNoFavorite'));
+      } else if (!err || err.status !== 401) {
+        toast(t('favoriteFailed'));
+      }
     });
   }
 
@@ -920,7 +1212,8 @@
 
   function updateProgressUI() {
     var dur = currentDurationMs();
-    var pos = state.draggingProgress ? state.progressPreviewMs : Math.max(0, (els.audio.currentTime || 0) * 1000);
+    var pos = state.draggingProgress ? state.progressPreviewMs
+      : (state.audioSwitching ? 0 : Math.max(0, (els.audio.currentTime || 0) * 1000));
     var clamped = Math.max(0, Math.min(pos, dur > 0 ? dur : pos));
     var ratio = dur > 0 ? clamped / dur : 0;
     els.progressFill.style.width = (ratio * 100).toFixed(2) + '%';
@@ -989,11 +1282,90 @@
     }
   }
 
+  function measureMarquee(el) {
+    if (!el) {
+      return;
+    }
+    var content = el.querySelector('.marquee-content');
+    var primary = content ? content.querySelector('.marquee-text') : null;
+    var text = el.dataset.marqueeText || '';
+    if (!content || !primary || text.length === 0) {
+      el.classList.remove('marquee-on');
+      return;
+    }
+    var available = el.clientWidth;
+    if (available <= 0) {
+      el.classList.remove('marquee-on');
+      return;
+    }
+    var textWidth = primary.getBoundingClientRect().width;
+    if (!isFinite(textWidth) || textWidth <= available + 1) {
+      el.classList.remove('marquee-on');
+      return;
+    }
+    var distance = textWidth + MARQUEE_GAP;
+    el.style.setProperty('--marquee-shift', (-distance).toFixed(1) + 'px');
+    el.style.setProperty('--marquee-duration', Math.max(6, distance / 36).toFixed(2) + 's');
+    el.classList.add('marquee-on');
+  }
+
+  function setMarqueeText(el, text) {
+    if (!el) {
+      return;
+    }
+    var value = text || '';
+    el.dataset.marqueeText = value;
+    el.setAttribute('aria-label', value);
+    if (value.length > 0) {
+      el.setAttribute('title', value);
+    } else {
+      el.removeAttribute('title');
+    }
+    el.classList.remove('marquee-on');
+    el.textContent = '';
+    var content = document.createElement('span');
+    content.className = 'marquee-content';
+    var primary = document.createElement('span');
+    primary.className = 'marquee-text';
+    primary.textContent = value;
+    var dup = document.createElement('span');
+    dup.className = 'marquee-text marquee-dup';
+    dup.setAttribute('aria-hidden', 'true');
+    dup.textContent = value;
+    content.appendChild(primary);
+    content.appendChild(dup);
+    el.appendChild(content);
+    measureMarquee(el);
+  }
+
+  function refreshMarquees() {
+    measureMarquee(els.title);
+    measureMarquee(els.lyricsTitle);
+  }
+
+  function updateLyricsMarqueeActivity() {
+    if (!els.lyricsTitle) {
+      return;
+    }
+    var visible = state.sideBySide || state.page === 'lyrics';
+    var busy = false;
+    if (typeof headSwipe !== 'undefined' && headSwipe) {
+      busy = headSwipe.dragging || headSwipe.animating;
+    }
+    els.lyricsTitle.classList.toggle('marquee-paused', !visible || busy);
+  }
+
   function setHeadLayerText(layer, song) {
     var titleEl = layer.querySelector('.head-title');
     var artistEl = layer.querySelector('.head-artist');
+    var title = song ? (song.title || t('unknownSong')) : '';
     if (titleEl) {
-      titleEl.textContent = song ? (song.title || t('unknownSong')) : '';
+      if (layer === els.headCur) {
+        setMarqueeText(titleEl, title);
+      } else {
+        titleEl.classList.remove('marquee-on');
+        titleEl.textContent = title;
+      }
     }
     if (artistEl) {
       artistEl.textContent = song ? (song.artist || '') : '';
@@ -1017,18 +1389,69 @@
     });
     els.headPrev.style.visibility = 'hidden';
     els.headNext.style.visibility = 'hidden';
+    updateLyricsMarqueeActivity();
+  }
+
+  function clearBackgroundCover() {
+    state.bgUrl = '';
+    state.bgToken++;
+    [els.bgImg, els.bgImgNext].forEach(function (img) {
+      if (!img) {
+        return;
+      }
+      img.onload = null;
+      img.onerror = null;
+      img.classList.add('is-empty');
+    });
+  }
+
+  function setBackgroundCover(url) {
+    if (!url) {
+      clearBackgroundCover();
+      return;
+    }
+    if (state.bgUrl === url || !els.bgImg || !els.bgImgNext) {
+      return;
+    }
+    state.bgUrl = url;
+    var token = ++state.bgToken;
+    var frontIsBase = state.bgFrontKey !== 'next';
+    var outgoing = frontIsBase ? els.bgImg : els.bgImgNext;
+    var incoming = frontIsBase ? els.bgImgNext : els.bgImg;
+    incoming.onload = function () {
+      if (token !== state.bgToken || state.bgUrl !== url) {
+        return;
+      }
+      incoming.onload = null;
+      incoming.onerror = null;
+      outgoing.classList.add('is-empty');
+      incoming.classList.remove('is-empty');
+      state.bgFrontKey = frontIsBase ? 'next' : 'base';
+    };
+    incoming.onerror = function () {
+      if (token === state.bgToken) {
+        incoming.onerror = null;
+        if (state.bgUrl === url) {
+          state.bgUrl = '';
+        }
+      }
+    };
+    incoming.classList.add('is-empty');
+    incoming.src = url;
   }
 
   function renderNowPlaying() {
     var song = findSong(state.currentId);
     resetHeadLayers();
     if (!song) {
-      els.title.textContent = t('libraryEmptyShort');
+      var emptyTitle = t('libraryEmptyShort');
+      setMarqueeText(els.title, emptyTitle);
       els.artist.textContent = '';
-      els.lyricsTitle.textContent = els.title.textContent;
+      setMarqueeText(els.lyricsTitle, emptyTitle);
       els.lyricsArtist.textContent = '';
-      els.bgImg.classList.add('is-empty');
+      clearBackgroundCover();
       setFavEnabled(false);
+      setDownloadEnabled(false);
       renderFavorite(false);
       if (mainScrubber) {
         mainScrubber.renderIdle();
@@ -1038,16 +1461,15 @@
       }
       return;
     }
-    els.title.textContent = song.title || t('unknownSong');
-    els.artist.textContent = song.artist || '';
-    els.lyricsTitle.textContent = els.title.textContent;
-    els.lyricsArtist.textContent = song.artist || '';
-    var url = coverUrl(song);
-    els.bgImg.classList.remove('is-empty');
-    if (els.bgImg.getAttribute('src') !== url) {
-      els.bgImg.src = url;
-    }
+    var titleText = song.title || t('unknownSong');
+    var artistText = song.artist || '';
+    setMarqueeText(els.title, titleText);
+    els.artist.textContent = artistText;
+    setMarqueeText(els.lyricsTitle, titleText);
+    els.lyricsArtist.textContent = artistText;
+    setBackgroundCover(coverUrl(song));
     setFavEnabled(true);
+    setDownloadEnabled(true);
     renderFavorite(false);
     if (mainScrubber) {
       mainScrubber.renderIdle();
@@ -1064,6 +1486,26 @@
   function setFavEnabled(enabled) {
     els.btnFav.disabled = !enabled;
     els.btnFav2.disabled = !enabled;
+  }
+
+  function setDownloadEnabled(enabled) {
+    els.btnDownload.disabled = !enabled;
+  }
+
+  function downloadCurrentSong() {
+    var song = findSong(state.currentId);
+    if (!song) {
+      return;
+    }
+    var name = song.downloadName || ((song.title || t('unknownSong')) +
+      (song.artist ? ' - ' + song.artist : ''));
+    var anchor = document.createElement('a');
+    anchor.href = '/api/stream/' + encodeURIComponent(song.id);
+    anchor.download = name;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
   }
 
   function renderFavorite(pop) {
@@ -1116,10 +1558,49 @@
 
   /* ---------------- 歌词 ---------------- */
 
+  function emptyLyricsPayload(songId) {
+    return {
+      songId: songId || '',
+      hasLyrics: false,
+      hasTimeline: false,
+      hasTranslation: false,
+      hasRomaji: false,
+      copyright: '',
+      source: '',
+      networkFailed: false,
+      lines: []
+    };
+  }
+
+  function isOnlineLyricsSource(source) {
+    return source === 'netease' || source === 'qq';
+  }
+
+  function sourceLyricsCacheKey(songId, source) {
+    return songId + '\n' + source;
+  }
+
+  function fetchDefaultLyrics(id, token) {
+    apiGet('/api/lyrics/' + encodeURIComponent(id)).then(function (data) {
+      if (token !== state.lyricsRequestSeq || state.currentId !== id || state.lyricsSource !== 'default') {
+        return;
+      }
+      state.lyricsCache.set(id, data);
+      applyLyrics(data);
+    }).catch(function () {
+      if (token !== state.lyricsRequestSeq || state.currentId !== id || state.lyricsSource !== 'default') {
+        return;
+      }
+      applyLyrics(emptyLyricsPayload(id));
+    });
+  }
+
   function loadLyrics(id) {
+    state.lyricsSource = 'default';
     state.lyricsSongId = id;
     state.pinnedLine = -1;
     state.currentLine = -1;
+    var token = ++state.lyricsRequestSeq;
     var cached = state.lyricsCache.get(id);
     if (cached) {
       state.lyricsLoading = false;
@@ -1129,45 +1610,135 @@
     state.lyrics = null;
     state.lyricsLoading = true;
     renderLyrics();
-    apiGet('/api/lyrics/' + encodeURIComponent(id)).then(function (data) {
-      state.lyricsCache.set(id, data);
-      if (state.currentId === id) {
+    fetchDefaultLyrics(id, token);
+  }
+
+  function restoreSourceLyrics(id, source, payload) {
+    state.lyricsSongId = id;
+    state.lyricsSource = source;
+    state.lyrics = payload;
+    state.lyricsLoading = false;
+    state.pinnedLine = -1;
+    state.currentLine = -1;
+    state.lyricsAnimate = true;
+    renderLyrics();
+    if (payload && payload.hasLyrics && state.lyricActive) {
+      jumpToCurrentLine();
+    }
+  }
+
+  function rollbackSourceLyricsFailure(id, source, snapshot, networkFailed) {
+    if (state.currentId !== id || state.lyricsSource !== source) {
+      return;
+    }
+    toast(t(networkFailed ? 'lyricsSearchFailed' : 'lyricsSourceEmpty'));
+    var prevSource = snapshot.source;
+    var prevPayload = snapshot.lyrics;
+    if (!prevPayload && isOnlineLyricsSource(prevSource)) {
+      prevPayload = state.lyricsSourceCache.get(sourceLyricsCacheKey(id, prevSource)) || null;
+    }
+    state.lyricsRequestSeq++;
+    if (prevSource === 'default' && !prevPayload) {
+      loadLyrics(id);
+      return;
+    }
+    if (prevPayload) {
+      restoreSourceLyrics(id, prevSource, prevPayload);
+      return;
+    }
+    loadLyrics(id);
+  }
+
+  function fetchSourceLyrics(id, source, snapshot) {
+    var token = ++state.lyricsRequestSeq;
+    state.lyricsSongId = id;
+    state.lyricsSource = source;
+    state.pinnedLine = -1;
+    state.currentLine = -1;
+    state.lyrics = null;
+    state.lyricsLoading = true;
+    renderLyrics();
+    apiGet('/api/lyrics/' + encodeURIComponent(id) + '?source=' + encodeURIComponent(source))
+      .then(function (data) {
+        if (token !== state.lyricsRequestSeq || state.currentId !== id || state.lyricsSource !== source) {
+          return;
+        }
+        if (data && data.hasLyrics) {
+          state.lyricsSourceCache.set(sourceLyricsCacheKey(id, source), data);
+          applyLyrics(data);
+          return;
+        }
+        rollbackSourceLyricsFailure(id, source, snapshot, !!(data && data.networkFailed));
+      }).catch(function (err) {
+        if (token !== state.lyricsRequestSeq || state.currentId !== id || state.lyricsSource !== source) {
+          return;
+        }
+        if (err && err.status === 401) {
+          state.lyricsLoading = false;
+          return;
+        }
+        rollbackSourceLyricsFailure(id, source, snapshot, true);
+      });
+  }
+
+  function switchLyricsSource(source) {
+    var song = findSong(state.currentId);
+    if (!song) {
+      return;
+    }
+    if (source !== 'default' && !isOnlineLyricsSource(source)) {
+      return;
+    }
+    closeLyricsMenu();
+    if (source === state.lyricsSource) {
+      return;
+    }
+    var id = song.id;
+    var snapshot = {
+      source: state.lyricsSource,
+      lyrics: state.lyrics
+    };
+    if (source === 'default') {
+      state.lyricsSource = 'default';
+      state.lyricsSongId = id;
+      state.pinnedLine = -1;
+      state.currentLine = -1;
+      var defaultToken = ++state.lyricsRequestSeq;
+      var cachedDefault = state.lyricsCache.get(id);
+      if (cachedDefault) {
         state.lyricsLoading = false;
-        applyLyrics(data);
+        applyLyrics(cachedDefault);
+        return;
       }
-    }).catch(function () {
-      if (state.currentId === id) {
-        state.lyricsLoading = false;
-        state.lyrics = {
-          songId: id,
-          hasLyrics: false,
-          hasTimeline: false,
-          hasTranslation: false,
-          hasRomaji: false,
-          copyright: '',
-          lines: []
-        };
-        renderLyrics();
-      }
-    });
+      state.lyrics = null;
+      state.lyricsLoading = true;
+      renderLyrics();
+      fetchDefaultLyrics(id, defaultToken);
+      return;
+    }
+    var cachedSource = state.lyricsSourceCache.get(sourceLyricsCacheKey(id, source));
+    if (cachedSource) {
+      state.lyricsSongId = id;
+      state.lyricsSource = source;
+      state.lyricsLoading = false;
+      state.pinnedLine = -1;
+      state.currentLine = -1;
+      state.lyricsRequestSeq++;
+      applyLyrics(cachedSource);
+      return;
+    }
+    fetchSourceLyrics(id, source, snapshot);
   }
 
   function applyLyrics(data) {
     if (data && data.songId && data.songId !== state.currentId) {
       return;
     }
-    state.lyrics = data || {
-      songId: state.currentId,
-      hasLyrics: false,
-      hasTimeline: false,
-      hasTranslation: false,
-      hasRomaji: false,
-      copyright: '',
-      lines: []
-    };
+    state.lyrics = data || emptyLyricsPayload(state.currentId);
     state.lyricsLoading = false;
     state.pinnedLine = -1;
     state.currentLine = -1;
+    state.lyricsAnimate = true;
     renderLyrics();
     if (state.lyricActive) {
       jumpToCurrentLine();
@@ -1219,6 +1790,7 @@
 
   function renderLyrics() {
     var list = els.lyricsList;
+    list.classList.remove('switch-in');
     list.textContent = '';
     state.lineEls = [];
     var payload = state.lyrics;
@@ -1267,7 +1839,12 @@
       if (copyright) {
         list.appendChild(buildCopyrightElement(copyright));
       }
+      if (state.lyricsAnimate) {
+        void list.offsetWidth;
+        list.classList.add('switch-in');
+      }
     }
+    state.lyricsAnimate = false;
     if (state.lyricsMenuOpen) {
       renderLyricsMenu();
     }
@@ -1467,11 +2044,14 @@
     var w = window.innerWidth;
     var h = window.innerHeight;
     var safeTop = safeTopPx();
+    var wide = w >= 600;
+    document.body.classList.toggle('wide-player', wide && !state.sideBySide);
     var cover;
     var focusY;
     var padTop;
     var padBottom;
     var sidePad;
+    var infoMarginTop;
     if (layout.mode === 'sbs') {
       var wideCover = Math.max(150, Math.min(w * 0.62 - 32 - 24, h * 0.52));
       var colW = w * 0.5;
@@ -1481,6 +2061,17 @@
       padTop = blank;
       padBottom = blank;
       sidePad = Math.max(40, (colW - 620) / 2);
+      infoMarginTop = 16;
+    } else if (wide) {
+      var compactWide = h < 480;
+      var wideMin = compactWide ? 120 : 150;
+      var wideRatio = compactWide ? 0.46 : 0.52;
+      cover = Math.max(wideMin, Math.min(w * 0.62 - 32 - 24, h * wideRatio));
+      focusY = h / 2 - 96;
+      padTop = Math.max(0, h * 0.4 - 114 - safeTop);
+      padBottom = h * 0.4;
+      sidePad = Math.max(40, (w - 620) / 2);
+      infoMarginTop = compactWide ? 8 : 16;
     } else if (layout.mode === 'compact') {
       cover = Math.max(72, Math.min(130, h - safeTop - 24 - 56 - 120, w - 32));
       var bandTop = safeTop + 48 + 8;
@@ -1490,19 +2081,23 @@
       padTop = bandCenter;
       padBottom = h - bandCenter;
       sidePad = Math.max(40, (w - 620) / 2);
+      infoMarginTop = 4;
     } else {
       cover = Math.max(190, Math.min(w - 32, h * 0.40));
       focusY = h / 2 - 96;
       padTop = Math.max(0, h * 0.4 - 114 - safeTop);
       padBottom = h * 0.4;
       sidePad = Math.max(40, (w - 620) / 2);
+      infoMarginTop = 24;
     }
     state.focusY = focusY;
     var rootStyle = document.documentElement.style;
     rootStyle.setProperty('--cover-size', cover.toFixed(1) + 'px');
+    rootStyle.setProperty('--info-margin-top', infoMarginTop + 'px');
     rootStyle.setProperty('--lyric-side-padding', sidePad.toFixed(1) + 'px');
     rootStyle.setProperty('--lyric-pad-top', padTop.toFixed(1) + 'px');
     rootStyle.setProperty('--lyric-pad-bottom', padBottom.toFixed(1) + 'px');
+    refreshMarquees();
   }
 
   function applyPageTransform(anim) {
@@ -1530,17 +2125,20 @@
       applyPageTransform(anim !== false);
     }
     renderDots();
+    updateLyricsMarqueeActivity();
   }
 
   function applyLayoutMode(initial) {
     var prevMode = layout.mode;
     var sbs = mqSbs.matches;
     var compact = !sbs && mqCompact.matches;
+    var wide = window.innerWidth >= 600;
     layout.mode = sbs ? 'sbs' : (compact ? 'compact' : 'normal');
     state.sideBySide = sbs;
     state.compact = compact;
     document.body.classList.toggle('side-by-side', sbs);
     document.body.classList.toggle('compact', compact);
+    document.body.classList.toggle('wide-player', wide && !sbs);
     if (sbs) {
       if (els.dock.parentNode !== els.pagePlayer) {
         els.pagePlayer.appendChild(els.dock);
@@ -1550,6 +2148,7 @@
     }
     closeSpeedPop();
     updateLayoutVars();
+    updateLyricsMarqueeActivity();
     if (sbs) {
       els.pages.classList.remove('anim');
       els.pages.style.transform = '';
@@ -1579,11 +2178,11 @@
       clearInterval(state.pollTimer);
       state.pollTimer = -1;
     }
-    if (state.lowPower) {
+    if (!state.authenticated || state.lowPower) {
       return;
     }
     state.pollTimer = setInterval(function () {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && state.authenticated) {
         refreshLibrary(false);
       }
     }, POLL_INTERVAL_MS);
@@ -1649,6 +2248,9 @@
   }
 
   function refreshLibrary(manual) {
+    if (!state.authenticated) {
+      return Promise.resolve(false);
+    }
     if (state.refreshing && !manual) {
       return Promise.resolve(false);
     }
@@ -1663,9 +2265,9 @@
         reconcileAfterLibraryChange();
       }
       return true;
-    }).catch(function () {
+    }).catch(function (err) {
       state.refreshing = false;
-      if (manual) {
+      if (manual && (!err || err.status !== 401)) {
         toast(t('connectFailed'));
       }
       return false;
@@ -1823,7 +2425,7 @@
     els.queueList.appendChild(frag);
   }
 
-  /* ---------------- 歌词菜单（翻译/罗马音开关） ---------------- */
+  /* ---------------- 歌词菜单（歌词来源 + 翻译/罗马音开关） ---------------- */
 
   function lyricsMenuAvailability() {
     var lines = currentLyricLines();
@@ -1880,11 +2482,63 @@
     }
   }
 
+  function buildMenuSectionTitle(text) {
+    var el = document.createElement('div');
+    el.className = 'menu-section-title';
+    el.textContent = text;
+    return el;
+  }
+
+  function buildSourceRow(label, selected, onSelect) {
+    var row = document.createElement('div');
+    row.className = 'menu-row source-row' + (selected ? ' selected' : '');
+    row.setAttribute('role', 'radio');
+    row.setAttribute('aria-checked', selected ? 'true' : 'false');
+    row.setAttribute('tabindex', '0');
+    var text = document.createElement('span');
+    text.className = 'menu-label';
+    text.textContent = label;
+    var check = document.createElement('span');
+    check.className = 'menu-check';
+    check.innerHTML = ICONS.check;
+    row.appendChild(text);
+    row.appendChild(check);
+    row.addEventListener('click', function () {
+      onSelect();
+    });
+    row.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onSelect();
+      }
+    });
+    return row;
+  }
+
   function renderLyricsMenu() {
     var av = lyricsMenuAvailability();
     els.lyricsMenuRows.textContent = '';
+    els.lyricsMenuRows.appendChild(buildMenuSectionTitle(t('lyricsSourceTitle')));
+    var sourceGroup = document.createElement('div');
+    sourceGroup.className = 'menu-group';
+    sourceGroup.setAttribute('role', 'radiogroup');
+    sourceGroup.setAttribute('aria-label', t('lyricsSourceTitle'));
+    sourceGroup.appendChild(buildSourceRow(t('lyricsSourceDefault'), state.lyricsSource === 'default',
+      function () {
+        switchLyricsSource('default');
+      }));
+    sourceGroup.appendChild(buildSourceRow(t('lyricsSourceNetease'), state.lyricsSource === 'netease',
+      function () {
+        switchLyricsSource('netease');
+      }));
+    sourceGroup.appendChild(buildSourceRow(t('lyricsSourceQq'), state.lyricsSource === 'qq',
+      function () {
+        switchLyricsSource('qq');
+      }));
+    els.lyricsMenuRows.appendChild(sourceGroup);
     var count = 0;
     if (av.canTr) {
+      els.lyricsMenuRows.appendChild(buildMenuSectionTitle(t('lyricsDisplayTitle')));
       els.lyricsMenuRows.appendChild(buildMenuRow('translate', t('translate'), state.showTranslation,
         function () {
           toggleLyricsOption('translation');
@@ -1892,6 +2546,9 @@
       count++;
     }
     if (av.canRo) {
+      if (count === 0) {
+        els.lyricsMenuRows.appendChild(buildMenuSectionTitle(t('lyricsDisplayTitle')));
+      }
       els.lyricsMenuRows.appendChild(buildMenuRow('romaji', t('romaji'), state.showRomaji,
         function () {
           toggleLyricsOption('romaji');
@@ -2193,6 +2850,7 @@
     }
 
     function commitTo(targetId, dir, span, usePreview) {
+      pauseAudioForSwitch();
       opts.base.classList.add('anim');
       opts.preview.classList.add('anim');
       if (usePreview) {
@@ -2243,6 +2901,9 @@
 
     function onDown(e) {
       if (e.pointerType === 'mouse' && e.button !== 0) {
+        return;
+      }
+      if (e.target && e.target.closest && e.target.closest('button')) {
         return;
       }
       if (g.active) {
@@ -2446,10 +3107,12 @@
   }
 
   function settleHeadSwipe() {
+    headSwipe.animating = true;
     [els.headPrev, els.headCur, els.headNext].forEach(function (layer) {
       layer.classList.add('anim');
     });
     setHeadLayers(0);
+    updateLyricsMarqueeActivity();
     headSwipe.timer = setTimeout(function () {
       headSwipe.timer = -1;
       resetHeadLayers();
@@ -2457,7 +3120,9 @@
   }
 
   function commitHeadSwipe(step) {
+    pauseAudioForSwitch();
     headSwipe.animating = true;
+    updateLyricsMarqueeActivity();
     var w = headSwipe.width || 1;
     [els.headPrev, els.headCur, els.headNext].forEach(function (layer) {
       layer.classList.add('anim');
@@ -2517,6 +3182,7 @@
         return;
       }
       headSwipe.dragging = true;
+      updateLyricsMarqueeActivity();
       populateHeadSides();
       [els.headPrev, els.headCur, els.headNext].forEach(function (layer) {
         layer.classList.remove('anim');
@@ -2554,6 +3220,7 @@
     }
     if (!wasDragging) {
       // 点击标题区：网页不做歌曲信息页，无操作
+      updateLyricsMarqueeActivity();
       return;
     }
     var w = headSwipe.width || 1;
@@ -2585,6 +3252,7 @@
 
   /* ---------------- 播放页空白区手势（翻页 / 下滑开曲库 / 封面下半区穿透） ---------------- */
 
+  var favClickSuppressUntil = 0;
   var pageGesture = {
     active: false,
     pointerId: -1,
@@ -2598,7 +3266,8 @@
     downT: 0,
     mode: '',
     pageStart: 0,
-    fromCover: false
+    fromCover: false,
+    fromFav: false
   };
 
   function pagePointerDown(e) {
@@ -2609,7 +3278,8 @@
       return;
     }
     var target = e.target;
-    if (target && target.closest && target.closest('#progress, button')) {
+    var fromFav = !!(target && target.closest && target.closest('#btn-fav'));
+    if (!fromFav && target && target.closest && target.closest('#progress, button')) {
       return;
     }
     var inCover = !!(target && target.closest && target.closest('#cover'));
@@ -2630,6 +3300,7 @@
     pageGesture.mode = '';
     pageGesture.pageStart = state.page === 'lyrics' ? 1 : 0;
     pageGesture.fromCover = inCover;
+    pageGesture.fromFav = fromFav;
     try {
       els.pagePlayer.setPointerCapture(e.pointerId);
     } catch (err) {
@@ -2688,9 +3359,18 @@
     var elapsed = performance.now() - pageGesture.downT;
     var mode = pageGesture.mode;
     var fromCover = pageGesture.fromCover;
+    var fromFav = pageGesture.fromFav;
     pageGesture.mode = '';
     pageGesture.fromCover = false;
+    pageGesture.fromFav = false;
+    if (fromFav) {
+      favClickSuppressUntil = performance.now() + 400;
+    }
     if (mode === '') {
+      if (fromFav && Math.abs(dx) < 8 && Math.abs(dy) < 8) {
+        toggleFavorite();
+        return;
+      }
       // 封面下半区轻点 = 切页（与上半区点击一致）
       if (fromCover && !state.sideBySide && Math.abs(dx) < 8 && Math.abs(dy) < 8 && elapsed < 500) {
         onCoverTap();
@@ -2731,6 +3411,7 @@
     pageGesture.active = false;
     pageGesture.mode = '';
     pageGesture.fromCover = false;
+    pageGesture.fromFav = false;
     applyPageTransform(true);
   }
 
@@ -3024,8 +3705,14 @@
         openSpeedPop();
       }
     });
-    els.btnFav.addEventListener('click', toggleFavorite);
+    els.btnFav.addEventListener('click', function () {
+      if (performance.now() < favClickSuppressUntil) {
+        return;
+      }
+      toggleFavorite();
+    });
     els.btnFav2.addEventListener('click', toggleFavorite);
+    els.btnDownload.addEventListener('click', downloadCurrentSong);
 
     // 倍速竖向胶囊
     els.speedPopBackdrop.addEventListener('click', closeSpeedPop);
@@ -3223,19 +3910,31 @@
     });
     audio.addEventListener('pause', function () {
       setPlaying(false);
-      savePosition();
+      if (!state.audioSwitching) {
+        savePosition();
+      }
     });
     audio.addEventListener('playing', function () {
       state.failCount = 0;
+      state.audioSwitching = false;
+      updateProgressUI();
     });
     audio.addEventListener('canplay', function () {
       state.failCount = 0;
+      state.audioSwitching = false;
+      updateProgressUI();
     });
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('error', handleAudioError);
     audio.addEventListener('durationchange', updateProgressUI);
-    audio.addEventListener('loadedmetadata', updateProgressUI);
+    audio.addEventListener('loadedmetadata', function () {
+      state.audioSwitching = false;
+      updateProgressUI();
+    });
     audio.addEventListener('timeupdate', function () {
+      if (state.audioSwitching) {
+        return;
+      }
       updateProgressUI();
       updateLyricsHighlight();
       savePositionThrottled();
@@ -3243,6 +3942,9 @@
 
     // 全局键盘
     document.addEventListener('keydown', function (e) {
+      if (state.gateOpen) {
+        return;
+      }
       var target = e.target;
       var inInput = !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'));
       if (e.key === 'Escape') {
@@ -3271,7 +3973,7 @@
 
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') {
-        if (!state.lowPower) {
+        if (state.authenticated && !state.lowPower) {
           refreshLibrary(false);
         }
       } else {
@@ -3310,6 +4012,961 @@
     });
   }
 
+  /* ---------------- 答题鉴权与游客模式 ---------------- */
+
+  function gateDomComplete() {
+    for (var i = 0; i < GATE_REQUIRED_IDS.length; i++) {
+      if (!document.getElementById(GATE_REQUIRED_IDS[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function ensureGateDom() {
+    if (gateDomComplete()) {
+      return;
+    }
+    var oldGate = document.getElementById('gate');
+    if (oldGate && oldGate.parentNode) {
+      oldGate.parentNode.removeChild(oldGate);
+    }
+    var holder = document.createElement('div');
+    holder.innerHTML = '<div id="gate" class="gate" hidden>' +
+      '<section id="gate-panel" class="gate-panel" role="dialog" aria-modal="true" aria-labelledby="gate-title">' +
+      '<h1 id="gate-title" class="gate-title"></h1>' +
+      '<p id="gate-intro" class="gate-intro"></p>' +
+      '<div id="gate-system-zone" class="gate-system-zone">' +
+      '<button id="gate-system" class="gate-primary gate-system-btn" type="button"></button>' +
+      '<p id="gate-system-hint" class="gate-system-hint"></p>' +
+      '<div id="gate-system-wait" class="gate-system-wait" hidden>' +
+      '<p id="gate-system-wait-title" class="gate-system-wait-title"></p>' +
+      '<p id="gate-system-code-label" class="gate-system-code-label"></p>' +
+      '<div id="gate-system-code" class="gate-system-code" aria-live="polite"></div>' +
+      '<p id="gate-system-wait-desc" class="gate-system-wait-desc"></p>' +
+      '<p id="gate-system-countdown" class="gate-system-countdown"></p>' +
+      '<button id="gate-system-cancel" class="gate-secondary" type="button"></button>' +
+      '</div>' +
+      '<p id="gate-system-error" class="gate-error gate-system-error" role="alert" hidden></p>' +
+      '</div>' +
+      '<div id="gate-pin-zone" class="gate-pin-zone">' +
+      '<div class="gate-pin-row">' +
+      '<input id="gate-pin-input" class="gate-pin-input" type="text" maxlength="4" autocomplete="off" ' +
+      'autocapitalize="characters" spellcheck="false" inputmode="text">' +
+      '<button id="gate-pin-submit" class="gate-secondary gate-pin-submit" type="button"></button>' +
+      '</div>' +
+      '<p id="gate-pin-hint" class="gate-pin-hint"></p>' +
+      '<p id="gate-pin-error" class="gate-error gate-pin-error" role="alert" hidden></p>' +
+      '</div>' +
+      '<div id="gate-quiz-zone" class="gate-quiz-zone">' +
+      '<p id="gate-or-quiz" class="gate-or-quiz"></p>' +
+      '<p id="gate-question" class="gate-question"></p>' +
+      '<p id="gate-hint" class="gate-hint" hidden></p>' +
+      '<div id="gate-options" class="gate-options" role="group"></div>' +
+      '<p id="gate-error" class="gate-error" role="alert" hidden></p>' +
+      '<button id="gate-submit" class="gate-primary" type="button" disabled></button>' +
+      '<div class="gate-divider" aria-hidden="true"></div>' +
+      '<button id="gate-guest" class="gate-secondary" type="button"></button>' +
+      '<p id="gate-guest-hint" class="gate-guest-hint"></p>' +
+      '</div>' +
+      '</section></div>';
+    if (holder.firstChild) {
+      document.body.appendChild(holder.firstChild);
+    }
+    if (!document.getElementById(GATE_FALLBACK_STYLE_ID)) {
+      var style = document.createElement('style');
+      style.id = GATE_FALLBACK_STYLE_ID;
+      style.textContent = [
+        '[hidden]{display:none!important}',
+        '.gate{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;',
+        'padding:24px 20px;background:#000;color:#fff;overflow-y:auto;',
+        'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}',
+        '.gate-panel{width:100%;max-width:420px;margin:auto;padding:24px 20px;border-radius:18px;',
+        'background:#222;border:1px solid rgba(255,255,255,.14)}',
+        '.gate-title{margin:0 0 6px;font-size:22px;color:#fff}',
+        '.gate-intro{margin:0 0 16px;font-size:13px;line-height:1.5;color:rgba(255,255,255,.6)}',
+        '.gate-system-zone{margin:0 0 4px}',
+        '.gate-system-hint{margin:8px 0 0;font-size:12px;line-height:1.45;color:rgba(255,255,255,.5)}',
+        '.gate-system-wait{padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.14);',
+        'background:rgba(255,255,255,.06);margin-bottom:8px;text-align:center}',
+        '.gate-system-wait-title{margin:0 0 8px;font-size:16px;font-weight:600;color:#fff}',
+        '.gate-system-code-label{margin:0;font-size:12px;color:rgba(255,255,255,.6)}',
+        '.gate-system-code{margin:4px 0 8px;font-size:32px;font-weight:700;letter-spacing:.18em;',
+        'font-variant-numeric:tabular-nums;color:#fff}',
+        '.gate-system-wait-desc{margin:0 0 6px;font-size:13px;line-height:1.5;color:rgba(255,255,255,.72)}',
+        '.gate-system-countdown{margin:0 0 12px;font-size:12px;color:rgba(255,255,255,.55)}',
+        '.gate-system-error{margin:10px 0 0}',
+        '.gate-pin-zone{margin:12px 0 0}',
+        '.gate-pin-row{display:flex;gap:8px;align-items:center}',
+        '.gate-pin-input{flex:1;min-width:0;min-height:44px;padding:0 14px;border-radius:12px;',
+        'border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;',
+        'font-size:18px;font-weight:600;letter-spacing:.16em;text-align:center;text-transform:uppercase;outline:none}',
+        '.gate-pin-input:focus{border-color:#256A3C;box-shadow:inset 0 0 0 1px #256A3C}',
+        '.gate-pin-input::placeholder{color:rgba(255,255,255,.45);font-size:12px;font-weight:400;letter-spacing:0}',
+        '.gate-pin-input:disabled{opacity:.55}',
+        '.gate-secondary.gate-pin-submit{width:auto;flex:none;padding:0 16px}',
+        '.gate-secondary.gate-pin-submit:not(:disabled){background:#256A3C;border-color:#256A3C;color:#fff}',
+        '.gate-secondary.gate-pin-submit:not(:disabled):hover,',
+        '.gate-secondary.gate-pin-submit:not(:disabled):focus-visible{filter:brightness(1.08)}',
+        '.gate-secondary.gate-pin-submit:not(:disabled):active{filter:brightness(.94)}',
+        '.gate-pin-hint{margin:8px 0 0;font-size:12px;line-height:1.45;color:rgba(255,255,255,.5);text-align:left}',
+        '.gate-error.gate-pin-error{margin:8px 0 0}',
+        '.gate-quiz-zone{margin-top:4px}',
+        '.gate-or-quiz{margin:0 0 8px;font-size:12px;color:rgba(255,255,255,.55);text-align:left}',
+        '.gate-question{margin:0 0 6px;font-size:17px;font-weight:600;line-height:1.45;color:#fff}',
+        '.gate-hint{margin:0 0 12px;font-size:12px;color:rgba(255,255,255,.6)}',
+        '.gate-options{display:flex;flex-direction:column;gap:8px;margin:12px 0}',
+        '.gate-option{display:flex;gap:10px;align-items:center;width:100%;min-height:46px;padding:10px 12px;',
+        'border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);',
+        'color:#fff;text-align:left;font-size:14px}',
+        '.gate-option.selected{border-color:#256A3C;background:rgba(37,106,60,.18)}',
+        '.gate-mark{flex:none;width:18px;height:18px;border-radius:5px;border:1.5px solid rgba(255,255,255,.4)}',
+        '.gate-option.single .gate-mark{border-radius:50%}',
+        '.gate-option.selected .gate-mark{border-color:#256A3C;background:#256A3C}',
+        '.gate-option-text{display:flex;flex-direction:column;gap:2px;min-width:0}',
+        '.gate-option-label{font-size:14px;color:#fff;word-break:break-word}',
+        '.gate-option-sub{font-size:12px;color:rgba(255,255,255,.6);word-break:break-word}',
+        '.gate-error{margin:0 0 10px;font-size:12px;color:#E57373}',
+        '.gate-primary,.gate-secondary{width:100%;min-height:44px;border-radius:12px;font-size:15px;font-weight:600}',
+        '.gate-primary{border:none;background:#256A3C;color:#fff;margin-top:4px}',
+        '.gate-primary:disabled,.gate-secondary:disabled,.gate-link:disabled{opacity:.45}',
+        '.gate-divider{height:1px;margin:12px 0;background:rgba(255,255,255,.14)}',
+        '.gate-secondary{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff}',
+        '.gate-guest-hint{margin:8px 0 0;font-size:12px;line-height:1.45;color:rgba(255,255,255,.5)}'
+      ].join('');
+      document.head.appendChild(style);
+    }
+  }
+
+  function clearVersionReloadMark() {
+    try {
+      window.sessionStorage.removeItem(VERSION_RELOAD_KEY);
+    } catch (err) {
+      // 忽略存储不可用
+    }
+  }
+
+  function checkWebVersionOnce() {
+    fetch('/', { method: 'HEAD', cache: 'no-store' }).then(function (res) {
+      var serverVersion = res.headers ? res.headers.get('X-NightSea-Web-Version') : '';
+      if (!serverVersion || serverVersion === WEB_VERSION) {
+        clearVersionReloadMark();
+        return;
+      }
+      try {
+        if (window.sessionStorage.getItem(VERSION_RELOAD_KEY) === '1') {
+          return;
+        }
+        window.sessionStorage.setItem(VERSION_RELOAD_KEY, '1');
+      } catch (err) {
+        return;
+      }
+      window.location.reload();
+    }).catch(function () {
+      // 忽略版本探测失败，不影响拦截页
+    });
+  }
+
+  function readJsonResponse(res) {
+    return res.json().then(function (data) {
+      return { ok: res.ok, status: res.status, data: data };
+    }, function () {
+      return { ok: false, status: res.status, data: null };
+    });
+  }
+
+  function setGateError(message) {
+    if (!message) {
+      els.gateError.textContent = '';
+      els.gateError.hidden = true;
+      return;
+    }
+    els.gateError.textContent = message;
+    els.gateError.hidden = false;
+  }
+
+  function setSystemError(message) {
+    if (!els.gateSystemError) {
+      return;
+    }
+    if (!message) {
+      els.gateSystemError.textContent = '';
+      els.gateSystemError.hidden = true;
+      return;
+    }
+    els.gateSystemError.textContent = message;
+    els.gateSystemError.hidden = false;
+  }
+
+  function stopSystemPollTimer() {
+    if (state.systemPollTimer >= 0) {
+      clearTimeout(state.systemPollTimer);
+      state.systemPollTimer = -1;
+    }
+  }
+
+  function stopSystemCountdownTimer() {
+    if (state.systemCountdownTimer >= 0) {
+      clearInterval(state.systemCountdownTimer);
+      state.systemCountdownTimer = -1;
+    }
+  }
+
+  function stopSystemWaitTimers() {
+    stopSystemPollTimer();
+    stopSystemCountdownTimer();
+  }
+
+  function stopSystemLockTicker() {
+    if (state.systemLockTicker >= 0) {
+      clearInterval(state.systemLockTicker);
+      state.systemLockTicker = -1;
+    }
+  }
+
+  function clearSystemLock() {
+    stopSystemLockTicker();
+    state.systemLocked = false;
+    state.systemLockSec = 0;
+  }
+
+  function renderSystemButton() {
+    if (!els.gateSystem) {
+      return;
+    }
+    if (state.systemWaiting) {
+      els.gateSystem.hidden = true;
+      els.gateSystemHint.hidden = true;
+      return;
+    }
+    els.gateSystem.hidden = false;
+    els.gateSystemHint.hidden = false;
+    els.gateSystem.disabled = state.systemStarting || state.systemLocked;
+    els.gateSystem.textContent = state.systemStarting ? t('gateSystemStarting') : t('gateSystem');
+  }
+
+  function enterSystemWaitView() {
+    if (els.gateIntro) {
+      els.gateIntro.hidden = true;
+    }
+    if (els.gatePinZone) {
+      els.gatePinZone.hidden = true;
+    }
+    if (els.gateSystemWait) {
+      els.gateSystemWait.hidden = false;
+    }
+    if (els.gateQuizZone) {
+      els.gateQuizZone.hidden = true;
+    }
+    renderSystemButton();
+  }
+
+  function exitSystemWaitView() {
+    if (els.gateIntro) {
+      els.gateIntro.hidden = false;
+    }
+    if (els.gatePinZone) {
+      els.gatePinZone.hidden = false;
+    }
+    if (els.gateSystemWait) {
+      els.gateSystemWait.hidden = true;
+    }
+    if (els.gateQuizZone) {
+      els.gateQuizZone.hidden = false;
+    }
+    renderSystemButton();
+    renderPinSubmit();
+  }
+
+  function resetSystemAuthUi() {
+    state.systemSeq += 1;
+    state.systemStarting = false;
+    state.systemWaiting = false;
+    state.systemRequestId = '';
+    state.systemExpireAt = 0;
+    stopSystemWaitTimers();
+    clearSystemLock();
+    exitSystemWaitView();
+    setSystemError('');
+  }
+
+  function systemRemainingSec() {
+    return Math.max(0, Math.ceil((state.systemExpireAt - Date.now()) / 1000));
+  }
+
+  function finishSystemWaitWithError(seq, message) {
+    if (seq !== state.systemSeq) {
+      return;
+    }
+    stopSystemWaitTimers();
+    state.systemWaiting = false;
+    state.systemRequestId = '';
+    exitSystemWaitView();
+    setSystemError(message);
+  }
+
+  function updateSystemCountdown() {
+    if (!state.systemWaiting) {
+      return;
+    }
+    var left = systemRemainingSec();
+    if (els.gateSystemCountdown) {
+      els.gateSystemCountdown.textContent = t('gateSystemCountdown', { sec: left });
+    }
+    if (left <= 0) {
+      finishSystemWaitWithError(state.systemSeq, t('gateSystemExpired'));
+    }
+  }
+
+  function startSystemRateLimit(sec) {
+    var wait = parseInt(sec, 10);
+    if (!isFinite(wait) || wait <= 0) {
+      wait = 3;
+    }
+    clearSystemLock();
+    state.systemLocked = true;
+    state.systemLockSec = wait;
+    setSystemError(t('gateSystemRateLimited', { sec: wait }));
+    renderSystemButton();
+    state.systemLockTicker = setInterval(function () {
+      if (!state.gateOpen || !state.systemLocked) {
+        stopSystemLockTicker();
+        return;
+      }
+      state.systemLockSec -= 1;
+      if (state.systemLockSec <= 0) {
+        stopSystemLockTicker();
+        state.systemLocked = false;
+        state.systemLockSec = 0;
+        setSystemError('');
+        renderSystemButton();
+        return;
+      }
+      setSystemError(t('gateSystemRateLimited', { sec: state.systemLockSec }));
+    }, 1000);
+  }
+
+  function systemErrorText(status, error) {
+    if (status === 'expired') {
+      return t('gateSystemExpired');
+    }
+    if (status === 'canceled') {
+      return t('gateSystemCanceled');
+    }
+    switch (error) {
+      case 'denied':
+        return t('gateSystemDenied');
+      case 'canceled':
+        return t('gateSystemCanceled');
+      case 'timeout':
+        return t('gateSystemTimeout');
+      case 'not_enrolled':
+        return t('gateSystemNotEnrolled');
+      case 'unsupported':
+        return t('gateSystemUnsupported');
+      case 'locked':
+        return t('gateSystemLocked');
+      case 'busy':
+        return t('gateSystemBusy');
+      case 'pin_expired':
+        return t('gateSystemPinExpired');
+      default:
+        return t('gateSystemFailed');
+    }
+  }
+
+  function scheduleSystemPoll(seq) {
+    if (seq !== state.systemSeq || !state.systemWaiting) {
+      return;
+    }
+    state.systemPollTimer = setTimeout(function () {
+      state.systemPollTimer = -1;
+      if (seq !== state.systemSeq || !state.systemWaiting || !state.gateOpen) {
+        return;
+      }
+      var id = state.systemRequestId;
+      if (!id) {
+        return;
+      }
+      fetch('/api/auth/system/status?id=' + encodeURIComponent(id), { cache: 'no-store' }).then(readJsonResponse).then(function (result) {
+        if (seq !== state.systemSeq || !state.systemWaiting || !state.gateOpen) {
+          return;
+        }
+        var data = result.data || {};
+        if (result.ok && data.status === 'approved' && data.authed) {
+          stopSystemWaitTimers();
+          state.systemWaiting = false;
+          state.systemRequestId = '';
+          enterApp(data.role || 'member');
+          return;
+        }
+        if (result.ok && data.status === 'pending') {
+          scheduleSystemPoll(seq);
+          return;
+        }
+        if (result.ok && data.status === 'verifying') {
+          if (els.gateSystemWaitDesc) {
+            els.gateSystemWaitDesc.textContent = t('gateSystemVerifying');
+          }
+          scheduleSystemPoll(seq);
+          return;
+        }
+        if (result.ok && (data.status === 'denied' || data.status === 'canceled' || data.status === 'expired')) {
+          finishSystemWaitWithError(seq, systemErrorText(data.status, data.error));
+          return;
+        }
+        finishSystemWaitWithError(seq, t('gateSystemFailed'));
+      }).catch(function () {
+        if (seq !== state.systemSeq || !state.systemWaiting || !state.gateOpen) {
+          return;
+        }
+        finishSystemWaitWithError(seq, t('gateSystemFailed'));
+      });
+    }, state.systemPollInterval || 1500);
+  }
+
+  function beginSystemWait(seq, data) {
+    var ttl = parseInt(data.expiresInSec, 10);
+    if (!isFinite(ttl) || ttl <= 0) {
+      ttl = 120;
+    }
+    var pollInterval = parseInt(data.pollIntervalMs, 10);
+    if (!isFinite(pollInterval) || pollInterval < 500) {
+      pollInterval = 1500;
+    }
+    stopSystemWaitTimers();
+    clearSystemLock();
+    state.systemRequestId = data.requestId;
+    state.systemWaiting = true;
+    state.systemExpireAt = Date.now() + ttl * 1000;
+    state.systemPollInterval = pollInterval;
+    if (els.gateSystemWaitTitle) {
+      els.gateSystemWaitTitle.textContent = t('gateSystemWaitingTitle');
+    }
+    if (els.gateSystemCodeLabel) {
+      els.gateSystemCodeLabel.textContent = t('gateSystemCodeLabel');
+    }
+    els.gateSystemCode.textContent = data.code;
+    els.gateSystemCode.setAttribute('aria-label', t('gateSystemCodeLabel') + ' ' + data.code);
+    els.gateSystemWaitDesc.textContent = t('gateSystemWaiting');
+    els.gateSystemCancel.textContent = t('gateSystemCancel');
+    updateSystemCountdown();
+    if (!state.systemWaiting) {
+      return;
+    }
+    state.systemCountdownTimer = setInterval(updateSystemCountdown, 1000);
+    enterSystemWaitView();
+    scheduleSystemPoll(seq);
+  }
+
+  function startSystemAuth() {
+    if (state.systemStarting || state.systemWaiting || state.systemLocked || !state.gateOpen) {
+      return;
+    }
+    state.systemStarting = true;
+    setSystemError('');
+    renderSystemButton();
+    state.systemSeq += 1;
+    var seq = state.systemSeq;
+    fetch('/api/auth/system/start', { method: 'POST', cache: 'no-store' }).then(readJsonResponse).then(function (result) {
+      if (seq !== state.systemSeq || !state.gateOpen) {
+        return;
+      }
+      state.systemStarting = false;
+      renderSystemButton();
+      var data = result.data || {};
+      if (result.ok && data.ok && typeof data.requestId === 'string' && data.requestId &&
+        typeof data.code === 'string' && data.code) {
+        beginSystemWait(seq, data);
+        return;
+      }
+      if (result.status === 429 || data.error === 'rate_limited') {
+        startSystemRateLimit(data.retryAfterSec);
+        return;
+      }
+      setSystemError(t('gateSystemStartFailed'));
+    }).catch(function () {
+      if (seq !== state.systemSeq || !state.gateOpen) {
+        return;
+      }
+      state.systemStarting = false;
+      renderSystemButton();
+      setSystemError(t('gateSystemStartFailed'));
+    });
+  }
+
+  function cancelSystemAuth() {
+    var id = state.systemRequestId;
+    state.systemSeq += 1;
+    state.systemStarting = false;
+    state.systemWaiting = false;
+    state.systemRequestId = '';
+    state.systemExpireAt = 0;
+    stopSystemWaitTimers();
+    exitSystemWaitView();
+    setSystemError('');
+    if (id) {
+      fetch('/api/auth/system/cancel', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestId: id })
+      }).catch(function () {
+        // 忽略取消失败：服务端请求会按 TTL 自动过期
+      });
+    }
+  }
+
+  function setPinError(message) {
+    if (!els.gatePinError) {
+      return;
+    }
+    if (!message) {
+      els.gatePinError.textContent = '';
+      els.gatePinError.hidden = true;
+      return;
+    }
+    els.gatePinError.textContent = message;
+    els.gatePinError.hidden = false;
+  }
+
+  function stopPinLockTicker() {
+    if (state.pinLockTicker >= 0) {
+      clearInterval(state.pinLockTicker);
+      state.pinLockTicker = -1;
+    }
+  }
+
+  function clearPinLock() {
+    stopPinLockTicker();
+    state.pinLocked = false;
+    state.pinLockSec = 0;
+  }
+
+  function pinInputValue() {
+    return els.gatePinInput && els.gatePinInput.value ? els.gatePinInput.value.trim() : '';
+  }
+
+  function renderPinSubmit() {
+    if (!els.gatePinSubmit || !els.gatePinInput) {
+      return;
+    }
+    var value = pinInputValue();
+    var disabled = state.pinBusy || state.pinLocked;
+    els.gatePinInput.disabled = disabled;
+    els.gatePinSubmit.disabled = disabled || value.length !== 4;
+    els.gatePinSubmit.textContent = state.pinBusy ? t('gatePinChecking') : t('gatePinSubmit');
+  }
+
+  function resetPinAuthUi() {
+    state.pinBusy = false;
+    clearPinLock();
+    if (els.gatePinInput) {
+      els.gatePinInput.value = '';
+      els.gatePinInput.disabled = false;
+    }
+    setPinError('');
+    renderPinSubmit();
+  }
+
+  function onPinInput() {
+    if (!els.gatePinInput) {
+      return;
+    }
+    var raw = els.gatePinInput.value || '';
+    var cleaned = raw.replace(/[^0-9a-zA-Z]/g, '').slice(0, 4).toUpperCase();
+    if (cleaned !== raw) {
+      els.gatePinInput.value = cleaned;
+    }
+    setPinError('');
+    renderPinSubmit();
+  }
+
+  function startPinRateLimit(sec) {
+    var wait = parseInt(sec, 10);
+    if (!isFinite(wait) || wait <= 0) {
+      wait = 60;
+    }
+    clearPinLock();
+    state.pinLocked = true;
+    state.pinLockSec = wait;
+    setPinError(t('gateRateLimited', { sec: wait }));
+    renderPinSubmit();
+    state.pinLockTicker = setInterval(function () {
+      if (!state.gateOpen || !state.pinLocked) {
+        stopPinLockTicker();
+        return;
+      }
+      state.pinLockSec -= 1;
+      if (state.pinLockSec <= 0) {
+        stopPinLockTicker();
+        state.pinLocked = false;
+        state.pinLockSec = 0;
+        setPinError('');
+        renderPinSubmit();
+        if (els.gatePinInput && els.gatePinInput.offsetParent !== null) {
+          els.gatePinInput.focus();
+        }
+        return;
+      }
+      setPinError(t('gateRateLimited', { sec: state.pinLockSec }));
+    }, 1000);
+  }
+
+  function submitPin() {
+    if (!state.gateOpen || state.pinBusy || state.pinLocked) {
+      return;
+    }
+    var pin = pinInputValue().toUpperCase();
+    if (pin.length !== 4 || !/^[0-9A-Z]{4}$/.test(pin)) {
+      setPinError(t('gatePinInvalid'));
+      return;
+    }
+    state.pinBusy = true;
+    setPinError('');
+    renderPinSubmit();
+    fetch('/api/auth/pin', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: pin })
+    }).then(readJsonResponse).then(function (result) {
+      var data = result.data || {};
+      if (result.ok && data.ok && data.authed) {
+        state.pinBusy = false;
+        enterApp(data.role || 'member');
+        return;
+      }
+      state.pinBusy = false;
+      if (result.status === 429 || data.error === 'rate_limited') {
+        startPinRateLimit(data.retryAfterSec);
+        return;
+      }
+      if (data.error === 'pin_unavailable') {
+        renderPinSubmit();
+        setPinError(t('gatePinUnavailable'));
+        return;
+      }
+      if (data.error === 'wrong_pin' || result.status === 400) {
+        if (els.gatePinInput) {
+          els.gatePinInput.value = '';
+        }
+        renderPinSubmit();
+        setPinError(t('gatePinWrong'));
+        if (els.gatePinInput && !state.pinLocked && els.gatePinInput.offsetParent !== null) {
+          els.gatePinInput.focus();
+        }
+        return;
+      }
+      renderPinSubmit();
+      setPinError(t('gateSystemFailed'));
+    }).catch(function () {
+      state.pinBusy = false;
+      renderPinSubmit();
+      setPinError(t('gateSystemFailed'));
+    });
+  }
+
+  function showGate(messageKey) {
+    stopGateLockTicker();
+    state.gateLockSec = 0;
+    state.gateOpen = true;
+    state.authenticated = false;
+    state.gateBusy = false;
+    state.gateLocked = false;
+    state.gateQuiz = null;
+    state.gateSelected = [];
+    resetSystemAuthUi();
+    resetPinAuthUi();
+    els.gate.hidden = false;
+    els.gateTitle.textContent = t('appName');
+    els.gateIntro.textContent = t('gateIntro');
+    els.gateGuestHint.textContent = t('gateGuestHint');
+    setGateError(messageKey ? t(messageKey) : '');
+    loadQuiz();
+  }
+
+  function loadQuiz() {
+    if (state.gateBusy) {
+      return;
+    }
+    stopGateLockTicker();
+    state.gateBusy = true;
+    state.gateQuiz = null;
+    state.gateSelected = [];
+    renderGate();
+    fetch('/api/auth/quiz', { method: 'POST', cache: 'no-store' }).then(readJsonResponse).then(function (result) {
+      state.gateBusy = false;
+      var data = result.data;
+      if (result.ok && data && data.authed) {
+        enterApp(data.role || 'member');
+        return;
+      }
+      if (result.ok && data && data.quiz && typeof data.quiz.quizId === 'string' &&
+        Array.isArray(data.quiz.options)) {
+        state.gateQuiz = data.quiz;
+        state.gateSelected = [];
+        setGateError('');
+        renderGate();
+        return;
+      }
+      setGateError(t('gateOpenFailed'));
+      renderGate();
+    }).catch(function () {
+      state.gateBusy = false;
+      setGateError(t('gateOpenFailed'));
+      renderGate();
+    });
+  }
+
+  function renderGate() {
+    var quiz = state.gateQuiz;
+    var loading = state.gateBusy || !quiz;
+    els.gateQuestion.textContent = loading ? t('gateLoading') : t('quiz_' + quiz.kind);
+    els.gateHint.hidden = loading || !quiz.multi;
+    els.gateHint.textContent = (!loading && quiz.multi) ? t('gateMultiHint') : '';
+    els.gateOptions.innerHTML = '';
+    if (!loading && Array.isArray(quiz.options)) {
+      for (var i = 0; i < quiz.options.length; i++) {
+        appendGateOption(quiz.options[i], !!quiz.multi);
+      }
+    }
+    var count = state.gateSelected.length;
+    var locked = !!state.gateLocked;
+    var canSubmit = !state.gateBusy && !locked && !!quiz && (quiz.multi ? count >= 2 : count === 1);
+    els.gateSubmit.disabled = !canSubmit;
+    els.gateGuest.disabled = state.gateBusy;
+  }
+
+  function appendGateOption(option, multi) {
+    var selected = state.gateSelected.indexOf(option.id) >= 0;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'gate-option' + (multi ? '' : ' single') + (selected ? ' selected' : '');
+    btn.setAttribute('role', multi ? 'checkbox' : 'radio');
+    btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+    btn.disabled = state.gateBusy || state.gateLocked;
+    var mark = document.createElement('span');
+    mark.className = 'gate-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    var text = document.createElement('span');
+    text.className = 'gate-option-text';
+    var label = document.createElement('span');
+    label.className = 'gate-option-label';
+    label.textContent = option.label || t('unknownSong');
+    text.appendChild(label);
+    if (option.sub) {
+      var sub = document.createElement('span');
+      sub.className = 'gate-option-sub';
+      sub.textContent = option.sub;
+      text.appendChild(sub);
+    }
+    btn.appendChild(mark);
+    btn.appendChild(text);
+    btn.addEventListener('click', function () {
+      toggleGateOption(option.id);
+    });
+    els.gateOptions.appendChild(btn);
+  }
+
+  function toggleGateOption(id) {
+    var quiz = state.gateQuiz;
+    if (!quiz || state.gateBusy || state.gateLocked) {
+      return;
+    }
+    if (!quiz.multi) {
+      state.gateSelected = [id];
+    } else {
+      var at = state.gateSelected.indexOf(id);
+      if (at >= 0) {
+        state.gateSelected.splice(at, 1);
+      } else {
+        state.gateSelected.push(id);
+      }
+    }
+    setGateError('');
+    renderGate();
+  }
+
+  function stopGateLockTicker() {
+    if (state.gateLockTicker >= 0) {
+      clearInterval(state.gateLockTicker);
+      state.gateLockTicker = -1;
+    }
+  }
+
+  function updateGateRateLimitMessage() {
+    setGateError(t('gateRateLimited', { sec: state.gateLockSec }));
+  }
+
+  function handleGateRateLimited(sec) {
+    var wait = parseInt(sec, 10);
+    if (!isFinite(wait) || wait <= 0) {
+      wait = 60;
+    }
+    stopGateLockTicker();
+    state.gateBusy = false;
+    state.gateLocked = true;
+    state.gateSelected = [];
+    state.gateLockSec = wait;
+    updateGateRateLimitMessage();
+    renderGate();
+    state.gateLockTicker = setInterval(function () {
+      if (!state.gateOpen || !state.gateLocked) {
+        stopGateLockTicker();
+        return;
+      }
+      state.gateLockSec -= 1;
+      if (state.gateLockSec <= 0) {
+        state.gateLockSec = 0;
+        stopGateLockTicker();
+        state.gateLocked = false;
+        if (state.gateOpen) {
+          setGateError('');
+          state.gateBusy = false;
+          loadQuiz();
+        }
+        return;
+      }
+      updateGateRateLimitMessage();
+    }, 1000);
+  }
+
+  function submitGateAnswer() {
+    var quiz = state.gateQuiz;
+    if (!quiz || state.gateBusy || state.gateLocked) {
+      return;
+    }
+    if (quiz.multi ? state.gateSelected.length < 2 : state.gateSelected.length !== 1) {
+      return;
+    }
+    state.gateBusy = true;
+    renderGate();
+    fetch('/api/auth/answer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quizId: quiz.quizId, selected: state.gateSelected.slice() })
+    }).then(readJsonResponse).then(function (result) {
+      state.gateBusy = false;
+      var data = result.data || {};
+      if (result.ok && data.ok && data.authed) {
+        enterApp(data.role || 'member');
+        return;
+      }
+      if (result.status === 429 || data.error === 'rate_limited') {
+        handleGateRateLimited(data.retryAfterSec);
+        return;
+      }
+      if (data.error === 'wrong_answer') {
+        setGateError(t('gateWrong'));
+        loadQuiz();
+        return;
+      }
+      if (data.error === 'quiz_expired') {
+        setGateError(t('gateExpired'));
+        loadQuiz();
+        return;
+      }
+      setGateError(t('gateOpenFailed'));
+      loadQuiz();
+    }).catch(function () {
+      state.gateBusy = false;
+      setGateError(t('gateOpenFailed'));
+      renderGate();
+    });
+  }
+
+  function enterGuest() {
+    if (state.gateBusy) {
+      return;
+    }
+    state.gateBusy = true;
+    renderGate();
+    fetch('/api/auth/guest', { method: 'POST', cache: 'no-store' }).then(readJsonResponse).then(function (result) {
+      state.gateBusy = false;
+      var data = result.data || {};
+      if (result.ok && data.ok && data.authed) {
+        enterApp(data.role || 'guest');
+        return;
+      }
+      setGateError(t('gateOpenFailed'));
+      renderGate();
+    }).catch(function () {
+      state.gateBusy = false;
+      setGateError(t('gateOpenFailed'));
+      renderGate();
+    });
+  }
+
+  function enterApp(role) {
+    resetSystemAuthUi();
+    resetPinAuthUi();
+    state.authenticated = true;
+    state.role = role || '';
+    state.gateOpen = false;
+    state.gateLocked = false;
+    applyRoleUi();
+    stopGateLockTicker();
+    state.gateLockSec = 0;
+    els.gate.hidden = true;
+    if (!state.started) {
+      state.started = true;
+      startApp();
+    } else {
+      updatePollTimer();
+      refreshLibrary(false);
+    }
+  }
+
+  function handleAuthLost() {
+    if (state.gateOpen) {
+      return;
+    }
+    state.authenticated = false;
+    state.rev = '';
+    if (state.pollTimer >= 0) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = -1;
+    }
+    try {
+      if (els.audio) {
+        els.audio.pause();
+      }
+    } catch (err) {
+      // 忽略会话失效时暂停音频失败
+    }
+    showGate('gateSessionExpired');
+  }
+
+  function bindGateEvents() {
+    els.gateSubmit.addEventListener('click', submitGateAnswer);
+    els.gateGuest.addEventListener('click', enterGuest);
+    if (els.gateSystem) {
+      els.gateSystem.addEventListener('click', startSystemAuth);
+    }
+    if (els.gateSystemCancel) {
+      els.gateSystemCancel.addEventListener('click', cancelSystemAuth);
+    }
+    if (els.gatePinSubmit) {
+      els.gatePinSubmit.addEventListener('click', submitPin);
+    }
+    if (els.gatePinInput) {
+      els.gatePinInput.addEventListener('input', onPinInput);
+      els.gatePinInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          submitPin();
+        }
+      });
+    }
+  }
+
+  function applyRoleUi() {
+    var isGuest = state.role === 'guest';
+    els.btnFav.hidden = isGuest;
+    els.btnFav2.hidden = isGuest;
+  }
+
   /* ---------------- 偏好恢复与启动 ---------------- */
 
   function restorePrefs() {
@@ -3338,7 +4995,15 @@
     updateProgressUI();
   }
 
+  function startApp() {
+    applyLayoutMode(true);
+    renderAll();
+    updatePollTimer();
+    refreshLibrary(false);
+  }
+
   function init() {
+    ensureGateDom();
     cacheEls();
     mqSbs = window.matchMedia('(min-width: 600px) and (min-height: 520px) and (orientation: landscape)');
     mqCompact = window.matchMedia('(max-height: 519.98px)');
@@ -3348,10 +5013,11 @@
     createSpeedTicks();
     initScrubbers();
     bindEvents();
-    applyLayoutMode(true);
+    bindGateEvents();
     renderAll();
-    updatePollTimer();
-    refreshLibrary(false);
+    // 每次进入网页都重新鉴权：不读取旧会话自动进入，始终先显示拦截页
+    showGate('');
+    checkWebVersionOnce();
   }
 
   if (document.readyState === 'loading') {

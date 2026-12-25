@@ -11,7 +11,15 @@ export enum WebRouteKind {
   FAVORITE = 5,
   NOT_FOUND = 6,
   METHOD_NOT_ALLOWED = 7,
-  BAD_REQUEST = 8
+  BAD_REQUEST = 8,
+  AUTH_STATUS = 9,
+  AUTH_QUIZ = 10,
+  AUTH_ANSWER = 11,
+  AUTH_GUEST = 12,
+  AUTH_SYSTEM_START = 13,
+  AUTH_SYSTEM_STATUS = 14,
+  AUTH_SYSTEM_CANCEL = 15,
+  AUTH_PIN = 16
 }
 
 export class WebRoute {
@@ -20,6 +28,8 @@ export class WebRoute {
   id: string = '';
   /** /api/library 的 rev 查询参数。 */
   rev: string = '';
+  /** /api/lyrics/<id> 的 source 查询参数：''=已保存歌词，netease / qq=在线歌词源。 */
+  source: string = '';
   allowedMethods: string = '';
   asset: StaticAssetSpec | undefined = undefined;
 }
@@ -28,6 +38,12 @@ const LYRICS_PREFIX: string = '/api/lyrics/';
 const COVER_PREFIX: string = '/api/cover/';
 const STREAM_PREFIX: string = '/api/stream/';
 const FAVORITE_PREFIX: string = '/api/favorite/';
+const LYRICS_SOURCE_NETEASE: string = 'netease';
+const LYRICS_SOURCE_QQ: string = 'qq';
+
+function isAllowedLyricsSource(source: string): boolean {
+  return source.length === 0 || source === LYRICS_SOURCE_NETEASE || source === LYRICS_SOURCE_QQ;
+}
 
 function isValidWebSongId(id: string): boolean {
   if (id.length === 0 || id.length > MUSIC_WEB_MAX_ID_LENGTH) {
@@ -89,9 +105,97 @@ function resolveIdRoute(method: string, path: string, prefix: string, allowedMet
   return route;
 }
 
+const AUTH_REQUEST_ID_MAX_LENGTH: number = 64;
+
+/** 鉴权接口（公开）：精确路径匹配，方法不符返回 405。 */
+function resolveAuthRoute(upperMethod: string, path: string, query: Map<string, string>): WebRoute | undefined {
+  const route: WebRoute = new WebRoute();
+  if (path === '/api/auth/status') {
+    if (upperMethod !== 'GET') {
+      route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
+      route.allowedMethods = 'GET';
+      return route;
+    }
+    route.kind = WebRouteKind.AUTH_STATUS;
+    return route;
+  }
+  if (path === '/api/auth/quiz') {
+    if (upperMethod !== 'POST') {
+      route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
+      route.allowedMethods = 'POST';
+      return route;
+    }
+    route.kind = WebRouteKind.AUTH_QUIZ;
+    return route;
+  }
+  if (path === '/api/auth/answer') {
+    if (upperMethod !== 'POST') {
+      route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
+      route.allowedMethods = 'POST';
+      return route;
+    }
+    route.kind = WebRouteKind.AUTH_ANSWER;
+    return route;
+  }
+  if (path === '/api/auth/guest') {
+    if (upperMethod !== 'POST') {
+      route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
+      route.allowedMethods = 'POST';
+      return route;
+    }
+    route.kind = WebRouteKind.AUTH_GUEST;
+    return route;
+  }
+  if (path === '/api/auth/system/start') {
+    if (upperMethod !== 'POST') {
+      route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
+      route.allowedMethods = 'POST';
+      return route;
+    }
+    route.kind = WebRouteKind.AUTH_SYSTEM_START;
+    return route;
+  }
+  if (path === '/api/auth/system/status') {
+    if (upperMethod !== 'GET') {
+      route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
+      route.allowedMethods = 'GET';
+      return route;
+    }
+    const id: string = (query.get('id') ?? '').trim();
+    if (id.length === 0 || id.length > AUTH_REQUEST_ID_MAX_LENGTH) {
+      route.kind = WebRouteKind.BAD_REQUEST;
+      return route;
+    }
+    route.kind = WebRouteKind.AUTH_SYSTEM_STATUS;
+    route.id = id;
+    return route;
+  }
+  if (path === '/api/auth/system/cancel') {
+    if (upperMethod !== 'POST') {
+      route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
+      route.allowedMethods = 'POST';
+      return route;
+    }
+    route.kind = WebRouteKind.AUTH_SYSTEM_CANCEL;
+    return route;
+  }
+  if (path === '/api/auth/pin') {
+    if (upperMethod !== 'POST') {
+      route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
+      route.allowedMethods = 'POST';
+      return route;
+    }
+    route.kind = WebRouteKind.AUTH_PIN;
+    return route;
+  }
+  return undefined;
+}
+
 /**
  * 把已解析的请求行映射到路由；纯函数，不触碰宿主数据。
- * 路由：`/` 与 `/assets/*`（GET/HEAD）、`/api/library`（GET）、`/api/lyrics|cover/<id>`（GET）、
+ * 路由：`/` 与 `/assets/*`（GET/HEAD）、`/api/auth/status`（GET）、`/api/auth/quiz|answer|guest|pin`（POST）、
+ * `/api/auth/system/start|cancel`（POST）、`/api/auth/system/status?id=<requestId>`（GET）、
+ * `/api/library`（GET）、`/api/lyrics/<id>?source=netease|qq`（GET）、`/api/cover/<id>`（GET）、
  * `/api/stream/<id>`（GET/HEAD）、`/api/favorite/<id>`（POST）。
  */
 export function resolveWebRoute(method: string, path: string, query: Map<string, string>): WebRoute {
@@ -112,6 +216,10 @@ export function resolveWebRoute(method: string, path: string, query: Map<string,
     route.asset = asset;
     return route;
   }
+  const authRoute: WebRoute | undefined = resolveAuthRoute(upperMethod, path, query);
+  if (authRoute !== undefined) {
+    return authRoute;
+  }
   if (path === '/api/library') {
     if (upperMethod !== 'GET') {
       route.kind = WebRouteKind.METHOD_NOT_ALLOWED;
@@ -125,6 +233,14 @@ export function resolveWebRoute(method: string, path: string, query: Map<string,
   const lyrics: WebRoute | undefined =
     resolveIdRoute(upperMethod, path, LYRICS_PREFIX, 'GET', WebRouteKind.LYRICS);
   if (lyrics !== undefined) {
+    if (lyrics.kind === WebRouteKind.LYRICS) {
+      const source: string = query.get('source') ?? '';
+      if (!isAllowedLyricsSource(source)) {
+        lyrics.kind = WebRouteKind.BAD_REQUEST;
+      } else {
+        lyrics.source = source;
+      }
+    }
     return lyrics;
   }
   const cover: WebRoute | undefined =

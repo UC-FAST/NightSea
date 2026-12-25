@@ -143,6 +143,13 @@ import lyricsFollowRulesTest from './LyricsFollowRules.test';
 import musicWebProtocolTest from './MusicWebProtocol.test';
 import musicWebRoutesTest from './MusicWebRoutes.test';
 import musicWebPayloadsTest from './MusicWebPayloads.test';
+import musicWebQuizTest from './MusicWebQuiz.test';
+import musicWebAuthTest from './MusicWebAuth.test';
+import musicWebSystemAuthTest from './MusicWebSystemAuth.test';
+import musicWebPinAuthTest from './MusicWebPinAuth.test';
+import systemAuthRulesTest from './SystemAuthRules.test';
+import backgroundTaskCancelRulesTest from './BackgroundTaskCancelRules.test';
+import notificationProgressRulesTest from './NotificationProgressRules.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -290,4 +297,11 @@ export default function testsuite() {
   musicWebProtocolTest();
   musicWebRoutesTest();
   musicWebPayloadsTest();
+  musicWebQuizTest();
+  musicWebAuthTest();
+  musicWebSystemAuthTest();
+  musicWebPinAuthTest();
+  systemAuthRulesTest();
+  backgroundTaskCancelRulesTest();
+  notificationProgressRulesTest();
 }

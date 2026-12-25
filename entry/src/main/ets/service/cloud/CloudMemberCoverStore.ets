@@ -2,7 +2,6 @@ import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { closeResultSet } from '../RdbUtils';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { CoverFileRow } from '../../model/CoverFileRow';
 import { CloudSyncRows } from './CloudSyncRows';
@@ -61,7 +60,13 @@ export class CloudMemberCoverStore {
       Logger.warn('CloudSync', `read playlistmembers failed: ${err.code} ${err.message}`);
       return false;
     } finally {
-      closeResultSet(resultSet, 'CloudSync');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close result set failed');
+        }
+      }
     }
     const toInsert: PlaylistMemberRow[] = [];
     const toUpdate: PlaylistMemberRow[] = [];
@@ -138,7 +143,13 @@ export class CloudMemberCoverStore {
       Logger.warn('CloudSync', `read songcovers failed: ${err.code} ${err.message}`);
       return false;
     } finally {
-      closeResultSet(resultSet, 'CloudSync');
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          Logger.warn('CloudSync', 'close result set failed');
+        }
+      }
     }
     const newRows: CoverFileRow[] = [];
     const updatedRows: CoverFileRow[] = [];

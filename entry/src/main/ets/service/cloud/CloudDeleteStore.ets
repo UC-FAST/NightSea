@@ -5,7 +5,6 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
 import { noteFailure } from '../../common/BackgroundFailure';
 import { SongMetaRow } from '../../model/SongMetaRow';
-import { closeResultSet } from '../RdbUtils';
 import { cloudFileSyncService } from '../CloudFileSyncService';
 import { CLOUD_AUDIO_PATH_PREFIX } from '../../common/CloudConstants';
 import { buildDeletedSongMeta, SONG_DELETED_MARKER } from './CloudSongTombstone';
@@ -153,7 +152,13 @@ export class CloudDeleteStore {
           }
         }
       } finally {
-        closeResultSet(resultSet, 'CloudSync');
+        if (resultSet !== undefined) {
+          try {
+            resultSet.close();
+          } catch (error) {
+            Logger.warn('CloudSync', 'close result set failed');
+          }
+        }
       }
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_FILES);
       predicates.in('songKey', songKeys);
@@ -211,7 +216,13 @@ export class CloudDeleteStore {
           }
         }
       } finally {
-        closeResultSet(resultSet, 'CloudSync');
+        if (resultSet !== undefined) {
+          try {
+            resultSet.close();
+          } catch (error) {
+            Logger.warn('CloudSync', 'close result set failed');
+          }
+        }
       }
       const predicates: relationalStore.RdbPredicates = new relationalStore.RdbPredicates(TABLE_SONG_COVERS);
       predicates.in('songKey', songKeys);

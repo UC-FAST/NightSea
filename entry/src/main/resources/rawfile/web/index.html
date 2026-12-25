@@ -7,12 +7,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>夜海在线</title>
-  <link rel="icon" href="/assets/favicon.svg?v=3" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css?v=3">
+  <link rel="icon" href="/assets/favicon.svg?v=1" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/app.css?v=1">
 </head>
 <body>
   <div class="bg" aria-hidden="true">
-    <div class="bg-blur"><img id="bg-img" class="bg-img" alt=""></div>
+    <div class="bg-blur">
+      <img id="bg-img" class="bg-img" alt="">
+      <img id="bg-img-next" class="bg-img is-empty" alt="">
+    </div>
     <div class="bg-cover-veil"></div>
     <div class="bg-highlight"></div>
     <div class="bg-top-shade"></div>
@@ -40,6 +43,7 @@
             <div id="cover" class="cover">
               <img id="cover-base" class="cover-cell is-hidden" alt="" draggable="false">
               <img id="cover-preview" class="cover-cell is-hidden" alt="" draggable="false">
+              <button id="btn-download" class="cover-download-btn" type="button"></button>
             </div>
             <div class="track-info">
               <div class="track-text">
@@ -178,7 +182,47 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <div id="gate" class="gate" hidden>
+    <section id="gate-panel" class="gate-panel" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+      <h1 id="gate-title" class="gate-title"></h1>
+      <p id="gate-intro" class="gate-intro"></p>
+      <div id="gate-system-zone" class="gate-system-zone">
+        <button id="gate-system" class="gate-primary gate-system-btn" type="button"></button>
+        <p id="gate-system-hint" class="gate-system-hint"></p>
+        <div id="gate-system-wait" class="gate-system-wait" hidden>
+          <p id="gate-system-wait-title" class="gate-system-wait-title"></p>
+          <p id="gate-system-code-label" class="gate-system-code-label"></p>
+          <div id="gate-system-code" class="gate-system-code" aria-live="polite"></div>
+          <p id="gate-system-wait-desc" class="gate-system-wait-desc"></p>
+          <p id="gate-system-countdown" class="gate-system-countdown"></p>
+          <button id="gate-system-cancel" class="gate-secondary" type="button"></button>
+        </div>
+        <p id="gate-system-error" class="gate-error gate-system-error" role="alert" hidden></p>
+      </div>
+      <div id="gate-pin-zone" class="gate-pin-zone">
+        <div class="gate-pin-row">
+          <input id="gate-pin-input" class="gate-pin-input" type="text" maxlength="4" autocomplete="off"
+            autocapitalize="characters" spellcheck="false" inputmode="text">
+          <button id="gate-pin-submit" class="gate-secondary gate-pin-submit" type="button"></button>
+        </div>
+        <p id="gate-pin-hint" class="gate-pin-hint"></p>
+        <p id="gate-pin-error" class="gate-error gate-pin-error" role="alert" hidden></p>
+      </div>
+      <div id="gate-quiz-zone" class="gate-quiz-zone">
+        <p id="gate-or-quiz" class="gate-or-quiz"></p>
+        <p id="gate-question" class="gate-question"></p>
+        <p id="gate-hint" class="gate-hint" hidden></p>
+        <div id="gate-options" class="gate-options" role="group"></div>
+        <p id="gate-error" class="gate-error" role="alert" hidden></p>
+        <button id="gate-submit" class="gate-primary" type="button" disabled></button>
+        <div class="gate-divider" aria-hidden="true"></div>
+        <button id="gate-guest" class="gate-secondary" type="button"></button>
+        <p id="gate-guest-hint" class="gate-guest-hint"></p>
+      </div>
+    </section>
+  </div>
+
   <audio id="audio" preload="metadata"></audio>
-  <script src="/assets/app.js?v=5"></script>
+  <script src="/assets/app.js?v=1"></script>
 </body>
 </html>

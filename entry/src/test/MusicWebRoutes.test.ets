@@ -52,6 +52,33 @@ export default function musicWebRoutesTest() {
       expect(favorite.id).assertEqual('song-1');
     });
 
+    it('matches_lyrics_source_query_and_rejects_unknown_source', 0, () => {
+      const netease: WebRoute = resolveWebRoute('GET', '/api/lyrics/song-1',
+        parseQueryString('source=netease'));
+      expect(netease.kind).assertEqual(WebRouteKind.LYRICS);
+      expect(netease.id).assertEqual('song-1');
+      expect(netease.source).assertEqual('netease');
+      const qq: WebRoute = resolveWebRoute('GET', '/api/lyrics/song-1',
+        parseQueryString('source=qq'));
+      expect(qq.kind).assertEqual(WebRouteKind.LYRICS);
+      expect(qq.source).assertEqual('qq');
+      const noSource: WebRoute = resolveWebRoute('GET', '/api/lyrics/song-1', emptyQuery());
+      expect(noSource.kind).assertEqual(WebRouteKind.LYRICS);
+      expect(noSource.source).assertEqual('');
+      const emptySource: WebRoute = resolveWebRoute('GET', '/api/lyrics/song-1',
+        parseQueryString('source='));
+      expect(emptySource.kind).assertEqual(WebRouteKind.LYRICS);
+      expect(emptySource.source).assertEqual('');
+      expect(resolveWebRoute('GET', '/api/lyrics/song-1', parseQueryString('source=lrclib')).kind)
+        .assertEqual(WebRouteKind.BAD_REQUEST);
+      expect(resolveWebRoute('GET', '/api/lyrics/song-1', parseQueryString('source=NetEase')).kind)
+        .assertEqual(WebRouteKind.BAD_REQUEST);
+      const postBadSource: WebRoute = resolveWebRoute('POST', '/api/lyrics/song-1',
+        parseQueryString('source=foo'));
+      expect(postBadSource.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(postBadSource.allowedMethods).assertEqual('GET');
+    });
+
     it('rejects_wrong_methods_bad_ids_and_unknown_paths', 0, () => {
       const postLyrics: WebRoute = resolveWebRoute('POST', '/api/lyrics/song-1', emptyQuery());
       expect(postLyrics.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
@@ -74,6 +101,67 @@ export default function musicWebRoutesTest() {
         longId += 'x';
       }
       expect(resolveWebRoute('GET', '/api/stream/' + longId, emptyQuery()).kind).assertEqual(WebRouteKind.NOT_FOUND);
+    });
+
+    it('matches_auth_routes_and_rejects_wrong_methods', 0, () => {
+      expect(resolveWebRoute('GET', '/api/auth/status', emptyQuery()).kind).assertEqual(WebRouteKind.AUTH_STATUS);
+      const postStatus: WebRoute = resolveWebRoute('POST', '/api/auth/status', emptyQuery());
+      expect(postStatus.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(postStatus.allowedMethods).assertEqual('GET');
+      expect(resolveWebRoute('POST', '/api/auth/quiz', emptyQuery()).kind).assertEqual(WebRouteKind.AUTH_QUIZ);
+      expect(resolveWebRoute('POST', '/api/auth/answer', emptyQuery()).kind).assertEqual(WebRouteKind.AUTH_ANSWER);
+      expect(resolveWebRoute('POST', '/api/auth/guest', emptyQuery()).kind).assertEqual(WebRouteKind.AUTH_GUEST);
+      const getQuiz: WebRoute = resolveWebRoute('GET', '/api/auth/quiz', emptyQuery());
+      expect(getQuiz.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(getQuiz.allowedMethods).assertEqual('POST');
+      const getAnswer: WebRoute = resolveWebRoute('GET', '/api/auth/answer', emptyQuery());
+      expect(getAnswer.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(getAnswer.allowedMethods).assertEqual('POST');
+      const getGuest: WebRoute = resolveWebRoute('GET', '/api/auth/guest', emptyQuery());
+      expect(getGuest.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(getGuest.allowedMethods).assertEqual('POST');
+      expect(resolveWebRoute('GET', '/api/auth/unknown', emptyQuery()).kind).assertEqual(WebRouteKind.NOT_FOUND);
+      expect(resolveWebRoute('GET', '/api/auth/status/x', emptyQuery()).kind).assertEqual(WebRouteKind.NOT_FOUND);
+    });
+
+    it('matches_system_auth_routes_and_validates_request_id', 0, () => {
+      expect(resolveWebRoute('POST', '/api/auth/system/start', emptyQuery()).kind)
+        .assertEqual(WebRouteKind.AUTH_SYSTEM_START);
+      const getStart: WebRoute = resolveWebRoute('GET', '/api/auth/system/start', emptyQuery());
+      expect(getStart.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(getStart.allowedMethods).assertEqual('POST');
+      const status: WebRoute = resolveWebRoute('GET', '/api/auth/system/status',
+        parseQueryString('id=abc123'));
+      expect(status.kind).assertEqual(WebRouteKind.AUTH_SYSTEM_STATUS);
+      expect(status.id).assertEqual('abc123');
+      expect(resolveWebRoute('GET', '/api/auth/system/status', emptyQuery()).kind)
+        .assertEqual(WebRouteKind.BAD_REQUEST);
+      expect(resolveWebRoute('GET', '/api/auth/system/status', parseQueryString('id=')).kind)
+        .assertEqual(WebRouteKind.BAD_REQUEST);
+      let longId: string = '';
+      for (let i = 0; i < 65; i++) {
+        longId += 'x';
+      }
+      expect(resolveWebRoute('GET', '/api/auth/system/status', parseQueryString('id=' + longId)).kind)
+        .assertEqual(WebRouteKind.BAD_REQUEST);
+      const postStatus: WebRoute = resolveWebRoute('POST', '/api/auth/system/status',
+        parseQueryString('id=abc'));
+      expect(postStatus.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(postStatus.allowedMethods).assertEqual('GET');
+      expect(resolveWebRoute('POST', '/api/auth/system/cancel', emptyQuery()).kind)
+        .assertEqual(WebRouteKind.AUTH_SYSTEM_CANCEL);
+      const getCancel: WebRoute = resolveWebRoute('GET', '/api/auth/system/cancel', emptyQuery());
+      expect(getCancel.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(getCancel.allowedMethods).assertEqual('POST');
+    });
+
+    it('matches_pin_auth_route_and_rejects_wrong_methods', 0, () => {
+      expect(resolveWebRoute('POST', '/api/auth/pin', emptyQuery()).kind)
+        .assertEqual(WebRouteKind.AUTH_PIN);
+      const getPin: WebRoute = resolveWebRoute('GET', '/api/auth/pin', emptyQuery());
+      expect(getPin.kind).assertEqual(WebRouteKind.METHOD_NOT_ALLOWED);
+      expect(getPin.allowedMethods).assertEqual('POST');
+      expect(resolveWebRoute('GET', '/api/auth/pin/x', emptyQuery()).kind).assertEqual(WebRouteKind.NOT_FOUND);
     });
   });
 }

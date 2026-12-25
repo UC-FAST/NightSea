@@ -282,3 +282,6 @@
   - `scripts/gate.ps1 -Full` 为完整 gate：`check lint --incremental` + 增量 `devecocli build` + 上述轻量门禁（跳过重复 `check arkts`），适合提交前/里程碑；仍默认不 clean。
 - 全量单测仍在里程碑、提交前或需要完整回归时运行；纯 UI/文案/布局/动画改动可跳过，不要每次小改动都 clean + 全量验证。
 - Hot Reload 限制：单模块；仅 ArkTS 非状态代码（UI 属性值、文案、方法体、表达式）可热重载；`@State`/状态结构、资源、native、`feature`/`hsp` 依赖改动不可热重载。
+- 场景（2026-12-26）：按门禁说明执行 ArkTS 静态检查时 `devecocli check arkts` 报 `unknown command 'arkts'`。
+  - 错误写法：`devecocli check arkts <files>`（当前 devecocli 版本仅支持 `check compat` 与 `check lint`）。
+  - 正确写法：单独检查用 `devecocli check lint <file>`；完整类型/编译校验用 `devecocli build` 或 `scripts/gate.ps1 -Full`。

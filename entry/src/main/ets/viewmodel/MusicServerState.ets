@@ -24,6 +24,8 @@ export class MusicServerState {
   @Trace running: boolean = false;
   /** 运行中的服务器地址 http://<ip>:<port>/；未运行为空串。 */
   @Trace address: string = '';
+  /** 4 位字母数字访问 PIN（仅内存，不持久化；服务器运行期间有效，关闭/自动关闭/启动失败/释放清空）。 */
+  @Trace pin: string = '';
 }
 
 export const musicServerState: MusicServerState = MusicServerState.getInstance();

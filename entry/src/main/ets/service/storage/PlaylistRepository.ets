@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Logger } from '../../common/Logger';
-import { closeResultSet, runInTransaction } from '../RdbUtils';
+import { runInTransaction } from '../RdbUtils';
 import { Playlist } from '../../model/Playlist';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { nightSeaDatabase } from '../NightSeaDatabase';
@@ -130,7 +130,14 @@ export class PlaylistRepository {
       Logger.warn('Storage', `RDB loadPlaylists failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Storage', true);
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('Storage', `close result set failed: ${err.code} ${err.message}`);
+        }
+      }
     }
   }
 
@@ -202,7 +209,14 @@ export class PlaylistRepository {
       Logger.warn('Storage', `load playlistmembers failed: ${err.code} ${err.message}`);
       return [];
     } finally {
-      closeResultSet(resultSet, 'Storage', true);
+      if (resultSet !== undefined) {
+        try {
+          resultSet.close();
+        } catch (error) {
+          const err = error as BusinessError;
+          Logger.warn('Storage', `close result set failed: ${err.code} ${err.message}`);
+        }
+      }
     }
   }
 
