@@ -1,5 +1,6 @@
 import { appUiState } from './AppUiState';
 import { gripState } from './GripState';
+import { musicServerState } from './MusicServerState';
 import { notificationSettingsState } from './NotificationSettingsState';
 import { RevisionDomain } from './state/RevisionDomain';
 import { common } from '@kit.AbilityKit';
@@ -67,6 +68,9 @@ import {
 import { LyricsPlaybackOutput } from './controllers/LyricsTimelinePresenter';
 import { SongShareExportController } from './controllers/SongShareExportController';
 import { backgroundTaskCoordinator } from '../service/BackgroundTaskCoordinator';
+import { DefaultCoverService } from '../service/DefaultCoverService';
+import { MusicServerEnv, musicServerController } from '../service/musicweb/MusicServerController';
+import { buildMusicWebHost, MusicServerHostContext } from './hosts/MusicServerHosts';
 import { importSyncNotificationService } from '../service/ImportSyncNotificationService';
 import { cloudTransferNotificationService } from '../service/CloudTransferNotificationService';
 import { nasTransferNotificationService } from '../service/NasTransferNotificationService';
@@ -1308,6 +1312,7 @@ export class PlayerViewModel {
       this.attachCloudListeners();
       this.restoreSortAndPlaybackSettings();
       this.initFolderAndSourceState();
+      this.initMusicServer();
       this.restoreLastSession();
       this.attachAudioSession(context);
       this.initialized = true;
@@ -1423,6 +1428,57 @@ export class PlayerViewModel {
     }
     Logger.info('LibraryStartup', `musicFolderUris=${this.musicFolderUris.length}`);
     this.blocklist.initialize();
+  }
+
+  /** 本地音乐 Web 服务器：注入宿主能力并按已保存的开关恢复（仅局域网私有地址可用）。 */
+  private initMusicServer(): void {
+    musicServerController.init(this.buildMusicServerEnv());
+  }
+
+  private buildMusicServerEnv(): MusicServerEnv {
+    const context: common.UIAbilityContext | undefined = this.context;
+    const hostContext: MusicServerHostContext = {
+      songs: (): Song[] => this.songs,
+      songById: (id: string): Song | undefined => this.songById(id),
+      isBlocklisted: (id: string): boolean => this.blocklist.isBlocklisted(id),
+      blocklistCount: (): number => this.blocklistIds.length,
+      isFavorite: (id: string): boolean => this.isFavorite(id),
+      toggleFavorite: (id: string): boolean => this.toggleFavorite(id),
+      libraryVersion: (): number => this.libraryVersion,
+      playlistVersion: (): number => this.playlistVersion,
+      lyricsContent: (songId: string): string => this.lyrics.lyricsContent(songId),
+      lyricsSource: (songId: string): LyricsSource => this.storage.data.lyrics.getLyricsSource(songId),
+      coverPathFor: (song: Song): string => this.storage.data.cover.resolveCoverPath(song),
+      defaultCoverPath: (): Promise<string> => {
+        if (context === undefined) {
+          return Promise.resolve('');
+        }
+        return DefaultCoverService.getInstance().ensurePngFile(context);
+      },
+      rawFileContent: (rawPath: string): Uint8Array | undefined => {
+        if (context === undefined) {
+          return undefined;
+        }
+        try {
+          return context.resourceManager.getRawFileContentSync(rawPath);
+        } catch (error) {
+          const err: BusinessError = error as BusinessError;
+          Logger.warn('MusicWeb', `raw file missing ${rawPath}: ${err.message}`);
+          return undefined;
+        }
+      },
+      lowPower: (): boolean => musicServerState.lowPower
+    };
+    const env: MusicServerEnv = {
+      storage: this.storage,
+      retainBackground: (): Promise<void> => backgroundTaskCoordinator.retainOnDemandTransfer(),
+      releaseBackground: (): Promise<void> => backgroundTaskCoordinator.releaseOnDemandTransfer(),
+      showToast: (message: string, durationMs?: number): void => {
+        this.showToast(message, durationMs === undefined ? TOAST_DEFAULT_MS : durationMs);
+      },
+      host: buildMusicWebHost(hostContext)
+    };
+    return env;
   }
 
   /** 恢复上次播放的歌曲与进度。 */
@@ -2883,6 +2939,7 @@ export class PlayerViewModel {
     this.musicFolderAutoSync.onBackground();
     this.audio.setAppForeground(false);
     gripState.stop();
+    musicServerController.onAppBackground();
     if (!this.initialized) {
       return;
     }
@@ -2918,6 +2975,7 @@ export class PlayerViewModel {
     // 歌词页 List 会停留在旧歌曲的渲染行。普通回前台只重新居中；
     // 只有后台歌词脏标记为真时才请求歌词页卸载/重挂列表，避免每次回前台都闪烁。
     this.lyricsUiSignals.refreshAfterForeground(rebuildNeeded);
+    musicServerController.onAppForeground();
     if (!this.initialized) {
       this.musicFolderAutoSync.deferUntilInitialized();
       return;
@@ -3006,6 +3064,7 @@ export class PlayerViewModel {
     if (wasInitialized) {
       this.saveProgress();
     }
+    await musicServerController.release();
     cloudTableSyncService.setSyncStatusListener(undefined);
     gripState.stop();
     this.clearMiniPlayerTrackInfoTimer();

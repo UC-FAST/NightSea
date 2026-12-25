@@ -259,6 +259,12 @@ export function iconSymbol(name: string): Resource {
   if (name === 'speed-200') {
     return $r('sys.symbol.speed_200percent');
   }
+  if (name === 'music-server') {
+    return $r('sys.symbol.wifi_router');
+  }
+  if (name === 'low-power') {
+    return $r('sys.symbol.leaf');
+  }
   return $r('sys.symbol.music');
 }
 

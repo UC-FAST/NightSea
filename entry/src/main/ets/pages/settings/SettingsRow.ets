@@ -27,7 +27,7 @@ export enum SettingsRowTrailing {
   ACTION = 4
 }
 
-/** 设置页统一行：图标、标题/副标题、开关/文本/箭头/自定义操作。 */
+/** 设置页统一行：图标、标题/副标题、开关/文本/箭头/自定义操作；副标题可设为可点击文本。 */
 @ComponentV2
 export struct SettingsRow {
   @Param glyphName: string = '';
@@ -38,6 +38,8 @@ export struct SettingsRow {
   @Param glyphTransitionKey: number = 0;
   @Param title: ResourceStr = '';
   @Param subtitle: string = '';
+  /** true 时副标题以强调色显示并可点击，点击触发 onSubtitleTap。 */
+  @Param subtitleClickable: boolean = false;
   @Param rowHeight: SettingsRowHeight = SettingsRowHeight.ROW_SINGLE;
   @Param trailing: SettingsRowTrailing = SettingsRowTrailing.NONE;
   @Param rowEnabled: boolean = true;
@@ -56,6 +58,8 @@ export struct SettingsRow {
   @Event onTap: () => void = () => {
   };
   @Event onToggle: (isOn: boolean) => void = () => {
+  };
+  @Event onSubtitleTap: () => void = () => {
   };
 
   @Local private toggleTouchedAt: number = 0;
@@ -175,10 +179,17 @@ export struct SettingsRow {
         if (this.subtitle.length > 0) {
           Text(this.subtitle)
             .fontSize(Theme.F_AUX)
-            .fontColor(Theme.TEXT_3)
+            .fontColor(this.subtitleClickable ? Theme.ACCENT : Theme.TEXT_3)
             .width('100%')
             .maxLines(ROW_SUBTITLE_MAX_LINES)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .accessibilityRole(this.subtitleClickable ? AccessibilityRoleType.BUTTON : AccessibilityRoleType.ROLE_NONE)
+            .accessibilityLevel(this.subtitleClickable ? 'yes' : 'auto')
+            .onClick(() => {
+              if (this.subtitleClickable) {
+                this.onSubtitleTap();
+              }
+            })
         }
       }
       .layoutWeight(1)

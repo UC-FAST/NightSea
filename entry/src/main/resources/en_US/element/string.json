@@ -1859,11 +1859,43 @@
                       },
                      {
                          "name":  "volume_balance",
-                         "value":  "Auto gain"
+                         "value":  "Volume balance"
                      },
                     {
                         "name":  "play_with_other_apps",
                         "value":  "Play with other apps"
+                    },
+                    {
+                        "name":  "music_server_title",
+                        "value":  "Music server (experimental)"
+                    },
+                    {
+                        "name":  "low_power_mode_title",
+                        "value":  "Low power mode (music server)"
+                    },
+                    {
+                        "name":  "low_power_confirm_message",
+                        "value":  "When the app goes to the background or the device sleeps, the music server will be temporarily suspended. While the server is running, it turns off automatically after 10 minutes idle. Turn on low power mode?"
+                    },
+                    {
+                        "name":  "low_power_confirm_action",
+                        "value":  "Turn on"
+                    },
+                    {
+                        "name":  "music_server_open_failed",
+                        "value":  "Unable to open the browser"
+                    },
+                    {
+                        "name":  "music_server_starting",
+                        "value":  "Starting…"
+                    },
+                    {
+                        "name":  "music_server_start_failed",
+                        "value":  "Failed to start the music server"
+                    },
+                    {
+                        "name":  "music_server_idle_stopped",
+                        "value":  "Music server turned off after being idle"
                     },
                     {
                         "name":  "desktop_lyrics",

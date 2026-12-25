@@ -37,6 +37,7 @@ import {
   buildSyncSnapshot,
   CloudSyncBatchAction,
   CloudSyncBatchDecision,
+  CloudSyncProgressPoint,
   CloudSyncRunOutcome,
   CloudSyncTableProgress,
   CloudSyncTotals,
@@ -47,6 +48,7 @@ import {
   mergeTableProgress,
   resolveBatchSyncDecision,
   resolveSyncRunOutcome,
+  selectCloudSyncProgress,
   sumTableResults,
   syncProgressComplete
 } from './cloud/CloudSyncProgress';
@@ -551,9 +553,10 @@ export class CloudTableSyncService {
     if (this.initializing !== undefined) {
       return this.initializing;
     }
-    this.initializing = this.initialize(context);
+    const pending: Promise<boolean> = this.initialize(context);
+    this.initializing = pending;
     try {
-      return await this.initializing;
+      return await pending;
     } finally {
       this.initializing = undefined;
     }
@@ -1711,6 +1714,7 @@ export class CloudTableSyncService {
   private onSyncProgress(details: relationalStore.ProgressDetails, call: CloudSyncCall): void {
     const tableNames: string[] = Object.keys(details.details);
     const detailsText: string[] = [];
+    const progressEntries: CloudSyncTableProgress[] = [];
     let callTotal: number = 0;
     let callSuccessful: number = 0;
     let callFailed: number = 0;
@@ -1728,8 +1732,10 @@ export class CloudTableSyncService {
       callRemained += tableRemained;
       detailsText.push(`${tableName}:${tableSuccessful}/${tableTotal},r=${tableRemained},f=${tableFailed}`);
       // 逐表/批量同步都按表写入，保留其他表的结果并替换当前表的统计。
-      mergeTableProgress(this.tableResults,
-        new CloudSyncTableProgress(tableName, tableTotal, tableSuccessful, tableFailed, tableRemained));
+      const progress: CloudSyncTableProgress =
+        new CloudSyncTableProgress(tableName, tableTotal, tableSuccessful, tableFailed, tableRemained);
+      mergeTableProgress(this.tableResults, progress);
+      progressEntries.push(progress);
     }
     call.total = callTotal;
     call.successful = callSuccessful;
@@ -1767,21 +1773,12 @@ export class CloudTableSyncService {
       return;
     }
     if (tableNames.length > 0) {
-      let progressTable: string = '';
-      let progressDone: number = 0;
-      let progressTotal: number = 0;
-      for (const tableName of tableNames) {
-        const table: relationalStore.TableDetails = details.details[tableName];
-        const tableTotal: number = table.upload.total + table.download.total;
-        const tableDone: number = table.upload.successful + table.upload.failed +
-          table.download.successful + table.download.failed;
-        progressTable = tableName;
-        progressDone += tableDone;
-        progressTotal += tableTotal;
+      const point: CloudSyncProgressPoint | undefined = selectCloudSyncProgress(progressEntries);
+      if (point !== undefined) {
+        appUiState.cloudSyncProgressTable = point.table;
+        appUiState.cloudSyncProgressDone = point.done;
+        appUiState.cloudSyncProgressTotal = point.total;
       }
-      appUiState.cloudSyncProgressTable = progressTable;
-      appUiState.cloudSyncProgressDone = Math.min(progressDone, progressTotal);
-      appUiState.cloudSyncProgressTotal = progressTotal;
     }
     this.phase = CloudSyncPhase.SYNCING;
     this.publishSyncActive();

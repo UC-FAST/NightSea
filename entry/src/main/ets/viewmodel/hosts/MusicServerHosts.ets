@@ -1,0 +1,179 @@
+import { BusinessError } from '@kit.BasicServicesKit';
+import { fileIo } from '@kit.CoreFileKit';
+import { mimeFromAudioExtension } from '../../common/AudioFormats';
+import { I18n } from '../../common/I18n';
+import { Logger } from '../../common/Logger';
+import { lyricsCopyrightSourceLabel, lyricsCopyrightText } from '../../common/LyricsCopyright';
+import { parseLrc } from '../../model/Lyrics';
+import { Song } from '../../model/Song';
+import { SongSourceService } from '../../service/SongSourceService';
+import { LyricsSource } from '../../service/storage/LyricsSource';
+import { MusicWebAudioFile, MusicWebHost, MusicWebLibrarySnapshot } from '../../service/musicweb/MusicWebHost';
+import { buildWebLyricsJson, computeLibraryRev, WebLibrarySong } from '../../service/musicweb/MusicWebPayloads';
+
+/** 音乐 Web 服务器宿主所需的最小读写口（由 PlayerViewModel 提供）。 */
+export interface MusicServerHostContext {
+  songs: () => Song[];
+  songById: (id: string) => Song | undefined;
+  isBlocklisted: (id: string) => boolean;
+  blocklistCount: () => number;
+  isFavorite: (id: string) => boolean;
+  toggleFavorite: (id: string) => boolean;
+  libraryVersion: () => number;
+  playlistVersion: () => number;
+  lyricsContent: (songId: string) => string;
+  lyricsSource: (songId: string) => LyricsSource;
+  coverPathFor: (song: Song) => string;
+  defaultCoverPath: () => Promise<string>;
+  rawFileContent: (rawPath: string) => Uint8Array | undefined;
+  lowPower: () => boolean;
+}
+
+function coverKeyOf(coverPath: string): string {
+  if (coverPath.length === 0) {
+    return '';
+  }
+  const slash: number = coverPath.lastIndexOf('/');
+  return slash >= 0 ? coverPath.substring(slash + 1) : coverPath;
+}
+
+/** 网页可播/可见歌曲：本地可播（非云端占位、非 NAS 在线、未屏蔽、有路径）。 */
+function playableWebSong(song: Song | undefined, ctx: MusicServerHostContext): Song | undefined {
+  if (song === undefined) {
+    return undefined;
+  }
+  if (song.cloudOnly || song.remoteOnly) {
+    return undefined;
+  }
+  if (song.filePath.length === 0 && song.sourcePath.length === 0) {
+    return undefined;
+  }
+  if (ctx.isBlocklisted(song.id)) {
+    return undefined;
+  }
+  return song;
+}
+
+async function openWebAudio(song: Song): Promise<MusicWebAudioFile | undefined> {
+  let opened: fileIo.File | undefined = undefined;
+  try {
+    await SongSourceService.ensureAccess(song);
+    opened = SongSourceService.openReadOnly(song);
+    const file: fileIo.File = opened;
+    const stat: fileIo.Stat = fileIo.statSync(file.fd);
+    let closed: boolean = false;
+    const sourcePath: string = song.filePath.length > 0 ? song.filePath : SongSourceService.directPath(song.sourcePath);
+    const audio: MusicWebAudioFile = {
+      fd: file.fd,
+      size: stat.size,
+      contentType: mimeFromAudioExtension(sourcePath),
+      close: (): void => {
+        if (closed) {
+          return;
+        }
+        closed = true;
+        try {
+          fileIo.closeSync(file);
+        } catch (err) { // silent-ok: 音频句柄已释放时重复关闭可忽略
+        }
+      }
+    };
+    return audio;
+  } catch (error) {
+    const err: BusinessError = error as BusinessError;
+    Logger.warn('MusicWeb', `open audio failed: ${err.code} ${err.message}`);
+    if (opened !== undefined) {
+      try {
+        fileIo.closeSync(opened);
+      } catch (err) { // silent-ok: 打开失败后的兜底关闭失败可忽略
+      }
+    }
+    return undefined;
+  }
+}
+
+function buildWebLibrarySnapshot(ctx: MusicServerHostContext): MusicWebLibrarySnapshot {
+  const songs: Song[] = ctx.songs();
+  const playable: WebLibrarySong[] = [];
+  for (let i = 0; i < songs.length; i++) {
+    const song: Song = songs[i];
+    if (playableWebSong(song, ctx) === undefined) {
+      continue;
+    }
+    playable.push({
+      id: song.id,
+      title: I18n.displaySongTitle(song.title),
+      artist: I18n.displayArtist(song.artist),
+      album: I18n.displayAlbum(song.album),
+      durationMs: Math.max(0, Math.round(song.durationMs)),
+      cover: coverKeyOf(song.coverPath),
+      fav: ctx.isFavorite(song.id)
+    });
+  }
+  const snapshot: MusicWebLibrarySnapshot = {
+    rev: computeLibraryRev(ctx.libraryVersion(), ctx.playlistVersion(), ctx.blocklistCount(), playable.length),
+    lowPower: ctx.lowPower(),
+    songs: playable
+  };
+  return snapshot;
+}
+
+/** 构建 HTTP 服务器使用的数据宿主：曲库/歌词/封面/音频/收藏/静态网页资源。 */
+export function buildMusicWebHost(ctx: MusicServerHostContext): MusicWebHost {
+  const staticCache: Map<string, Uint8Array> = new Map<string, Uint8Array>();
+  const host: MusicWebHost = {
+    librarySnapshot: (): MusicWebLibrarySnapshot => buildWebLibrarySnapshot(ctx),
+    lyricsJson: (songId: string): string | undefined => {
+      const song: Song | undefined = playableWebSong(ctx.songById(songId), ctx);
+      if (song === undefined) {
+        return undefined;
+      }
+      const raw: string = ctx.lyricsContent(songId);
+      let copyright: string = '';
+      if (raw.trim().length > 0) {
+        const parsed = parseLrc(raw);
+        if (parsed.lines.length > 0) {
+          const source: LyricsSource = ctx.lyricsSource(songId);
+          copyright = lyricsCopyrightText(lyricsCopyrightSourceLabel(source.type, source.detail),
+            parsed.hasTranslation);
+        }
+      }
+      return buildWebLyricsJson(songId, raw, song.durationMs, copyright);
+    },
+    coverPathFor: (songId: string): string => {
+      const song: Song | undefined = playableWebSong(ctx.songById(songId), ctx);
+      return song === undefined ? '' : ctx.coverPathFor(song);
+    },
+    defaultCoverPath: (): Promise<string> => ctx.defaultCoverPath(),
+    openAudio: (songId: string): Promise<MusicWebAudioFile | undefined> => {
+      const song: Song | undefined = playableWebSong(ctx.songById(songId), ctx);
+      if (song === undefined) {
+        return Promise.resolve(undefined);
+      }
+      return openWebAudio(song);
+    },
+    songExists: (songId: string): boolean => playableWebSong(ctx.songById(songId), ctx) !== undefined,
+    setFavorite: (songId: string, favorite: boolean): boolean | undefined => {
+      const song: Song | undefined = playableWebSong(ctx.songById(songId), ctx);
+      if (song === undefined) {
+        return undefined;
+      }
+      if (ctx.isFavorite(songId) !== favorite) {
+        ctx.toggleFavorite(songId);
+      }
+      return ctx.isFavorite(songId);
+    },
+    staticAsset: (rawPath: string): Uint8Array | undefined => {
+      const cached: Uint8Array | undefined = staticCache.get(rawPath);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const bytes: Uint8Array | undefined = ctx.rawFileContent(rawPath);
+      if (bytes !== undefined && bytes.length > 0) {
+        staticCache.set(rawPath, bytes);
+      }
+      return bytes;
+    }
+  };
+  return host;
+}

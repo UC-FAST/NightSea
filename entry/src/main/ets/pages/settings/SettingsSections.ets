@@ -1,8 +1,12 @@
+import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { LengthMetrics, SegmentButtonV2Items, SymbolGlyphModifier, TabSegmentButtonV2 } from '@kit.ArkUI';
 import { I18n } from '../../common/I18n';
 import { Theme } from '../../common/Theme';
 import { noteFailure } from '../../common/BackgroundFailure';
+import { showConfirmDialog } from '../../common/Dialog';
+import { showAppToast } from '../../common/Toast';
+import { TOAST_DEFAULT_MS } from '../../common/UiTiming';
 import { Icon } from '../../common/Icons';
 import { formatBytes } from '../../model/Song';
 import { GlassCard } from '../../components/GlassCard';
@@ -11,6 +15,8 @@ import { AppUiState } from '../../viewmodel/AppUiState';
 import { SettingsCloudController } from './SettingsCloudController';
 import { GripMode, gripIndexFromMode, gripModeFromIndex } from '../../common/GripMode';
 import { GripState, gripState } from '../../viewmodel/GripState';
+import { musicServerState } from '../../viewmodel/MusicServerState';
+import { musicServerController } from '../../service/musicweb/MusicServerController';
 import { SettingsRow, SettingsRowHeight, SettingsRowTrailing } from './SettingsRow';
 
 const SECTION_GAP: number = 24;
@@ -246,7 +252,62 @@ export struct CloudSyncSection {
   }
 }
 
-/** 播放设置：音量自动增益与屏蔽名单。 */
+/** 低功耗模式（音乐服务器）行：开关绑定本地镜像，开启前二次确认；取消或关闭弹窗时开关回弹。 */
+@ComponentV2
+struct LowPowerModeRow {
+  @Param lowPower: boolean = false;
+  @Local private switchOn: boolean = false;
+
+  aboutToAppear(): void {
+    this.switchOn = this.lowPower;
+  }
+
+  @Monitor('lowPower')
+  private onLowPowerChanged(): void {
+    this.switchOn = this.lowPower;
+  }
+
+  private onToggle(isOn: boolean): void {
+    if (!isOn) {
+      this.switchOn = false;
+      musicServerController.setLowPower(false);
+      return;
+    }
+    // 先与 Toggle 视觉一致；取消/关闭弹窗时置回 false 触发属性变化把开关拨回
+    this.switchOn = true;
+    showConfirmDialog(this.getUIContext(), {
+      title: $r('app.string.low_power_mode_title'),
+      message: $r('app.string.low_power_confirm_message'),
+      confirmLabel: I18n.t('low_power_confirm_action'),
+      cancelLabel: I18n.t('cancel'),
+      onConfirm: () => {
+        musicServerController.setLowPower(true);
+      },
+      onCancel: () => {
+        this.switchOn = false;
+      },
+      onWillDismiss: (action: DismissDialogAction) => {
+        action.dismiss();
+        this.switchOn = false;
+      }
+    });
+  }
+
+  build() {
+    SettingsRow({
+      glyphName: 'low-power',
+      title: $r('app.string.low_power_mode_title'),
+      trailing: SettingsRowTrailing.TOGGLE,
+      toggleValue: this.switchOn,
+      toggleAccessibilityLabel: I18n.t('low_power_mode_title'),
+      onToggle: (isOn: boolean) => {
+        this.onToggle(isOn);
+      }
+    })
+  }
+}
+
+/** 播放设置：音量平衡、屏蔽名单、音乐服务器与低功耗模式。 */
 @ComponentV2
 export struct PlaybackSection {
   @Require @Param vm: PlayerViewModel;
@@ -263,6 +324,7 @@ export struct PlaybackSection {
     if (this.vm.loudnessCalibrationRunning) {
       this.startCalibrationSpin();
     }
+    musicServerController.refreshAvailability();
   }
 
   aboutToDisappear(): void {
@@ -334,6 +396,33 @@ export struct PlaybackSection {
       return 0;
     }
     return Math.max(0, Math.min(1, this.vm.loudnessCalibrationProcessed / total));
+  }
+
+  private musicServerSubtitle(): string {
+    if (musicServerState.busy) {
+      return I18n.t('music_server_starting');
+    }
+    return musicServerState.running ? musicServerState.address : '';
+  }
+
+  private serverAddressClickable(): boolean {
+    return !musicServerState.busy && musicServerState.running && musicServerState.address.length > 0;
+  }
+
+  private openServerAddress(): void {
+    const address: string = musicServerState.address;
+    if (address.length === 0) {
+      return;
+    }
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      return;
+    }
+    context.openLink(address).catch((err: BusinessError) => {
+      noteFailure('PlaybackSection', 'openServerAddress', err);
+      showAppToast(this.getUIContext(), I18n.t('music_server_open_failed'), TOAST_DEFAULT_MS);
+    });
   }
 
   @Builder
@@ -456,6 +545,32 @@ export struct PlaybackSection {
 
         if (this.showCalibrationRow()) {
           this.CalibrationRow()
+        }
+
+        if (musicServerState.available) {
+          SettingsRow({
+            glyphName: 'music-server',
+            title: $r('app.string.music_server_title'),
+            subtitle: this.musicServerSubtitle(),
+            subtitleClickable: this.serverAddressClickable(),
+            onSubtitleTap: () => {
+              this.openServerAddress();
+            },
+            rowHeight: (musicServerState.busy || musicServerState.running)
+              ? SettingsRowHeight.ROW_TWO_LINE : SettingsRowHeight.ROW_SINGLE,
+            trailing: SettingsRowTrailing.TOGGLE,
+            toggleValue: musicServerState.enabled,
+            toggleBusy: musicServerState.busy,
+            toggleEnabled: !musicServerState.busy,
+            toggleAccessibilityLabel: I18n.t('music_server_title'),
+            onToggle: (isOn: boolean) => {
+              musicServerController.setEnabled(isOn);
+            }
+          })
+
+          if (musicServerState.enabled) {
+            LowPowerModeRow({ lowPower: musicServerState.lowPower })
+          }
         }
       }
     }

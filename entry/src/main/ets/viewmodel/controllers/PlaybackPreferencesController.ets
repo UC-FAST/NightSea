@@ -129,7 +129,7 @@ export class PlaybackPreferencesController {
 
   // ---------------- 响度平衡 ----------------
 
-  /** 设置页“音量自动增益”开关：持久化并立即作用于当前歌曲。 */
+  /** 设置页“音量平衡”开关：持久化并立即作用于当前歌曲。 */
   setVolumeBalance(enabled: boolean): void {
     if (this.host.getVolumeBalance() === enabled) {
       return;

@@ -238,6 +238,56 @@ export function sumTableResults(results: CloudSyncTableResult[]): CloudSyncTotal
   return new CloudSyncTotals(total, successful, failed, remained);
 }
 
+/** 进度展示点：单张表自己的完成数/总数（不跨表合计）。 */
+export class CloudSyncProgressPoint {
+  table: string = '';
+  done: number = 0;
+  total: number = 0;
+}
+
+/**
+ * 从一次进度回调涉及的各表中选出一张表用于 UI 展示：
+ * 优先仍有剩余或未完成的表中 total 最大者，其次 total>0 中 total 最大者；
+ * 全部 total=0 时沿用最后一张表名并返回 0/0；total 并列取先出现者，done 裁剪到 total。
+ */
+export function selectCloudSyncProgress(
+  entries: CloudSyncTableProgress[]): CloudSyncProgressPoint | undefined {
+  if (entries.length === 0) {
+    return undefined;
+  }
+  let activeIndex: number = -1;
+  let activeTotal: number = 0;
+  let countedIndex: number = -1;
+  let countedTotal: number = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const entry: CloudSyncTableProgress = entries[i];
+    if (entry.total <= 0) {
+      continue;
+    }
+    const done: number = Math.min(entry.successful + entry.failed, entry.total);
+    if (countedIndex < 0 || entry.total > countedTotal) {
+      countedIndex = i;
+      countedTotal = entry.total;
+    }
+    const active: boolean = entry.remained > 0 || done < entry.total;
+    if (active && (activeIndex < 0 || entry.total > activeTotal)) {
+      activeIndex = i;
+      activeTotal = entry.total;
+    }
+  }
+  const point: CloudSyncProgressPoint = new CloudSyncProgressPoint();
+  const chosenIndex: number = activeIndex >= 0 ? activeIndex : countedIndex;
+  if (chosenIndex < 0) {
+    point.table = entries[entries.length - 1].table;
+    return point;
+  }
+  const chosen: CloudSyncTableProgress = entries[chosenIndex];
+  point.table = chosen.table;
+  point.done = Math.min(chosen.successful + chosen.failed, chosen.total);
+  point.total = chosen.total;
+  return point;
+}
+
 function copyTableResults(results: CloudSyncTableResult[]): CloudSyncTableResult[] {
   const copies: CloudSyncTableResult[] = [];
   for (const item of results) {

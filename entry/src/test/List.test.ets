@@ -140,6 +140,9 @@ import playerEmbeddedLayoutTest from './PlayerEmbeddedLayout.test';
 import backgroundSaturationTest from './BackgroundSaturation.test';
 import knockShareRulesTest from './KnockShareRules.test';
 import lyricsFollowRulesTest from './LyricsFollowRules.test';
+import musicWebProtocolTest from './MusicWebProtocol.test';
+import musicWebRoutesTest from './MusicWebRoutes.test';
+import musicWebPayloadsTest from './MusicWebPayloads.test';
 
 export default function testsuite() {
   continuationMatcherTest();
@@ -284,4 +287,7 @@ export default function testsuite() {
   backgroundSaturationTest();
   knockShareRulesTest();
   lyricsFollowRulesTest();
+  musicWebProtocolTest();
+  musicWebRoutesTest();
+  musicWebPayloadsTest();
 }

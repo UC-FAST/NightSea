@@ -1863,11 +1863,43 @@
                       },
                      {
                          "name":  "volume_balance",
-                         "value":  "音量自动增益"
+                         "value":  "音量平衡"
                      },
                     {
                         "name":  "play_with_other_apps",
                         "value":  "允许和其他应用同时播放"
+                    },
+                    {
+                        "name":  "music_server_title",
+                        "value":  "音乐服务器（实验功能）"
+                    },
+                    {
+                        "name":  "low_power_mode_title",
+                        "value":  "低功耗模式（音乐服务器）"
+                    },
+                    {
+                        "name":  "low_power_confirm_message",
+                        "value":  "APP退出至后台或设备休眠时，音乐服务器将被暂时挂起。服务器运行期间空闲 10 分钟后会自动关闭。确定开启低功耗模式吗？"
+                    },
+                    {
+                        "name":  "low_power_confirm_action",
+                        "value":  "开启"
+                    },
+                    {
+                        "name":  "music_server_open_failed",
+                        "value":  "无法打开浏览器"
+                    },
+                    {
+                        "name":  "music_server_starting",
+                        "value":  "正在启动…"
+                    },
+                    {
+                        "name":  "music_server_start_failed",
+                        "value":  "音乐服务器启动失败"
+                    },
+                    {
+                        "name":  "music_server_idle_stopped",
+                        "value":  "音乐服务器因空闲已自动关闭"
                     },
                     {
                         "name":  "desktop_lyrics",

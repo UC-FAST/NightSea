@@ -5,6 +5,7 @@ import {
   cloudSyncLogTableName,
   CloudSyncBatchAction,
   CloudSyncBatchDecision,
+  CloudSyncProgressPoint,
   CloudSyncTableProgress,
   CloudTableSyncOutcome,
   failedSyncTable,
@@ -12,6 +13,7 @@ import {
   mergeTableProgress,
   resolveBatchSyncDecision,
   resolveSyncRunOutcome,
+  selectCloudSyncProgress,
   sumTableResults,
   syncProgressComplete
 } from '../main/ets/service/cloud/CloudSyncProgress';
@@ -25,6 +27,22 @@ function tableResult(table: string, total: number, successful: number,
   result.failed = failed;
   result.remained = remained;
   return result;
+}
+
+function progressEntry(table: string, total: number, successful: number,
+  failed: number, remained: number): CloudSyncTableProgress {
+  return new CloudSyncTableProgress(table, total, successful, failed, remained);
+}
+
+function expectProgress(point: CloudSyncProgressPoint | undefined, table: string,
+  done: number, total: number): void {
+  expect(point !== undefined).assertTrue();
+  if (point === undefined) {
+    return;
+  }
+  expect(point.table).assertEqual(table);
+  expect(point.done).assertEqual(done);
+  expect(point.total).assertEqual(total);
 }
 
 export default function cloudSyncProgressTest() {
@@ -202,6 +220,67 @@ export default function cloudSyncProgressTest() {
       expect(snapshot.total).assertEqual(1);
       expect(snapshot.message).assertEqual('ok');
       expect(snapshot.lastSyncAt).assertEqual(100);
+    });
+
+    it('selects_single_table_progress', 0, () => {
+      expectProgress(selectCloudSyncProgress([progressEntry('songmeta', 97, 97, 0, 0)]),
+        'songmeta', 97, 97);
+    });
+
+    it('does_not_sum_multiple_tables_for_display', 0, () => {
+      expectProgress(selectCloudSyncProgress([
+        progressEntry('playlists', 10, 10, 0, 0),
+        progressEntry('songmeta', 97, 60, 0, 37),
+        progressEntry('songfiles', 20, 20, 0, 0)
+      ]), 'songmeta', 60, 97);
+    });
+
+    it('prefers_active_table_over_larger_finished_table', 0, () => {
+      expectProgress(selectCloudSyncProgress([
+        progressEntry('playlists', 5, 5, 0, 0),
+        progressEntry('songmeta', 4, 1, 0, 3)
+      ]), 'songmeta', 1, 4);
+    });
+
+    it('prefers_active_table_with_largest_total', 0, () => {
+      expectProgress(selectCloudSyncProgress([
+        progressEntry('songmeta', 97, 40, 0, 57),
+        progressEntry('songfiles', 20, 5, 0, 15)
+      ]), 'songmeta', 40, 97);
+      expectProgress(selectCloudSyncProgress([
+        progressEntry('songfiles', 20, 5, 0, 15),
+        progressEntry('songmeta', 97, 40, 0, 57)
+      ]), 'songmeta', 40, 97);
+    });
+
+    it('falls_back_to_largest_finished_table', 0, () => {
+      expectProgress(selectCloudSyncProgress([
+        progressEntry('playlists', 10, 10, 0, 0),
+        progressEntry('songmeta', 97, 97, 0, 0)
+      ]), 'songmeta', 97, 97);
+    });
+
+    it('breaks_total_ties_by_first_entry', 0, () => {
+      expectProgress(selectCloudSyncProgress([
+        progressEntry('playlists', 10, 10, 0, 0),
+        progressEntry('songmeta', 10, 10, 0, 0)
+      ]), 'playlists', 10, 10);
+    });
+
+    it('keeps_last_table_when_all_totals_zero', 0, () => {
+      expectProgress(selectCloudSyncProgress([
+        progressEntry('playlists', 0, 0, 0, 0),
+        progressEntry('songmeta', 0, 0, 0, 0)
+      ]), 'songmeta', 0, 0);
+    });
+
+    it('clamps_done_to_total', 0, () => {
+      expectProgress(selectCloudSyncProgress([progressEntry('songmeta', 5, 4, 3, 0)]),
+        'songmeta', 5, 5);
+    });
+
+    it('empty_progress_returns_undefined', 0, () => {
+      expect(selectCloudSyncProgress([])).assertUndefined();
     });
   });
 }

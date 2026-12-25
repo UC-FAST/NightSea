@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>夜海在线</title>
+  <link rel="icon" href="/assets/favicon.svg?v=3" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/app.css?v=3">
+</head>
+<body>
+  <div class="bg" aria-hidden="true">
+    <div class="bg-blur"><img id="bg-img" class="bg-img" alt=""></div>
+    <div class="bg-cover-veil"></div>
+    <div class="bg-highlight"></div>
+    <div class="bg-top-shade"></div>
+    <div class="bg-veil"></div>
+  </div>
+
+  <div id="app" class="app">
+    <header id="topbar" class="topbar">
+      <button id="btn-back" class="round-btn top-btn" type="button"></button>
+      <div id="dots" class="dots" aria-hidden="true">
+        <span id="dot-0" class="dot"></span>
+        <span id="dot-1" class="dot"></span>
+      </div>
+      <span class="topbar-spacer" aria-hidden="true"></span>
+    </header>
+
+    <main id="stage" class="stage">
+      <div id="pages" class="pages">
+        <section id="page-player" class="page page-player" aria-label="播放页">
+          <div class="edge-fade" aria-hidden="true">
+            <div class="edge-top"></div>
+            <div class="edge-bottom"></div>
+          </div>
+          <div class="player-main">
+            <div id="cover" class="cover">
+              <img id="cover-base" class="cover-cell is-hidden" alt="" draggable="false">
+              <img id="cover-preview" class="cover-cell is-hidden" alt="" draggable="false">
+            </div>
+            <div class="track-info">
+              <div class="track-text">
+                <h1 id="title" class="track-title"></h1>
+                <p id="artist" class="track-artist"></p>
+              </div>
+              <button id="btn-fav" class="fav-btn" type="button"></button>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-lyrics" class="page page-lyrics" aria-label="歌词页">
+          <div class="lyrics-body">
+            <div id="lyrics-viewport" class="lyrics-viewport">
+              <div id="lyrics-list" class="lyrics-list"></div>
+            </div>
+          </div>
+          <div class="edge-fade" aria-hidden="true">
+            <div class="edge-top"></div>
+            <div class="edge-bottom"></div>
+          </div>
+          <div id="lyrics-header" class="lyrics-header">
+            <div id="lyrics-cover" class="lyrics-cover" role="button" tabindex="0">
+              <img id="lyrics-cover-base" class="lyrics-cover-img is-hidden" alt="" draggable="false">
+              <img id="lyrics-cover-preview" class="lyrics-cover-img is-hidden" alt="" draggable="false">
+            </div>
+            <div id="lyrics-head-text" class="lyrics-head-text">
+              <div id="head-prev" class="head-layer head-side" aria-hidden="true">
+                <div class="head-title"></div>
+                <div class="head-artist"></div>
+              </div>
+              <div id="head-cur" class="head-layer head-cur">
+                <div id="lyrics-title" class="head-title"></div>
+                <div id="lyrics-artist" class="head-artist"></div>
+              </div>
+              <div id="head-next" class="head-layer head-side" aria-hidden="true">
+                <div class="head-title"></div>
+                <div class="head-artist"></div>
+              </div>
+            </div>
+            <button id="btn-fav-2" class="fav-btn round-fav" type="button"></button>
+          </div>
+          <div id="lyrics-empty" class="lyrics-empty" hidden></div>
+        </section>
+      </div>
+
+      <div id="dock" class="dock">
+        <div class="speed-row">
+          <button id="btn-speed" class="speed-dial" type="button">1.0x</button>
+          <button id="btn-lyrics-menu" class="lyrics-menu-btn" type="button"></button>
+        </div>
+        <div class="dock-body">
+          <div id="progress" class="progress" role="slider" tabindex="0">
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+          <div class="time-row">
+            <span id="time-cur">0:00</span>
+            <span id="time-total">0:00</span>
+          </div>
+          <div class="controls">
+            <button id="btn-mode" class="ctrl-circle" type="button"></button>
+            <button id="btn-prev" class="ctrl-nav" type="button"></button>
+            <button id="btn-play" class="ctrl-play" type="button"></button>
+            <button id="btn-next" class="ctrl-nav" type="button"></button>
+            <button id="btn-queue" class="ctrl-circle" type="button"></button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="library" class="sheet" hidden>
+    <div id="library-backdrop" class="sheet-backdrop"></div>
+    <section id="library-sheet" class="sheet-panel library-panel" role="dialog" aria-modal="true">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="library-head">
+        <div class="sheet-head">
+          <h2 id="library-title" class="sheet-title"></h2>
+          <div class="sheet-actions">
+            <button id="btn-refresh" class="round-btn small" type="button"></button>
+            <button id="btn-library-close" class="round-btn small sheet-close" type="button"></button>
+          </div>
+        </div>
+        <div class="search-row">
+          <span id="search-icon" class="search-icon" aria-hidden="true"></span>
+          <input id="search" class="search-input" type="search" autocomplete="off" spellcheck="false">
+          <button id="search-clear" class="search-clear" type="button" hidden></button>
+        </div>
+      </div>
+      <div id="library-meta" class="sheet-meta"></div>
+      <div id="library-list" class="list-scroll library-list"></div>
+      <div id="library-empty" class="sheet-empty" hidden></div>
+    </section>
+  </div>
+
+  <div id="queue" class="sheet" hidden>
+    <div id="queue-backdrop" class="sheet-backdrop"></div>
+    <section id="queue-sheet" class="sheet-panel queue-panel" role="dialog" aria-modal="true">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="queue-title" class="sheet-title"></h2>
+        <button id="btn-queue-close" class="round-btn small sheet-close" type="button"></button>
+      </div>
+      <div id="queue-meta" class="sheet-meta"></div>
+      <div id="queue-list" class="list-scroll queue-list"></div>
+      <div id="queue-empty" class="sheet-empty" hidden></div>
+    </section>
+  </div>
+
+  <div id="lyrics-menu" class="sheet" hidden>
+    <div id="lyrics-menu-backdrop" class="sheet-backdrop"></div>
+    <section id="lyrics-menu-sheet" class="sheet-panel lyrics-menu-panel" role="dialog" aria-modal="true">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="lyrics-menu-title" class="sheet-title"></h2>
+        <button id="btn-lyrics-menu-close" class="round-btn small sheet-close" type="button"></button>
+      </div>
+      <div id="lyrics-menu-rows" class="menu-rows"></div>
+      <div id="lyrics-menu-empty" class="sheet-empty" hidden></div>
+    </section>
+  </div>
+
+  <div id="speed-pop" class="speed-pop" hidden>
+    <div id="speed-pop-backdrop" class="speed-backdrop"></div>
+    <div id="speed-pop-panel" class="speed-panel" role="slider" tabindex="0">
+      <div id="speed-pop-label" class="speed-label">1.0x</div>
+      <div id="speed-pop-track" class="speed-track">
+        <div class="speed-rail"></div>
+        <div id="speed-pop-fill" class="speed-fill"></div>
+        <div id="speed-ticks" class="speed-ticks"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <audio id="audio" preload="metadata"></audio>
+  <script src="/assets/app.js?v=5"></script>
+</body>
+</html>
