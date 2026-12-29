@@ -5,6 +5,7 @@ import { Logger } from '../../common/Logger';
 import { Playlist } from '../../model/Playlist';
 import { PlaylistMemberRow } from '../../model/PlaylistMemberRow';
 import { SongMetaRow } from '../../model/SongMetaRow';
+import { runInTransaction } from '../RdbUtils';
 import { CloudSyncRows } from './CloudSyncRows';
 import {
   TABLE_PLAYLISTS,
@@ -37,7 +38,7 @@ export class CloudUploadStore {
     if (!ok || store === undefined) {
       return false;
     }
-    try {
+    const writePlaylists = (): void => {
       for (const playlist of playlists) {
         const values: relationalStore.ValuesBucket = {
           'id': playlist.id,
@@ -46,6 +47,13 @@ export class CloudUploadStore {
           'updatedAt': playlist.updatedAt
         };
         store.insertSync(TABLE_PLAYLISTS, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
+      }
+    };
+    try {
+      if (playlists.length === 1) {
+        writePlaylists();
+      } else if (!runInTransaction(store, writePlaylists, 'CloudSync', 'upsert playlists failed')) {
+        return false;
       }
       Logger.info('CloudSync', `playlists upserted: ${playlists.length}`);
       if (schedule) {
